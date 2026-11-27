@@ -1,4 +1,4 @@
-# 6. Session monitoring from the harness's terminal
+# 8. Session monitoring from the harness's terminal
 
 Date: 2026-11-24
 

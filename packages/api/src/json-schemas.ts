@@ -5,6 +5,7 @@ import { groupRef } from "./groups-and-tags.ts";
 import { monitorCondition, monitorProfile, monitorReport, monitorState } from "./monitoring.ts";
 import { reference } from "./references.ts";
 import { registration } from "./registrations.ts";
+import { savedView, viewWritten } from "./saved-views.ts";
 import {
   presence,
   sessionPresence,
@@ -76,6 +77,7 @@ const named: Record<string, ApiSchema> = {
   pullRequestLink,
   reference,
   registration,
+  savedView,
   sessionPresence,
   sessionStatus,
   sessionSummary,
@@ -84,6 +86,7 @@ const named: Record<string, ApiSchema> = {
   threadPresence,
   threadStatus,
   threadSummary,
+  viewWritten,
   withdrawal,
   workOutcome,
   workState,
