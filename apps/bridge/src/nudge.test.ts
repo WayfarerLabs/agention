@@ -451,9 +451,10 @@ describe("the bridge's nudge", () => {
       if (request.method === "GET" && pathname.endsWith("/monitor")) {
         const sent = phases();
         if (sent.at(-1) === "start") {
-          const dones = sent.filter((phase) => phase === "done").length;
+          const outcomesSent = sent.filter((phase) => phase === "done").length;
           await eventually(
-            () => (phases().filter((phase) => phase === "done").length > dones ? true : undefined),
+            () =>
+              phases().filter((phase) => phase === "done").length > outcomesSent ? true : undefined,
             "the deferral",
           );
         }
