@@ -428,6 +428,44 @@ describe("the bridge's nudge", () => {
     expect(third).toBeGreaterThanOrEqual(1200 - 50);
   });
 
+  it("waits out the backoff though a poll's answer that none is due, held from the claim, lands after the deferral", async () => {
+    const deferred = { outcome: "deferred", step: "warning" } as const;
+    // Not ready for longer than the poll's floor, so the claim is sent while
+    // a poll that knows the nudge is due waits.
+    const nudges = new FakeNudges(...Array<"not-ready">(7).fill("not-ready"), deferred, sent);
+    // Once the server takes the claim it wakes the held poll, which answers
+    // that none is due, and that answer is held until the deferral is sent.
+    const phases = () =>
+      harness.nudgeRequests().map((seen) => (seen.body as { phase?: string }).phase);
+    harness.afterAnswer = async (request) => {
+      const { pathname } = new URL(request.url);
+      if (request.method === "POST" && pathname.endsWith("/monitor/nudge")) {
+        if (phases().at(-1) === "start") {
+          const { id } = harness.server.fixture.db.prepare("SELECT id FROM sessions").get() as {
+            id: number;
+          };
+          harness.server.fixture.store.notifier.notify(id);
+        }
+        return;
+      }
+      if (request.method === "GET" && pathname.endsWith("/monitor")) {
+        const sent = phases();
+        if (sent.at(-1) === "start") {
+          const dones = sent.filter((phase) => phase === "done").length;
+          await eventually(
+            () => (phases().filter((phase) => phase === "done").length > dones ? true : undefined),
+            "the deferral",
+          );
+        }
+      }
+    };
+    await nudgedBridge(nudges, nudging, { retryFirst: 600, retryMost: 2000 });
+    await harness.operatorStarts("Over to you.");
+    await eventually(() => (outcome() === "sent" ? true : undefined), "the nudge's outcome", 600);
+    const gap = (nudges.calls[8]?.at ?? 0) - (nudges.calls[7]?.at ?? 0);
+    expect(gap).toBeGreaterThanOrEqual(600 - 50);
+  });
+
   it("keeps backing off across a refused claim and a poll that says none is due, until an attempt settles", async () => {
     const deferred = { outcome: "deferred", step: "warning" } as const;
     // The third attempt's claim is refused, which ends the tries until a

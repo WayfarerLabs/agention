@@ -139,14 +139,9 @@ export class Reporter {
   #nudging = false;
   // Whether an attempt is under way, from its claim's sending, since the
   // server may take it before its answer comes back, until it settles, or,
-  // deferred, until that is sent; and how many claims have been sent. While
-  // one is under way the poll says no nudge is known to be due, so the
-  // server holds it. A poll's answer that none is due, from a poll that
-  // started before the latest claim was sent or while an attempt was under
-  // way, changes nothing, since the server may have found none due for that
-  // claim's sake alone: the attempt's outcome decides.
+  // deferred, until that is sent. While one is under way the poll says no
+  // nudge is known to be due, so the server holds it.
   #attempting = false;
-  #claimsSent = 0;
   #nudgeOff: MonitorUnable | undefined;
   #textLeft: MonitorUnable | undefined;
   // The pause before the next claim once the server refused one or it was
@@ -174,19 +169,7 @@ export class Reporter {
     this.#log = options.log;
     this.#claimBackoff = new Backoff(options.timing);
     this.#deferBackoff = new Backoff(options.timing);
-    // A reading that changes why the session cannot be monitored can change
-    // what is observed too, which the monitor yields once that reading is
-    // done; the report goes again once that has had its turn, and only where
-    // it does not carry the reason already, so no report pairs a new reason
-    // with the observation before it.
-    options.monitor.onUnableChange(() => {
-      setImmediate(() => {
-        const unable = this.#unableNow();
-        if (JSON.stringify(this.#latest?.report.unable) !== JSON.stringify(unable)) {
-          this.#requeue();
-        }
-      });
-    });
+    options.monitor.onUnableChange(() => this.#requeue());
   }
 
   // start runs the reporter, which reads the registration until it is
@@ -272,7 +255,6 @@ export class Reporter {
           claim = true;
         }
         const started = performance.now();
-        const asked = { claims: this.#claimsSent, attempting: this.#attempting };
         const answer = await this.#poll(claim, signal);
         backoff.reset();
         if (answer.replaced) {
@@ -296,8 +278,10 @@ export class Reporter {
           // rather than at the end of its pause.
           this.#retryWake?.abort();
         }
-        const ownClaim = this.#attempting || asked.attempting || asked.claims !== this.#claimsSent;
-        if (answer.nudge || !ownClaim) {
+        // While an attempt it claimed is under way, the server finds no nudge
+        // due for that claim's sake alone, which the attempt's outcome, not
+        // the poll, settles.
+        if (answer.nudge || !this.#attempting) {
           this.#due = answer.nudge;
         }
         if (answer.nudge) {
@@ -430,12 +414,12 @@ export class Reporter {
   // first answer lost, is the same claim. Where a claim was sent again,
   // since one that failed may have reached the server, and is given up,
   // that attempt is sent as deferred, since nothing was typed for it. After
-  // a claim the server refused or that was given up, the
-  // next waits claimBackoff. The signal ends the tries, and stops a nudge
-  // under way without another key, logging an attempt it stopped as
-  // abandoned and sending no outcome, since another bridge may be nudging
-  // the session now, and the server settles a claim its bridge left when
-  // another takes the session.
+  // a claim the server refused or that was given up, the next waits
+  // claimBackoff. The signal ends the tries, and stops a nudge under way
+  // without another key, logging an attempt it stopped as abandoned and
+  // sending no outcome, since another bridge may be nudging the session now,
+  // and the server settles a claim its bridge left when another takes the
+  // session.
   async #nudgeWhileDue(signal: AbortSignal): Promise<void> {
     try {
       while (this.#due && !signal.aborted && this.#nudgeOff === undefined) {
@@ -449,7 +433,6 @@ export class Reporter {
             // server may take it before its answer comes back.
             this.#noteTextLeft(false);
             this.#attempting = true;
-            this.#claimsSent++;
             claim = await this.#nudgeRequest({ phase: "start", id: texts.id }, signal);
             this.#attempting = claim.go;
             return claim.go;
