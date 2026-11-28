@@ -3,8 +3,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "vite build && node build-frame.ts",
-    "typecheck": "tsc --noEmit && tsc --noEmit -p e2e",
+    "build": "vite build && node build-frame.ts && node build-service-worker.ts",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p e2e && tsc --noEmit -p src/service-worker",
     "test": "vitest run",
     "test:browser": "playwright test"
   },
@@ -20,7 +20,8 @@
     "micromark-extension-gfm-table": "2.1.2",
     "micromark-extension-gfm-task-list-item": "2.1.0",
     "react": "19.3.1",
-    "react-dom": "19.3.1"
+    "react-dom": "19.3.1",
+    "zod": "4.6.7"
   },
   "devDependencies": {
     "@playwright/test": "1.65.1",

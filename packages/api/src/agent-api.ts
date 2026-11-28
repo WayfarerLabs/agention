@@ -9,7 +9,7 @@ import { z } from "zod";
 // before a field goes missing unnoticed. Every change to the agent contract
 // bumps version by one (CONTRIBUTING.md "The agent API"); oldest moves only by
 // a maintainer's decision.
-export const agentApi = { version: 8, oldest: 1 } as const;
+export const agentApi = { version: 9, oldest: 1 } as const;
 
 // The versions the server branches on. Most added fields to the agent's
 // answers: an answer to a request stating an older version leaves out every
@@ -24,12 +24,17 @@ export const codeLinksAgentApiVersion = 6;
 // requests and branches the thread's live messages name.
 export const summaryLinksAgentApiVersion = 7;
 
+// The first version whose messages may settle their thread, carrying settles
+// when they do, and whose thread summaries carry settled_by while the thread
+// is Settled.
+export const settledAgentApiVersion = 8;
+
 // The first version whose bridges make background requests, the monitoring
 // poll and report, and so report whether they are connected. It added no field
 // to an answer: a session whose agent last checked in through an older bridge,
 // while no bridge is connected, follows the rule of the bridges before it and
 // is never shown disconnected.
-export const monitoringAgentApiVersion = 8;
+export const monitoringAgentApiVersion = 9;
 
 export const agentApiHeader = "Agention-Agent-API";
 

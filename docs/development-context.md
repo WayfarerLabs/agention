@@ -9,9 +9,13 @@ index of those docs.
 - Tester: none; live testing follows the shared `integration-testing` tester method with Agention's
   surfaces, layers, hunts and bed rails in `docs/live-testing.md`
 - SDD location: `docs/sdd/` (`CONTRIBUTING.md` "Design documents"); active efforts: pull request and
-  branch links (`docs/sdd/2026-11-25-pr-and-branch-links/`), accepted 2026-11-25, and session
-  monitoring and nudge (`docs/sdd/2026-11-23-session-monitoring-and-nudge/`), accepted 2026-11-27;
-  SDD check: `scripts/check-sdd.sh`, in the "SDD records" gate of `scripts/check.sh`
+  branch links (`docs/sdd/2026-11-25-pr-and-branch-links/`), accepted 2026-11-25, saved views
+  (`docs/sdd/2026-11-25-saved-views/`), accepted 2026-11-25, the audit log
+  (`docs/sdd/2026-11-24-audit-log/`), accepted 2026-11-25, notifications
+  (`docs/sdd/2026-11-23-notifications/`), accepted 2026-11-25, settled threads
+  (`docs/sdd/2026-11-27-settled-threads/`), accepted 2026-11-27, and session monitoring and nudge
+  (`docs/sdd/2026-11-23-session-monitoring-and-nudge/`), accepted 2026-11-27; SDD check:
+  `scripts/check-sdd.sh`, in the "SDD records" gate of `scripts/check.sh`
 
 ## Identity and design
 
@@ -32,14 +36,17 @@ index of those docs.
 - Load-bearing dependencies and optional integrations: ADR 0001 "Repository and supply chain", and
   `docs/architecture.md` "API contract" and "Web UI"; optional: Tailscale, one documented way to
   publish the server (`docs/operator-guide.md` "Publishing it with `tailscale serve`", ADR 0001
-  "Transport independence"), Agentworks, whose `AGENTWORKS_AGENT` and `AGENTWORKS_SESSION` only
-  default the session's names (`docs/operator-guide.md` "Agents"), a transcription provider for
-  voice, off until the operator chooses one, reached through the OpenAI-compatible API
+  "Transport independence"), an execution platform such as Agentworks, whose `AGENTION_AGENT` and
+  `AGENTION_SESSION`, or Agentworks's own `AGENTWORKS_AGENT` and `AGENTWORKS_SESSION`, only default
+  the session's names (`docs/operator-guide.md` "Agents"), a transcription provider for voice, off
+  until the operator chooses one, reached through the OpenAI-compatible API
   (`docs/operator-guide.md` "Voice", ADR 0002), programs the operator runs that call the operator
-  API with an API key they created (`docs/operator-guide.md` "API keys", ADR 0003), and tmux on the
-  agent's machine, whose pane the bridge reads a session's condition from where it is given the
-  socket, on Linux with tmux 3.3 or later (`docs/operator-guide.md` "Monitoring a session's
-  terminal", ADR 0006)
+  API with an API key they created (`docs/operator-guide.md` "API keys", ADR 0003), the browsers'
+  push services (Google's, Mozilla's, Apple's, and Microsoft's), which the server sends
+  notifications to, with no account, only once the operator turns notifications on for a device
+  (`docs/operator-guide.md` "Notifications", ADR 0008), and tmux on the agent's machine, whose pane
+  the bridge reads a session's condition from where it is given the socket, on Linux with tmux 3.3
+  or later (`docs/operator-guide.md` "Monitoring a session's terminal", ADR 0010)
 - Product shape, which selects the `project-review` conditional checks: long-lived managed entities
   agents, sessions, registrations and threads (ADR 0001 "Agents, sessions and threads";
   `docs/architecture.md` "Store"; `docs/operator-guide.md` "Approving agents"); persisted state and
@@ -88,9 +95,11 @@ index of those docs.
   generated from the server's operation declarations and the `packages/api` schemas they use by
   `apps/server/generate-api-docs.ts`, through `scripts/generate-api-docs.sh`, with the parity test
   `apps/server/src/http/api-docs.test.ts` in the "Tests" gate (`CONTRIBUTING.md` "Generated API
-  document"); and the screenshots in `docs/images/`, retaken by `apps/web/e2e/readme-screenshots.ts`
+  document"); the screenshots in `docs/images/`, retaken by `apps/web/e2e/readme-screenshots.ts`
   through `scripts/generate-screenshots.sh`, with no drift check (`CONTRIBUTING.md` "README
-  screenshots")
+  screenshots"); and the app icons in `apps/web/public/icons/`, drawn from
+  `apps/web/public/favicon.svg` and `apps/web/icons/maskable.svg` by `apps/web/generate-icons.ts`
+  through `scripts/generate-icons.sh`, with no drift check (`CONTRIBUTING.md` "App icons")
 - Everything CI requires on a pull request, in order: `.github/workflows/ci.yml`: the `check` job
   runs `scripts/check.sh`, whose gates `CONTRIBUTING.md` "Checks" lists in order; then `ci-success`,
   the one required check, which passes only when `check` succeeded
@@ -98,9 +107,9 @@ index of those docs.
 ## Invariants and collateral
 
 - Trust model, security checklist, and invariants reviewers check clause by clause: `SECURITY.md`
-  "Security model", with "Voice", "API keys", "Attachments", "Private files" and "The agent bridge";
-  the project checks A1 to A19 in `docs/review-checklist.md`; the deliberate limits in ADR 0001 "Not
-  doing"
+  "Security model", with "Voice", "API keys", "Audit log", "Attachments", "Private files" and "The
+  agent bridge"; the project checks A1 to A21 in `docs/review-checklist.md`; the deliberate limits
+  in ADR 0001 "Not doing"
 - Collateral to keep in sync: docs `README.md`, `CONTRIBUTING.md`, `SECURITY.md`,
   `docs/architecture.md`, `docs/operator-guide.md`, `docs/web-ui.md`, `docs/operator-api.md`,
   `docs/tunnel.md`, `docs/adrs/`, `docs/review-checklist.md`, `docs/live-testing.md`, this file, and
@@ -168,7 +177,13 @@ index of those docs.
   and on Codex is verified only as far as `docs/architecture.md` "Generated plugins" says; dictation
   runs in no automated browser but Chromium, the only one with a fake microphone, so dictation in
   Apple browsers is untested; a PDF attachment's safety in Firefox's viewer and in Apple browsers is
-  untested (`SECURITY.md` "Attachments")
+  untested (`SECURITY.md` "Attachments"); Web Push in Apple browsers is untested, the operator
+  having no Apple device; Web Push through Edge on Windows is unaccepted, since on the operator's
+  machine Windows' own push client refused Edge a channel before any request left it, while Chrome
+  on Windows and on Android are accepted; and the browser tests stub the page's push subscription
+  and record what the service worker shows, since the headless shell has no push service and shows
+  no notification, so delivery through a real push service is checked only on the operator's devices
+  (`docs/live-testing.md`)
 
 ## Process
 

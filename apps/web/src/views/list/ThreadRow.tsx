@@ -1,5 +1,6 @@
 import type { AskSummary, OpenAsks, ThreadSummary } from "@wayfarerlabs/agention-api";
 import {
+  type FocusEvent,
   type MouseEvent,
   type PointerEvent,
   type ReactNode,
@@ -9,14 +10,7 @@ import {
   useLayoutEffect,
   useRef,
 } from "react";
-import {
-  type FoldLevel,
-  focusLanding,
-  PathParts,
-  placeOf,
-  Tags,
-  ThreadTitle,
-} from "../../components.tsx";
+import { type FoldLevel, PathParts, placeOf, Tags, ThreadTitle } from "../../components.tsx";
 import {
   absenceOf,
   absenceWords,
@@ -25,17 +19,19 @@ import {
   plural,
   priorityLabel,
   priorityTone,
-  settledWords,
+  asksOutcomeWords,
+  settledByWords,
   Spoken,
   threadWhereabouts,
   Time,
 } from "../../format.tsx";
 import { Mark } from "../../icons.tsx";
 import { readDraft } from "../../device.ts";
-import { currentListView, Link, listHref, threadHref } from "../../router.tsx";
+import { currentListView, Link, listHref } from "../../router.tsx";
+import { threadHref } from "../../routes.ts";
 import { CodeLinksMark, RowCodeLink } from "../code-links.tsx";
 import type { ListShown } from "../filter-links.tsx";
-import { ListBeside } from "./beside.ts";
+import { ListBeside, landFrom } from "../side-by-side.tsx";
 import { RowFocusOwed } from "./focus-owed.ts";
 import { ListSelection, longPress, threadKey } from "./selection.tsx";
 
@@ -163,13 +159,16 @@ export function ThreadRow({
       }
     };
   }, []);
-  // Opening the thread already open beside the list lands in its pane.
-  const openAgain = () => {
-    const page = link.current?.closest("main");
-    if (page !== null && page !== undefined) {
-      focusLanding(page);
+  // The browser brings into view only the link that takes focus, so a row
+  // whose ring shows comes into view whole, the ring and anything beneath
+  // the link included, however focus came: a key, Tab or a landing.
+  const onFocus = (event: FocusEvent) => {
+    if (event.target === link.current && event.target.matches(":focus-visible")) {
+      event.currentTarget.scrollIntoView?.({ block: "nearest" });
     }
   };
+  // Opening the thread already open beside the list lands in its pane.
+  const openAgain = () => landFrom(link.current);
   const selection = useContext(ListSelection);
   const key = threadKey(thread);
   const selected = selection?.isSelected(key) === true;
@@ -189,13 +188,21 @@ export function ThreadRow({
   const { open_asks: asks } = thread;
   const ask = asks.lead;
   const Heading = headings[level];
-  const status = ask === undefined ? settledWords(thread) : undefined;
+  // A Settled thread says so, and who settled it, in words, since a phone
+  // shows no tooltip, ahead of how its asks ended, so a narrow row that cuts
+  // the line still shows it.
+  const statusParts = [
+    settledByWords(thread),
+    ask === undefined ? asksOutcomeWords(thread) : undefined,
+  ].filter((part) => part !== undefined);
+  const status = statusParts.length === 0 ? undefined : statusParts.join(" · ");
   const notes = strandedTags(thread);
   const classes = ["thread-row", thread.unread > 0 ? "unread" : "", selected ? "selected" : ""];
   return (
     <li
       className={classes.filter(Boolean).join(" ")}
       onClickCapture={onClickCapture}
+      onFocus={onFocus}
       {...press.handlers}
     >
       {selection !== undefined && (!selection.touch || selection.selecting) && (

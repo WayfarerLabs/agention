@@ -2,7 +2,8 @@ import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-libra
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { request } from "./api.ts";
 import { keepDraft, readDraft, signOutMark } from "./device.ts";
-import { matchRoute, navigate, safeReturnPath } from "./router.tsx";
+import { navigate, safeReturnPath } from "./router.tsx";
+import { matchRoute } from "./routes.ts";
 import {
   csrf,
   FakeApi,
@@ -37,6 +38,8 @@ describe("routes", () => {
     ["/sessions", { name: "sessions" }],
     // The page agents' registrations name, which shows the sessions view.
     ["/registrations", { name: "sessions" }],
+    // A registration waiting, on the sessions view, by its number.
+    ["/registrations/7", { name: "registration", id: 7 }],
     ["/settings", { name: "settings" }],
     // A section of Settings by its slug, which the Settings view looks up.
     ["/settings/voice", { name: "settings-section", section: "voice" }],

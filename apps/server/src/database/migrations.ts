@@ -1,3 +1,5 @@
+// cspell:ignore unixepoch
+
 // The SQLite application id, `AGN1` in ASCII, which marks a database file as
 // Agention's in its header.
 export const applicationId = 0x41474e31;
@@ -679,10 +681,229 @@ export const migrations: readonly string[] = [
   END;
   `,
   `
+  -- The audit log: one row per event, in the order events were recorded. seq
+  -- is the event's place in that order and its metadata.sequence; AUTOINCREMENT
+  -- never reuses one, even once pruning empties the table, and each event takes
+  -- the next. uid is its metadata.uid, a random UUID. event is the OCSF object
+  -- as the builder wrote it; the other columns copy its fields for filtering.
+  -- credential_id is the credential's id as text, null for the command line and
+  -- for no credential. open_until marks a coalesced failure: until then later
+  -- failures of its kind raise its count, and no sink receives it.
+  CREATE TABLE audit_events (
+    seq INTEGER PRIMARY KEY AUTOINCREMENT,
+    uid TEXT NOT NULL UNIQUE CHECK (length(uid) = 36),
+    time INTEGER NOT NULL,
+    class_uid INTEGER NOT NULL CHECK (class_uid IN (3002, 3004, 6003)),
+    action TEXT NOT NULL CHECK (length(action) BETWEEN 1 AND 64),
+    outcome TEXT NOT NULL CHECK (outcome IN ('success', 'failure')),
+    credential_kind TEXT NOT NULL
+      CHECK (credential_kind IN ('browser_session', 'api_key', 'registration', 'cli', 'none')),
+    credential_id TEXT
+      CHECK ((credential_id IS NULL) = (credential_kind IN ('cli', 'none'))),
+    event TEXT NOT NULL CHECK (json_valid(event) AND json_type(event) = 'object'),
+    open_until INTEGER CHECK (open_until IS NULL OR (outcome = 'failure' AND open_until > time))
+  ) STRICT;
+  -- The coalesced failures, by the end of their minute: the open ones, which
+  -- coalescing looks up and delivery stops before.
+  CREATE INDEX audit_events_open ON audit_events (open_until) WHERE open_until IS NOT NULL;
+
+  -- Each event takes the next sequence, and carries its own seq and uid.
+  CREATE TRIGGER audit_events_in_order BEFORE INSERT ON audit_events
+  WHEN new.seq IS NOT coalesce((SELECT seq FROM sqlite_sequence WHERE name = 'audit_events'), 0) + 1
+    OR json_extract(new.event, '$.metadata.sequence') IS NOT new.seq
+    OR json_extract(new.event, '$.metadata.uid') IS NOT new.uid
+  BEGIN
+    SELECT RAISE(ABORT, 'an audit event takes the next sequence and carries its seq and uid');
+  END;
+
+  -- An event never changes, but for an open coalesced failure, which no sink
+  -- has received: its count rises and its end_time moves on, within its
+  -- minute, both staying integers, and nothing else changes; or it closes,
+  -- open_until becoming null and nothing else changing, as delivery closes it
+  -- once it takes it.
+  CREATE TRIGGER audit_events_fixed BEFORE UPDATE ON audit_events
+  WHEN NOT (old.open_until IS NOT NULL AND new.open_until IS NULL
+      AND new.seq IS old.seq AND new.uid IS old.uid AND new.time IS old.time
+      AND new.class_uid IS old.class_uid AND new.action IS old.action
+      AND new.outcome IS old.outcome AND new.credential_kind IS old.credential_kind
+      AND new.credential_id IS old.credential_id AND new.event IS old.event)
+  AND (old.open_until IS NULL
+    OR EXISTS (SELECT 1 FROM audit_sinks WHERE delivered_seq >= old.seq)
+    OR new.seq IS NOT old.seq OR new.uid IS NOT old.uid OR new.time IS NOT old.time
+    OR new.class_uid IS NOT old.class_uid OR new.action IS NOT old.action
+    OR new.outcome IS NOT old.outcome OR new.credential_kind IS NOT old.credential_kind
+    OR new.credential_id IS NOT old.credential_id OR new.open_until IS NOT old.open_until
+    OR json_type(new.event, '$.count') IS NOT 'integer'
+    OR json_type(new.event, '$.end_time') IS NOT 'integer'
+    OR json_remove(new.event, '$.count', '$.end_time')
+      IS NOT json_remove(old.event, '$.count', '$.end_time')
+    OR json_extract(new.event, '$.count') <= json_extract(old.event, '$.count')
+    OR json_extract(new.event, '$.end_time') < json_extract(old.event, '$.end_time')
+    OR json_extract(new.event, '$.end_time') >= old.open_until)
+  BEGIN
+    SELECT RAISE(ABORT, 'an audit event changes only as an open failure counts another or closes');
+  END;
+
+  -- Only the oldest event is ever removed, and only once every sink has it.
+  CREATE TRIGGER audit_events_pruned_in_order BEFORE DELETE ON audit_events
+  WHEN old.seq IS NOT (SELECT min(seq) FROM audit_events)
+    OR EXISTS (SELECT 1 FROM audit_sinks WHERE delivered_seq < old.seq)
+  BEGIN
+    SELECT RAISE(ABORT, 'only the oldest audit event is removed, once every sink has it');
+  END;
+
+  -- Each sink's cursor: the kind it is configured as, which names it, and the
+  -- last sequence it delivered, which only moves forward. A sink's row stays
+  -- when the sink is no longer configured, so retention waits for it, until
+  -- agention audit forget-sink removes it.
+  CREATE TABLE audit_sinks (
+    name TEXT PRIMARY KEY CHECK (name IN ('stdout', 'file')),
+    delivered_seq INTEGER NOT NULL CHECK (delivered_seq >= 0),
+    created_at INTEGER NOT NULL
+  ) STRICT, WITHOUT ROWID;
+  CREATE TRIGGER audit_sinks_forward BEFORE UPDATE OF delivered_seq ON audit_sinks
+  WHEN new.delivered_seq < old.delivered_seq
+  BEGIN
+    SELECT RAISE(ABORT, 'a sink''s cursor only moves forward');
+  END;
+
+  -- This instance's id: random and not secret, made once with this migration
+  -- and never changed after, which every audit event carries so a destination
+  -- shared by several servers tells them apart.
+  ALTER TABLE instance ADD COLUMN uid TEXT
+    CHECK (uid IS NULL OR (length(uid) = 32 AND uid NOT GLOB '*[^0-9a-f]*'));
+  UPDATE instance SET uid = lower(hex(randomblob(16)));
+  CREATE TRIGGER instance_uid_fixed BEFORE UPDATE OF uid ON instance
+  WHEN old.uid IS NOT NULL AND new.uid IS NOT old.uid
+  BEGIN
+    SELECT RAISE(ABORT, 'a server''s instance id never changes');
+  END;
+
+  -- A browser session's id: random and not secret, so the audit log can name
+  -- the session without its cookie or anything derived from it. The table is
+  -- rebuilt to hold it as a constrained column, and each session open now gets
+  -- one.
+  CREATE TABLE browser_sessions_with_ids (
+    hash BLOB PRIMARY KEY CHECK (length(hash) = 32),
+    id TEXT NOT NULL UNIQUE CHECK (length(id) = 32 AND id NOT GLOB '*[^0-9a-f]*'),
+    person_id INTEGER NOT NULL REFERENCES people (id),
+    passkey_id INTEGER NOT NULL REFERENCES passkeys (id) ON DELETE CASCADE,
+    csrf_token TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    idle_expires_at INTEGER NOT NULL,
+    absolute_expires_at INTEGER NOT NULL
+  ) STRICT, WITHOUT ROWID;
+  INSERT INTO browser_sessions_with_ids (hash, id, person_id, passkey_id, csrf_token, created_at,
+      idle_expires_at, absolute_expires_at)
+    SELECT hash, lower(hex(randomblob(16))), person_id, passkey_id, csrf_token, created_at,
+      idle_expires_at, absolute_expires_at
+    FROM browser_sessions;
+  DROP TABLE browser_sessions;
+  ALTER TABLE browser_sessions_with_ids RENAME TO browser_sessions;
+  CREATE TRIGGER browser_sessions_id_fixed BEFORE UPDATE OF id ON browser_sessions
+  WHEN new.id IS NOT old.id
+  BEGIN
+    SELECT RAISE(ABORT, 'a browser session''s id never changes');
+  END;
+  `,
+  `
+  -- The operator's saved views, each a name and one thread list. view is the
+  -- list as the API reads it, a JSON object holding every part, those at
+  -- their default when it was saved included. A view is updated in place, as
+  -- a group is. Names are unique ignoring the case of ASCII letters, and ids
+  -- never repeat, so nothing naming a removed view reaches a later one.
+  CREATE TABLE saved_views (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    view TEXT NOT NULL CHECK (json_valid(view) AND json_type(view) = 'object'),
+    created_at INTEGER NOT NULL
+  ) STRICT;
+  `,
+  `
+  -- Whether a saved view notifies the operator: an agent's message notifies
+  -- when its thread then matches the list of any view that does, by its
+  -- filters alone. It follows the view: a rename keeps it, a replaced list is
+  -- what the next check matches, and removing the view removes it. No view
+  -- that notifies has search, overdue, or the agent's reading on, which the
+  -- store keeps so. Only the web UI's notification routes read or write it; no
+  -- saved views operation selects it.
+  ALTER TABLE saved_views ADD COLUMN notifies INTEGER NOT NULL DEFAULT 0
+    CHECK (notifies IN (0, 1));
+
+  -- The starting view, Blocking asks, which notifies: added once, numbered
+  -- past a name a view already has, ignoring the case of ASCII letters as the
+  -- name's uniqueness does, and not added while 200 views, the most there can
+  -- be, exist. Its list is the impact filter alone, every part stored as saved
+  -- views store one.
+  INSERT INTO saved_views (name, view, created_at, notifies)
+  SELECT name,
+    '{"impact":"blocking","overdue":false,"unread":false,"include_archived":false,"sort":"priority","reverse":false}',
+    unixepoch() * 1000, 1
+  FROM (
+    WITH RECURSIVE n (i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 200)
+    SELECT IIF(i = 1, 'Blocking asks', 'Blocking asks ' || i) AS name, i FROM n
+  )
+  WHERE name COLLATE NOCASE NOT IN (SELECT name FROM saved_views)
+    AND (SELECT count(*) FROM saved_views) < 200
+  ORDER BY i
+  LIMIT 1;
+
+  -- The devices the operator turned notifications on for: each browser push
+  -- subscription, by the endpoint its push service issued, with the keys that
+  -- encrypt to it, which are secrets the server holds. A subscription goes with
+  -- the passkey that signed its device in. session_id is the id of the browser
+  -- session that registered or last refreshed it, with no foreign key, so the
+  -- session expiring leaves it; signing that session out removes it. One
+  -- browser session holds at most one. label is what the device reported of
+  -- its browser and platform. accepted_at is when a push service last accepted
+  -- a send to it.
+  CREATE TABLE push_subscriptions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    endpoint TEXT NOT NULL UNIQUE CHECK (length(endpoint) BETWEEN 1 AND 2048),
+    p256dh BLOB NOT NULL CHECK (length(p256dh) = 65),
+    auth BLOB NOT NULL CHECK (length(auth) = 16),
+    passkey_id INTEGER NOT NULL REFERENCES passkeys (id) ON DELETE CASCADE,
+    session_id TEXT NOT NULL UNIQUE
+      CHECK (length(session_id) = 32 AND session_id NOT GLOB '*[^0-9a-f]*'),
+    label TEXT NOT NULL CHECK (length(label) BETWEEN 1 AND 60),
+    created_at INTEGER NOT NULL,
+    accepted_at INTEGER
+  ) STRICT;
+  CREATE INDEX push_subscriptions_passkey ON push_subscriptions (passkey_id);
+
+  -- The message of the thread that last notified the operator, which the
+  -- server sets on the operator's own marks, never the operator. Raising the
+  -- read or archive mark to it or past it clears it, as does a send no device
+  -- accepted.
+  ALTER TABLE thread_marks ADD COLUMN notified_seq INTEGER CHECK (notified_seq >= 1);
+
+  -- The server's push signing key, the P-256 private scalar, made by the first
+  -- agention serve that finds none, after which it never changes: every
+  -- device's subscription is bound to its public half.
+  ALTER TABLE instance ADD COLUMN vapid_private_key BLOB
+    CHECK (length(vapid_private_key) = 32);
+  CREATE TRIGGER instance_vapid_key_fixed BEFORE UPDATE OF vapid_private_key ON instance
+  WHEN old.vapid_private_key IS NOT NULL
+    AND new.vapid_private_key IS NOT old.vapid_private_key
+  BEGIN
+    SELECT RAISE(ABORT, 'a server''s push key never changes');
+  END;
+  `,
+  `
+  -- Whether a message settles its thread: says its matter is over, with why in
+  -- its text. A thread is Settled while its latest message settles it, which
+  -- the store derives, so nothing on threads stores it. A thread's first
+  -- message never settles, and a settling message has text; that it leaves no
+  -- ask open the store checks, since this row cannot see the asks. Every
+  -- earlier message settles nothing.
+  ALTER TABLE messages ADD COLUMN settles INTEGER NOT NULL DEFAULT 0
+    CHECK (settles IN (0, 1) AND (settles = 0 OR (seq > 1 AND text IS NOT NULL)));
+  `,
+  `
   -- Monitoring. last_seen_at is now when the session's agent last checked
   -- in, any call but its bridge's background ones, and last_seen_version the
   -- agent API version of the call that stamped it, null for a stamp made
-  -- before this migration, which came from a version below 8. background_at
+  -- before this migration, which came from a version below 9. background_at
   -- is when its bridge last made a background request, null until one does.
   ALTER TABLE sessions ADD COLUMN last_seen_version INTEGER CHECK (last_seen_version >= 1);
   ALTER TABLE sessions ADD COLUMN background_at INTEGER;

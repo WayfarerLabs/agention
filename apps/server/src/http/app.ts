@@ -7,6 +7,7 @@ import {
 } from "@wayfarerlabs/agention-api";
 import { Hono, type MiddlewareHandler } from "hono";
 import { bodyLimit } from "hono/body-limit";
+import { failureRecorder } from "../audit/record.ts";
 import { ApiError } from "../errors.ts";
 import type { Store, VoiceEnvironment } from "../store/index.ts";
 import { openAiCompatible, type TranscriptionProvider } from "../transcription/provider.ts";
@@ -32,15 +33,18 @@ import { serveWebUi } from "./web-ui.ts";
 // pair. An upload's body is the file, up to maxFileBytes.
 export const maxBodyBytes = 2 * 1024 * 1024;
 
-// The content security policy of every response but the diagram frame's and
-// files': the UI loads only its own scripts, styles, images and media, talks
-// only to its own origin, and cannot be framed. Message text is rendered
-// inert, and this backs that up. The UI frames only the diagram frame, and
-// shows the images it makes from the frame's answers as blob: URLs.
+// The content security policy of every response whose route declares none of
+// its own: the UI loads only its own scripts, styles, images, media, web app
+// manifest, and workers, talks only to its own origin, and cannot be framed.
+// Message text is rendered inert, and this backs that up. The UI frames only
+// the diagram frame, and shows the images it makes from the frame's answers
+// as blob: URLs. worker-src states what script-src already implies for
+// workers, so a later change to scripts cannot widen them.
 export function contentSecurityPolicy(origin: string): string {
   return (
     "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob:; " +
-    `media-src 'self'; frame-src ${origin}${diagramFramePath}; connect-src 'self'; ` +
+    `media-src 'self'; manifest-src 'self'; worker-src 'self'; ` +
+    `frame-src ${origin}${diagramFramePath}; connect-src 'self'; ` +
     "base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
   );
 }
@@ -96,6 +100,8 @@ export interface AppOptions {
   transcription?: TranscriptionProvider;
   // Whether to serve the API's documentation under /docs/api/.
   apiDocs?: boolean;
+  // The server's push public key, base64url (push/vapid.ts).
+  pushPublicKey: string;
 }
 
 const notFoundBody: ErrorBody = { error: { code: "not_found", message: "not found" } };
@@ -114,6 +120,7 @@ export function createApp(options: AppOptions): Hono {
   const budgets = new RateBudgets(options.rates ?? defaultRates, store.clock);
   const shutdown = options.shutdown ?? new AbortController().signal;
   const log = options.log ?? ((message: string) => process.stderr.write(`agention: ${message}\n`));
+  const recordFailure = failureRecorder(store, log);
   const app = new Hono();
 
   app.use(securityHeaders(origin));
@@ -164,7 +171,7 @@ export function createApp(options: AppOptions): Hono {
     (isUploadRequest(c.req.method, c.req.url) ? fileLimit : requestLimit)(c, next),
   );
 
-  app.route("/api/agent", agentApi({ store, origin, budgets, shutdown, log }));
+  app.route("/api/agent", agentApi({ store, origin, budgets, recordFailure, shutdown, log }));
   app.route(
     "/api/web",
     webApi({
@@ -174,12 +181,17 @@ export function createApp(options: AppOptions): Hono {
       budgets,
       voiceEnvironment: options.voiceEnvironment ?? {},
       transcription: options.transcription ?? openAiCompatible(),
+      pushPublicKey: options.pushPublicKey,
       log,
+      recordFailure,
       shutdown,
     }),
   );
   app.on(versionsDeclaration.method, "/api/operator", (c) => c.json(servedVersions));
-  app.route(operatorApiPrefix, operatorApi({ store, budgets, shutdown, log }));
+  app.route(
+    operatorApiPrefix,
+    operatorApi({ store, origin, budgets, recordFailure, shutdown, log }),
+  );
   app.all("/api", (c) => c.json(notFoundBody, 404));
   app.all("/api/*", (c) => c.json(notFoundBody, 404));
   if (options.apiDocs === true) {

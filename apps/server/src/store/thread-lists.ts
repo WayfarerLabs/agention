@@ -16,9 +16,9 @@ import {
   parseBranch,
   parsePullRequest,
   priority,
-  priorityFilter,
   type Rollup,
   type SessionThreadsQuery,
+  settledFilter,
   shortFormKey,
   type SummaryLinks,
   type ThreadActionInput,
@@ -47,7 +47,6 @@ import {
   type Lead,
   noAnswerBy,
   pageOf,
-  priorityRank,
   type ThreadRow,
   threadsSeen,
   toThreadSummary,
@@ -107,6 +106,10 @@ const listParts = {
   not_archived: { keeps: "NOT th.archived", on: (query) => !query.include_archived },
   search: { keeps: `${titleSearch} OR ${messageSearch}`, on: searching },
   status: { keeps: "th.status = :status", on: (query) => query.status !== undefined },
+  settled: {
+    keeps: "IIF(:settled = 'only', th.settled, NOT th.settled)",
+    on: (query) => query.settled !== undefined,
+  },
   unread: { keeps: "th.unread > 0", on: (query) => query.unread },
   // A live message by the viewer beyond the other party's read mark, and for
   // stranded, while the session is quiet, has no active credential, is not
@@ -154,9 +157,9 @@ type Parts = Record<keyof typeof listParts, Part>;
 const sessionParts: Parts = { ...listParts, search: { keeps: titleSearch, on: searching } };
 
 // What each filter on asks keeps of open asks, over open_asks as o, at the
-// value the query binds for it.
+// value the query binds for it: priority binds its set as a JSON array.
 const askKeeps: Record<AskFilter, string> = {
-  priority: `${priorityRank("o.priority")} <= ${priorityRank(":priority")}`,
+  priority: "o.priority IN (SELECT value FROM json_each(:priority))",
   impact: "o.impact = :impact",
   overdue: "o.answer_by < :now",
   effort: `${effortRank("o.effort")} <= ${effortRank(":effort")}`,
@@ -236,8 +239,9 @@ function parametersOf(query: ThreadFilters, viewing: ViewerAndCutoff, now: numbe
     now,
     search: query.search === undefined ? null : ftsQuery(query.search),
     status: query.status ?? null,
+    settled: query.settled ?? null,
     agent_read: query.agent_read ?? null,
-    priority: query.priority ?? null,
+    priority: JSON.stringify(query.priority ?? []),
     impact: query.impact ?? null,
     effort: query.effort ?? null,
     agent: JSON.stringify(query.agent ?? []),
@@ -549,15 +553,36 @@ function reachOf(store: Store, identity: Identity, now: number): Reach {
   };
 }
 
-// totalOf counts the threads a query's list holds, across every session the
-// viewer reaches.
-function totalOf(reach: Reach, query: ThreadFilters): number {
+// totalOf counts the threads a query's list holds, of those scope admits: by
+// default every session the viewer reaches.
+function totalOf(reach: Reach, query: ThreadFilters, scope = reached): number {
   const { total } = listStatement(
     reach.db,
-    `${threadsSeen(reached, leadOf(query, defaultSort))}
+    `${threadsSeen(scope, leadOf(query, defaultSort))}
      SELECT count(*) AS total FROM seen th WHERE ${where(query)}`,
   ).get({ ...reach.scope, ...parametersOf(query, reach.viewing, reach.now) }) as { total: number };
   return total;
+}
+
+// threadKept says whether the operator's list, under these filters, keeps
+// the thread, as the viewer sees it now: the list's own total, scoped to the
+// one thread, so no filter is written twice. The filters may be a whole view,
+// whose order and grouping play no part, since the list keeps a thread by
+// its filters alone. The caller runs it in its transaction.
+export function threadKept(
+  store: Store,
+  threadId: number,
+  viewer: number,
+  filters: ThreadFilters,
+  now: number,
+): boolean {
+  const reach = {
+    db: store.db,
+    viewing: viewerAndCutoff(store, viewer, now),
+    now,
+    scope: { thread: threadId },
+  };
+  return totalOf(reach, filters, "t.id = :thread") > 0;
 }
 
 // The list's position among every message: the latest message's position
@@ -846,9 +871,13 @@ export function countThreads(store: Store, identity: Identity, query: ThreadFilt
         any: total(statusChosen(undefined)),
         ...each(threadStatus.options, statusChosen),
       },
+      settled: {
+        any: total({ settled: undefined }),
+        ...each(settledFilter.options, (settled) => ({ settled })),
+      },
       priority: {
         any: total({ priority: undefined }),
-        ...each(priorityFilter.options, (priority) => askChosen({ priority })),
+        ...each(priority.options, (level) => askChosen({ priority: [level] })),
       },
       impact: {
         any: total({ impact: undefined }),

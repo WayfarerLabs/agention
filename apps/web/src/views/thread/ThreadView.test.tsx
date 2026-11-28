@@ -742,6 +742,23 @@ describe("the head", () => {
     expect(line?.textContent).toBe(says);
   });
 
+  it("shows who settled it and when, above how its asks ended, while it is Settled", async () => {
+    const settledAt = "2026-10-27T11:00:00.000Z";
+    await page.openWith([message(1), message(2, { text: "Merged, so done.", settles: true })], {
+      status: "answered",
+      settled_by: { kind: "session", agent: "builder", session: "main" },
+      updated_at: settledAt,
+    });
+    const line = threadHeader().querySelector(".thread-status.settled");
+    expect(line?.previousElementSibling?.classList.contains("where")).toBe(true);
+    expect(line?.textContent).toContain("main");
+    expect(line?.querySelector("time")?.getAttribute("dateTime")).toBe(settledAt);
+    expect(line?.nextElementSibling?.classList.contains("thread-status")).toBe(true);
+    // The settling message says it settles the thread; the first does not.
+    expect(messageArticle(2).querySelectorAll(".event.settles")).toHaveLength(1);
+    expect(messageArticle(1).querySelector(".event.settles")).toBeNull();
+  });
+
   it("shows no status line while an ask is open or none was asked", async () => {
     await page.openWith([message(1)], { status: "none" });
     expect(threadHeader().querySelector(".thread-status")).toBeNull();
@@ -778,6 +795,36 @@ describe("the head", () => {
       badge?.getAttribute("aria-hidden"),
       badge?.getAttribute("title"),
     ]).toEqual(["T", "true", "Topic"]);
+  });
+
+  it("leads to its session's own page from beside the session's part, a link of its own", async () => {
+    await page.open({
+      thread: threadSummary({ unread: 0, topic: "storage" }),
+      messages: [message(1)],
+    });
+    const where = threadHeader().querySelector(".where") as HTMLElement;
+    const links = within(where).getAllByRole("link");
+    const session = within(where).getByRole("link", { name: "Session main" });
+    const opens = within(where).getByRole("link", { name: "Open session builder/main" });
+    expect(opens.getAttribute("href")).toBe("/sessions/builder/main");
+    // It follows the session's part, before the topic's, and neither holds
+    // the other.
+    expect(links.indexOf(opens)).toBe(links.indexOf(session) + 1);
+    expect(session.contains(opens) || opens.contains(session)).toBe(false);
+    // The agent has no page of its own, so its part leads to its threads
+    // alone.
+    expect(links).toHaveLength(4);
+  });
+
+  it("leads from its notice of a session without a credential to the session's page", async () => {
+    await page.open({
+      thread: threadSummary({ unread: 0, credential_active: false }),
+      messages: [message(1)],
+    });
+    const notice = document.querySelector(".thread-header ~ .notice") as HTMLElement;
+    expect(within(notice).getByRole("link", { name: "builder/main" }).getAttribute("href")).toBe(
+      "/sessions/builder/main",
+    );
   });
 
   it("keeps returning to the list first opened from across links between threads", async () => {

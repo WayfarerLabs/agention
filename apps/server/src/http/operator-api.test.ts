@@ -10,7 +10,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { authenticateApiKey } from "../auth/api-keys.ts";
 import { listThreads } from "../store/index.ts";
 import { asOf } from "../store/thread-lists.ts";
-import { hour } from "../store/test-fixture.ts";
+import { hour, testOrigin } from "../store/test-fixture.ts";
 import { operatorOperations } from "./operator-operations.ts";
 import { uploaded } from "./file-test-support.ts";
 import { defaultRates } from "./rates.ts";
@@ -130,6 +130,16 @@ async function requests(): Promise<Record<string, Call>> {
     setSessionGroup: ["POST", "/s/builder/main/group", { group: null }],
     setSessionTags: ["POST", "/s/builder/main/tags", { tags: ["infra"] }],
     setAgentTags: ["POST", "/agents/builder/tags", { tags: [] }],
+    // The view saved first, which the others then change and remove.
+    listSavedViews: ["GET", "/saved-views", undefined],
+    createSavedView: [
+      "POST",
+      "/saved-views",
+      { name: "Blocking me", view: { impact: "blocking" } },
+    ],
+    renameSavedView: ["POST", "/saved-views/1/name", { name: "Blocked" }],
+    replaceSavedView: ["POST", "/saved-views/1/view", { view: { unread: true } }],
+    removeSavedView: ["POST", "/saved-views/1/remove", undefined],
     listRegistrations: ["GET", "/registrations", undefined],
     approveRegistration: [
       "POST",
@@ -155,6 +165,8 @@ const granting: Record<Scope, Scope[]> = {
   "sessions:read": ["sessions:read", "sessions:write", "sessions:approve"],
   "sessions:write": ["sessions:write"],
   "sessions:approve": ["sessions:approve"],
+  "saved-views:read": ["saved-views:read", "saved-views:write"],
+  "saved-views:write": ["saved-views:write"],
 };
 
 describe("the operator mount", () => {
@@ -248,6 +260,38 @@ describe("the operator mount", () => {
     });
   });
 
+  it("settles a thread, and lists and counts the threads by it, as the web mount does", async () => {
+    const { secret } = await harness.createKey(["threads:read", "threads:write"]);
+    const sent = await harness.operator(secret, "POST", "/s/builder/main/threads/1/messages", {
+      request_id: "o-1",
+      seen_through: 1,
+      text: "Merged, so done.",
+      settles: true,
+    });
+    expect(codeOf(sent)).toBe("ok");
+    await harness.agent(agent, "POST", "/s/builder/main/threads", newThread("r-2"));
+    const only = await harness.operator(secret, "GET", "/threads?settled=only");
+    expect(only.body).toMatchObject({
+      threads: [{ number: 1, settled_by: { kind: "person", name: "operator" } }],
+      total: 1,
+    });
+    const hidden = await harness.operator(secret, "GET", "/threads?settled=hide");
+    expect(hidden.body).toMatchObject({ threads: [{ number: 2 }], total: 1 });
+    expect((hidden.body as { threads: object[] }).threads[0]).not.toHaveProperty("settled_by");
+    const counts = await harness.operator(secret, "GET", "/threads/counts");
+    expect(counts.body).toMatchObject({ settled: { any: 2, only: 1, hide: 1 } });
+    for (const path of ["/threads?settled=only", "/threads/counts?settled=hide"]) {
+      expect((await harness.operator(secret, "GET", path)).body).toEqual(
+        (await harness.web("GET", path)).body,
+      );
+    }
+    const refused = await harness.operator(secret, "GET", "/threads?settled=yes");
+    expect([codeOf(refused), (refused.body as ErrorBody).error.field]).toEqual([
+      "invalid_input",
+      "settled",
+    ]);
+  });
+
   it("lists and counts the threads by pull request and branch, as the web mount does", async () => {
     const { secret } = await harness.createKey(["threads:read", "threads:write"]);
     const pull = { repo: "acme/agention", number: 135 };
@@ -317,7 +361,7 @@ describe("a key's credential", () => {
   it("is refused by an operation that runs after a revocation it authenticated before", async () => {
     const { key, secret } = await harness.createKey(["threads:read"]);
     const { store } = harness.fixture;
-    const { identity } = authenticateApiKey(store, `Bearer ${secret}`);
+    const { identity } = authenticateApiKey(store, `Bearer ${secret}`, testOrigin);
     await harness.web("POST", `/keys/${key.id}/revoke`);
     expect(() => listThreads(store, identity, threadsQuery.parse({}))).toThrow(
       expect.objectContaining({ code: "unauthenticated" }),

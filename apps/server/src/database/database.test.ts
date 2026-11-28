@@ -706,13 +706,44 @@ describe("a database an earlier release wrote", () => {
     );
   }
 
+  // The columns a later migration adds to a table these databases already
+  // hold, which a test leaves out: those it fills with random values, which a
+  // test cannot know, the instance's id and each browser session's, which
+  // audit-schema.test.ts checks; those notifications add empty, the push key
+  // and the notified mark, which notifications-schema.test.ts checks; and
+  // whether a message settles its thread, which no earlier message does.
+  const laterColumns: Readonly<Record<string, readonly string[]>> = {
+    instance: ["uid", "vapid_private_key"],
+    browser_sessions: ["id"],
+    thread_marks: ["notified_seq"],
+    messages: ["settles"],
+  };
+
   // earlier keeps the tables of rows that a database had before it was opened
-  // at HEAD.
+  // at HEAD, leaving out the columns later migrations add.
   function earlier(
     rows: Record<string, string[]>,
     before: Record<string, string[]>,
   ): Record<string, string[]> {
-    return Object.fromEntries(Object.keys(before).map((name) => [name, rows[name] ?? []]));
+    return Object.fromEntries(
+      Object.keys(before).map((name) => {
+        const later = laterColumns[name] ?? [];
+        return [
+          name,
+          (rows[name] ?? []).map((row) =>
+            later.length === 0
+              ? row
+              : JSON.stringify(
+                  Object.fromEntries(
+                    Object.entries(JSON.parse(row) as Record<string, unknown>).filter(
+                      ([column]) => !later.includes(column),
+                    ),
+                  ),
+                ),
+          ),
+        ];
+      }),
+    );
   }
 
   // unmonitored is the rows before, each session with the columns monitoring
@@ -776,6 +807,9 @@ describe("a database an earlier release wrote", () => {
       const after = rowsOf(database);
       expect(earlier(after, before)).toEqual(unmonitored(before));
       expect([after.session_marks, after.session_updates]).toEqual([[], []]);
+      expect(database.prepare("SELECT DISTINCT settles FROM messages").all()).toEqual([
+        { settles: 0 },
+      ]);
       expect(
         database.prepare("SELECT rowid FROM thread_titles WHERE thread_titles MATCH 'ship*'").all(),
       ).toEqual([{ rowid: 1 }]);
@@ -902,7 +936,7 @@ describe("a database an earlier release wrote", () => {
     }
   });
 
-  it("opens with every earlier row intact, and no files, API keys, message links or monitoring", () => {
+  it("opens with every earlier row intact, no files, API keys, message links, audit events, or monitoring, and the starting saved view", () => {
     const file = path.join(root, "agention.db");
     const before = withRaw(file, (connection) => {
       connection.exec(`PRAGMA application_id = ${applicationId}`);
@@ -942,6 +976,10 @@ describe("a database an earlier release wrote", () => {
           "message_positions",
           "tags",
           "message_links",
+          "audit_events",
+          "audit_sinks",
+          "saved_views",
+          "push_subscriptions",
           "monitor_reports",
         ].sort(),
       );
@@ -952,8 +990,14 @@ describe("a database an earlier release wrote", () => {
         after.attachments,
         after.api_keys,
         after.message_links,
+        after.audit_events,
+        after.audit_sinks,
+        after.push_subscriptions,
         after.monitor_reports,
-      ]).toEqual([[], [], [], [], [], []]);
+      ]).toEqual([[], [], [], [], [], [], [], [], []]);
+      expect(after.saved_views?.map((row) => (JSON.parse(row) as { name: string }).name)).toEqual([
+        "Blocking asks",
+      ]);
     } finally {
       database.close();
     }
@@ -1122,10 +1166,10 @@ describe("passkeys", () => {
         .run(id, `c${id}`);
       database
         .prepare(
-          `INSERT INTO browser_sessions (hash, person_id, passkey_id, csrf_token, created_at,
-             idle_expires_at, absolute_expires_at) VALUES (?, 1, ?, 't', 1, 2, 2)`,
+          `INSERT INTO browser_sessions (hash, id, person_id, passkey_id, csrf_token, created_at,
+             idle_expires_at, absolute_expires_at) VALUES (?, ?, 1, ?, 't', 1, 2, 2)`,
         )
-        .run(Buffer.alloc(32, id), id);
+        .run(Buffer.alloc(32, id), String(id).repeat(32), id);
     }
   });
 

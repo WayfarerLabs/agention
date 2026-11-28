@@ -15,8 +15,9 @@ To set up an instance:
    [approve each session](#approving-agents) as it registers.
 6. [Back it up](#backing-up), and read [Upgrading](#upgrading) before your first upgrade.
 
-[Voice](#voice), to dictate your replies, and [API keys](#api-keys), for programs of yours that read
-or answer Agention as you, are optional. [Commands](#commands) lists every command.
+[Voice](#voice), to dictate your replies, [API keys](#api-keys), for programs of yours that read or
+answer Agention as you, and delivering the [audit log](#audit-log) to your log tooling are optional.
+[Commands](#commands) lists every command.
 
 Two pages go further: [The web UI](web-ui.md) describes the views control by control, and
 [Operator API](operator-api.md) says how your programs call Agention.
@@ -107,17 +108,22 @@ rules allow. Tailscale Funnel would publish it to the whole internet; Agention d
 agention serve --data ~/.local/share/agention --origin https://agention.example.com --name Work
 ```
 
-| Option               | Meaning                                                                                                                  |
-| -------------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| `--data DIR`         | The data directory, which holds the database, `agention.db`; required                                                    |
-| `--origin URL`       | The HTTPS origin people and agents reach the server at; required                                                         |
-| `--listen ADDR`      | The IP address, never a name, and port to listen on, by default `127.0.0.1:8080`; IPv6 goes in brackets, as `[::1]:8080` |
-| `--tls-cert FILE`    | The TLS certificate chain, in PEM, for the server to terminate TLS itself                                                |
-| `--tls-key FILE`     | The certificate's private key, in PEM; give both TLS options or neither                                                  |
-| `--allow-plain-http` | Allow plain HTTP on an address other than loopback                                                                       |
-| `--quiet-minutes N`  | Minutes, 1 to 10,080, after which a session whose agent has not checked in is quiet; 15 by default                       |
-| `--name NAME`        | The server's name, 1 to 40 characters on one line, set by its first start                                                |
-| `--api-docs`         | Serve the API's documentation, without sign-in, under `/docs/api/`, for [writing programs against it](operator-api.md)   |
+| Option                     | Meaning                                                                                                                  |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `--data DIR`               | The data directory, which holds the database, `agention.db`; required                                                    |
+| `--origin URL`             | The HTTPS origin people and agents reach the server at; required                                                         |
+| `--listen ADDR`            | The IP address, never a name, and port to listen on, by default `127.0.0.1:8080`; IPv6 goes in brackets, as `[::1]:8080` |
+| `--tls-cert FILE`          | The TLS certificate chain, in PEM, for the server to terminate TLS itself                                                |
+| `--tls-key FILE`           | The certificate's private key, in PEM; give both TLS options or neither                                                  |
+| `--allow-plain-http`       | Allow plain HTTP on an address other than loopback                                                                       |
+| `--quiet-minutes N`        | Minutes, 1 to 10,080, after which a session whose agent has not checked in is quiet; 15 by default                       |
+| `--name NAME`              | The server's name, 1 to 40 characters on one line, set by its first start                                                |
+| `--api-docs`               | Serve the API's documentation, without sign-in, under `/docs/api/`, for [writing programs against it](operator-api.md)   |
+| `--audit-stdout`           | Deliver the [audit log](#sinks) to standard output                                                                       |
+| `--audit-dir DIR`          | Deliver the audit log to files in `DIR`                                                                                  |
+| `--audit-group NAME`       | Share `--audit-dir` with a group, for a collector that runs as its own user                                              |
+| `--audit-keep-days N`      | The renamed audit files to keep, 1 to 3,650; 30 by default                                                               |
+| `--audit-retention-days N` | Days, 1 to 36,500, to keep audit events, or 0 to keep them forever; 365 by default                                       |
 
 [Giving it an HTTPS origin](#giving-it-an-https-origin) says when to set `--listen` and the TLS
 options. Three optional environment variables
@@ -331,19 +337,21 @@ and give the bridge the server's origin; on anything else,
 approval. The bridge needs Node.js 24 or later, and reads its settings from the environment the
 agent host gives it:
 
-| Variable                   | Meaning                                                                                                                                      |
-| -------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| `AGENTION_URL`             | The server's origin, spelled as `--origin` gives it; required                                                                                |
-| `AGENTION_CONNECT`         | A host and port to connect to in place of the origin's, such as a tunnel's; optional                                                         |
-| `AGENTION_TMUX_SOCKET`     | The socket of the tmux server this session's agent host runs in, set per session, to monitor its terminal; optional                          |
-| `AGENTION_HARNESS_PROFILE` | How to read that terminal, `auto` by default ([Monitoring a session's terminal](#monitoring-a-sessions-terminal))                            |
-| `AGENTWORKS_AGENT`         | The agent's name, unless the agent's `register` call gives one first; a bridge started with this session's key on disk serves this session   |
-| `AGENTWORKS_SESSION`       | The session's name, unless the agent's `register` call gives one first; a bridge started with this session's key on disk serves this session |
-| `NODE_EXTRA_CA_CERTS`      | Node's own setting: a file of certificate authorities to trust, for a server with a private one                                              |
+| Variable                   | Meaning                                                                                                                                                                                                            |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `AGENTION_URL`             | The server's origin, spelled as `--origin` gives it; required                                                                                                                                                      |
+| `AGENTION_CONNECT`         | A host and port to connect to in place of the origin's, such as a tunnel's; optional                                                                                                                               |
+| `AGENTION_AGENT`           | The agent's name, unless the agent's `register` call gives one first; a bridge started with this session's key on disk serves this session                                                                         |
+| `AGENTION_SESSION`         | The session's name, unless the agent's `register` call gives one first; set by whatever starts each session, so each session has its own, and a bridge started with this session's key on disk serves this session |
+| `AGENTION_TMUX_SOCKET`     | The socket of the tmux server this session's agent host runs in, set per session, to monitor its terminal; optional                                                                                                |
+| `AGENTION_HARNESS_PROFILE` | How to read that terminal, `auto` by default ([Monitoring a session's terminal](#monitoring-a-sessions-terminal))                                                                                                  |
+| `NODE_EXTRA_CA_CERTS`      | Node's own setting: a file of certificate authorities to trust, for a server with a private one                                                                                                                    |
 
-Names are 1 to 63 of `a-z`, `0-9`, `_` and `-`, starting with a letter or digit. The bridge refuses
-to work while `NODE_TLS_REJECT_UNAUTHORIZED` is `0`, which would let its tokens cross TLS that Node
-has not verified.
+Names are 1 to 63 of `a-z`, `0-9`, `_` and `-`, starting with a letter or digit. The bridge also
+reads `AGENTWORKS_AGENT` and `AGENTWORKS_SESSION`, which Agentworks sets, for a name whose
+`AGENTION_` variable is unset or empty. The bridge refuses to work while
+`NODE_TLS_REJECT_UNAUTHORIZED` is `0`, which would let its tokens cross TLS that Node has not
+verified.
 
 ### Installing the plugins
 
@@ -357,14 +365,14 @@ To pin it to a release, the latest in this example, in Claude Code:
 <!-- x-release-please-start-version -->
 
 ```bash
-claude plugin marketplace add WayfarerLabs/agention#v0.7.0
+claude plugin marketplace add WayfarerLabs/agention#v0.8.0
 claude plugin install agention@agention
 ```
 
 In Codex:
 
 ```bash
-codex plugin marketplace add WayfarerLabs/agention --ref v0.7.0
+codex plugin marketplace add WayfarerLabs/agention --ref v0.8.0
 codex plugin add agention@agention
 ```
 
@@ -417,11 +425,11 @@ server over standard input and output, one process for each agent session, on a 
 <!-- x-release-please-start-version -->
 
 ```bash
-npx -y @wayfarerlabs/agention-mcp@0.7.0
+npx -y @wayfarerlabs/agention-mcp@0.8.0
 ```
 
 [skill]:
-  https://github.com/WayfarerLabs/agention/blob/v0.7.0/apps/agent-plugin/skills/agention/SKILL.md
+  https://github.com/WayfarerLabs/agention/blob/v0.8.0/apps/agent-plugin/skills/agention/SKILL.md
 
 <!-- x-release-please-end -->
 
@@ -466,9 +474,10 @@ prompt on the screen is then beside the reason, such as a menu the host shows at
 while a permission prompt or another prompt with no reason is what stopped it. No profile tells a
 reason yet.
 
-The sessions view shows each connected session's condition, apart from the state its agent reports,
-flags each one at a permission prompt or another prompt, or stopped by something, as **Needs you**,
-and lists just those; a stranded thread's reason names its session's condition
+The sessions view shows each connected session's condition on its row and on the session's own page,
+apart from the state its agent reports, flags each one at a permission prompt or another prompt, or
+stopped by something, as **Needs you**, and lists just those; the session's page also names the
+profile its bridge reads the terminal with. A stranded thread's reason names its session's condition
 ([The web UI](web-ui.md#the-sessions-view)).
 
 The bridge takes the tmux server's socket and how to read the terminal from options or variables, an
@@ -520,10 +529,11 @@ a tmux that leaves the pane's formats empty, a pane that does not run the bridge
 one pane, or a pane whose first process no longer holds the terminal. A profile name it doesn't know
 is logged once, and the strict generic profile reads the terminal instead.
 
-A bridge started for the session that `AGENTWORKS_AGENT` and `AGENTWORKS_SESSION` name, with its key
-already on disk, as when an Agentworks session restarts, reports as it starts; any other reports
-once its agent registers or calls a tool. Several bridges can run for one session, as Codex starts a
-new one without ending the old; only the one started or called last reports.
+A bridge started for the session that `AGENTION_AGENT` and `AGENTION_SESSION` name, or
+`AGENTWORKS_AGENT` and `AGENTWORKS_SESSION` in their place, with its key already on disk, as when an
+Agentworks session restarts, reports as it starts; any other reports once its agent registers or
+calls a tool. Several bridges can run for one session, as Codex starts a new one without ending the
+old; only the one started or called last reports.
 
 ### Reaching the server through a tunnel
 
@@ -533,21 +543,35 @@ through an SSH reverse tunnel from the server's machine, with the tunnel's port 
 
 ## Approving agents
 
-A session that registers appears under **Waiting for approval**, at the top of **Sessions**, with
-its code, such as `7KQ2M-X9D4R`, in large type. Approve it only if the code matches the one the
-agent relayed to you: a registration made with any other key shows a different code. A registration
-not decided within an hour expires.
+A session that registers appears as a row under **Waiting for approval**, at the top of
+**Sessions**, named by the agent and the session it proposes and marked as a new agent, a new
+session, or an existing session. Choosing the row opens its page, beside the sessions' rows on a
+desktop's screen and on its own on a phone: its code, such as `7KQ2M-X9D4R`, in large type, then
+what it proposes, with the credentials of an existing session it proposes, whose name opens that
+session, and when it was submitted and when it expires. Approve it only if the code matches the one
+the agent relayed to you: a registration made with any other key shows a different code. A
+registration not decided within an hour expires.
 
-Approving grants the credential an agent and a session, each existing or new, under the names the
-agent proposed or others you type. Approving onto an existing session grants its whole history and
-lets the credential act as the session, so do that only to replace a credential an agent lost; when
-the proposed session already exists, you choose between it and a new one. **Group** and **Tags**
-open the pickers that [Groups and tags](web-ui.md#groups-and-tags) describes, and what you choose
-there is applied with the approval, not before; a group you create in the picker is created as you
-pick it. What you leave unpicked stays as it is: a new session has no group or tags, and an existing
-one keeps its own, which the pickers start from once you choose it. Choosing another session or
-another agent, or naming the new agent otherwise, starts your choices over; a new session keeps them
-however you name it. **Reject** refuses a registration.
+**Approve** grants the credential the agent and the session it proposes, as its **Approve grants**
+line says, and opens that session. **Change agent or session** shows the other choices: an agent and
+a session, each existing or new, under the names the agent proposed or others you type. Approving
+onto an existing session grants its whole history and lets the credential act as the session, so do
+that only to replace a credential an agent lost. When the proposed session already exists, as when
+an agent that lost its credential registers again, nothing is chosen for you: **Approve as**
+followed by the session's name grants that session, with the warning about its history, and
+**Approve as a new session** grants a new one under the name above it, which you can change; Enter
+in a field grants the new one. That session's own row also says **Registration waiting**, leading to
+the request. **Group** and **Tags** open the pickers that
+[Groups and tags](web-ui.md#groups-and-tags) describes, and what you choose there is applied with
+the approval, not before; a group you create in the picker is created as you pick it. What you leave
+unpicked stays as it is: a new session has no group or tags, and an existing one keeps its own,
+which the pickers start from once you choose it. When the proposed session already exists, the
+pickers start from its own group and tags, and either button gives the session it approves what they
+show: **Approve as** keeps them as shown for that session, and **Approve as a new session** gives
+the new session the same. Choosing another session or another agent, or naming the new agent
+otherwise, starts your choices over; a new session keeps them however you name it. **Reject**,
+beside **Approve**, refuses a registration and returns to the rows. While an approval or a rejection
+is on its way, neither can be sent again.
 
 **Revoke**, in a session's options or under **Credentials and past requests**, ends an approved
 credential at once. The session and its threads stay for you to read, answer and archive. The
@@ -568,12 +592,108 @@ The web UI has four views:
   archive what you are done with; a thread you archived comes back when its agent writes again.
 - **Sessions** shows every agent and session with what it reports, holds the registrations
   [waiting for your approval](#approving-agents), and is where you sort sessions into groups and
-  give them tags.
+  give them tags. On a desktop's screen the sessions' rows stay beside the session you open.
 - **Settings** holds your passkeys, [API keys](#api-keys), your
-  [groups and tags](web-ui.md#groups-and-tags), [voice](#voice), storage and the
+  [groups and tags](web-ui.md#groups-and-tags), your [saved views](web-ui.md#saved-views),
+  [notifications](#notifications), [voice](#voice), storage and the
   [keyboard shortcuts](web-ui.md#keyboard-shortcuts).
 
+When a thread's matter is over, such as the pull request a report covers having merged, its agent
+settles it with a message saying why, and the thread's row and head say who settled it; you can
+settle a thread too. Any later message, yours or the agent's, ends it, and every settle reaches you
+unread, for a check. To clear Settled threads, filter the list to **Settled**: **Only**, select them
+all and archive them, or leave them out of a saved view with **Hide**, as
+[Settling a thread](web-ui.md#settling-a-thread) describes.
+
 [The web UI](web-ui.md) describes the first three control by control, and the keyboard shortcuts.
+
+### Adding it to a phone or a desktop
+
+You can install the web UI as an app, which opens in a window of its own, without the browser's
+address bar, from an icon on your phone's home screen or your desktop. Open the server's origin in
+the browser, then:
+
+- **Android, in Chrome:** open the menu and choose **Add to home screen**, then **Install** rather
+  than a shortcut; some versions name the menu's item **Install app**.
+- **A desktop, in Chrome or Edge:** open the menu and choose the item that installs the page as an
+  app (Chrome lists it under **Cast, save, and share**, Edge under **Apps**).
+
+The browser may not offer to install it on its own, but its menu can. The app carries the server's
+name, so a work server and a personal one installed on one device are told apart, and each server's
+origin installs as an app of its own. It is the same web UI, signed in as the browser is, and loads
+the server's current UI each time it opens, so it needs no upgrading of its own. Safari on an iPhone
+or iPad adds it from **Share**, **Add to Home Screen**, which is untested.
+
+## Notifications
+
+Agention can notify your phone and your desktop browsers when an agent needs you, through the
+browser's own push service, with no account anywhere. Nothing is sent until you turn notifications
+on for a device.
+
+### Turning them on for a device
+
+On each device, open **Settings**, **Notifications**, and turn on **Notifications on this device**,
+then allow notifications when the browser asks. Turning a device on needs a sign-in within the last
+10 minutes, which the section offers first. The section lists every device that receives
+notifications, with when it was turned on and when the server last sent to it, and **Remove** on
+each: removing this device turns it off, and removing another needs a recent sign-in, as revoking an
+API key does.
+
+- **Android, in Chrome:** notifications arrive with or without Agention
+  [added to the home screen](#adding-it-to-a-phone-or-a-desktop), and with the screen off.
+- **A desktop, in Chrome or Edge:** notifications arrive while the browser is running.
+- **Apple's browsers** deliver them only to Agention added to the Home Screen, opened from there;
+  this is built to Apple's documented rules and untested.
+
+A device's notifications end when you turn them off, sign that browser out, or remove the passkey
+that signed it in, or when you remove it from another device. They do not end when the browser's
+sign-in expires, so a phone left alone for a week still notifies. When they stop on their own, as
+when the browser dropped them or you removed the device elsewhere, the device's **Settings** say
+**Stopped** and why, and turning them on again needs a recent sign-in, as the first time did. If the
+browser blocks them, its state says **Blocked by the browser**: allow notifications for the server's
+origin in the browser's site settings, then turn them on again.
+
+### Which saved views notify
+
+A [saved view](web-ui.md#saved-views) can notify: when an agent's message leaves a thread that its
+list keeps, that thread notifies your devices, once, until you read or archive it. Turn it on or off
+with **Notify** on the view's row in **Settings**, **Saved views**. Agention starts you with one
+view that notifies, **Blocking asks**: the threads with an open ask that blocks the agent's work.
+Change, stop or remove it like any other.
+
+- A view notifies by its filters; its order and grouping play no part. Renaming it keeps it
+  notifying, and replacing its list changes what notifies from then on.
+- A view with **Search**, **Overdue** or **Read by agent** on cannot notify: a notification never
+  acts on what messages say, and the others change with time alone. Replacing a notifying view's
+  list with one that has one on ends its notifying, and removing the view ends it; each question
+  says so.
+- A view with **Settled**: **Hide** stays quiet when an agent settles a thread, since the thread
+  then leaves its list; without that filter, an agent's settling message notifies as any message
+  does.
+- Only an agent's message notifies: your own actions, a program using an API key, and time passing
+  never do. A key holding `saved-views:write` can replace or remove a view that notifies, which
+  changes what notifies, but cannot see or set which views notify.
+
+### What a notification shows
+
+The thread's title and why it needs you: **Blocking ask**, **Urgent ask**, **Open ask**, or **New
+message** when no ask is open. Never what a message says. Opening it opens the thread in Agention,
+in a window already showing it if one is open, signing in first if the browser is signed out. A
+later notification of the same thread replaces the earlier one.
+
+There are no quiet hours in Agention: use your phone's **Do Not Disturb**. On Android, find **Do Not
+Disturb** in the phone's settings (under **Notifications** on most phones, **Sounds** on some), set
+a schedule for the hours you want quiet, and add Chrome, or the installed Agention app, to its
+exceptions if you want its notifications to come through anyway.
+
+### The push services it sends to
+
+The server sends only to the push services of the browsers that receive them, by name, over HTTPS:
+Google's (`fcm.googleapis.com`), Mozilla's (`updates.push.services.mozilla.com`), Apple's
+(`push.apple.com` and hosts under it), and Microsoft's (hosts under `notify.windows.com`). A browser
+whose push service is not among them cannot turn notifications on; the list grows with the server.
+The push service sees which device is notified and when, but nothing it can read: no title, no
+names, and every notification the same size.
 
 ## Attachments
 
@@ -759,13 +879,15 @@ keys**. **Create an API key** asks for:
 - **Name**: up to 50 characters on one line, such as the program that will hold the key.
 - **Scopes**: what the key may do, as you, at least one of them:
 
-  | Scope              | What it grants                                                                                                                                                                                                                                                         |
-  | ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-  | `threads:read`     | Reading the thread list and its counts, the threads above and below one in it, any thread with its messages and its files, and waiting for new messages in any session; each thread's presence carries what its session's terminal shows, where its bridge monitors it |
-  | `threads:write`    | Also starting threads, writing in them, answering asks, uploading files to attach and removing those not yet sent, and marking threads read, unread or archived, one at a time or in bulk                                                                              |
-  | `sessions:read`    | Reading the sessions view with its agents, groups and tags, each session's log, and agents' registrations                                                                                                                                                              |
-  | `sessions:write`   | Also marking a session's log read, and managing groups and tags: creating, renaming, recoloring, ordering and removing groups, creating, renaming, recoloring and removing tags, and setting a session's group and an agent's or a session's tags                      |
-  | `sessions:approve` | Also approving, rejecting and revoking agents' registrations; with `sessions:write` too, an approval can also set the session's group and tags                                                                                                                         |
+  | Scope               | What it grants                                                                                                                                                                                                                                                                                       |
+  | ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+  | `threads:read`      | Reading the thread list and its counts, the threads above and below one in it, any thread with its messages and its files, and waiting for new messages in any session; each thread's presence carries what its session's terminal shows, where its bridge monitors it                               |
+  | `threads:write`     | Also starting threads, writing in them, answering asks, uploading files to attach and removing those not yet sent, and marking threads read, unread or archived, one at a time or in bulk                                                                                                            |
+  | `sessions:read`     | Reading the sessions view with its agents, groups and tags, each session's log, and agents' registrations                                                                                                                                                                                            |
+  | `sessions:write`    | Also marking a session's log read, and managing groups and tags: creating, renaming, recoloring, ordering and removing groups, creating, renaming, recoloring and removing tags, a tag's rename reaching the saved views naming it, and setting a session's group and an agent's or a session's tags |
+  | `sessions:approve`  | Also approving, rejecting and revoking agents' registrations; with `sessions:write` too, an approval can also set the session's group and tags                                                                                                                                                       |
+  | `saved-views:read`  | Reading your saved views, each with its thread list                                                                                                                                                                                                                                                  |
+  | `saved-views:write` | Also saving, renaming, replacing and removing saved views, which changes what notifies you when a view notifies (see [Notifications](#notifications))                                                                                                                                                |
 
   A write or approve scope includes its resource's read; `sessions:write` and `sessions:approve`
   include neither the other. `sessions:approve` lets whoever holds the key let an agent into your
@@ -791,6 +913,250 @@ up to 20 keys that are neither revoked nor expired. Replacing your passkeys with
 revokes every key ([Signing in](#signing-in)).
 
 [Operator API](operator-api.md) says how a program calls it, and where its reference is.
+
+## Audit log
+
+The server records every change made to it in an audit log: each write, sign-in and credential
+change, which credential made it, from where, and when. The log lives in the database, written with
+each change in the same transaction, so a change is never saved without its event. The server can
+also deliver it to standard output and to files, for the log pipeline or security tooling you
+already run.
+
+### What it records
+
+- **Every write**, on the web UI, the operator API and the agent API: starting threads, messages and
+  answers, with whether each message settles its thread, archiving, files uploaded and removed,
+  groups and tags and their assignment, saved views and which of them notify, the devices that
+  receive notifications, a session's status updates, voice settings set and cleared, and the
+  decisions on agents' registrations. Marking threads read or unread and marking a session's log
+  read are not recorded.
+- **Sign-ins**: a passkey's sign-in, a sign-out, and a passkey link's use, with the browser sessions
+  each ended. A failed sign-in or link is recorded with no one as its actor.
+- **Credentials**: an API key created, revoked, or revoked by a passkey link, and its first use; a
+  passkey added, renamed, removed, or replaced by a link; an agent's registration submitted,
+  approved, rejected, or revoked; a link issued by `agention passkey-link`; and a sink forgotten by
+  `agention audit forget-sink`.
+- **Refused API keys**: a key the server knows, refused as revoked or expired, or for lacking an
+  operation's scope. A key the server does not know records nothing. The answer the program gets is
+  the same as before. A key refused partway through a download, which cuts the download short, is
+  recorded with no answer status, since the program had already been answered.
+
+Each event names its credential by an id that is not secret: a browser session by its own id and the
+passkey that signed it in, an API key by its id and name, and an agent by its registration's id,
+with its agent and session. It names what was acted on by id, with the names you and your agents
+chose for agents, sessions, groups, tags, saved views, keys, and passkeys, and the devices' labels.
+It names a thread by its agent, session and number, never its title, a file by its id, never its
+name, and a saved view by its id and name, never its list. No event holds a message's or an answer's
+text, a file's bytes, a transcription, or any secret.
+
+The address recorded is the connection's peer. Behind `tailscale serve` or a platform's router that
+is the proxy's address, often the loopback, since the server reads no forwarded header. The user
+agent is kept to 256 characters.
+
+Not recorded: reads, the audit log's own included; transcriptions; the server's own housekeeping,
+such as a session's idle expiry moving on, a key's hourly last use, or the upload sweep; a session's
+bridge's reports of its terminal, which are presence, as its agent's last check-in is; and failed
+agent authentication.
+
+Anyone who can reach the server can cause failed sign-ins, so failures are counted rather than
+recorded one by one: the first failure of a kind in a minute, per key for a key's refusals, records
+an event, and each later one in that minute raises its `count` and moves its `end_time` on. Only
+failures within the [rate budgets](#rate-budgets) are counted.
+
+### The format
+
+Each event is one JSON object in the [Open Cybersecurity Schema Framework](https://schema.ocsf.io/)
+(OCSF), version 1.9.0, which Splunk, Datadog, Google SecOps and AWS Security Lake read natively and
+any other SIEM or collector can query as JSON. Writes are API Activity (`class_uid` 6003), sign-ins
+and refused keys Authentication (3002), and API keys, passkeys, registrations and links Entity
+Management (3004). Fields worth knowing:
+
+| Field                               | Holds                                                                       |
+| ----------------------------------- | --------------------------------------------------------------------------- |
+| `metadata.event_code`               | The action, under its stable name, such as `archiveThread` or `signIn`      |
+| `metadata.uid`                      | The event's own random id, to tell an event delivered twice                 |
+| `metadata.sequence`                 | Its place in this server's log, which counts up from 1 without gaps         |
+| `metadata.reporter.uid`             | This server's id, to tell several servers' events apart in one destination  |
+| `time`                              | When it happened, in Unix milliseconds                                      |
+| `status_id`, `status_detail`        | 1 for a success, 2 for a failure, with a refused key's reason in the detail |
+| `actor`                             | Who: you, an agent's session, or the command line's user, by credential     |
+| `unmapped.credential`               | The credential in Agention's own terms: its kind, id and name               |
+| `src_endpoint`, `http_request`      | The peer's address, and the request's method, path and user agent           |
+| `resources` (6003), `entity` (3004) | What it acted on                                                            |
+
+For example, an API key archiving a thread, on one line in a file:
+
+```json
+{
+  "class_uid": 6003,
+  "category_uid": 6,
+  "activity_id": 3,
+  "type_uid": 600303,
+  "class_name": "API Activity",
+  "activity_name": "Update",
+  "time": 1795564800123,
+  "severity_id": 1,
+  "status_id": 1,
+  "metadata": {
+    "version": "1.9.0",
+    "product": { "name": "Agention", "vendor_name": "Wayfarer Labs", "version": "0.8.0" },
+    "reporter": { "uid": "8d0f5a523c1e4b7a9e246f1b0c9d2a37", "name": "Work" },
+    "uid": "3f2b8c1e-5d4a-4e8f-9a61-0c7d2e9b4f15",
+    "sequence": 4211,
+    "log_name": "audit",
+    "event_code": "archiveThread"
+  },
+  "actor": {
+    "user": { "uid": "person:1", "name": "morgan", "type_id": 2 },
+    "session": { "credential_uid": "api_key:7" }
+  },
+  "api": { "operation": "archiveThread", "service": { "name": "operator/v1" } },
+  "resources": [
+    { "type": "thread", "uid": "thread:118", "name": "claude/builder/42", "data": { "through": 9 } }
+  ],
+  "src_endpoint": { "ip": "127.0.0.1" },
+  "http_request": {
+    "http_method": "POST",
+    "url": { "path": "/api/operator/v1/s/claude/builder/threads/42/archive" },
+    "user_agent": "tmux-agents/0.3"
+  },
+  "http_response": { "code": 200 },
+  "unmapped": { "credential": { "kind": "api_key", "id": 7, "name": "ci-deploy" } }
+}
+```
+
+A failure's path is the route's pattern, such as `/api/operator/v1/s/:agent/:session/threads`, never
+the path the client sent. A counted failure also carries `count`, `start_time` and `end_time`.
+
+### Sinks
+
+With no sink, the log is kept in the database alone. Each sink is a `serve` option, and changes only
+when the server starts again:
+
+| Option                     | What it does                                                                                                                                                                                                                                      |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--audit-stdout`           | Writes each event as one JSON line to standard output, where systemd's journal, `docker logs` or a platform's log pipeline collects it. The server writes nothing else there; its own messages go to standard error                               |
+| `--audit-dir DIR`          | Writes each event as one JSON line to `DIR/audit.jsonl` and syncs it to the disk. At the first write of a later UTC day, the file is renamed for the day it was written, `audit-2026-11-26.jsonl`, and a new one started, for a collector to tail |
+| `--audit-group NAME`       | Shares `--audit-dir`'s directory and files with group `NAME`, for a collector that runs as its own user ([below](#a-collector-that-runs-as-its-own-user))                                                                                         |
+| `--audit-keep-days N`      | How many renamed files `--audit-dir` keeps, 1 to 3,650; 30 by default. The oldest beyond that are removed                                                                                                                                         |
+| `--audit-retention-days N` | How long the database keeps events, 1 to 36,500 days, or 0 to keep them forever; 365 by default ([Retention](#retention))                                                                                                                         |
+
+`--audit-dir` makes the directory, and any missing directory above it, readable only by you, mode
+0700, with files of mode 0600, as the data directory is
+([SECURITY.md](../SECURITY.md#private-files)). It refuses a directory or file that exists with any
+other mode, says what to change, and never changes it itself. A directory the server cannot reach,
+such as the data directory under your home, is no use to a collector running as another user; give
+the files a directory of their own.
+
+Each sink receives every event at least once, in order, from where it left off: the server keeps how
+far each has got in the database. A sink new to the database starts from the oldest event the
+database holds. An event is delivered once standard output has taken it, or once it is written and
+synced to the file; it has left the machine only once whatever reads it has carried it off. A
+counted failure is delivered once its minute has ended, and the events after it wait for it.
+
+A sink that fails, such as a full disk, is tried again every few seconds, and nothing else waits for
+it. The server says so on standard error when it starts failing, every 15 minutes while it goes on
+failing, with how far behind it is, and when it recovers. A delivery still under way after a minute,
+such as to a pipe that nothing reads, is named on standard error as stalled, every 15 minutes while
+it stays so, and once it completes. Undelivered events wait in the database meanwhile, on the same
+disk as everything else.
+
+Stopping the server gives the sinks 5 seconds to deliver what is pending. A file write that a
+stalled disk holds keeps the server from exiting until the service manager kills it, as systemd does
+once its stop timeout passes; no event is lost, since what it was writing is delivered again at the
+next start.
+
+The file holds whole lines only: one a crash left half written is ended before the next, and a write
+that fails is cut back off. A file renamed or removed from under the server, as by logrotate or a
+collector, is let go, and the next event starts a new `audit.jsonl`.
+
+### A collector that runs as its own user
+
+Packaged collectors such as Vector and Grafana Alloy run as users of their own, `vector` and
+`alloy`, which cannot read a directory only you can. `--audit-group` gives one group read access,
+never write: the directory becomes mode 0750 and its files 0640, in that group, and other users
+still have no access. Make a group for the audit files alone, put your user and the collector's in
+it, and make the directory:
+
+```bash
+sudo groupadd agention-audit
+sudo usermod -aG agention-audit "$USER"
+sudo usermod -aG agention-audit vector
+sudo install -d -o "$USER" -g agention-audit -m 0750 /var/lib/agention-audit
+sudo systemctl restart vector
+```
+
+Use `alloy` in place of `vector` for Grafana Alloy. The collector takes its new group when it starts
+again, which the last line does. Then give the server the directory and the group:
+
+```bash
+agention serve ... --audit-dir /var/lib/agention-audit --audit-group agention-audit
+```
+
+- **Every directory above the audit directory** must belong to you or root, with no one else able to
+  write to it, as for the data directory. `/var/lib` qualifies on Debian. `/var/log` does not on
+  Ubuntu, whose group `syslog` can write to it.
+- **The server's user must be in the group when it starts**, and the server refuses the option
+  otherwise. Log in again after `usermod`. A [systemd user unit](#linux-a-systemd-user-unit) runs
+  under your user's service manager, which takes a new group only when it starts again, and with
+  lingering on it outlives your logins, so restart it with
+  `sudo systemctl restart "user@$(id -u).service"`, or restart the machine.
+- **Not `adm`.** Both collectors' Debian packages also put them in `adm`, so `--audit-group adm`
+  would work with no change to the collector, but it would put your user in `adm`, which reads the
+  system's logs.
+- `--audit-group` needs `getent`, which finds the group as the system is set up to, LDAP included.
+  Minimal and distroless container images have none, and refuse the option.
+
+### Which sink fits which setting
+
+| Setting                               | Sink                  | Notes                                                                  |
+| ------------------------------------- | --------------------- | ---------------------------------------------------------------------- |
+| Fly.io                                | stdout                | Fly Log Shipper (Vector) forwards it; watch it, as it can stall        |
+| Render                                | stdout                | Render's log streams forward over syslog TLS or HTTPS                  |
+| Railway                               | stdout                | No native drain; run a Vector forwarder                                |
+| Cloud Run                             | stdout                | A JSON line becomes `jsonPayload` in Cloud Logging                     |
+| Azure Container Apps                  | stdout                | Lands in Log Analytics, which Sentinel reads                           |
+| Datadog, Elastic Cloud, Grafana Cloud | file, via their agent | The vendor's agent or a collector tails the file                       |
+| Splunk, HEC-compatible SIEMs, Cribl   | file, via a forwarder | Universal Forwarder, or a collector's HEC exporter                     |
+| Homelab, systemd, Docker              | file, or stdout       | stdout lands in the journal or `docker logs`                           |
+| Homelab with Wazuh                    | file                  | `localfile` with `log_format json`                                     |
+| Homelab with Loki or Graylog          | file, via a collector | Alloy, Vector or Fluent Bit tails the file and forwards it             |
+| Syslog receivers (rsyslog, syslog-ng) | file, via a collector | Vector, Fluent Bit or the OpenTelemetry Collector forwards over syslog |
+
+A destination keeps its own copy under its own access controls: it holds which credential did what
+and when, never what was written.
+
+### Retention
+
+The database removes events older than `--audit-retention-days`, 365 by default, oldest first, and
+only once every sink has received them; with no sink, by age alone. It checks as the server starts
+and every 10 minutes after.
+
+A sink you stop giving `serve` keeps its place in the database, so that one start without its option
+cannot let retention remove what it never received. The server names it on standard error as it
+starts and every 15 minutes, with how far behind it is, while its events wait. Once a sink is gone
+for good, forget it, with the server running or not:
+
+```bash
+agention audit forget-sink --data ~/.local/share/agention file
+```
+
+Its `KIND` is `stdout` or `file`. Forgetting a sink records an event of its own. Forgetting one that
+a running server still delivers to stops that sink at its next delivery, which goes out first,
+saying so on standard error, until the server starts again and gives it a new place. A sink's place
+is kept by its kind, so giving `--audit-dir` another directory carries on where the old one stopped.
+To give a sink every event the database still holds instead, stop the server, forget the sink, and
+start the server again.
+
+### What the log proves
+
+The copy of an event that has left the machine is the evidence: whoever controls the server cannot
+change or remove it there. Each event's `metadata.uid` and `metadata.sequence` let the destination
+see an event missing, or received twice. Events not yet delivered can be removed or rewritten unseen
+by whoever can write the database ([ADR 0006](adrs/0006-audit-log.md) says why nothing on the
+machine guards them).
+
+Restoring a backup rolls the log back with everything else ([Backing up](#backing-up)).
 
 ## Upgrading
 
@@ -852,7 +1218,7 @@ uninstalls the plugin, then add it and install the plugin again:
 
 ```bash
 claude plugin marketplace remove agention
-claude plugin marketplace add WayfarerLabs/agention#v0.7.0
+claude plugin marketplace add WayfarerLabs/agention#v0.8.0
 claude plugin install agention@agention
 ```
 
@@ -860,7 +1226,7 @@ In Codex:
 
 ```bash
 codex plugin marketplace remove agention
-codex plugin marketplace add WayfarerLabs/agention --ref v0.7.0
+codex plugin marketplace add WayfarerLabs/agention --ref v0.8.0
 codex plugin add agention@agention
 ```
 
@@ -887,8 +1253,10 @@ codex plugin add agention@agention
 ## Backing up
 
 The database, `agention.db` in the data directory, is the whole of an instance's state: its own key,
-your passkeys' records, every thread and every session's log, every file attached to a message, and
-voice's settings with a key saved in Settings. Voice settings from the environment are not in it.
+its push key and the devices that receive notifications, your passkeys' records, every thread and
+every session's log, every file attached to a message, and voice's settings with a key saved in
+Settings. A restore keeps every device's notifications working. Voice settings from the environment
+are not in it.
 
 `agention backup` writes a consistent copy of it to a new file, while the server runs or not, then
 checks the copy and prints its path, size and schema version:
@@ -945,6 +1313,13 @@ Run by hand, stop the server with Ctrl-C and wait for your prompt first. `cp` gi
 database the copy's mode, 0600. The server opens a copy made by its own release or an earlier one.
 Remove the replaced files when you no longer need them.
 
+**Restoring rolls the audit log back** with the data: the events recorded after the backup are gone
+from the database, though not from a destination that already received them. Each sink's place rolls
+back too, so a sink receives again only the events the backup holds that it had received after the
+backup was made, under the same `metadata.uid`, which lets a destination drop the copies. Events
+recorded after the restore take the sequence numbers that followed the backup, under new ids, which
+shows a destination the rollback ([ADR 0006](adrs/0006-audit-log.md)).
+
 ## Rate budgets
 
 The server limits how fast each kind of request may arrive, so a flood of one kind cannot crowd out
@@ -978,12 +1353,13 @@ registered.
 
 ## Commands
 
-| Command                 | What it does                                                           |
-| ----------------------- | ---------------------------------------------------------------------- |
-| `agention version`      | Prints the version and exits                                           |
-| `agention --help`       | Prints the command list and exits                                      |
-| `agention serve`        | Runs the server, with listener, TLS and origin settings                |
-| `agention passkey-link` | Prints a one-time link to register or replace the operator's passkeys  |
-| `agention backup`       | Writes a consistent copy of the database, while the server runs or not |
+| Command                      | What it does                                                           |
+| ---------------------------- | ---------------------------------------------------------------------- |
+| `agention version`           | Prints the version and exits                                           |
+| `agention --help`            | Prints the command list and exits                                      |
+| `agention serve`             | Runs the server, with listener, TLS and origin settings                |
+| `agention passkey-link`      | Prints a one-time link to register or replace the operator's passkeys  |
+| `agention backup`            | Writes a consistent copy of the database, while the server runs or not |
+| `agention audit forget-sink` | Removes an audit sink's place, so retention no longer waits for it     |
 
 Every command takes `--help`.

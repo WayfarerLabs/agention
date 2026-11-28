@@ -46,8 +46,13 @@ export function NeedsYouLink({
   return <FilterOn shown={shown} flag={flag} spoken={spoken} />;
 }
 
-// NeedsYouFlag flags a session's row, linking as NeedsYouLink does.
-export function NeedsYouFlag({ path, shown }: { path: string; shown: ViewShown }) {
+// NeedsYouFlag flags a session's row, linking as NeedsYouLink does, and the
+// session open in its pane or on its page, where the flag only says so, since
+// the rows it would filter are not given there (shown undefined).
+export function NeedsYouFlag({ path, shown }: { path: string; shown: ViewShown | undefined }) {
+  if (shown === undefined) {
+    return <span className="flag warning">Needs you</span>;
+  }
   return <FilterOn shown={shown} flag="Needs you" spoken={`${path} needs you`} />;
 }
 

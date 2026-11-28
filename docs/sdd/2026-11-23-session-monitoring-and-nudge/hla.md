@@ -240,11 +240,11 @@ This keeps from agention#67's `push.ts` its loop and pacing (`#run`, `#registrat
 for starting on approval, recovery and the floor. Its host directory, wake file, notice, lapse line,
 saved cursor and `claude-code` gate do not carry over.
 
-### The agent API, version 8
+### The agent API, version 9
 
-Main took version 5 for notes beside an answer, and versions 6 and 7 for pull request and branch
-links, so monitoring is version 8 and the nudge 9, each bumping by one as CONTRIBUTING.md "The agent
-API" says.
+Main took version 5 for notes beside an answer, versions 6 and 7 for pull request and branch links,
+and version 8 for settled threads, so monitoring is version 9 and the nudge 10, each bumping by one
+as CONTRIBUTING.md "The agent API" says.
 
 - **`GET .../monitor`**, a long poll reusing the wait's machinery: it answers after 25 seconds, or
   at once with `replaced`. It never marks the session checked in.
@@ -283,7 +283,7 @@ API" says.
 
 ## The nudge
 
-Delivery 2 bumps the agent API to version 9:
+Delivery 2 bumps the agent API to version 10:
 
 - **Due.** `GET .../monitor` also answers `nudge`, whether a nudge is due: the latest report says
   the session can be nudged and is at its prompt, not stopped by a usage limit before its reset; the
@@ -407,7 +407,7 @@ every case.
 
 1. **Monitoring.**
    - **1a**: the observer package's reading side with the Claude Code, Codex and generic profiles
-     and their captures; the reporter; agent API version 8, the migration and the derivations; the
+     and their captures; the reporter; agent API version 9, the migration and the derivations; the
      operator API's session reads and `docs/api/openapi.json`; the configuration and plugin
      forwarding; the web UI's "not connected" stranded reason, which 1a's new stranded cause needs;
      the monitoring ADR; and the collateral E1 names for monitoring outside the sessions view.
@@ -415,7 +415,7 @@ every case.
      operator guide's account of them.
    - **1c**: usage limits in the Claude Code and Codex profiles, from the captures and samples of
      ruling 5.
-2. **The nudge**: `nudge()`, agent API version 9, the due answer and outcome, M6's nudge branches,
+2. **The nudge**: `nudge()`, agent API version 10, the due answer and outcome, M6's nudge branches,
    T1 and the usage skill, the ADR and the rest of E1.
 
 ## Risks and open items
@@ -452,6 +452,12 @@ every case.
   the warning's erasure is confirmed and before the message shows, usually one reading and at most
   two seconds, is not seen, since both harnesses change their hint rows once the line holds text.
   Closing it needs each profile to name those rows; accepted until it proves to happen.
+- **A claim its own bridge left under way** is settled only by another bridge taking the session or
+  by the agent's next check-in: a bridge that stops acting mid-attempt, as when its key is refused,
+  and then acts again under the same bridge id leaves its claim holding the nudge off. A restart
+  registers, which is a check-in, so only a refusal followed by re-approval is left, and the thread
+  then shows stranded, so the operator sees it. Settling it would need the server to tell a resumed
+  bridge from one still mid-attempt; accepted until it proves to happen.
 - **A restarted bridge whose platform names no default session** starts reporting only at the
   agent's next tool call, since it learns its session's names then; until then the session shows
   disconnected.

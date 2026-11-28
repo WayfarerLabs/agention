@@ -2,7 +2,9 @@ import type { ComponentType } from "react";
 import { ApiKeysSection } from "./ApiKeys.tsx";
 import { GroupsAndTagsSection } from "./GroupsAndTags.tsx";
 import { KeyboardSection } from "./Keyboard.tsx";
+import { NotificationsSection } from "./Notifications.tsx";
 import { PasskeysSection } from "./Passkeys.tsx";
+import { SavedViewsSection } from "./SavedViews.tsx";
 import { SignOutSection } from "./SignOut.tsx";
 import { StorageSection } from "./Storage.tsx";
 import { ThreadsSection } from "./Threads.tsx";
@@ -45,6 +47,13 @@ export const settingsSections: readonly SettingsSection[] = [
     title: "Groups and tags",
     group: "Features",
     component: GroupsAndTagsSection,
+  },
+  { slug: "saved-views", title: "Saved views", group: "Features", component: SavedViewsSection },
+  {
+    slug: "notifications",
+    title: "Notifications",
+    group: "Features",
+    component: NotificationsSection,
   },
   { slug: "voice", title: "Voice", group: "Features", component: VoiceSection },
   { slug: "storage", title: "Storage", group: "Features", component: StorageSection },

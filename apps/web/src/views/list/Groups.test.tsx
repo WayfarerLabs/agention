@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { sinceTime } from "../../format.tsx";
 import type { ListedThread } from "./listing.ts";
 import {
+  clickFold,
   FakeApi,
   type Reply,
   renderAt,
@@ -105,11 +106,17 @@ function serve(threads: ThreadSummary[], cuts: number[] = [], rolled: ThreadGrou
 const header = (label: string) => screen.getByRole("button", { name: label });
 // bar is the header's bar, holding its label and its roll-up.
 const bar = (label: string) => header(label).closest(".group-head, .subgroup-head") as HTMLElement;
-// targets lists where the links on a header's bar lead, in order.
-const targets = (label: string) =>
+// filterLinks lists the links on a header's bar that filter the list, in
+// order, leaving out the link to a session's page (sessionPage); targets
+// lists where they lead.
+const filterLinks = (label: string) =>
   within(bar(label))
     .queryAllByRole("link")
-    .map((link) => link.getAttribute("href"));
+    .filter((link) => !link.classList.contains("session-page-link"));
+const targets = (label: string) => filterLinks(label).map((link) => link.getAttribute("href"));
+// sessionPage is the link on a header's bar to a session's page, if any.
+const sessionPage = (label: string) =>
+  within(bar(label)).queryByRole("link", { name: /^Open session / });
 // rows lists the threads' headings at a level.
 const rows = (level: number) =>
   screen
@@ -262,7 +269,7 @@ describe("grouped by topic", () => {
     await screen.findByRole("heading", { name: titled("Auth one") });
     const builder = header("Agent builder Session main");
     builder.focus();
-    fireEvent.click(builder);
+    await clickFold(builder);
     expect(builder.getAttribute("aria-expanded")).toBe("false");
     const body = document.getElementById(builder.getAttribute("aria-controls") ?? "");
     expect(body?.hidden).toBe(true);
@@ -275,10 +282,10 @@ describe("grouped by topic", () => {
     renderAt("/?group=topic");
     await screen.findByRole("heading", { name: titled("Review") });
     expect(header("Agent builder Session main").getAttribute("aria-expanded")).toBe("false");
-    fireEvent.click(header("Agent builder Session main"));
+    await clickFold(header("Agent builder Session main"));
     expect(screen.getByRole("heading", { name: titled("Auth one") })).toBeTruthy();
     // Grouped another way, the headers are its own.
-    fireEvent.click(header("Agent builder Session main"));
+    await clickFold(header("Agent builder Session main"));
     cleanup();
     renderAt("/?group=agent");
     await screen.findByRole("heading", { name: titled("Review") });
@@ -290,7 +297,7 @@ describe("grouped by topic", () => {
     api.on("POST", "/threads/actions", { body: { acted: [], declined: [], kept: [] } });
     renderAt("/?group=topic");
     await screen.findByRole("heading", { name: titled("Auth one") });
-    fireEvent.click(header("Agent builder Session main"));
+    await clickFold(header("Agent builder Session main"));
     // The list reads the rows shown as the page changes, once the click is
     // handled, as a browser does before the next one.
     await new Promise((resolve) => setTimeout(resolve));
@@ -340,7 +347,7 @@ describe("grouped by topic", () => {
     api.on("POST", "/threads/actions", { body: { acted: [], declined: [], kept: [] } });
     renderAt("/?group=topic");
     await screen.findByRole("heading", { name: titled("Auth one") });
-    fireEvent.click(header("Agent builder Session main"));
+    await clickFold(header("Agent builder Session main"));
     fireEvent.click(await screen.findByRole("button", { name: "Mark all read" }));
     await waitFor(() => expect(api.callsTo("POST", "/threads/actions")).toHaveLength(1));
     // builder/main's are folded away: only reviewer/main's unread thread.
@@ -379,7 +386,7 @@ describe("a header's links", () => {
     renderAt("/?unread=true&sort=due&group=session");
     await screen.findByRole("heading", { name: titled("Auth one") });
     const entries = window.history.length;
-    const blocked = within(bar("Agent builder Session main")).getAllByRole("link")[3];
+    const blocked = filterLinks("Agent builder Session main")[3];
     fireEvent.click(blocked as HTMLElement);
     // The list's filters change in place, as choosing one does, so going
     // back leaves the list.
@@ -417,6 +424,23 @@ describe("a header's links", () => {
     expect(document.activeElement).toBe(label);
   });
 
+  it("lead from a low priority to the asks at low priority", async () => {
+    const rolled = sessionsAlone(groups);
+    serve(bySession, [], {
+      ...rolled,
+      sessions: rolled.sessions.map((each) =>
+        each.agent === "reviewer"
+          ? { ...each, rollup: rollup(1, { unread: 1, priority: "low" }) }
+          : each,
+      ),
+    });
+    renderAt("/?group=session");
+    await screen.findByRole("heading", { name: titled("Review") });
+    expect(targets("Agent reviewer Session main").at(-1)).toBe(
+      "/?priority=low&session=reviewer/main&group=session",
+    );
+  });
+
   it("leave the heading going by its button's name alone", async () => {
     serve(bySession, [], sessionsAlone(groups));
     renderAt("/?group=session");
@@ -424,6 +448,37 @@ describe("a header's links", () => {
     expect(
       screen.getByRole("heading", { level: 2, name: "Agent builder Session main" }),
     ).toBeTruthy();
+  });
+});
+
+describe("a header's link to a session's page", () => {
+  // pages lists, for each header's button named, where its session's page
+  // link leads, or null for none.
+  const pages = (names: string[]) =>
+    names.map((name) => sessionPage(name)?.getAttribute("href") ?? null);
+
+  it("follows a session's label", async () => {
+    serve(bySession, [], sessionsAlone(groups));
+    renderAt("/?group=session");
+    await screen.findByRole("heading", { name: titled("Auth one") });
+    expect(pages(outerHeaders())).toEqual([
+      "/sessions/builder/main",
+      "/sessions/reviewer/main",
+      "/sessions/builder/side",
+    ]);
+    const [label] = filterLinks("Agent builder Session main");
+    expect(label?.nextElementSibling).toBe(sessionPage("Agent builder Session main"));
+  });
+
+  it("stands on a session's header under its agent, not on the agent's", async () => {
+    const byAgent = [bySession[0], bySession[1], bySession[2], bySession[4], bySession[3]].filter(
+      (each) => each !== undefined,
+    );
+    serve(byAgent);
+    renderAt("/?group=agent");
+    await screen.findByRole("heading", { name: titled("Side") });
+    expect(pages(outerHeaders())).toEqual([null, null]);
+    expect(pages(innerHeaders())).toEqual(["/sessions/builder/main", "/sessions/builder/side"]);
   });
 });
 
@@ -544,7 +599,7 @@ describe("grouped by session group", () => {
     serve(inGroups, [], grouped);
     renderAt("/?group=session_group");
     await screen.findByRole("heading", { name: titled("Auth one") });
-    fireEvent.click(header("Group Billing"));
+    await clickFold(header("Group Billing"));
     expect(screen.queryByRole("heading", { name: titled("Auth one") })).toBeNull();
     cleanup();
     api = new FakeApi();

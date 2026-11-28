@@ -54,6 +54,16 @@
 - [x] Renumbered after main took agent API versions 6 and 7 and migration 10 for pull request and
       branch links: monitoring is agent API version 8 and migration 11. Done when the gates pass on
       the pull request brought up to date with main.
+- [ ] Renumbered again after main took ADRs 0006 and 0007 and migrations 11 and 12 for the audit log
+      and saved views: monitoring's ADR is 0008 and its migration 13. Done when the gates pass on
+      the pull request brought up to date with main.
+- [ ] Renumbered a third time after main took ADRs 0008 and 0009, migrations 13 and 14 and agent API
+      version 8 for notifications and settled threads: monitoring's ADR is 0010, its migration 15
+      and its agent API version 9. Done when the gates pass on the pull request brought up to date
+      with main.
+- [ ] Monitor reports are presence and leave no audit event, as the last-seen stamp does; the
+      monitoring ADR amends the audit log's ADR to say so. Done when the audit log's coverage test
+      lists the report among the writes that record nothing, with a driver showing none.
 
 ### Pull request 1b (#152): the sessions view
 
@@ -67,6 +77,12 @@
       conditions of the definition of done, a session approved at its prompt starting to report, and
       one of several Codex bridges reporting. Done when the pull request records the live evidence
       as `docs/live-testing.md` describes.
+
+- [ ] Brought onto main's side-by-side sessions view, where a row is a link and the session shows
+      whole in a pane beside the rows or on its own page: the row keeps the condition line and the
+      Needs you flag, the header count and the `needs_you` filter list rows in either layout, and
+      the session's pane or page carries the condition and the profile. Done when the browser tests
+      show each at desktop and phone width and the web UI guide describes them.
 
 ### Pull request 1c: usage limits
 
@@ -98,6 +114,14 @@
       passes and the project review finds none stale.
 - [ ] Renumbered as 1a was: the nudge is agent API version 9 and migration 12. Done when the gates
       pass on the pull request brought up to date with main.
+- [ ] Renumbered again as 1a was: the nudge's ADR is 0009 and its migration 14. Done when the gates
+      pass on the pull request brought up to date with main.
+- [ ] Renumbered a third time as 1a was: the nudge's ADR is 0011, its migration 16 and its agent API
+      version 10. Done when the gates pass on the pull request brought up to date with main.
+- [ ] A nudge that settles sent, stopped or failed is one audit event naming the session, with its
+      attempt id and outcome and no text; a claim, a deferred outcome and the server's own
+      settlement of an orphaned claim record nothing. Done when the audit log's coverage test shows
+      a driver for each.
 - [ ] M6's ignored status (ruling 8): a thread whose agent checked in at or after the operator's
       earliest unread message without reading it, the quiet time past, is ignored rather than
       stranded, on the operator API's thread summary, agent-read filter and session counts and in
