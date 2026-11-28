@@ -4,10 +4,12 @@
       "command": "npx",
       "args": [
         "-y",
-        "@wayfarerlabs/agention-mcp@0.7.0"
+        "@wayfarerlabs/agention-mcp@0.8.0"
       ],
       "env_vars": [
+        "AGENTION_AGENT",
         "AGENTION_CONNECT",
+        "AGENTION_SESSION",
         "AGENTION_URL",
         "AGENTWORKS_AGENT",
         "AGENTWORKS_SESSION",

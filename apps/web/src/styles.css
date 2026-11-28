@@ -1098,9 +1098,10 @@ kbd {
   font-size: 0.875em;
 }
 
-/* A filter's values as one row of segments, each a radio button, the
-   checked one filled. Segments share the row's width, each at least as wide
-   as its longest word, and wrap onto another row rather than clip a word. */
+/* A filter's values as one row of segments, each a radio button, or a
+   checkbox for a filter taking several, those checked filled. Segments
+   share the row's width, each at least as wide as its longest word, and
+   wrap onto another row rather than clip a word. */
 .segmented {
   margin: var(--space-4) 0;
 }
@@ -1124,8 +1125,8 @@ kbd {
   cursor: pointer;
 }
 
-/* Each radio button covers its segment, unseen, so a tap anywhere on it
-   lands on the radio itself. */
+/* Each radio button or checkbox covers its segment, unseen, so a tap
+   anywhere on it lands on the input itself. */
 .segments input {
   position: absolute;
   inset: 0;
@@ -1247,6 +1248,7 @@ button.picker[aria-expanded="true"] .icon {
 .registrations,
 .passkeys,
 .api-keys,
+.push-devices,
 .references,
 .messages,
 .suggestions {
@@ -1582,8 +1584,8 @@ article:has(:is(textarea, input:not([type="checkbox"], [type="radio"])):focus) >
   overflow-wrap: anywhere;
 }
 
-/* A thread with no ask open says, muted and on one line, that its asks were
-   answered, or withdrawn and why. */
+/* A thread says, muted and on one line, who settled it while it is Settled,
+   and with no ask open, that its asks were answered, or withdrawn and why. */
 .row-status {
   overflow: hidden;
   margin: 0;
@@ -1951,8 +1953,8 @@ button.fold-toggle[aria-expanded="false"] > .icon {
   background: var(--color-surface-2);
 }
 
-/* A settled thread's status, and why a stranded thread's session has not
-   read it, muted, under where the thread is. */
+/* Who settled a Settled thread and when, how its asks ended, and why a
+   stranded thread's session has not read it, under where the thread is. */
 .thread-header .thread-status,
 .thread-header .stranded {
   margin: 0 0 var(--space-2);
@@ -3089,11 +3091,12 @@ button.older[aria-disabled="true"] {
   opacity: 0.6;
 }
 
-/* Registrations, passkeys and API keys */
+/* Registrations, passkeys, API keys and devices */
 
 .registration,
 .passkey,
-.api-key {
+.api-key,
+.push-device {
   margin-bottom: var(--space-4);
   padding: var(--space-4);
   border: 1px solid var(--color-border);
@@ -3102,7 +3105,8 @@ button.older[aria-disabled="true"] {
 }
 
 .passkey h3,
-.api-key h3 {
+.api-key h3,
+.push-device h4 {
   margin: 0 0 var(--space-1);
   font-size: 1.0625rem;
   overflow-wrap: anywhere;

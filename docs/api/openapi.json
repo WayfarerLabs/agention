@@ -2,8 +2,8 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Agention API",
-    "version": "operator v1, agent v7",
-    "description": "The operator API, for a client acting as the operator, and the agent API, for the Agention bridge. Every body is JSON but a file's bytes, which an upload sends and a file read answers, and every refusal is the shared error shape. GET /api/operator lists the operator API versions the server serves; the agent API serves versions 1 to 7."
+    "version": "operator v1, agent v8",
+    "description": "The operator API, for a client acting as the operator, and the agent API, for the Agention bridge. Every body is JSON but a file's bytes, which an upload sends and a file read answers, and every refusal is the shared error shape. GET /api/operator lists the operator API versions the server serves; the agent API serves versions 1 to 8."
   },
   "externalDocs": {
     "description": "How to call the operator API: keys, reading, waiting and files",
@@ -97,15 +97,17 @@
             "name": "priority",
             "in": "query",
             "required": false,
-            "description": "Only threads holding an open ask at this priority or higher.",
+            "description": "Only threads holding an open ask at one of these priorities, each named once. Each priority matches exactly; name every priority to keep.",
             "schema": {
-              "type": "string",
-              "enum": [
-                "normal",
-                "high",
-                "urgent"
-              ]
-            }
+              "minItems": 1,
+              "maxItems": 4,
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/Priority"
+              }
+            },
+            "style": "form",
+            "explode": true
           },
           {
             "name": "impact",
@@ -141,6 +143,19 @@
                 "quick",
                 "under_15m",
                 "under_1h"
+              ]
+            }
+          },
+          {
+            "name": "settled",
+            "in": "query",
+            "required": false,
+            "description": "Settled threads, those whose latest message settles them: only keeps them alone, and hide leaves them out; absent shows them among the rest.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "only",
+                "hide"
               ]
             }
           },
@@ -393,7 +408,7 @@
                           },
                           "number": {
                             "type": "integer",
-                            "minimum": 0,
+                            "minimum": 1,
                             "maximum": 9007199254740991
                           },
                           "title": {
@@ -451,7 +466,7 @@
                                 "type": "string",
                                 "minLength": 1,
                                 "maxLength": 300,
-                                "description": "Plain text: why the ask no longer needs an answer, such as what settled it."
+                                "description": "Plain text: why the ask no longer needs an answer, such as what answered it elsewhere."
                               },
                               "seq": {
                                 "type": "integer",
@@ -490,6 +505,10 @@
                               "branches"
                             ],
                             "description": "How many distinct pull requests and branches the thread's live messages name; when they name exactly one in all, pull_request or branch is that one, as its latest mention wrote it with the latest URL given."
+                          },
+                          "settled_by": {
+                            "$ref": "#/components/schemas/Author",
+                            "description": "Who settled the thread, present only while it is Settled: the author of its latest message, which settles it, so its time and sequence are updated_at and last_seq."
                           },
                           "credential_active": {
                             "type": "boolean"
@@ -711,15 +730,17 @@
             "name": "priority",
             "in": "query",
             "required": false,
-            "description": "Only threads holding an open ask at this priority or higher.",
+            "description": "Only threads holding an open ask at one of these priorities, each named once. Each priority matches exactly; name every priority to keep.",
             "schema": {
-              "type": "string",
-              "enum": [
-                "normal",
-                "high",
-                "urgent"
-              ]
-            }
+              "minItems": 1,
+              "maxItems": 4,
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/Priority"
+              }
+            },
+            "style": "form",
+            "explode": true
           },
           {
             "name": "impact",
@@ -755,6 +776,19 @@
                 "quick",
                 "under_15m",
                 "under_1h"
+              ]
+            }
+          },
+          {
+            "name": "settled",
+            "in": "query",
+            "required": false,
+            "description": "Settled threads, those whose latest message settles them: only keeps them alone, and hide leaves them out; absent shows them among the rest.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "only",
+                "hide"
               ]
             }
           },
@@ -967,6 +1001,31 @@
                         "none"
                       ]
                     },
+                    "settled": {
+                      "type": "object",
+                      "properties": {
+                        "any": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "only": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "hide": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        }
+                      },
+                      "required": [
+                        "any",
+                        "only",
+                        "hide"
+                      ]
+                    },
                     "priority": {
                       "type": "object",
                       "properties": {
@@ -975,7 +1034,7 @@
                           "minimum": 0,
                           "maximum": 9007199254740991
                         },
-                        "normal": {
+                        "urgent": {
                           "type": "integer",
                           "minimum": 0,
                           "maximum": 9007199254740991
@@ -985,7 +1044,12 @@
                           "minimum": 0,
                           "maximum": 9007199254740991
                         },
-                        "urgent": {
+                        "normal": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "low": {
                           "type": "integer",
                           "minimum": 0,
                           "maximum": 9007199254740991
@@ -993,9 +1057,10 @@
                       },
                       "required": [
                         "any",
-                        "normal",
+                        "urgent",
                         "high",
-                        "urgent"
+                        "normal",
+                        "low"
                       ]
                     },
                     "impact": {
@@ -1420,6 +1485,7 @@
                   },
                   "required": [
                     "status",
+                    "settled",
                     "priority",
                     "impact",
                     "overdue",
@@ -1485,7 +1551,7 @@
             "required": true,
             "schema": {
               "type": "integer",
-              "minimum": 0,
+              "minimum": 1,
               "maximum": 9007199254740991
             }
           },
@@ -1513,15 +1579,17 @@
             "name": "priority",
             "in": "query",
             "required": false,
-            "description": "Only threads holding an open ask at this priority or higher.",
+            "description": "Only threads holding an open ask at one of these priorities, each named once. Each priority matches exactly; name every priority to keep.",
             "schema": {
-              "type": "string",
-              "enum": [
-                "normal",
-                "high",
-                "urgent"
-              ]
-            }
+              "minItems": 1,
+              "maxItems": 4,
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/Priority"
+              }
+            },
+            "style": "form",
+            "explode": true
           },
           {
             "name": "impact",
@@ -1557,6 +1625,19 @@
                 "quick",
                 "under_15m",
                 "under_1h"
+              ]
+            }
+          },
+          {
+            "name": "settled",
+            "in": "query",
+            "required": false,
+            "description": "Settled threads, those whose latest message settles them: only keeps them alone, and hide leaves them out; absent shows them among the rest.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "only",
+                "hide"
               ]
             }
           },
@@ -1786,7 +1867,7 @@
                         },
                         "number": {
                           "type": "integer",
-                          "minimum": 0,
+                          "minimum": 1,
                           "maximum": 9007199254740991
                         },
                         "title": {
@@ -1844,7 +1925,7 @@
                               "type": "string",
                               "minLength": 1,
                               "maxLength": 300,
-                              "description": "Plain text: why the ask no longer needs an answer, such as what settled it."
+                              "description": "Plain text: why the ask no longer needs an answer, such as what answered it elsewhere."
                             },
                             "seq": {
                               "type": "integer",
@@ -1883,6 +1964,10 @@
                             "branches"
                           ],
                           "description": "How many distinct pull requests and branches the thread's live messages name; when they name exactly one in all, pull_request or branch is that one, as its latest mention wrote it with the latest URL given."
+                        },
+                        "settled_by": {
+                          "$ref": "#/components/schemas/Author",
+                          "description": "Who settled the thread, present only while it is Settled: the author of its latest message, which settles it, so its time and sequence are updated_at and last_seq."
                         },
                         "credential_active": {
                           "type": "boolean"
@@ -1928,7 +2013,7 @@
                         },
                         "number": {
                           "type": "integer",
-                          "minimum": 0,
+                          "minimum": 1,
                           "maximum": 9007199254740991
                         },
                         "title": {
@@ -1986,7 +2071,7 @@
                               "type": "string",
                               "minLength": 1,
                               "maxLength": 300,
-                              "description": "Plain text: why the ask no longer needs an answer, such as what settled it."
+                              "description": "Plain text: why the ask no longer needs an answer, such as what answered it elsewhere."
                             },
                             "seq": {
                               "type": "integer",
@@ -2025,6 +2110,10 @@
                             "branches"
                           ],
                           "description": "How many distinct pull requests and branches the thread's live messages name; when they name exactly one in all, pull_request or branch is that one, as its latest mention wrote it with the latest URL given."
+                        },
+                        "settled_by": {
+                          "$ref": "#/components/schemas/Author",
+                          "description": "Who settled the thread, present only while it is Settled: the author of its latest message, which settles it, so its time and sequence are updated_at and last_seq."
                         },
                         "credential_active": {
                           "type": "boolean"
@@ -2195,7 +2284,7 @@
             "required": true,
             "schema": {
               "type": "integer",
-              "minimum": 0,
+              "minimum": 1,
               "maximum": 9007199254740991
             }
           },
@@ -2363,7 +2452,7 @@
             "required": true,
             "schema": {
               "type": "integer",
-              "minimum": 0,
+              "minimum": 1,
               "maximum": 9007199254740991
             }
           }
@@ -2482,6 +2571,11 @@
                     },
                     "description": "Up to ten of your open asks that you no longer need answered, each with why, those of the message a replacement replaces included. A withdrawal is never undone."
                   },
+                  "settles": {
+                    "type": "boolean",
+                    "const": true,
+                    "description": "Settle the thread: its matter is over, and this message's text says why. The thread is Settled until a later message, any participant's, ends it. Refused without text, and while any ask of the thread would stay open after this message: resolve them first, in this message or before."
+                  },
                   "replaces": {
                     "type": "integer",
                     "minimum": 0,
@@ -2553,7 +2647,7 @@
             "required": true,
             "schema": {
               "type": "integer",
-              "minimum": 0,
+              "minimum": 1,
               "maximum": 9007199254740991
             }
           }
@@ -2643,7 +2737,7 @@
             "required": true,
             "schema": {
               "type": "integer",
-              "minimum": 0,
+              "minimum": 1,
               "maximum": 9007199254740991
             }
           }
@@ -2733,7 +2827,7 @@
             "required": true,
             "schema": {
               "type": "integer",
-              "minimum": 0,
+              "minimum": 1,
               "maximum": 9007199254740991
             }
           }
@@ -3006,7 +3100,7 @@
             "required": true,
             "schema": {
               "type": "integer",
-              "minimum": 0,
+              "minimum": 1,
               "maximum": 9007199254740991
             }
           },
@@ -3145,7 +3239,7 @@
             "required": true,
             "schema": {
               "type": "integer",
-              "minimum": 0,
+              "minimum": 1,
               "maximum": 9007199254740991
             }
           },
@@ -3418,7 +3512,7 @@
                         },
                         "thread": {
                           "type": "integer",
-                          "minimum": 0,
+                          "minimum": 1,
                           "maximum": 9007199254740991
                         },
                         "through": {
@@ -3466,7 +3560,7 @@
                           },
                           "thread": {
                             "type": "integer",
-                            "minimum": 0,
+                            "minimum": 1,
                             "maximum": 9007199254740991
                           },
                           "cursors": {
@@ -3533,7 +3627,7 @@
                         },
                         "thread": {
                           "type": "integer",
-                          "minimum": 0,
+                          "minimum": 1,
                           "maximum": 9007199254740991
                         },
                         "through": {
@@ -3581,7 +3675,7 @@
                           },
                           "thread": {
                             "type": "integer",
-                            "minimum": 0,
+                            "minimum": 1,
                             "maximum": 9007199254740991
                           },
                           "marks": {
@@ -3611,7 +3705,7 @@
                           },
                           "thread": {
                             "type": "integer",
-                            "minimum": 0,
+                            "minimum": 1,
                             "maximum": 9007199254740991
                           },
                           "open_asks": {
@@ -3694,7 +3788,7 @@
                         },
                         "thread": {
                           "type": "integer",
-                          "minimum": 0,
+                          "minimum": 1,
                           "maximum": 9007199254740991
                         },
                         "through": {
@@ -3744,7 +3838,7 @@
                           },
                           "thread": {
                             "type": "integer",
-                            "minimum": 0,
+                            "minimum": 1,
                             "maximum": 9007199254740991
                           }
                         },
@@ -3771,7 +3865,7 @@
                           },
                           "thread": {
                             "type": "integer",
-                            "minimum": 0,
+                            "minimum": 1,
                             "maximum": 9007199254740991
                           },
                           "asks": {
@@ -3807,7 +3901,7 @@
                           },
                           "thread": {
                             "type": "integer",
-                            "minimum": 0,
+                            "minimum": 1,
                             "maximum": 9007199254740991
                           },
                           "open_asks": {
@@ -3889,13 +3983,13 @@
                         "description": "Only threads of this status, which rolls up the asks on their live messages and those a live message withdraws: open while any is open; otherwise withdrawn when every one was withdrawn, and answered when there are any; none when there are none."
                       },
                       "priority": {
-                        "type": "string",
-                        "enum": [
-                          "normal",
-                          "high",
-                          "urgent"
-                        ],
-                        "description": "Only threads holding an open ask at this priority or higher."
+                        "minItems": 1,
+                        "maxItems": 4,
+                        "type": "array",
+                        "items": {
+                          "$ref": "#/components/schemas/Priority"
+                        },
+                        "description": "Only threads holding an open ask at one of these priorities, each named once. Each priority matches exactly; name every priority to keep."
                       },
                       "impact": {
                         "type": "string",
@@ -3918,6 +4012,14 @@
                           "under_1h"
                         ],
                         "description": "Only threads holding an open ask that states this effort or less."
+                      },
+                      "settled": {
+                        "type": "string",
+                        "enum": [
+                          "only",
+                          "hide"
+                        ],
+                        "description": "Settled threads, those whose latest message settles them: only keeps them alone, and hide leaves them out; absent shows them among the rest."
                       },
                       "unread": {
                         "default": false,
@@ -4067,7 +4169,7 @@
                           },
                           "thread": {
                             "type": "integer",
-                            "minimum": 0,
+                            "minimum": 1,
                             "maximum": 9007199254740991
                           }
                         },
@@ -4094,7 +4196,7 @@
                           },
                           "thread": {
                             "type": "integer",
-                            "minimum": 0,
+                            "minimum": 1,
                             "maximum": 9007199254740991
                           },
                           "asks": {
@@ -4130,7 +4232,7 @@
                           },
                           "thread": {
                             "type": "integer",
-                            "minimum": 0,
+                            "minimum": 1,
                             "maximum": 9007199254740991
                           },
                           "open_asks": {
@@ -6710,7 +6812,7 @@
             "required": true,
             "schema": {
               "type": "integer",
-              "minimum": 0,
+              "minimum": 1,
               "maximum": 9007199254740991
             }
           },
@@ -6884,7 +6986,7 @@
             "required": true,
             "schema": {
               "type": "integer",
-              "minimum": 0,
+              "minimum": 1,
               "maximum": 9007199254740991
             }
           }
@@ -7003,6 +7105,11 @@
                     },
                     "description": "Up to ten of your open asks that you no longer need answered, each with why, those of the message a replacement replaces included. A withdrawal is never undone."
                   },
+                  "settles": {
+                    "type": "boolean",
+                    "const": true,
+                    "description": "Settle the thread: its matter is over, and this message's text says why. The thread is Settled until a later message, any participant's, ends it. Refused without text, and while any ask of the thread would stay open after this message: resolve them first, in this message or before."
+                  },
                   "replaces": {
                     "type": "integer",
                     "minimum": 0,
@@ -7093,7 +7200,7 @@
             "required": true,
             "schema": {
               "type": "integer",
-              "minimum": 0,
+              "minimum": 1,
               "maximum": 9007199254740991
             }
           }
@@ -7189,7 +7296,7 @@
             "required": true,
             "schema": {
               "type": "integer",
-              "minimum": 0,
+              "minimum": 1,
               "maximum": 9007199254740991
             }
           }
@@ -7285,7 +7392,7 @@
             "required": true,
             "schema": {
               "type": "integer",
-              "minimum": 0,
+              "minimum": 1,
               "maximum": 9007199254740991
             }
           }
@@ -7576,7 +7683,7 @@
             "required": true,
             "schema": {
               "type": "integer",
-              "minimum": 0,
+              "minimum": 1,
               "maximum": 9007199254740991
             }
           },
@@ -7721,7 +7828,7 @@
             "required": true,
             "schema": {
               "type": "integer",
-              "minimum": 0,
+              "minimum": 1,
               "maximum": 9007199254740991
             }
           },
@@ -7856,7 +7963,7 @@
       "apiKey": {
         "type": "http",
         "scheme": "bearer",
-        "description": "An API key the operator created in Agention's Settings, as Authorization: Bearer with the secret Settings showed once. A request carrying a cookie is refused. The scope an operation lists is the one it requires; a write scope includes its resource's read, and sessions:approve includes sessions:read."
+        "description": "An API key the operator created in Agention's Settings, as Authorization: Bearer with the secret Settings showed once. A request carrying a cookie is refused. The scope an operation lists is the one it requires. What each scope grants: threads:read: Read the thread list and its counts, any thread with its messages and files, and wait for new messages. threads:write: Also start threads, write in them, answer asks, upload files to attach and remove those not yet sent, and mark threads read, unread, or archived. Includes threads:read. sessions:read: Read the sessions view with its agents, groups, and tags, each session's log, and agents' registrations. sessions:write: Also mark a session's log read, and manage groups and tags, a tag's rename reaching the saved views that name it. Includes sessions:read. sessions:approve: Also approve, reject, and revoke agents' registrations, and, with sessions:write too, set the group and tags of a session it approves: whoever holds the key can let any agent it chooses in. Includes sessions:read. saved-views:read: Read the saved views, each with its thread list. saved-views:write: Also save, rename, replace, and remove saved views, which changes what notifies when a view notifies. Includes saved-views:read."
       },
       "agentToken": {
         "type": "http",
@@ -7882,7 +7989,7 @@
         "description": "The agent API version the server speaks.",
         "schema": {
           "type": "string",
-          "const": "7"
+          "const": "8"
         }
       }
     },
@@ -8480,6 +8587,11 @@
             "items": {
               "$ref": "#/components/schemas/Withdrawal"
             }
+          },
+          "settles": {
+            "type": "boolean",
+            "const": true,
+            "description": "Present when this message settles its thread."
           }
         },
         "required": [
@@ -8632,7 +8744,7 @@
           },
           "thread": {
             "type": "integer",
-            "minimum": 0,
+            "minimum": 1,
             "maximum": 9007199254740991,
             "description": "A thread of the same session, by its number."
           }
@@ -8740,13 +8852,13 @@
                 "description": "Only threads of this status, which rolls up the asks on their live messages and those a live message withdraws: open while any is open; otherwise withdrawn when every one was withdrawn, and answered when there are any; none when there are none."
               },
               "priority": {
-                "type": "string",
-                "enum": [
-                  "normal",
-                  "high",
-                  "urgent"
-                ],
-                "description": "Only threads holding an open ask at this priority or higher."
+                "minItems": 1,
+                "maxItems": 4,
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/Priority"
+                },
+                "description": "Only threads holding an open ask at one of these priorities, each named once. Each priority matches exactly; name every priority to keep."
               },
               "impact": {
                 "type": "string",
@@ -8769,6 +8881,14 @@
                   "under_1h"
                 ],
                 "description": "Only threads holding an open ask that states this effort or less."
+              },
+              "settled": {
+                "type": "string",
+                "enum": [
+                  "only",
+                  "hide"
+                ],
+                "description": "Settled threads, those whose latest message settles them: only keeps them alone, and hide leaves them out; absent shows them among the rest."
               },
               "unread": {
                 "default": false,
@@ -9179,7 +9299,7 @@
           },
           "number": {
             "type": "integer",
-            "minimum": 0,
+            "minimum": 1,
             "maximum": 9007199254740991
           },
           "title": {
@@ -9237,7 +9357,7 @@
                 "type": "string",
                 "minLength": 1,
                 "maxLength": 300,
-                "description": "Plain text: why the ask no longer needs an answer, such as what settled it."
+                "description": "Plain text: why the ask no longer needs an answer, such as what answered it elsewhere."
               },
               "seq": {
                 "type": "integer",
@@ -9276,6 +9396,10 @@
               "branches"
             ],
             "description": "How many distinct pull requests and branches the thread's live messages name; when they name exactly one in all, pull_request or branch is that one, as its latest mention wrote it with the latest URL given."
+          },
+          "settled_by": {
+            "$ref": "#/components/schemas/Author",
+            "description": "Who settled the thread, present only while it is Settled: the author of its latest message, which settles it, so its time and sequence are updated_at and last_seq."
           },
           "credential_active": {
             "type": "boolean"
@@ -9319,13 +9443,13 @@
             "description": "Only threads of this status, which rolls up the asks on their live messages and those a live message withdraws: open while any is open; otherwise withdrawn when every one was withdrawn, and answered when there are any; none when there are none."
           },
           "priority": {
-            "type": "string",
-            "enum": [
-              "normal",
-              "high",
-              "urgent"
-            ],
-            "description": "Only threads holding an open ask at this priority or higher."
+            "minItems": 1,
+            "maxItems": 4,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Priority"
+            },
+            "description": "Only threads holding an open ask at one of these priorities, each named once. Each priority matches exactly; name every priority to keep."
           },
           "impact": {
             "type": "string",
@@ -9348,6 +9472,14 @@
               "under_1h"
             ],
             "description": "Only threads holding an open ask that states this effort or less."
+          },
+          "settled": {
+            "type": "string",
+            "enum": [
+              "only",
+              "hide"
+            ],
+            "description": "Settled threads, those whose latest message settles them: only keeps them alone, and hide leaves them out; absent shows them among the rest."
           },
           "unread": {
             "default": false,
@@ -9490,7 +9622,7 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 300,
-            "description": "Plain text: why the ask no longer needs an answer, such as what settled it."
+            "description": "Plain text: why the ask no longer needs an answer, such as what answered it elsewhere."
           }
         },
         "required": [
@@ -9521,7 +9653,7 @@
         "properties": {
           "number": {
             "type": "integer",
-            "minimum": 0,
+            "minimum": 1,
             "maximum": 9007199254740991
           },
           "seq": {

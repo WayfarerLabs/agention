@@ -6,6 +6,7 @@ import {
   type ErrorCode,
   type GroupsAndTags,
   type Message,
+  type NotificationsState,
   type Registration,
   type SessionState,
   type SessionSummary,
@@ -16,8 +17,8 @@ import {
   type ThreadList,
   type ThreadSummary,
 } from "@wayfarerlabs/agention-api";
-import { act, render } from "@testing-library/react";
-import { vi } from "vitest";
+import { act, fireEvent, render, waitFor } from "@testing-library/react";
+import { expect, vi } from "vitest";
 import { App } from "./App.tsx";
 
 export interface Call {
@@ -57,7 +58,8 @@ export const emptyList: ThreadList = { threads: [], total: 0, as_of: "as-of-0" }
 // The counts of a list that holds nothing.
 export const noCounts: ThreadCounts = {
   status: { any: 0, open: 0, answered: 0, withdrawn: 0, none: 0 },
-  priority: { any: 0, normal: 0, high: 0, urgent: 0 },
+  settled: { any: 0, only: 0, hide: 0 },
+  priority: { any: 0, urgent: 0, high: 0, normal: 0, low: 0 },
   impact: { any: 0, blocking: 0, assuming: 0 },
   overdue: { any: 0, overdue: 0 },
   effort: { any: 0, quick: 0, under_15m: 0, under_1h: 0 },
@@ -78,6 +80,16 @@ export const noCounts: ThreadCounts = {
 export const noAttention: AttentionCounts = { unread_threads: 0, pending_registrations: 0 };
 
 export const noGroupsOrTags: GroupsAndTags = { groups: [], tags: [], truncated: false };
+
+// No device receives notifications and no view notifies, with a recent
+// sign-in. The public key is the base64url of three bytes, 4, 0 and 0.
+// cspell:ignore BAAA
+export const noNotifications: NotificationsState = {
+  public_key: "BAAA",
+  recent: true,
+  devices: [],
+  notifying: [],
+};
 
 // The settings of a server without voice or files.
 export const noSettings: SettingsResult = { voice: null, storage: { count: 0, bytes: 0 } };
@@ -106,8 +118,8 @@ export class FakeApi {
   readonly #routes = new Map<string, Handler>();
 
   // Signed in, with an empty thread list, no sessions, nothing waiting on
-  // the operator, and no groups, tags or saved views, unless a test registers
-  // other answers.
+  // the operator, no groups, tags or saved views, and no device or view that
+  // notifies, unless a test registers other answers.
   constructor() {
     this.on("GET", "/session", { body: signedIn });
     this.on("GET", "/threads", { body: emptyList });
@@ -117,6 +129,7 @@ export class FakeApi {
     this.on("GET", "/groups-and-tags", { body: noGroupsOrTags });
     this.on("GET", "/saved-views", { body: { views: [] } });
     this.on("GET", "/settings", { body: noSettings });
+    this.on("GET", "/notifications", { body: noNotifications });
     vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) =>
       this.#fetch(input, init),
     );
@@ -312,6 +325,17 @@ export function stubWidth(wide = true): (toWide: boolean) => void {
 export function renderAt(path: string, state: unknown = null, { strict = false } = {}) {
   window.history.replaceState(state, "", path);
   return render(<App />, { reactStrictMode: strict });
+}
+
+// clickFold clicks a fold's header, then waits for the header to show the
+// fold flipped. A view subscribes to the store holding its folds (device.ts)
+// in a passive effect, after its render commits; a click landing between the
+// two, as one can just after a find resolves, takes effect only once the view
+// subscribes, not as the click returns.
+export async function clickFold(header: HTMLElement) {
+  const expanded = header.getAttribute("aria-expanded");
+  fireEvent.click(header);
+  await waitFor(() => expect(header.getAttribute("aria-expanded")).not.toBe(expanded));
 }
 
 const time = "2026-10-27T12:00:00.000Z";

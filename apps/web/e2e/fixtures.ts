@@ -3,7 +3,7 @@
 // A second server on another port of the same host starts for the tests that
 // ask for it, presenting the same certificate, as servers sharing a host may,
 // and so do servers of the diagram, voice, API key, attachment, selection,
-// session link, and saved views tests' own.
+// session link, saved views, notifications, and settled threads tests' own.
 //
 // Passkeys need a secure context whose certificate the browser accepts and a
 // relying party that is a domain name; the server refuses an IP address as
@@ -12,7 +12,13 @@
 // by its public key (--ignore-certificate-errors-spki-list). Trusting that one
 // key makes the page a real secure context, where ignoring certificate errors
 // altogether would only bypass them.
-import { test as base, type BrowserContext, type CDPSession, type Page } from "@playwright/test";
+import {
+  test as base,
+  type BrowserContext,
+  type CDPSession,
+  type Locator,
+  type Page,
+} from "@playwright/test";
 import { type ChildProcess, execFileSync, spawn } from "node:child_process";
 import { createHash, X509Certificate } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -53,6 +59,12 @@ export const selectionServerName = "Selection";
 export const sessionLinksServerName = "Session links";
 // The name of the server the saved views tests start for themselves.
 export const savedViewsServerName = "Saved views";
+// The name of the server the notifications tests start for themselves, which
+// also serves the API's documentation.
+export const notificationsServerName = "Notifications";
+
+// The name of the server the settled threads tests start for themselves.
+export const settledServerName = "Settled";
 
 // The name of the server the README's screenshots are taken of.
 export const screenshotsServerName = "Agention";
@@ -106,6 +118,7 @@ function freePort(): Promise<number> {
 async function startServer(
   name: string,
   certificate: HostCertificate,
+  extraArgs: readonly string[] = [],
 ): Promise<{ agention: Agention; stop(): Promise<void> }> {
   if (!existsSync(serverBundle)) {
     throw new Error("the server is not built; run npm run -w apps/server build first");
@@ -137,6 +150,7 @@ async function startServer(
       keyFile,
       "--name",
       name,
+      ...extraArgs,
     ],
     { stdio: ["ignore", "ignore", "pipe"] },
   );
@@ -191,15 +205,15 @@ async function startServer(
   return { agention, stop };
 }
 
-// serving starts a server under a name for a worker's tests, and stops it
-// after them.
+// serving starts a server under a name, with any other arguments of agention
+// serve, for a worker's tests, and stops it after them.
 const serving =
-  (name: string) =>
+  (name: string, extraArgs: readonly string[] = []) =>
   async (
     { certificate }: { certificate: HostCertificate },
     use: (agention: Agention) => Promise<void>,
   ) => {
-    const { agention, stop } = await startServer(name, certificate);
+    const { agention, stop } = await startServer(name, certificate, extraArgs);
     await use(agention);
     await stop();
   };
@@ -218,6 +232,8 @@ export const test = base.extend<
     selectionServer: Agention;
     sessionLinksServer: Agention;
     savedViewsServer: Agention;
+    notificationsServer: Agention;
+    settledServer: Agention;
     screenshotsServer: Agention;
   }
 >({
@@ -237,6 +253,8 @@ export const test = base.extend<
   selectionServer: [serving(selectionServerName), { scope: "worker" }],
   sessionLinksServer: [serving(sessionLinksServerName), { scope: "worker" }],
   savedViewsServer: [serving(savedViewsServerName), { scope: "worker" }],
+  notificationsServer: [serving(notificationsServerName, ["--api-docs"]), { scope: "worker" }],
+  settledServer: [serving(settledServerName), { scope: "worker" }],
   screenshotsServer: [serving(screenshotsServerName), { scope: "worker" }],
   launchOptions: [
     async ({ certificate }, use) => {
@@ -300,6 +318,24 @@ export async function resize(
   // measure nothing before they do.
   await page.waitForFunction((width) => window.innerWidth === width, size.width);
   await page.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => done())));
+}
+
+// withinTheScreen checks that what is shown stands whole across the screen's
+// width, with nothing on the page to scroll sideways.
+export async function withinTheScreen(shown: Locator): Promise<void> {
+  const page = shown.page();
+  const width = page.viewportSize()?.width ?? 0;
+  const box = await shown.boundingBox();
+  base.expect(box).not.toBeNull();
+  base.expect(box?.x ?? -1).toBeGreaterThanOrEqual(0);
+  base.expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(width);
+  base
+    .expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= document.documentElement.clientWidth,
+      ),
+    )
+    .toBe(true);
 }
 
 // approve approves as proposed the registration waiting with a code: from

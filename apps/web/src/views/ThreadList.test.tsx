@@ -105,7 +105,13 @@ const group = (legend: string) => within(sheet()).getByRole("group", { name: leg
 // segment finds a value of a group by its name, whatever count it shows.
 const segment = (legend: string, name: string) =>
   within(group(legend)).getByRole<HTMLInputElement>("radio", {
-    name: new RegExp(`^${name.replace(/[+]/g, "\\+")}(, \\d+ threads?)?$`),
+    name: new RegExp(`^${name}(, \\d+ threads?)?$`),
+  });
+// box finds a value of a group of checkboxes by its name, whatever count it
+// shows.
+const box = (legend: string, name: string) =>
+  within(group(legend)).getByRole<HTMLInputElement>("checkbox", {
+    name: new RegExp(`^${name}(, \\d+ threads?)?$`),
   });
 const checked = (legend: string) =>
   within(group(legend))
@@ -238,6 +244,43 @@ describe("the thread list", () => {
     expect(status("Withdrawn")?.textContent).toBe(`Withdrawn: ${reason}`);
     expect(status("Nothing asked")).toBeNull();
     expect(status("Pick a database")).toBeNull();
+  });
+
+  it("marks a Settled thread's row in words naming who settled it, ahead of how its asks ended", async () => {
+    serve([
+      threadSummary({
+        number: 1,
+        title: "By the session",
+        status: "answered",
+        settled_by: { kind: "session", agent: "builder", session: "main" },
+      }),
+      threadSummary({
+        number: 2,
+        title: "By another session",
+        settled_by: { kind: "session", agent: "reviewer", session: "nightly" },
+      }),
+      threadSummary({
+        number: 3,
+        title: "By the operator",
+        settled_by: { kind: "person", name: "operator" },
+      }),
+      threadSummary({ number: 4, title: "Answered only", status: "answered" }),
+      threadSummary({ number: 5, title: "Open", status: "none" }),
+    ]);
+    renderAt("/");
+    await screen.findByText("By the session");
+    const status = (name: string) =>
+      screen.getByRole("link", { name: new RegExp(name) }).querySelector(".row-status")
+        ?.textContent;
+    // The thread's own session by its name alone, another by its path, ahead
+    // of how the asks ended; the operator, who reads it, in other words.
+    const own = status("By the session") ?? "";
+    expect(own.indexOf("main")).toBeLessThan(own.indexOf(status("Answered only") ?? "-"));
+    expect(own).not.toContain("builder");
+    expect(status("By another session")).toContain("reviewer/nightly");
+    expect(status("By the operator")).not.toContain("operator");
+    expect(status("By the operator")).not.toBe(status("Answered only"));
+    expect(status("Open")).toBeUndefined();
   });
 
   it("marks every stranded thread with why: its session stopped, is quiet or has no credential", async () => {
@@ -673,7 +716,8 @@ describe("a row's due mark", () => {
 // a test can tell which is shown where.
 const counts: ThreadCounts = {
   status: { any: 30, open: 9, answered: 34, withdrawn: 35, none: 36 },
-  priority: { any: 29, normal: 8, high: 7, urgent: 6 },
+  settled: { any: 45, only: 46, hide: 47 },
+  priority: { any: 29, urgent: 6, high: 7, normal: 8, low: 10 },
   impact: { any: 28, blocking: 5, assuming: 4 },
   overdue: { any: 27, overdue: 3 },
   effort: { any: 26, quick: 2, under_15m: 11, under_1h: 12 },
@@ -753,15 +797,17 @@ describe("the filter sheet", () => {
       "Impact",
       "Due",
       "Effort",
+      "Settled",
       "Read",
       "Read by agent",
       "Archived",
     ]);
-    // Each is a row of radio buttons, the first, which turns its filter off,
-    // checked.
+    // Each is a row of radio buttons, or of checkboxes for Priority, which
+    // takes several, the first, which turns its filter off, checked.
     for (const each of groups) {
-      const radios = within(each).getAllByRole<HTMLInputElement>("radio");
-      expect(radios.map((radio) => radio.checked)).toEqual(radios.map((_, i) => i === 0));
+      const role = each === group("Priority") ? "checkbox" : "radio";
+      const inputs = within(each).getAllByRole<HTMLInputElement>(role);
+      expect(inputs.map((input) => input.checked)).toEqual(inputs.map((_, i) => i === 0));
     }
     // Agent and Session are buttons disclosing their choices.
     for (const name of [/^Agent/, /^Session/]) {
@@ -785,9 +831,6 @@ describe("the filter sheet", () => {
     ["Status", "Answered", "status=answered", ["status", "answered"]],
     ["Status", "Withdrawn", "status=withdrawn", ["status", "withdrawn"]],
     ["Status", "No asks", "status=none", ["status", "none"]],
-    ["Priority", "Normal priority or more", "priority=normal", ["priority", "normal"]],
-    ["Priority", "High priority or more", "priority=high", ["priority", "high"]],
-    ["Priority", "Urgent", "priority=urgent", ["priority", "urgent"]],
     ["Impact", "Blocking", "impact=blocking", ["impact", "blocking"]],
     ["Impact", "Assuming", "impact=assuming", ["impact", "assuming"]],
     ["Due", "Overdue", "overdue=true", ["overdue", "true"]],
@@ -815,26 +858,54 @@ describe("the filter sheet", () => {
     },
   );
 
+  it("takes any set of priorities, one alone included", async () => {
+    serve([]);
+    serveCounts();
+    renderAt("/");
+    await openSheet();
+    fireEvent.click(box("Priority", "High"));
+    await waitFor(() => expect(address()).toBe("?priority=high"));
+    await waitFor(() => expect(lastQuery()?.getAll("priority")).toEqual(["high"]));
+    expect(box("Priority", "Any").checked).toBe(false);
+    // Others join it.
+    fireEvent.click(box("Priority", "Low"));
+    fireEvent.click(box("Priority", "Urgent"));
+    await waitFor(() => expect(address()).toBe("?priority=high&priority=low&priority=urgent"));
+    await waitFor(() => expect(lastQuery()?.getAll("priority")).toEqual(["high", "low", "urgent"]));
+    // Every priority shows its count, chosen or not, and Any its own.
+    expect(box("Priority", "Urgent").closest("label")?.textContent).toContain("(6)");
+    expect(box("Priority", "Normal").closest("label")?.textContent).toContain("(8)");
+    expect(box("Priority", "Low").closest("label")?.textContent).toContain("(10)");
+    expect(box("Priority", "Any").closest("label")?.textContent).toContain("(29)");
+    // Unchecking one leaves the others, and Any unchecks every one.
+    fireEvent.click(box("Priority", "High"));
+    await waitFor(() => expect(address()).toBe("?priority=low&priority=urgent"));
+    fireEvent.click(box("Priority", "Any"));
+    await waitFor(() => expect(address()).toBe(""));
+    expect(box("Priority", "Any").checked).toBe(true);
+    expect(box("Priority", "Urgent").checked).toBe(false);
+  });
+
   it("shows Status as Open while a property of open asks is on, and another status turns them all off", async () => {
     serve([]);
     renderAt("/?priority=high&overdue=true&effort=quick&unread=true");
     await openSheet();
     expect(checked("Status")).toContain("Open");
-    expect(checked("Priority")).toContain("High+");
+    expect(box("Priority", "High").checked).toBe(true);
     fireEvent.click(segment("Status", "Answered"));
     await waitFor(() => expect(address()).toBe("?status=answered&unread=true"));
     expect(checked("Effort")).toContain("Any");
     // Open keeps a property chosen beside it, and another status turns it off.
     fireEvent.click(segment("Status", "Open"));
     await waitFor(() => expect(address()).toBe("?status=open&unread=true"));
-    fireEvent.click(segment("Priority", "High priority or more"));
+    fireEvent.click(box("Priority", "High"));
     await waitFor(() => expect(address()).toBe("?status=open&priority=high&unread=true"));
     fireEvent.click(segment("Status", "No asks"));
     await waitFor(() => expect(address()).toBe("?status=none&unread=true"));
     fireEvent.click(segment("Status", "Any"));
     await waitFor(() => expect(address()).toBe("?unread=true"));
     expect(checked("Status")).toContain("Any");
-    expect(checked("Priority")).toContain("Any");
+    expect(box("Priority", "Any").checked).toBe(true);
     // A property chosen under another status chooses Open.
     fireEvent.click(segment("Status", "Withdrawn"));
     await waitFor(() => expect(address()).toBe("?status=withdrawn&unread=true"));
@@ -851,6 +922,26 @@ describe("the filter sheet", () => {
     await waitFor(() => expect(address()).toBe("?agent_read=stranded"));
     fireEvent.click(segment("Read by agent", "Unread"));
     await waitFor(() => expect(address()).toBe("?agent_read=unread"));
+  });
+
+  it("takes Only and Hide for Settled, and Show turns it off", async () => {
+    serve([]);
+    renderAt("/");
+    await openSheet();
+    expect(checked("Settled")).toContain("Show");
+    fireEvent.click(segment("Settled", "Only"));
+    await waitFor(() => expect(address()).toBe("?settled=only"));
+    expect(lastQuery()?.get("settled")).toBe("only");
+    // Each value on shows a chip of its own.
+    expect(chips()).toHaveLength(1);
+    const only = chipText(chips()[0] as HTMLElement);
+    fireEvent.click(segment("Settled", "Hide"));
+    await waitFor(() => expect(address()).toBe("?settled=hide"));
+    expect(chips()).toHaveLength(1);
+    expect(chipText(chips()[0] as HTMLElement)).not.toBe(only);
+    fireEvent.click(segment("Settled", "Show"));
+    await waitFor(() => expect(address()).toBe(""));
+    expect(chips()).toHaveLength(0);
   });
 
   it("counts the threads each value keeps, from counts of the list's filters loaded while it is open", async () => {
@@ -883,6 +974,9 @@ describe("the filter sheet", () => {
     expect(segment("Status", "Withdrawn").closest("label")?.textContent).toContain("(35)");
     expect(segment("Status", "No asks").closest("label")?.textContent).toContain("(36)");
     expect(segment("Effort", "Under 15 minutes").closest("label")?.textContent).toContain("(11)");
+    expect(segment("Settled", "Show").closest("label")?.textContent).not.toContain("(");
+    expect(segment("Settled", "Only").closest("label")?.textContent).toContain("(46)");
+    expect(segment("Settled", "Hide").closest("label")?.textContent).toContain("(47)");
     expect(segment("Archived", "Show").closest("label")?.textContent).toContain("(33)");
     expect(segment("Archived", "Hide").closest("label")?.textContent).not.toContain("(");
     // Reset filters counts the threads with none on.
@@ -1576,10 +1670,11 @@ describe("the chips", () => {
     const on = [
       "search=notes",
       "status=open",
-      "priority=high",
+      "priority=urgent&priority=high",
       "impact=assuming",
       "overdue=true",
       "effort=under_1h",
+      "settled=only",
       "unread=true",
       "agent_read=stranded",
       "agent=builder&agent=reviewer",
@@ -1610,12 +1705,23 @@ describe("the chips", () => {
     const topics = at("topic=builder/main/auth&topic=reviewer/main/billing");
     expect([badgeOf(topics), chipText(topics)]).toEqual(["T", "2 topics"]);
     expect(badgeOf(at("search=notes"))).toBeUndefined();
-    // The status chip says the status.
+    // The status chip says the status, and the priority chip names each
+    // priority chosen.
     expect(chipText(at("status=open"))).toBe("Status: Open");
+    const priorities = at("priority=urgent&priority=high");
+    for (const level of ["Urgent", "High"]) {
+      expect(priorities.getAttribute("title")).toContain(level);
+    }
     const remove = (chip: HTMLElement) => {
       chip.focus();
       fireEvent.click(chip);
     };
+    // The chip on Settled names which of its threads are kept.
+    expect(chipText(at("settled=only"))).not.toBe("");
+    remove(at("settled=only"));
+    await waitFor(() => expect(new URLSearchParams(address()).has("settled")).toBe(false));
+    expect(chips()).toHaveLength(on.length - 1);
+    on.splice(on.indexOf("settled=only"), 1);
     remove(chips()[on.indexOf("impact=assuming")] as HTMLElement);
     await waitFor(() => expect(new URLSearchParams(address()).has("impact")).toBe(false));
     // The chip is gone, and focus moves to Filters.
