@@ -59,17 +59,17 @@ view with `settled: hide` leaves them out; an older bridge works unchanged again
 
 ## P2: Settled, made visible (ruling 6)
 
-- [ ] The thread list's row shows Settled as a strong visual indicator, distinct from the status
-      words and shown alongside them, with who settled it (S7, ruling 6).
-- [ ] The session detail counts the session's Settled threads ("8 Settled") beside its other counts,
-      opening the thread list filtered to them (ruling 6).
-- [ ] Tests: the row's indicator and the count, by role and accessible name; a browser test on a
-      phone and a desktop width; screenshots shown to the operator before handoff.
-- [ ] Docs: the web UI guide's thread list and session detail; the README screenshots if the list
-      they show changes.
-- [ ] The sessions view's agent headers and group heads count their Settled threads ("3 Settled") in
+- [x] The thread list's row shows Settled as a strong visual indicator, distinct from the status
+      words and shown alongside them, with who settled it (S7, ruling 6, #237).
+- [x] The session detail counts the session's Settled threads ("8 Settled") beside its other counts,
+      opening the thread list filtered to them (ruling 6, #237).
+- [x] Tests: the row's indicator and the count, by role and accessible name; a browser test on a
+      phone and a desktop width; screenshots shown to the operator before handoff (#237).
+- [x] Docs: the web UI guide's thread list and session detail; the README screenshots if the list
+      they show changes (#237).
+- [x] The sessions view's agent headers and group heads count their Settled threads ("3 Settled") in
       the same flag, opening the thread list filtered to them, as they roll up stranded threads
-      (ruling 7).
+      (ruling 7, #237).
 
 The build also shows the flag on the thread's head (S8), and the count is the session summary's
 `threads.settled`, added to the general API's version 10.
@@ -79,5 +79,5 @@ detail says how many of its threads are Settled, opening them.
 
 ## Closeout
 
-- [ ] Permanent docs describe Settled with no reference to this SDD; `locked.md` written; the
-      development contract no longer lists this effort as active.
+- [x] Permanent docs describe Settled with no reference to this SDD; `locked.md` written; the
+      development contract no longer lists this effort as active (#209).
