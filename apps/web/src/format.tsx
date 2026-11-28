@@ -324,13 +324,12 @@ export type Absence = (
 // was stopped at the terminal, or no nudge came since, as when its terminal
 // never showed it ready or nudge text left at the prompt held it off, which
 // it says. Waiting at its prompt, quiet or stopped, it is not away, since
-// the nudge will bring it.
-// Any other session is away when it stopped, with its outcome; or it is
-// quiet, with when its agent last checked in; or it has no active credential;
-// or its bridge is not connected, the first of them that holds. Each comes
-// with what its terminal shows, where its bridge observes one. A bridge from
-// before monitoring never says whether it is connected, so its session is
-// never disconnected.
+// the nudge will bring it. Any other session is away when it stopped, with
+// its outcome; or it is quiet, with when its agent last checked in; or it
+// has no active credential; or its bridge is not connected, the first of
+// them that holds. Each comes with what its terminal shows, where its bridge
+// observes one. A bridge from before monitoring never says whether it is
+// connected, so its session is never disconnected.
 export function absenceOf(session: Whereabouts): Absence | undefined {
   const observed = observedOf(session.presence);
   const beside = observed === undefined ? {} : { observed };

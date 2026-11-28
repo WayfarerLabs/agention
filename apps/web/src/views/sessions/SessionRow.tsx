@@ -34,13 +34,12 @@ import { SessionDetail } from "./SessionDetail.tsx";
 // agent reports: whether its bridge is connected and what its terminal
 // shows, when its agent last checked in and when it last updated its status;
 // and its key facts, the facts wrapping on a phone, so that many fit on a
-// screen: the
-// session's name and every fact that stands for threads link to them on the
-// thread list. The row's chevron is a link to the session's address, as is
-// a tap anywhere else on the row, but for the links and the controls on it:
-// side by side (side-by-side.tsx) the session shows whole in the pane beside
-// the rows (SessionOpen), its row marked while it does, and one pane at a
-// time, as on a phone, on a page of its own, as a thread does.
+// screen: the session's name and every fact that stands for threads link to
+// them on the thread list. The row's chevron is a link to the session's
+// address, as is a tap anywhere else on the row, but for the links and the
+// controls on it: side by side (side-by-side.tsx) the session shows whole in
+// the pane beside the rows (SessionOpen), its row marked while it does, and
+// one pane at a time, as on a phone, on a page of its own, as a thread does.
 
 // A session's path, by which the view names it.
 export const sessionKey = (agent: string, session: string) => `${agent}/${session}`;

@@ -109,14 +109,19 @@ describe("the Needs you filter", () => {
   };
   const view = { group: "agent", sort: "alphabetic", reverse: false, needsYou: true } as const;
 
-  it("shows the sessions at a prompt or stopped by something, and the agents holding any", () => {
+  it("shows the sessions at a prompt or stopped by something, an agent holding none showing no row", () => {
     const kept = (filtered: boolean) => {
       const arranged = arrange({ ...view, needsYou: filtered }, [builder, reviewer], []);
       return arranged.kind === "agents"
         ? arranged.agents.map((entry) => [entry.agent, entry.shown.length])
         : undefined;
     };
-    expect(kept(true)).toEqual([["builder", 4]]);
+    // An agent holding none stays, with no row, for the view to leave out
+    // where it heads the agents (AgentFolds), so the filter runs once.
+    expect(kept(true)).toEqual([
+      ["builder", 4],
+      ["reviewer", 0],
+    ]);
     expect(kept(false)).toEqual([
       ["builder", 10],
       ["reviewer", 1],

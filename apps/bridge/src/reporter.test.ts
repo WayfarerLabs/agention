@@ -372,6 +372,22 @@ describe("the reporter at bridge start", () => {
     expect(reads.every((seen) => (seen.body as { background?: boolean }).background)).toBe(true);
   });
 
+  it("reports the default session its host names by the AGENTWORKS_ variables alone, with no tool call", async () => {
+    const first = await harness.registered();
+    const before = await restart(first);
+    // An empty variable counts as unset, so these name the session by the
+    // AGENTWORKS_ pair alone, as a host that sets only those does.
+    await harness.monitored({
+      AGENTION_AGENT: "",
+      AGENTION_SESSION: "",
+      AGENTWORKS_AGENT: agent,
+      AGENTWORKS_SESSION: session,
+    });
+    await eventually(() => harness.presence()?.background_at ?? undefined, "connected");
+    expect(harness.presence()?.last_seen_at).toBeNull();
+    expect(harness.seen.length).toBeGreaterThan(before);
+  });
+
   it("starts on approval for a pending key, with no tool call", async () => {
     const first = await harness.monitored();
     expect(await first.ok("register")).toMatchObject({ status: "pending" });

@@ -687,13 +687,14 @@ From the top:
   the rows stays open while it hides the session's row, as a thread the thread list's filters hide
   stays open beside the list. A row's **Needs you** and a header's count of them turn it on, keeping
   the arrangement, and while it is on, a **Needs you** chip under **Sort** and **Group** turns it
-  off. The page's address keeps it, as `/sessions?needs_you=true`, beside the arrangement. With the
-  rows alone, turning it on or off is a step in the browser's history, so **Back** returns to the
-  view as it was, while choosing **Sort** or **Group** is not; side by side, the rows keep it as you
-  go back and forward between sessions, as they keep their arrangement. With nothing to show, it
-  says no session needs you now, or, when the view left sessions out, that none of those listed
-  does. Only a session whose bridge monitors its terminal can need you this way: an open ask that
-  waits on you shows as **Blocked on you** or its open asks, as above, whatever its terminal shows.
+  off. The page's address keeps it, as `/sessions?needs_you=true`, beside the arrangement. Turning
+  it on or off is no step in the browser's history, as choosing **Sort** or **Group** is not, and as
+  the thread list's filters are not: **Back** leaves the view as it is now. Side by side, the rows
+  keep it as you go back and forward between sessions, as they keep their arrangement. With nothing
+  to show, it says no session needs you now, or, when the view left sessions out, that none of those
+  listed does. Only a session whose bridge monitors its terminal can need you this way: an open ask
+  that waits on you shows as **Blocked on you** or its open asks, as above, whatever its terminal
+  shows.
 
 - **Credentials and past requests**, folded until you open it, holds every registration already
   decided, each one approved, revoked or not, naming the session it granted, which opens that

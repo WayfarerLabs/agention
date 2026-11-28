@@ -7,7 +7,9 @@ Date: 2026-11-26
 Accepted. Narrows two statements of [ADR 0001](0001-agention-v1-architecture.md), each for the audit
 log alone: "history is retained" in its Consequences, since the log's oldest events are removed
 after their retention, and "No push" in "Not doing", since the server delivers the log to the sinks
-the operator configures.
+the operator configures. Its "Read marks are the one kind of write a credential makes that is not
+recorded" is amended by [ADR 0010](0010-session-monitoring.md): a session's bridge's reports of its
+terminal, which are presence, are not recorded either.
 
 ## Context
 
