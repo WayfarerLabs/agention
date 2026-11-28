@@ -56,12 +56,14 @@ interface Caller {
 }
 
 // What a driver does: its call, made once its setup is done, and the events
-// it records, by action, each by the caller's credential; and the answer the
-// call gives, where the driver relies on what it answers.
+// it records, by action, each by the caller's credential; the answer the call
+// gives, where the driver relies on what it answers; and a check of what the
+// call changed, where recording nothing alone would not show it did its work.
 interface Driven {
   call: Call;
   events: string[];
   answer?: unknown;
+  changed?: () => void;
 }
 
 interface Context {
@@ -164,6 +166,20 @@ async function nudgeDue(context: Context, withClaim = false): Promise<void> {
   if (withClaim) {
     await claim(context);
   }
+}
+
+// nudgeColumns reads builder/main's claim under way and latest nudge.
+function nudgeColumns(harness: Harness): {
+  claim: string | null;
+  nudge: string | null;
+  outcome: string | null;
+} {
+  return harness.fixture.db
+    .prepare(
+      `SELECT nudge_claim_id AS claim, nudge_id AS nudge, nudge_outcome AS outcome
+       FROM sessions WHERE name = 'main'`,
+    )
+    .get() as { claim: string | null; nudge: string | null; outcome: string | null };
 }
 
 // restartBridges forgets which bridge acts for builder/main, as a server
@@ -335,11 +351,28 @@ const declarations: Record<string, Driver[]> = {
       await context.caller.call(...nudgeCall(done("deferred")));
       return { call: nudgeCall(done("sent")), events: [] };
     },
-    // The first bridge's claim is an orphan once another takes the session,
-    // released, and the other's own claim is a second orphan since the
-    // check-in once the first takes it back with a claim of its own, so the
-    // server settles it as failed; with that nudge since the check-in, none
-    // is due, so the claim does not go ahead.
+    // The first bridge's claim is an orphan once another takes the session
+    // with a claim of its own, the first since the check-in, so the server
+    // releases it, as deferred, and the other's claim goes ahead.
+    async (context) => {
+      await nudgeDue(context, true);
+      restartBridges(context.harness);
+      return {
+        call: nudgeCall(start("aaaaaaaaaaaa"), otherBridge),
+        events: [],
+        answer: { replaced: false, go: true },
+        changed: () =>
+          expect(nudgeColumns(context.harness)).toEqual({
+            claim: "aaaaaaaaaaaa",
+            nudge: null,
+            outcome: null,
+          }),
+      };
+    },
+    // The other's claim is then a second orphan since the check-in once the
+    // first takes the session back with a claim of its own, so the server
+    // settles it as failed; with that nudge since the check-in, none is due,
+    // so the claim does not go ahead.
     async (context) => {
       await nudgeDue(context, true);
       restartBridges(context.harness);
@@ -350,6 +383,12 @@ const declarations: Record<string, Driver[]> = {
         call: nudgeCall(start("bbbbbbbbbbbb")),
         events: [],
         answer: { replaced: false, go: false },
+        changed: () =>
+          expect(nudgeColumns(context.harness)).toEqual({
+            claim: null,
+            nudge: "aaaaaaaaaaaa",
+            outcome: "failed",
+          }),
       };
     },
   ],
@@ -536,13 +575,14 @@ async function drive(
 ): Promise<{ recorded: StoredEvent[]; listed: string[] }> {
   const { harness, agent } = await setUp();
   const caller = await callers[credential](harness, agent);
-  const { call, events, answer } = await driver({ harness, agent, caller });
+  const { call, events, answer, changed } = await driver({ harness, agent, caller });
   const before = lastSeq(harness.fixture.db);
   const response = await caller.call(...call);
   expect([call[1], codeOf(response)]).toEqual([call[1], "ok"]);
   if (answer !== undefined) {
     expect([call[1], response.body]).toEqual([call[1], answer]);
   }
+  changed?.();
   return { recorded: eventsAfter(harness.fixture.db, before), listed: events };
 }
 
