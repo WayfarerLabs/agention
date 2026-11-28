@@ -83,9 +83,11 @@ const found = (result: { threads: readonly unknown[] }) => result.threads.length
 // what answered looks for; otherwise it waits on poll's channel and polls
 // again after each notification there, until it finds it, the wait ends or
 // signal aborts. It also polls again once the credential expires, so an
-// expiry ends the wait as a revocation does. Every poll authorizes, so a
-// credential revoked while waiting ends the wait with its refusal as soon as
-// revocation wakes it.
+// expiry ends the wait as a revocation does. Every way out answers as things
+// stand then: a wait that ends or is aborted polls once more, since not
+// every change that matters notifies the channel, as a nudge's claim does
+// not. Every poll authorizes, so a credential revoked while waiting ends the
+// wait with its refusal as soon as revocation wakes it.
 export async function longPoll<R>(
   store: Store,
   waitSeconds: number,
@@ -103,7 +105,7 @@ export async function longPoll<R>(
     const untilExpiry = expiresAt === undefined ? Infinity : expiresAt - store.clock();
     const outcome = await store.notifier.wait(channel, Math.min(remaining, untilExpiry), signal);
     if (outcome === "aborted" || (outcome === "timeout" && untilExpiry >= remaining)) {
-      return result;
+      return poll().result;
     }
   }
 }

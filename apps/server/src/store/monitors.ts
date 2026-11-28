@@ -34,15 +34,15 @@ import { longPoll } from "./wait.ts";
 // one is due. Working out the answer writes nothing. A claim takes the
 // session from any other bridge, deletes the session's report, so nothing
 // stale shows until this bridge reports, and ends the other bridge's open
-// poll. The poll ends too when the credential is revoked, the client disconnects or the
-// server shuts down, as an agent's wait does. What can make a nudge due
-// notifies the session's channel, which wakes the poll to look again: a
-// report that leaves the session ready for one, a message, and an attempt
-// deferred after its claim or an orphan released, which make the nudge due
-// again. What ends one being due, a check-in, a mark of the agent's own or a
-// claim, wakes nothing, so a bridge told one is due learns it lapsed when its
-// claim is refused, since a claim checks again, or when its poll's wait ends,
-// whose answer is worked out again then.
+// poll. The poll ends too when the credential is revoked, the client
+// disconnects or the server shuts down, as an agent's wait does. What can
+// make a nudge due notifies the session's channel, which wakes the poll to
+// look again: a report that leaves the session ready for one, a message, and
+// an attempt deferred after its claim or an orphan released, which make the
+// nudge due again. What ends one being due, a check-in, a mark of the
+// agent's own or a claim, wakes nothing, so a bridge told one is due learns
+// it lapsed when its claim is refused, since a claim checks again, or when
+// its poll's wait ends, whose answer longPoll works out again then.
 export async function pollMonitor(
   store: Store,
   identity: Identity,
@@ -74,17 +74,13 @@ export async function pollMonitor(
       return { replaced, nudge: !replaced && nudgeDue(db, sessionId, store.clock()) };
     });
   const changed = (answer: MonitorPollAnswer) => answer.replaced || answer.nudge !== query.nudge;
-  const waited = await longPoll(
+  return longPoll(
     store,
     query.wait,
     () => ({ result: current(), channel: sessionId }),
     signal,
     changed,
   );
-  // A wait that ended with nothing changed answers as things stand then,
-  // never as it last found them, since what ends a nudge being due, such as
-  // a claim, wakes nothing.
-  return changed(waited) ? waited : current();
 }
 
 // nudgeDue says whether a nudge is due for the session now, reading and
