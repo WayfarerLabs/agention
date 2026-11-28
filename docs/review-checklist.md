@@ -404,15 +404,16 @@ free-form client text is only the user agent, cut to 256 units, and a notificati
 one line of at most 60 characters; a failure names its route's pattern, never the path the client
 sent. A new write joins the coverage test, `apps/server/src/audit/coverage.test.ts`, which fails on
 a `POST` declaration or a web route without a driver, and its event validates against the pinned
-OCSF schemas; an action that records nothing joins its one list of read marks only by a maintainer's
-decision. The log stays append-only: its triggers allow only an open failure's count to change and
-only the oldest event, once every sink's cursor has passed it, to be removed. Sinks are configured
-only by `serve` options, none of which takes a secret, and no API key, agent or browser can change
-one; a sink's stderr lines name it by its kind, never its destination. Reads record nothing, the
-log's own included (A18). Look for a write without its `recordAudit`, an event recorded outside its
-change's transaction, an input field that could carry text a client chose or a secret, a failure
-recorded before its budget is spent or twice, a sink that can block a write, and a delivery that can
-skip or reorder events.
+OCSF schemas; an action that records nothing joins its one list, the read marks and a bridge's
+monitor reports (ADR 0010), only by a maintainer's decision, and a write that records only some of
+its calls, as a nudge records only one that settles (ADR 0011), has a driver for each. The log stays
+append-only: its triggers allow only an open failure's count to change and only the oldest event,
+once every sink's cursor has passed it, to be removed. Sinks are configured only by `serve` options,
+none of which takes a secret, and no API key, agent or browser can change one; a sink's stderr lines
+name it by its kind, never its destination. Reads record nothing, the log's own included (A18). Look
+for a write without its `recordAudit`, an event recorded outside its change's transaction, an input
+field that could carry text a client chose or a secret, a failure recorded before its budget is
+spent or twice, a sink that can block a write, and a delivery that can skip or reorder events.
 
 ## A21. Web Push to the operator
 

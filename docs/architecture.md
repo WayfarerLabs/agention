@@ -1882,8 +1882,11 @@ what never is.
   be recorded is logged at most once a minute, and the answer is unchanged.
 - **Every write is covered.** `audit/coverage.test.ts` drives every `POST` declaration on the three
   mounts and every `POST` route of the web mount's own, fails on one without a driver, holds the one
-  list of those that record nothing, the read marks, and finds exactly the events each records, each
-  valid against the pinned OCSF class schemas in `audit/fixtures/`.
+  list of those that record nothing, the read marks and a bridge's monitor reports (ADR 0010), and
+  finds exactly the events each records, each valid against the pinned OCSF class schemas in
+  `audit/fixtures/`. A write that records only some of its calls has a driver for each kind: a
+  nudge's (`recordNudge`) records one that settles sent, stopped or failed, and neither its claim
+  nor an attempt deferred (ADR 0011).
 
 ### Delivery
 
