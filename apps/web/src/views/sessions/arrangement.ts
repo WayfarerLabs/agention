@@ -229,7 +229,9 @@ export const groupKeyOf = (group: GroupRef | undefined) =>
 // its filter, the groups in the operator's order, by their ids, when Manual,
 // any the order does not hold yet after them by name. Everything is arranged
 // as it would be without the filter, which then leaves out the sessions it
-// hides, and the agents and groups left showing none.
+// hides (each Held's shown) and the groups left showing none; an agent left
+// showing none stays among the agents, for the view to leave out where it
+// heads them (AgentFolds), so the filter runs once.
 export function arrange(view: SessionsView, agents: Agents, order: number[]): Arranged {
   const grouped = agents.some((entry) =>
     entry.sessions.some((session) => session.group !== undefined),
@@ -250,7 +252,7 @@ export function arrange(view: SessionsView, agents: Agents, order: number[]): Ar
     };
   }
   if (view.group === "agent" || !grouped) {
-    return { kind: "agents", agents: arrangeAgents(view, agents).filter(shows) };
+    return { kind: "agents", agents: arrangeAgents(view, agents) };
   }
   const folds = foldByGroup(agents).flatMap((fold) => {
     const held = arrangeAgents(view, fold.agents);
