@@ -253,8 +253,8 @@ export const branchesFilter = distinctEntries(
 // sessions and topics, several of each, a topic named with its session; the
 // operator's session groups and tags, several of each; and the pull requests
 // and branches the threads' live messages name, several of each. They come in
-// the order the
-// operator is offered them, which a list's address in the web UI keeps.
+// the order the operator is offered them, which a list's address in the web
+// UI keeps.
 const listFilters = {
   search: messageSearchFilter.optional(),
   status: statusFilter.optional(),
