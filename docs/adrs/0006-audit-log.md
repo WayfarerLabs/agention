@@ -9,7 +9,8 @@ log alone: "history is retained" in its Consequences, since the log's oldest eve
 after their retention, and "No push" in "Not doing", since the server delivers the log to the sinks
 the operator configures. Its "Read marks are the one kind of write a credential makes that is not
 recorded" is amended by [ADR 0010](0010-session-monitoring.md): a session's bridge's reports of its
-terminal, which are presence, are not recorded either.
+terminal, which are presence, are not recorded either; and by [ADR 0011](0011-the-nudge.md): nor are
+a bridge's claim of a nudge and an attempt deferred, which is no nudge.
 
 ## Context
 

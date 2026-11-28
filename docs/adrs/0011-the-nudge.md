@@ -131,9 +131,13 @@ every check that can be made before each key.
   reports record nothing under ADR 0010. A claim another bridge left under way that the server
   settles as failed records nothing either: no credential reported that outcome; the server infers
   it as another bridge takes the session, within whatever request takes it, a poll, a report or a
-  nudge's claim or outcome, so it is the server's own housekeeping, which ADR 0006 leaves out. This
-  amends ADR 0006's statement that read marks are the one kind of write a credential makes that is
-  not recorded.
+  nudge's claim or outcome, so it is the server's own housekeeping, which ADR 0006 leaves out. A
+  replaced bridge's outcome is not taken, since it no longer acts for the session, so a nudge it
+  really sent becomes an orphan of the bridge that took over and leaves no audit event. That follows
+  the orphan rule's reasoning: the server takes no word of a bridge that has stopped acting for the
+  session as proof that its text reached the pane, so it releases a first orphan and fails a second
+  rather than taking either as sent. This is accepted. This amends ADR 0006's statement that read
+  marks are the one kind of write a credential makes that is not recorded.
 
 ## Consequences
 
