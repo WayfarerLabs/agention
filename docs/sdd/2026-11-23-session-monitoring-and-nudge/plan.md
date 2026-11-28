@@ -111,9 +111,9 @@
       passes and the project review finds none stale.
 - [x] Renumbered as 1a was: the nudge is agent API version 9 and migration 12. Done when the gates
       pass on the pull request brought up to date with main.
-- [ ] Renumbered again as 1a was: the nudge's ADR is 0011, its migration 16 and its agent API
+- [x] Renumbered again as 1a was: the nudge's ADR is 0011, its migration 16 and its agent API
       version 10. Done when the gates pass on the pull request brought up to date with main.
-- [ ] A nudge that settles sent, stopped or failed is one audit event naming the session, with its
+- [x] A nudge that settles sent, stopped or failed is one audit event naming the session, with its
       attempt id and outcome and no text; a claim, a deferred outcome and the server's own
       settlement of an orphaned claim record nothing. Done when the audit log's coverage test shows
       a driver for each.
@@ -124,21 +124,21 @@
       stranded, and neither once the agent reads it.
 - [x] Live on the same bed on Claude Code and Codex: the nudge cases of the definition of done. Done
       when the pull request records the live evidence as `docs/live-testing.md` describes.
-- [ ] Ruling 9's nudge: both texts carry N2's marker and an attempt id, which the claim records and
+- [x] Ruling 9's nudge: both texts carry N2's marker and an attempt id, which the claim records and
       the operator sees on the latest nudge; each attempt ends deferred, stopped, failed or sent
       (N6), a deferred one releasing its claim and the warning's check comparing only the input
       line; and the report carries CF4's reasons, shown on the session as they arise. Done when the
       observer's, bridge's, store's, HTTP and web tests show each outcome and reason, a screen
       change while the warning stands defers rather than fails, and nudge text left at the prompt
       holds the nudge off until cleared.
-- [ ] Every agent request stamps its check-in, and a claim whose outcome never came reads as under
+- [x] Every agent request stamps its check-in, and a claim whose outcome never came reads as under
       way, settling as deferred when another bridge comes to act, or as failed if one already was
       since the last check-in (HLA "The nudge"). Done when the store's, HTTP and web tests show a
       call just after a message counting as a check-in since it, an under-way claim neither shown to
       the operator nor read as sent, and both settlements.
-- [ ] Permanent docs name Agentworks as the first execution platform, never an assumption (CF3,
+- [x] Permanent docs name Agentworks as the first execution platform, never an assumption (CF3,
       ruling 9). Done when the project review finds none that assumes it.
-- [ ] Live again on the same bed on Claude Code and Codex, for ruling 9's cases of the definition of
+- [x] Live again on the same bed on Claude Code and Codex, for ruling 9's cases of the definition of
       done: the attempt id in the transcript and on the latest nudge, a typed-over warning reading
       as stopped at the terminal, and nudge text left at the prompt holding the nudge off until
       cleared. Done when the pull request records the live evidence as `docs/live-testing.md`
