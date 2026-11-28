@@ -272,7 +272,7 @@ as CONTRIBUTING.md "The agent API" says.
   and the condition, shown only while connected, so a dead bridge's last report is never shown as
   current.
 - **Older bridges (C1).** While no background request is fresh and the latest check-in came from a
-  version below 8, the session follows today's presence and stranded rule, never shown disconnected.
+  version below 9, the session follows today's presence and stranded rule, never shown disconnected.
   So a plugin pinned back to an older release reads as it always did.
 - **Shown.** The operator API's session reads carry connection, last check-in, condition with since,
   stopped-by and the profile's name (delivery 1a); the sessions view shows them, flags the sessions
