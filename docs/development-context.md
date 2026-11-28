@@ -9,11 +9,8 @@ index of those docs.
 - Tester: none; live testing follows the shared `integration-testing` tester method with Agention's
   surfaces, layers, hunts and bed rails in `docs/live-testing.md`
 - SDD location: `docs/sdd/` (`CONTRIBUTING.md` "Design documents"); active efforts: pull request and
-  branch links (`docs/sdd/2026-11-25-pr-and-branch-links/`), accepted 2026-11-25, saved views
-  (`docs/sdd/2026-11-25-saved-views/`), accepted 2026-11-25, the audit log
-  (`docs/sdd/2026-11-24-audit-log/`), accepted 2026-11-25, notifications
-  (`docs/sdd/2026-11-23-notifications/`), accepted 2026-11-25, settled threads
-  (`docs/sdd/2026-11-27-settled-threads/`), accepted 2026-11-27, thread numbers
+  branch links (`docs/sdd/2026-11-25-pr-and-branch-links/`), accepted 2026-11-25, the audit log
+  (`docs/sdd/2026-11-24-audit-log/`), accepted 2026-11-25, thread numbers
   (`docs/sdd/2026-11-29-thread-numbers/`), accepted 2026-11-29, drafts and live threads
   (`docs/sdd/2026-11-29-drafts-and-live-threads/`), accepted 2026-11-30, the actor API
   (`docs/sdd/2026-11-29-actor-api/`), accepted 2026-11-30, folding (`docs/sdd/2026-12-03-folding/`),
