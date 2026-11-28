@@ -243,11 +243,11 @@ export type Absence = (
 
 // absenceOf says why a session is not likely to see what the operator writes
 // until something starts it again, if it is not: it stopped, with its
-// outcome; or it is quiet, with when its agent last checked in; or it has no active
-// credential; or its bridge is not connected, the first of them that holds;
-// with what its terminal shows, where its bridge observes one. A bridge from
-// before monitoring never says whether it is connected, so its session is
-// never disconnected.
+// outcome; or it is quiet, with when its agent last checked in; or it has no
+// active credential; or its bridge is not connected, the first of them that
+// holds; with what its terminal shows, where its bridge observes one. A
+// bridge from before monitoring never says whether it is connected, so its
+// session is never disconnected.
 export function absenceOf(session: Whereabouts): Absence | undefined {
   const observed = observedOf(session.presence);
   const beside = observed === undefined ? {} : { observed };
