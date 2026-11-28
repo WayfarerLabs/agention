@@ -9,6 +9,7 @@ import {
   type NudgeOutcome,
   parseTimestamp,
 } from "@wayfarerlabs/agention-api";
+import { recordAudit } from "../audit/record.ts";
 import type { Database } from "../database/database.ts";
 import type { Identity } from "../identity.ts";
 import type { Store } from "./store.ts";
@@ -157,9 +158,11 @@ export function claimNudge(
 // it fills in only the claim under way that attempt's id names, so sending
 // it again, or for a claim the server never took or has settled since,
 // changes nothing: sent, stopped or failed settle the claim as the session's
-// latest nudge, which then counts until the agent checks in; deferred
-// releases it, leaving the latest nudge as it was, so the nudge is due
-// again, and wakes the bridge's poll to say so. It never says go.
+// latest nudge, which then counts until the agent checks in, and record its
+// audit event, naming the session, the attempt's id and how it ended, in the
+// same transaction; deferred releases it, leaving the latest nudge as it was,
+// so the nudge is due again, records nothing, since an attempt deferred is no
+// nudge, and wakes the bridge's poll to say so. It never says go.
 export function recordNudgeOutcome(
   store: Store,
   identity: Identity,
@@ -168,29 +171,39 @@ export function recordNudgeOutcome(
   id: string,
   outcome: NudgeOutcome,
 ): MonitorNudgeAnswer {
-  return forActingBridge(store, identity, target, query, (db, sessionId) => {
+  return forActingBridge(store, identity, target, query, (db, sessionId, now) => {
     if (outcome === "deferred") {
       return { go: false, wakes: releaseClaim(db, sessionId, id) };
     }
-    settleClaim(db, sessionId, id, outcome);
+    if (settleClaim(db, sessionId, id, outcome)) {
+      recordAudit(store, now, { kind: "identity", identity }, "recordNudge", {
+        session: { id: sessionId, agent: target.agent, session: target.session },
+        nudge: id,
+        outcome,
+      });
+    }
     return { go: false, wakes: false };
   });
 }
 
 // settleClaim makes the session's claim under way by the attempt id names, if
-// it is, its latest nudge, with how it ended, and clears the claim.
+// it is, its latest nudge, with how it ended, clears the claim, and says
+// whether it was.
 function settleClaim(
   db: Database,
   sessionId: number,
   id: string,
   outcome: Exclude<NudgeOutcome, "deferred">,
-): void {
-  db.prepare(
-    `UPDATE sessions SET nudged_at = nudge_claimed_at, nudge_id = nudge_claim_id,
+): boolean {
+  const { changes } = db
+    .prepare(
+      `UPDATE sessions SET nudged_at = nudge_claimed_at, nudge_id = nudge_claim_id,
        nudge_outcome = :outcome, nudge_claimed_at = NULL, nudge_claim_id = NULL,
        nudge_claim_bridge = NULL
      WHERE id = :session AND nudge_claim_id = :id`,
-  ).run({ session: sessionId, id, outcome });
+    )
+    .run({ session: sessionId, id, outcome });
+  return changes > 0;
 }
 
 // releaseClaim clears the session's claim under way by the attempt id names,
@@ -208,15 +221,19 @@ function releaseClaim(db: Database, sessionId: number, id: string): boolean {
 
 // settleOrphan settles the session's claim under way where its bridge left
 // it: a claim made by a bridge other than the one taking the session, as
-// after a restart or a takeover mid-nudge. Nothing proves an orphan's text reached the pane. The first
-// orphan since the agent last checked in is released, as deferred, so the
-// nudge it was for is due again, and its claim's time is kept as the latest
-// orphan's; another since that check-in settles as failed, so a bridge that
-// keeps stopping mid-nudge strands the thread rather than warning the agent
-// again and again. A message its bridge submitted before it went wakes the
-// agent, whose check-in ends the nudge being due, so this never doubles a
-// nudge the agent answered. It says whether it released one, which may make
-// a nudge due again.
+// after a restart or a takeover mid-nudge. Nothing proves an orphan's text
+// reached the pane. The first orphan since the agent last checked in is
+// released, as deferred, so the nudge it was for is due again, and its
+// claim's time is kept as the latest orphan's; another since that check-in
+// settles as failed, so a bridge that keeps stopping mid-nudge strands the
+// thread rather than warning the agent again and again. A message its bridge
+// submitted before it went wakes the agent, whose check-in ends the nudge
+// being due, so this never doubles a nudge the agent answered. Settling one
+// as failed records no audit event: no credential reported that outcome; the
+// server infers it as another bridge takes the session, within whatever
+// request takes it, a poll, a report or a nudge's claim or outcome, so it is
+// housekeeping (ADR 0011). It says whether it released one, which may make a
+// nudge due again.
 function settleOrphan(db: Database, sessionId: number, taking: string): boolean {
   const orphan = db
     .prepare(

@@ -39,7 +39,8 @@ or your desk. They read your answers and carry on.
   passkey, and each agent session holds a key of its own that you approve by matching a short code.
 
 Your own programs can read and answer as you through the [operator API](docs/operator-api.md), with
-API keys you scope and revoke.
+API keys you scope and revoke. An audit log records every write, sign-in and credential change, and
+which credential made it, and can deliver it to your log pipeline.
 
 <br clear="right">
 
@@ -101,11 +102,15 @@ Agention records and shows. The agent decides what to do with an answer.
   check for your answers. The one exception is the nudge, off until you turn it on: the bridge then
   submits one fixed message at an agent's prompt, telling it to check in, when you write to it.
 - It never holds up an agent's work, and never acts on a deadline.
-- It sends no notifications or email. You look when you choose to.
+- It sends no email, and notifies only the devices you turn notifications on for, when an agent
+  writes in a thread that a saved view you chose to notify keeps. Otherwise you look when you choose
+  to.
 
 It also works on the honor system: it cannot stop an agent from misreporting. What it enforces is
 that every message is attributed to whoever wrote it, that sessions see only their own threads, and
-that history is never edited or erased. [SECURITY.md](SECURITY.md) has the full model.
+that history is never edited or erased, but in the audit log, where retention removes the oldest
+events and a counted failure's count rises until its minute ends. [SECURITY.md](SECURITY.md) has the
+full model.
 
 ## Learn more
 

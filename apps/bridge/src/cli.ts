@@ -12,8 +12,9 @@ Without --version or --help, runs the Agention agent bridge: an MCP server on
 standard input and output, for an agent host such as Claude Code or Codex to
 start. It reaches the Agention server at the origin in AGENTION_URL, opening
 its connections at the host and port in AGENTION_CONNECT when that is set,
-and serves the session that register names, else the one AGENTWORKS_AGENT
-and AGENTWORKS_SESSION name.
+and serves the session that register names, else the one AGENTION_AGENT and
+AGENTION_SESSION name. For either that is unset or empty, it reads
+AGENTWORKS_AGENT or AGENTWORKS_SESSION instead.
 
 Once the session is approved, the bridge reports to the server that it is
 connected, and monitors the session's terminal when it is given the socket of

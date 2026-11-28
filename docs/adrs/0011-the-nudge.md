@@ -1,4 +1,4 @@
-# 7. The nudge: one fixed message at the agent's prompt
+# 11. The nudge: one fixed message at the agent's prompt
 
 Date: 2026-11-25
 
@@ -8,7 +8,10 @@ Accepted. Supersedes [ADR 0001](0001-agention-v1-architecture.md) "Not doing", "
 agents: where the operator turns it on, the bridge wakes an agent at its prompt when the operator
 writes to it. Amends ADR 0001's "No permissions, no harness control": the nudge's two texts, and the
 keys that place and submit them, are the one exception. It builds on
-[ADR 0006](0006-session-monitoring.md), whose observations it acts on.
+[ADR 0010](0010-session-monitoring.md), whose observations it acts on. Like ADR 0010, it amends one
+statement of [ADR 0006](0006-audit-log.md), that read marks are the one kind of write a credential
+makes that the audit log does not record: a bridge's claim of a nudge and an attempt deferred are
+not recorded either.
 
 ## Context
 
@@ -17,7 +20,7 @@ wait has to keep a waiter running, a `message_wait` loop or a subagent, which co
 when the host ends the turn. No host offers a plugin one way to wake an open session on every host,
 and the operator writing to a stopped session had no way to start it again from Agention.
 
-ADR 0006 gave the bridge the session's tmux pane to read. The same pane takes input as if typed, so
+ADR 0010 gave the bridge the session's tmux pane to read. The same pane takes input as if typed, so
 the bridge can wake an agent sitting at its prompt by submitting a message there. That is the
 injection ADR 0001 ruled out, and the risk is real: whatever reaches a prompt is an instruction to
 the agent, and keys sent to a pane that is not what the bridge thinks it is can answer a permission
@@ -42,7 +45,7 @@ every check that can be made before each key.
   records the claim, by its own clock, apart from the session's latest nudge, which the claim
   becomes once its outcome settles it. The rule and the claim read only the session's rows, so a
   session is nudged at most once until its agent checks in, whatever the nudge's outcome, across a
-  server restart, a bridge restart and the takeover of ADR 0006's one acting bridge, even one in the
+  server restart, a bridge restart and the takeover of ADR 0010's one acting bridge, even one in the
   middle of a nudge. An attempt that left nothing of its own in the pane is no nudge: it releases
   its claim, and the nudge stays due.
 - **The texts are the bridge's own, and marked.** A nudge puts two texts in the pane: a warning that
@@ -120,6 +123,17 @@ every check that can be made before each key.
   comes first: a thread it would bring is stranded if it never comes, since that is the nudge
   failing, not the agent ignoring the operator. The full rule is in
   [Presence, quiet and stranded](../architecture.md#presence-quiet-and-stranded).
+- **A nudge that settles is audited; the rest of the nudge is not.** An attempt that ends sent,
+  stopped or failed is one audit event naming the session, with the attempt's id and its outcome and
+  never a text, since it is what a credential did at the operator's agent: it typed, or tried to
+  type, into its terminal. A claim, which every attempt makes before anything reaches the pane, and
+  an attempt deferred, which left nothing there and is no nudge, record nothing, as a bridge's
+  reports record nothing under ADR 0010. A claim another bridge left under way that the server
+  settles as failed records nothing either: no credential reported that outcome; the server infers
+  it as another bridge takes the session, within whatever request takes it, a poll, a report or a
+  nudge's claim or outcome, so it is the server's own housekeeping, which ADR 0006 leaves out. This
+  amends ADR 0006's statement that read marks are the one kind of write a credential makes that is
+  not recorded.
 
 ## Consequences
 
@@ -127,7 +141,7 @@ every check that can be made before each key.
   ended its turn, or stopped, starts it again from Agention.
 - The operator can tell a session that is offline, one that is online but not checking in, and one
   that did not respond to a nudge.
-- The monitoring reports of ADR 0006 now lead to keys, so their trust matters more: a screen can
+- The monitoring reports of ADR 0010 now lead to keys, so their trust matters more: a screen can
   imitate a prompt, and only the observer's own checks at the moment of each key let one be pressed.
   A report is never what authorizes a key. The keys go to the one pane of the tmux server the bridge
   monitors, whose first process must be one of the bridge's own ancestors, and the bridge gains no

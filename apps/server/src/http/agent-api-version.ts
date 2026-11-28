@@ -4,6 +4,7 @@ import {
   agentApiVersion,
   codeLinksAgentApiVersion,
   nudgeAgentApiVersion,
+  settledAgentApiVersion,
   summaryLinksAgentApiVersion,
 } from "@wayfarerlabs/agention-api";
 import type { MiddlewareHandler } from "hono";
@@ -69,8 +70,10 @@ type Json = Record<string, unknown>;
 // codeLinksAgentApiVersion added the pull requests and branches of a thread
 // read's messages, its roll-up of them, and those of the messages a stale
 // write missed; summaryLinksAgentApiVersion added links to the thread
-// summaries a thread read, a list, and a wait carry; nudgeAgentApiVersion
-// added nudge to the background poll's answer, which no other answer has.
+// summaries a thread read, a list, and a wait carry; settledAgentApiVersion
+// added settles to the messages of a thread read and those a stale write
+// missed, and settled_by to the thread summaries; nudgeAgentApiVersion added
+// nudge to the background poll's answer, which no other answer has.
 const added: { version: number; leaveOut: (answer: Json) => void }[] = [
   {
     version: codeLinksAgentApiVersion,
@@ -90,6 +93,22 @@ const added: { version: number; leaveOut: (answer: Json) => void }[] = [
       for (const each of [answer.thread, ...listOf(answer.threads)]) {
         if (isJson(each)) {
           delete each.links;
+        }
+      }
+    },
+  },
+  {
+    version: settledAgentApiVersion,
+    leaveOut: (answer) => {
+      const missed = isJson(answer.error) ? answer.error.missed : undefined;
+      for (const each of [...listOf(answer.messages), ...listOf(missed)]) {
+        if (isJson(each)) {
+          delete each.settles;
+        }
+      }
+      for (const each of [answer.thread, ...listOf(answer.threads)]) {
+        if (isJson(each)) {
+          delete each.settled_by;
         }
       }
     },

@@ -2,15 +2,18 @@
 // these tests' own: two sessions whose bridges, speaking the agent API's
 // current version, hold the background connection and report their
 // terminals, one stopped by its usage limit at a prompt, with when the limit
-// resets, and one running; the sessions view showing each connected with its
-// condition apart from its reported state, the longest line there is fitting
-// a phone's width, flagging the stopped one and counting it on its agent's
-// header, whose count lists just that session, its chip removing the filter,
-// at a phone's width too; and a thread stranded on a session at a prompt,
-// whose reason names its condition on the thread list, on the thread and in
-// the new-thread sheet; and a session that can be nudged, whose nudge its
-// bridge claimed and did not send, showing it on its line and stranding the
-// thread written to it.
+// resets, and one running; the sessions view's rows showing each connected
+// with its condition apart from its reported state, the longest line there
+// is fitting a phone's width, flagging the stopped one and counting it on its
+// agent's header, whose count lists just that session, its chip removing the
+// filter, at a desktop's width and a phone's; the session open, beside the
+// rows and on a page of its own, saying where it is with the profile its
+// bridge reads the terminal with, its Needs you flag only saying so, and,
+// beside the rows, staying open while the filter hides its row; and a thread
+// stranded on a session at a prompt, whose reason names its condition on the
+// thread list, on the thread and in the new-thread sheet; and a session
+// that can be nudged, whose nudge its bridge claimed and did not send,
+// showing it on its line and stranding the thread written to it.
 import type { BrowserContext, Page } from "@playwright/test";
 import {
   agentApi,
@@ -20,7 +23,7 @@ import {
 } from "@wayfarerlabs/agention-api";
 import { registrationCode } from "@wayfarerlabs/agention-api/registration-code";
 import { Agent } from "./agent.ts";
-import { type Agention, expect, resize, test } from "./fixtures.ts";
+import { type Agention, approve, expect, resize, test } from "./fixtures.ts";
 
 test.describe.configure({ mode: "serial" });
 
@@ -76,17 +79,11 @@ test.beforeAll(async ({ browser, monitoringServer }) => {
 
   // The operator approves both sessions of builder, each agent on a bridge
   // that speaks the current agent API.
-  await page.getByRole("link", { name: "Sessions" }).click();
   for (const name of Object.keys(sessions) as Name[]) {
     const agent = new Agent(server, { version: agentApi.version });
     sessions[name].agent = agent;
     await agent.send("POST", "/registrations", { agent: "builder", session: name });
-    const code = registrationCode(agent.publicKey as PublicKey);
-    await page
-      .getByRole("article", { name: `Registration ${code}` })
-      .getByRole("button", { name: "Approve" })
-      .click();
-    await expect(page.getByRole("button", { name: `Session ${name}` })).toBeVisible();
+    await approve(page, registrationCode(agent.publicKey as PublicKey));
   }
 });
 
@@ -129,13 +126,16 @@ const limited = (): MonitorReport => ({
   },
 });
 
-const row = (name: Name) =>
-  page.getByRole("listitem").filter({ has: page.getByRole("button", { name: `Session ${name}` }) });
+// A session's row's lead, the link that opens it, and its row.
+const lead = (name: Name) => page.getByRole("link", { name: `Session ${name}`, exact: true });
+const row = (name: Name) => page.getByRole("listitem").filter({ has: lead(name) });
+// The session open, beside the rows or on its page.
+const opened = () => page.locator(".session-page");
 
 // The filter's chip, which shows while it is on.
 const chip = () => page.getByRole("button", { name: "Remove filter: Needs you" });
 
-test("the sessions view flags a session stopped by its usage limit, and lists just those sessions, at a phone's width too", async () => {
+test("the sessions view's rows flag a session stopped by its usage limit, and list just those sessions, at a desktop's width and a phone's", async () => {
   for (const name of Object.keys(sessions) as Name[]) {
     const reported = await agentOf(name).send("POST", `/s/builder/${name}/status`, {
       state: "working",
@@ -172,14 +172,50 @@ test("the sessions view flags a session stopped by its usage limit, and lists ju
     await count.click();
     await expect(page).toHaveURL(/\/sessions\?needs_you=true$/);
     await expect(chip()).toBeVisible();
-    await expect(page.getByRole("button", { name: "Session main" })).toBeVisible();
-    await expect(page.getByRole("button", { name: "Session review" })).toHaveCount(0);
+    await expect(lead("main")).toBeVisible();
+    await expect(lead("review")).toHaveCount(0);
     await chip().click();
     await expect(page).toHaveURL(/\/sessions$/);
-    await expect(page.getByRole("button", { name: "Session review" })).toBeVisible();
+    await expect(lead("review")).toBeVisible();
     await expect(chip()).toHaveCount(0);
   }
   await resize(page, wide);
+});
+
+test("the session open says where it is and how its terminal is read, beside the rows and on its own page", async () => {
+  await report("main", limited());
+  await report("review", at("running"));
+  for (const size of [wide, phone]) {
+    await resize(page, size);
+    await page.goto("/sessions");
+    await lead("main").click();
+    await expect(page).toHaveURL(/\/sessions\/builder\/main$/);
+    await expect(opened().getByRole("heading", { level: 1 })).toContainText("builder/main");
+    // Where it is, as its row says it, with the profile its bridge reads the
+    // terminal with; its Needs you flag only says so, since the rows it
+    // would filter are not on every screen the session shows on.
+    await expect(opened().locator(".session-seen .session-condition .warning")).toBeVisible();
+    await expect(opened().locator(".session-about")).toContainText("claude-code");
+    await expect(opened().locator(".session-facts .flag.warning")).toHaveText("Needs you");
+    await expect(opened().getByRole("link", { name: /needs you/ })).toHaveCount(0);
+    // Beside the rows, the rows stay, and one at a time they are gone.
+    await expect(lead("review")).toHaveCount(size === wide ? 1 : 0);
+  }
+  // Beside the rows, a session the filter hides stays open, its row gone, as
+  // a thread the thread list's filters hide stays open beside the list.
+  await resize(page, wide);
+  await page.goto("/sessions");
+  await lead("review").click();
+  await expect(page).toHaveURL(/\/sessions\/builder\/review$/);
+  await row("main")
+    .getByRole("link", { name: /needs you/ })
+    .click();
+  await expect(chip()).toBeVisible();
+  await expect(page).toHaveURL(/\/sessions\/builder\/review\?needs_you=true$/);
+  await expect(lead("review")).toHaveCount(0);
+  await expect(opened().getByRole("heading", { level: 1 })).toContainText("builder/review");
+  await chip().click();
+  await expect(lead("review")).toBeVisible();
 });
 
 test("a thread stranded on a session at a permission prompt names the prompt in its reason", async () => {
@@ -264,9 +300,10 @@ test("a session whose nudge failed shows it with its id, and strands the thread 
     unable: { reason: "nudge_text_left", since: canBeNudged().since },
   });
 
-  // The sessions view shows the nudge and why it cannot be nudged in the
-  // warning's tone, the attempt's id with them, its line fitting a phone's
-  // width.
+  // The sessions view's row shows the nudge and why it cannot be nudged in
+  // the warning's tone, the attempt's id with them, its line fitting a
+  // phone's width, and so does the session open, beside the rows and on its
+  // own page.
   for (const size of [wide, phone]) {
     await resize(page, size);
     await page.goto("/sessions");
@@ -276,6 +313,10 @@ test("a session whose nudge failed shows it with its id, and strands the thread 
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth),
     ).toBe(false);
+    // The session open says it too, beside whether it can be nudged.
+    await lead("review").click();
+    await expect(opened().locator(".session-seen .session-nudge.warning")).toContainText(id);
+    await expect(opened().locator(".session-can-nudge .session-unable.warning")).toBeVisible();
   }
   await resize(page, wide);
 });

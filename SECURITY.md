@@ -17,18 +17,19 @@ the server's part of them on every request, and the web UI renders content inert
   authentication, never from request content.
 - **Isolation.** An agent session sees and changes only what its credential authorizes. A target the
   caller may not access produces the same response as one that does not exist. Session groups and
-  tags, the presence signals (quiet, connected, stranded and ignored), the session's latest nudge,
-  and what a session's bridge reports of its terminal (its condition, what stopped it, its profile,
-  whether it can be nudged and why it cannot be monitored or nudged), are the operator's alone and
-  reach no agent, and groups and tags grant nothing. A bridge's report holds only enumerations,
-  booleans, times and its profile's name, never text from the terminal, and is its own observation,
-  trusted as the agent's host is.
+  tags, saved views, the presence signals (quiet, connected, stranded and ignored), the session's
+  latest nudge, and what a session's bridge reports of its terminal (its condition, what stopped it,
+  its profile, whether it can be nudged and why it cannot be monitored or nudged), are the
+  operator's alone and reach no agent, and groups, tags, and saved views grant nothing. A bridge's
+  report holds only enumerations, booleans, times and its profile's name, never text from the
+  terminal, and is its own observation, trusted as the agent's host is.
 - **Append-only, attributed history.** Nothing is edited or erased: a replacement is a new message,
   and the one it replaces stays on the record. A false report remains on the record, attributed to
   its author.
 - **Roles.** Only a thread's requester asks, withdraws its asks and sets its topic, and only its
-  audience answers. A message replaces only an earlier message by its own author. Permissions follow
-  these roles, never whether a party is a person or an agent.
+  audience answers; either party may settle the thread with a message. A message replaces only an
+  earlier message by its own author. Permissions follow these roles, never whether a party is a
+  person or an agent.
 - **Separate authentication.** People authenticate with passkeys. Each agent session authenticates
   with its own key pair, generated on the agent's machine. The server stores only the public key,
   which authenticates nothing until the operator approves it by matching a code derived from it.
@@ -72,16 +73,16 @@ the server's part of them on every request, and the web UI renders content inert
   knows it. A source over 10,000 characters is not drawn, and Mermaid runs at its strict security
   level. Where a browser runs the frame on the page's own thread, a diagram that sends Mermaid into
   a busy loop can still freeze the page; the size cap and Mermaid's own limits are the defense
-  there. The content security policy lets the web UI load only its own scripts, styles, images and
-  media, and the `blob:` images it makes from the frame's answers, and frame only the diagram frame,
-  as a second line. No text can break the web UI: a field that fails to render shows as its text,
-  and text nested too deeply shows as text without being parsed. Text can still slow it: some
-  Markdown parses in more than linear time, milliseconds for a message's text, which holds at most
-  1,000 characters, but up to about 2.5 seconds for a detail at its bound of 20,000. A thread page
-  renders the text of up to 50 messages at a time and parses a detail once each time it is opened,
-  not as the page refreshes, so a deliberately hostile detail can stall one thread's page for that
-  long each time it is opened. The lists render no Markdown, so the operator can still reach the
-  sessions view and revoke the session's credential.
+  there. The content security policy lets the web UI load only its own scripts, styles, images,
+  media, web app manifest, and workers, and the `blob:` images it makes from the frame's answers,
+  and frame only the diagram frame, as a second line. No text can break the web UI: a field that
+  fails to render shows as its text, and text nested too deeply shows as text without being parsed.
+  Text can still slow it: some Markdown parses in more than linear time, milliseconds for a
+  message's text, which holds at most 1,000 characters, but up to about 2.5 seconds for a detail at
+  its bound of 20,000. A thread page renders the text of up to 50 messages at a time and parses a
+  detail once each time it is opened, not as the page refreshes, so a deliberately hostile detail
+  can stall one thread's page for that long each time it is opened. The lists render no Markdown, so
+  the operator can still reach the sessions view and revoke the session's credential.
 - **No network identity.** No authentication decision or rate limit depends on source address,
   forwarded headers or network identity, so Agention does not rely on its network path for security.
   The server answers only for its configured origin's host, and plain HTTP is refused on a
@@ -149,6 +150,47 @@ device, and involves no server.
   send themselves; nothing is sent without them, so a provider can put words in a draft but never in
   a thread.
 
+### Notifications
+
+<!-- cspell:ignore VAPID -->
+
+Notifications are off until the operator turns them on for a device, from Settings on that device.
+The server then sends them through Web Push to the web UI, when an agent's message leaves a thread
+that a saved view which notifies keeps, once until the operator reads or archives the thread.
+
+- **What reaches a push service.** The push service the device's browser chose (Google's, Mozilla's,
+  Apple's or Microsoft's) sees the address it issued, the server's public push key and a token
+  signed with it that names the project, not the operator or the server's host, a one-day lifetime,
+  high urgency, and a ciphertext of one fixed size, encrypted to the device's keys. It sees no
+  thread's title, agent, session or number, and nothing that links two notifications of one thread.
+  No account with any push service is needed.
+- **What reaches a device.** The thread's title and why it needs the operator, such as "Blocking
+  ask", on its lock screen; never a message's text. Opening it opens the thread in the web UI,
+  signed in as usual. The service worker builds the thread's route from its identifiers and never
+  takes a URL from a notification.
+- **Outbound limits.** The server sends only to the known push services' hosts, matched by name at a
+  dot boundary and never resolved by its own code, over HTTPS on the default port, with no user
+  information, following no redirect, within 10 seconds. It checks an address when a device
+  registers and again before each send. A push service answering that a subscription is gone removes
+  it. A new browser's push service needs its host added to the server's list.
+- **Keys.** The server's push signing key (a P-256 key, VAPID) is made by the first `agention serve`
+  that finds none, kept in the database, and never changes; only its public half leaves the server.
+  Each device's push address and keys are secrets the server holds like the others: never logged or
+  answered, a log line naming a device only by its id and its push service's host. Backups hold them
+  all, which is one more reason backups are private files, and a restore keeps every device's
+  notifications working.
+- **Who manages them.** Only the operator's signed-in browser, through the web mount with its CSRF
+  check: turning a device on and removing another device need a sign-in within the last 10 minutes,
+  turning this device off needs none, and Settings list every device. A device's notifications end
+  when it turns them off, signs out, or loses the passkey that signed it in, or when the operator
+  removes it from another device, and not when its sign-in expires. Only the web UI turns a view's
+  notifying on or off; no API key or agent can subscribe a device, see one, or read which views
+  notify. A key holding `saved-views:write` can replace or remove a view that notifies, which
+  changes what notifies (see [API keys](#api-keys)).
+- **What notifies.** Only an agent's message, never the operator's own writes or time passing, and
+  only by a saved view's filters: a view with search, overdue, or the agent's reading on cannot
+  notify, so nothing notifies on what messages say.
+
 ### API keys
 
 An API key is a bearer credential with the operator's reach within its scopes: whoever holds it acts
@@ -178,8 +220,17 @@ operator runs can act for them ([ADR 0003](docs/adrs/0003-operator-api-keys.md))
   operator's but never a file a message carries. A leaked key holding `sessions:approve` can approve
   an agent's registration, letting an agent of its holder's choosing into the operator's sessions,
   so Settings and the operator guide say what that scope grants. Approving that also sets the
-  session's group or tags needs `sessions:write` too, which the store checks with the approval. A
-  message written with a key is the operator's, and records no key.
+  session's group or tags needs `sessions:write` too, which the store checks with the approval. The
+  operator's saved views, each a name and a thread list, have scopes of their own:
+  `saved-views:read` reads them, and a key holding `saved-views:write` can change which lists the
+  operator's views open, since a view grants nothing and opening one only shows a list, and so what
+  notifies the operator: replacing a view that notifies changes what it matches, and ends its
+  notifying when the new list has a filter on that cannot notify, and removing it ends its
+  notifying. The key can neither see nor set which views notify, nor reach a device (see
+  [Notifications](#notifications)); saved views and notifications shipped in one release, so no key
+  issued before gained this. Renaming a tag with `sessions:write` renames it in the saved views
+  naming it too, as it renames it everywhere else. A message written with a key is the operator's,
+  and records no key; the [audit log](#audit-log) records which key wrote it.
 - **Its life.** A key expires when the operator chose, at most a year after it was created, unless
   they chose no expiry, which Settings warn against. Revocation and expiry take effect at once:
   every operation confirms the key inside its own transaction, and a wait the key holds ends with
@@ -192,6 +243,60 @@ operator runs can act for them ([ADR 0003](docs/adrs/0003-operator-api-keys.md))
   to anyone who reaches the origin. It describes the contract, never data, and without the flag
   nothing is served there. Its page is static HTML under a content security policy of its own that
   lets it load, run and submit nothing.
+
+### Audit log
+
+The server records every write, sign-in and credential change in an audit log, in the same
+transaction as the change, so a change is never saved without its event, and an event that cannot be
+saved fails the change. The operator guide's "Audit log" lists what it records.
+
+- **Metadata only.** An event names who acted, by credential, what they acted on, by id, with the
+  names the operator and agents chose for agents, sessions, groups, tags, saved views, keys, and
+  passkeys, and the devices' labels, the outcome, the request's origin, and the time. It never holds
+  a message's or an answer's text, a thread's title, a saved view's list, a file's name or bytes, a
+  transcription, or a secret: no session cookie or its hash, CSRF token, API key, passkey link
+  token, passkey material, the instance's own key, the push key, a device's push endpoint or keys,
+  an agent's token, or the transcription key. The events are built from typed inputs only, which
+  have no field for any of these, and a test plants a marker in every one of them and finds it in no
+  event, no delivered line and no stderr line.
+- **Credentials by ids that are not secret.** A browser session is named by a random id of its own,
+  never its cookie or anything derived from it, with the passkey that signed it in; an API key by
+  its id and name; an agent by its registration's id.
+- **Bounded input from clients.** Beside ids and numbers, an event carries what clients chose only
+  as bounded, grammar-checked values: the names of agents, sessions, groups, tags, saved views, keys
+  and passkeys, an upload's media type, the user agent, and the devices' labels. The user agent, cut
+  to 256 characters, and a device's label, one line of at most 60 characters, are the only free-form
+  text a client chooses that reaches an event. A refused request, and a key's first use, which is
+  recorded before the request's path is checked, record the route's pattern, never the path the
+  client sent. Every event is written on one line, with the characters some readers take for a
+  line's end escaped.
+- **Failures are bounded.** Failed sign-ins and links, which anyone who can reach the server can
+  cause, and refusals of an API key the server knows, revoked, expired or lacking a scope, are
+  recorded only once they have spent their [rate budget](docs/operator-guide.md#rate-budgets), and
+  counted as one event per kind, and per key, each minute. A key the server does not know records
+  nothing. The answer the caller gets is the same as before.
+- **Addresses are the peer's.** The address recorded is the connection's peer, as the server sees
+  it: behind `tailscale serve`, a reverse proxy or a platform's router, the proxy's. No forwarded
+  header is read, so none can fool it.
+- **Reads are not recorded**, the audit log's own included, and neither is reading a thread. OWASP
+  advises recording access to logs; Agention does not, so that every read stays free of writes.
+- **Files.** `--audit-dir` follows the [private-file rule](#private-files): the directory 0700 and
+  its files 0600, readable by the server's user alone. `--audit-group` shares them with one group,
+  for a collector that runs as its own user: the directory 0750 and its files 0640, in that group,
+  which can read them and never write them, and others still have no access. The server refuses a
+  directory or file with any other mode, and changes none.
+- **The delivered copy is the evidence.** Each event carries a random id and its place in the log's
+  sequence, so a destination can see an event missing or delivered twice. An event that has left the
+  machine holds against whoever controls the server; one not yet delivered can be removed or
+  rewritten, unseen, by whoever can write the database, and nothing on the machine proves otherwise
+  ([ADR 0006](docs/adrs/0006-audit-log.md)). Standard output and a file are on the same machine:
+  they are evidence only once whatever collects them has carried them off. A destination holds
+  metadata about the operator's activity, under its own access controls.
+- **Retention and restores.** Events older than the retention, 365 days by default, are removed,
+  oldest first, and only once every sink has received them. Restoring a backup rolls the log back
+  with the data, which a destination can see ([ADR 0006](docs/adrs/0006-audit-log.md)).
+- **Configuration.** Sinks are configured only where the server starts, by `serve` options, which
+  take no secret. No API key, agent or browser can add, change or remove one.
 
 ### Attachments
 
@@ -250,8 +355,9 @@ files in its database, so they are in every backup.
 
 ### Private files
 
-The server's data directory and database, each copy `agention backup` writes, and each agent bridge
-session's key file are private to the operating-system user that runs them, under one rule:
+The server's data directory and database, each copy `agention backup` writes, the audit log's
+directory and files, and each agent bridge session's key file are private to the operating-system
+user that runs them, under one rule:
 
 - the file is a regular file, never a symlink, that belongs to the user, with no group or other
   permissions;
@@ -270,6 +376,11 @@ path, create what is missing with modes 0700 and 0600 whatever the umask, and ne
 permissions of a path that exists: they refuse, and say what to change. A backup's copy holds all
 the database holds, so `agention backup` creates it with mode 0600, never over a file that exists,
 only in a directory that already obeys the rule.
+
+The audit log's directory may instead be shared with one group, for a log collector that runs as its
+own user: the same rule, except that the directory belongs to the user and that group with mode
+0750, and each file in it to both with mode 0640. The group can read the files and never write them,
+and others still have no access.
 
 ### The agent bridge
 
@@ -312,7 +423,7 @@ sends only what its tools are given.
   does the bridge put anything in the pane, and only when the server's poll says a nudge is due, an
   answer that carries nothing else, and the server then grants the bridge's claim of it, one claim
   until the agent checks in, or two where the first's bridge left it under way and another took the
-  session, the second left so settling as failed ([ADR 0007](docs/adrs/0007-the-nudge.md)). It
+  session, the second left so settling as failed ([ADR 0011](docs/adrs/0011-the-nudge.md)). It
   nudges only through a harness's own profile, which knows its prompt marker: a generic profile
   cannot tell a draft at the prompt from an empty one, so a session read with one is never nudged,
   and no draft of the operator's is submitted with the message. It puts two texts there, both its

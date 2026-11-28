@@ -1,4 +1,4 @@
-# 6. Session monitoring from the harness's terminal
+# 10. Session monitoring from the harness's terminal
 
 Date: 2026-11-24
 
@@ -7,8 +7,10 @@ Date: 2026-11-24
 Accepted. Refines how presence is observed in [ADR 0001](0001-agention-v1-architecture.md) "Sessions
 report what they are doing; presence is observed": a session's bridge keeps a background connection
 of its own, which never counts as the agent checking in, and may report what its harness's terminal
-shows. It supersedes nothing; the nudge, which acts on the terminal, is
-[ADR 0007](0007-the-nudge.md).
+shows. It amends one statement of [ADR 0006](0006-audit-log.md), that read marks are the one kind of
+write a credential makes that the audit log does not record: a bridge's reports are not recorded
+either. It supersedes nothing; the nudge, which acts on the terminal, is
+[ADR 0011](0011-the-nudge.md).
 
 ## Context
 
@@ -65,9 +67,15 @@ read the host's screen without any access it lacks.
   imitate a dialog, and any holder of the session's key, its agent included, can send a report or
   keep the session connected, as it can report its status. So monitoring reaches only the operator,
   through the web UI and the operator API's session and thread reads, never an agent, and informs
-  without authorizing or triggering anything. The one exception is [ADR 0007](0007-the-nudge.md)'s
+  without authorizing or triggering anything. The one exception is [ADR 0011](0011-the-nudge.md)'s
   nudge: the server says one is due only where a report says the session can be nudged and is at its
   prompt, and only the observer's own checks let it press a key.
+- **Reports are presence, which the audit log does not record.** A bridge's report replaces the one
+  before it, as a check-in replaces the session's last-seen time, and arrives as often as its
+  session's condition changes. Like that stamp, which the audit log leaves out as the server's
+  housekeeping, it records no audit event: it says nothing of what a credential did to the
+  operator's work, and recording it would fill the log with presence. This amends ADR 0006's
+  statement that read marks are the one kind of write a credential makes that is not recorded.
 
 ## Consequences
 

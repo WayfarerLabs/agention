@@ -1,14 +1,17 @@
 import {
   apiKeyCreateInput,
   newPasskeyInput,
+  notifyViewInput,
   passkeyLinkBeginInput,
   passkeyNameInput,
+  pushSubscriptionInput,
   type SessionState,
   signInFinishInput,
   voiceSettingsInput,
 } from "@wayfarerlabs/agention-api";
 import { type Context, Hono, type MiddlewareHandler } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
+import type { FailureRecorder } from "../audit/record.ts";
 import { createApiKey, listApiKeys, revokeApiKey } from "../auth/api-keys.ts";
 import { resumeBrowserSession, signOut } from "../auth/browser-sessions.ts";
 import { listPasskeys, removePasskey, renamePasskey } from "../auth/operator-passkeys.ts";
@@ -36,10 +39,19 @@ import {
   type Store,
   type VoiceEnvironment,
 } from "../store/index.ts";
+import {
+  notifyView,
+  readNotifications,
+  refreshDevice,
+  removeDevice,
+  stopNotifying,
+  turnOnDevice,
+} from "../store/notifications.ts";
 import type { TranscriptionProvider } from "../transcription/provider.ts";
-import { apiKeyOf, parseBody, passkeyOf } from "./input.ts";
+import { apiKeyOf, parseBody, passkeyOf, pushDeviceOf, savedViewOf } from "./input.ts";
 import { operatorOperations } from "./operator-operations.ts";
 import { addOperations, type IdentityEnv } from "./operations.ts";
+import { requestOrigin } from "./origin.ts";
 import type { RateBudgets } from "./rates.ts";
 import { transcribe } from "./transcription-route.ts";
 
@@ -72,7 +84,10 @@ export interface WebApiOptions {
   // The voice settings the server's environment supplies.
   voiceEnvironment: VoiceEnvironment;
   transcription: TranscriptionProvider;
+  // The server's push public key, base64url, which a browser subscribes with.
+  pushPublicKey: string;
   log: (message: string) => void;
+  recordFailure: FailureRecorder;
   // Aborts when the server shuts down.
   shutdown: AbortSignal;
 }
@@ -89,8 +104,17 @@ function signedIn(operatorName: string, csrfToken: string): SessionState {
 // and carry the session's CSRF token, and any request with an Authorization
 // header is refused, so an agent's token never works here.
 export function webApi(options: WebApiOptions): Hono<IdentityEnv> {
-  const { store, origin, name, budgets, voiceEnvironment } = options;
+  const { store, origin, name, budgets, voiceEnvironment, recordFailure } = options;
   const rp = relyingParty(origin, name);
+  // A failed sign-in or link has no actor; once it has spent its budget, it
+  // is recorded under the request it arrived as.
+  const recordAs =
+    (c: Context, action: "signIn" | "usePasskeyLink") =>
+    (error: { code: string }): void => {
+      if (error.code === "unauthenticated") {
+        recordFailure({ kind: "none", origin: requestOrigin(c, "web", origin) }, { action });
+      }
+    };
   const { session: sessionCookie, challenge: challengeCookie } = cookieNames(origin);
   const api = new Hono<IdentityEnv>();
 
@@ -107,7 +131,11 @@ export function webApi(options: WebApiOptions): Hono<IdentityEnv> {
   // The operator's routes need a live browser session, and changes need its
   // CSRF token too.
   const sessionIdentity = (c: Context): Identity => {
-    const session = resumeBrowserSession(store, getCookie(c, sessionCookie));
+    const session = resumeBrowserSession(
+      store,
+      getCookie(c, sessionCookie),
+      requestOrigin(c, "web", origin),
+    );
     if (session === undefined) {
       throw unauthenticated("sign in first");
     }
@@ -122,7 +150,11 @@ export function webApi(options: WebApiOptions): Hono<IdentityEnv> {
   };
 
   api.get("/session", (c) => {
-    const session = resumeBrowserSession(store, getCookie(c, sessionCookie));
+    const session = resumeBrowserSession(
+      store,
+      getCookie(c, sessionCookie),
+      requestOrigin(c, "web", origin),
+    );
     const state: SessionState =
       session === undefined
         ? { signed_in: false, operator_exists: findOperator(store.db) !== undefined }
@@ -159,8 +191,10 @@ export function webApi(options: WebApiOptions): Hono<IdentityEnv> {
     const sealed = takeChallengeCookie(c);
     const input = await parseBody(c, signInFinishInput);
     const previous = getCookie(c, sessionCookie);
-    const result = await budgets.spendOnFailure("failedSignIn", () =>
-      finishSignIn(store, rp, sealed, input, previous),
+    const result = await budgets.spendOnFailure(
+      "failedSignIn",
+      () => finishSignIn(store, rp, sealed, input, previous, requestOrigin(c, "web", origin)),
+      recordAs(c, "signIn"),
     );
     return opened(c, result);
   });
@@ -168,7 +202,11 @@ export function webApi(options: WebApiOptions): Hono<IdentityEnv> {
     const { token, name } = await parseBody(c, passkeyLinkBeginInput);
     return started(
       c,
-      await budgets.spendOnFailure("failedLink", () => beginLink(store, rp, token, name)),
+      await budgets.spendOnFailure(
+        "failedLink",
+        () => beginLink(store, rp, token, name),
+        recordAs(c, "usePasskeyLink"),
+      ),
     );
   });
   api.post("/auth/link/finish", async (c) => {
@@ -176,11 +214,15 @@ export function webApi(options: WebApiOptions): Hono<IdentityEnv> {
     const input = await parseBody(c, newPasskeyInput);
     return opened(
       c,
-      await budgets.spendOnFailure("failedLink", () => finishLink(store, rp, sealed, input)),
+      await budgets.spendOnFailure(
+        "failedLink",
+        () => finishLink(store, rp, sealed, input, requestOrigin(c, "web", origin)),
+        recordAs(c, "usePasskeyLink"),
+      ),
     );
   });
   api.post("/auth/signout", requireSession, (c) => {
-    signOut(store, getCookie(c, sessionCookie));
+    signOut(store, c.var.identity, getCookie(c, sessionCookie));
     deleteCookie(c, sessionCookie, cookieAttributes);
     const state: SessionState = { signed_in: false, operator_exists: true };
     return c.json(state);
@@ -240,6 +282,34 @@ export function webApi(options: WebApiOptions): Hono<IdentityEnv> {
     c.json(revokeApiKey(store, c.var.identity, apiKeyOf(c))),
   );
 
+  // Notifications: this browser's device and the others, and which saved
+  // views notify, which only a browser session manages or sees. Turning a
+  // device on and removing another need a recent sign-in, as API keys do;
+  // turning this device off, refreshing its subscription, and turning a
+  // view's notifying on or off need none.
+  api.get("/notifications", requireSession, (c) =>
+    c.json(readNotifications(store, c.var.identity, options.pushPublicKey)),
+  );
+  api.post("/notifications/devices", requireSession, async (c) =>
+    c.json(turnOnDevice(store, c.var.identity, await parseBody(c, pushSubscriptionInput))),
+  );
+  api.post("/notifications/devices/refresh", requireSession, async (c) =>
+    c.json(refreshDevice(store, c.var.identity, await parseBody(c, pushSubscriptionInput))),
+  );
+  api.post("/notifications/devices/:id/remove", requireSession, (c) => {
+    removeDevice(store, c.var.identity, pushDeviceOf(c));
+    return c.json({});
+  });
+  api.post("/notifications/views", requireSession, async (c) => {
+    const { view } = await parseBody(c, notifyViewInput);
+    notifyView(store, c.var.identity, view);
+    return c.json({});
+  });
+  api.post("/notifications/views/:id/remove", requireSession, (c) => {
+    stopNotifying(store, c.var.identity, savedViewOf(c));
+    return c.json({});
+  });
+
   // What waits on the operator, which the navigation's tabs count: the web
   // UI's own summary, which no API key reaches.
   api.get("/attention", requireSession, (c) => c.json(countAttention(store, c.var.identity)));
@@ -250,6 +320,7 @@ export function webApi(options: WebApiOptions): Hono<IdentityEnv> {
     store,
     shutdown: options.shutdown,
     log: options.log,
+    recordFailure,
     authenticate: sessionIdentity,
   });
   return api;

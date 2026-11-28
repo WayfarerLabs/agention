@@ -17,9 +17,17 @@ view's tab counting the sessions with unread updates is superseded: a navigation
 what its own tab lets the operator clear, so the Sessions tab counts the registrations waiting for
 approval and the Threads tab the unread threads, as [docs/architecture.md](../architecture.md) "Web
 UI" and [The web UI](../web-ui.md) describe; each session's row still marks its unread updates. Its
-"No push" is superseded for agents, and its "No permissions, no harness control" amended, by
-[ADR 0007](0007-the-nudge.md): where the operator turns it on, the bridge nudges an agent at its
-prompt with one fixed message, and those keys and texts are the one exception.
+"No push" and "history is retained" are narrowed for the audit log by [ADR 0006](0006-audit-log.md):
+the server delivers that log to the sinks the operator configures, and removes its events after
+their retention. Its "No push" is superseded for the operator by
+[ADR 0008](0008-web-push-to-the-operator.md): the server notifies the operator's devices through Web
+Push to the web UI when a saved view that notifies matches an agent's message. Its "A thread's
+status only rolls up its asks and is no lifecycle" is narrowed by
+[ADR 0009](0009-settled-threads.md): a thread is also Settled while its latest message, either
+party's, settles it, a claim any later message ends. Its "No push" is superseded for agents, and its
+"No permissions, no harness control" amended, by [ADR 0011](0011-the-nudge.md): where the operator
+turns it on, the bridge nudges an agent at its prompt with one fixed message, and those keys and
+texts are the one exception.
 
 ## Context
 
@@ -212,10 +220,10 @@ Presence is observed rather than reported. Every authenticated agent call stamps
 was last seen, and a session not seen within a configured time is quiet. A thread holding a message
 of the operator's that its session has not read is stranded while the session is quiet, stopped or
 without an active credential, so the operator knows the agent is not there to read it.
-[ADR 0006](0006-session-monitoring.md) refines this: a session's bridge keeps a background
+[ADR 0010](0010-session-monitoring.md) refines this: a session's bridge keeps a background
 connection whose requests show whether it is connected and never count as the agent's calls, a
 thread is stranded too while its session is not connected, and the bridge may report what its
-harness's terminal shows. [ADR 0007](0007-the-nudge.md) refines it again for a session its bridge
+harness's terminal shows. [ADR 0011](0011-the-nudge.md) refines it again for a session its bridge
 can nudge: such a session idles at its prompt rather than checking, and its thread is stranded not
 for being quiet or stopped but once a nudge did not bring it.
 
@@ -345,7 +353,9 @@ These are deliberate limits, not gaps to fill later without a new decision:
   what is asked with what is only said. An open ask states what is asked; "blocked on you", on a
   thread or a session, read from open asks, is the only turn-like signal. A thread's status only
   rolls up its asks and is no lifecycle: each party archives the thread when it needs nothing more
-  from them.
+  from them. (Narrowed by [ADR 0009](0009-settled-threads.md): a thread is also Settled while its
+  latest message settles it, a claim derived from the messages that any later message ends, with
+  archive still each party's own.)
 - **No server action on deadlines.** An answer-by time and the requester's stated fallback are shown
   to the audience, but the server never acts on them. What a missed deadline means is entirely the
   requester's choice.
@@ -353,7 +363,7 @@ These are deliberate limits, not gaps to fill later without a new decision:
   explicitly reports.
 - **Agention never holds up an agent's work.** An agent asks and carries on, checking for answers as
   it works, and once its other work is done keeps checking, as cheaply as it can, while it has open
-  asks or unread messages, or, where its bridge nudges it ([ADR 0007](0007-the-nudge.md)), reports
+  asks or unread messages, or, where its bridge nudges it ([ADR 0011](0011-the-nudge.md)), reports
   `idle` and ends its turn until a nudge brings it back. A session's reported state, its presence
   and its stranded threads show the person when an agent is not there to read, so they know to
   resume it.
@@ -361,10 +371,13 @@ These are deliberate limits, not gaps to fill later without a new decision:
   or other channel, and reaches an agent only when the agent checks, through `message_wait`.
   Standard MCP notifications reach neither host's model; waking an idle agent takes each host's own
   mechanism, which exists on both hosts, and is left for a later release so that polling, which
-  every host supports, works well first (for agents, superseded by [ADR 0007](0007-the-nudge.md):
-  the bridge may nudge an agent at its prompt).
+  every host supports, works well first. (Narrowed by [ADR 0006](0006-audit-log.md): the server
+  delivers the audit log, and only it, to the sinks the operator configures. Superseded for the
+  operator by [ADR 0008](0008-web-push-to-the-operator.md): the server notifies the operator's
+  devices through Web Push to the web UI. Superseded for agents by [ADR 0011](0011-the-nudge.md):
+  the bridge may nudge an agent at its prompt.)
 - **No permissions, no harness control.** Agention does not grant permissions, inject text into an
-  agent's conversation, or control an agent harness (amended by [ADR 0007](0007-the-nudge.md): the
+  agent's conversation, or control an agent harness (amended by [ADR 0011](0011-the-nudge.md): the
   nudge's one fixed message, its warning and the keys that place and submit them are the exception).
 - **No MCP endpoint or authorization server on the server.** Agent hosts reach Agention only through
   the bridge, over the plain HTTP API, with keys the operator approved. Serving MCP or running OAuth
@@ -501,7 +514,8 @@ These are deliberate limits, not gaps to fill later without a new decision:
   than scoping everything by credential, and it is what makes later cross-session grants possible
   without breaking the API.
 - Append-only logs mean history grows without bound. That is intended: history is retained, and
-  backups carry all of it.
+  backups carry all of it. (Narrowed by [ADR 0006](0006-audit-log.md): the audit log's events are
+  removed after their retention.)
 - Agents and people both handle stale writes. The web UI keeps the draft, shows what was missed and
   resubmits in one step; agents re-read and retry.
 - Committed generated plugins add a regeneration step to changes that touch the plugin sources. A
