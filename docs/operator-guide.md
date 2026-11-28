@@ -859,7 +859,8 @@ is the proxy's address, often the loopback, since the server reads no forwarded 
 agent is kept to 256 characters.
 
 Not recorded: reads, the audit log's own included; transcriptions; the server's own housekeeping,
-such as a session's idle expiry moving on, a key's hourly last use, or the upload sweep; and failed
+such as a session's idle expiry moving on, a key's hourly last use, or the upload sweep; a session's
+bridge's reports of its terminal, which are presence, as its agent's last check-in is; and failed
 agent authentication.
 
 Anyone who can reach the server can cause failed sign-ins, so failures are counted rather than

@@ -1,4 +1,4 @@
-import { scopes } from "@wayfarerlabs/agention-api";
+import { agentApiHeader, monitoringAgentApiVersion, scopes } from "@wayfarerlabs/agention-api";
 import { afterEach, describe, expect, it } from "vitest";
 import { issuePasskeyLink } from "../auth/passkey-links.ts";
 import { agentOperations, registration } from "../http/agent-operations.ts";
@@ -20,12 +20,20 @@ import { eventsAfter, lastSeq, parsed, problemsOf, type StoredEvent } from "./te
 // Every write records its event: each POST declaration on the web, operator
 // and agent mounts, and each POST route of the web mount's own, is driven
 // here, and must record exactly the events listed, with the credential that
-// made it, or none for the read marks. A declaration or route without a
-// driver fails, so a new write cannot go unrecorded unnoticed. Every event
-// recorded validates against the pinned OCSF class schemas.
+// made it, or none for the read marks and a bridge's reports. A declaration
+// or route without a driver fails, so a new write cannot go unrecorded
+// unnoticed. Every event recorded validates against the pinned OCSF class
+// schemas.
 
-// The declarations that record nothing: the read marks.
-const recordsNothing = new Set(["markRead", "markUnread", "bulkRead", "markSessionLogRead"]);
+// The declarations that record nothing: the read marks, and a bridge's report
+// of what it observes, which is presence, as a check-in's stamp is.
+const recordsNothing = new Set([
+  "markRead",
+  "markUnread",
+  "bulkRead",
+  "markSessionLogRead",
+  "reportMonitor",
+]);
 
 type CredentialKind = "browser_session" | "api_key" | "registration";
 
@@ -202,6 +210,17 @@ const declarations: Record<string, Driver[]> = {
       await caller.call("POST", "/s/builder/main/status", { state: "idle" });
       return { call: ["POST", "/s/builder/main/status", { state: "idle" }], events: [] };
     },
+  ],
+  reportMonitor: [
+    async () => ({
+      call: [
+        "POST",
+        "/s/builder/main/monitor?bridge=bridge-0123456789&seq=1",
+        { monitored: false },
+        { [agentApiHeader]: String(monitoringAgentApiVersion) },
+      ],
+      events: [],
+    }),
   ],
   bulkRead: [async () => ({ call: ["POST", "/reads", { threads: [target(2, 1)] }], events: [] })],
   bulkArchive: [
