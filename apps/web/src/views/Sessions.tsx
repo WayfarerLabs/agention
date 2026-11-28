@@ -51,15 +51,15 @@ import { Panes, useSideBySide } from "./side-by-side.tsx";
 // address keeps, with the chip of its one filter, Needs you, while it is on
 // (sessions/needs-you.tsx), a session's row leading to any registration
 // waiting to be approved onto it (WaitingRegistrations); and, folded, the
-// credentials and
-// past requests. By default, once some session is in a group, the agents
-// fold under their groups, in the operator's order, which each group's head
-// moves, and no group last, an agent with sessions in two groups coming
-// under each with that group's sessions alone; until then, and grouped by
-// agent, each agent folds under its header, rolling up its sessions'
-// threads, open asks, unread updates and stranded threads, with links to its
-// threads and its stranded threads, its tags and a menu setting them, over a
-// row for each of its sessions; grouped by session, the rows stand alone.
+// credentials and past requests. By default, once some session is in a
+// group, the agents fold under their groups, in the operator's order, which
+// each group's head moves, and no group last, an agent with sessions in two
+// groups coming under each with that group's sessions alone; until then, and
+// grouped by agent, each agent folds under its header, rolling up its
+// sessions' threads, open asks, unread updates and stranded threads, with
+// links to its threads and its stranded threads, its tags and a menu setting
+// them, over a row for each of its sessions; grouped by session, the rows
+// stand alone.
 // Every chip that stands for threads, the names of groups, agents and
 // sessions among them, links to those threads on the thread list, and
 // following one never folds anything; a header's chevron folds it, as a
