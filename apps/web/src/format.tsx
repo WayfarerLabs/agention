@@ -371,9 +371,8 @@ export function absenceOf(session: Whereabouts): Absence | undefined {
 // responding to the nudge at 14:05", "nudge failed at 14:05", "nudge stopped
 // at the terminal at 14:05", "checked in at 14:05 without reading this", "not
 // nudged" or "not nudged: nudge text left at the prompt", followed by what
-// its terminal
-// shows, where its bridge observes one, as in "last check-in 14:02 · stopped
-// at a permission prompt".
+// its terminal shows, where its bridge observes one, as in "last check-in
+// 14:02 · stopped at a permission prompt".
 export function absenceWords(absence: Absence): string {
   const why = absenceWhyWords(absence);
   return absence.observed === undefined ? why : `${why} · ${conditionWords(absence.observed)}`;

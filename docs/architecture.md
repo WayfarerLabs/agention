@@ -1116,7 +1116,9 @@ each, the first in name order, in the list's or by latest mention, and say when 
 
 A session's long poll (`waitForThreads`, in `apps/server/src/store/wait.ts`), the operator's wait
 across sessions (`waitForEverySession`) and a bridge's monitoring poll share one loop (`longPoll`):
-poll in a transaction that authorizes, wait on the notifier, poll again.
+poll in a transaction that authorizes, wait on the notifier, poll again. Every way out answers as
+things stand then: a wait that times out or is aborted polls once more, since not every change that
+matters wakes the notifier, as a nudge's claim does not.
 
 An in-process notifier wakes them once a change commits:
 
