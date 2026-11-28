@@ -33,7 +33,7 @@ export function SessionPane({
   sessions: Resource<AgentList>;
   // The address of the rows, as arranged.
   rows: string;
-} & Handlers) {
+} & Omit<Handlers, "shown">) {
   const path = sessionKey(agent, session);
   const found = findSession(sessions.data?.agents, agent, session);
   return (

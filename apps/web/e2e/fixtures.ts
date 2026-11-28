@@ -3,7 +3,8 @@
 // A second server on another port of the same host starts for the tests that
 // ask for it, presenting the same certificate, as servers sharing a host may,
 // and so do servers of the diagram, voice, API key, attachment, selection,
-// session link, saved views, notifications, and settled threads tests' own.
+// monitoring, session link, saved views, notifications, and settled threads
+// tests' own.
 //
 // Passkeys need a secure context whose certificate the browser accepts and a
 // relying party that is a domain name; the server refuses an IP address as
@@ -68,6 +69,9 @@ export const settledServerName = "Settled";
 
 // The name of the server the README's screenshots are taken of.
 export const screenshotsServerName = "Agention";
+
+// The name of the server the monitoring tests start for themselves.
+export const monitoringServerName = "Monitoring";
 
 // The server bundle the server package's build writes, beside the web UI it
 // ships in web/.
@@ -228,6 +232,7 @@ export const test = base.extend<
     voiceServer: Agention;
     keysServer: Agention;
     filesServer: Agention;
+    monitoringServer: Agention;
     linksServer: Agention;
     selectionServer: Agention;
     sessionLinksServer: Agention;
@@ -249,6 +254,7 @@ export const test = base.extend<
   voiceServer: [serving(voiceServerName), { scope: "worker" }],
   keysServer: [serving(keysServerName), { scope: "worker" }],
   filesServer: [serving(filesServerName), { scope: "worker" }],
+  monitoringServer: [serving(monitoringServerName), { scope: "worker" }],
   linksServer: [serving(linksServerName), { scope: "worker" }],
   selectionServer: [serving(selectionServerName), { scope: "worker" }],
   sessionLinksServer: [serving(sessionLinksServerName), { scope: "worker" }],

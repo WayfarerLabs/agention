@@ -12,12 +12,14 @@ import { plural, Since, Spoken, workStateWords } from "../../format.tsx";
 import { Mark } from "../../icons.tsx";
 import { type Change, type LogLine, logLines } from "./log.ts";
 
-// What a session shows beneath its head: its goal, its credentials and its
-// log, which loads, refreshes and is read only while it is shown.
+// What a session shows beneath its head: its goal, its credentials, how its
+// terminal is monitored and its log, which loads, refreshes and is read only
+// while it is shown.
 
 // SessionDetail is what a session shows beneath its head, on its own page
 // or in its own pane: its goal whole, with how far it has come, its
-// credentials, and its log.
+// credentials, how its connected bridge monitors its terminal, once it has
+// said, and its log.
 export function SessionDetail({
   agent,
   session,
@@ -31,6 +33,7 @@ export function SessionDetail({
   const goal = status?.goal;
   const percent = status?.percent;
   const codes = session.registrations.map((registration) => registration.code);
+  const { monitor } = session.presence;
   return (
     <>
       {(goal !== undefined || percent !== undefined) && (
@@ -62,6 +65,17 @@ export function SessionDetail({
             </>
           )}
         </li>
+        {monitor !== undefined && (
+          <li>
+            {monitor.monitored ? (
+              <>
+                Terminal read with the <span className="code small">{monitor.profile}</span> profile
+              </>
+            ) : (
+              "Terminal not monitored"
+            )}
+          </li>
+        )}
       </ul>
       {status === undefined ? (
         <p className="muted">

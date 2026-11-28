@@ -1162,9 +1162,9 @@ test("the sessions view shows a session's status and log, and starts a thread th
   const lead = page.getByRole("link", { name: "Session main", exact: true });
   const row = page.getByRole("listitem").filter({ has: lead });
   await expect(row.getByText("Idle", { exact: true })).toBeVisible();
-  // It was seen just now, on the line under its head, so it is not quiet,
-  // and the line says how old its status is too.
-  await expect(row.locator(".session-seen:not(.warning) > time")).toBeVisible();
+  // Its agent checked in just now, on the line under its head, so it is not
+  // quiet, and the line says how old its status is too.
+  await expect(row.locator(".session-seen .session-check-in:not(.warning) > time")).toBeVisible();
   await expect(row.locator(".session-seen .session-status-age time")).toBeVisible();
   await expect(row.getByText("4 new updates")).toBeVisible();
   await expect(row.getByText("Waiting on CI")).toBeVisible();

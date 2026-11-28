@@ -11,6 +11,7 @@ import { matchRoute } from "../routes.ts";
 import { openRow, stepRow } from "./row-keys.ts";
 import { type SessionsView, sessionsQuery, sessionsViewOf } from "./sessions/arrangement.ts";
 import { SessionGroupPicker, TagsSetter } from "./sessions/GroupsAndTags.tsx";
+import { NeedsYouChip } from "./sessions/needs-you.tsx";
 import { NewThreadSheet } from "./sessions/NewThreadSheet.tsx";
 import {
   DecidedRegistration,
@@ -47,16 +48,18 @@ import { Panes, useSideBySide } from "./side-by-side.tsx";
 // page holding its approval (RegistrationPane); the agents and their
 // sessions, under a head choosing how they are grouped and sorted
 // (sessions/arrangement.ts), as the thread list's head does, which the
-// address keeps, a session's row leading to any registration waiting to be
-// approved onto it (WaitingRegistrations); and, folded, the credentials and
-// past requests. By default, once some session is in a group, the agents
-// fold under their groups, in the operator's order, which each group's head
-// moves, and no group last, an agent with sessions in two groups coming
-// under each with that group's sessions alone; until then, and grouped by
-// agent, each agent folds under its header, rolling up its sessions'
-// threads, open asks, unread updates and stranded threads, with links to its
-// threads and its stranded threads, its tags and a menu setting them, over a
-// row for each of its sessions; grouped by session, the rows stand alone.
+// address keeps, with the chip of its one filter, Needs you, while it is on
+// (sessions/needs-you.tsx), a session's row leading to any registration
+// waiting to be approved onto it (WaitingRegistrations); and, folded, the
+// credentials and past requests. By default, once some session is in a
+// group, the agents fold under their groups, in the operator's order, which
+// each group's head moves, and no group last, an agent with sessions in two
+// groups coming under each with that group's sessions alone; until then, and
+// grouped by agent, each agent folds under its header, rolling up its
+// sessions' threads, open asks, unread updates and stranded threads, with
+// links to its threads and its stranded threads, its tags and a menu setting
+// them, over a row for each of its sessions; grouped by session, the rows
+// stand alone.
 // Every chip that stands for threads, the names of groups, agents and
 // sessions among them, links to those threads on the thread list, and
 // following one never folds anything; a header's chevron folds it, as a
@@ -86,9 +89,12 @@ export function Sessions({
   open: OpenFromRows | undefined;
 }) {
   const sideBySide = useSideBySide();
-  // How the view arranges the sessions, which lives in the address.
-  // Choosing another arrangement replaces the address, so going back leaves
-  // the view rather than stepping through every choice.
+  // How the view arranges the sessions, and its filter, which live in the
+  // address. Choosing another arrangement, or turning the filter on or off,
+  // replaces the address, as the thread list's filters do, so going back
+  // leaves the view rather than stepping through every choice. Either keeps
+  // what is open beside the rows, as the thread list's filters keep the
+  // thread open.
   const location = useLocation();
   const view = sessionsViewOf(location.searchParams);
   const choose = (next: SessionsView) =>
@@ -129,6 +135,8 @@ export function Sessions({
     refreshKnown();
   };
   const sections = useFolds(unfoldedSections);
+  // The head's grouping, which focus moves to once the filter's chip goes.
+  const grouping = useRef<HTMLSelectElement>(null);
   // The session the new-thread sheet is open on, as it was when it opened,
   // and the control focus returns to when it closes. The sheet follows the
   // session as the view refreshes.
@@ -199,7 +207,8 @@ export function Sessions({
               </p>
             ) : (
               <>
-                <SessionsHead view={view} choose={choose} />
+                <SessionsHead view={view} choose={choose} groupRef={grouping} />
+                <NeedsYouChip shown={{ view, choose }} after={grouping} />
                 {/* The groups and tags color the view and give the groups'
                     order, so a failed load of them says so, with a retry. */}
                 {known.failure !== undefined && (
@@ -215,7 +224,7 @@ export function Sessions({
                 <SessionFolds
                   agents={agents}
                   truncated={truncated}
-                  view={view}
+                  shown={{ view, choose }}
                   known={known.data}
                   knownFailure={known.failure}
                   refreshKnown={refreshKnown}

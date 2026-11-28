@@ -2,27 +2,40 @@ import type { Registration, SessionSummary } from "@wayfarerlabs/agention-api";
 import { createContext, type ReactNode, useContext, useId, useRef, useState } from "react";
 import type { Agents } from "../../api.ts";
 import { MenuItem, OptionsMenu, PageHeading } from "../../components.tsx";
-import { plural, Since, Spoken, Time, workStateWords } from "../../format.tsx";
+import {
+  conditionWords,
+  type Observed,
+  observedOf,
+  plural,
+  Since,
+  Spoken,
+  Time,
+  terminalNeedsYou,
+  workStateWords,
+} from "../../format.tsx";
 import { Icon } from "../../icons.tsx";
 import { Link, registrationHref, sessionHref } from "../../router.tsx";
 import { BlockedLink, FilterLink, UnreadLink } from "../filter-links.tsx";
 import { ListBeside, landFrom } from "../side-by-side.tsx";
-import { useArranged } from "./arrangement.ts";
+import { sessionNeedsYou, useArranged } from "./arrangement.ts";
 import { GroupChip, TagChip } from "./GroupsAndTags.tsx";
+import { NeedsYouFlag, type ViewShown } from "./needs-you.tsx";
 import { type Credential, proposalOf, proposalWords, Revocation } from "./Registrations.tsx";
 import { OpenAsksLink, rollupOfSession, StrandedLink, ThreadsLink } from "./roll-ups.tsx";
 import { SessionDetail } from "./SessionDetail.tsx";
 
 // One session in the sessions view, or one registration waiting for
 // approval (RegistrationRow). In the rows a session is a row of three short
-// lines, its head, when it was last seen and its status updated, and its key
-// facts, the facts wrapping on a phone, so that many fit on a screen: the
-// session's name and every fact that stands for threads link to them on the
-// thread list. The row's chevron is a link to the session's address, as is
-// a tap anywhere else on the row, but for the links and the controls on it:
-// side by side (side-by-side.tsx) the session shows whole in the pane beside
-// the rows (SessionOpen), its row marked while it does, and one pane at a
-// time, as on a phone, on a page of its own, as a thread does.
+// lines, its head; where it is, as the server knows it, apart from what its
+// agent reports: whether its bridge is connected and what its terminal
+// shows, when its agent last checked in and when it last updated its status;
+// and its key facts, the facts wrapping on a phone, so that many fit on a
+// screen: the session's name and every fact that stands for threads link to
+// them on the thread list. The row's chevron is a link to the session's
+// address, as is a tap anywhere else on the row, but for the links and the
+// controls on it: side by side (side-by-side.tsx) the session shows whole in
+// the pane beside the rows (SessionOpen), its row marked while it does, and
+// one pane at a time, as on a phone, on a page of its own, as a thread does.
 
 // A session's path, by which the view names it.
 export const sessionKey = (agent: string, session: string) => `${agent}/${session}`;
@@ -82,6 +95,7 @@ export function SessionRow({
   agent,
   session,
   alone = false,
+  shown,
   ...actions
 }: {
   // The level of the row's heading, one below its agent's, or the agents'
@@ -92,6 +106,8 @@ export function SessionRow({
   // Whether it stands alone, with no agent's header above it, so it names
   // its agent too.
   alone?: boolean;
+  // The rows on screen, which the row's Needs you flag filters.
+  shown: ViewShown;
 } & SessionActions) {
   const lead = useId();
   const path = sessionKey(agent, session.session);
@@ -100,6 +116,7 @@ export function SessionRow({
       <Summary
         agent={agent}
         session={session}
+        shown={shown}
         {...actions}
         heading={
           // The heading goes by its lead's name alone, as a Fold's does, so
@@ -194,7 +211,9 @@ export function RegistrationRow({
 // SessionOpen is a session in its own pane, or alone on a narrower screen at
 // its address: what its row shows, under the page's heading, which names it
 // by its path, and beneath, its detail. Its options go by a name of their
-// own, since side by side its row's stand on the page too.
+// own, since side by side its row's stand on the page too. Its Needs you
+// flag only says so: the filter it would turn on is the rows', which are not
+// on every screen it shows on.
 export function SessionOpen({
   agent,
   session,
@@ -232,14 +251,16 @@ function TitleAndPercent({ status }: { status: SessionSummary["status"] }) {
 }
 
 // Summary is a session's head, the heading given beside its options, over
-// when it was last seen and its facts, and, beneath, the question its
-// options ask before revoking a credential. The options are named for the
-// session unless the caller names them (optionsLabel).
+// where it is, as the server knows it, and its facts, and, beneath, the
+// question its options ask before revoking a credential. The options are
+// named for the session unless the caller names them (optionsLabel). Its
+// Needs you flag links to the rows' filter where the rows are given (shown).
 function Summary({
   agent,
   session,
   heading,
   optionsLabel,
+  shown,
   refresh,
   newThread,
   organize,
@@ -248,6 +269,7 @@ function Summary({
   session: SessionSummary;
   heading: ReactNode;
   optionsLabel?: string;
+  shown?: ViewShown | undefined;
 } & SessionActions) {
   const options = useRef<HTMLButtonElement>(null);
   const [menu, setMenu] = useState(false);
@@ -282,8 +304,8 @@ function Summary({
             ))}
           </OptionsMenu>
         </div>
-        <Recency session={session} />
-        <SessionFacts agent={agent} session={session} />
+        <PresenceLine session={session} />
+        <SessionFacts agent={agent} session={session} shown={shown} />
       </div>
       <Revocation
         asking={revoking}
@@ -295,45 +317,109 @@ function Summary({
   );
 }
 
-// Recency is the line under a session's head saying when it was last seen,
-// in the words the thread list's headers use, and how long ago its status
-// was last updated, once it has one, since a session can keep being seen
-// long after its status stopped saying what it does. The line takes the
-// warning's tone while the session is quiet and has not stopped, which a
-// stopped session's state says already, and is said as quiet then.
-function Recency({ session }: { session: SessionSummary }) {
+// PresenceLine is the line under a session's head saying where the session
+// is, as the server knows it, apart from what its agent reports: whether its
+// bridge is connected, which a bridge from before monitoring never says;
+// while it is, what its terminal shows and since when, where the bridge
+// monitors it; when its agent last checked in, or that it never did; and
+// how long ago its status was last updated, once it has one, since an agent
+// can keep checking in long after its status stopped saying what it does,
+// as in "Connected, at its prompt since 14:02 · last check-in 11:40 · status
+// updated 3 hours ago". What needs the operator takes the warning's tone: a
+// bridge not connected and a check-in long enough ago to be quiet, unless
+// the session has stopped, which its state says already, and a terminal
+// showing a prompt or something that stopped it.
+function PresenceLine({ session }: { session: SessionSummary }) {
   const { presence, status } = session;
-  const quiet = presence.quiet && status?.state !== "stopped";
-  const seen = presence.last_seen_at === undefined ? "Never seen" : "Last seen";
-  return (
-    <p className={quiet ? "session-seen last-seen warning" : "session-seen"}>
-      {quiet ? <Spoken shown={seen} spoken={`Quiet, ${seen.toLowerCase()}`} /> : seen}
+  const stopped = status?.state === "stopped";
+  const observed = observedOf(presence);
+  const parts: ReactNode[] = [];
+  if (presence.connected === true) {
+    parts.push(
+      <span className="session-connection">
+        Connected
+        {observed !== undefined && (
+          <>
+            , <Condition observed={observed} />
+          </>
+        )}
+      </span>,
+    );
+  } else if (presence.connected === false) {
+    parts.push(
+      <span className={stopped ? "session-connection" : "session-connection warning"}>
+        Not connected
+      </span>,
+    );
+  }
+  const quiet = presence.quiet && !stopped;
+  const never = presence.last_seen_at === undefined;
+  const words = never ? "never checked in" : "last check-in";
+  // The line's first part starts it, as a sentence starts.
+  const checkIn = parts.length > 0 ? words : never ? "Never checked in" : "Last check-in";
+  parts.push(
+    <span className={quiet ? "session-check-in warning" : "session-check-in"}>
+      {quiet ? <Spoken shown={checkIn} spoken={`Quiet, ${words}`} /> : checkIn}
       {presence.last_seen_at !== undefined && (
         <>
           {" "}
           <Since value={presence.last_seen_at} />
         </>
       )}
-      {status !== undefined && (
-        <span className="session-status-age">
-          {" "}
-          · status updated <Time value={status.updated_at} />
+    </span>,
+  );
+  if (status !== undefined) {
+    parts.push(
+      <span className="session-status-age">
+        status updated <Time value={status.updated_at} />
+      </span>,
+    );
+  }
+  return (
+    <p className="session-seen">
+      {parts.map((part, index) => (
+        <span key={index}>
+          {index > 0 && " · "}
+          {part}
         </span>
-      )}
+      ))}
     </p>
   );
 }
 
+// Condition says what a session's terminal shows and since when, as in "at
+// its prompt since 14:02", in the warning's tone when it needs the operator.
+function Condition({ observed }: { observed: Observed }) {
+  return (
+    <span className="session-condition">
+      <span className={terminalNeedsYou(observed) ? "warning" : undefined}>
+        {conditionWords(observed)}
+      </span>{" "}
+      since <Since value={observed.since} />
+    </span>
+  );
+}
+
 // The session's facts, under its head: each registration waiting to be
-// approved onto it, linking to its page; what it is doing; Blocked on you
-// while any open ask blocks its work, linking to its blocked threads, and its
-// open asks, linking to its open threads; whether it has no credential; the
+// approved onto it, linking to its page; what it is doing, as it reports;
+// Needs you while its terminal shows a prompt or something that stopped it,
+// linking to the view's filter on such sessions; Blocked on you while any
+// open ask blocks its work, linking to its blocked threads, and its open
+// asks, linking to its open threads; whether it has no credential; the
 // operator's group and tags for it, each linking to its threads; its
 // threads' roll-up, linking to them, and how many are stranded, linking to
 // those, but for blocked, which leads its open asks already, and the
 // envelope, linking to its unread threads; its unread updates; and its
 // latest note, cut to fit, which its log holds whole.
-function SessionFacts({ agent, session }: { agent: string; session: SessionSummary }) {
+function SessionFacts({
+  agent,
+  session,
+  shown,
+}: {
+  agent: string;
+  session: SessionSummary;
+  shown: ViewShown | undefined;
+}) {
   const { status, open_asks: asks, threads } = session;
   const path = sessionKey(agent, session.session);
   const rollup = rollupOfSession(session);
@@ -344,6 +430,11 @@ function SessionFacts({ agent, session }: { agent: string; session: SessionSumma
       <li className={status === undefined ? "muted" : stateTone[status.state]}>
         {status === undefined ? "No status" : workStateWords(status)}
       </li>
+      {sessionNeedsYou(session) && (
+        <li className="bare">
+          <NeedsYouFlag path={path} shown={shown} />
+        </li>
+      )}
       {asks.blocking_count > 0 && (
         <li className="bare">
           <BlockedLink {...scope} />

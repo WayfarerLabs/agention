@@ -1,7 +1,14 @@
 import type { SessionsPage } from "@wayfarerlabs/agention-api";
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { FakeApi, registration, renderAt, sessionSummary, stubWidth } from "../../test-support.tsx";
+import {
+  FakeApi,
+  observed,
+  registration,
+  renderAt,
+  sessionSummary,
+  stubWidth,
+} from "../../test-support.tsx";
 
 // The Sessions tab at a desktop's width, where the rows and the session open
 // stand side by side, and across the breakpoint.
@@ -200,6 +207,44 @@ describe("side by side, at a desktop's width", () => {
     expect(
       within(listPane()).getByRole<HTMLSelectElement>("combobox", { name: "Group" }).value,
     ).toBe("session");
+  });
+
+  it("keeps the session open beside the rows when Needs you hides its row, as the thread list keeps a thread its filters hide", async () => {
+    const watched = (session: string, condition: "permission_prompt" | "running") =>
+      sessionSummary({
+        session,
+        status,
+        presence: { quiet: false, connected: true, monitor: observed(condition) },
+      });
+    serve([
+      { agent: "builder", tags: [], truncated: false, sessions: [watched("main", "running")] },
+      {
+        agent: "deployer",
+        tags: [],
+        truncated: false,
+        sessions: [watched("main", "permission_prompt")],
+      },
+    ]);
+    renderAt("/sessions");
+    await screen.findByRole("button", { name: /^Agent builder/ });
+    await openFromRows("builder/main");
+    // The open session's pane says where it is, as its row does.
+    expect(sessionPane().querySelector(".session-seen .session-condition")).not.toBeNull();
+    const flag = within(listPane())
+      .getAllByRole("link")
+      .find((link) => link.getAttribute("href")?.startsWith("/sessions?")) as HTMLElement;
+    // Turning the filter on replaces the history entry, as at a phone's
+    // width.
+    const entries = window.history.length;
+    fireEvent.click(flag);
+    await within(listPane()).findByRole("button", { name: "Remove filter: Needs you" });
+    expect(window.location.pathname).toBe(address("builder/main"));
+    expect(window.location.search).toBe("?needs_you=true");
+    expect(window.history.length).toBe(entries);
+    expect(rowLink("builder/main")).toBeUndefined();
+    expect(rowLink("deployer/main")).toBeDefined();
+    expect(paneHeading().textContent).toContain("builder/main");
+    expect(logShown()).toBe(true);
   });
 
   it("opens a session's address directly, beside the rows", async () => {

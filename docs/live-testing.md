@@ -176,84 +176,90 @@ disagreement is the finding.
   desktop's width, filling it, the list kept as chosen beside each thread opened, the open thread's
   row marked, Back from thread to thread, focus back on the row left, and one at a time below that
   width; stranded's reasons, in the warning's color in both tabs; the sessions view, its group and
-  agent folds and session rows with what each session reports, when it was last seen and whether it
-  is quiet, how old its status is, its open asks in the thread list's words and its threads'
-  roll-up, the links from a row, an agent and a group, their names and every chip standing for
-  threads among them, to the thread list filtered to them, folding nothing, and from a row's and an
-  agent's stranded flag to their stranded threads, a row opening its session and reading its log,
-  the Sessions tab's count of registrations waiting falling as they are approved or rejected, their
-  rows atop the agents while any do, the Threads tab's count of unread threads falling as they are
-  read or archived, and the folds kept, on a phone's width too; the operator's session groups and
-  tags: a session's group and an agent's and a session's tags picked from their options, each pick
-  applied at once, by pointer and by the keys, the pickers beside the menu on a wide screen and as a
-  sheet on a phone, the chips that show them in their colors in both color schemes, and Settings'
-  groups and tags, with create, rename, its refusal of a name another group or tag has, recolor,
-  removal, asked first, and the groups' order by their buttons and by dragging, followed by the
-  sessions view; saved views: the list's **Saved views** first in its head, named with the views
-  current, its sheet from the bottom on a phone and as a panel side by side, a view saved, opened in
-  another browser to the same list, its link, Back and a reload behaving as the address's, current
-  with its filters chosen in another order, replaced only once asked, and `g v` opening the sheet
-  from a thread, from Sessions and from Settings, on a phone and side by side; Settings' saved
-  views, with rename, its refusal of a name another view has, and removal, asked first; and a view
-  naming a renamed tag still keeping its threads, and one naming a removed group or tag showing the
-  chip as removed with the list kept narrow; the sessions view's arrangement, grouped by group, by
-  agent and by session, sorted alphabetically, by registration time and manually, each way, no group
-  last, its groups moved in the manual order by their buttons and by dragging, and the arrangement
-  kept in the address through a reload, Back and a shared link; a thread the operator starts there,
-  with the warning for a session not there to see it, and the agent's reply in it; registration
-  approval, with a group and tags picked, rejection, and revocation from past requests and a
-  session's options; diagrams, drawn in light and dark, with their Source toggle, their fallback,
-  and the viewer's gestures, buttons and keys, on a phone's width too; Settings in sections, listed
-  beside the open one on a wide screen and listed first on a phone with each section's way back,
-  with `/passkeys` leading to Passkeys; API keys: one created with each expiry choice, the no-expiry
-  warning and the list's flag, a scope that a chosen one includes shown chosen with it, the secret
-  shown once with Copy and gone once dismissed, nowhere in storage or the address, the list's last
-  use, Revoke asked first, creating and revoking held back without a recent sign-in, and Create held
-  back at 20 live keys, at a phone's width too; and voice set up, with the write-only key shown
-  masked but for its last four characters, what the environment supplies shown read-only, Turn off
-  and Try it; dictation through Chromium's fake microphone and a stub provider, its text at the
-  caret with nothing sent, the microphone and what it says beside Send on a short screen, its
-  failures keeping the recording for a retry, and a recording stopped when the page is hidden, alike
-  in the composer, an ask's own-words field and the new-thread sheet; and Read aloud and Stop, in
-  WebKit too where it installs; a message's copy button, with its details folded and open, and a
-  code block's, from the keyboard and beside a long line; attachments: **Attach**, its menu on a
-  touch device (each item's picker, Escape and a tap elsewhere), a pasted image and a paste carrying
-  text, progress, **Remove**, **Retry** and **Upload again**, **Send** waiting on uploads, a message
-  of files alone, an edit keeping and removing files, a new thread started with files and its sheet
-  cancelled with uploads, each kind of file shown in place, **Show image** and **Show text**, a
-  PDF's tab, **Download**, an `attachment:` link, a missing file, the thread's **Files** fold, and
-  **Storage**, on a phone's width too; and pull requests and branches: a message's one entry and its
-  fold, the thread's fold, a row's one entry, beside its checkbox too, and its mark counting
-  several, each entry leading to the thread list filtered by it, alone from a message or the
-  thread's fold and added to the list on screen from a row, but selecting the row in its place when
-  held by touch, and when tapped while a touch selection is under way, the forge link beside a
-  message's or the fold's entry opening the forge's page in a new tab, and the filter sheet's **Pull
-  request** and **Branch** with their counts, chips, and the address, on a phone's width too; and
-  settled threads: the composer's **Settle the thread**, refused before sending without text and by
-  the server with an ask open, shown at the toggle with the draft kept, and loaded by an edit or a
-  change of answers of a settling message; the message's **Settled the thread**; the thread's head
-  saying who settled it and when; a row's words naming who settled it at 320 pixels across; the
-  filter sheet's **Settled** segment with its counts and chips; and a reply from either party ending
-  Settled (`docs/operator-guide.md` "Signing in", "Adding it to a phone or a desktop", "Voice",
-  "Attachments" and "Approving agents"; `docs/web-ui.md`). Real-phone passkeys, the web UI added to
-  a phone's home screen and opening standalone, Send above a phone's keyboard while writing,
-  dictation with a real provider, diagrams and their viewer in iOS Safari, what each item of
-  Attach's menu opens on a real phone, holding a row down to select it in Android Chrome, After
-  sending's pick list told at a glance from the thread bar's arrow buttons just below it, its
-  choices read in the phone's own picker, and a photo from the phone read by an agent, with an
-  image, a PDF, a video and a text file an agent attached opened in Android Chrome and Windows Edge
-  or Chrome, are the operator's acceptance, not the tester's.
+  agent folds and session rows with what each session reports, whether its bridge is connected and
+  what its terminal shows, apart from what it reports, its agent's last check-in and whether it is
+  quiet, how old its status is, the Needs you flag on a session at a prompt or stopped by something,
+  its header's count and the filter they turn on, its chip turning it off, its open asks in the
+  thread list's words and its threads' roll-up, the links from a row, an agent and a group, their
+  names and every chip standing for threads among them, to the thread list filtered to them, folding
+  nothing, and from a row's and an agent's stranded flag to their stranded threads, a row opening
+  its session and reading its log, the Sessions tab's count of registrations waiting falling as they
+  are approved or rejected, their rows atop the agents while any do, the Threads tab's count of
+  unread threads falling as they are read or archived, and the folds kept, on a phone's width too;
+  the operator's session groups and tags: a session's group and an agent's and a session's tags
+  picked from their options, each pick applied at once, by pointer and by the keys, the pickers
+  beside the menu on a wide screen and as a sheet on a phone, the chips that show them in their
+  colors in both color schemes, and Settings' groups and tags, with create, rename, its refusal of a
+  name another group or tag has, recolor, removal, asked first, and the groups' order by their
+  buttons and by dragging, followed by the sessions view; saved views: the list's **Saved views**
+  first in its head, named with the views current, its sheet from the bottom on a phone and as a
+  panel side by side, a view saved, opened in another browser to the same list, its link, Back and a
+  reload behaving as the address's, current with its filters chosen in another order, replaced only
+  once asked, and `g v` opening the sheet from a thread, from Sessions and from Settings, on a phone
+  and side by side; Settings' saved views, with rename, its refusal of a name another view has, and
+  removal, asked first; and a view naming a renamed tag still keeping its threads, and one naming a
+  removed group or tag showing the chip as removed with the list kept narrow; the sessions view's
+  arrangement, grouped by group, by agent and by session, sorted alphabetically, by registration
+  time and manually, each way, no group last, its groups moved in the manual order by their buttons
+  and by dragging, and the arrangement kept in the address through a reload, Back and a shared link;
+  a thread the operator starts there, with the warning for a session not there to see it, and the
+  agent's reply in it; registration approval, with a group and tags picked, rejection, and
+  revocation from past requests and a session's options; diagrams, drawn in light and dark, with
+  their Source toggle, their fallback, and the viewer's gestures, buttons and keys, on a phone's
+  width too; Settings in sections, listed beside the open one on a wide screen and listed first on a
+  phone with each section's way back, with `/passkeys` leading to Passkeys; API keys: one created
+  with each expiry choice, the no-expiry warning and the list's flag, a scope that a chosen one
+  includes shown chosen with it, the secret shown once with Copy and gone once dismissed, nowhere in
+  storage or the address, the list's last use, Revoke asked first, creating and revoking held back
+  without a recent sign-in, and Create held back at 20 live keys, at a phone's width too; and voice
+  set up, with the write-only key shown masked but for its last four characters, what the
+  environment supplies shown read-only, Turn off and Try it; dictation through Chromium's fake
+  microphone and a stub provider, its text at the caret with nothing sent, the microphone and what
+  it says beside Send on a short screen, its failures keeping the recording for a retry, and a
+  recording stopped when the page is hidden, alike in the composer, an ask's own-words field and the
+  new-thread sheet; and Read aloud and Stop, in WebKit too where it installs; a message's copy
+  button, with its details folded and open, and a code block's, from the keyboard and beside a long
+  line; attachments: **Attach**, its menu on a touch device (each item's picker, Escape and a tap
+  elsewhere), a pasted image and a paste carrying text, progress, **Remove**, **Retry** and **Upload
+  again**, **Send** waiting on uploads, a message of files alone, an edit keeping and removing
+  files, a new thread started with files and its sheet cancelled with uploads, each kind of file
+  shown in place, **Show image** and **Show text**, a PDF's tab, **Download**, an `attachment:`
+  link, a missing file, the thread's **Files** fold, and **Storage**, on a phone's width too; and
+  pull requests and branches: a message's one entry and its fold, the thread's fold, a row's one
+  entry, beside its checkbox too, and its mark counting several, each entry leading to the thread
+  list filtered by it, alone from a message or the thread's fold and added to the list on screen
+  from a row, but selecting the row in its place when held by touch, and when tapped while a touch
+  selection is under way, the forge link beside a message's or the fold's entry opening the forge's
+  page in a new tab, and the filter sheet's **Pull request** and **Branch** with their counts,
+  chips, and the address, on a phone's width too; and settled threads: the composer's **Settle the
+  thread**, refused before sending without text and by the server with an ask open, shown at the
+  toggle with the draft kept, and loaded by an edit or a change of answers of a settling message;
+  the message's **Settled the thread**; the thread's head saying who settled it and when; a row's
+  words naming who settled it at 320 pixels across; the filter sheet's **Settled** segment with its
+  counts and chips; and a reply from either party ending Settled (`docs/operator-guide.md` "Signing
+  in", "Adding it to a phone or a desktop", "Voice", "Attachments" and "Approving agents";
+  `docs/web-ui.md`). Real-phone passkeys, the web UI added to a phone's home screen and opening
+  standalone, Send above a phone's keyboard while writing, dictation with a real provider, diagrams
+  and their viewer in iOS Safari, what each item of Attach's menu opens on a real phone, holding a
+  row down to select it in Android Chrome, After sending's pick list told at a glance from the
+  thread bar's arrow buttons just below it, its choices read in the phone's own picker, and a photo
+  from the phone read by an agent, with an image, a PDF, a video and a text file an agent attached
+  opened in Android Chrome and Windows Edge or Chrome, are the operator's acceptance, not the
+  tester's.
 - **The Sessions tab side by side**, in the same browser: at a desktop's width, a row opening its
   session beside the rows at its own address, the open session's row marked, Back from session to
-  session and onto the rows, focus back on the row left, and the arrangement kept through it; below
-  that width, each row opening its session or registration on a page of its own, with no sideways
-  scroll at 390 and 320 pixels; the registrations waiting, a row each above the agents in every
-  arrangement, marked as a new agent, a new session or an existing session, whose own row links to
-  the request; a registration's page with its code, what it proposes and its times, its group and
-  tags, Approve going on to the session granted and Reject back to the rows, the choice of another
-  agent or session folded until asked for, and a button each for the session there is and a new one
-  when the proposed session exists; and a form half filled keeping what it holds, and focus, across
-  that width (`docs/web-ui.md` "The sessions view").
+  session and onto the rows, focus back on the row left, and the arrangement kept through it; the
+  session open saying where it is as its row does, with the profile its bridge reads the terminal
+  with, its Needs you only a mark, and staying open while the Needs you filter hides its row, the
+  filter kept through Back and Forward; below that width, each row opening its session or
+  registration on a page of its own, with no sideways scroll at 390 and 320 pixels; the
+  registrations waiting, a row each above the agents in every arrangement, marked as a new agent, a
+  new session or an existing session, whose own row links to the request; a registration's page with
+  its code, what it proposes and its times, its group and tags, Approve going on to the session
+  granted and Reject back to the rows, the choice of another agent or session folded until asked
+  for, and a button each for the session there is and a new one when the proposed session exists;
+  and a form half filled keeping what it holds, and focus, across that width (`docs/web-ui.md` "The
+  sessions view").
 
 ## Layers to cross-check
 
@@ -298,9 +304,11 @@ On top of the method's failure classes, look for:
   tab's count against the list's total with Unread the only filter on, the Sessions tab's count
   against the registrations waiting for approval, a filter value's count against the list that value
   produces, a group's roll-up against the threads it holds and the list its link opens, a stranded
-  count in the sessions view against the list its link opens, a tag on an agent against the threads
-  of each of its sessions, an archived thread that another party's later message failed to bring
-  back to the list, and one the caller's own message brought back.
+  count in the sessions view against the list its link opens, a session flagged Needs you or a
+  stranded thread's condition against the session's terminal, a header's Needs you count against the
+  sessions its filter lists, a tag on an agent against the threads of each of its sessions, an
+  archived thread that another party's later message failed to bring back to the list, and one the
+  caller's own message brought back.
 - **Residue**: a refused key still on disk after the `register` that replaced it, temporary key
   files beside `key.pem`, an expired pending registration that survives the next write to the
   registrations table, browser sessions that outlive a passkey link or the passkey that signed them
