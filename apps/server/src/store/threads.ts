@@ -4,6 +4,7 @@ import {
   type Answer,
   type Attachment,
   maxAnswers,
+  maxListedAsks,
   pageLimit,
   parseTimestamp,
   type Reference,
@@ -32,7 +33,7 @@ import { insertLinks, type MessageLinks, threadLinks } from "./code-links.ts";
 import { findOperator, resolveSession, sessionActorId } from "./directory.ts";
 import { writeDigest } from "./digest.ts";
 import { statusOnWrite } from "./sessions.ts";
-import type { Store } from "./store.ts";
+import type { AgentMessage, Store } from "./store.ts";
 import { marksOf, partyCursors, readMessages, readThread } from "./thread-reads.ts";
 
 // Store operations take inputs their schema has already parsed, so bounds and
@@ -158,16 +159,20 @@ interface Parts extends MessageLinks {
   answers?: Answer[] | undefined;
   withdrawals?: Withdrawal[] | undefined;
   topic?: string | undefined;
+  settles?: true | undefined;
   replaces?: number | undefined;
 }
 
 // raiseReadMark moves an actor's read cursor on a thread forward to through;
-// it never moves back.
+// it never moves back. Reading through the message that last notified the
+// operator clears its mark, so the thread's next agent message notifies
+// again, even once it is marked unread; only the operator's marks hold one.
 export function raiseReadMark(db: Database, actor: number, threadId: number, through: number) {
   db.prepare(
     `INSERT INTO thread_marks (actor_id, thread_id, read_seq) VALUES (?, ?, ?)
      ON CONFLICT (actor_id, thread_id) DO UPDATE
-       SET read_seq = max(read_seq, excluded.read_seq)`,
+       SET read_seq = max(read_seq, excluded.read_seq),
+         notified_seq = IIF(notified_seq <= max(read_seq, excluded.read_seq), NULL, notified_seq)`,
   ).run(actor, threadId, through);
 }
 
@@ -183,12 +188,31 @@ function keepArchived(db: Database, actor: number, threadId: number, seq: number
   ).run({ seq, actor, thread: threadId });
 }
 
+// What a write's transaction did: appended a message to a thread, or found
+// the request already written and appended nothing, answering its first
+// result.
+type Written = { sessionId: number; result: WriteResult } & (
+  { appended: false } | { appended: true; threadId: number }
+);
+
+// afterWrite runs once a write that appended a message has committed: it
+// wakes the session's long polls and, for an agent's message, the check of
+// whether its thread now notifies the operator. A replay appended nothing,
+// and the operator's own writes, through a browser or an API key, never
+// notify.
+function afterWrite(store: Store, identity: Identity, sessionId: number, message: AgentMessage) {
+  store.notifier.notify(sessionId);
+  if (identity.credential.kind === "registration") {
+    store.afterAgentMessage(message);
+  }
+}
+
 // appendMessage writes a message at the thread's next sequence and the
-// session's next position, with its asks, numbered on from the thread's
-// highest, its answers, its withdrawals, its pull requests and branches,
-// and its attachments, which marks each file it names attached, and moves
-// the writer's read
-// cursor to it: a writer has read through its own message. A writer for whom
+// session's next position, whether it settles the thread, with its asks,
+// numbered on from the thread's highest, its answers, its withdrawals, its
+// pull requests and branches, and its attachments, which marks each file it
+// names attached, and moves the writer's read cursor to it: a writer has read
+// through its own message. A writer for whom
 // the thread is archived keeps it archived. Its caller's transaction holds it
 // all, so a message and its rows land together or not at all.
 function appendMessage(
@@ -211,10 +235,11 @@ function appendMessage(
     .get(thread.session_id) as { last_pos: number };
   db.prepare(
     `INSERT INTO messages (thread_id, seq, session_id, session_pos, actor_id, registration_id,
-       created_at, request_id, digest, text, detail, message_references, replaces_seq, topic)
+       created_at, request_id, digest, text, detail, message_references, replaces_seq, topic,
+       settles)
      VALUES (:thread_id, :seq, :session_id, :session_pos, :actor_id, :registration_id,
        :created_at, :request_id, :digest, :text, :detail, :message_references, :replaces_seq,
-       :topic)`,
+       :topic, :settles)`,
   ).run({
     thread_id: thread.id,
     seq,
@@ -230,6 +255,7 @@ function appendMessage(
     message_references: parts.references === undefined ? null : JSON.stringify(parts.references),
     replaces_seq: parts.replaces ?? null,
     topic: parts.topic ?? null,
+    settles: Number(parts.settles === true),
   });
   if (parts.asks !== undefined) {
     const { highest } = db
@@ -292,11 +318,12 @@ function appendMessage(
 
 // messageEntry describes a message a write appended, for its audit event:
 // the numbers of the asks it put, answered, declined and withdrew, the files
-// it carries, what it replaces, and the status the write logged.
+// it carries, what it replaces, whether it settles the thread, and the status
+// the write logged.
 export function messageEntry(
   thread: ThreadRef,
   seq: number,
-  parts: Pick<Parts, "answers" | "withdrawals" | "replaces">,
+  parts: Pick<Parts, "answers" | "withdrawals" | "replaces" | "settles">,
   asked: number[],
   attachments: ResolvedAttachment[],
   status: LoggedStatus | null,
@@ -311,6 +338,7 @@ export function messageEntry(
     withdrawals: (parts.withdrawals ?? []).map((withdrawal) => withdrawal.ask),
     files: attachments.map((attachment) => attachment.fileId),
     replaces: parts.replaces ?? null,
+    settles: parts.settles === true,
     status,
   };
 }
@@ -482,6 +510,33 @@ function checkParts(db: Database, thread: StoredThread, actor: number, parts: Pa
   checkReferences(db, thread.session_id, parts.references);
 }
 
+// checkNothingWaiting refuses a settling message that leaves an ask of the
+// thread open, since a Settled thread waits on no one. It runs once the
+// message is written, so what the message itself answers, declines,
+// withdraws, or asks again by replacing is counted by the view every other
+// reader uses, and the refusal rolls the message back with the transaction.
+// It names the asks, the first maxListedAsks of them, since a thread may hold
+// many more, and says what the writer can do: the requester withdraws them,
+// and the audience answers or declines them.
+function checkNothingWaiting(db: Database, threadId: number, requester: boolean): void {
+  const open = (
+    db
+      .prepare("SELECT number FROM open_asks WHERE thread_id = ? ORDER BY number LIMIT ?")
+      .all(threadId, maxListedAsks + 1) as { number: number }[]
+  ).map((row) => row.number);
+  if (open.length === 0) {
+    return;
+  }
+  const named = open.slice(0, maxListedAsks);
+  const asks = open.length > maxListedAsks ? `${numbered(named)}, among others,` : numbered(named);
+  const them = open.length === 1 ? "it" : "them";
+  throw invalidInput(
+    "settles",
+    `${asks} ${open.length === 1 ? "is" : "are"} open; ` +
+      `${requester ? `withdraw ${them}` : `answer or decline ${them}`}, in this message or before`,
+  );
+}
+
 // checkAnswer fits an answer to its ask: picks that are distinct and among
 // the ask's suggested answers, none on an ask that suggests none, and at most
 // one on an ask that allows a single answer. The audience's words go beside
@@ -532,7 +587,7 @@ function addThread(
   const { db } = store;
   const { request_id: requestId, title, state, outcome: stoppedWith, note, ...parts } = input;
   const report = { state, outcome: stoppedWith, note };
-  const outcome = db.transaction(() => {
+  const outcome = db.transaction((): Written => {
     const now = store.clock();
     const sessionId = authorizeSession(db, identity, "threads:write", target, now);
     const digest = writeDigest(
@@ -576,10 +631,10 @@ function addThread(
       thread,
       message: messageEntry(thread, 1, parts, asked, attachments, status),
     });
-    return { sessionId, appended: true, result: { number, seq: 1 } };
+    return { sessionId, threadId: id, appended: true, result: { number, seq: 1 } };
   });
   if (outcome.appended) {
-    store.notifier.notify(outcome.sessionId);
+    afterWrite(store, identity, outcome.sessionId, { threadId: outcome.threadId, seq: 1 });
   }
   return outcome.result;
 }
@@ -644,7 +699,7 @@ export function sendMessage(
     ...parts
   } = input;
   const report = { state, outcome: stoppedWith, note };
-  const outcome = db.transaction(() => {
+  const outcome = db.transaction((): Written => {
     const now = store.clock();
     const sessionId = authorizeSession(db, identity, "threads:write", target, now);
     const thread = requireThread(db, sessionId, target.thread);
@@ -708,16 +763,27 @@ export function sendMessage(
       attachments,
       now,
     });
+    if (parts.settles === true) {
+      checkNothingWaiting(db, thread.id, requester);
+    }
     const status = statusOnWrite(db, identity, sessionId, report, now);
     const ref = threadRef(thread, target);
     recordAudit(store, now, { kind: "identity", identity }, "sendMessage", {
       thread: ref,
       message: messageEntry(ref, seq, parts, asked, attachments, status),
     });
-    return { sessionId, appended: true, result: { number: thread.number, seq } };
+    return {
+      sessionId,
+      threadId: thread.id,
+      appended: true,
+      result: { number: thread.number, seq },
+    };
   });
   if (outcome.appended) {
-    store.notifier.notify(outcome.sessionId);
+    afterWrite(store, identity, outcome.sessionId, {
+      threadId: outcome.threadId,
+      seq: outcome.result.seq,
+    });
   }
   return outcome.result;
 }

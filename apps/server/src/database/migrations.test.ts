@@ -33,8 +33,13 @@ const frozen = [
   "c24c677d50056cafeead80814df0accad3840019ec7612366ddf475313064eac",
   // 12, saved views.
   "78e043925788d4ab1a76dedca1123a2d05251e206eaf3e30b8532749bee4ac51",
-  // 13, monitoring: check-in versions, background requests and monitor reports.
-  "a6caf3294f9c7bd48aeb1dc3595926cb9b4cabdff649f3f37f4d60e2068619c5",
+  // 13, notifications: saved views that notify, the starting view, devices,
+  // the notified mark and the push key.
+  "6134294d0cb9659e8681219e44023e5de4baf275e9eb32c7cc71e05d1d66c345",
+  // 14, messages that settle their thread.
+  "d185ca9425557a32af92c492a90b51a4bd7ca93d7abd2718b7861f8acc460994",
+  // 15, monitoring: check-in versions, background requests and monitor reports.
+  "b958e1ecf5095efe77bd51722d8a6a58daaa32a7e840211067d9f98733415aa8",
 ];
 
 const sha256 = (text: string) => createHash("sha256").update(text).digest("hex");

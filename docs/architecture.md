@@ -39,16 +39,17 @@ one file does and why is in that file's header comment, and this document names 
 
 The rest of this document uses these terms:
 
-| Term                   | Meaning                                                                                                                            |
-| ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| Requester and audience | A thread's two roles: the agent session it belongs to, which alone asks, and the operator, who alone answers                       |
-| Live message           | A message no later one replaces ([Messages and asks](#messages-and-asks))                                                          |
-| Open ask               | An ask still waiting for its answer ([Messages and asks](#messages-and-asks))                                                      |
-| Thread status          | A thread's roll-up of its asks ([Derived state](#derived-state))                                                                   |
-| Marks                  | Each party's own read and archive marks on a thread ([Marks](#marks))                                                              |
-| Quiet                  | A session whose agent has not checked in lately ([Presence, quiet and stranded](#presence-quiet-and-stranded))                     |
-| Connected              | A session whose bridge holds its background connection ([Presence, quiet and stranded](#presence-quiet-and-stranded))              |
-| Stranded               | A thread whose session is not there to read what the operator wrote ([Presence, quiet and stranded](#presence-quiet-and-stranded)) |
+| Term                   | Meaning                                                                                                                                            |
+| ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Requester and audience | A thread's two roles: the agent session it belongs to, which alone asks, and the operator, who alone answers                                       |
+| Live message           | A message no later one replaces ([Messages and asks](#messages-and-asks))                                                                          |
+| Open ask               | An ask still waiting for its answer ([Messages and asks](#messages-and-asks))                                                                      |
+| Thread status          | A thread's roll-up of its asks ([Derived state](#derived-state))                                                                                   |
+| Settled                | A thread whose latest message settles it: either party's claim, in a message saying why, that its matter is over ([Derived state](#derived-state)) |
+| Marks                  | Each party's own read and archive marks on a thread ([Marks](#marks))                                                                              |
+| Quiet                  | A session whose agent has not checked in lately ([Presence, quiet and stranded](#presence-quiet-and-stranded))                                     |
+| Connected              | A session whose bridge holds its background connection ([Presence, quiet and stranded](#presence-quiet-and-stranded))                              |
+| Stranded               | A thread whose session is not there to read what the operator wrote ([Presence, quiet and stranded](#presence-quiet-and-stranded))                 |
 
 ## Components
 
@@ -90,8 +91,8 @@ the form of one ending in a content hash.
 
 Beside each bundle the build writes `THIRD-PARTY-NOTICES.txt`, the license of every npm package the
 bundle includes and, for the server, of every package in the web build, which Vite and the frame's
-pass report, and of the Material Symbols whose path data the web UI's icons copy, with the license
-copied beside them.
+and the service worker's passes report, and of the Material Symbols whose path data the web UI's
+icons copy, with the license copied beside them.
 
 - **Inlined packages.** An included package whose own build inlined other npm packages names them in
   its files' region or path comments. The notices include those too, read from copies the bundling
@@ -187,6 +188,10 @@ The registration code, which the bridge and the server both derive from a sessio
 entry point, `@wayfarerlabs/agention-api/registration-code`, because it uses `node:crypto` and must
 stay out of the web bundle. It takes a key the `publicKey` schema has accepted.
 
+The name grammar, `namePattern`, has one as well, `@wayfarerlabs/agention-api/name-pattern`, a
+module that imports nothing, so the web UI's route table, which the service worker shares, loads it
+without the schemas or Zod. The package's main entry point exports it too.
+
 The schemas' JSON Schema, for the API's documentation, has its own entry point too,
 `@wayfarerlabs/agention-api/json-schemas`, which only the server imports, so the web bundle never
 carries it. `JsonSchemas` describes a schema in one direction, what a client sends or what the
@@ -244,6 +249,10 @@ catch `REPLACE`. A message's asks, answers and withdrawals are rows of their own
   with that ask's question, so a reader knows what it answers.
 - **A withdrawal** belongs to its message and names the number of the ask it withdraws, with the
   requester's reason.
+
+A message may also settle its thread, a column of its own: a check holds that a settling message has
+text and is never a thread's first, and the store holds that it leaves no ask open
+([Writing a message](#writing-a-message)).
 
 Two views define once, for every query, which messages are live (`live_messages`: no later message
 replaces them) and which asks are open (`open_asks`: on a live message, and no live message answers
@@ -307,6 +316,8 @@ letters, as a group's is, and one thread list, `view`, the JSON object the list'
 (`threadsView`) parsed it into, every part included, those at their default when it was saved among
 them. A check holds `view` to a JSON object. A view is the operator's configuration, not a log, so
 it changes in place, and ids never repeat, so nothing naming a removed view reaches a later one.
+`notifies`, off by default, says whether the view notifies the operator's devices
+([Notifications](#notifications)); no saved views operation reads it.
 
 ### File tables
 
@@ -461,6 +472,11 @@ The rules that depend on the thread's messages:
   or withdraws it by name: its asks and its withdrawals of those asks number at least as many as it
   holds open, since a replacement's asks are numbered anew and the count is what can be checked.
 - **A thread reference** names a thread in the same session.
+- **Settling.** Either party may settle a thread with any later message, never its first, which
+  carries no such field. Its text says why, a rule the request's schema holds. Once the message is
+  written with its own asks, answers and withdrawals, no ask of the thread may be open, so what the
+  message itself resolves counts; a refusal names the open asks and tells the requester to withdraw
+  them, or the audience to answer or decline them, in that message or before.
 
 Refusals name asks by their numbers.
 
@@ -474,15 +490,16 @@ A later message carries some part unless it replaces another, a rule the request
 since no constraint on a message's row sees the rows of its own. A thread's first message may carry
 nothing, since its title speaks for it. A replacement carrying nothing retracts the message it
 replaces, which the rules above allow only while that message holds no open ask. A replacement is a
-whole message: what it leaves out, its detail included, is gone with the message it replaces.
+whole message: what it leaves out, its detail and its settling included, is gone with the message it
+replaces.
 
 The write appends the message with its asks and answers and raises the writer's read mark through it
 in the same transaction. A writer for whom the thread is archived keeps it archived, its archive
 mark moving to its own message.
 
 A write answers with the thread number and the message's sequence. A retry of the same request id
-gets that same answer, while a retry with any part changed, its detail included, is a request-id
-conflict. A stale write appends nothing, so its retry may reuse the id.
+gets that same answer, while a retry with any part changed, its detail or its settling included, is
+a request-id conflict. A stale write appends nothing, so its retry may reuse the id.
 
 ### Derived state
 
@@ -500,6 +517,13 @@ these that holds:
 4. `answered`, for the rest.
 
 It is the same whoever views it.
+
+A thread is Settled while its latest message settles it ([ADR 0009](adrs/0009-settled-threads.md)).
+That message is always live, since only a later message replaces another, so any later message ends
+Settled: a reply from either party, a replacement that does not settle again, or a retraction. The
+summary's `settled_by` names the settling message's author while the thread is Settled, read from
+the latest message the summary's query already joins, and is absent otherwise; its sequence and time
+are the summary's `last_seq` and `updated_at`. Settling reads and archives nothing for anyone.
 
 A thread's summary lists at most 50 of its open asks, the most pressing, beside their count and the
 earliest.
@@ -529,7 +553,7 @@ From those the reads derive, against the request's clock and never stored:
 - **Quiet**: the agent never checked in, or has not within `agention serve --quiet-minutes`, 15 by
   default, and the minute a stamp may lag, so an agent that keeps calling never is quiet.
 - **Connected**: the bridge made a background request within the last minute. A bridge older than
-  agent API version 8 cannot report a connection, so while no bridge is connected and the agent last
+  agent API version 9 cannot report a connection, so while no bridge is connected and the agent last
   checked in through such a bridge, as every check-in from before versions were kept did, the
   session follows their rule: connected is not stated and never counts against it.
 - **Stranded**: a thread holding a live message of the operator's that the session has not read
@@ -683,8 +707,9 @@ UI's address names a list by. Listing them needs `saved-views:read` and every ch
   the address, which leaves defaults out, follows the new one.
 - **Reading** parses the stored text with `threadsView.strict()`: persisted state, checked rather
   than trusted, so a view the schema refuses, or holding a part it does not have, fails loudly as a
-  server error, never a guess. A change to `threadsView` that would refuse a stored view ships with
-  a migration rewriting the stored views, so the strict read never meets one.
+  server error, never a guess. A change to `threadsView` that would refuse a stored view, or change
+  what one keeps, ships with a migration rewriting the stored views, so the strict read never meets
+  one and a view keeps the threads it was saved to keep.
 - **What a view names.** Groups are named by id, which a rename keeps and a removal never gives to
   another, so a view naming a removed group keeps no threads. Tags are named by name, so `renameTag`
   rewrites the `tag` list of every view naming the tag in its own transaction, keeping a name the
@@ -807,6 +832,11 @@ A thread is archived for the caller exactly while its archive mark reaches its l
 another party's new message brings it back, and the caller's own keeps it archived; no party ever
 sees the other's archive mark.
 
+The operator's mark row also holds `notified_seq`, the message that last notified them of the
+thread, which the server sets, never a party. Raising the read or archive mark to it or past it
+clears it, so the thread notifies again after the operator reads it, marking it unread later
+included ([Notifications](#notifications)).
+
 Unread messages are the live ones by another actor after both the read and the archive mark: an
 archived message is never unread, so an agent that archives a thread without reading it is not woken
 for it again. Since an answer is never retracted and every new ask arrives after the mark, a thread
@@ -833,7 +863,8 @@ The operator's list also takes these:
 
 | Filter                      | Keeps the threads                                                                                                                                                  |
 | --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `priority`                  | With an open ask at that level or higher                                                                                                                           |
+| `settled`                   | `only`: Settled ([Derived state](#derived-state)). `hide`: not Settled. Absent, both                                                                               |
+| `priority`                  | With an open ask at one of the priorities given, each named once and matched exactly                                                                               |
 | `impact`                    | With an open ask blocking, or assuming                                                                                                                             |
 | `overdue`                   | With an open ask past its answer-by                                                                                                                                |
 | `effort`                    | With an open ask that states that effort or less, so an ask stating none meets no effort filter                                                                    |
@@ -956,10 +987,11 @@ are, last seen when the latest was, and connected when any is.
 The operator's counts take the list's filters and say, for each value of each filter but search, how
 many threads it keeps with every other filter as it is.
 
-- **A filter taking one value.** Each value is counted by running the list's own total with that
-  value chosen, so one rule says what the list keeps: any status, and every status but `open`, with
-  the filters on asks off, as choosing it turns them off, and each value of a filter on asks with
-  `open` chosen, as choosing it chooses `open`.
+- **A filter taking one value, and priorities.** Each value is counted by running the list's own
+  total with that value chosen, a priority chosen alone whatever the priorities chosen, so one rule
+  says what the list keeps: any status, and every status but `open`, with the filters on asks off,
+  as choosing it turns them off, and each value of a filter on asks with `open` chosen, as choosing
+  it chooses `open`.
 - **Agents, sessions and topics.** Each one holding a thread has its own count, whatever that
   filter's own choices are, each kind counted in one statement grouped by it with that filter's
   condition off.
@@ -1061,12 +1093,15 @@ scope, so both mounts run the same handlers.
 | `sessions:write`    | The log's read mark and the groups' and tags' writes, each a POST naming its action (`/groups`, `/groups/order`, `/groups/:id/name`, `/groups/:id/color`, `/groups/:id/remove`, `/tags`, `/tags/:tag/name`, `/tags/:tag/color`, `/tags/:tag/remove`, `/s/:agent/:session/group`, `/s/:agent/:session/tags` and `/agents/:agent/tags`)               |
 | `sessions:approve`  | Approving, rejecting and revoking a registration, with `sessions:write` too for an approval that gives the session's group or tags                                                                                                                                                                                                                  |
 | `saved-views:read`  | The saved views (`GET /saved-views`)                                                                                                                                                                                                                                                                                                                |
-| `saved-views:write` | Saving, renaming, replacing and removing a saved view (`POST /saved-views`, `/saved-views/:id/name`, `/saved-views/:id/view` and `/saved-views/:id/remove`)                                                                                                                                                                                         |
+| `saved-views:write` | Saving, renaming, replacing and removing a saved view (`POST /saved-views`, `/saved-views/:id/name`, `/saved-views/:id/view` and `/saved-views/:id/remove`), which changes what notifies when the view notifies                                                                                                                                     |
 
-A write or approve scope includes its resource's read, and neither includes the other. One operation
-reaches across resources, as intended: renaming a tag, under `sessions:write`, renames it in the
-saved views naming it too, so they keep their meaning. A test over the list holds every operation a
-read scope grants to a `GET` without a body whose store work writes nothing.
+A write or approve scope includes its resource's read, and neither includes the other. Two writes
+reach across resources, as intended: renaming a tag, under `sessions:write`, renames it in the saved
+views naming it too, so they keep their meaning; and replacing or removing a view that notifies,
+under `saved-views:write`, changes what notifies, ending its notifying when the new list has a
+filter on that a notifying view refuses or the view goes ([Notifications](#notifications)). A test
+over the list holds every operation a read scope grants to a `GET` without a body whose store work
+writes nothing.
 
 ### Agent operations
 
@@ -1109,7 +1144,11 @@ Web-only routes are plain routes on the web mount, which no key can call:
   and `POST /settings/voice/clear`;
 - `POST /transcriptions`, whose body is a recording sent as `audio/webm`, `audio/mp4` or
   `audio/ogg`, at least 1,000 bytes, under the same body cap as every other ([Voice](#voice));
-- the API keys: `GET /keys`, `POST /keys` and `POST /keys/:id/revoke`.
+- the API keys: `GET /keys`, `POST /keys` and `POST /keys/:id/revoke`;
+- notifications: `GET /notifications`, the devices' `POST /notifications/devices`,
+  `/notifications/devices/refresh` and `/notifications/devices/:id/remove`, and a view's notifying,
+  `POST /notifications/views` and `/notifications/views/:id/remove`
+  ([Notifications](#notifications)).
 
 `provider_failed` comes only from the web mount, and transcriptions spend no rate budget.
 
@@ -1167,7 +1206,11 @@ contract bumps it ([CONTRIBUTING.md](../CONTRIBUTING.md#the-agent-api)).
   middleware keeps a list of what each version added and drops those fields: before
   `codeLinksAgentApiVersion`, a message's `pull_requests` and `branches`, and the thread's roll-up
   of them, from the thread's answer and a stale write's missed messages; before
-  `summaryLinksAgentApiVersion`, the summaries' `links` from a thread's answer, a list and a wait.
+  `summaryLinksAgentApiVersion`, the summaries' `links` from a thread's answer, a list and a wait;
+  before `settledAgentApiVersion`, a message's `settles` from the thread's answer and a stale
+  write's missed messages, and the summaries' `settled_by` from a thread's answer, a list and a
+  wait. A bridge that old cannot settle, reads a settling message as its text, and ends Settled by
+  writing, as any message does.
 - **Refusals.** The mount's first middleware refuses a request stating a version above the server's
   or below its oldest as `unsupported_version`, status 400, before authentication or any other work,
   worded for the agent as the bridge's own problems are: a newer bridge is told to have the operator
@@ -1202,8 +1245,8 @@ The build's files under `assets/`, which are named for their content, are cached
 (`public, max-age=31536000, immutable`). Each is served as the Brotli copy the package's build wrote
 beside it when the browser accepts Brotli, as browsers do over HTTPS, and otherwise as it is, with
 `Vary: Accept-Encoding`. The index page, like every file outside `assets/`, is neither cached nor
-encoded. The server compresses nothing as it runs, so the sizes of compressed answers tell nothing
-about private content.
+encoded, the service worker's script, `/service-worker.js`, among them. The server compresses
+nothing as it runs, so the sizes of compressed answers tell nothing about private content.
 
 The index page links the web app manifest, `/manifest.webmanifest`, which makes the UI installable
 as an app: on a phone's home screen or a desktop's, opening `standalone` at `/`, scoped to the whole
@@ -1212,7 +1255,7 @@ file, with its own name as the manifest's `name` and `short_name`, so two server
 device are told apart as their pages are, and serves it as `application/manifest+json`. Chromium
 installs it from its menu without a service worker (Chrome 108 on Android, 112 on desktops);
 Chrome's own install prompt, which the operator guide's install steps do not rely on, still needs a
-service worker with a `fetch` handler
+service worker with a `fetch` handler, which the web UI's push-only worker does not have
 ([Revisiting Chrome's installability criteria](https://developer.chrome.com/blog/update-install-criteria)).
 
 ### The diagram frame
@@ -1350,9 +1393,10 @@ field or bound the server does not have.
 
 - **Operations.** Each operation has its path, an `operationId` of its mount's name and its own,
   such as `operatorListThreads`, its summary, its parameters and body described as input and its
-  answer as output, and its authentication: on the operator mount the `apiKey` bearer scheme with
-  the scope the operation requires, and on the agent mount the `agentToken` scheme and the agent
-  API's version header. `GET /api/operator` is in it too.
+  answer as output, and its authentication: on the operator mount the `apiKey` bearer scheme, whose
+  description lists every scope with what it grants, with the scope the operation requires, and on
+  the agent mount the `agentToken` scheme and the agent API's version header. `GET /api/operator` is
+  in it too.
 - **Files.** An upload's body is described as any media type, `*/*`, with what its `Content-Type`
   declares, and a file read's answer as its served types, with the `Range` header, 206 and 416.
 - **Refusals.** Every refusal is one shared `error` response, whose description gives each error
@@ -1573,6 +1617,105 @@ before it arrives whole is logged as cancelled too.
 A transcript that is the prompt sent, ignoring case, punctuation and the spacing between words, is
 answered as empty, since Whisper sometimes answers silence with its prompt.
 
+## Notifications
+
+<!-- cspell:ignore VAPID aes128gcm -->
+
+The server notifies the operator's devices through Web Push to the web UI
+([ADR 0008](adrs/0008-web-push-to-the-operator.md)): when an agent's message leaves a thread that a
+saved view which notifies keeps, it encrypts the thread's title and why it needs the operator to
+every device that turned notifications on, once until the operator reads or archives the thread.
+
+### Rules
+
+A rule is a saved view whose `notifies` is on (`apps/server/src/store/notifications.ts`). It follows
+the view: a rename keeps it, a replaced list is what the next check matches, and removing the view
+ends it. The migration that added notifying added one starting view, Blocking asks, notifying, with
+the impact filter alone, numbered past a name already taken and skipped beside 200 views.
+
+- **Refused filters.** `refusedFiltersOn` in `packages/api/src/notifications.ts` names the filters a
+  notifying view cannot have on: search, overdue, and the agent's reading. Turning notifying on
+  refuses a view with one on, naming it, and `replaceSavedView` turns `notifies` off in its own
+  update when the new list has one on, so no notifying view ever has one. A migration that rewrites
+  stored views does the same for a view its rewrite gives one.
+- **Who sets them.** Only the web mount's `POST /notifications/views` and its remove; no saved views
+  operation reads `notifies`, so the operator API never says which views notify. A key holding
+  `saved-views:write` changes what notifies only by replacing or removing a view, the second write
+  across resources of [Operator operations](#operator-operations).
+
+### The check
+
+`agention serve` gives the store an `afterAgentMessage` hook, which thread start and message append
+call after their transaction commits, only for an agent's write and never for a replay; elsewhere it
+does nothing, so the store does no network work. The check, one transaction, returns at once while
+no device is on (so a device turned on later is not denied a thread already marked) or while the
+thread's mark is set; otherwise it asks the list whether each notifying view's filters keep the
+thread, through the list's own count scoped to the thread (`threadKept` in
+`apps/server/src/store/thread-lists.ts`), so a rule never means what its view would not show, and
+its order and grouping play no part. On a match it sets the operator's `notified_seq` to the message
+and returns the payload and the devices; it never fails the write it follows, logging an error
+instead.
+
+The payload is the thread's agent, session and number, its title, and why it needs the operator:
+`blocking`, `urgent`, `open`, or `message`, from its open asks. Never a message's text.
+
+### Push keys and the sender
+
+`push/vapid.ts` makes the server's P-256 key at the first start that finds none, keeps it in the
+instance row, where a trigger stops it changing, and derives its public half, which browsers
+subscribe with. It signs each push service's token (RFC 8292) with `jose`, whose subject is the
+project's URL, reusing it for 11 of its 12 hours. `push/encryption.ts` encrypts with `aes128gcm`
+(RFC 8291) on `node:crypto`, padding every record to 1024 octets, so every body is 1126 bytes; its
+test matches RFC 8291's worked example byte for byte, and an independent implementation, `http_ece`,
+decrypts what it makes.
+
+`push/sender.ts` sends to every device in parallel, after checking the endpoint again
+(`push/endpoint.ts`: HTTPS, the default port, no user information, a known push service's host at a
+dot boundary), with `TTL` one day, `Urgency: high`, no `Topic`, no redirect followed, and a
+10-second timeout. A 5xx, a 429, a timeout, or a failed request is tried again 10 and then 45
+seconds later. Before each try it checks, in one read with no wait before the request, that the
+device's row still has the keys it found and the thread's mark still names the message, so a device
+removed or re-keyed meanwhile, or a thread read or notified anew, gets nothing. A 2xx records when
+the device last received a send; a 404 or 410 removes the device. When no device accepted, the mark
+is cleared while it still names the message, so the next agent message tries again. Log lines name a
+device by its id and its push service's host, never its endpoint's path, keys or token.
+
+### Devices
+
+`push_subscriptions` holds each device's endpoint (unique, in the canonical form of the WHATWG URL
+parser, so one subscription is never stored twice under two spellings), its `p256dh` and `auth`
+keys, the passkey that signed it in (cascading), the id of the browser session that registered or
+last refreshed it, with no foreign key so the session's expiry leaves it, a label from the browser
+and platform, when it was turned on, and when a push service last accepted a send. At most 10.
+
+- **On** (`POST /notifications/devices`) needs a recent sign-in, refuses an endpoint the server will
+  not send to and keys that do not decode to a P-256 point and 16 octets, updates an endpoint it
+  already holds as Refresh does, and otherwise takes the place of this browser session's device.
+- **Refresh** (`POST /notifications/devices/refresh`), which the web UI sends as it starts and after
+  an in-app sign-in, updates only an endpoint the server holds, moving it to this browser session;
+  any other is `not_found`, and the web UI shows the device as stopped.
+- **Remove** (`POST /notifications/devices/:id/remove`) needs a recent sign-in for another device's,
+  not for this browser's own, which is turning it off.
+- Signing out removes the device its session holds; a new sign-in on the same browser does not, and
+  its next refresh moves it. Removing a passkey removes its devices by the cascade.
+
+### The service worker
+
+The web UI's service worker (`apps/web/src/service-worker/service-worker.ts`), built in a pass of
+its own to `/service-worker.js` and registered at every start, is push-only: no `fetch` handler and
+no cache. Its script keeps one name in every release, since a browser keeps one registration per
+script address, and browsers fetch it whole as the web UI starts, to look for a new release, so it
+loads no schema library and stays a few kilobytes: it checks a push's payload by hand, its thread by
+the route the web UI has for it. It shows each push with the thread's title, why in words ("Blocking
+ask", "Urgent ask", "Open ask", "New message"), and a tag of the thread, so a later one replaces it;
+one it cannot read shows a generic notification. A click focuses a window on a route of the web UI,
+the focused one first, and posts it the thread to open, which `apps/web/src/push/open-thread.ts`
+navigates to; with none, it opens a window at the thread's route. The route is built from the
+identifiers with the router's own `threadHref`, and windows are judged by its `matchRoute`
+(`apps/web/src/routes.ts`), so another page of the origin, such as the API's documentation, is never
+chosen. The web UI keeps whether the operator turned this device on in the browser's storage, and
+refreshes only while it is set.
+
 ## Rate budgets
 
 Token buckets in `apps/server/src/http/rates.ts` keep one kind of traffic from starving another, and
@@ -1617,10 +1760,11 @@ what never is.
   the synchronous transaction has committed or rolled back.
 - **Typed inputs only.** The action table (`audit/actions.ts`) holds one entry per action: its
   class, its activity, and its `build`, whose parameter types the action's input: ids, numbers,
-  flags, and the names the operator and agents chose, read from rows the store holds. No input has a
-  field for a request body, message or answer text, a title, a file name, a saved view's list, or a
-  secret. The builder (`audit/events.ts`) adds what every event shares, and writes each event as one
-  line, escaping the characters some readers take for a line's end.
+  flags, and the names the operator and agents chose and the devices' labels, read from rows the
+  store holds. No input has a field for a request body, message or answer text, a title, a file
+  name, a saved view's list, or a secret. The builder (`audit/events.ts`) adds what every event
+  shares, and writes each event as one line, escaping the characters some readers take for a line's
+  end.
 - **Failures in a transaction of their own.** A failed sign-in or link, and a refusal of an API key
   the server found, are recorded by `recordFailure` once the refusal has spent its rate budget:
   `spendOnFailure` passes it to a recorder once its token is spent, and `addOperations` catches the
@@ -1734,12 +1878,13 @@ after its answer started, or after it finished, has its connection destroyed.
 On `SIGINT` or `SIGTERM` the server ends its long polls, answers every request still open with
 `Connection: close`, closes idle connections, and exits once the open requests finish. Three seconds
 after it starts stopping it closes every connection still open, whatever its state, a TLS handshake
-that never finished included. The audit log's sinks then have 5 seconds to deliver what is pending;
-what is still undelivered waits in the database for the next start. The dispatcher's loops stop,
-then the sweep and the database close, and the sinks close last. A file sink's close waits for its
-write under way, so a write a stalled disk holds keeps the process from exiting until the service
-manager kills it; the database is closed by then, and since that write's cursor never moved, no
-event is lost.
+that never finished included. Push sends under way are aborted, and the mark of each notification
+they were sending is cleared, so the thread's next agent message notifies. The audit log's sinks
+then have 5 seconds to deliver what is pending; what is still undelivered waits in the database for
+the next start. The dispatcher's loops stop, then the sweep and the database close, and the sinks
+close last. A file sink's close waits for its write under way, so a write a stalled disk holds keeps
+the process from exiting until the service manager kills it; the database is closed by then, and
+since that write's cursor never moved, no event is lost.
 
 ## Agent bridge
 
@@ -1770,10 +1915,12 @@ still serves, and every tool answers with what the operator must change, when:
 - the home directory is not an absolute path of at most 4,096 bytes;
 - `NODE_TLS_REJECT_UNAUTHORIZED` turns certificate checks off.
 
-The session's names come from the first `register` call that gives them, else from
-`AGENTWORKS_AGENT` and `AGENTWORKS_SESSION`, a name `register` leaves out falling back to its
-variable. Whichever the bridge uses first fixes the session for the life of the process; naming
-another afterwards is `invalid_input`.
+The session's names come from the first `register` call that gives them, else from `AGENTION_AGENT`
+and `AGENTION_SESSION`, a name `register` leaves out falling back to its variable. For a name whose
+variable is unset or empty, the bridge reads `AGENTWORKS_AGENT` or `AGENTWORKS_SESSION` instead,
+which hosts on Agentworks set; a variable that is set but not a name is an error, never a reason to
+read the other. Whichever the bridge uses first fixes the session for the life of the process;
+naming another afterwards is `invalid_input`.
 
 Monitoring reads `--tmux-socket`, else `AGENTION_TMUX_SOCKET`, the socket of the tmux server whose
 one pane the agent host runs in, and `--harness-profile`, else `AGENTION_HARNESS_PROFILE`, else
@@ -1880,7 +2027,9 @@ the session's status; and the two file tools, `file_upload` and `file_get`
   each of which may be all a message carries, and the session's `state`, with its `outcome`, and a
   `note`, which report its status with the write, refusing an outcome apart from `stopped` as
   `session_update` does. A session never answers an ask, so `message_send` takes no answers; it
-  takes the withdrawals of the session's own open asks.
+  takes the withdrawals of the session's own open asks, and `settles`, refusing it without text as
+  the server does. `thread_create` takes no `settles`, since a thread's first message never settles
+  it.
 - **Waiting.** `message_wait` waits for nothing by default and answers at once, which is how an
   agent checks for answers as it works; a longer wait is for an agent with no other work and open
   asks or unread messages, or for a waiter of its own. `register`'s answer, once approved, says how
@@ -1909,14 +2058,14 @@ The reporter (`apps/bridge/src/reporter.ts`) holds the session's background conn
 what monitoring observes, beside the tools, which work as without it and whose answers carry nothing
 of it.
 
-- **Starting.** It starts with the bridge when the default session, the one `AGENTWORKS_AGENT` and
-  `AGENTWORKS_SESSION` name, has its key on disk, once the host has initialized, so the `auto`
-  profile is chosen from the client's name: a bridge started again under Agentworks shows its
-  session connected with no tool call. That start fixes the session's names, creates no key and logs
-  nothing; with no key, or a key file it cannot read, the reporter does not start, and a key that is
-  not approved is read as below. `register` starts it too, whatever it answers, and so does the
-  first tool call that finds the session's credential while it is not running, as in a bridge
-  started before the key was on disk.
+- **Starting.** It starts with the bridge when the default session, the one `AGENTION_AGENT` and
+  `AGENTION_SESSION`, or the `AGENTWORKS_` pair in their place, name, has its key on disk, once the
+  host has initialized, so the `auto` profile is chosen from the client's name: a bridge started
+  again under Agentworks shows its session connected with no tool call. That start fixes the
+  session's names, creates no key and logs nothing; with no key, or a key file it cannot read, the
+  reporter does not start, and a key that is not approved is read as below. `register` starts it
+  too, whatever it answers, and so does the first tool call that finds the session's credential
+  while it is not running, as in a bridge started before the key was on disk.
 - **Pending.** While the registration is pending it reads its state every 15 seconds with the
   request `register` makes, marked `background`, until two minutes before it expires by the bridge's
   clock, the clock skew tokens allow; once the operator approves, it starts with no tool call.
@@ -2073,24 +2222,27 @@ binds its files to each other, and the security and accessibility rules a review
 [operator guide](operator-guide.md) the settings each feature needs, and each file's comments what
 that file does and why.
 
-| Path                 | Contents                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
-| -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `src/router.tsx`     | The routes, over the History API                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
-| `src/session.tsx`    | The browser's sign-in, as `GET /session` reports it                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
-| `src/data.ts`        | The data hooks: loading, live refresh, answers out of order, an ended sign-in, and marking read what a view shows                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
-| `src/api.ts`         | The web API's client                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
-| `src/keyboard.tsx`   | The keyboard shortcuts: their declarations, the document's key handler and the help overlay                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
-| `src/action-bar.tsx` | The bars at the foot of a pane, which the thread list, the thread page and a session share                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
-| `src/passkeys.ts`    | The passkey ceremonies, through the browser's WebAuthn JSON helpers                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
-| `src/voice/`         | Dictation, which records, has the server transcribe and puts the text in a message's boxes, and reading aloud through the browser's speech synthesis                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
-| `src/attach/`        | Attaching files to a message as the operator writes it: Attach, the files' list and their uploads, which a thread's composer and the new-thread sheet share                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
-| `src/markdown/`      | The inert Markdown renderer, and diagrams: the page's diagram frame, the image it makes from the frame's answer, and the viewer                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
-| `src/diagram-frame/` | The diagram frame's script, which only the frame runs, and the messages it exchanges with the page                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
-| `src/views/`         | One view per route, but for the thread list and a thread, which share the Threads tab's (`Threads.tsx`), and the sessions' rows and a session, which share the Sessions tab's (`Sessions.tsx`), each over the two panes of `side-by-side.tsx`; `views/list/` holds the thread list's head, search, sheet, chips, rows, groups, and selection, `views/thread/` the thread page and its writes, with `views/thread/files/` its attachments, `views/sessions/` the sessions view's arrangement, folds, rows, log, registrations, groups and tags, and new-thread sheet, `views/settings/` the Settings sections, declared in `sections.ts`, with passkeys, API keys, groups and tags, saved views, voice, storage, keyboard, signing out and the recent sign-in they share |
-| `src/icons.tsx`      | The icons, Material Symbols copied as path data, as its header describes; filled in the text's color, they follow forced colors as text does                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
-| `src/styles.css`     | The design tokens and styles                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
-| `e2e/`               | The browser tests                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
-| `public/`            | The files the build copies as they are: the favicon, the web app manifest, and the app icons in `public/icons/`, which `generate-icons.ts` draws from the favicon and `icons/maskable.svg` ([CONTRIBUTING.md](../CONTRIBUTING.md#app-icons))                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| Path                  | Contents                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/routes.ts`       | The routes the web UI has, which the service worker also judges windows by                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| `src/router.tsx`      | Navigation between the routes, over the History API                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| `src/session.tsx`     | The browser's sign-in, as `GET /session` reports it                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| `src/data.ts`         | The data hooks: loading, live refresh, answers out of order, an ended sign-in, and marking read what a view shows                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| `src/api.ts`          | The web API's client                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| `src/keyboard.tsx`    | The keyboard shortcuts: their declarations, the document's key handler and the help overlay                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| `src/action-bar.tsx`  | The bars at the foot of a pane, which the thread list, the thread page and a session share                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| `src/passkeys.ts`     | The passkey ceremonies, through the browser's WebAuthn JSON helpers                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| `src/voice/`          | Dictation, which records, has the server transcribe and puts the text in a message's boxes, and reading aloud through the browser's speech synthesis                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| `src/attach/`         | Attaching files to a message as the operator writes it: Attach, the files' list and their uploads, which a thread's composer and the new-thread sheet share                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| `src/markdown/`       | The inert Markdown renderer, and diagrams: the page's diagram frame, the image it makes from the frame's answer, and the viewer                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| `src/diagram-frame/`  | The diagram frame's script, which only the frame runs, and the messages it exchanges with the page                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| `src/service-worker/` | The service worker's script, push-only, which shows a notification and opens its thread, and its hand checks of what it reads                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| `src/push/`           | This device's push subscription, turned on, refreshed and stopped, and the page's side of opening a notification's thread                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| `src/views/`          | One view per route, but for the thread list and a thread, which share the Threads tab's (`Threads.tsx`), and the sessions' rows and a session, which share the Sessions tab's (`Sessions.tsx`), each over the two panes of `side-by-side.tsx`; `views/list/` holds the thread list's head, search, sheet, chips, rows, groups, and selection, `views/thread/` the thread page and its writes, with `views/thread/files/` its attachments, `views/sessions/` the sessions view's arrangement, folds, rows, log, registrations, groups and tags, and new-thread sheet, `views/settings/` the Settings sections, declared in `sections.ts`, with passkeys, API keys, groups and tags, saved views, voice, storage, keyboard, signing out and the recent sign-in they share |
+| `src/icons.tsx`       | The icons, Material Symbols copied as path data, as its header describes; filled in the text's color, they follow forced colors as text does                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `src/styles.css`      | The design tokens and styles                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `e2e/`                | The browser tests                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| `public/`             | The files the build copies as they are: the favicon, the web app manifest, and the app icons in `public/icons/`, which `generate-icons.ts` draws from the favicon and `icons/maskable.svg` ([CONTRIBUTING.md](../CONTRIBUTING.md#app-icons))                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 
 The UI reads the server's name from the `application-name` metadata the server writes into its page
 ([The web UI's files](#the-web-uis-files)), in `src/server-name.ts`, and shows it as the banner's
@@ -2392,8 +2544,10 @@ comments give the document's handler and its rules, among them `modified`, for A
   rows and a session, `useFieldShortcuts` for the composer, whose keys act within its fields from
   its form's key handler, and the provider for those that act anywhere), so a place binds exactly
   its declared shortcuts, and no shortcut listed goes without an action. Only one component holds a
-  shortcut's action at a time; a second registering one throws. Each action does what a control on
-  the page does, only while that control could, and otherwise nothing.
+  shortcut's action at a time; a second registering one throws. The actions, and the document's
+  handler, go on in layout effects, in the commit that shows the page, so a key pressed once the
+  page shows always reaches its action. Each action does what a control on the page does, only while
+  that control could, and otherwise nothing.
 - **The browser's keys.** A matching key is always taken from the browser: no key bound does
   anything of the browser's own where it acts, apart from `/` on the thread list, which takes
   Firefox's Quick Find, deliberately; `Enter` on a row is left out, since the row is a link the
@@ -2419,7 +2573,14 @@ comments give the document's handler and its rules, among them `modified`, for A
 
 A change of answers or an edit sends a whole message, so it carries again, unchanged, the
 references, pull requests and branches of the message it replaces, which the composer has no box for
-(`src/views/thread/writer.ts`).
+(`src/views/thread/writer.ts`). It loads **Settle the thread** from that message too while it is the
+thread's latest, so the replacement of the settling message settles again unless the operator
+unchecks it, and that of an older one never settles the thread over a later reply. The toggle counts
+as a draft, so no change or edit loads over it.
+
+Settling without text is refused before sending, from the draft alone. Whether an ask would stay
+open is the server's rule, never copied into the browser: what the message itself answers or
+declines counts, so its refusal, which names the asks, shows at the toggle with the draft kept.
 
 The composer checks its boxes against the API's bounds of a message's text and detail, counted with
 the API's `codePointLength` as the server counts them, and never cuts what is typed into them.
@@ -2473,12 +2634,13 @@ focus to the open section's heading.
   judge, when it is saved. After a save or a clear, focus waits for the settings the server then
   holds before moving to the control that shows them, and moves only from the control pressed.
 - **API keys** (`ApiKeys.tsx`, with its form in `ApiKeyForm.tsx`) lists the keys as the server does
-  and takes what [API keys](operator-guide.md#api-keys) describes. A scope that a chosen one
-  includes, by the API's own `holdsScope`, shows chosen with it and unavailable, and is not sent. A
-  new key's secret lives only in the page's memory, never in storage, the address or a log, until
-  Done dismisses it. Create an API key is unavailable while the keys are at their limit
-  (Authentication's [API keys](#api-keys)), and creating and revoking while the sign-in is not
-  recent, each saying why.
+  and takes what [API keys](operator-guide.md#api-keys) describes. Each scope shows what it grants
+  from the API's `scopeDescription`, which the API reference's API key scheme lists every scope with
+  too. A scope that a chosen one includes, by the API's own `holdsScope`, shows chosen with it and
+  unavailable, and is not sent. A new key's secret lives only in the page's memory, never in
+  storage, the address or a log, until Done dismisses it. Create an API key is unavailable while the
+  keys are at their limit (Authentication's [API keys](#api-keys)), and creating and revoking while
+  the sign-in is not recent, each saying why.
 - **Saved views** (`SavedViews.tsx`) lists the views as the server does and renames and removes
   them, with the name form Groups and tags uses (`Organizer.tsx`); saving a view and replacing its
   list are the thread list's.
@@ -2598,11 +2760,11 @@ plugin root. The definition names the bridge's package, and the generator pins i
 version: `npx -y @wayfarerlabs/agention-mcp@<version>`. Claude Code passes the server its whole
 environment. Codex passes a server only a few common variables, such as `HOME` and `PATH`, and those
 the server lists, so the Codex declaration lists the bridge's configuration variables:
-`AGENTION_CONNECT`, `AGENTION_HARNESS_PROFILE`, `AGENTION_TMUX_SOCKET`, `AGENTION_URL`,
-`AGENTWORKS_AGENT`, `AGENTWORKS_SESSION` and `NODE_EXTRA_CA_CERTS`. The definition's
-`toolTimeoutSeconds`, 600, becomes the Codex declaration's `tool_timeout_sec`, since Codex ends a
-tool call after 60 seconds by default and a file's transfer can take longer; Claude Code's plugin
-format has no such setting.
+`AGENTION_AGENT`, `AGENTION_CONNECT`, `AGENTION_HARNESS_PROFILE`, `AGENTION_SESSION`,
+`AGENTION_TMUX_SOCKET`, `AGENTION_URL`, `AGENTWORKS_AGENT`, `AGENTWORKS_SESSION` and
+`NODE_EXTRA_CA_CERTS`. The definition's `toolTimeoutSeconds`, 600, becomes the Codex declaration's
+`tool_timeout_sec`, since Codex ends a tool call after 60 seconds by default and a file's transfer
+can take longer; Claude Code's plugin format has no such setting.
 
 The generator owns those output paths and replaces them wholesale, never writing through a symlink.
 For development it also renders plugins that run the bridge from a packed tarball instead, into a

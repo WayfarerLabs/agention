@@ -191,7 +191,7 @@ describe("the reporter", () => {
     await bridge.close();
     await harness.approve(harness.keyOnDisk());
     const { api } = harness.asAgent();
-    const environment = { AGENTWORKS_AGENT: agent, AGENTWORKS_SESSION: session };
+    const environment = { AGENTION_AGENT: agent, AGENTION_SESSION: session };
     // A session that has learnt no names asks the server for them, marked
     // as a background request when it is asked for one.
     const reporting = new Session({ api, home: harness.home, environment });
@@ -258,7 +258,7 @@ describe("the reporter", () => {
     harness.server.fixture.advance(hour + 1);
     // Another session registering prunes the expired registration, which a
     // read of the same key would then register afresh.
-    const other = await harness.bridge({ AGENTWORKS_SESSION: "other" });
+    const other = await harness.bridge({ AGENTION_SESSION: "other" });
     await other.ok("register");
     const before = reads();
     await delay(2500);
@@ -422,7 +422,7 @@ describe("the reporter at bridge start", () => {
     // The pending registration expires, and another session registering
     // prunes it.
     harness.server.fixture.advance(hour + 1);
-    await (await harness.bridge({ AGENTWORKS_SESSION: "other" })).ok("register");
+    await (await harness.bridge({ AGENTION_SESSION: "other" })).ok("register");
     expect(harness.registrations().map((row) => row.public_key)).not.toContain(key);
     // This session's requests from here on, not the other's.
     const pruned = harness.seen.length;
@@ -449,7 +449,7 @@ describe("the reporter at bridge start", () => {
     const first = await harness.registered();
     const before = await restart(first);
     // The agent alone names no session.
-    const bridge = await harness.monitored({ AGENTWORKS_SESSION: "" });
+    const bridge = await harness.monitored({ AGENTION_SESSION: "" });
     await delay(300);
     expect(harness.seen).toHaveLength(before);
     await bridge.ok("register", { agent, session });

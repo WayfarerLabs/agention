@@ -71,20 +71,23 @@ disagreement is the finding.
   `saved-views:write` saving, renaming, replacing and removing them, a name another view has refused
   as `conflict`, a list the thread list refuses as `invalid_input` naming the part, and each refused
   as `not_found` to a key without its scope; a tag renamed with `sessions:write` renaming it in the
-  views naming it (`docs/architecture.md` "Saved views"). The file routes on every mount, the
-  operator mount with a key of each threads scope among them: an upload's answer, each of its
-  refusals by its code and status (chunked, over 100 MiB, the pending limits by count and bytes,
-  `storage_full` with the disk filled, a length that does not match), a message naming another
-  writer's, another session's, an expired or an attached upload refused alike, `keep` on a
-  replacement; a file read with each single range, several ranges answered whole, a range outside
-  the file answered 416 with `Content-Range`, `HEAD`, and a `file` reference that is not the file's,
-  and another session's thread, `not_found`; on the operator mount, an upload or its removal refused
-  to a key without `threads:write` and a list or read refused to one without `threads:read`, as
-  `not_found`, removing an attached file refused, and the file still reading, and a revoked key's
-  transfer stopped within a chunk; and the listener's deadlines, an idle body cut at 30 seconds with
-  a 408 carrying the security headers and, on the agent mount, the version, a request body cut at 30
-  seconds whole, and an upload trickling past that finishing (`docs/architecture.md` "HTTP API" and
-  "Serving").
+  views naming it (`docs/architecture.md` "Saved views"); and a `saved-views:write` key's replace of
+  Blocking asks, which notifies, with a list that has search on ending its notifying, which
+  Settings' Notify switch then shows off, a replace with a list that has none keeping it, and its
+  removal of a notifying view ending it, the listed views carrying no sign of which notify
+  (`docs/architecture.md` "Notifications"). The file routes on every mount, the operator mount with
+  a key of each threads scope among them: an upload's answer, each of its refusals by its code and
+  status (chunked, over 100 MiB, the pending limits by count and bytes, `storage_full` with the disk
+  filled, a length that does not match), a message naming another writer's, another session's, an
+  expired or an attached upload refused alike, `keep` on a replacement; a file read with each single
+  range, several ranges answered whole, a range outside the file answered 416 with `Content-Range`,
+  `HEAD`, and a `file` reference that is not the file's, and another session's thread, `not_found`;
+  on the operator mount, an upload or its removal refused to a key without `threads:write` and a
+  list or read refused to one without `threads:read`, as `not_found`, removing an attached file
+  refused, and the file still reading, and a revoked key's transfer stopped within a chunk; and the
+  listener's deadlines, an idle body cut at 30 seconds with a 408 carrying the security headers and,
+  on the agent mount, the version, a request body cut at 30 seconds whole, and an upload trickling
+  past that finishing (`docs/architecture.md` "HTTP API" and "Serving").
 - **Agent bridge**, started the way the plugin declares it: for the head under test, the plugins
   rendered against its packed bridge (`CONTRIBUTING.md` "Generated plugins"), whose entry is
   `npx -y --package=<tarball> agention-mcp`; the published bridge from npm only when the charter
@@ -112,6 +115,22 @@ disagreement is the finding.
   nothing sent again, the page and every other file of the build `no-store`, and a name an upgrade
   removed, which a page loaded before it still asks for, answered `not_found`, status 404, uncached
   (`docs/architecture.md` "The web UI's files").
+- **Notifications** on the operator's devices, with the packed server published over HTTPS: turning
+  them on in Settings on Android Chrome, installed and not, and on Windows in Edge and in Chrome; an
+  agent's blocking ask arriving on the phone with Agention closed and its screen off for a while,
+  showing the thread's title and "Blocking ask" and no message text, and opening the thread from it;
+  a second agent message before reading sending nothing, and one after reading or archiving the
+  thread notifying again; a notification opened with a web UI window open focusing it on the thread,
+  and with the API's documentation open beside it, choosing the web UI window; the device list's
+  last-sent time; removing the phone from the desktop and the phone's Settings then saying Stopped;
+  signing the phone out ending its notifications; a view with search on refusing Notify, saying why;
+  and the server's log naming each device by id and push service host, never an endpoint's path
+  (`docs/operator-guide.md` "Notifications"). Apple browsers are untested (no Apple device), and
+  Edge on Windows is unaccepted: on the operator's machine Windows' own push client refused Edge a
+  channel (`edge://push-internals` names the failure), while Chrome there turned on. The tester
+  checks the routes and the server's outbound limits on a loopback instance: an endpoint of an
+  unknown host, a port, user information, or plain HTTP refused when registered, and a send
+  following no redirect; real delivery is the operator's acceptance.
 - **Web UI** in a real browser with a virtual WebAuthn authenticator: passkey link and sign-in; the
   operator's passkeys (adding one on this device, renaming, removing, the recent sign-in both need,
   the last passkey kept, and removal ending the browser sessions it signed in); the thread list's
@@ -209,8 +228,13 @@ disagreement is the finding.
   thread's fold and added to the list on screen from a row, but selecting the row in its place when
   held by touch, and when tapped while a touch selection is under way, the forge link beside a
   message's or the fold's entry opening the forge's page in a new tab, and the filter sheet's **Pull
-  request** and **Branch** with their counts, chips, and the address, on a phone's width too
-  (`docs/operator-guide.md` "Signing in", "Adding it to a phone or a desktop", "Voice",
+  request** and **Branch** with their counts, chips, and the address, on a phone's width too; and
+  settled threads: the composer's **Settle the thread**, refused before sending without text and by
+  the server with an ask open, shown at the toggle with the draft kept, and loaded by an edit or a
+  change of answers of a settling message; the message's **Settled the thread**; the thread's head
+  saying who settled it and when; a row's words naming who settled it at 320 pixels across; the
+  filter sheet's **Settled** segment with its counts and chips; and a reply from either party ending
+  Settled (`docs/operator-guide.md` "Signing in", "Adding it to a phone or a desktop", "Voice",
   "Attachments" and "Approving agents"; `docs/web-ui.md`). Real-phone passkeys, the web UI added to
   a phone's home screen and opening standalone, Send above a phone's keyboard while writing,
   dictation with a real provider, diagrams and their viewer in iOS Safari, what each item of
@@ -320,10 +344,12 @@ On top of the method's failure classes, look for:
   sweep; a `file_get` that fails leaving no partial file.
 - **Audit gaps**: a write, sign-in or credential change without its event, or an event without its
   change; an event naming another credential than the one that made the write; a message's or an
-  answer's text, a title, a file name, or any secret in a line or a stderr message; an event
-  delivered out of order, or lost across a restart or a failing sink.
-- **Environment masking**: the Agentworks variables present or absent, a different umask, clock skew
-  between bridge and server, `NODE_TLS_REJECT_UNAUTHORIZED=0` in the bridge's environment.
+  answer's text, a title, a file name, a push subscription's endpoint or keys, or any secret in a
+  line or a stderr message; an event delivered out of order, or lost across a restart or a failing
+  sink.
+- **Environment masking**: the session name variables, `AGENTION_` and `AGENTWORKS_`, present,
+  absent, empty or mixed, a different umask, clock skew between bridge and server,
+  `NODE_TLS_REJECT_UNAUTHORIZED=0` in the bridge's environment.
 - **User hostility**: errors that do not say how to recover (an expired registration, a wrong
   origin, a skewed clock), a long poll that outlives its ceiling, a code that is hard to read aloud.
 
@@ -338,11 +364,12 @@ On top of the method's safety rails:
 - Never run a `tailscale` command: on the live instance behind `tailscale serve`, the operator runs
   every one.
 - Start every host and bridge with `AGENTION_URL`, `AGENTION_CONNECT`, `AGENTION_TMUX_SOCKET`,
-  `AGENTION_HARNESS_PROFILE`, `NODE_EXTRA_CA_CERTS`, `AGENTWORKS_AGENT`, and `AGENTWORKS_SESSION`
-  set for the run (the Agentworks pair from the tester's namespace, or unset; `AGENTION_CONNECT` and
-  the monitoring pair empty unless the run tests them, and a tmux socket only of a server the run
-  started), never inherited, so nothing registers, signs, or stores a key as the operator's real
-  session, connects through the operator's tunnel, or reads the operator's terminal.
+  `AGENTION_HARNESS_PROFILE`, `NODE_EXTRA_CA_CERTS`, `AGENTION_AGENT`, `AGENTION_SESSION`,
+  `AGENTWORKS_AGENT`, and `AGENTWORKS_SESSION` set for the run (the session names from the tester's
+  namespace, or unset; `AGENTION_CONNECT` and the monitoring pair empty unless the run tests them,
+  and a tmux socket only of a server the run started), never inherited, so nothing registers, signs,
+  or stores a key as the operator's real session, connects through the operator's tunnel, or reads
+  the operator's terminal.
 - Write nothing to shared `/tmp`: set `TMPDIR` to the run's scratch directory for every process the
   run starts, and put tarballs, renders, and certificates there too.
 - The bridge's key path and its fetched files' directory are fixed under the home directory, so use

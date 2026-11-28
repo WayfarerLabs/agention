@@ -26,14 +26,24 @@ export class AuditWake {
   }
 }
 
+// An agent's message, once its write has committed: its thread and its
+// sequence.
+export interface AgentMessage {
+  threadId: number;
+  seq: number;
+}
+
 // Store is what every store operation runs against: the database, the clock
 // that stamps what it writes, the notifier that wakes long polls, the
 // operator's waits across every session each credential holds, how long a
 // session goes unseen before it reads as quiet, the ids of the uploads this
 // process is receiving, which the sweep leaves alone, the wake of the audit
-// log's dispatcher, and the bridge that acts for each session. Only agention
-// serve takes uploads and serves bridges, and one server serves a database,
-// so the set, the waits and the bridges are the process's own.
+// log's dispatcher, the bridge that acts for each session, and what runs
+// after an agent's message commits, which agention serve sets to check
+// whether it notifies and send it; elsewhere it does nothing, so the store
+// itself does no network work. Only agention serve takes uploads and serves
+// bridges, and one server serves a database, so the set, the waits and the
+// bridges are the process's own.
 export interface Store {
   readonly db: Database;
   readonly clock: () => number;
@@ -43,11 +53,16 @@ export interface Store {
   readonly uploadsInFlight: Set<number>;
   readonly auditWake: AuditWake;
   readonly bridges: BridgeHolders;
+  readonly afterAgentMessage: (message: AgentMessage) => void;
 }
 
 export function createStore(
   db: Database,
-  options: { clock?: () => number; quietAfter?: number } = {},
+  options: {
+    clock?: () => number;
+    quietAfter?: number;
+    afterAgentMessage?: (message: AgentMessage) => void;
+  } = {},
 ): Store {
   return {
     db,
@@ -58,6 +73,7 @@ export function createStore(
     uploadsInFlight: new Set(),
     auditWake: new AuditWake(),
     bridges: new BridgeHolders(),
+    afterAgentMessage: options.afterAgentMessage ?? (() => {}),
   };
 }
 
