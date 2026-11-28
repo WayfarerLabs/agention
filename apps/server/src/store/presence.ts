@@ -123,8 +123,8 @@ export interface PresenceRow extends MonitorRow {
 // report shows only while its bridge is connected, so a bridge that ended
 // never leaves its last one standing as current. The latest nudge shows
 // whether its bridge is connected or not, with its id and outcome, and
-// whether the agent has checked in since: the check-in stamp that
-// markCheckedIn always moves past it.
+// whether the agent has checked in since: a check-in stamped, at the
+// server's time, at or after the nudge's claim.
 export function presenceOf(row: PresenceRow): SessionPresence {
   return {
     ...(row.last_seen_at === null ? {} : { last_seen_at: formatTimestamp(row.last_seen_at) }),

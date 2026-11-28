@@ -92,9 +92,9 @@ export async function pollMonitor(
 // its agent has not read, written after the agent last checked in, and no
 // nudge was claimed since that check-in. The session's own rows decide it,
 // so it holds across a server restart, a bridge restart and a takeover
-// alike. markCheckedIn stamps any check-in before the latest claim or nudge,
-// so the agent checking in while the nudge is under way counts as answering
-// it.
+// alike. markCheckedIn stamps each check-in at the server's time, as a claim
+// is stamped, so the agent checking in after the claim, even while the nudge
+// is under way, counts as answering it.
 function nudgeDue(db: Database, sessionId: number, now: number): boolean {
   return (
     db
