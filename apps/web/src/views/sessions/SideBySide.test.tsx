@@ -233,10 +233,14 @@ describe("side by side, at a desktop's width", () => {
     const flag = within(listPane())
       .getAllByRole("link")
       .find((link) => link.getAttribute("href")?.startsWith("/sessions?")) as HTMLElement;
+    // Turning the filter on replaces the history entry, as at a phone's
+    // width.
+    const entries = window.history.length;
     fireEvent.click(flag);
     await within(listPane()).findByRole("button", { name: "Remove filter: Needs you" });
     expect(window.location.pathname).toBe(address("builder/main"));
     expect(window.location.search).toBe("?needs_you=true");
+    expect(window.history.length).toBe(entries);
     expect(rowLink("builder/main")).toBeUndefined();
     expect(rowLink("deployer/main")).toBeDefined();
     expect(paneHeading().textContent).toContain("builder/main");

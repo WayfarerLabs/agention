@@ -2492,10 +2492,10 @@ Settings' lists.
   `arrangement.ts`). The view's one filter lives in the address beside the arrangement, as
   `needs_you=true`, and hides rows and nothing else, so every count and link on a header or a head
   still covers all its sessions; it never hides a registration waiting, nor closes the session open
-  beside the rows. With the rows alone, turning it on or off pushes a history entry, while choosing
-  the arrangement replaces the one it was chosen in; side by side, where the rows keep their
-  arrangement and filter through Back and Forward (`useKeptArrangement`), it replaces the entry too
-  (`needs-you.tsx`, `src/views/Sessions.tsx`). A row's flag links to the filter; the session open
+  beside the rows. Turning it on or off replaces the history entry, as choosing the arrangement does
+  and as the thread list's filters do (`showList` in `src/router.tsx`), and side by side the rows
+  keep it through Back and Forward as they keep the arrangement (`useKeptArrangement`;
+  `needs-you.tsx`, `src/views/Sessions.tsx`). A row's flag links to the filter; the session open
   shows the same flag as a plain mark, since the rows are not on every screen it shows on.
 - **Monitoring on the session open.** The session open shows its row's line of where it is, from the
   same component (`Summary` in `SessionRow.tsx`), and its detail names the profile its bridge reads

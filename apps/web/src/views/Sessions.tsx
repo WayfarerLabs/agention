@@ -90,19 +90,15 @@ export function Sessions({
 }) {
   const sideBySide = useSideBySide();
   // How the view arranges the sessions, and its filter, which live in the
-  // address. Choosing another arrangement replaces the address, so going
-  // back leaves the view rather than stepping through every choice; turning
-  // the filter on or off adds an entry, as following a link does, so going
-  // back returns to the view as it was, but side by side, where the rows keep
-  // their arrangement and filter as Back and Forward move between sessions
-  // (useKeptArrangement), it replaces the address too. Either keeps what is
-  // open beside the rows, as the thread list's filters keep the thread open.
+  // address. Choosing another arrangement, or turning the filter on or off,
+  // replaces the address, as the thread list's filters do, so going back
+  // leaves the view rather than stepping through every choice. Either keeps
+  // what is open beside the rows, as the thread list's filters keep the
+  // thread open.
   const location = useLocation();
   const view = sessionsViewOf(location.searchParams);
   const choose = (next: SessionsView) =>
-    navigate(`${location.pathname}${sessionsQuery(next)}`, {
-      replace: sideBySide || next.needsYou === view.needsYou,
-    });
+    navigate(`${location.pathname}${sessionsQuery(next)}`, { replace: true });
   const arranged = sessionsQuery(view);
   useKeptArrangement(sideBySide, arranged);
   const waiting = useResource<WaitingList>(listWaiting);

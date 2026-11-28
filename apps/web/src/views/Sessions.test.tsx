@@ -636,30 +636,26 @@ describe("monitoring", () => {
     expect(document.activeElement).toBe(screen.getByRole("combobox", { name: "Group" }));
   });
 
-  it("adds a history entry each time the filter turns on or off, which Back returns from", async () => {
+  it("replaces the history entry each time the filter turns on or off, as the arrangement does", async () => {
     await open([
       agent("builder", [watched("asking", observed("permission_prompt"))]),
       agent("reviewer", [watched("main", observed("running"))]),
     ]);
     const chip = () => screen.queryByRole("button", { name: "Remove filter: Needs you" });
-    // On from a row's flag, then off by the chip.
+    const entries = window.history.length;
+    // On from a row's flag, then off by the chip, then on from a header's
+    // count: each replaces the entry, so the history grows by none.
     fireEvent.click(needsYouLink(row("asking")) as HTMLElement);
     await waitFor(() => expect(chip()).not.toBeNull());
+    expect(window.location.search).toBe("?needs_you=true");
+    expect(window.history.length).toBe(entries);
     fireEvent.click(chip() as HTMLElement);
     await screen.findByRole("button", { name: /^Agent reviewer/ });
-    // Back steps through each, the arrangement chosen meanwhile replacing
-    // the entry it was chosen in.
-    fireEvent.change(screen.getByRole("combobox", { name: "Sort" }), {
-      target: { value: "registered" },
-    });
-    await waitFor(() => expect(window.location.search).toBe("?sort=registered"));
-    window.history.back();
-    await waitFor(() => expect(window.location.search).toBe("?needs_you=true"));
-    expect(chip()).not.toBeNull();
-    window.history.back();
-    await waitFor(() => expect(window.location.search).toBe(""));
-    await screen.findByRole("button", { name: /^Agent reviewer/ });
-    expect(chip()).toBeNull();
+    expect(window.location.search).toBe("");
+    expect(window.history.length).toBe(entries);
+    fireEvent.click(needsYouLink(bar(header("builder"))) as HTMLElement);
+    await waitFor(() => expect(chip()).not.toBeNull());
+    expect(window.history.length).toBe(entries);
   });
 
   // The agents' section, and the notes in it saying it left some out.
