@@ -1,5 +1,4 @@
 import type {
-  MonitorReason,
   SessionLog as SessionLogAnswer,
   SessionLogMark,
   SessionSummary,
@@ -9,14 +8,7 @@ import { type MouseEvent, type Ref, useLayoutEffect, useMemo, useRef, useState }
 import { query, request, sessionPath } from "../../api.ts";
 import { Loadable } from "../../components.tsx";
 import { useFresh, useReading, useResource } from "../../data.ts";
-import {
-  plural,
-  Since,
-  Spoken,
-  unableOf,
-  unableReasonWords,
-  workStateWords,
-} from "../../format.tsx";
+import { plural, Since, Spoken, Unable, workStateWords } from "../../format.tsx";
 import { Mark } from "../../icons.tsx";
 import { type Change, type LogLine, logLines } from "./log.ts";
 
@@ -105,21 +97,6 @@ export function SessionDetail({
         <SessionLog agent={agent} session={session.session} onRead={refresh} />
       )}
     </>
-  );
-}
-
-// Unable says why a session's bridge cannot monitor or nudge, and since when,
-// as in "Can't be nudged: nudge text left at the prompt since 14:05", in the
-// warning's tone where that needs the operator.
-export function Unable({ unable }: { unable: { reason: MonitorReason; since: string } }) {
-  return (
-    <span
-      className={
-        unableOf(unable.reason).tone === "trouble" ? "session-unable warning" : "session-unable"
-      }
-    >
-      {unableReasonWords(unable.reason)} since <Since value={unable.since} />
-    </span>
   );
 }
 

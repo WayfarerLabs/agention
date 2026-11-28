@@ -13,6 +13,7 @@ import {
   Spoken,
   Time,
   terminalNeedsYou,
+  Unable,
   unableOf,
   workStateWords,
 } from "../../format.tsx";
@@ -25,7 +26,7 @@ import { GroupChip, TagChip } from "./GroupsAndTags.tsx";
 import { NeedsYouFlag, type ViewShown } from "./needs-you.tsx";
 import { type Credential, proposalOf, proposalWords, Revocation } from "./Registrations.tsx";
 import { AgentReadLink, OpenAsksLink, rollupOfSession, ThreadsLink } from "./roll-ups.tsx";
-import { SessionDetail, Unable } from "./SessionDetail.tsx";
+import { SessionDetail } from "./SessionDetail.tsx";
 
 // One session in the sessions view, or one registration waiting for
 // approval (RegistrationRow). In the rows a session is a row of three short

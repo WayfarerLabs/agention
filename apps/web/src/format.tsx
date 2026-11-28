@@ -270,6 +270,21 @@ export function unableReasonWords(reason: MonitorReason): string {
   return why === undefined ? `Can't be ${cannot}` : `Can't be ${cannot}: ${why}`;
 }
 
+// Unable says why a session's bridge cannot monitor or nudge, and since when,
+// as in "Can't be nudged: nudge text left at the prompt since 14:05", in the
+// warning's tone where that needs the operator.
+export function Unable({ unable }: { unable: { reason: MonitorReason; since: string } }) {
+  return (
+    <span
+      className={
+        unableOf(unable.reason).tone === "trouble" ? "session-unable warning" : "session-unable"
+      }
+    >
+      {unableReasonWords(unable.reason)} since <Since value={unable.since} />
+    </span>
+  );
+}
+
 // What the operator knows of a session that says whether it is there to see
 // what they write: the state it last reported, if any, and the outcome a
 // stopped one gave; its presence, with what its bridge last observed of its
