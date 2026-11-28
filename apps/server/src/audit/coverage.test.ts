@@ -124,7 +124,10 @@ const start = (id = nudgeAttempt) => ({ phase: "start", id });
 const done = (outcome: string, id = nudgeAttempt) => ({ phase: "done", id, outcome });
 
 // A bridge's report that builder/main can be nudged at its prompt.
-async function nudgeable({ harness, caller }: Context, bridge = nudgeBridge): Promise<void> {
+async function reportCanBeNudged(
+  { harness, caller }: Context,
+  bridge = nudgeBridge,
+): Promise<void> {
   const report = await caller.call(
     "POST",
     `/s/builder/main/monitor?bridge=${bridge}&seq=1`,
@@ -151,7 +154,7 @@ async function claim({ caller }: Context, id = nudgeAttempt, bridge = nudgeBridg
 // its agent last checked in. withClaim has the bridge claim it too.
 async function nudgeDue(context: Context, withClaim = false): Promise<void> {
   const { harness } = context;
-  await nudgeable(context);
+  await reportCanBeNudged(context);
   harness.fixture.advance(1);
   await harness.web("POST", "/s/builder/main/threads/2/messages", {
     request_id: requestId(),
@@ -340,7 +343,7 @@ const declarations: Record<string, Driver[]> = {
     async (context) => {
       await nudgeDue(context, true);
       restartBridges(context.harness);
-      await nudgeable(context, otherBridge);
+      await reportCanBeNudged(context, otherBridge);
       await claim(context, "aaaaaaaaaaaa", otherBridge);
       restartBridges(context.harness);
       return {
