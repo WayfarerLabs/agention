@@ -205,16 +205,17 @@ export class Nudge {
     }
   }
 
-  // ended says how a nudge ends at an error. Once Enter was sent, or tried,
-  // it fails, whatever ended it, since the harness may have taken the
-  // message. Before that, a check that ended it says how, and the message
-  // goes where it is still exactly there. Otherwise the pane could not be
-  // read or written, the profile failed on a screen, which is untrusted
-  // input, the caller's isNudgeText failed, or the signal stopped the nudge:
-  // before anything was pasted that defers it. Between, a stopped nudge sends nothing more and fails, leaving its text
-  // where it is; otherwise it takes back whichever of its texts the line
-  // holds, as abandon does, and defers where a reading then confirms the
-  // line holds nothing of the nudge's, and fails where none can.
+  // ended says how a nudge ends at an error, in this order. Once Enter was
+  // sent, or tried, it fails, whatever ended it, since the harness may have
+  // taken the message. A check that ended it says how, the message taken
+  // back first where the line still holds exactly that. Any other error,
+  // the pane not read or written, the profile failing on a screen, which is
+  // untrusted input, the caller's isNudgeText failing, or the signal
+  // stopping the nudge, defers it while nothing was pasted yet. After that,
+  // a nudge the signal stopped sends nothing more and fails, leaving its
+  // text where it is. Otherwise it takes back whichever of its texts the
+  // line holds, as abandon does, and defers where a reading then confirms
+  // the line holds nothing of the nudge's, and fails where none can.
   async #ended(error: unknown, message: string, step: NudgeStep): Promise<Unsent> {
     if (this.#entered) {
       return "failed";
