@@ -300,28 +300,30 @@ Delivery 2 bumps the agent API to version 10:
 - **The claim and the outcome.** `POST .../monitor/nudge` starts a nudge, in one transaction: the
   server checks that the bridge acts for the session and that one is due, records the claim with the
   attempt's id (N2) at its own clock, and answers whether to go. The bridge types nothing until it
-  does, and retries the claim inside `begin`; a claim whose answer was lost and is then refused is
-  released, so a nudge never typed never reads as one. The same route takes the outcome, filling
-  only the claim it names: **sent**, **stopped** or **failed** settle the claim as the session's
-  latest nudge, which then counts (N3); **deferred** releases it, leaving the latest nudge as it
-  was, so the nudge is due again. A claim whose outcome has not arrived is **under way**, never
-  sent: the server records which bridge made it, and the operator sees nothing of it until it
-  settles, since it may yet be deferred (N6). A bridge whose claim's answer was lost sends the same
-  claim again, which the server answers as before. When another bridge comes to act for the session
-  while a claim is under way, as after a restart or a takeover, nothing proves the claim's text
-  reached the pane, so the server settles it: as deferred, releasing it, the first time since the
-  agent last checked in, so the wake it was for comes; and as failed if an earlier claim was settled
-  that way since that check-in, so a bridge that keeps stopping mid-nudge raises a problem rather
-  than warning the agent again and again. A message submitted just before its bridge died wakes the
-  agent, whose check-in ends the nudge being due, so this never doubles a nudge the agent answered.
-  The claim and the latest nudge are columns of their own on the session, so a release needs nothing
-  remembered. Since every check-in is stamped, an agent that checks in while the nudge is under way
-  counts as answering it. The server shows "not responding to the nudge" while a nudge it recorded
-  has no check-in after it (N6), and applies M6's nudge branches, which strand the thread once the
-  quiet time passes, or mark it ignored where the agent checked in since without reading it (ruling
-  8), one ordered decision in the thread read so a thread is never both. A nudge that failed or was
-  stopped at the terminal strands the thread at once, with that reason; one that failed reads as a
-  problem, one stopped as the choice of whoever was at the terminal.
+  does, and retries the claim inside `begin`; a claim it gives up unanswered is released, so a nudge
+  never typed never reads as one, while a claim refused is left under way, which holds nothing off
+  once the agent checks in after it. The same route takes the outcome, filling only the claim it
+  names: **sent**, **stopped** or **failed** settle the claim as the session's latest nudge, which
+  then counts (N3); **deferred** releases it, leaving the latest nudge as it was, so the nudge is
+  due again. A claim whose outcome has not arrived is **under way**, never sent: the server records
+  which bridge made it, and the operator sees nothing of it until it settles, since it may yet be
+  deferred (N6). A bridge whose claim's answer was lost sends the same claim again, which the server
+  answers as before while the agent has not checked in since the claim; after a check-in it is a new
+  claim, at a new time, taken only where a nudge is due again. When another bridge comes to act for
+  the session while a claim is under way, as after a restart or a takeover, nothing proves the
+  claim's text reached the pane, so the server settles it: as deferred, releasing it, the first time
+  since the agent last checked in, so the wake it was for comes; and as failed if an earlier claim
+  was settled that way since that check-in, so a bridge that keeps stopping mid-nudge raises a
+  problem rather than warning the agent again and again. A message submitted just before its bridge
+  died wakes the agent, whose check-in ends the nudge being due, so this never doubles a nudge the
+  agent answered. The claim and the latest nudge are columns of their own on the session, so a
+  release needs nothing remembered. Since every check-in is stamped, an agent that checks in while
+  the nudge is under way counts as answering it. The server shows "not responding to the nudge"
+  while a nudge it recorded has no check-in after it (N6), and applies M6's nudge branches, which
+  strand the thread once the quiet time passes, or mark it ignored where the agent checked in since
+  without reading it (ruling 8), one ordered decision in the thread read so a thread is never both.
+  A nudge that failed or was stopped at the terminal strands the thread at once, with that reason;
+  one that failed reads as a problem, one stopped as the choice of whoever was at the terminal.
 - **Reasons on the session (CF4).** The report gains whether the session can be nudged and, where it
   cannot be monitored or nudged, one reason from a fixed list, with since when: `nudge_off`,
   `unknown_nudge_type`, `no_socket`, `pane_unreachable`, `not_one_pane`, `unknown_profile`,
@@ -458,6 +460,10 @@ every case.
   registers, which is a check-in, so only a refusal followed by re-approval is left, and the thread
   then shows stranded, so the operator sees it. Settling it would need the server to tell a resumed
   bridge from one still mid-attempt; accepted until it proves to happen.
+- **The server's clock stepping back** can make a nudge due twice between check-ins: due-ness
+  compares the server's own wall-clock stamps, so a nudge claimed at a time stepped back before the
+  last check-in reads as older than it, and a message after that check-in makes another due. Clocks
+  kept by NTP slew rather than step; accepted until it proves to happen.
 - **A restarted bridge whose platform names no default session** starts reporting only at the
   agent's next tool call, since it learns its session's names then; until then the session shows
   disconnected.
