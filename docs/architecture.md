@@ -681,10 +681,13 @@ and a replaced bridge is never told one is due.
   text reached the pane (`settleOrphan`): the first since the agent last checked in is released, as
   deferred, and its claim's time kept, so the nudge it was for is due again; a second since that
   check-in settles as `failed`, which strands the thread, so a bridge that keeps stopping mid-nudge
-  raises a problem rather than warning the agent again and again. A bridge whose claim's answer was
-  lost sends the same claim again, so it never leaves a claim of its own under way. A message
-  submitted just before its bridge went wakes the agent, whose check-in ends the nudge being due, so
-  this never doubles a nudge the agent answered.
+  raises a problem rather than warning the agent again and again. A bridge's own claims: one it
+  gives up unanswered it releases, as deferred, so a nudge never typed never reads as one; one the
+  server refused stays under way, which holds nothing off once the agent checks in after it; and one
+  whose answer was lost it sends again, which the server answers as before while the agent has not
+  checked in since the claim, and after a check-in takes as a new claim, at a new time, only where a
+  nudge is due again. A message submitted just before its bridge went wakes the agent, whose
+  check-in ends the nudge being due, so this never doubles a nudge the agent answered.
 
 A session is nudged at most once until its agent checks in, even where its bridge restarts or
 another takes over mid-nudge.
