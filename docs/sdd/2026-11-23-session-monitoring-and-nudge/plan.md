@@ -150,7 +150,7 @@
       message just after a check-in making a nudge due, a claim just after one unanswered, the
       orphan release and settlement, and a thread ignored only where the agent checked in after the
       message, all in one millisecond.
-- [ ] Exact order for claims too, within the same ruling: a nudge's claim records the session's
+- [x] Exact order for claims too, within the same ruling: a nudge's claim records the session's
       message position, which the latest nudge keeps, so whether a nudge came since the operator's
       message, for the stranded rule and `nudged_since_unread`, is decided by order, never by times
       (HLA "The server"). Done when the store's tests, with its clock frozen, show a failed or
