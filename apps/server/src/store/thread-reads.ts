@@ -181,8 +181,9 @@ export function connectedOf(sessions: string): string {
 //     never reads the bridge's report, so a session that is busy, at another
 //     screen or held by a usage limit, which nudgeDue finds none due for,
 //     waits here as if one were.
-//  5. Otherwise it is neither until the latest nudge since the earliest such
-//     message failed or was stopped at the terminal, which strands it at
+//  5. Otherwise it is neither until the latest nudge claimed after the
+//     earliest such message, by their order (nudge_pos against the message's
+//     position), failed or was stopped at the terminal, which strands it at
 //     once, the reason the operator sees being that nudge's outcome; or was
 //     sent before the quiet cut-off; or, with none settled since, as while
 //     one is claimed and under way, that message was written before it. The
@@ -221,7 +222,7 @@ export function threadsSeen(scope: string, lead: Lead = mostPressing): string {
         ${quietOf("s")} AS quiet,
         ${connectedOf("s")} AS connected,
         mr.monitored, mr.profile, mr.condition, mr.since, mr.stopped_by, mr.resets_at, mr.nudge,
-        mr.unable, mr.unable_since, s.nudged_at, s.nudge_id, s.nudge_outcome,
+        mr.unable, mr.unable_since, s.nudged_at, s.nudge_id, s.nudge_outcome, s.nudge_pos,
         ${nudgeAnsweredOf("s")} AS nudge_answered,
         reported.state AS session_state, reported.outcome AS session_outcome,
         member.group_id, grouped.name AS group_name
@@ -361,7 +362,7 @@ export function threadsSeen(scope: string, lead: Lead = mostPressing): string {
           WHEN joined.nudge_due_since IS NOT NULL AND joined.nudge_brings
             THEN IIF(joined.nudge_due_since < :quiet_before, 'stranded', NULL)
           WHEN NOT IIF(
-            joined.nudged_at >= joined.unread_by_other_since,
+            joined.nudge_pos >= joined.unread_by_other_pos,
             joined.nudge_outcome IN ('stopped', 'failed') OR joined.nudged_at < :quiet_before,
             joined.unread_by_other_since < :quiet_before
           ) THEN NULL
@@ -378,7 +379,7 @@ export function threadsSeen(scope: string, lead: Lead = mostPressing): string {
         judged.unread_by_other_since IS NOT NULL AS unread_by_other,
         judged.left_unread IS 'stranded' AS stranded,
         judged.left_unread IS 'ignored' AS ignored,
-        COALESCE(judged.nudged_at >= judged.unread_by_other_since, 0) AS nudged_since_unread,
+        COALESCE(judged.nudge_pos >= judged.unread_by_other_pos, 0) AS nudged_since_unread,
         IIF(judged.status = 'withdrawn', (
           SELECT json_object('ask', w.ask, 'seq', w.seq, 'reason', w.reason) FROM withdrawals w
           JOIN live_messages lw ON lw.thread_id = w.thread_id AND lw.seq = w.seq

@@ -965,12 +965,15 @@ export const migrations: readonly string[] = [
 
   -- A session's nudges. The claim is the attempt a bridge claimed and has
   -- not yet said the outcome of, so under way: claimed_at, by the server's
-  -- clock, the attempt's id, the id of the bridge that claimed it, and the
+  -- clock, the attempt's id, the id of the bridge that claimed it, the
   -- session's last_seen_seq as it was claimed, so the agent checked in since
-  -- exactly when last_seen_seq is above it, all null while there is none.
-  -- The latest nudge is the latest claim that settled: when it was claimed,
-  -- its id, how it ended, sent, stopped or failed, and its claim's
-  -- last_seen_seq, all null until one first settles. A deferred attempt
+  -- exactly when last_seen_seq is above it, and its last_pos then, so a
+  -- message came before the claim exactly when its session_pos is at or
+  -- below it, all null while there is none. The latest nudge is the latest
+  -- claim that settled: when it was claimed, its id, how it ended, sent,
+  -- stopped or failed, and its claim's last_seen_seq and last_pos, all null
+  -- until one first settles. Every one is null as this migration runs, so
+  -- nothing earlier needs them filled in. A deferred attempt
   -- releases its claim and leaves the latest nudge as it was. An orphan is a
   -- claim whose bridge left it under way, as another bridge took the
   -- session; nudge_orphan_seen_seq is the last_seen_seq of the latest orphan
@@ -984,6 +987,8 @@ export const migrations: readonly string[] = [
   ALTER TABLE sessions ADD COLUMN nudge_claim_seen_seq INTEGER
     CHECK ((nudge_claim_seen_seq IS NULL) = (nudge_claimed_at IS NULL)
       AND nudge_claim_seen_seq <= last_seen_seq);
+  ALTER TABLE sessions ADD COLUMN nudge_claim_pos INTEGER
+    CHECK ((nudge_claim_pos IS NULL) = (nudge_claimed_at IS NULL) AND nudge_claim_pos <= last_pos);
   ALTER TABLE sessions ADD COLUMN nudge_orphan_seen_seq INTEGER
     CHECK (nudge_orphan_seen_seq <= last_seen_seq);
   ALTER TABLE sessions ADD COLUMN nudged_at INTEGER;
@@ -993,5 +998,7 @@ export const migrations: readonly string[] = [
       AND (nudge_outcome IS NULL) = (nudged_at IS NULL));
   ALTER TABLE sessions ADD COLUMN nudge_seen_seq INTEGER
     CHECK ((nudge_seen_seq IS NULL) = (nudged_at IS NULL) AND nudge_seen_seq <= last_seen_seq);
+  ALTER TABLE sessions ADD COLUMN nudge_pos INTEGER
+    CHECK ((nudge_pos IS NULL) = (nudged_at IS NULL) AND nudge_pos <= last_pos);
   `,
 ];

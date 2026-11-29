@@ -721,52 +721,76 @@ describe("a session's nudges", () => {
       .run(...Object.values(columns));
 
   it("hold a claim and the latest nudge apart, each with its time, id and check-in", () => {
-    nudged({ last_seen_seq: 1 });
+    nudged({ last_seen_seq: 1, last_pos: 1 });
     const claim = { nudge_claim_id: "0123456789ab", nudge_claim_bridge: "b" };
-    nudged({ nudge_claimed_at: 2, ...claim, nudge_claim_seen_seq: 1 });
+    nudged({ nudge_claimed_at: 2, ...claim, nudge_claim_seen_seq: 1, nudge_claim_pos: 1 });
     nudged({
       nudge_claimed_at: null,
       nudge_claim_id: null,
       nudge_claim_bridge: null,
       nudge_claim_seen_seq: null,
+      nudge_claim_pos: null,
       nudged_at: 2,
       nudge_id: "0123456789ab",
       nudge_outcome: "stopped",
       nudge_seen_seq: 1,
+      nudge_pos: 1,
       nudge_orphan_seen_seq: 0,
     });
-    nudged({ last_seen_seq: 2 });
+    nudged({ last_seen_seq: 2, last_pos: 2 });
     nudged({
       nudge_claimed_at: 4,
       nudge_claim_id: "ba9876543210",
       nudge_claim_bridge: "b",
       nudge_claim_seen_seq: 2,
+      nudge_claim_pos: 2,
     });
     expect(
       database
         .prepare(
-          `SELECT nudge_claim_id, nudge_claim_seen_seq, nudge_id, nudge_outcome, nudge_seen_seq
+          `SELECT nudge_claim_id, nudge_claim_seen_seq, nudge_claim_pos, nudge_id, nudge_outcome,
+             nudge_seen_seq, nudge_pos
            FROM sessions`,
         )
         .get(),
     ).toEqual({
       nudge_claim_id: "ba9876543210",
       nudge_claim_seen_seq: 2,
+      nudge_claim_pos: 2,
       nudge_id: "0123456789ab",
       nudge_outcome: "stopped",
       nudge_seen_seq: 1,
+      nudge_pos: 1,
     });
   });
 
-  const claimed = { nudge_claimed_at: 2, nudge_claim_seen_seq: 0 };
-  const settled = { nudged_at: 2, nudge_seen_seq: 0 };
+  const claimed = { nudge_claimed_at: 2, nudge_claim_seen_seq: 0, nudge_claim_pos: 0 };
+  const settled = { nudged_at: 2, nudge_seen_seq: 0, nudge_pos: 0 };
 
   it.each([
     ["a claim without its id", { ...claimed, nudge_claim_bridge: "b" }],
     ["a claim without its bridge", { ...claimed, nudge_claim_id: "0123456789ab" }],
     [
       "a claim without its check-in",
-      { nudge_claimed_at: 2, nudge_claim_id: "0123456789ab", nudge_claim_bridge: "b" },
+      {
+        nudge_claimed_at: 2,
+        nudge_claim_id: "0123456789ab",
+        nudge_claim_bridge: "b",
+        nudge_claim_pos: 0,
+      },
+    ],
+    [
+      "a claim without its position",
+      {
+        ...claimed,
+        nudge_claim_id: "0123456789ab",
+        nudge_claim_bridge: "b",
+        nudge_claim_pos: null,
+      },
+    ],
+    [
+      "a claim after a message still to come",
+      { ...claimed, nudge_claim_id: "0123456789ab", nudge_claim_bridge: "b", nudge_claim_pos: 1 },
     ],
     [
       "a claim after a check-in still to come",
@@ -780,11 +804,20 @@ describe("a session's nudges", () => {
     ["a claim's id without its time", { nudge_claim_id: "0123456789ab" }],
     ["a claim's bridge without its time", { nudge_claim_bridge: "b" }],
     ["a claim's check-in without its time", { nudge_claim_seen_seq: 0 }],
+    ["a claim's position without its time", { nudge_claim_pos: 0 }],
     ["a nudge without its outcome", { ...settled, nudge_id: "0123456789ab" }],
     ["a nudge without its id", { ...settled, nudge_outcome: "sent" }],
     [
       "a nudge without its check-in",
-      { nudged_at: 2, nudge_id: "0123456789ab", nudge_outcome: "sent" },
+      { nudged_at: 2, nudge_id: "0123456789ab", nudge_outcome: "sent", nudge_pos: 0 },
+    ],
+    [
+      "a nudge without its position",
+      { ...settled, nudge_id: "0123456789ab", nudge_outcome: "sent", nudge_pos: null },
+    ],
+    [
+      "a nudge after a message still to come",
+      { ...settled, nudge_id: "0123456789ab", nudge_outcome: "sent", nudge_pos: 1 },
     ],
     [
       "a nudge after a check-in still to come",
@@ -792,6 +825,7 @@ describe("a session's nudges", () => {
     ],
     ["an outcome without a nudge", { nudge_outcome: "failed" }],
     ["a nudge's check-in without a nudge", { nudge_seen_seq: 0 }],
+    ["a nudge's position without a nudge", { nudge_pos: 0 }],
     [
       "an outcome it does not know",
       { ...settled, nudge_id: "0123456789ab", nudge_outcome: "deferred" },
@@ -896,11 +930,13 @@ describe("a database an earlier release wrote", () => {
           nudge_claim_id: null,
           nudge_claim_bridge: null,
           nudge_claim_seen_seq: null,
+          nudge_claim_pos: null,
           nudge_orphan_seen_seq: null,
           nudged_at: null,
           nudge_id: null,
           nudge_outcome: null,
           nudge_seen_seq: null,
+          nudge_pos: null,
         });
       }),
     };

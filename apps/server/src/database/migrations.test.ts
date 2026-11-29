@@ -41,8 +41,8 @@ const frozen = [
   // 15, monitoring: check-in versions, background requests and monitor reports.
   "b958e1ecf5095efe77bd51722d8a6a58daaa32a7e840211067d9f98733415aa8",
   // 16, the nudge: whether a session can be nudged and why not, its claims and latest nudge,
-  // and the order of its check-ins.
-  "626d5f81e58870e65d268a7ee44bda7f5abed78fdd9ac01d039aa1f6682891fe",
+  // and the order of its check-ins and claims.
+  "926a95a8cebc4b10fd0682bd6d7bfcf110327942449cb0c1b218ec658f00eb83",
 ];
 
 const sha256 = (text: string) => createHash("sha256").update(text).digest("hex");

@@ -113,14 +113,15 @@ function nudgeDue(db: Database, sessionId: number, now: number): boolean {
 // attempt's id, in one transaction. It goes ahead only from the bridge that
 // acts for the session, as reportMonitor admits one, while a nudge is due: it
 // records the claim, at the server's time, with the attempt's id, the
-// bridge's and the number of the agent's latest check-in, its outcome not yet
-// known, so none is due again until the agent checks in or the attempt is
-// deferred, whatever bridge asks or however the server restarts. The
-// bridge's claim under way, sent again with its id, as when its answer was
-// lost, goes ahead again and changes nothing while the agent has not checked
-// in since it; after a check-in, that id is claimed afresh, at a new time,
-// only where a nudge is due again, so no nudge is ever dated before a
-// check-in that came after it was claimed.
+// bridge's, the number of the agent's latest check-in and the session's
+// latest message position, its outcome not yet known, so none is due again
+// until the agent checks in or the attempt is deferred, whatever bridge asks
+// or however the server restarts. The bridge's claim under way, sent again
+// with its id, as when its answer was lost, goes ahead again and changes
+// nothing while the agent has not checked in since it; after a check-in,
+// that id is claimed afresh, at a new time, only where a nudge is due again,
+// so no nudge is ever dated before a check-in that came after it was
+// claimed.
 export function claimNudge(
   store: Store,
   identity: Identity,
@@ -143,7 +144,7 @@ export function claimNudge(
     if (go) {
       db.prepare(
         `UPDATE sessions SET nudge_claimed_at = ?, nudge_claim_id = ?, nudge_claim_bridge = ?,
-           nudge_claim_seen_seq = last_seen_seq
+           nudge_claim_seen_seq = last_seen_seq, nudge_claim_pos = last_pos
          WHERE id = ?`,
       ).run(now, id, query.bridge, sessionId);
     }
@@ -197,8 +198,8 @@ function settleClaim(
     .prepare(
       `UPDATE sessions SET nudged_at = nudge_claimed_at, nudge_id = nudge_claim_id,
        nudge_outcome = :outcome, nudge_seen_seq = nudge_claim_seen_seq,
-       nudge_claimed_at = NULL, nudge_claim_id = NULL, nudge_claim_bridge = NULL,
-       nudge_claim_seen_seq = NULL
+       nudge_pos = nudge_claim_pos, nudge_claimed_at = NULL, nudge_claim_id = NULL,
+       nudge_claim_bridge = NULL, nudge_claim_seen_seq = NULL, nudge_claim_pos = NULL
      WHERE id = :session AND nudge_claim_id = :id`,
     )
     .run({ session: sessionId, id, outcome });
@@ -211,7 +212,7 @@ function releaseClaim(db: Database, sessionId: number, id: string): boolean {
   const { changes } = db
     .prepare(
       `UPDATE sessions SET nudge_claimed_at = NULL, nudge_claim_id = NULL,
-         nudge_claim_bridge = NULL, nudge_claim_seen_seq = NULL
+         nudge_claim_bridge = NULL, nudge_claim_seen_seq = NULL, nudge_claim_pos = NULL
        WHERE id = ? AND nudge_claim_id = ?`,
     )
     .run(sessionId, id);

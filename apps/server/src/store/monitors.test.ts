@@ -553,9 +553,9 @@ describe("the nudge", () => {
       fixture.db
         .prepare(
           `UPDATE sessions SET nudged_at = :at, nudge_id = :nudge, nudge_outcome = 'sent',
-             nudge_seen_seq = last_seen_seq + :nudge_after, nudge_claimed_at = :at,
-             nudge_claim_id = :claim, nudge_claim_bridge = :bridge,
-             nudge_claim_seen_seq = last_seen_seq + :claim_after
+             nudge_seen_seq = last_seen_seq + :nudge_after, nudge_pos = last_pos,
+             nudge_claimed_at = :at, nudge_claim_id = :claim, nudge_claim_bridge = :bridge,
+             nudge_claim_seen_seq = last_seen_seq + :claim_after, nudge_claim_pos = last_pos
            WHERE id = :session`,
         )
         .run({
