@@ -37,20 +37,22 @@ Two seams keep terminals and harnesses apart:
   screens show it. The input line comes with its text, whether the cursor is at its end, and how
   many more characters fit on its row; text that is not all printable ASCII, whose width terminals
   disagree on, has no end the cursor is known to be at and no room. A harness's own profile knows
-  its prompt marker, so the text is what follows it, and reads the hints its captures show in an
-  empty input as empty, by their text or, where its harness draws them faint, by faint text that
-  fills what follows the marker with the cursor right after it, so a draft never reads as a hint
-  wherever the cursor sits; a generic profile gives the cursor's whole row, so it is never nudged
-  through. Claude Code's and Codex's profiles are this package's (see
-  [Harness profiles](#harness-profiles)). Adding a harness, or a version whose screens changed, is a
-  change inside the package, never through its interface: internally, a harness's profiles are a
-  `HarnessProfiles` (`src/profile.ts`), which `versionTable` (`src/version-table.ts`) builds from
-  the versions where its screens changed, and the registry (`src/registry.ts`) lists them; none of
-  these is exported. The generic profiles, `generic-strict` and `generic-lenient`, serve a harness
-  with no profile of its own, and never name a prompt or a reason. `selectProfile(name, client)`
-  chooses one, by a name in `profileNames` (`generic-strict`, `generic-lenient`, `claude-code` or
-  `codex`) or `auto` for the MCP client's harness and version, with the strict generic profile where
-  none applies; a caller checks a configured name against `profileNames` itself.
+  its prompt marker, so the text is what follows it, and reads a hint in an empty input as empty,
+  with the cursor right after the marker: where the snapshot carries the screen's attributes, as
+  every reading of a live pane does, by faint text filling what follows the marker and by nothing
+  else, so a draft never reads as a hint, whatever it says and wherever the cursor sits; only a
+  snapshot without attributes, such as an older capture, falls back to the hint texts its captures
+  show. A generic profile gives the cursor's whole row, so it is never nudged through. Claude Code's
+  and Codex's profiles are this package's (see [Harness profiles](#harness-profiles)). Adding a
+  harness, or a version whose screens changed, is a change inside the package, never through its
+  interface: internally, a harness's profiles are a `HarnessProfiles` (`src/profile.ts`), which
+  `versionTable` (`src/version-table.ts`) builds from the versions where its screens changed, and
+  the registry (`src/registry.ts`) lists them; none of these is exported. The generic profiles,
+  `generic-strict` and `generic-lenient`, serve a harness with no profile of its own, and never name
+  a prompt or a reason. `selectProfile(name, client)` chooses one, by a name in `profileNames`
+  (`generic-strict`, `generic-lenient`, `claude-code` or `codex`) or `auto` for the MCP client's
+  harness and version, with the strict generic profile where none applies; a caller checks a
+  configured name against `profileNames` itself.
 
 `PaneObserver` joins them. `observations(signal)` reads the pane once a second until the signal
 aborts and yields an `Observation` whenever its activity, screen or stopped-by reason changes:
@@ -193,12 +195,12 @@ that starts with the marker:
   no input line. Vim's normal mode shows no mode in the footer, the same footer as the normal
   editor's, so the profile cannot tell them apart and does not read the footer. An empty input shows
   a hint, such as `Try "..."`, or, after a turn where the account has prompt suggestions on, a
-  suggestion of what to send next, drawn faint (2.1.332); faint text filling the input, with the
-  cursor right after the marker, reads as empty.
+  suggestion of what to send next, both drawn faint (2.1.332).
 - **Codex**: the approval dialog asks "Would you like to run the following command?" over a "› 1.
   Yes, proceed" choice; the trust dialog ("Trust this folder?") and the update offer at start
-  ("Update available", "› 1. Update now") are other prompts. The marker is `›` and a space. Its
-  captures carry no attributes, so its profile reads its hint by text alone.
+  ("Update available", "› 1. Update now") are other prompts. The marker is `›` and a space. An empty
+  input shows the hint "Ask Codex to do anything", drawn faint (0.172.0); its captures carry no
+  attributes, so they read it by its text.
 
 Where a harness has no profile, the strict generic profile finds the input line only with the cursor
 showing at the end of its row. Terminals disagree on how many columns a wide character, such as a
