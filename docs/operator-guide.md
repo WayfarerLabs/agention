@@ -148,10 +148,10 @@ session whose agent last checked in through such a bridge, with no newer one con
 shown disconnected. A thread is **stranded** when its agent has not read your latest messages and
 nothing will bring it to them soon: its session is quiet, stopped, not connected or without an
 active credential, or, for a session its bridge can nudge, the nudge did not come or did not bring
-it within `--quiet-minutes`. It is **ignored** instead when the agent checked in at or after your
-earliest message it has not read, and its latest nudge, without reading it, and `--quiet-minutes`
-have passed with nothing more to bring it there: the agent was there and left it unread, which says
-the session is not doing what it should
+it within `--quiet-minutes`. It is **ignored** instead when the agent checked in after your earliest
+message it has not read, and its latest nudge, without reading it, and `--quiet-minutes` have passed
+with nothing more to bring it there: the agent was there and left it unread, which says the session
+is not doing what it should
 ([Presence, quiet and stranded](architecture.md#presence-quiet-and-stranded) gives the full rule). A
 session that reports it stopped says how, as **completed**, **withdrawn** (you called it off) or
 **stalled** (it cannot go on), and stays stopped until it reports working or idle. An idle session
@@ -652,20 +652,20 @@ second is settled as failed.
 
 A session is nudged at most once until its agent next checks in, whatever that nudge's outcome; an
 attempt deferred does not count. An agent's first call after you write counts as checking in since
-your message, however soon, so it is never nudged for a message it checked in after. A session's row
-and its own page show what came of the latest, with its attempt's id: **nudged** and when, once the
-agent checked in; **not responding to the nudge** while it was sent and the agent has not checked in
-since; **nudge stopped at the terminal**; or **nudge failed**. A nudge under way shows nothing until
-its outcome comes, since it may yet be deferred. A failed nudge and one not responded to show in the
-warning's color; one stopped at the terminal does not. A thread whose latest nudge since your
-message failed or was stopped is stranded at once, saying which. An agent that checks in after a
-nudge without reading the thread it came for is not nudged for it again, so once `--quiet-minutes`
-pass after the nudge, the thread is ignored and says when the agent **checked in** without reading
-it, as it does for an agent that checked in at or after your message with no nudge due. The
-session's own page says whether it can be nudged. With these and **Connected** and its last
-check-in, you can tell a session that is offline, one that is online but not checking in, and one
-that did not respond to a nudge. The bridge logs each attempt it claimed by its id, outcome and
-step, never what was on the screen or what it typed.
+your message, however soon, even within the same millisecond, so it is never nudged for a message it
+checked in after. A session's row and its own page show what came of the latest, with its attempt's
+id: **nudged** and when, once the agent checked in; **not responding to the nudge** while it was
+sent and the agent has not checked in since; **nudge stopped at the terminal**; or **nudge failed**.
+A nudge under way shows nothing until its outcome comes, since it may yet be deferred. A failed
+nudge and one not responded to show in the warning's color; one stopped at the terminal does not. A
+thread whose latest nudge since your message failed or was stopped is stranded at once, saying
+which. An agent that checks in after a nudge without reading the thread it came for is not nudged
+for it again, so once `--quiet-minutes` pass after the nudge, the thread is ignored and says when
+the agent **checked in** without reading it, as it does for an agent that checked in after your
+message with no nudge due. The session's own page says whether it can be nudged. With these and
+**Connected** and its last check-in, you can tell a session that is offline, one that is online but
+not checking in, and one that did not respond to a nudge. The bridge logs each attempt it claimed by
+its id, outcome and step, never what was on the screen or what it typed.
 
 ### Reaching the server through a tunnel
 

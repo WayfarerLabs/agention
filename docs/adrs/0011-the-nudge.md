@@ -48,6 +48,17 @@ every check that can be made before each key.
   server restart, a bridge restart and the takeover of ADR 0010's one acting bridge, even one in the
   middle of a nudge. An attempt that left nothing of its own in the pane is no nudge: it releases
   its claim, and the nudge stays due.
+- **A check-in is placed by order, never by time.** A check-in, a message and a claim can commit in
+  the same millisecond, so comparing their times would lose their order: a message just after a
+  check-in would make no nudge due, and a claim just after one would read as answered. Each check-in
+  is numbered and records the session's latest message position, which every message already has,
+  and each claim records the number of the check-in it came after; every decision of whether a
+  check-in came first compares those, and times are for showing and for the quiet time. A strictly
+  increasing clock was rejected: the store's one clock dates everything it keeps, API keys' and
+  passkeys' expiry and audit events among them, and pushing it ahead to keep the nudge's order would
+  make each of those something other than the time, for the nudge's sake alone. Since due-ness
+  orders nothing by time, a server clock stepping back cannot make a nudge due twice between
+  check-ins.
 - **The texts are the bridge's own, and marked.** A nudge puts two texts in the pane: a warning that
   a nudge is coming and that typing anything stops it, and then one fixed message telling the agent
   to check in with Agention: read its unread threads and bring its status up to date. Both start
@@ -91,7 +102,7 @@ every check that can be made before each key.
   Backspace that did not remove one character, a message that did not show exactly, anything that
   went wrong once Enter was sent, since the harness may have taken the message, or a harness that
   did not take it; and **sent**. The server fills in only the claim the id names: a deferred attempt
-  releases it, and the others settle it as the latest nudge. It stamps every check-in, so the
+  releases it, and the others settle it as the latest nudge. It numbers every check-in, so the
   operator sees a session **not responding to the nudge** only while a nudge has had no check-in
   since. A claim whose outcome has not arrived is under way, never sent, and the operator sees
   nothing of it until it settles, since it may yet be deferred. The server records which bridge made
@@ -117,11 +128,11 @@ every check that can be made before each key.
   tells a nudged agent with nothing else to do to report `idle` and end its turn.
 - **Stranded follows the nudge, and ignored stands apart.** A thread on a session that can be nudged
   is not stranded for waiting at its prompt, since the nudge will bring it. One the nudge did not
-  bring, whose agent checked in at or after the operator's message and the latest nudge without
-  reading it, is **ignored**: stranded is ordinary, a session stopped or gone, while ignored says
-  the session is not doing what it should, different enough to be a status of its own. A nudge due
-  comes first: a thread it would bring is stranded if it never comes, since that is the nudge
-  failing, not the agent ignoring the operator. The full rule is in
+  bring, whose agent checked in after the operator's message and the latest nudge without reading
+  it, is **ignored**: stranded is ordinary, a session stopped or gone, while ignored says the
+  session is not doing what it should, different enough to be a status of its own. A nudge due comes
+  first: a thread it would bring is stranded if it never comes, since that is the nudge failing, not
+  the agent ignoring the operator. The full rule is in
   [Presence, quiet and stranded](../architecture.md#presence-quiet-and-stranded).
 - **A nudge that settles is audited; the rest of the nudge is not.** An attempt that ends sent,
   stopped or failed is one audit event naming the session, with the attempt's id and its outcome and
