@@ -17,7 +17,7 @@
 - **`#123.4` is a proven shape.** Discourse's `/t/slug/123/4`, Trac's `ticket:123#comment:4` and
   Bugzilla's `#c4` all name a message by its item's number and its position in the item, which holds
   only while message numbers never shift and messages never move between items. Both already hold in
-  Agention. Informs N3 and open question 1.
+  Agention. Informs N3 and N6 (ruling 1).
 - **Old identifiers live on as permanent secondary keys.** Jira's `moved_issue_key` table, Discourse
   importers' permalinks and LLVM's `llvm.org/PR<n>` redirector each keep the old number resolving,
   forever, through one mapping written by the one code path that creates or moves items. Informs N8
@@ -261,4 +261,4 @@ what newer bridges display rather than what old ones receive.
 ## Open questions the research did not settle
 
 - How much a released bridge's agent will keep citing per-session numbers in practice, which depends
-  on how soon plugins update (open question 2).
+  on how soon plugins update (ruling 2).

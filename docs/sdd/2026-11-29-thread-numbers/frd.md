@@ -2,7 +2,8 @@
 
 <!-- cspell:ignore autoinc -->
 
-- Status: Draft, for the operator's acceptance. Nothing is built until the operator accepts it.
+- Status: Accepted by the operator on 2026-11-29, with the rulings recorded under
+  [Operator rulings](#operator-rulings-2026-11-29-onward).
 - Date: 2026-11-29
 - Repository: `WayfarerLabs/agention`, which holds this SDD; paths below are relative to its root
 - Ownership: the operator owns these requirements. The effort lead owns the HLA, plan, and LLDs and
@@ -76,7 +77,9 @@ head, the links a message makes to other threads, the lines that say a message w
 replaced, retracted, or withdrawn in another message, the file list, and a notification's text.
 
 **N6. An address by number.** Every thread has a short address made from its number, such as
-`/t/123`, which is the address the web UI links to and shows.
+`/t/123`, and every message one that opens its thread at that message, such as `/t/123.4`; these are
+the addresses the web UI links to and shows. Each message offers a way to copy its address (ruling
+1).
 
 **N7. Finding a thread by its number.** The operator's search, in the thread list and on the
 operator API, matches a thread's number as it matches words: searching `#123`, or `#123.4`, includes
@@ -110,10 +113,9 @@ threads they named.
 
 ### The rest of the system
 
-**N12. The operator API** addresses and returns threads by their system-wide numbers, under N4: no
-existing address or field is read with the new meaning. Refusing the old per-session addresses in
-place would be a change of shape, which ADR 0003 holds to a new version even before 1.0, so how the
-operator API carries both kinds is open question 3.
+**N12. The operator API** addresses and returns threads by their system-wide numbers under names of
+their own, added to its current version beside the per-session ones, which keep their meaning (N4,
+ruling 3). Adding names changes no existing name's meaning, so it needs no breaking change.
 
 **N13. The audit log** names threads and messages in N3's form in what it records from this change
 on, so its records show which kind of number they carry. What it recorded before stays as recorded.
@@ -136,7 +138,7 @@ original answer.
 **E3. Tests** cover N1, N4's refusals and old meanings at each surface its first paragraph names,
 N10's answer for another session's number, N11, N8's old addresses and old notifications, E1 with
 differing numbers, E2's drafts and retried writes, and the operator API; browser tests cover N5's
-forms, N6's address, and N7.
+forms, N6's addresses and copying them, and N7.
 
 ## Out of scope
 
@@ -155,7 +157,8 @@ forms, N6's address, and N7.
 
 - The requirements above hold on `main`, each shown by tests at the levels E3 names.
 - The operator sees `#123` and `#123.4` everywhere a thread or message is named, finds a thread by
-  searching its number, and old addresses and notifications still open their threads.
+  searching its number, opens and copies a message's address, and old addresses and notifications
+  still open their threads.
 - An agent on the new bridge names threads by system-wide numbers; a released bridge works
   unchanged; no per-session number reaches a different thread.
 - The permanent docs (the operator guide, `docs/web-ui.md`, `docs/architecture.md`,
@@ -165,28 +168,18 @@ forms, N6's address, and N7.
   the system.
 - Gates and CI pass, and the effort ships in a release.
 
-## Open questions
+## Operator rulings, 2026-11-29 onward
 
-Asked in Agention, each with a recommended answer; the answers become rulings below.
+Answered in Agention on 2026-11-29 (thread 42 of `agention-claude/agention-claude`, message 6,
+2026-11-29T19:05Z). The operator answered "Accept" to "Accept the system-wide thread numbers
+requirements (PR #211), with the answers you give below?", and answered the three questions the
+draft asked:
 
-1. **Should a message's number open it?** N3 names every message `#123.4`, and N7 finds its thread.
-   Opening the thread at that message, from an address such as `/t/123.4` or a copy-link control on
-   each message, is new behavior: the thread page today opens at the operator's unread messages or
-   at the end. Recommended: name only, for now; the operator scrolls to message 4. The alternative
-   gives each message an address that opens its thread at it, and a way to copy it.
-2. **Show a thread's old per-session number anywhere?** Recommended: no. Old addresses still open
-   their threads (N8). While released bridges are still in use, their agents keep saying per-session
-   numbers, which the operator cannot search for; that lasts until their plugins update. The
-   alternative shows the old number small in the thread's head, such as "was thread 19 of
-   builder/main".
-3. **How does the operator API take system-wide numbers?** Recommended: a version 2 beside version
-   1, as ADR 0003 provides. Version 2 addresses threads by system-wide numbers only; version 1 keeps
-   its per-session meaning, unchanged, until a maintainer retires it. The web UI moves to
-   system-wide numbers outright, since it ships with the server. The alternatives: add the
-   system-wide number to version 1 under new names beside the old ones, which keeps two kinds of
-   address in one version; or amend ADR 0005 so version 1's old addresses are refused in place,
-   which is simplest but breaks any program written against them, loudly.
-
-## Operator rulings
-
-None yet.
+1. "Q1: should a message's number open the thread at that message?": "Open at the message",
+   described as "/t/123.4 opens the thread at it, with a copy-link control on each message. New page
+   behavior." (N6)
+2. "Q2: show a thread's old per-session number anywhere?": "No (Recommended)", described as "Old
+   addresses still redirect. Agents on old bridges keep saying old numbers until their plugins
+   update." The old per-session number is shown nowhere.
+3. "Q3: how should the operator API take system-wide numbers?": "Add to version 1", described as
+   "New names beside the old ones in v1: two kinds of address in one version." (N12)
