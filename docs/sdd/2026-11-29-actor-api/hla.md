@@ -68,7 +68,7 @@ flowchart LR
   end
 ```
 
-Three mounts, one operation list, one version line:
+Three mounts and one version line, the general API and the web mount sharing one operation list:
 
 - **The general API** at `/api/`, beside the reserved first segments `agent`, `web` and `operator`.
   It serves the operation list to API keys and signed requests (FRD G1).
