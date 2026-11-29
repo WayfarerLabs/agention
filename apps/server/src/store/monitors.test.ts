@@ -608,6 +608,83 @@ describe("the nudge", () => {
     expect(await due()).toBe(true);
   });
 
+  // The tests below never advance the clock: every event lands in the same
+  // millisecond, so only the order they commit in can decide.
+  it("orders a check-in and the operator's message in the same millisecond as they came", async () => {
+    written();
+    fixture.seen(agent);
+    expect(await due()).toBe(false);
+    fixture.seen(agent);
+    written();
+    expect(await due()).toBe(true);
+  });
+
+  it("orders a check-in and a claim in the same millisecond as they came", async () => {
+    fixture.seen(agent);
+    written();
+    expect(claim(first)).toEqual({ replaced: false, go: true });
+    claim(first, "sent");
+    // The claim came after the check-in, so the agent has not answered it,
+    // and the operator writing again makes none due.
+    expect(lastNudge()).toMatchObject({ outcome: "sent", answered: false });
+    written();
+    expect(await due()).toBe(false);
+    // A check-in after it answers it, so what the operator writes next is due.
+    fixture.seen(agent);
+    expect(lastNudge()).toMatchObject({ outcome: "sent", answered: true });
+    expect(await due()).toBe(false);
+    written();
+    expect(await due()).toBe(true);
+  });
+
+  it("orders a check-in and a claim sent again in the same millisecond as they came", () => {
+    fixture.seen(agent);
+    written();
+    expect(claim(first)).toMatchObject({ go: true });
+    const held = latestId;
+    expect(claim(first, undefined, agent, fixture.store, held)).toMatchObject({ go: true });
+    // After a check-in, the same id is a new claim, refused with none due.
+    fixture.seen(agent);
+    expect(claim(first, undefined, agent, fixture.store, held)).toMatchObject({ go: false });
+  });
+
+  it("orders a check-in and the orphans it settles in the same millisecond as they came", async () => {
+    fixture.seen(agent);
+    written();
+    expect(claim(first)).toMatchObject({ go: true });
+    // Released as the first orphan since the check-in, so the nudge is due again.
+    await takenOver();
+    expect(nudgeRow()).toEqual(none);
+    expect(await due(second)).toBe(true);
+    expect(claim(second)).toMatchObject({ go: true });
+    const failed = latestId;
+    // A second since that check-in settles as failed.
+    await poll(first, { claim: "true", wait: "0" });
+    report(first, canBeNudged);
+    expect(nudgeRow()).toMatchObject({ nudge_id: failed, nudge_outcome: "failed" });
+    expect(await due()).toBe(false);
+    // A check-in after them counts, so the next orphan is released again.
+    fixture.seen(agent);
+    written();
+    expect(claim(first)).toMatchObject({ go: true });
+    await takenOver();
+    expect(nudgeRow()).toMatchObject({ nudge_claim_id: null, nudge_id: failed });
+    expect(await due(second)).toBe(true);
+  });
+
+  it("is due at most once between check-ins, though the server's clock steps back", async () => {
+    fixture.advance(minute);
+    written();
+    // The clock steps back to before the agent's last check-in.
+    fixture.advance(-2 * minute);
+    expect(claim(first)).toMatchObject({ go: true });
+    claim(first, "sent");
+    fixture.advance(2 * minute);
+    written();
+    expect(await due()).toBe(false);
+    expect(claim(first)).toMatchObject({ go: false });
+  });
+
   it("is due to none once claimed, across a server restart, until a check-in", async () => {
     written();
     expect(claim(first)).toMatchObject({ go: true });
@@ -955,6 +1032,23 @@ describe("stranded and ignored, for a session that can be nudged", () => {
     fixture.advance(1);
     expect(presence()?.quiet).toBe(false);
     expect(standing()).toBe("ignored");
+  });
+
+  it("is ignored where the agent checked in just after the message, in the same millisecond", () => {
+    fixture.advance(minute);
+    fixture.startThread(agent);
+    fixture.seen(agent);
+    fixture.advance(quiet);
+    expect(standing(2)).toBe("ignored");
+  });
+
+  it("is stranded, never ignored, where the agent checked in just before the message, in the same millisecond", () => {
+    fixture.advance(minute);
+    fixture.seen(agent);
+    fixture.startThread(agent);
+    // The nudge due for it never came, and both threads wait on it.
+    fixture.advance(quiet);
+    expect([standing(1), standing(2)]).toEqual(["stranded", "stranded"]);
   });
 
   it.each(["failed", "stopped"] as const)(
