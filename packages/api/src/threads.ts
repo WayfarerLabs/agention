@@ -621,9 +621,10 @@ export const threadSummary = z.object({
     .boolean()
     .optional()
     .describe(
-      "Whether the session's latest nudge was claimed at or after the earliest message of yours " +
-        "here it has not read, so it is the nudge that message is waiting on; false where there " +
-        "is no such message or no nudge since it.",
+      "Whether the session's latest nudge was claimed after the earliest message of yours here " +
+        "it has not read was written, by the order they happened in, even within one " +
+        "millisecond, so it is the nudge that message is waiting on; false where there is no " +
+        "such message or no nudge since it.",
     ),
 });
 export type ThreadSummary = z.infer<typeof threadSummary>;
