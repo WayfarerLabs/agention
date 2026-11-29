@@ -45,8 +45,12 @@
   answers `thread_id`. The stored key `thread` means the per-session number, which the comment
   beside `checkReferences` records.
 - **Write digests.** `writeDigest` keeps hashing `{session, thread: <per-session number>}`
-  (`threads.ts:706-710`, `817-821`), taken from the thread's row, so a request id retried after the
-  upgrade keeps its original answer (E2); `replayed` rebuilds the answer from rows
+  (`threads.ts:706-710`, `817-821`), taken from the thread's row. A write's references are hashed
+  too (`apps/server/src/store/digest.ts:22`), and today the digest is taken before references are
+  stored (`threads.ts:593`, `706`, `255`), so creating and sending first turn each reference's
+  `thread_id` into the stored form, `thread` with its per-session number within the authorized
+  session, and hash and store that one form. A request id retried after the upgrade then keeps its
+  original answer whichever API version sent it (E2); `replayed` rebuilds the answer from rows
   (`threads.ts:126-150`), now with `thread_id`.
 - **List cursors** keep their ties on `session_id, number`
   (`apps/server/src/store/thread-lists.ts:272-306`), which are internal and say nothing about other
@@ -73,13 +77,15 @@ one answers `not_found` on every mount, as an unknown route does
 (`packages/api/src/routes.ts:15`). The store's operations take `{id}`; one store step reads the
 thread with its session and agent and calls `authorize` on that session
 (`apps/server/src/identity.ts:172-187`) inside the operation's transaction. An unknown id and
-another session's id both fail as `not_found` before any of the thread's content is read (N10). The
-16 `authorizeSession` calls, 9 `requireThread` calls, and 16 uses of `target.thread` in
-`apps/server/src/store` move to it.
+another session's id both fail as `not_found` before any of the thread's content is read (N10).
+Every store operation addressing an existing thread moves to it: the 9 `requireThread` calls, the 16
+uses of `target.thread`, and the `authorizeSession` calls among them. Operations that address a
+session, such as creating a thread, listing, waiting, and updating the session's status, keep
+`authorizeSession`.
 
 **The old-address lookup**, on the web mount only: `GET /s/:agent/:session/threads/:number/id`
 answers `{id}` for a thread the operator may read, and `not_found` otherwise. It serves old web
-addresses, notifications from old service workers, and the one-time draft move (N8, E2).
+addresses, notifications from old service workers, and the draft move (N8, E2).
 
 **Bulk and action targets** (`packages/api/src/thread-lists.ts:559-670`): `{agent, session, thread}`
 becomes `{thread_id}`, in requests and results, and `/threads/actions/matching` answers `thread_id`.
@@ -97,8 +103,8 @@ refused for its missing `thread_id`.
   (`apps/server/src/push/encryption.ts:12`, its largest-payload test at
   `encryption.test.ts:94-104`), so `paddedLength` grows from 1024 to 1088 bytes, still one size for
   every message and well within the smallest push service limit. The old fields, and the larger
-  record, go in the cleanup release: the first release more than 30 days after this one, which also
-  removes the draft move below.
+  record, go in the first release more than 30 days after this one, since an old service worker is
+  replaced once its windows close or a day passes without an update check.
 - `docs/api/openapi.json` is regenerated; its `info.version` names agent API 9 and the operator
   API's version.
 
@@ -110,9 +116,10 @@ refused for its missing `thread_id`.
   with a mocked oldest.
 - **Dead version gates go.** The three constants the `added[]` table uses
   (`codeLinksAgentApiVersion`, `summaryLinksAgentApiVersion`, `settledAgentApiVersion`,
-  `agent-api.ts:21-30`) and their uses in `openapi.ts` and the tests are deleted. The empty table
-  and `answerAsStatedVersion` stay: `CONTRIBUTING.md`'s rule needs them for the next field added
-  while `oldest` stays at 9, and the empty table shows where it goes.
+  `agent-api.ts:21-30`) and their uses in `openapi.ts` and the tests are deleted. With version and
+  oldest both 9, no answer needs reshaping, so the `added[]` table and `answerAsStatedVersion`
+  (`agent-api-version.ts:64-139`) go too; version validation stays. The next field added while
+  `oldest` stays at 9 brings the mechanism back, which `CONTRIBUTING.md` "The agent API" describes.
 - **The rule changes.** `CONTRIBUTING.md` "The agent API" and review check A12 say that the agent
   routes accept what every released bridge at or above `oldest` sends, that older ones are refused
   with the update answer, and that the gate checks both.
@@ -177,8 +184,10 @@ API's list filter and saved views share the part.
   (`apps/web/src/device.ts:186-311`). Since answers no longer carry the number, one pass when the
   app starts moves every old `agention.draft.*` key, at most 50 (`device.ts:203`), through the
   old-address lookup, and forgets a draft only when the lookup answers `not_found`; any other
-  failure, such as being signed out or offline, keeps the draft for the next start. Drafts expire
-  after 30 days, so the pass is removed by the first release more than 30 days after this one.
+  failure, such as being signed out or offline, keeps the draft for the next start. The pass runs at
+  every start, since a page left open across the upgrade keeps writing drafts under old keys until
+  it is reloaded, and it stays until browser drafts themselves are retired by the drafts effort
+  (agention#212), which moves drafts to the server.
 - **Notifications**: the new service worker tags and opens by `thread_id`, reading old payloads too,
   and its text leads with `#123`. An old service worker lives on beside the new page until every
   window closes, since the app never calls `skipWaiting`: when it opens a window it uses the old
@@ -226,15 +235,16 @@ thread's id differs from its per-session number and a test reading the wrong one
 
 - **Store:** a thread cannot be deleted; references written by `thread_id` and read back with it,
   old stored references included; the cross-session reference refusal; digests equal for a write
-  before and after the change; the search part, alone and with other words.
+  before and after the change, including a write with references retried through the new API with
+  numbers that differ; the search part, alone and with other words.
 - **HTTP:** every `/t/:id` route for another session's id and an unused id (one answer); the web
   mount's old thread routes answering `not_found`; the old-address lookup; bulk targets with
   `thread_id`; version 8 refused with the update answer; the push payload at its largest within the
   record; the operator API's served versions.
 - **Bridge:** each tool by `thread_id`; the compatibility suite as above.
 - **Web:** the forms, `/t/:id`, `/t/:id.:seq` opening at its message, the copy control, the old
-  route's redirect, the draft move, the service worker's old and new payloads, and the page
-  accepting an old worker's `open-thread`.
+  route's redirect, the draft move (including a draft an old open page edited after the upgrade),
+  the service worker's old and new payloads, and the page accepting an old worker's `open-thread`.
 - **Browser (e2e):** opening by both addresses, copying, searching `#123`, an old address.
 
 ## Decision record

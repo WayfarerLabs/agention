@@ -39,16 +39,17 @@ Each box lands in the feature's pull request, with the docs that its change make
       search part counting `#123` as a word; the old-address lookup; bulk and action targets by
       `thread_id`; a comment beside the read-by-id function on what the per-session number serves; a
       test that a thread cannot be deleted.
-- [ ] HTTP: the thread operations at `/t/:id`, neighbors included; the old-address lookup on the web
-      mount; the push record's padded length; the API reference regenerated.
+- [ ] HTTP: the thread operations at `/t/:id`, neighbors included; the version-reshaping `added[]`
+      table and `answerAsStatedVersion` removed; the old-address lookup on the web mount; the push
+      record's padded length; the API reference regenerated.
 - [ ] Audit: `ThreadRef` without `number`; names `#123` and `#123.4`.
 - [ ] Bridge: `thread_id` on every tool that takes a thread, `/t/:id` paths, descriptions; the
       compatibility suite deciding per release (refusal below oldest, the full drive at or above,
       with differing numbers), its dead feature branches removed.
 - [ ] Web: `/t/:id` and `/t/:id.:seq` routes and `threadHref`; the old route's lookup and redirect;
-      N5's forms; opening at a message; the copy control; keys by id; the one-time draft move, with
-      its removal date; the service worker by `thread_id`, reading old payloads, and the page
-      accepting an old worker's `open-thread`.
+      N5's forms; opening at a message; the copy control; keys by id; the draft move at every start;
+      the service worker by `thread_id`, reading old payloads, and the page accepting an old
+      worker's `open-thread`.
 - [ ] Agents' guidance: system-wide numbers, "Agention thread #123" outside Agention, listing again
       after an update; the worked example; the generated plugins regenerated.
 - [ ] Docs: ADR 0010; `docs/architecture.md`, `docs/web-ui.md`, `docs/operator-guide.md`,
