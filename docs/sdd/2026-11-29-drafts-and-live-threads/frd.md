@@ -1,0 +1,188 @@
+# Drafts and live threads: Functional Requirements
+
+- Status: Draft, for the operator's acceptance. Nothing is built until the operator accepts it.
+- Date: 2026-11-29
+- Repository: `WayfarerLabs/agention`, which holds this SDD; paths below are relative to its root
+- Ownership: the operator owns these requirements. The effort lead owns the HLA, plan, and LLDs and
+  records operator rulings here verbatim or as close transcription.
+- Origin: the operator's thread "Better draft and 'update while viewing' behavior" in Agention
+  (thread 43 of the session `agention-claude/agention-claude`, 2026-11-29). The operator reported
+  that authored text is lost on leaving, that a thread updating while they work is abrupt and can
+  lose an answer's notes, and that a new message both shows at once and triggers the stale warning
+  on send. Offered a proposal, the operator picked drafts on the server, saved automatically,
+  updates held while writing, and a design doc, adding: "let's be sure they're not immediately
+  counted as read", and later: "While it definitely shouldn't be immediately read, it also shouldn't
+  be impossible to mark read. We just need to find the right line." Issue: agention#212. Research:
+  [prior art](prior-art-research.md).
+
+## Why this exists
+
+The operator writes replies, answers asks, and starts threads, often on a phone, often in pieces,
+and often on more than one device. Today the web UI keeps only a reply's text and details, only in
+the browser that typed them; answers, notes, and a new thread's words vanish when the operator
+leaves without sending. While the operator writes, new messages appear under them, and the send is
+then refused as stale anyway; an answer to an ask that the agent revises meanwhile is dropped, notes
+and all. And the page marks every message it shows as read the moment it shows it, which agents read
+as the operator having seen it.
+
+Whatever the operator writes should be there when they come back, on any device, until they send or
+discard it. A thread they are writing in should hold still until they choose to see what arrived,
+and lose nothing of theirs when they do. And "read" should mean the operator had a real chance to
+see the message.
+
+## Who this is for
+
+- **The operator**, the one human, on a phone first and on a desktop browser, often switching
+  between them.
+- **Agents**, who see how far the operator has read a thread and act on it.
+
+## Functional requirements
+
+### Drafts
+
+**D1. Everything written is a draft.** For each thread, everything the operator writes or stages and
+has not sent is its draft: the reply's text and details, the answers on ask cards (picks, "Other"
+words, notes, and declines), a staged change of answers or edit of a message, whether the reply
+settles the thread, the files attached to it, and the point in the thread it was written against. A
+recording in progress is not, since it cannot be resumed; its transcript is, once it lands in the
+text. A draft holds whatever the composer holds, within a size bound of its own.
+
+**D2. A new thread's draft.** A thread being started in a session has a draft too: its title, text,
+details, and files, one per session. The session's row in the Sessions list marks it; closing the
+sheet keeps it, and **Discard draft** drops it.
+
+**D3. Kept on the server, the operator's own.** Drafts are kept by the server, so a draft started on
+one device is there on every other, and in backups. They are the operator's alone: agents never see
+a draft or learn that one exists. A draft's contents are read and written only by the web UI; the
+operator API offers D6's filter, which tells a program which threads have drafts but not what they
+hold.
+
+**D4. Saved as the operator works.** A draft is saved as it changes, with no save action and no
+prompt on leaving, and the page shows whether it is saved. A change the server has not yet
+confirmed, for example while the device is offline, is kept on the device until it is, and the page
+says so; signing out clears that copy. **Discard draft**, which asks first, is the way to drop a
+draft; emptying everything in it ends it too. Sending ends what was sent, and archiving a thread
+keeps its draft. Saving a draft records nothing in the audit log, as reading does not, since it
+changes nothing anyone else sees; sending does, as today.
+
+**D5. Two pages, one draft.** When the operator changes a draft on one device or tab while another
+shows an older copy, nothing is overwritten silently: the older page says the draft changed
+elsewhere and offers to load it, keeping the operator's own words until they choose. A copy kept on
+a device while offline (D4) meets a newer draft the same way when it comes back.
+
+**D6. Finding drafts.** The thread list marks a thread that has a draft and filters by it, with a
+count, kept in the list's address and in saved views, and offered by the operator API. A notifying
+view may use the filter, for example to hear when an agent writes in a thread the operator is
+drafting. The filter finds drafts on archived threads too.
+
+**D7. Files in a draft** keep today's lifetime: a file waiting to be sent lasts a day after it was
+uploaded, within today's limits. A draft whose file has expired says so, and the operator attaches
+it again. Leaving the page keeps a draft's files.
+
+**D8. How long drafts last**, by open question 2.
+
+**D9. Nothing lost in the move.** A draft this browser kept before the change moves to the server
+the first time the web UI opens after it. When the server already has a different draft for that
+thread, for example one another device moved first, the operator chooses between them as in D5, and
+the browser keeps its copy until they do; an identical copy simply merges. A draft leaves the
+browser once the server holds it or the operator has chosen.
+
+### Threads that hold still
+
+**H1. Held while writing.** While the open thread has a draft, messages that arrive after the point
+the draft was written against are not shown in place, including those that arrived while the
+operator was away or writing on another device: the page says how many there are and offers to show
+them, and nothing on the page moves or changes under the operator. With no draft, the thread shows
+new messages as they arrive, as today. When a draft ends, messages already held stay behind the
+offer until the operator shows them.
+
+**H2. Showing what arrived.** Showing the held messages moves the draft's point to the newest shown.
+When showing them would clear something of the operator's (a pick or a decline on an ask that was
+revised, withdrawn, or answered), the page says what first, and the operator shows them or keeps
+writing.
+
+**H3. The operator's words survive a changed ask.** When an ask the operator is answering is
+revised, withdrawn, or answered elsewhere, their notes and "Other" words stay in the draft, marked
+as written for the earlier version, and the operator can move them to an ask of their choosing. Send
+waits while words wait for an ask, until the operator moves or removes them. Picks and declines on
+that ask are cleared, visibly.
+
+**H4. Sending with messages held.** Sending while messages are held is refused as stale, as today,
+the draft is kept, and the page offers what arrived with H2's notice. The stale notice counts only
+messages after the draft's point.
+
+### Reading
+
+**R1. Read means seen.** The operator's read mark on a thread advances only through messages the
+operator has had a real chance to see, by the rule open question 1 settles; a message taller than
+the screen can be read too. Loading a message onto the page is not enough by itself; neither is a
+notification, a list row, or a page in the background.
+
+**R2. Acting on a thread reads it.** Sending a reply or answers, archiving, and marking read each
+read the thread through what the operator acted on, as today.
+
+**R3. Held messages are not read** until they are shown and meet R1.
+
+**R4. Never impossible.** Whatever the rule, the operator can always mark a thread read: from the
+list, by archiving, and from the thread itself. Marking unread works as today.
+
+**R5. Honest to agents.** Agents keep seeing how far the operator has read, and the guidance shipped
+to them says what it means under the new rule. Since that changes what an agent API field means, the
+agent API's version says so, as the contributing guide requires.
+
+Since reading takes a real look, the unread counts and the Threads tab's badge can stay up longer
+than today, and a thread whose notification the operator tapped but did not read notifies again only
+once it is read, as today's rule for notified threads already works.
+
+### Engineering
+
+**E1. Compatibility.** Released bridges keep working under the agent API's versions.
+
+**E2. Tests** cover D1's parts round-tripping through the server, D3's privacy from agents, D4's
+unconfirmed copy and sign-out, D5's conflict, D6's filter, D7's expired file, D9's move (including
+two devices moving different copies), H1 to H4, R1 to R5, and the browser flows: writing on one
+device and finishing on another, holding and showing new messages, a revised ask keeping the
+operator's words, and reading by the chosen rule.
+
+## Out of scope
+
+- **Drafts for agents.** Agents write through their own tools; nothing here keeps theirs.
+- **Several drafts per thread.** One draft per thread and one new-thread draft per session.
+- **A draft's history.** The latest version is what is kept.
+- **Merging two pages' edits.** D5 offers one copy or the other, never a merge.
+- **Recordings.** An in-progress recording is not kept (D1).
+
+## Definition of done
+
+- The requirements above hold on `main`, each shown by tests at the levels E2 names.
+- The operator starts a reply with answers and notes on the phone, finishes it on the desktop, and
+  finds it by the list's draft filter; writes undisturbed while messages arrive, shows them when
+  ready, and keeps their words when an ask changes; and messages count as read by the chosen rule,
+  never just by appearing.
+- The permanent docs (`docs/web-ui.md`, `docs/architecture.md`, `docs/operator-guide.md`,
+  `docs/operator-api.md` and the regenerated `docs/api/openapi.json`, `SECURITY.md`, whose "Drafts
+  stay in the browser's storage" and audit entries change, the review checklist's draft checks, the
+  screenshots that show the list row, and the guidance shipped to agents) describe drafts, holding,
+  and reading with no reference to this SDD, and a decision record says why drafts live on the
+  server.
+- Gates and CI pass, and the effort ships in a release.
+
+## Open questions
+
+Asked in Agention, each with a recommended answer; the answers become rulings below.
+
+1. **When does a message count as read?** Recommended: the read mark advances through the last
+   message whose end has been on screen for about a second while the page is in front of the
+   operator (visible and focused), plus R2's actions. One rule for every message, short or tall, and
+   honest to agents, close to Discourse and Teams. The alternatives: through whatever is on screen
+   at all while the page is visible (today's rule, minus scrolled-off and held messages), which is
+   quick but counts a glance; or only by an explicit action (reply, answer, archive, mark read),
+   which is the most honest but leaves most threads unread unless the operator acts.
+2. **How long do drafts last?** Recommended: until sent or discarded. On the server a forgotten
+   draft is a little text, files keep their own one-day lifetime (D7), and the filter finds old
+   drafts to discard. The alternative removes a draft left untouched for 30 days, as the browser's
+   drafts are today, which bounds clutter but can lose work.
+
+## Operator rulings
+
+None yet.
