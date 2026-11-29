@@ -94,12 +94,12 @@ and a session may use a signed request. Enrollment refuses any other pairing, an
 record names the actor type it belongs to. Allowing another pair is a change to enrollment and to
 that method's record.
 
-**A4. Protections kept.** Everything a passkey sign-in alone may do today stays so, and what needs a
-recent sign-in (within ten minutes) today still does: creating, listing and revoking API keys,
-adding and removing passkeys, reading and changing Settings, transcribing, seeing or setting which
-views notify, and turning a device's notifications on. No API key or signed request can do any of
-them. A leaked key therefore cannot mint keys, redirect dictation audio, spend the transcription
-provider, or reach notifications.
+**A4. Protections kept.** What only a passkey sign-in may do today stays so: creating, listing and
+revoking API keys, adding and removing passkeys, reading and changing Settings, transcribing, seeing
+or setting which views notify, and turning a device's notifications on. No API key or signed request
+can do any of them. What needs a recent sign-in (within ten minutes) among them today still does. A
+leaked key therefore cannot mint keys, redirect dictation audio, spend the transcription provider,
+or reach notifications.
 
 **A5. Credentials belong to actors.** Every credential belongs to one actor and keeps what its
 method needs: when it was created and last used, when it expires and whether it was revoked, where
@@ -133,9 +133,10 @@ it is always the author, and agents do not read it. How a delegated message's au
 decided with delegation (Out of scope).
 
 **V1. Reads answer for the caller.** A thread's derived state (unread, the asks waiting on the
-caller, stranded, ignored) is read for the calling actor, and the thread's read marks are answered
-as a list of its participants with their roles. A thread still has two participants (Out of scope),
-but no operation's contract names them as an agent side and an operator side.
+caller) is read for the calling actor, and the thread's read marks are answered as a list of its
+participants with their roles. A thread still has two participants (Out of scope), but no
+operation's contract names them as an agent side and an operator side. What only the operator sees
+today (presence, stranded, ignored, groups, tags, saved views) stays the operator's.
 
 ### Compatibility
 

@@ -62,7 +62,7 @@ flowchart LR
   W[Web UI] -->|cookie, CSRF| M[Web mount]
   subgraph Server
     G[General API /api/, version 9 on] --> O
-    A[Agent mount /api/agent/] --> O
+    A[Agent mount /api/agent/, frozen at 8] --> F[Today's agent operations] --> S
     M --> O
     O[One operation list, each naming its methods and actor types] --> S[Store: scopes re-checked]
   end
@@ -72,8 +72,10 @@ Three mounts, one operation list, one version line:
 
 - **The general API** at `/api/`, beside the reserved first segments `agent`, `web` and `operator`.
   It serves the operation list to API keys and signed requests (FRD G1).
-- **The agent mount** at `/api/agent/` serves the same list at versions 1 to 8 of the same line, for
-  every released bridge (FRD C1), through the downgrade it already applies (Versioning).
+- **The agent mount** at `/api/agent/` serves versions 1 to 8 of the same line, for every released
+  bridge (FRD C1): today's agent operations, at today's paths, as their own declarations over the
+  same store functions, answering through the downgrade it already applies (Versioning). It gains no
+  operation, so its unbound tokens reach nothing new.
 - **The web mount** stays at `/api/web/`, in process (FRD G2). It attaches the same list with the
   browser session, plus the browser mechanics. Parity holds by construction, and a test holds the
   web mount's own routes to the named mechanics.
@@ -159,6 +161,11 @@ A7) a token also carries:
   arrived on, as DPoP does;
 - `iat`: when it was made, within the five-minute bound.
 
+The general API refuses a signed request missing any of them, so a token made for the agent mount
+works only there. Registration on the general API (`POST /api/registrations`) takes a token bound
+the same way, checked against the key it submits; the agent mount keeps its registration route for
+released bridges.
+
 What it leaves, as accepted residual risk: a token covers neither the body nor the query, so whoever
 captures one in transit can repeat that method and path with another body within its lifetime. TLS
 and the short lifetime bound that; a body digest would cost hashing every upload on both sides. A
@@ -175,17 +182,23 @@ An operation's declaration names, beside its scope:
 - `actors`: the actor types it serves;
 - `recentSignIn`: whether it needs a passkey sign-in within ten minutes (FRD A4).
 
-| Operations                                                                                                            | Actors                                             | Methods                          | Recent sign-in   |
-| --------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------- | -------------------------------- | ---------------- |
-| a thread and its messages, marks, files and uploads, as a participant; the thread list; the wait                      | person, session                                    | passkey, API key, signed request | no               |
-| report a session's status                                                                                             | session (its own)                                  | signed request                   | no               |
-| start a thread                                                                                                        | session (with the operator), person (on a session) | all three                        | no               |
-| sessions, a session's log, groups and tags, registrations and their approval, saved views, what waits on the operator | person                                             | passkey, API key                 | no               |
-| create, list and revoke API keys; add, rename and remove passkeys; change Settings; transcribe                        | person                                             | passkey                          | yes, where today |
-| read Settings                                                                                                         | person                                             | passkey                          | no               |
-| which saved views notify, and the devices Settings lists                                                              | person                                             | passkey                          | yes, where today |
+| Operations                                                                                                                                                                                              | Actors                                             | Methods                          | Recent sign-in   |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------- | -------------------------------- | ---------------- |
+| a thread and its messages, marks, files and uploads, as a participant                                                                                                                                   | person, session                                    | passkey, API key, signed request | no               |
+| a session's own thread list and wait, as the agent mount's today                                                                                                                                        | session (its own)                                  | signed request                   | no               |
+| report a session's status                                                                                                                                                                               | session (its own)                                  | signed request                   | no               |
+| start a thread                                                                                                                                                                                          | session (with the operator), person (on a session) | all three                        | no               |
+| the thread list with its filters, counts and neighbors, the wait across sessions, sessions, a session's log, groups and tags, registrations and their approval, saved views, what waits on the operator | person                                             | passkey, API key                 | no               |
+| create, list and revoke API keys; add, rename and remove passkeys; change Settings; transcribe                                                                                                          | person                                             | passkey                          | yes, where today |
+| read Settings                                                                                                                                                                                           | person                                             | passkey                          | no               |
+| which saved views notify, and the devices Settings lists                                                                                                                                                | person                                             | passkey                          | yes, where today |
 
-Registration itself stays a route of its own, authenticated by the key it submits, as today.
+Registration stays a route of its own, authenticated by the key it submits, as today.
+
+What `SECURITY.md` "Isolation" and checklist A3 keep from agents stays the operator's: presence,
+stranded and ignored, groups, tags, saved views and the thread list's filters on them. They are
+answered only by operations whose `actors` is the person, and the thread read answers presence and
+stranded only to the audience, as `packages/api/src/threads.ts:572-575, 603-604` do today.
 
 ### What replaces "no credential works on another's surface"
 
@@ -227,32 +240,37 @@ cannot do today becomes possible, as `SECURITY.md` "API keys" and "Notifications
 - **Participants.** A thread read answers `participants`, each with its actor, its role (requester
   or audience, on which answers and withdrawals depend) and its read mark, in place of the
   `requester` and `audience` cursors. The rest of a thread's derived state is already the caller's.
-- **One operation per meaning.** Where today's mounts serve two operations for one meaning, the
-  general API serves one, whose rules follow the caller:
+- **One operation per path.** Where today's mounts serve two operations on one path, the general API
+  serves one, whose rules follow the caller:
 
 | Today                                                                  | General API                                                                      |
 | ---------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
 | `createThread` (agent) and `startThread` (operator), same path         | `startThread`: a session starts one with the operator, a person one on a session |
 | `sendMessage` with the session's status (agent) and without (operator) | `sendMessage`, whose body may carry the status only from the session itself      |
-| `listSessionThreads` (agent) and `listThreads` (operator)              | `listThreads`, over the threads the caller takes part in, with the same filters  |
-| `waitForThreads` per session (agent) and across sessions               | `waitForThreads`, across the caller's threads, optionally one session            |
 | `/attention` (web only)                                                | `countAttention`, the operator's waiting counts                                  |
 
+- **Two lists and two waits stay.** A session's own list and wait (`/s/:agent/:session/threads`,
+  `/s/:agent/:session/wait`) and the operator's across sessions (`/threads`, `/wait`) already have
+  their own paths, and they answer different things: the operator's carries filters, groupings,
+  counts and presence an agent never sees. Merging them would mean refusing most of one to a
+  session, so each stays its own operation for its own actor type.
 - **Two participants stay.** The store keeps a requester and an audience (FRD V1).
 
 ## Versioning
 
 - **One line, continued.** The general API continues the agent API's numbering: its first version is
   9, stated in the header `Agention-API` on every answer, refusals included. The agent mount serves
-  versions 1 to 8 from the same operation list under `Agention-Agent-API`, as today.
+  versions 1 to 8 under `Agention-Agent-API`, as today.
 - **Required on the general API.** A general API request without `Agention-API` is refused with the
   fix, so a program never silently gets an old version's answers. The agent mount keeps reading a
   missing header as version 1, as released bridges rely on.
 - **The downgrade grows by one entry.** Answers are built at the newest version and downgraded to
   the version a request states (`agent-api-version.ts:75-137`). Version 9's entry turns
-  `participants` back into the cursors, drops `method` and `authority`, and maps the merged
-  operations back to their agent paths, so the agent mount answers exactly as today. Today the
-  mechanism only drops fields; it grows to rename one.
+  `participants` back into the cursors and drops `method` and `authority`, so the agent mount
+  answers exactly as today. Its requests need no translation: its declarations keep today's paths
+  and inputs, `createThread`'s and `sendMessage`'s with the session's status among them, over the
+  store functions the general API's `startThread` and `sendMessage` call. Today the mechanism only
+  drops fields; it grows to rename one.
 - **One rule for change.** Every change to the contract bumps the version, as the agent API's rule
   is today, so a released bridge and an operator's program get the same promise. ADR 0005's in-place
   change of meaning does not apply to the general API; the effort's ADR says so.
@@ -283,8 +301,8 @@ These are requests to the operator, since neither effort's artifacts are this ef
 - **The mount boundary goes.** An agent's signed request now reaches the same mount as the
   operator-only operations. A wrong `methods` or `actors` on one declaration would expose it. Tests
   over the whole list pin each operation's callers, and checklist A4 changes to review them.
-- **A large change touching every client.** Delivery 1 changes no contract; the agent mount answers
-  as today through the downgrade, proved by the released bridges' compatibility gate; the operator
+- **A large change touching every client.** Delivery 1 changes no contract; the agent mount keeps
+  today's operations and answers, proved by the released bridges' compatibility gate; the operator
   API's retirement is the one deliberate break, announced.
 - **Provenance changes what agents read.** The trust rule keeps today's meaning (FRD P2), reviewed
   against `SECURITY.md` and checklist A1 to A21; `authority` is answered but not read yet.

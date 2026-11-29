@@ -50,27 +50,29 @@ existing test passes unchanged in intent, and `scripts/check.sh` passes.
       the operator API's retirement or keeping, as the operator rules.
 - [ ] The general API mount at version 9, serving the operation list to API keys and signed
       requests, with signed requests bound to their request (FRD A7).
-- [ ] The agent mount serving the same list at versions 1 to 8 through the downgrade, answering
-      exactly as today, the released bridges' compatibility gate passing.
+- [ ] The agent mount serving today's agent operations at versions 1 to 8, as their own declarations
+      over the same store functions, answering exactly as today through the downgrade, and gaining
+      no operation; the released bridges' compatibility gate passing.
 - [ ] The web mount attaching the same list with the browser session, a test holding its own routes
       to the named browser mechanics (FRD G2), and the web UI moved to `participants`, the merged
       operations and provenance, showing a key-written message as written by the operator's program,
       in the browser tests.
 - [ ] The operator API retired with a `BREAKING CHANGE` and the operator API guide's mapping, or
       kept as the operator rules (FRD C2).
-- [ ] The OpenAPI document generated for the general API, marking the operations only a passkey
-      sign-in may call, with the agent mount's section kept while released bridges use it.
+- [ ] The OpenAPI document generated for the general API, with the agent mount's section kept while
+      released bridges use it.
 - [ ] The effort's ADR (FRD E1); permanent docs: `docs/architecture.md` "HTTP API", "Operations",
       "Versions of the APIs", "API documentation" and "An external issuer"; `SECURITY.md` "Security
       model" (the promise that replaces the mount boundary) and "API keys";
       `docs/review-checklist.md` A4 and A18; the operator API guide; `docs/web-ui.md`; CONTRIBUTING
       "The agent API" and "Generated API document"; README where it names the APIs.
-- [ ] Live run: an API key reading and writing threads through the general API with `curl`, refused
-      a passkey-only operation and refused without `Agention-API`; a signed request refused on
-      another URL and on the agent mount; the web UI on the general API's list.
+- [ ] Live run: an API key reading and writing threads through the general API with `curl`, and
+      refused without `Agention-API`; a signed request refused on another URL and on the agent
+      mount; the web UI on the general API's list.
 
-Done when the general API serves every operation, the agent mount answers as today, the web mount
-serves nothing outside the list but the browser mechanics, and the live run passes.
+Done when the general API serves every operation of the agent and operator APIs, the agent mount
+answers as today, the web mount serves nothing outside the list but the browser mechanics, and the
+live run passes.
 
 ## Delivery 3: the web-only features
 
@@ -79,7 +81,10 @@ serves nothing outside the list but the browser mechanics, and the live run pass
 - [ ] What waits on the operator, as the operator rules (FRD open choice 3), and key and passkey
       management, Settings, transcription and which views notify as operations of the list, only a
       passkey sign-in calling the latter, recent where today.
-- [ ] The web mount's own routes reduced to the browser mechanics.
+- [ ] The web mount's own routes reduced to the browser mechanics, and the OpenAPI document marking
+      the operations only a passkey sign-in may call.
+- [ ] Live run: an API key refused each passkey-only operation through the general API, and the web
+      UI doing each through its mount.
 - [ ] Permanent docs: `docs/architecture.md` "Web-only routes"; `SECURITY.md` "Voice",
       "Notifications" and "API keys"; ADRs 0002, 0003 and 0008 where they state web-only facts; the
       operator guide; the operator API guide.
