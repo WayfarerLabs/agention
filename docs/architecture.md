@@ -264,13 +264,14 @@ A thread changes only its latest sequence, which a trigger holds. A session reco
 last checked in, with the agent API version of that call, the check-in's number and the session's
 latest message position as it was made, when its bridge last made a background request, the nudge a
 bridge has claimed and not yet said the outcome of, by the attempt's id, the bridge's id, the
-server's clock and the number of the check-in it came after, and apart from it its latest nudge: the
-latest claim that settled, with its time, id, outcome, sent, stopped or failed, and check-in number;
-and the check-in number of the latest claim released as an orphan. `monitor_reports` holds each
-session's latest monitoring report, one row each, which the next replaces, its checks holding the
-report's shape, whether the session can be nudged and why it cannot be monitored or nudged among it.
-Checks hold the rest of what the store keeps true: one operator, whose id is 1; a registration's
-session set exactly when it is approved or revoked; and a message's detail only beside its text.
+server's clock, the number of the check-in it came after and the session's latest message position
+as it was made, and apart from it its latest nudge: the latest claim that settled, with its time,
+id, outcome, sent, stopped or failed, check-in number and message position; and the check-in number
+of the latest claim released as an orphan. `monitor_reports` holds each session's latest monitoring
+report, one row each, which the next replaces, its checks holding the report's shape, whether the
+session can be nudged and why it cannot be monitored or nudged among it. Checks hold the rest of
+what the store keeps true: one operator, whose id is 1; a registration's session set exactly when it
+is approved or revoked; and a message's detail only beside its text.
 
 `message_positions` gives every message a position among all messages, in the order they are
 written, which the operator's wait across sessions counts from. A message has no stable integer key
@@ -551,9 +552,11 @@ so a call refused later still counts.
   commits, so a check-in's order against each message and nudge is exact, even within one
   millisecond: a message came after it exactly when its position is above that, and a claim exactly
   when it records that check-in's number. A call after a message always counts as checking in since
-  it, and a check-in during a nudge, or in reply to one, always shows. Times serve display and the
-  quiet time; no decision of whether a check-in came first reads them. A stamp wakes no poll, though
-  it can end a nudge being due, since the bridge's claim checks again that one is.
+  it, and a check-in during a nudge, or in reply to one, always shows. A claim records the session's
+  latest message position too, so a message came before it exactly when its position is at or below
+  that. Times serve display and the quiet time; no decision of which of a check-in, a message and a
+  claim came first reads them. A stamp wakes no poll, though it can end a nudge being due, since the
+  bridge's claim checks again that one is.
 - A stamp writes only while the registration is still approved, so a revocation that commits as a
   token is verified stamps nothing.
 - A stamp that fails is logged and the call carries on, since presence is advisory.
@@ -587,10 +590,10 @@ From those the reads derive, against the request's clock and never stored:
      read nor archived. This reading does not look at the bridge's report, so a session that is
      busy, at another screen or held by a usage limit, which its bridge is due no nudge for, waits
      as if one were.
-  4. Otherwise it is neither until the latest nudge since the earliest message the agent has not
-     read failed or was stopped at the terminal, which strands it at once, its outcome saying why;
-     or was sent and was claimed longer ago than the quiet time; or, with none settled since, as
-     while one is under way, that message is older than the quiet time.
+  4. Otherwise it is neither until the latest nudge claimed after the earliest message the agent has
+     not read was written failed or was stopped at the terminal, which strands it at once, its
+     outcome saying why; or was sent and was claimed longer ago than the quiet time; or, with none
+     settled since, as while one is under way, that message is older than the quiet time.
   5. Then it is ignored where the agent last checked in after both that message and the latest
      nudge's claim, if any, and that message is older than the quiet time: the agent was there and
      left the thread unread.
@@ -605,13 +608,13 @@ From those the reads derive, against the request's clock and never stored:
   the session. A thread is never both, and a session that cannot be nudged has no ignored threads.
 
 Only the thread's audience, the operator, sees them, with the state and outcome the session last
-reported, which say why it is stranded, whether the latest nudge came since the earliest message the
-session has not read there (`nudged_since_unread`), so a stranded thread never names a nudge from
-before it, and, while it is connected, its bridge's latest report, as the sessions view's page
-carries it, so a stranded or ignored thread can say what the session's terminal shows; a grouped
-list's presence for a session or an agent carries quiet, last seen and connected, and neither state,
-outcome nor report. One function describes a session's presence for both reads (`presenceOf`,
-`apps/server/src/store/presence.ts`).
+reported, which say why it is stranded, whether the latest nudge was claimed after the earliest
+message the session has not read there was written, by their order (`nudged_since_unread`), so a
+stranded thread never names a nudge from before it, and, while it is connected, its bridge's latest
+report, as the sessions view's page carries it, so a stranded or ignored thread can say what the
+session's terminal shows; a grouped list's presence for a session or an agent carries quiet, last
+seen and connected, and neither state, outcome nor report. One function describes a session's
+presence for both reads (`presenceOf`, `apps/server/src/store/presence.ts`).
 
 ### Monitoring reports
 
@@ -670,15 +673,16 @@ and a replaced bridge is never told one is due.
 - **The claim.** The bridge claims a nudge on `POST .../monitor/nudge` (`recordNudge`) before it
   puts anything in the pane, by the attempt's `id`. `start`, in one transaction, goes ahead only
   from the bridge that acts for the session while a nudge is due, recording the claim, its time by
-  the server's clock, the attempt's id, the bridge's and the number of the agent's latest check-in,
-  and answers `go`; the same claim sent again by its bridge, as when its answer was lost, answers
-  `go` again and changes nothing while the agent has not checked in since it was claimed; after a
-  check-in, that id is claimed afresh, at a new time, only where a nudge is due again, so no nudge
-  is dated before a check-in that came after its claim. `done` carries the attempt's id and its
-  `outcome` and fills only the claim under way that id names, so sending it again, or for a claim
-  the server never took or has settled since, changes nothing: `sent`, `stopped` or `failed` settle
-  the claim as the session's latest nudge; `deferred` releases it, leaving the latest nudge as it
-  was, and wakes the session's channel, since the nudge is due again.
+  the server's clock, the attempt's id, the bridge's, the number of the agent's latest check-in and
+  the session's latest message position, and answers `go`; the same claim sent again by its bridge,
+  as when its answer was lost, answers `go` again and changes nothing while the agent has not
+  checked in since it was claimed; after a check-in, that id is claimed afresh, at a new time, only
+  where a nudge is due again, so no nudge is dated before a check-in that came after its claim.
+  `done` carries the attempt's id and its `outcome` and fills only the claim under way that id
+  names, so sending it again, or for a claim the server never took or has settled since, changes
+  nothing: `sent`, `stopped` or `failed` settle the claim as the session's latest nudge; `deferred`
+  releases it, leaving the latest nudge as it was, and wakes the session's channel, since the nudge
+  is due again.
 - **Orphans.** A claim under way is never taken as sent. When a bridge other than the one that made
   it takes the session, by the poll, report or nudge's claim or outcome that makes it the one
   acting, as after a restart or a takeover mid-nudge, the claim is an orphan, and nothing proves its

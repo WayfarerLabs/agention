@@ -48,17 +48,18 @@ every check that can be made before each key.
   server restart, a bridge restart and the takeover of ADR 0010's one acting bridge, even one in the
   middle of a nudge. An attempt that left nothing of its own in the pane is no nudge: it releases
   its claim, and the nudge stays due.
-- **A check-in is placed by order, never by time.** A check-in, a message and a claim can commit in
-  the same millisecond, so comparing their times would lose their order: a message just after a
-  check-in would make no nudge due, and a claim just after one would read as answered. Each check-in
-  is numbered and records the session's latest message position, which every message already has,
-  and each claim records the number of the check-in it came after; every decision of whether a
-  check-in came first compares those, and times are for showing and for the quiet time. A strictly
-  increasing clock was rejected: the store's one clock dates everything it keeps, API keys' and
-  passkeys' expiry and audit events among them, and pushing it ahead to keep the nudge's order would
-  make each of those something other than the time, for the nudge's sake alone. Since due-ness
-  orders nothing by time, a server clock stepping back cannot make a nudge due twice between
-  check-ins.
+- **Check-ins, messages and claims are placed by order, never by time.** They can commit in the same
+  millisecond, so comparing their times would lose their order: a message just after a check-in
+  would make no nudge due, a claim just after one would read as answered, and a message just after a
+  claim that failed would read as one that nudge was for, stranding its thread at once. Each
+  check-in is numbered and records the session's latest message position, which every message
+  already has, and each claim records both the number of the check-in it came after and that
+  position; every decision of which of them came first compares those, and times are for showing and
+  for the quiet time. A strictly increasing clock was rejected: the store's one clock dates
+  everything it keeps, API keys' and passkeys' expiry and audit events among them, and pushing it
+  ahead to keep the nudge's order would make each of those something other than the time, for the
+  nudge's sake alone. Since due-ness orders nothing by time, a server clock stepping back cannot
+  make a nudge due twice between check-ins.
 - **The texts are the bridge's own, and marked.** A nudge puts two texts in the pane: a warning that
   a nudge is coming and that typing anything stops it, and then one fixed message telling the agent
   to check in with Agention: read its unread threads and bring its status up to date. Both start

@@ -658,14 +658,15 @@ id: **nudged** and when, once the agent checked in; **not responding to the nudg
 sent and the agent has not checked in since; **nudge stopped at the terminal**; or **nudge failed**.
 A nudge under way shows nothing until its outcome comes, since it may yet be deferred. A failed
 nudge and one not responded to show in the warning's color; one stopped at the terminal does not. A
-thread whose latest nudge since your message failed or was stopped is stranded at once, saying
-which. An agent that checks in after a nudge without reading the thread it came for is not nudged
-for it again, so once `--quiet-minutes` pass after the nudge, the thread is ignored and says when
-the agent **checked in** without reading it, as it does for an agent that checked in after your
-message with no nudge due. The session's own page says whether it can be nudged. With these and
-**Connected** and its last check-in, you can tell a session that is offline, one that is online but
-not checking in, and one that did not respond to a nudge. The bridge logs each attempt it claimed by
-its id, outcome and step, never what was on the screen or what it typed.
+thread whose latest nudge, claimed after your message, failed or was stopped is stranded at once,
+saying which; one you wrote just after that claim, even within the same millisecond, is not, since
+that nudge was not for it. An agent that checks in after a nudge without reading the thread it came
+for is not nudged for it again, so once `--quiet-minutes` pass after the nudge, the thread is
+ignored and says when the agent **checked in** without reading it, as it does for an agent that
+checked in after your message with no nudge due. The session's own page says whether it can be
+nudged. With these and **Connected** and its last check-in, you can tell a session that is offline,
+one that is online but not checking in, and one that did not respond to a nudge. The bridge logs
+each attempt it claimed by its id, outcome and step, never what was on the screen or what it typed.
 
 ### Reaching the server through a tunnel
 
