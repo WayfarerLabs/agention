@@ -92,9 +92,9 @@ export async function pollMonitor(
 // its agent has not read, written after the agent last checked in, and no
 // nudge was claimed since that check-in. The session's own rows decide it,
 // so it holds across a server restart, a bridge restart and a takeover
-// alike. markCheckedIn stamps each check-in at the server's time, as a claim
-// is stamped, so the agent checking in after the claim, even while the nudge
-// is under way, counts as answering it.
+// alike. markCheckedIn numbers each check-in, and a claim records the number
+// of the latest, so the agent checking in after the claim, even while the
+// nudge is under way or in the same millisecond, counts as answering it.
 function nudgeDue(db: Database, sessionId: number, now: number): boolean {
   return (
     db
@@ -112,14 +112,15 @@ function nudgeDue(db: Database, sessionId: number, now: number): boolean {
 // claimNudge is a bridge's claim of the nudge due for its session, by its
 // attempt's id, in one transaction. It goes ahead only from the bridge that
 // acts for the session, as reportMonitor admits one, while a nudge is due: it
-// records the claim, at the server's time, with the attempt's id and the
-// bridge's, its outcome not yet known, so none is due again until the agent
-// checks in or the attempt is deferred, whatever bridge asks or however the
-// server restarts. The bridge's claim under way, sent again with its id, as
-// when its answer was lost, goes ahead again and changes nothing while the
-// agent has not checked in since it; after a check-in, that id is claimed
-// afresh, at a new time, only where a nudge is due again, so no nudge is
-// ever dated before a check-in that came after it was claimed.
+// records the claim, at the server's time, with the attempt's id, the
+// bridge's and the number of the agent's latest check-in, its outcome not yet
+// known, so none is due again until the agent checks in or the attempt is
+// deferred, whatever bridge asks or however the server restarts. The
+// bridge's claim under way, sent again with its id, as when its answer was
+// lost, goes ahead again and changes nothing while the agent has not checked
+// in since it; after a check-in, that id is claimed afresh, at a new time,
+// only where a nudge is due again, so no nudge is ever dated before a
+// check-in that came after it was claimed.
 export function claimNudge(
   store: Store,
   identity: Identity,
@@ -132,7 +133,7 @@ export function claimNudge(
       .prepare(
         `SELECT 1 FROM sessions
          WHERE id = ? AND nudge_claim_id IS ? AND nudge_claim_bridge IS ?
-           AND (last_seen_at IS NULL OR nudge_claimed_at > last_seen_at)`,
+           AND nudge_claim_seen_seq = last_seen_seq`,
       )
       .get(sessionId, id, query.bridge);
     if (again !== undefined) {
@@ -141,7 +142,8 @@ export function claimNudge(
     const go = nudgeDue(db, sessionId, now);
     if (go) {
       db.prepare(
-        `UPDATE sessions SET nudge_claimed_at = ?, nudge_claim_id = ?, nudge_claim_bridge = ?
+        `UPDATE sessions SET nudge_claimed_at = ?, nudge_claim_id = ?, nudge_claim_bridge = ?,
+           nudge_claim_seen_seq = last_seen_seq
          WHERE id = ?`,
       ).run(now, id, query.bridge, sessionId);
     }
@@ -194,8 +196,9 @@ function settleClaim(
   const { changes } = db
     .prepare(
       `UPDATE sessions SET nudged_at = nudge_claimed_at, nudge_id = nudge_claim_id,
-       nudge_outcome = :outcome, nudge_claimed_at = NULL, nudge_claim_id = NULL,
-       nudge_claim_bridge = NULL
+       nudge_outcome = :outcome, nudge_seen_seq = nudge_claim_seen_seq,
+       nudge_claimed_at = NULL, nudge_claim_id = NULL, nudge_claim_bridge = NULL,
+       nudge_claim_seen_seq = NULL
      WHERE id = :session AND nudge_claim_id = :id`,
     )
     .run({ session: sessionId, id, outcome });
@@ -208,7 +211,7 @@ function releaseClaim(db: Database, sessionId: number, id: string): boolean {
   const { changes } = db
     .prepare(
       `UPDATE sessions SET nudge_claimed_at = NULL, nudge_claim_id = NULL,
-         nudge_claim_bridge = NULL
+         nudge_claim_bridge = NULL, nudge_claim_seen_seq = NULL
        WHERE id = ? AND nudge_claim_id = ?`,
     )
     .run(sessionId, id);
@@ -219,10 +222,12 @@ function releaseClaim(db: Database, sessionId: number, id: string): boolean {
 // it: a claim made by a bridge other than the one taking the session, as
 // after a restart or a takeover mid-nudge. Nothing proves an orphan's text
 // reached the pane. The first orphan since the agent last checked in is
-// released, as deferred, so the nudge it was for is due again, and its
-// claim's time is kept as the latest orphan's; another since that check-in
-// settles as failed, so a bridge that keeps stopping mid-nudge strands the
-// thread rather than warning the agent again and again. A message its bridge
+// released, as deferred, so the nudge it was for is due again, and the
+// number of the check-in its claim came after is kept as the latest
+// orphan's; another since that check-in settles as failed, so a bridge that
+// keeps stopping mid-nudge strands the thread rather than warning the agent
+// again and again. Check-ins are told apart by number, never time, so one in
+// the same millisecond as a claim counts as it came. A message its bridge
 // submitted before it went wakes the agent, whose check-in ends the nudge
 // being due, so this never doubles a nudge the agent answered. Settling one
 // as failed records no audit event: no credential reported that outcome; the
@@ -233,7 +238,7 @@ function releaseClaim(db: Database, sessionId: number, id: string): boolean {
 function settleOrphan(db: Database, sessionId: number, taking: string): boolean {
   const orphan = db
     .prepare(
-      `SELECT nudge_claim_id AS id, nudge_orphan_claimed_at > COALESCE(last_seen_at, -1) AS again
+      `SELECT nudge_claim_id AS id, nudge_orphan_seen_seq = last_seen_seq AS again
        FROM sessions
        WHERE id = :session AND nudge_claim_id IS NOT NULL
          AND nudge_claim_bridge IS NOT :bridge`,
@@ -247,7 +252,7 @@ function settleOrphan(db: Database, sessionId: number, taking: string): boolean 
     settleClaim(db, sessionId, orphan.id, "failed");
     return false;
   }
-  db.prepare("UPDATE sessions SET nudge_orphan_claimed_at = nudge_claimed_at WHERE id = ?").run(
+  db.prepare("UPDATE sessions SET nudge_orphan_seen_seq = nudge_claim_seen_seq WHERE id = ?").run(
     sessionId,
   );
   return releaseClaim(db, sessionId, orphan.id);

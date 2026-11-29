@@ -26,7 +26,7 @@ import type { Database } from "../database/database.ts";
 import { readAttachments } from "./attachments.ts";
 import { readLinks, summaryLinksFor } from "./code-links.ts";
 import { authorFrom, authorOf } from "./directory.ts";
-import { connectedFor, type PresenceRow, presenceOf } from "./presence.ts";
+import { connectedFor, nudgeAnsweredOf, type PresenceRow, presenceOf } from "./presence.ts";
 import type { Store } from "./store.ts";
 
 // Reads of threads and messages, as a viewer sees them now. Everything about a
@@ -95,13 +95,13 @@ export function quietOf(sessions: string): string {
   return `(${sessions}.last_seen_at IS NULL OR ${sessions}.last_seen_at < :quiet_before)`;
 }
 
-// latestClaimOf says, for the sessions read as sessions, when their latest
-// nudge was claimed: the later of the claim under way and the latest nudge
-// that settled, either of which may be null, and null until a bridge first
-// claims one.
+// latestClaimOf says, for the sessions read as sessions, the number of the
+// check-in their latest nudge was claimed after (markCheckedIn): the later of
+// the claim under way's and the latest nudge that settled's, either of which
+// may be null, and null until a bridge first claims one.
 function latestClaimOf(sessions: string): string {
-  const claimed = `${sessions}.nudge_claimed_at`;
-  const settled = `${sessions}.nudged_at`;
+  const claimed = `${sessions}.nudge_claim_seen_seq`;
+  const settled = `${sessions}.nudge_seen_seq`;
   return `max(COALESCE(${claimed}, ${settled}), COALESCE(${settled}, ${claimed}))`;
 }
 
@@ -111,9 +111,11 @@ function latestClaimOf(sessions: string): string {
 // that its agent has not read, by the rule its own unread count follows,
 // written after the agent last checked in, where no nudge was claimed since
 // that check-in: none under way, and none settled, since an attempt deferred,
-// like an orphan released, releases its claim and leaves the nudge due. It
-// reads the session's own rows alone, never its bridge's report, so whether
-// the session can be nudged and is ready for it is the caller's to check.
+// like an orphan released, releases its claim and leaves the nudge due. The
+// order of check-ins, messages and claims decides it, never their times,
+// which can share a millisecond (markCheckedIn). It reads the session's own
+// rows alone, never its bridge's report, so whether the session can be
+// nudged and is ready for it is the caller's to check.
 export function nudgeDueSince(sessions: string): string {
   return `(
     SELECT min(due.created_at) FROM threads due_thread
@@ -123,9 +125,9 @@ export function nudgeDueSince(sessions: string): string {
       AND agent_mark.thread_id = due_thread.id
     WHERE due_thread.session_id = ${sessions}.id
       AND (${latestClaimOf(sessions)} IS NULL
-        OR ${latestClaimOf(sessions)} <= ${sessions}.last_seen_at)
+        OR ${latestClaimOf(sessions)} < ${sessions}.last_seen_seq)
       AND due.seq > max(COALESCE(agent_mark.read_seq, 0), COALESCE(agent_mark.archived_seq, 0))
-      AND (${sessions}.last_seen_at IS NULL OR due.created_at > ${sessions}.last_seen_at)
+      AND due.session_pos > ${sessions}.last_seen_pos
   )`;
 }
 
@@ -186,10 +188,10 @@ export function connectedOf(sessions: string): string {
 //     one is claimed and under way, that message was written before it. The
 //     latest nudge is the latest claim that settled: a claim under way is
 //     none yet, never sent, and an attempt deferred is none.
-//  6. Then it is ignored where the agent checked in at or after both that
-//     message and the latest nudge, if any, and that message was written
-//     before the quiet cut-off: the agent was there and left the thread
-//     unread for the quiet time.
+//  6. Then it is ignored where the agent checked in after both that message
+//     and the latest nudge's claim, if any, by their order (markCheckedIn),
+//     and that message was written before the quiet cut-off: the agent was
+//     there and left the thread unread for the quiet time.
 //  7. Otherwise it is stranded.
 //
 // Last comes the operator's group for its session, which only the operator's
@@ -215,11 +217,12 @@ export function threadsSeen(scope: string, lead: Lead = mostPressing): string {
         EXISTS (
           SELECT 1 FROM registrations r WHERE r.session_id = t.session_id AND r.status = 'approved'
         ) AS credential_active,
-        s.last_seen_at,
+        s.last_seen_at, s.last_seen_pos,
         ${quietOf("s")} AS quiet,
         ${connectedOf("s")} AS connected,
         mr.monitored, mr.profile, mr.condition, mr.since, mr.stopped_by, mr.resets_at, mr.nudge,
         mr.unable, mr.unable_since, s.nudged_at, s.nudge_id, s.nudge_outcome,
+        ${nudgeAnsweredOf("s")} AS nudge_answered,
         reported.state AS session_state, reported.outcome AS session_outcome,
         member.group_id, grouped.name AS group_name
       FROM threads t
@@ -329,6 +332,13 @@ export function threadsSeen(scope: string, lead: Lead = mostPressing): string {
             WHERE m.actor_id = base.other_actor_id AND m.thread_id = base.id
           ), 0)
         ) AS unread_by_other_since,
+        (
+          SELECT min(l.session_pos) FROM live_messages l
+          WHERE l.thread_id = base.id AND l.actor_id = :viewer AND l.seq > COALESCE((
+            SELECT m.read_seq FROM thread_marks m
+            WHERE m.actor_id = base.other_actor_id AND m.thread_id = base.id
+          ), 0)
+        ) AS unread_by_other_pos,
         EXISTS (
           SELECT 1 FROM live_messages l
           LEFT JOIN thread_marks m ON m.actor_id = base.other_actor_id AND m.thread_id = base.id
@@ -355,8 +365,8 @@ export function threadsSeen(scope: string, lead: Lead = mostPressing): string {
             joined.nudge_outcome IN ('stopped', 'failed') OR joined.nudged_at < :quiet_before,
             joined.unread_by_other_since < :quiet_before
           ) THEN NULL
-          WHEN joined.last_seen_at >= joined.unread_by_other_since
-            AND (joined.nudged_at IS NULL OR joined.last_seen_at >= joined.nudged_at)
+          WHEN joined.last_seen_pos >= joined.unread_by_other_pos
+            AND joined.nudge_answered IS NOT 0
             AND joined.unread_by_other_since < :quiet_before
             THEN 'ignored'
           ELSE 'stranded'

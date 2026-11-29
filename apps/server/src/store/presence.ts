@@ -22,19 +22,24 @@ import type { Store } from "./store.ts";
 export const connectedFor = 60_000;
 
 // markCheckedIn stamps the agent of the session a registration acts for as
-// checked in now, with the agent API version of its call, on every call, so
-// a check-in's order against each message and nudge is exact. A stamp wakes
-// no poll, though it can end a nudge being due: a claim checks again that
-// one is. The agent mount calls it on every call by an approved key but its
-// bridge's background ones, before the call's own work, in a transaction of
-// its own, so a call refused later still counts. A registration that is not
-// approved as it runs, pending or revoked since its token was verified,
-// stamps nothing.
+// checked in now, with the agent API version of its call, on every call. It
+// numbers the check-in and records the session's latest message position as
+// it commits, so a check-in's order against each message and nudge is exact
+// even where they share a millisecond: a message came after it exactly when
+// the message's position is above last_seen_pos, and a claim came after it
+// exactly when the claim records its number. Times serve display and the
+// quiet time alone. A stamp wakes no poll, though it can end a nudge
+// being due: a claim checks again that one is. The agent mount calls it on
+// every call by an approved key but its bridge's background ones, before
+// the call's own work, in a transaction of its own, so a call refused later
+// still counts. A registration that is not approved as it runs, pending or
+// revoked since its token was verified, stamps nothing.
 export function markCheckedIn(store: Store, registrationId: number, version: number): void {
   const { db } = store;
   db.transaction(() => {
     db.prepare(
-      `UPDATE sessions SET last_seen_at = :now, last_seen_version = :version
+      `UPDATE sessions SET last_seen_at = :now, last_seen_version = :version,
+         last_seen_seq = last_seen_seq + 1, last_seen_pos = last_pos
        WHERE id = (
          SELECT session_id FROM registrations WHERE id = :registration AND status = 'approved'
        )`,
@@ -104,12 +109,19 @@ export function monitorStateOf(row: MonitorRow): MonitorState {
   };
 }
 
+// nudgeAnsweredOf says, for the sessions read as sessions, whether their
+// agent checked in after their latest nudge was claimed, by the order of
+// check-ins, never their time: 1 or 0, and null until a nudge first settles.
+export function nudgeAnsweredOf(sessions: string): string {
+  return `(${sessions}.last_seen_seq > ${sessions}.nudge_seen_seq)`;
+}
+
 // The columns of a session's presence, as a read selects them: when its
 // agent last checked in, whether it is quiet and connected, as quietOf and
 // connectedOf say, its bridge's latest report, and its latest nudge: the
-// latest claim that settled, its columns null until one first does. A claim
-// under way is never selected, since it may yet be deferred, which is no
-// nudge.
+// latest claim that settled, with whether the agent has checked in since, as
+// nudgeAnsweredOf says, its columns null until one first does. A claim under
+// way is never selected, since it may yet be deferred, which is no nudge.
 export interface PresenceRow extends MonitorRow {
   last_seen_at: number | null;
   quiet: number;
@@ -117,14 +129,14 @@ export interface PresenceRow extends MonitorRow {
   nudged_at: number | null;
   nudge_id: string | null;
   nudge_outcome: NudgeState["outcome"] | null;
+  nudge_answered: number | null;
 }
 
 // presenceOf describes a session's presence as the operator sees it. A
 // report shows only while its bridge is connected, so a bridge that ended
 // never leaves its last one standing as current. The latest nudge shows
 // whether its bridge is connected or not, with its id and outcome, and
-// whether the agent has checked in since: a check-in stamped, at the
-// server's time, at or after the nudge's claim.
+// whether the agent has checked in since its claim.
 export function presenceOf(row: PresenceRow): SessionPresence {
   return {
     ...(row.last_seen_at === null ? {} : { last_seen_at: formatTimestamp(row.last_seen_at) }),
@@ -138,7 +150,7 @@ export function presenceOf(row: PresenceRow): SessionPresence {
             at: formatTimestamp(row.nudged_at),
             id: row.nudge_id,
             outcome: row.nudge_outcome,
-            answered: row.last_seen_at !== null && row.last_seen_at >= row.nudged_at,
+            answered: row.nudge_answered === 1,
           },
         }),
   };

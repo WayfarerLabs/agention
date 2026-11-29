@@ -537,23 +537,39 @@ describe("the nudge", () => {
     expect(nudged).toMatchObject({ outcome: "sent", answered: false });
   });
 
-  it("reads the latest claim as the later of a claim under way and the latest nudge, a clock stepped back included", async () => {
-    written();
-    const claimedAt = fixture.now;
-    fixture.advance(1);
-    fixture.seen(agent);
-    fixture.advance(1);
-    written();
-    // A nudge settled after the check-in, beside a claim under way that a
-    // clock stepped back dated before it.
-    fixture.db
-      .prepare(
-        `UPDATE sessions SET nudged_at = ?, nudge_id = ?, nudge_outcome = 'sent',
-           nudge_claimed_at = ?, nudge_claim_id = ?, nudge_claim_bridge = ? WHERE id = ?`,
-      )
-      .run(fixture.now + 1, newId(), claimedAt, newId(), first, agent.sessionId);
-    expect(await due()).toBe(false);
-  });
+  it.each([
+    ["the latest nudge", { claim: -1, nudge: 0 }],
+    ["a claim under way", { claim: 0, nudge: -1 }],
+  ])(
+    "reads the latest claim as the later of a claim under way and the latest nudge, %s being later",
+    async (_, after) => {
+      written();
+      const claimedAt = fixture.now;
+      fixture.advance(1);
+      fixture.seen(agent);
+      fixture.advance(1);
+      written();
+      // One came after the latest check-in, the other before it.
+      fixture.db
+        .prepare(
+          `UPDATE sessions SET nudged_at = :at, nudge_id = :nudge, nudge_outcome = 'sent',
+             nudge_seen_seq = last_seen_seq + :nudge_after, nudge_claimed_at = :at,
+             nudge_claim_id = :claim, nudge_claim_bridge = :bridge,
+             nudge_claim_seen_seq = last_seen_seq + :claim_after
+           WHERE id = :session`,
+        )
+        .run({
+          at: claimedAt,
+          nudge: newId(),
+          nudge_after: after.nudge,
+          claim: newId(),
+          bridge: first,
+          claim_after: after.claim,
+          session: agent.sessionId,
+        });
+      expect(await due()).toBe(false);
+    },
+  );
 
   it("goes ahead again, changing nothing, for the claim under way sent again with its id", () => {
     written();

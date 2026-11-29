@@ -630,7 +630,8 @@ describe("the bridge's nudge", () => {
         // The server takes the claim, and its answer is lost on the way.
         harness.server.fixture.db
           .prepare(
-            "UPDATE sessions SET nudge_claimed_at = ?, nudge_claim_id = ?, nudge_claim_bridge = ?",
+            `UPDATE sessions SET nudge_claimed_at = ?, nudge_claim_id = ?, nudge_claim_bridge = ?,
+               nudge_claim_seen_seq = last_seen_seq`,
           )
           .run(
             harness.server.fixture.now,

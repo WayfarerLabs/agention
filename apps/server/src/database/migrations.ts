@@ -946,27 +946,52 @@ export const migrations: readonly string[] = [
   ALTER TABLE monitor_reports ADD COLUMN unable_since INTEGER
     CHECK ((unable IS NULL) = (unable_since IS NULL));
 
+  -- A check-in's order against the session's messages and nudges, which its
+  -- time cannot give, since several can share a millisecond. last_seen_seq
+  -- numbers the agent's check-ins, from 1 for the first after this
+  -- migration, 0 before it; last_seen_pos is the session's latest message
+  -- position as the agent last checked in, so a message came after that
+  -- check-in exactly when its session_pos is above it. A session that
+  -- checked in before this migration takes the position of its latest
+  -- message written by the time it did.
+  ALTER TABLE sessions ADD COLUMN last_seen_seq INTEGER NOT NULL DEFAULT 0
+    CHECK (last_seen_seq >= 0);
+  ALTER TABLE sessions ADD COLUMN last_seen_pos INTEGER NOT NULL DEFAULT 0
+    CHECK (last_seen_pos BETWEEN 0 AND last_pos);
+  UPDATE sessions SET last_seen_pos = COALESCE((
+    SELECT max(m.session_pos) FROM messages m
+    WHERE m.session_id = sessions.id AND m.created_at <= sessions.last_seen_at
+  ), 0) WHERE last_seen_at IS NOT NULL;
+
   -- A session's nudges. The claim is the attempt a bridge claimed and has
   -- not yet said the outcome of, so under way: claimed_at, by the server's
-  -- clock, the attempt's id and the id of the bridge that claimed it, all
-  -- null while there is none. The latest nudge is the latest claim that
-  -- settled: when it was claimed, its id, and how it ended, sent, stopped or
-  -- failed, all null until one first settles. A deferred attempt releases its
-  -- claim and leaves the latest nudge as it was. An orphan is a claim whose
-  -- bridge left it under way, as another bridge took the session;
-  -- nudge_orphan_claimed_at is when the latest orphan released was claimed,
-  -- null until one is, so a second orphan since the agent last checked in
-  -- settles as failed instead.
+  -- clock, the attempt's id, the id of the bridge that claimed it, and the
+  -- session's last_seen_seq as it was claimed, so the agent checked in since
+  -- exactly when last_seen_seq is above it, all null while there is none.
+  -- The latest nudge is the latest claim that settled: when it was claimed,
+  -- its id, how it ended, sent, stopped or failed, and its claim's
+  -- last_seen_seq, all null until one first settles. A deferred attempt
+  -- releases its claim and leaves the latest nudge as it was. An orphan is a
+  -- claim whose bridge left it under way, as another bridge took the
+  -- session; nudge_orphan_seen_seq is the last_seen_seq of the latest orphan
+  -- released, as it was claimed, null until one is, so a second orphan since
+  -- the agent last checked in settles as failed instead.
   ALTER TABLE sessions ADD COLUMN nudge_claimed_at INTEGER;
   ALTER TABLE sessions ADD COLUMN nudge_claim_id TEXT
     CHECK ((nudge_claim_id IS NULL) = (nudge_claimed_at IS NULL));
   ALTER TABLE sessions ADD COLUMN nudge_claim_bridge TEXT
     CHECK ((nudge_claim_bridge IS NULL) = (nudge_claimed_at IS NULL));
-  ALTER TABLE sessions ADD COLUMN nudge_orphan_claimed_at INTEGER;
+  ALTER TABLE sessions ADD COLUMN nudge_claim_seen_seq INTEGER
+    CHECK ((nudge_claim_seen_seq IS NULL) = (nudge_claimed_at IS NULL)
+      AND nudge_claim_seen_seq <= last_seen_seq);
+  ALTER TABLE sessions ADD COLUMN nudge_orphan_seen_seq INTEGER
+    CHECK (nudge_orphan_seen_seq <= last_seen_seq);
   ALTER TABLE sessions ADD COLUMN nudged_at INTEGER;
   ALTER TABLE sessions ADD COLUMN nudge_id TEXT CHECK ((nudge_id IS NULL) = (nudged_at IS NULL));
   ALTER TABLE sessions ADD COLUMN nudge_outcome TEXT
     CHECK (nudge_outcome IN ('sent', 'stopped', 'failed')
       AND (nudge_outcome IS NULL) = (nudged_at IS NULL));
+  ALTER TABLE sessions ADD COLUMN nudge_seen_seq INTEGER
+    CHECK ((nudge_seen_seq IS NULL) = (nudged_at IS NULL) AND nudge_seen_seq <= last_seen_seq);
   `,
 ];

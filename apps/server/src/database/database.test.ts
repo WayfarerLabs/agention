@@ -720,38 +720,85 @@ describe("a session's nudges", () => {
       )
       .run(...Object.values(columns));
 
-  it("hold a claim and the latest nudge apart, each with its time and id", () => {
-    nudged({ nudge_claimed_at: 2, nudge_claim_id: "0123456789ab", nudge_claim_bridge: "b" });
+  it("hold a claim and the latest nudge apart, each with its time, id and check-in", () => {
+    nudged({ last_seen_seq: 1 });
+    const claim = { nudge_claim_id: "0123456789ab", nudge_claim_bridge: "b" };
+    nudged({ nudge_claimed_at: 2, ...claim, nudge_claim_seen_seq: 1 });
     nudged({
       nudge_claimed_at: null,
       nudge_claim_id: null,
       nudge_claim_bridge: null,
+      nudge_claim_seen_seq: null,
       nudged_at: 2,
       nudge_id: "0123456789ab",
       nudge_outcome: "stopped",
+      nudge_seen_seq: 1,
+      nudge_orphan_seen_seq: 0,
     });
-    nudged({ nudge_claimed_at: 4, nudge_claim_id: "ba9876543210", nudge_claim_bridge: "b" });
+    nudged({ last_seen_seq: 2 });
+    nudged({
+      nudge_claimed_at: 4,
+      nudge_claim_id: "ba9876543210",
+      nudge_claim_bridge: "b",
+      nudge_claim_seen_seq: 2,
+    });
     expect(
-      database.prepare("SELECT nudge_claim_id, nudge_id, nudge_outcome FROM sessions").get(),
+      database
+        .prepare(
+          `SELECT nudge_claim_id, nudge_claim_seen_seq, nudge_id, nudge_outcome, nudge_seen_seq
+           FROM sessions`,
+        )
+        .get(),
     ).toEqual({
       nudge_claim_id: "ba9876543210",
+      nudge_claim_seen_seq: 2,
       nudge_id: "0123456789ab",
       nudge_outcome: "stopped",
+      nudge_seen_seq: 1,
     });
   });
 
+  const claimed = { nudge_claimed_at: 2, nudge_claim_seen_seq: 0 };
+  const settled = { nudged_at: 2, nudge_seen_seq: 0 };
+
   it.each([
-    ["a claim without its id", { nudge_claimed_at: 2, nudge_claim_bridge: "b" }],
-    ["a claim without its bridge", { nudge_claimed_at: 2, nudge_claim_id: "0123456789ab" }],
+    ["a claim without its id", { ...claimed, nudge_claim_bridge: "b" }],
+    ["a claim without its bridge", { ...claimed, nudge_claim_id: "0123456789ab" }],
+    [
+      "a claim without its check-in",
+      { nudge_claimed_at: 2, nudge_claim_id: "0123456789ab", nudge_claim_bridge: "b" },
+    ],
+    [
+      "a claim after a check-in still to come",
+      {
+        ...claimed,
+        nudge_claim_id: "0123456789ab",
+        nudge_claim_bridge: "b",
+        nudge_claim_seen_seq: 1,
+      },
+    ],
     ["a claim's id without its time", { nudge_claim_id: "0123456789ab" }],
     ["a claim's bridge without its time", { nudge_claim_bridge: "b" }],
-    ["a nudge without its outcome", { nudged_at: 2, nudge_id: "0123456789ab" }],
-    ["a nudge without its id", { nudged_at: 2, nudge_outcome: "sent" }],
+    ["a claim's check-in without its time", { nudge_claim_seen_seq: 0 }],
+    ["a nudge without its outcome", { ...settled, nudge_id: "0123456789ab" }],
+    ["a nudge without its id", { ...settled, nudge_outcome: "sent" }],
+    [
+      "a nudge without its check-in",
+      { nudged_at: 2, nudge_id: "0123456789ab", nudge_outcome: "sent" },
+    ],
+    [
+      "a nudge after a check-in still to come",
+      { ...settled, nudge_id: "0123456789ab", nudge_outcome: "sent", nudge_seen_seq: 1 },
+    ],
     ["an outcome without a nudge", { nudge_outcome: "failed" }],
+    ["a nudge's check-in without a nudge", { nudge_seen_seq: 0 }],
     [
       "an outcome it does not know",
-      { nudged_at: 2, nudge_id: "0123456789ab", nudge_outcome: "deferred" },
+      { ...settled, nudge_id: "0123456789ab", nudge_outcome: "deferred" },
     ],
+    ["an orphan after a check-in still to come", { nudge_orphan_seen_seq: 1 }],
+    ["a check-in numbered below 0", { last_seen_seq: -1 }],
+    ["a check-in after a message still to come", { last_seen_pos: 1 }],
   ])("refuse %s", (_, columns) => {
     expect(() => nudged(columns)).toThrow();
   });
@@ -828,24 +875,34 @@ describe("a database an earlier release wrote", () => {
 
   // unmonitored is the rows before, each session with the columns monitoring
   // and the nudge added, empty: no check-in's version is known, no bridge
-  // connected and none nudged.
-  function unmonitored(before: Record<string, string[]>): Record<string, string[]> {
+  // connected, no check-in numbered and none nudged. seenPos gives, by
+  // session id, the position each session's last check-in takes, 0 unless
+  // given.
+  function unmonitored(
+    before: Record<string, string[]>,
+    seenPos: Readonly<Record<number, number>> = {},
+  ): Record<string, string[]> {
     return {
       ...before,
-      sessions: (before.sessions ?? []).map((row) =>
-        JSON.stringify({
-          ...(JSON.parse(row) as object),
+      sessions: (before.sessions ?? []).map((row) => {
+        const session = JSON.parse(row) as { id: number };
+        return JSON.stringify({
+          ...session,
           last_seen_version: null,
           background_at: null,
+          last_seen_seq: 0,
+          last_seen_pos: seenPos[session.id] ?? 0,
           nudge_claimed_at: null,
           nudge_claim_id: null,
           nudge_claim_bridge: null,
-          nudge_orphan_claimed_at: null,
+          nudge_claim_seen_seq: null,
+          nudge_orphan_seen_seq: null,
           nudged_at: null,
           nudge_id: null,
           nudge_outcome: null,
-        }),
-      ),
+          nudge_seen_seq: null,
+        });
+      }),
     };
   }
 
@@ -893,7 +950,8 @@ describe("a database an earlier release wrote", () => {
         user_version: migrations.length,
       });
       const after = rowsOf(database);
-      expect(earlier(after, before)).toEqual(unmonitored(before));
+      // The first session checked in after its every message.
+      expect(earlier(after, before)).toEqual(unmonitored(before, { 1: 3 }));
       expect([after.session_marks, after.session_updates]).toEqual([[], []]);
       expect(database.prepare("SELECT DISTINCT settles FROM messages").all()).toEqual([
         { settles: 0 },
@@ -948,9 +1006,10 @@ describe("a database an earlier release wrote", () => {
     const database = Database.open(file, quiet);
     try {
       const after = rowsOf(database);
-      // Every entry logged before was reported, none inferred.
+      // Every entry logged before was reported, none inferred, and the
+      // session checked in after its every message.
       expect(earlier(after, before)).toEqual({
-        ...unmonitored(before),
+        ...unmonitored(before, { 1: 3 }),
         session_updates: before.session_updates?.map((row) =>
           JSON.stringify({ ...(JSON.parse(row) as object), inferred: 0 }),
         ),
@@ -1085,6 +1144,51 @@ describe("a database an earlier release wrote", () => {
       ]).toEqual([[], [], [], [], [], [], [], [], []]);
       expect(after.saved_views?.map((row) => (JSON.parse(row) as { name: string }).name)).toEqual([
         "Blocking asks",
+      ]);
+    } finally {
+      database.close();
+    }
+  });
+  it("orders each check-in made before the nudge after the messages written by its time", () => {
+    const file = path.join(root, "agention.db");
+    withRaw(file, (connection) => {
+      connection.exec(`PRAGMA application_id = ${applicationId}`);
+      for (const migration of migrations.slice(0, 15)) {
+        connection.exec(migration);
+      }
+      connection.exec("PRAGMA user_version = 15");
+      // The first session checked in at 2, as its second message was written
+      // and before its third; the second before its first message; the third
+      // never.
+      connection.exec(`
+        INSERT INTO people (name, created_at) VALUES ('operator', 1);
+        INSERT INTO agents (name, created_at) VALUES ('builder', 1);
+        INSERT INTO sessions (agent_id, name, last_pos, last_seen_at, created_at)
+          VALUES (1, 'main', 3, 2, 1), (1, 'side', 1, 1, 1), (1, 'idle', 1, NULL, 1);
+        INSERT INTO actors (person_id) VALUES (1);
+        INSERT INTO threads (session_id, number, requester_actor_id, audience_actor_id, title,
+            created_at, last_seq)
+          VALUES (1, 1, 1, 1, 'Main', 1, 3), (2, 1, 1, 1, 'Side', 1, 1),
+            (3, 1, 1, 1, 'Idle', 1, 1);
+        INSERT INTO messages (thread_id, seq, session_id, session_pos, actor_id, created_at,
+            request_id, digest, text)
+          VALUES (1, 1, 1, 1, 1, 1, 'o-1', zeroblob(32), 'One.'),
+            (1, 2, 1, 2, 1, 2, 'o-2', zeroblob(32), 'Two.'),
+            (1, 3, 1, 3, 1, 3, 'o-3', zeroblob(32), 'Three.'),
+            (2, 1, 2, 1, 1, 2, 'o-4', zeroblob(32), 'Later.'),
+            (3, 1, 3, 1, 1, 1, 'o-5', zeroblob(32), 'Unseen.');
+      `);
+      return undefined;
+    });
+    chmodSync(file, 0o600);
+    const database = Database.open(file, quiet);
+    try {
+      expect(
+        database.prepare("SELECT id, last_seen_seq, last_seen_pos FROM sessions ORDER BY id").all(),
+      ).toEqual([
+        { id: 1, last_seen_seq: 0, last_seen_pos: 2 },
+        { id: 2, last_seen_seq: 0, last_seen_pos: 0 },
+        { id: 3, last_seen_seq: 0, last_seen_pos: 0 },
       ]);
     } finally {
       database.close();
