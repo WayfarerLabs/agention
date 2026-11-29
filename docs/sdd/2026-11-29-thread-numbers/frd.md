@@ -1,6 +1,6 @@
 # Thread numbers: Functional Requirements
 
-<!-- cspell:ignore autoinc -->
+<!-- cspell:ignore autoinc cutover -->
 
 - Status: Accepted by the operator on 2026-11-29, with the rulings recorded under
   [Operator rulings](#operator-rulings-2026-11-29-onward).
@@ -58,7 +58,8 @@ one: not from a released bridge, not from a web page left open across the upgrad
 notification already on a device, and not from an operator API program written before the change.
 Every name and form that carries a per-session number today keeps that meaning or is refused, and
 the system-wide number travels only under a name or form of its own, so a number from before the
-change reaches its own thread or is refused, never a different thread.
+change reaches its own thread or is refused, never a different thread. Under ruling 4, a released
+bridge and an operator API program written before the change are refused outright.
 
 One case no name can catch: an agent whose plugin updates mid-conversation may remember a
 per-session number and send it as a system-wide one. That reaches a different thread only when the
@@ -85,12 +86,12 @@ the addresses the web UI links to and shows. Each message offers a way to copy i
 operator API, matches a thread's number as it matches words: searching `#123`, or `#123.4`, includes
 thread `#123` beside the threads whose messages mention it. A saved view that searches for a number
 includes that thread from then on, as intended. Agents' search of their threads' titles is
-unchanged, since a released bridge's `#3` is a per-session number (N4).
+unchanged.
 
 **N8. Old addresses keep working.** An address the web UI gave before this change, including links
 already shared, opens the same thread at its new address. A notification already on a device opens
 its thread, and on a device whose notification handler predates the change, a notification sent
-after it still shows and opens its thread, until per-session serving ends under E1.
+after it still shows and opens its thread, until the per-session number leaves the system.
 
 ### Agents
 
@@ -113,22 +114,24 @@ threads they named.
 
 ### The rest of the system
 
-**N12. The operator API** addresses and returns threads by their system-wide numbers under names of
-their own, added to its current version beside the per-session ones, which keep their meaning (N4,
-ruling 3). Adding names changes no existing name's meaning, so it needs no breaking change.
+**N12. The operator API** addresses and returns threads by their system-wide numbers, changed in
+place on its current version: the addresses and fields that carry per-session numbers today are
+refused, and the system-wide numbers come under names of their own, so a program written before the
+change fails loudly rather than reaching a different thread (N4). The change is marked breaking, and
+since it changes shape as well as meaning, its decision record amends ADR 0005 to allow that before
+1.0 (ruling 4, which replaces ruling 3).
 
 **N13. The audit log** names threads and messages in N3's form in what it records from this change
 on, so its records show which kind of number they carry. What it recorded before stays as recorded.
 
 ### Engineering
 
-**E1. Compatibility with released bridges.** A bridge released before this change keeps working
-against the new server unchanged: it sends and receives per-session numbers exactly as today,
-references included. The agent API's version says what changed, as the contributing guide requires,
-and the compatibility suite covers a released bridge whose session's numbers differ from the
-system-wide ones. Serving per-session numbers to bridges ends when the oldest agent API version the
-server serves passes the one that adds system-wide numbers; the per-session number then stays for
-old addresses and for what was written before the change.
+**E1. Released bridges are refused plainly.** The server serves only the agent API version that adds
+system-wide numbers, as its oldest too, so a bridge released before this change is refused on its
+first call with the answer that tells its agent to update its plugin, and never reaches a thread
+(ruling 4). The agent API's version says what changed, as the contributing guide requires. The
+release notes tell operators to update the plugin on every agent host along with the server. The
+per-session number stays only for old addresses (N8) and for what was written before the change.
 
 **E2. Nothing lost in the move.** Threads keep their messages, marks, references, files, and settled
 state; an unsent draft in the operator's browser stays with its thread; saved views and notification
@@ -136,9 +139,9 @@ settings work as before; and a write retried across the upgrade with its request
 original answer.
 
 **E3. Tests** cover N1, N4's refusals and old meanings at each surface its first paragraph names,
-N10's answer for another session's number, N11, N8's old addresses and old notifications, E1 with
-differing numbers, E2's drafts and retried writes, and the operator API; browser tests cover N5's
-forms, N6's addresses and copying them, and N7.
+N10's answer for another session's number, N11, N8's old addresses and old notifications, E1's
+refusal of a released bridge, E2's drafts and retried writes, and the operator API; browser tests
+cover N5's forms, N6's addresses and copying them, and N7.
 
 ## Out of scope
 
@@ -159,8 +162,8 @@ forms, N6's addresses and copying them, and N7.
 - The operator sees `#123` and `#123.4` everywhere a thread or message is named, finds a thread by
   searching its number, opens and copies a message's address, and old addresses and notifications
   still open their threads.
-- An agent on the new bridge names threads by system-wide numbers; a released bridge works
-  unchanged; no per-session number reaches a different thread.
+- An agent on the new bridge names threads by system-wide numbers; a released bridge is refused with
+  the answer to update its plugin; no per-session number reaches a different thread.
 - The permanent docs (the operator guide, `docs/web-ui.md`, `docs/architecture.md`,
   `docs/operator-api.md` and the operator API's description, `SECURITY.md`, the review checklist,
   `CONTRIBUTING.md` "The agent API", and the guidance shipped to agents) describe system-wide
@@ -182,4 +185,14 @@ draft asked:
    addresses still redirect. Agents on old bridges keep saying old numbers until their plugins
    update." The old per-session number is shown nowhere.
 3. "Q3: how should the operator API take system-wide numbers?": "Add to version 1", described as
-   "New names beside the old ones in v1: two kinds of address in one version." (N12)
+   "New names beside the old ones in v1: two kinds of address in one version." Replaced by ruling 4.
+
+Answered in Agention on 2026-11-29 (thread 42 of `agention-claude/agention-claude`). After the
+acceptance, the operator wrote (message 8, 2026-11-29T19:06Z): "And honestly, if it's much easier to
+just do a hard cutover on the API question, we should consider that. There are only two users that I
+know of (myself included)." Told that a cutover pays off only if it includes the agent API, the
+operator answered (message 10, 2026-11-29T20:20Z):
+
+1. "Cut over hard to system-wide numbers?": "Both APIs (Recommended)", described as "Server accepts
+   only the new agent API version; old plugins are refused until updated; operator API changes in
+   place. Drops the compatibility machinery." This replaces ruling 3. (N12, E1)

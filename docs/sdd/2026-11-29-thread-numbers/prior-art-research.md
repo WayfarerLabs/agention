@@ -1,6 +1,6 @@
 # Thread numbers: Prior art
 
-<!-- cspell:ignore cheatsheets cheatsheetseries cran edgewall foss GITLABR gitlabr IDOR PHAB pipermail rdrr redirector remarkup Trac XFER Zulip zulip -->
+<!-- cspell:ignore cutover cheatsheets cheatsheetseries cran edgewall foss GITLABR gitlabr IDOR PHAB pipermail rdrr redirector remarkup Trac XFER Zulip zulip -->
 
 - Date: 2026-11-29
 - Requirements: [FRD](frd.md)
@@ -28,7 +28,8 @@
   threads were created elsewhere.
 - **Pinned clients keep the meaning they know.** GitLab changed what an issue id in its paths means
   only at a new major API version; GitHub let old and new ids coexist behind an opt-in. Agention's
-  agent API versions do this per request. Informs N4, N12, and E1: a new meaning gets a new name.
+  agent API versions do this per request. Informs N4: a new meaning gets a new name. With two users,
+  ruling 4 chose a hard cutover over keeping old clients' meanings (N12, E1).
 - **Text references keep their old text.** Linear leaves inline references to moved issues as
   written; resolution, not rewriting history, keeps them working. Informs the out-of-scope choice
   not to link `#` numbers in text.
