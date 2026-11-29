@@ -110,7 +110,7 @@ export const agentReadFilter = z
       "the latest nudge since " +
       "your message was not sent, or was sent and the quiet time has passed since, or none " +
       "was sent within the quiet time, and the thread is not ignored. Ignored for such a " +
-      "thread, with no nudge due that would bring it there, whose agent checked in at or after " +
+      "thread, with no nudge due that would bring it there, whose agent checked in after " +
       "both your earliest " +
       "message there it has not read and its latest nudge without reading the thread, so it " +
       "was there and left the thread unread; it shows only once that message is older than the " +
