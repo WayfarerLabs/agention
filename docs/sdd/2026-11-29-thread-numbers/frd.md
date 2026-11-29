@@ -91,7 +91,7 @@ unchanged.
 **N8. Old addresses keep working.** An address the web UI gave before this change, including links
 already shared, opens the same thread at its new address. A notification already on a device opens
 its thread, and on a device whose notification handler predates the change, a notification sent
-after it still shows and opens its thread, until the per-session number leaves the system.
+after it still shows and opens its thread, until a later release, once old service workers are gone.
 
 ### Agents
 
