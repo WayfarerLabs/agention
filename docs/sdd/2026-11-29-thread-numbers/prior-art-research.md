@@ -119,8 +119,9 @@ Tradeoffs of compound `thread.seq`:
 - Mitigation used by Discourse: keep a global message id as the real key and resolve `thread.seq` to
   it, so both forms work [DISC-PN].
 
-Suggests: adopt `#123.4` as the display alias, keep the global message id as the storage key, never
-renumber, and decide now what a sentence-final `#123.` parses as.
+Suggests: adopt `#123.4` as the display alias and never renumber. Agention already identifies a
+message by its thread and its sequence, which never change, so `#123.4` needs no new message key;
+Discourse's global post id is comparative evidence, not a model to copy.
 
 ## 3. Migrations and keeping old identifiers working
 

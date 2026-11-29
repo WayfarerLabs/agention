@@ -61,10 +61,12 @@ change reaches its own thread or is refused, never a different thread.
 
 One case no name can catch: an agent whose plugin updates mid-conversation may remember a
 per-session number and send it as a system-wide one. That reaches a different thread only when the
-number is also another of the same session's threads (N10), which happens only for sessions among
-the server's first, the oldest and often the busiest, such as the lead's own; the guidance shipped
-to agents tells them that numbers changed at the update. Accepting these requirements accepts that
-remaining risk.
+number is also another of the same session's threads (N10), which happens once a session holds more
+threads than the system-wide count stood at when it began: every session among the server's first,
+and any later session that grows large enough. For example, if a session starts after 100 other
+threads and creates 101, its remembered thread 101 is its first thread's system-wide number. The
+guidance shipped to agents tells them that numbers changed at the update. Accepting these
+requirements accepts that remaining risk.
 
 ### The web UI
 
