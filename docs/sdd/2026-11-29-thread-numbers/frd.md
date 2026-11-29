@@ -91,7 +91,8 @@ unchanged.
 **N8. Old addresses keep working.** An address the web UI gave before this change, including links
 already shared, opens the same thread at its new address. A notification already on a device opens
 its thread, and on a device whose notification handler predates the change, a notification sent
-after it still shows and opens its thread, until a later release, once old service workers are gone.
+after it still shows and opens its thread, until the cleanup release, the first release more than 30
+days after this one.
 
 ### Agents
 
@@ -132,7 +133,8 @@ release notes tell operators to update the plugin on every agent host along with
 per-session number stays only inside the database (ruling 5): it is still given to each new thread,
 since removing it would rebuild the threads table, and the database uses it to resolve old addresses
 (N8) and where stored references and write digests have always recorded a thread. Nothing either API
-answers or accepts carries it, apart from the web UI's lookup of an old address.
+answers or accepts carries it, apart from the web UI's lookup of an old address and, until N8's
+cleanup release, what older service workers read in a notification.
 
 **E2. Nothing lost in the move.** Threads keep their messages, marks, references, files, and settled
 state; an unsent draft in the operator's browser stays with its thread; saved views and notification

@@ -19,7 +19,8 @@
 - [x] Requirements reviewed in the private review loop (project review and complexity pass, three
       rounds), findings disposed (#211).
 - [x] The operator accepts the FRD; rulings recorded verbatim in it (#211).
-- [ ] HLA and plan drafted and reviewed, findings disposed.
+- [x] HLA and plan drafted and reviewed (project review and complexity pass, two rounds), findings
+      disposed (#211).
 - [x] On acceptance, the development contract names this effort as active: its "SDD location"
       entry's list of active efforts gains "thread numbers (`docs/sdd/2026-11-29-thread-numbers/`),
       accepted 2026-11-29" (#211).
@@ -29,15 +30,15 @@
 Each box lands in the feature's pull request, with the docs that its change makes true.
 
 - [ ] `packages/api`: `threadIdParams`; `id` on `threadSummary`, and `writeResult` as
-      `{thread_id, seq}`; `thread_id` on references (a `thread` key refused), bulk and action
-      targets and results, and the push payload, which keeps its per-session fields for older
-      service workers; agent API version 9, oldest 9, and the three dead version constants deleted;
-      operator API version 2, served alone.
+      `{thread_id, seq}`; `thread_id` on references, bulk and action targets and results, and the
+      push payload, which keeps its per-session fields for older service workers; agent API version
+      9, oldest 9, and the three dead version constants deleted; operator API version 2, served
+      alone, with the audit service name `operator/v2`.
 - [ ] Store: one step reading a thread by id and authorizing its session, which every thread
       operation uses; references read and written by `thread_id` over the unchanged stored form; the
       search part counting `#123` as a word; the old-address lookup; bulk and action targets by
-      `thread_id`; the migrations' comment on the per-session number; a test that a thread cannot be
-      deleted.
+      `thread_id`; a comment beside the read-by-id function on what the per-session number serves; a
+      test that a thread cannot be deleted.
 - [ ] HTTP: the thread operations at `/t/:id`, neighbors included; the old-address lookup on the web
       mount; the push record's padded length; the API reference regenerated.
 - [ ] Audit: `ThreadRef` without `number`; names `#123` and `#123.4`.
@@ -51,9 +52,10 @@ Each box lands in the feature's pull request, with the docs that its change make
 - [ ] Agents' guidance: system-wide numbers, "Agention thread #123" outside Agention, listing again
       after an update; the worked example; the generated plugins regenerated.
 - [ ] Docs: ADR 0010; `docs/architecture.md`, `docs/web-ui.md`, `docs/operator-guide.md`,
-      `docs/operator-api.md`, `SECURITY.md`; review checks A3, A12, and A21; `CONTRIBUTING.md` "The
-      agent API"; `docs/live-testing.md`'s surfaces; the screenshots in `docs/images/` retaken,
-      since they show thread and message numbers.
+      `docs/operator-api.md`, `SECURITY.md`; review checks A3, A12, A19, and A21; ADR 0003's "beside
+      the old" and the comment at `operator-api.ts:12-16`; `CONTRIBUTING.md` "The agent API";
+      `docs/live-testing.md`'s surfaces; the screenshots in `docs/images/` retaken, since they show
+      thread and message numbers.
 - [ ] Tests at the levels the HLA's "Testing" names, with test setups that create a second session's
       threads first; gates and CI pass; the commit's `BREAKING CHANGE:` footer covers both APIs,
       plugin updates, and reloading open pages.

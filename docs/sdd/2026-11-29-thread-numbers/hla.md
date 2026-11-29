@@ -12,7 +12,7 @@
   changed (`apps/server/src/database/migrations.ts:136-147`); no column is added and nothing is
   renumbered (N1, N2). A thread cannot be deleted today, since every thread is created with its
   first message (`apps/server/src/store/threads.ts:612-625`), messages point at their thread
-  (`migrations.ts:202`) and cannot be deleted (`messages_no_delete`, `:209-212`), and foreign keys
+  (`migrations.ts:205`) and cannot be deleted (`messages_no_delete`, `:213-216`), and foreign keys
   are on (`apps/server/src/database/database.ts:53`); a store test pins that, so N1 holds with no
   new schema.
 - **Names.** A thread object carries its number as `id`; a field pointing at a thread is
@@ -33,16 +33,17 @@
 - **No migration.** `threads.id` is an `INTEGER PRIMARY KEY` that SQLite assigns as one more than
   the largest (`threads.ts:612-618` never sets it), so ids are dense and in creation order. New
   threads keep getting a per-session number, since the column is `NOT NULL` and removing it would
-  rebuild the table; nothing outside the store reads it. The comment at `migrations.ts:133-135` says
-  so.
+  rebuild the table; nothing outside the store reads it. Migration 1 is frozen, so its comment at
+  `migrations.ts:133-135` stays; a comment beside the store's read-by-id function and
+  `docs/architecture.md` "Database" say what the number now serves.
 - **References.** `messages.message_references` keeps storing
   `{label, thread: <per-session number>}` (`threads.ts:255`), one stored form for old and new
   messages, translated at one write site and one read site. Writing takes `thread_id`, checks that
   the thread is in the writer's session as `checkReferences` does (`threads.ts:347-358`, the same
   `invalid_input` for an unknown and another session's thread), and stores its number; reading
   (`thread-reads.ts:645-647`) joins the number to `threads.id` within the message's session and
-  answers `thread_id`. The stored key `thread` means the per-session number, which the migrations'
-  comment records.
+  answers `thread_id`. The stored key `thread` means the per-session number, which the comment
+  beside `checkReferences` records.
 - **Write digests.** `writeDigest` keeps hashing `{session, thread: <per-session number>}`
   (`threads.ts:706-710`, `817-821`), taken from the thread's row, so a request id retried after the
   upgrade keeps its original answer (E2); `replayed` rebuilds the answer from rows
@@ -73,7 +74,7 @@ one answers `not_found` on every mount, as an unknown route does
 thread with its session and agent and calls `authorize` on that session
 (`apps/server/src/identity.ts:172-187`) inside the operation's transaction. An unknown id and
 another session's id both fail as `not_found` before any of the thread's content is read (N10). The
-17 `authorizeSession` calls, 10 `requireThread` calls, and 16 uses of `target.thread` in
+16 `authorizeSession` calls, 9 `requireThread` calls, and 16 uses of `target.thread` in
 `apps/server/src/store` move to it.
 
 **The old-address lookup**, on the web mount only: `GET /s/:agent/:session/threads/:number/id`
@@ -89,16 +90,15 @@ refused for its missing `thread_id`.
 
 - `threadSummary.number` becomes `id` (`packages/api/src/threads.ts:582`), and `writeResult` becomes
   `{thread_id, seq}` (`:617-619`), since it names a message, not a thread.
-- A reference answers `thread_id` in place of `thread` (`packages/api/src/references.ts:46-53`), and
-  a reference sent with a `thread` key is refused as `invalid_input`, so an old program's
-  `{label, url, thread}` fails loudly rather than losing its link (N4).
+- A reference answers `thread_id` in place of `thread` (`packages/api/src/references.ts:46-53`).
 - The push payload (`packages/api/src/notifications.ts:96-108`) gains `thread_id` and keeps `agent`,
   `session`, and `thread`, the per-session number, so a device whose service worker predates the
   change still shows and opens the thread (N8). The larger payload no longer fits the fixed record
   (`apps/server/src/push/encryption.ts:12`, its largest-payload test at
   `encryption.test.ts:94-104`), so `paddedLength` grows from 1024 to 1088 bytes, still one size for
-  every message and well within the smallest push service limit. The old fields are dropped by a
-  later release, once old service workers are gone.
+  every message and well within the smallest push service limit. The old fields, and the larger
+  record, go in the cleanup release: the first release more than 30 days after this one, which also
+  removes the draft move below.
 - `docs/api/openapi.json` is regenerated; its `info.version` names agent API 9 and the operator
   API's version.
 
@@ -107,7 +107,7 @@ refused for its missing `thread_id`.
 - **Version 9, oldest 9** (`packages/api/src/agent-api.ts:12`). `requireServedAgentApiVersion`
   (`apps/server/src/http/agent-api-version.ts:37-62`) refuses an older version with the answer to
   update the plugin, before authentication; `agent-api-oldest.test.ts` already proves the mechanism
-  with a mocked oldest, and a test with the real oldest joins it.
+  with a mocked oldest.
 - **Dead version gates go.** The three constants the `added[]` table uses
   (`codeLinksAgentApiVersion`, `summaryLinksAgentApiVersion`, `settledAgentApiVersion`,
   `agent-api.ts:21-30`) and their uses in `openapi.ts` and the tests are deleted. The empty table
@@ -128,7 +128,11 @@ refused for its missing `thread_id`.
 Version 2, served alone (ruling 6). `operatorApiVersion` becomes 2
 (`apps/server/src/http/operator-api.ts:17-21`), so `GET /api/operator` lists only it and
 `/api/operator/v1` answers `not_found`. ADR 0003's rule holds unchanged: the new shape is a new
-version, and the old one is retired.
+version. Retiring version 1 in the same release, rather than serving it beside version 2 for a
+while, is the maintainer's decision of ruling 6; ADR 0003 and review check A19 describe a new
+version "beside the old", so they and the comment at `operator-api.ts:12-16` gain "or in place of
+it, by a maintainer's decision". The audit log's service name for the operator API
+(`apps/server/src/identity.ts:33`, `operator-api.ts:70`) becomes `operator/v2`.
 
 ## The bridge
 
@@ -140,11 +144,14 @@ version, and the old one is retired.
 ## Search
 
 In the operator's search (`messageSearch`, `apps/server/src/store/thread-lists.ts:93-107`), each
-`#123` or `#123.4` counts as one more word of the search: a thread matches it when its id is 123 or
-its title or messages mention 123, and every word must match, as today (`ftsQuery`, `:208-214`,
-already turns `#123` into the term `123`). So `#123` alone includes thread `#123` and the threads
-mentioning it (N7), and `#123 release` keeps those that also hold "release". Agents' title search is
-unchanged. The operator API's list filter and saved views share the part.
+`#123` or `#123.4` counts as one more word of the search, which takes one of two forms. With other
+words, a thread matches when it is thread 123 and the other words match its title or its messages as
+today, or when all the words, 123 included, match as today (`ftsQuery`, `:208-214`, already turns
+`#123` into the term `123`). With no other words, a thread matches when it is thread 123 or its
+title or messages mention 123; this form needs its own branch, since an empty text search is refused
+(`:202-206`). So `#123` alone includes thread `#123` and the threads mentioning it (N7), and
+`#123 release` keeps those that also hold "release". Agents' title search is unchanged. The operator
+API's list filter and saved views share the part.
 
 ## The web UI
 
@@ -169,8 +176,9 @@ unchanged. The operator API's list filter and saved views share the part.
 - **Drafts** (E2): keys move from `[agent, session, number]` to the thread's id
   (`apps/web/src/device.ts:186-311`). Since answers no longer carry the number, one pass when the
   app starts moves every old `agention.draft.*` key, at most 50 (`device.ts:203`), through the
-  old-address lookup, and forgets those whose thread is gone. Drafts expire after 30 days, so the
-  pass is removed by the first release more than 30 days after this one.
+  old-address lookup, and forgets a draft only when the lookup answers `not_found`; any other
+  failure, such as being signed out or offline, keeps the draft for the next start. Drafts expire
+  after 30 days, so the pass is removed by the first release more than 30 days after this one.
 - **Notifications**: the new service worker tags and opens by `thread_id`, reading old payloads too,
   and its text leads with `#123`. An old service worker lives on beside the new page until every
   window closes, since the app never calls `skipWaiting`: when it opens a window it uses the old
@@ -186,7 +194,8 @@ unchanged. The operator API's list filter and saved views share the part.
 `ThreadRef` keeps `id` and loses `number` (`apps/server/src/audit/actions.ts:48-53`). A thread's
 resource name becomes `#123` and a message's `#123.4` (`:168-180`); uids are already `thread:<id>`
 and `message:<id>/<seq>`. A request's recorded path is the routed path, now `/t/123/archive`. Past
-events stay as recorded (N13).
+events stay as recorded (N13). The operator API's service name becomes `operator/v2` (see "The
+operator API").
 
 ## Agents' guidance
 
@@ -218,11 +227,10 @@ thread's id differs from its per-session number and a test reading the wrong one
 - **Store:** a thread cannot be deleted; references written by `thread_id` and read back with it,
   old stored references included; the cross-session reference refusal; digests equal for a write
   before and after the change; the search part, alone and with other words.
-- **HTTP:** every `/t/:id` route for another session's id and an unused id (one answer); the old
-  thread routes answering `not_found` on every mount; the old-address lookup; bulk targets with
-  `thread_id` and the old shape refused; a reference with `thread` refused; version 8 refused with
-  the update answer; the push payload at its largest within the record; the operator API's served
-  versions.
+- **HTTP:** every `/t/:id` route for another session's id and an unused id (one answer); the web
+  mount's old thread routes answering `not_found`; the old-address lookup; bulk targets with
+  `thread_id`; version 8 refused with the update answer; the push payload at its largest within the
+  record; the operator API's served versions.
 - **Bridge:** each tool by `thread_id`; the compatibility suite as above.
 - **Web:** the forms, `/t/:id`, `/t/:id.:seq` opening at its message, the copy control, the old
   route's redirect, the draft move, the service worker's old and new payloads, and the page
@@ -233,5 +241,6 @@ thread's id differs from its per-session number and a test reading the wrong one
 
 ADR 0010, "Threads are numbered across the system": why the system-wide number, why it is the
 existing id, the names (`id`, `thread_id`, `/t/:id`), and the hard cutover through the supported
-versions of both APIs (agent API oldest 9; operator API version 2 alone). It supersedes nothing:
-ADRs 0003 and 0005 hold as written.
+versions of both APIs (agent API oldest 9; operator API version 2 alone). It records that version 1
+is retired in the same release by the maintainer's decision, which ADR 0003's amended wording
+allows.
