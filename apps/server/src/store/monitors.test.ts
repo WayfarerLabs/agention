@@ -1042,6 +1042,17 @@ describe("stranded and ignored, for a session that can be nudged", () => {
     expect([standing(1), standing(2)]).toEqual(["stranded", "stranded"]);
   });
 
+  it("is stranded, never ignored, where the agent checked in just before the message and a claim is still under way", async () => {
+    fixture.advance(minute);
+    fixture.seen(agent);
+    fixture.startThread(agent);
+    // The claim holds the nudge due off, so only the check-in's order against
+    // the message keeps the thread from reading ignored.
+    await claimed();
+    fixture.advance(quiet);
+    expect(standing(2)).toBe("stranded");
+  });
+
   it.each(["failed", "stopped"] as const)(
     "orders a %s nudge's claim and the operator's messages in the same millisecond as they came",
     async (outcome) => {
