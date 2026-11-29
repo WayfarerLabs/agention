@@ -62,8 +62,9 @@ change reaches its own thread or is refused, never a different thread.
 One case no name can catch: an agent whose plugin updates mid-conversation may remember a
 per-session number and send it as a system-wide one. That reaches a different thread only when the
 number is also another of the same session's threads (N10), which happens only for sessions among
-the server's first; the guidance shipped to agents tells them that numbers changed at the update.
-Accepting these requirements accepts that remaining risk.
+the server's first, the oldest and often the busiest, such as the lead's own; the guidance shipped
+to agents tells them that numbers changed at the update. Accepting these requirements accepts that
+remaining risk.
 
 ### The web UI
 
@@ -107,11 +108,10 @@ threads they named.
 
 ### The rest of the system
 
-**N12. The operator API** addresses and returns threads by their system-wide numbers, under N4: an
-address or field that carries a per-session number today is refused, apart from what N8 needs to
-resolve an old address, and the system-wide number comes under a name of its own. A program not
-updated fails loudly rather than reaching a different thread. Any change in meaning is marked
-breaking, as ADR 0005 requires before 1.0.
+**N12. The operator API** addresses and returns threads by their system-wide numbers, under N4: no
+existing address or field is read with the new meaning. Refusing the old per-session addresses in
+place would be a change of shape, which ADR 0003 holds to a new version even before 1.0, so how the
+operator API carries both kinds is open question 3.
 
 **N13. The audit log** names threads and messages in N3's form in what it records from this change
 on, so its records show which kind of number they carry. What it recorded before stays as recorded.
@@ -177,6 +177,13 @@ Asked in Agention, each with a recommended answer; the answers become rulings be
    numbers, which the operator cannot search for; that lasts until their plugins update. The
    alternative shows the old number small in the thread's head, such as "was thread 19 of
    builder/main".
+3. **How does the operator API take system-wide numbers?** Recommended: a version 2 beside version
+   1, as ADR 0003 provides. Version 2 addresses threads by system-wide numbers only; version 1 keeps
+   its per-session meaning, unchanged, until a maintainer retires it. The web UI moves to
+   system-wide numbers outright, since it ships with the server. The alternatives: add the
+   system-wide number to version 1 under new names beside the old ones, which keeps two kinds of
+   address in one version; or amend ADR 0005 so version 1's old addresses are refused in place,
+   which is simplest but breaks any program written against them, loudly.
 
 ## Operator rulings
 

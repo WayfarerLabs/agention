@@ -9,9 +9,10 @@
 ## Design
 
 - [x] Requirements and prior-art research drafted, with the operator's direction quoted and the open
-      choices asked in Agention (thread 42 of `agention-claude/agention-claude`; agention#210).
-- [ ] Requirements reviewed in the private review loop (project review and complexity pass),
-      findings disposed.
+      choices asked in Agention (thread 42 of `agention-claude/agention-claude`; agention#210;
+      #211).
+- [x] Requirements reviewed in the private review loop (project review and complexity pass, three
+      rounds), findings disposed (#211).
 - [ ] The operator accepts the FRD; rulings recorded verbatim in it.
 - [ ] HLA and plan drafted and reviewed, findings disposed.
 - [ ] On acceptance, the development contract names this effort as active.
