@@ -23,13 +23,13 @@ export const connectedFor = 60_000;
 
 // markCheckedIn stamps the agent of the session a registration acts for as
 // checked in now, with the agent API version of its call, on every call. It
-// numbers the check-in and records the session's latest message position as
-// it commits, so a check-in's order against each message and nudge is exact
-// even where they share a millisecond: a message came after it exactly when
-// the message's position is above last_seen_pos, and a claim came after it
-// exactly when the claim records its number. Times serve display and the
-// quiet time alone. A stamp wakes no poll, though it can end a nudge
-// being due: a claim checks again that one is. The agent mount calls it on
+// records the session's latest message position as it commits, so a
+// check-in's order against each message and nudge is exact even where they
+// share a millisecond: a message came after it exactly when the message's
+// position is above last_seen_pos, and a claim exactly when the claim's
+// position is, as claimNudge says. Times serve display and the quiet time
+// alone. A stamp wakes no poll, though it can end a nudge being due: a claim
+// checks again that one is. The agent mount calls it on
 // every call by an approved key but its bridge's background ones, before
 // the call's own work, in a transaction of its own, so a call refused later
 // still counts. A registration that is not approved as it runs, pending or
@@ -39,7 +39,7 @@ export function markCheckedIn(store: Store, registrationId: number, version: num
   db.transaction(() => {
     db.prepare(
       `UPDATE sessions SET last_seen_at = :now, last_seen_version = :version,
-         last_seen_seq = last_seen_seq + 1, last_seen_pos = last_pos
+         last_seen_pos = last_pos
        WHERE id = (
          SELECT session_id FROM registrations WHERE id = :registration AND status = 'approved'
        )`,
@@ -110,10 +110,11 @@ export function monitorStateOf(row: MonitorRow): MonitorState {
 }
 
 // nudgeAnsweredOf says, for the sessions read as sessions, whether their
-// agent checked in after their latest nudge was claimed, by the order of
-// check-ins, never their time: 1 or 0, and null until a nudge first settles.
+// agent checked in after their latest nudge was claimed, by message
+// position, never time, as claimNudge says: 1 or 0, and null until a nudge
+// first settles.
 export function nudgeAnsweredOf(sessions: string): string {
-  return `(${sessions}.last_seen_seq > ${sessions}.nudge_seen_seq)`;
+  return `(${sessions}.last_seen_pos >= ${sessions}.nudge_pos)`;
 }
 
 // The columns of a session's presence, as a read selects them: when its

@@ -95,14 +95,12 @@ export function quietOf(sessions: string): string {
   return `(${sessions}.last_seen_at IS NULL OR ${sessions}.last_seen_at < :quiet_before)`;
 }
 
-// latestClaimOf says, for the sessions read as sessions, the number of the
-// check-in their latest nudge was claimed after (markCheckedIn): the later of
-// the claim under way's and the latest nudge that settled's, either of which
-// may be null, and null until a bridge first claims one.
+// latestClaimOf says, for the sessions read as sessions, the message
+// position their latest nudge was claimed at: the claim under way's, which
+// always comes after the latest nudge that settled, as the table's check
+// holds, or else that nudge's, and null until a bridge first claims one.
 function latestClaimOf(sessions: string): string {
-  const claimed = `${sessions}.nudge_claim_seen_seq`;
-  const settled = `${sessions}.nudge_seen_seq`;
-  return `max(COALESCE(${claimed}, ${settled}), COALESCE(${settled}, ${claimed}))`;
+  return `COALESCE(${sessions}.nudge_claim_pos, ${sessions}.nudge_pos)`;
 }
 
 // nudgeDueSince says, for the sessions read as sessions, when the earliest
@@ -112,8 +110,9 @@ function latestClaimOf(sessions: string): string {
 // written after the agent last checked in, where no nudge was claimed since
 // that check-in: none under way, and none settled, since an attempt deferred,
 // like an orphan released, releases its claim and leaves the nudge due. The
-// order of check-ins, messages and claims decides it, never their times,
-// which can share a millisecond (markCheckedIn). It reads the session's own
+// order of check-ins, messages and claims decides it, by message position,
+// never their times, which can share a millisecond (claimNudge in
+// monitors.ts). It reads the session's own
 // rows alone, never its bridge's report, so whether the session can be
 // nudged and is ready for it is the caller's to check.
 export function nudgeDueSince(sessions: string): string {
@@ -125,7 +124,7 @@ export function nudgeDueSince(sessions: string): string {
       AND agent_mark.thread_id = due_thread.id
     WHERE due_thread.session_id = ${sessions}.id
       AND (${latestClaimOf(sessions)} IS NULL
-        OR ${latestClaimOf(sessions)} < ${sessions}.last_seen_seq)
+        OR ${latestClaimOf(sessions)} <= ${sessions}.last_seen_pos)
       AND due.seq > max(COALESCE(agent_mark.read_seq, 0), COALESCE(agent_mark.archived_seq, 0))
       AND due.session_pos > ${sessions}.last_seen_pos
   )`;
@@ -366,6 +365,9 @@ export function threadsSeen(scope: string, lead: Lead = mostPressing): string {
             joined.nudge_outcome IN ('stopped', 'failed') OR joined.nudged_at < :quiet_before,
             joined.unread_by_other_since < :quiet_before
           ) THEN NULL
+          -- Rule 4 does not make the first test hold: a claim under way
+          -- holds a nudge due off, so a message written after the last
+          -- check-in reaches here, and is stranded, not ignored.
           WHEN joined.last_seen_pos >= joined.unread_by_other_pos
             AND joined.nudge_answered IS NOT 0
             AND joined.unread_by_other_since < :quiet_before

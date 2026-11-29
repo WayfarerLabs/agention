@@ -631,7 +631,7 @@ describe("the bridge's nudge", () => {
         harness.server.fixture.db
           .prepare(
             `UPDATE sessions SET nudge_claimed_at = ?, nudge_claim_id = ?, nudge_claim_bridge = ?,
-               nudge_claim_seen_seq = last_seen_seq, nudge_claim_pos = last_pos`,
+               nudge_claim_pos = last_pos`,
           )
           .run(
             harness.server.fixture.now,

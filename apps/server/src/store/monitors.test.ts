@@ -537,39 +537,30 @@ describe("the nudge", () => {
     expect(nudged).toMatchObject({ outcome: "sent", answered: false });
   });
 
-  it.each([
-    ["the latest nudge", { claim: -1, nudge: 0 }],
-    ["a claim under way", { claim: 0, nudge: -1 }],
-  ])(
-    "reads the latest claim as the later of a claim under way and the latest nudge, %s being later",
-    async (_, after) => {
-      written();
-      const claimedAt = fixture.now;
-      fixture.advance(1);
-      fixture.seen(agent);
-      fixture.advance(1);
-      written();
-      // One came after the latest check-in, the other before it.
-      fixture.db
-        .prepare(
-          `UPDATE sessions SET nudged_at = :at, nudge_id = :nudge, nudge_outcome = 'sent',
-             nudge_seen_seq = last_seen_seq + :nudge_after, nudge_pos = last_pos,
-             nudge_claimed_at = :at, nudge_claim_id = :claim, nudge_claim_bridge = :bridge,
-             nudge_claim_seen_seq = last_seen_seq + :claim_after, nudge_claim_pos = last_pos
-           WHERE id = :session`,
-        )
-        .run({
-          at: claimedAt,
-          nudge: newId(),
-          nudge_after: after.nudge,
-          claim: newId(),
-          bridge: first,
-          claim_after: after.claim,
-          session: agent.sessionId,
-        });
-      expect(await due()).toBe(false);
-    },
-  );
+  it("reads the latest claim as the claim under way, though the latest nudge came before the last check-in", async () => {
+    written();
+    const claimedAt = fixture.now;
+    fixture.advance(1);
+    fixture.seen(agent);
+    fixture.advance(1);
+    written();
+    // A nudge the agent answered, beside a claim under way after it.
+    fixture.db
+      .prepare(
+        `UPDATE sessions SET nudged_at = :at, nudge_id = :nudge, nudge_outcome = 'sent',
+           nudge_pos = last_seen_pos, nudge_claimed_at = :at, nudge_claim_id = :claim,
+           nudge_claim_bridge = :bridge, nudge_claim_pos = last_pos
+         WHERE id = :session`,
+      )
+      .run({
+        at: claimedAt,
+        nudge: newId(),
+        claim: newId(),
+        bridge: first,
+        session: agent.sessionId,
+      });
+    expect(await due()).toBe(false);
+  });
 
   it("goes ahead again, changing nothing, for the claim under way sent again with its id", () => {
     written();
