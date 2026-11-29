@@ -156,6 +156,10 @@
       (HLA "The server"). Done when the store's tests, with its clock frozen, show a failed or
       stopped nudge's claim and the operator's messages in one millisecond, in both orders, for
       stranded and for `nudged_since_unread`.
+- [ ] Exact order by message positions alone: a claim is taken only while a message after the latest
+      check-in is unread, so positions order claims against check-ins too, and the check-in count
+      goes (HLA "The server"). Done when the store's same-millisecond tests pass unchanged on
+      positions alone, and the table refuses a latest nudge after the claim under way.
 - [ ] The release lines split: the first releases on both lines are out before this stack merges
       (C1, ruling 9). Done when they are, and the stack is brought up to date with main on top of
       them.
