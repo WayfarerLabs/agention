@@ -143,6 +143,13 @@
       as stopped at the terminal, and nudge text left at the prompt holding the nudge off until
       cleared. Done when the pull request records the live evidence as `docs/live-testing.md`
       describes.
+- [ ] Exact order, by the operator's ruling of 2026-11-29: a check-in's order against a message, a
+      claim, an orphan and the latest nudge is decided by the session's message positions and the
+      number of check-ins, never by times, so events in the same millisecond keep the order they
+      committed in (HLA "The server"). Done when the store's tests, with its clock frozen, show a
+      message just after a check-in making a nudge due, a claim just after one unanswered, the
+      orphan release and settlement, and a thread ignored only where the agent checked in after the
+      message, all in one millisecond.
 - [ ] The release lines split: the first releases on both lines are out before this stack merges
       (C1, ruling 9). Done when they are, and the stack is brought up to date with main on top of
       them.
