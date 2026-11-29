@@ -17,18 +17,18 @@
 - **`#123.4` is a proven shape.** Discourse's `/t/slug/123/4`, Trac's `ticket:123#comment:4` and
   Bugzilla's `#c4` all name a message by its item's number and its position in the item, which holds
   only while message numbers never shift and messages never move between items. Both already hold in
-  Agention. Informs N3 and N5.
+  Agention. Informs N3 and open question 1.
 - **Old identifiers live on as permanent secondary keys.** Jira's `moved_issue_key` table, Discourse
   importers' permalinks and LLVM's `llvm.org/PR<n>` redirector each keep the old number resolving,
-  forever, through one mapping written by the one code path that creates or moves items. Informs N7
+  forever, through one mapping written by the one code path that creates or moves items. Informs N8
   and E1: the per-session number stays as such a key.
 - **Every lookup checks who asks, and absent and forbidden look the same.** OWASP treats unguessable
   ids only as defense in depth; the check on every lookup is what matters, with one public answer
-  for both cases. Informs N9. A global counter does show agents how many threads were created
-  elsewhere (open question 2).
+  for both cases. Informs N10, which also records that a global counter shows agents how many
+  threads were created elsewhere.
 - **Pinned clients keep the meaning they know.** GitLab changed what an issue id in its paths means
   only at a new major API version; GitHub let old and new ids coexist behind an opt-in. Agention's
-  agent API versions do this per request. Informs E1 and N8.
+  agent API versions do this per request. Informs N4, N12, and E1: a new meaning gets a new name.
 - **Text references keep their old text.** Linear leaves inline references to moved issues as
   written; resolution, not rewriting history, keeps them working. Informs the out-of-scope choice
   not to link `#` numbers in text.
@@ -259,7 +259,5 @@ what newer bridges display rather than what old ones receive.
 
 ## Open questions the research did not settle
 
-- Whether a sentence-final `#123.` in the thread list's search reads as `#123`; the HLA settles the
-  parse (N6).
 - How much a released bridge's agent will keep citing per-session numbers in practice, which depends
-  on how soon plugins update (open question 1).
+  on how soon plugins update (open question 2).

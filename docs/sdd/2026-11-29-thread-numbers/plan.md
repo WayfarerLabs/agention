@@ -9,7 +9,7 @@
 ## Design
 
 - [x] Requirements and prior-art research drafted, with the operator's direction quoted and the open
-      choices asked in Agention (thread 42; agention#210).
+      choices asked in Agention (thread 42 of `agention-claude/agention-claude`; agention#210).
 - [ ] Requirements reviewed in the private review loop (project review and complexity pass),
       findings disposed.
 - [ ] The operator accepts the FRD; rulings recorded verbatim in it.
