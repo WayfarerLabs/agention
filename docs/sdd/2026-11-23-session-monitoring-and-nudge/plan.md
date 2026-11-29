@@ -143,7 +143,7 @@
       as stopped at the terminal, and nudge text left at the prompt holding the nudge off until
       cleared. Done when the pull request records the live evidence as `docs/live-testing.md`
       describes.
-- [ ] Exact order, by the operator's ruling of 2026-11-29: a check-in's order against a message, a
+- [x] Exact order, by the operator's ruling of 2026-11-29: a check-in's order against a message, a
       claim, an orphan and the latest nudge is decided by the session's message positions and the
       number of check-ins, never by times, so events in the same millisecond keep the order they
       committed in (HLA "The server"). Done when the store's tests, with its clock frozen, show a
