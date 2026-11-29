@@ -14,78 +14,91 @@
 - [ ] FRD, HLA, plan and prior-art research drafted, reviewed (project review, complexity pass) and
       opened as a draft pull request.
 - [ ] The operator's acceptance of the FRD and rulings on its open choices, recorded verbatim.
-- [ ] The separate-releases effort's sequencing settled with the operator (FRD C4, open choice 4).
+- [ ] The amendment of the separate-releases requirements (FRD C4) asked of the operator, with what
+      it would change, and the operator's answer recorded.
 
 Done when the operator has accepted the FRD and the SDD has merged.
 
-## Delivery 1: credentials and verifiers
+## Delivery 1: the identity and each operation's callers
 
-A refactor that changes no route, schema or answer (`refactor:` commits, with the migration its own
-commit).
+A refactor that changes no route, schema or answer, and no audit event (`refactor:` commits, with
+the migration its own commit).
 
-- [ ] `credentials-lld.md`: the `credentials` table and its migration from `registrations`,
-      `api_keys` and `passkeys`; `messages.credential_id`; the verifier interface and where each
-      verifier runs; the method policy table and the method requirement on operations; the
-      identity's new shape and the audit log's actor and credential fields.
-- [ ] The migration, append-only, filling `credentials` and `messages.credential_id` from today's
-      rows, with tests over a database at the previous version holding every kind of credential.
-- [ ] One verifier per method behind one interface, the identity built in one place from the
-      credential, carrying its method; the three mounts authenticating through them unchanged.
-- [ ] The method policy, checked at enrollment and on every use, and key and passkey management
-      requiring the passkey method through it rather than through `signedInSession` alone.
-- [ ] Permanent docs: `docs/architecture.md` "Authorization" and "Store"; `SECURITY.md` where it
-      describes credentials.
+- [ ] `identity-lld.md`: the identity's `method` and `signedInAt`; the verifiers as one function per
+      method and the bearer's form choosing between them; `methods`, `actors` and `recentSignIn` on
+      each declaration and where they are checked; enrollment's actor-type rule; `messages.method`.
+- [ ] The identity carrying `method` and `signedInAt`, built by one verifier per method, with the
+      recent-sign-in check reading `signedInAt` in place of `signedInSession`, every protection of
+      FRD A4 kept and tested as before.
+- [ ] Every operation declaring `methods`, `actors` and `recentSignIn`, checked before input is
+      read, with a test pinning each operation's callers; the mounts serving exactly what they serve
+      today.
+- [ ] An append-only migration adding `messages.method`, written for every new message and `NULL`
+      for older ones, not yet answered.
+- [ ] Permanent docs: `docs/architecture.md` "Authentication", "Authorization", "Operations" and
+      "Database"; `SECURITY.md` where it describes credentials and who may call what.
 
-Done when `docs/api/openapi.json` is unchanged byte for byte, every existing test passes unchanged
-in intent, and `scripts/check.sh` passes.
+Done when `docs/api/openapi.json` is unchanged byte for byte, audit events are unchanged, every
+existing test passes unchanged in intent, and `scripts/check.sh` passes.
 
 ## Delivery 2: the general API
 
-- [ ] `general-api-lld.md`: the mount at `/api/`, the operation list and the operations that merge
-      (HLA "Reads that answer for the caller"), `participants` and the caller's derived state,
-      provenance in the message schema, the `Agention-API` header and its range, the reviewed
-      exceptions to the web parity check, and the frozen mounts as adapters.
-- [ ] The general API mount, serving the shared, agent and operator operations as one list, with
-      `startThread`, `listThreads` and `waitForThreads` answering for the caller.
-- [ ] Provenance written on every message and answered by the general API (FRD P1).
-- [ ] The web mount serving the general API's list with the browser session, and the parity check
-      failing on any web-only operation outside the reviewed exceptions (FRD G2).
-- [ ] The agent and operator v1 mounts frozen: their schemas and OpenAPI sections unchanged byte for
-      byte, and the released bridges' compatibility gate passing against the agent mount.
-- [ ] The OpenAPI document generated with the general API, the web mount still undocumented.
-- [ ] The effort's ADR (FRD E1); permanent docs: `docs/architecture.md` "HTTP API", "Operations" and
-      "API documentation"; the operator API guide; `SECURITY.md`; CONTRIBUTING "The agent API" and
-      "Generated API document"; `docs/review-checklist.md`; README where it names the APIs.
-- [ ] Live run: an API key reading and writing threads through the general API with `curl`, a key
-      refused key management, and the web UI working unchanged.
+- [ ] `general-api-lld.md`: the mount at `/api/` and its verifiers; the merged operations (HLA
+      "Reads that answer for the caller"); `participants`; `method` and `authority` in the message
+      answer; `Agention-API`, required, from version 9; version 9's downgrade entry for the agent
+      mount; the signed request's `aud`, `htm`, `htu` and `iat`; the web mount attaching the list;
+      the operator API's retirement or keeping, as the operator rules.
+- [ ] The general API mount at version 9, serving the operation list to API keys and signed
+      requests, with signed requests bound to their request (FRD A7).
+- [ ] The agent mount serving the same list at versions 1 to 8 through the downgrade, answering
+      exactly as today, the released bridges' compatibility gate passing.
+- [ ] The web mount attaching the same list with the browser session, a test holding its own routes
+      to the named browser mechanics (FRD G2), and the web UI moved to `participants`, the merged
+      operations and provenance, showing a key-written message as written by the operator's program,
+      in the browser tests.
+- [ ] The operator API retired with a `BREAKING CHANGE` and the operator API guide's mapping, or
+      kept as the operator rules (FRD C2).
+- [ ] The OpenAPI document generated for the general API, marking the operations only a passkey
+      sign-in may call, with the agent mount's section kept while released bridges use it.
+- [ ] The effort's ADR (FRD E1); permanent docs: `docs/architecture.md` "HTTP API", "Operations",
+      "Versions of the APIs", "API documentation" and "An external issuer"; `SECURITY.md` "Security
+      model" (the promise that replaces the mount boundary) and "API keys";
+      `docs/review-checklist.md` A4 and A18; the operator API guide; `docs/web-ui.md`; CONTRIBUTING
+      "The agent API" and "Generated API document"; README where it names the APIs.
+- [ ] Live run: an API key reading and writing threads through the general API with `curl`, refused
+      a passkey-only operation and refused without `Agention-API`; a signed request refused on
+      another URL and on the agent mount; the web UI on the general API's list.
 
-Done when the general API serves every operation the operator and agent APIs serve, under one
-version header, with the parity check, the frozen mounts unchanged, and the live run passing.
+Done when the general API serves every operation, the agent mount answers as today, the web mount
+serves nothing outside the list but the browser mechanics, and the live run passes.
 
 ## Delivery 3: the web-only features
 
-- [ ] `web-features-lld.md`: each web-only route's operation, its scope (HLA "Authorization") and
-      method requirement, and the reviewed exceptions that remain, if any.
-- [ ] What waits on the operator, voice settings, transcription, notifications and API key
-      management served as general API operations, the web mount serving them from the same list.
-- [ ] The parity check's exception list holding only the browser's mechanics.
-- [ ] Permanent docs: `docs/architecture.md` "Web-only routes"; the operator API guide's scopes; ADR
-      0003's scope list superseded where it grows.
+- [ ] `web-features-lld.md`: each web-only route's operation, its callers (HLA "Who may call what")
+      and the browser mechanics that stay web routes.
+- [ ] What waits on the operator, as the operator rules (FRD open choice 3), and key and passkey
+      management, Settings, transcription and which views notify as operations of the list, only a
+      passkey sign-in calling the latter, recent where today.
+- [ ] The web mount's own routes reduced to the browser mechanics.
+- [ ] Permanent docs: `docs/architecture.md` "Web-only routes"; `SECURITY.md` "Voice",
+      "Notifications" and "API keys"; ADRs 0002, 0003 and 0008 where they state web-only facts; the
+      operator guide; the operator API guide.
 
-Done when the web mount's only routes outside the general API are the passkey ceremonies, the
-browser session and signing out.
+Done when the web mount's only routes outside the operation list are the browser mechanics, and
+every protection of FRD A4 holds in tests from both mounts.
 
 ## Delivery 4: the bridge on the general API
 
-- [ ] `bridge-lld.md`: the bridge's requests to `/api/` with `Agention-API`, the tools' answers
-      kept, the older-server refusal, and the usage skill's provenance rule.
-- [ ] The bridge calling the general API, its tools' names and meaning unchanged, and failing
-      clearly against a server without it.
-- [ ] The usage skill's rule on authority (FRD P2), regenerated into both plugins.
+- [ ] `bridge-lld.md`: the bridge's requests to `/api/` at version 9 with bound tokens, the tools'
+      answers kept, telling an older server by a missing `Agention-API`, and the usage skill's rule.
+- [ ] The bridge calling the general API, its tools' names and meaning unchanged, failing clearly
+      against an older server.
+- [ ] The usage skill's rule (FRD P2), keyed on the author with the method said, without "from their
+      passkey sign-in", regenerated into both plugins.
 - [ ] Permanent docs: `docs/architecture.md` "Agent bridge"; the operator guide where it states what
       agents trust; `apps/bridge/README.md`.
 - [ ] Live run on Claude Code and Codex: register, approve, threads, files, the wait, and a message
-      written with an API key read by the agent as the operator's through their program.
+      written with an API key read by the agent as the operator's, written by their program.
 
 Done when both hosts drive every tool through the general API live, and the compatibility gate
 passes for every released bridge.
