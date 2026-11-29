@@ -261,17 +261,17 @@ replaces them) and which asks are open (`open_asks`: on a live message, and no l
 or withdraws them).
 
 A thread changes only its latest sequence, which a trigger holds. A session records when its agent
-last checked in, with the agent API version of that call, the check-in's number and the session's
-latest message position as it was made, when its bridge last made a background request, the nudge a
-bridge has claimed and not yet said the outcome of, by the attempt's id, the bridge's id, the
-server's clock, the number of the check-in it came after and the session's latest message position
-as it was made, and apart from it its latest nudge: the latest claim that settled, with its time,
-id, outcome, sent, stopped or failed, check-in number and message position; and the check-in number
-of the latest claim released as an orphan. `monitor_reports` holds each session's latest monitoring
-report, one row each, which the next replaces, its checks holding the report's shape, whether the
-session can be nudged and why it cannot be monitored or nudged among it. Checks hold the rest of
-what the store keeps true: one operator, whose id is 1; a registration's session set exactly when it
-is approved or revoked; and a message's detail only beside its text.
+last checked in, with the agent API version of that call and the session's latest message position
+as it was made, when its bridge last made a background request, the nudge a bridge has claimed and
+not yet said the outcome of, by the attempt's id, the bridge's id, the server's clock and the
+session's latest message position as it was made, and apart from it its latest nudge: the latest
+claim that settled, with its time, id, outcome, sent, stopped or failed, and message position, never
+after a claim under way; and the message position of the latest claim released as an orphan.
+`monitor_reports` holds each session's latest monitoring report, one row each, which the next
+replaces, its checks holding the report's shape, whether the session can be nudged and why it cannot
+be monitored or nudged among it. Checks hold the rest of what the store keeps true: one operator,
+whose id is 1; a registration's session set exactly when it is approved or revoked; and a message's
+detail only beside its text.
 
 `message_positions` gives every message a position among all messages, in the order they are
 written, which the operator's wait across sessions counts from. A message has no stable integer key
@@ -548,15 +548,16 @@ so a call refused later still counts.
   bridge last made one, on every one, and never mark the agent checked in. A registration's stamp
   follows its body's parse, so a body that fails to parse stamps nothing.
 - **Checking in.** Every other call is the agent checking in, stamped on every call with the agent
-  API version the call states, numbered, and with the session's latest message position as it
-  commits, so a check-in's order against each message and nudge is exact, even within one
-  millisecond: a message came after it exactly when its position is above that, and a claim exactly
-  when it records that check-in's number. A call after a message always counts as checking in since
-  it, and a check-in during a nudge, or in reply to one, always shows. A claim records the session's
-  latest message position too, so a message came before it exactly when its position is at or below
-  that. Times serve display and the quiet time; no decision of which of a check-in, a message and a
-  claim came first reads them. A stamp wakes no poll, though it can end a nudge being due, since the
-  bridge's claim checks again that one is.
+  API version the call states and with the session's latest message position as it commits, so a
+  check-in's order against each message and nudge is exact, even within one millisecond: a message
+  came after it exactly when its position is above that. A claim records the session's latest
+  message position too, so a message came before it exactly when its position is at or below that;
+  and since a claim is taken only while a message after the latest check-in is unread, its position
+  is above that check-in's, and the agent checked in since exactly when its check-in's position
+  reaches the claim's. A call after a message always counts as checking in since it, and a check-in
+  during a nudge, or in reply to one, always shows. Times serve display and the quiet time; no
+  decision of which of a check-in, a message and a claim came first reads them. A stamp wakes no
+  poll, though it can end a nudge being due, since the bridge's claim checks again that one is.
 - A stamp writes only while the registration is still approved, so a revocation that commits as a
   token is verified stamps nothing.
 - A stamp that fails is logged and the call carries on, since presence is advisory.
@@ -673,30 +674,28 @@ and a replaced bridge is never told one is due.
 - **The claim.** The bridge claims a nudge on `POST .../monitor/nudge` (`recordNudge`) before it
   puts anything in the pane, by the attempt's `id`. `start`, in one transaction, goes ahead only
   from the bridge that acts for the session while a nudge is due, recording the claim, its time by
-  the server's clock, the attempt's id, the bridge's, the number of the agent's latest check-in and
-  the session's latest message position, and answers `go`; the same claim sent again by its bridge,
-  as when its answer was lost, answers `go` again and changes nothing while the agent has not
-  checked in since it was claimed; after a check-in, that id is claimed afresh, at a new time, only
-  where a nudge is due again, so no nudge is dated before a check-in that came after its claim.
-  `done` carries the attempt's id and its `outcome` and fills only the claim under way that id
-  names, so sending it again, or for a claim the server never took or has settled since, changes
-  nothing: `sent`, `stopped` or `failed` settle the claim as the session's latest nudge; `deferred`
-  releases it, leaving the latest nudge as it was, and wakes the session's channel, since the nudge
-  is due again.
+  the server's clock, the attempt's id, the bridge's and the session's latest message position, and
+  answers `go`; the same claim sent again by its bridge, as when its answer was lost, answers `go`
+  again and changes nothing while the agent has not checked in since it was claimed; after a
+  check-in, that id is claimed afresh, at a new time, only where a nudge is due again, so no nudge
+  is dated before a check-in that came after its claim. `done` carries the attempt's id and its
+  `outcome` and fills only the claim under way that id names, so sending it again, or for a claim
+  the server never took or has settled since, changes nothing: `sent`, `stopped` or `failed` settle
+  the claim as the session's latest nudge; `deferred` releases it, leaving the latest nudge as it
+  was, and wakes the session's channel, since the nudge is due again.
 - **Orphans.** A claim under way is never taken as sent. When a bridge other than the one that made
   it takes the session, by the poll, report or nudge's claim or outcome that makes it the one
   acting, as after a restart or a takeover mid-nudge, the claim is an orphan, and nothing proves its
   text reached the pane (`settleOrphan`): the first since the agent last checked in is released, as
-  deferred, and the number of the check-in its claim came after kept, so the nudge it was for is due
-  again; a second since that check-in settles as `failed`, which strands the thread, so a bridge
-  that keeps stopping mid-nudge raises a problem rather than warning the agent again and again. A
-  bridge's own claims: one it gives up unanswered it releases, as deferred, so a nudge never typed
-  never reads as one; one the server refused stays under way, which holds nothing off once the agent
-  checks in after it; and one whose answer was lost it sends again, which the server answers as
-  before while the agent has not checked in since the claim, and after a check-in takes as a new
-  claim, at a new time, only where a nudge is due again. A message submitted just before its bridge
-  went wakes the agent, whose check-in ends the nudge being due, so this never doubles a nudge the
-  agent answered.
+  deferred, and its claim's position kept, so the nudge it was for is due again; a second since that
+  check-in settles as `failed`, which strands the thread, so a bridge that keeps stopping mid-nudge
+  raises a problem rather than warning the agent again and again. A bridge's own claims: one it
+  gives up unanswered it releases, as deferred, so a nudge never typed never reads as one; one the
+  server refused stays under way, which holds nothing off once the agent checks in after it; and one
+  whose answer was lost it sends again, which the server answers as before while the agent has not
+  checked in since the claim, and after a check-in takes as a new claim, at a new time, only where a
+  nudge is due again. A message submitted just before its bridge went wakes the agent, whose
+  check-in ends the nudge being due, so this never doubles a nudge the agent answered.
 
 A session is nudged at most once until its agent checks in, even where its bridge restarts or
 another takes over mid-nudge.

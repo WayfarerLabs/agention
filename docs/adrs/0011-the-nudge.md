@@ -52,14 +52,15 @@ every check that can be made before each key.
   millisecond, so comparing their times would lose their order: a message just after a check-in
   would make no nudge due, a claim just after one would read as answered, and a message just after a
   claim that failed would read as one that nudge was for, stranding its thread at once. Each
-  check-in is numbered and records the session's latest message position, which every message
-  already has, and each claim records both the number of the check-in it came after and that
-  position; every decision of which of them came first compares those, and times are for showing and
-  for the quiet time. A strictly increasing clock was rejected: the store's one clock dates
-  everything it keeps, API keys' and passkeys' expiry and audit events among them, and pushing it
-  ahead to keep the nudge's order would make each of those something other than the time, for the
-  nudge's sake alone. Since due-ness orders nothing by time, a server clock stepping back cannot
-  make a nudge due twice between check-ins.
+  check-in and each claim records the session's latest message position, which every message already
+  has, and every decision of which of them came first compares positions; times are for showing and
+  for the quiet time. Positions order a claim against check-ins too, because a claim is taken only
+  while a message after the latest check-in is unread: its position is above the check-in's when it
+  is written, and the next check-in reaches it. A strictly increasing clock was rejected: the
+  store's one clock dates everything it keeps, API keys' and passkeys' expiry and audit events among
+  them, and pushing it ahead to keep the nudge's order would make each of those something other than
+  the time, for the nudge's sake alone. Since due-ness orders nothing by time, a server clock
+  stepping back cannot make a nudge due twice between check-ins.
 - **The texts are the bridge's own, and marked.** A nudge puts two texts in the pane: a warning that
   a nudge is coming and that typing anything stops it, and then one fixed message telling the agent
   to check in with Agention: read its unread threads and bring its status up to date. Both start
@@ -103,18 +104,18 @@ every check that can be made before each key.
   Backspace that did not remove one character, a message that did not show exactly, anything that
   went wrong once Enter was sent, since the harness may have taken the message, or a harness that
   did not take it; and **sent**. The server fills in only the claim the id names: a deferred attempt
-  releases it, and the others settle it as the latest nudge. It numbers every check-in, so the
-  operator sees a session **not responding to the nudge** only while a nudge has had no check-in
-  since. A claim whose outcome has not arrived is under way, never sent, and the operator sees
-  nothing of it until it settles, since it may yet be deferred. The server records which bridge made
-  it; when another bridge takes the session while it is under way, as after a restart or a takeover,
-  nothing proves its text reached the pane, so the server releases it as deferred, the first time
-  since the agent last checked in, and settles it as failed the next, so a bridge that keeps
-  stopping mid-nudge raises a problem rather than warning the agent again and again. A nudge that
-  failed or was stopped strands the thread it was for at once; only a failed nudge, and nudge text
-  left at the prompt, read as problems. A nudge the observer finds the session not ready for puts
-  nothing in the pane, is not claimed and is no nudge: the bridge tries again about a second later
-  while one is due, reading only the pane.
+  releases it, and the others settle it as the latest nudge. Each check-in records where it came
+  among the session's messages, so the operator sees a session **not responding to the nudge** only
+  while a nudge has had no check-in since. A claim whose outcome has not arrived is under way, never
+  sent, and the operator sees nothing of it until it settles, since it may yet be deferred. The
+  server records which bridge made it; when another bridge takes the session while it is under way,
+  as after a restart or a takeover, nothing proves its text reached the pane, so the server releases
+  it as deferred, the first time since the agent last checked in, and settles it as failed the next,
+  so a bridge that keeps stopping mid-nudge raises a problem rather than warning the agent again and
+  again. A nudge that failed or was stopped strands the thread it was for at once; only a failed
+  nudge, and nudge text left at the prompt, read as problems. A nudge the observer finds the session
+  not ready for puts nothing in the pane, is not claimed and is no nudge: the bridge tries again
+  about a second later while one is due, reading only the pane.
 - **Why it cannot, on the session, for the operator alone.** The bridge's report says why the
   session cannot be monitored or nudged, where it cannot, as one reason from a fixed list with since
   when: no socket, a pane it cannot read or that is not the session's alone, a profile or nudge type
