@@ -169,7 +169,19 @@ export class Reporter {
     this.#log = options.log;
     this.#claimBackoff = new Backoff(options.timing);
     this.#deferBackoff = new Backoff(options.timing);
-    options.monitor.onUnableChange(() => this.#requeue());
+    // A reading that changes why the session cannot be monitored can change
+    // what is observed too, which the monitor yields once that reading is
+    // done; the report goes again once that has had its turn, and only where
+    // it does not carry the reason already, so no report pairs a new reason
+    // with the observation before it.
+    options.monitor.onUnableChange(() => {
+      setImmediate(() => {
+        const unable = this.#unableNow();
+        if (JSON.stringify(this.#latest?.report.unable) !== JSON.stringify(unable)) {
+          this.#requeue();
+        }
+      });
+    });
   }
 
   // start runs the reporter, which reads the registration until it is
