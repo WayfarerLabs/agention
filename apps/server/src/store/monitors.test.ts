@@ -1052,6 +1052,25 @@ describe("stranded and ignored, for a session that can be nudged", () => {
   });
 
   it.each(["failed", "stopped"] as const)(
+    "orders a %s nudge's claim and the operator's messages in the same millisecond as they came",
+    async (outcome) => {
+      // The first thread was written just before the claim, the second just
+      // after it, all in one millisecond.
+      await claimed(outcome);
+      fixture.startThread(agent);
+      expect(standing(1)).toBe("stranded");
+      expect(thread(1)?.nudged_since_unread).toBe(true);
+      // The nudge is not the one the second thread waits on, and none is due
+      // until the agent checks in, so it waits out the quiet time.
+      expect(standing(2)).toBe("neither");
+      expect(thread(2)?.nudged_since_unread).toBe(false);
+      fixture.advance(quiet);
+      expect(standing(2)).toBe("stranded");
+      expect(thread(2)?.nudged_since_unread).toBe(false);
+    },
+  );
+
+  it.each(["failed", "stopped"] as const)(
     "is stranded at once where the latest nudge since the message %s, which the session shows",
     async (outcome) => {
       await claimed(outcome);
