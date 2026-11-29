@@ -193,6 +193,6 @@ just do a hard cutover on the API question, we should consider that. There are o
 know of (myself included)." Told that a cutover pays off only if it includes the agent API, the
 operator answered (message 10, 2026-11-29T20:20Z):
 
-1. "Cut over hard to system-wide numbers?": "Both APIs (Recommended)", described as "Server accepts
-   only the new agent API version; old plugins are refused until updated; operator API changes in
-   place. Drops the compatibility machinery." This replaces ruling 3. (N12, E1)
+**4.** "Cut over hard to system-wide numbers?": "Both APIs (Recommended)", described as "Server
+accepts only the new agent API version; old plugins are refused until updated; operator API changes
+in place. Drops the compatibility machinery." This replaces ruling 3. (N12, E1)
