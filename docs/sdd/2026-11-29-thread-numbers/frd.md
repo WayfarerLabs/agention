@@ -52,12 +52,18 @@ sessions' threads were created.
 dot, and the message's number within the thread, which already counts from 1 in every thread and
 never changes. Asks keep their numbers within their thread.
 
-**N4. A new meaning gets a new name.** A per-session number is never read as a system-wide one,
-anywhere: not from a released bridge, not from an agent that remembers a number its bridge gave it
-before an update, not from a web page left open across the upgrade, not from a notification already
-on a device, and not from an operator API program written before the change. Wherever a system-wide
-number is accepted, it is told apart from a per-session one by its name or its form, so a number
-from before the change reaches its own thread or is refused, never a different thread.
+**N4. A new meaning gets a new name.** The system never reads a per-session number as a system-wide
+one: not from a released bridge, not from a web page left open across the upgrade, not from a
+notification already on a device, and not from an operator API program written before the change.
+Every name and form that carries a per-session number today keeps that meaning or is refused, and
+the system-wide number travels only under a name or form of its own, so a number from before the
+change reaches its own thread or is refused, never a different thread.
+
+One case no name can catch: an agent whose plugin updates mid-conversation may remember a
+per-session number and send it as a system-wide one. That reaches a different thread only when the
+number is also another of the same session's threads (N10), which happens only for sessions among
+the server's first; the guidance shipped to agents tells them that numbers changed at the update.
+Accepting these requirements accepts that remaining risk.
 
 ### The web UI
 
@@ -69,14 +75,16 @@ replaced, retracted, or withdrawn in another message, the file list, and a notif
 **N6. An address by number.** Every thread has a short address made from its number, such as
 `/t/123`, which is the address the web UI links to and shows.
 
-**N7. Finding a thread by its number.** The thread list's search matches a thread's number as it
-matches words: searching `#123`, or `#123.4`, lists thread `#123` first, beside the threads whose
-messages mention it. The search filter works this way wherever it works today, saved views and the
-operator API included.
+**N7. Finding a thread by its number.** The operator's search, in the thread list and on the
+operator API, matches a thread's number as it matches words: searching `#123`, or `#123.4`, includes
+thread `#123` beside the threads whose messages mention it. A saved view that searches for a number
+includes that thread from then on, as intended. Agents' search of their threads' titles is
+unchanged, since a released bridge's `#3` is a per-session number (N4).
 
 **N8. Old addresses keep working.** An address the web UI gave before this change, including links
-already shared, opens the same thread at its new address, and a notification already on a device
-opens its thread, including on a device whose notification handler predates the change.
+already shared, opens the same thread at its new address. A notification already on a device opens
+its thread, and on a device whose notification handler predates the change, a notification sent
+after it still shows and opens its thread, until per-session serving ends under E1.
 
 ### Agents
 
@@ -100,9 +108,10 @@ threads they named.
 ### The rest of the system
 
 **N12. The operator API** addresses and returns threads by their system-wide numbers, under N4: an
-address or field that carries a per-session number today keeps that meaning or is refused, and the
-system-wide number comes under a name of its own. Any change in meaning is marked breaking, as ADR
-0005 requires before 1.0.
+address or field that carries a per-session number today is refused, apart from what N8 needs to
+resolve an old address, and the system-wide number comes under a name of its own. A program not
+updated fails loudly rather than reaching a different thread. Any change in meaning is marked
+breaking, as ADR 0005 requires before 1.0.
 
 **N13. The audit log** names threads and messages in N3's form in what it records from this change
 on, so its records show which kind of number they carry. What it recorded before stays as recorded.
@@ -114,18 +123,18 @@ against the new server unchanged: it sends and receives per-session numbers exac
 references included. The agent API's version says what changed, as the contributing guide requires,
 and the compatibility suite covers a released bridge whose session's numbers differ from the
 system-wide ones. Serving per-session numbers to bridges ends when the oldest agent API version the
-server serves passes the one that adds system-wide numbers; the per-session number then stays only
-for N8's old addresses.
+server serves passes the one that adds system-wide numbers; the per-session number then stays for
+old addresses and for what was written before the change.
 
 **E2. Nothing lost in the move.** Threads keep their messages, marks, references, files, and settled
 state; an unsent draft in the operator's browser stays with its thread; saved views and notification
 settings work as before; and a write retried across the upgrade with its request id gets its
 original answer.
 
-**E3. Tests** cover N1, N4's refusals and old meanings at each surface it names, N10's answer for
-another session's number, N11, N8's old addresses and old notifications, E1 with differing numbers,
-E2's drafts and retried writes, and the operator API; browser tests cover N5's forms, N6's address,
-and N7.
+**E3. Tests** cover N1, N4's refusals and old meanings at each surface its first paragraph names,
+N10's answer for another session's number, N11, N8's old addresses and old notifications, E1 with
+differing numbers, E2's drafts and retried writes, and the operator API; browser tests cover N5's
+forms, N6's address, and N7.
 
 ## Out of scope
 
