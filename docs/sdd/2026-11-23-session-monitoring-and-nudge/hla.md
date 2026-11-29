@@ -264,12 +264,13 @@ as CONTRIBUTING.md "The agent API" says.
   and the time of the latest background request; in a table of its own, the latest report, which a
   claim by another bridge deletes and which a report numbered no higher than the last accepted one
   never replaces. Every approved agent request stamps the check-in, numbers it and records the
-  session's latest message position, and each claim records the number of the check-in it came
-  after, so a check-in's order against each message and attempt is exact, even within one
-  millisecond, where their times would tie: a reply to a nudge always shows, and a call after a
-  message always counts as checking in since it. Whether a check-in came first is decided by that
-  order alone, never by times, which serve display and the quiet time. Background requests are
-  stamped on each one, every 25 seconds at most. A migration adds the columns.
+  session's latest message position, and each claim records the number of the check-in it came after
+  and that position, so the order of check-ins, messages and attempts is exact, even within one
+  millisecond, where their times would tie: a reply to a nudge always shows, a call after a message
+  always counts as checking in since it, and a message just after a claim is never taken as one that
+  nudge was for. Which of them came first is decided by that order alone, never by times, which
+  serve display and the quiet time. Background requests are stamped on each one, every 25 seconds at
+  most. A migration adds the columns.
 - **Derived in queries**, never stored (review checklist A8): **connected**, a background request
   within the last 60 seconds; **quiet**, no check-in within `--quiet-minutes`; **stranded**, by M6;
   and the condition, shown only while connected, so a dead bridge's last report is never shown as
