@@ -210,9 +210,11 @@ export class ThreadPageTest {
       .map((call) => (call.body as { through: number }).through);
   }
 
-  async open(state: State, historyState: unknown = null): Promise<State> {
+  // open opens the thread, in StrictMode where strict says, as main.tsx
+  // renders it.
+  async open(state: State, historyState: unknown = null, { strict = false } = {}): Promise<State> {
     this.serve(state);
-    renderAt(path, historyState);
+    renderAt(path, historyState, { strict });
     await screen.findByRole("heading", { level: 1 });
     return state;
   }
@@ -227,14 +229,22 @@ export class ThreadPageTest {
 
   // openWith opens a thread of the given messages, which the operator has
   // read unless the overrides say otherwise.
-  openWith(messages: Message[], overrides: Partial<ThreadSummary> = {}): Promise<State> {
-    return this.open({
-      thread: threadSummary({
-        last_seq: messages.at(-1)?.seq ?? 1,
-        unread: 0,
-        ...overrides,
-      }),
-      messages,
-    });
+  openWith(
+    messages: Message[],
+    overrides: Partial<ThreadSummary> = {},
+    options: { strict?: boolean } = {},
+  ): Promise<State> {
+    return this.open(
+      {
+        thread: threadSummary({
+          last_seq: messages.at(-1)?.seq ?? 1,
+          unread: 0,
+          ...overrides,
+        }),
+        messages,
+      },
+      null,
+      options,
+    );
   }
 }

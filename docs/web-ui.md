@@ -382,19 +382,21 @@ when you ask.
   that go with the answer; with **Other** chosen, the field is your answer, so choosing **Other**
   moves you there. Changing your choice keeps what you wrote. Where several may be picked and you
   uncheck everything, the field stays while it holds words, and the answer waits until you choose
-  again or clear them. An ask without suggested answers has only a field, for your answer. While
-  [voice](operator-guide.md#voice) is on, **Dictate** under the field puts what you say in it, as
-  the composer's does. Files for an answer go with the message that sends it: attach them in the
-  composer. **Decline to answer**, below the choices, sets them aside and declines the ask when you
-  send, until you undo it. While the card holds an answer or a decline you have not sent, **Clear**
-  there removes it as **Remove** in the line above the box does, leaving you on the card as it was
-  before you chose anything. **Change answer**, in the options of a message carrying your answers,
-  opens again the card of every ask that message answered that is still live, with your answers and
-  notes, moves you to the first, unfolding the archived messages when it is among them, and puts
-  that message's text and details in their boxes. An answer to an ask the agent since revised or
-  retracted stays with that message, and the line above the box says so. When the asks it changes
-  have to load first, and the page learns meanwhile that the message was replaced, nothing is
-  staged.
+  again or clear them. An ask without suggested answers has only a field, for your answer. Your
+  answer goes with the composer's message, so `Ctrl+Enter` or `Cmd+Enter` in the field sends as the
+  composer's **Send** does, as [Keyboard shortcuts](#keyboard-shortcuts) describes, leaving you on
+  the card when you stay on the thread. While [voice](operator-guide.md#voice) is on, **Dictate**
+  under the field puts what you say in it, as the composer's does. Files for an answer go with the
+  message that sends it: attach them in the composer. **Decline to answer**, below the choices, sets
+  them aside and declines the ask when you send, until you undo it. While the card holds an answer
+  or a decline you have not sent, **Clear** there removes it as **Remove** in the line above the box
+  does, leaving you on the card as it was before you chose anything. **Change answer**, in the
+  options of a message carrying your answers, opens again the card of every ask that message
+  answered that is still live, with your answers and notes, moves you to the first, unfolding the
+  archived messages when it is among them, and puts that message's text and details in their boxes.
+  An answer to an ask the agent since revised or retracted stays with that message, and the line
+  above the box says so. When the asks it changes have to load first, and the page learns meanwhile
+  that the message was replaced, nothing is staged.
 - **Edit** in the options of your other messages changes their text and details, and drops their
   answers to asks the agent since revised or retracted. **Change answer** and **Edit** replace the
   whole message, so they need empty boxes with nothing staged and **Settle the thread** unchecked,
@@ -414,9 +416,7 @@ when you ask.
   without words is not, and its field says so once you leave it. Once ten cards hold answers, the
   other asks' choices are unavailable until you send or remove one. While a change or an edit is
   staged, nothing else can be started until you send or remove it, and removing it empties both
-  boxes, turning **Settle the thread** off. An edit needs text. With **Enter sends** on, as
-  [Keyboard shortcuts](#keyboard-shortcuts) describes, `Enter` in either box sends and `Shift+Enter`
-  starts a new line.
+  boxes, turning **Settle the thread** off. An edit needs text.
 - **Settle the thread**, a checkbox under the boxes, makes the message settle the thread, as
   [Settling a thread](#settling-a-thread) describes. It needs text in the message box, saying why,
   and **Send** waits until there is some. When an ask is still open, the server refuses the message,
@@ -782,8 +782,9 @@ With a keyboard, single keys do the everyday things, in the manner of mail and c
 They act only while focus is outside a text field, an open menu and a dialog, and never with Ctrl,
 Alt or Cmd held unless the key needs it; AltGr, which types a key such as `]` on many keyboards,
 counts as none for the punctuation it types, though Ctrl and Alt with a letter, a digit or a key
-that types nothing, such as Esc, never act. On a phone without a keyboard nothing changes. Press `?`
-anywhere to list them all.
+that types nothing, such as Esc, never act. The composer's keys and an ask card's, below, are the
+exception: they act within those text fields. On a phone without a keyboard nothing changes. Press
+`?` anywhere to list them all.
 
 | Where           | Key                         | What it does                                                                                                                                                                                |
 | --------------- | --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -809,8 +810,9 @@ anywhere to list them all.
 | The sessions    | `j` and `k`                 | Moves to the next or previous row, a session's or a registration's, stopping at either end                                                                                                  |
 | The sessions    | `o`                         | Opens the session or the registration of the row that has focus                                                                                                                             |
 | A session       | `u` or `Esc`                | Returns to the sessions' rows                                                                                                                                                               |
-| The composer    | `Ctrl+Enter` or `Cmd+Enter` | **Send**, once there is something to send                                                                                                                                                   |
+| The composer    | `Ctrl+Enter` or `Cmd+Enter` | **Send**, once there is something to send; held, it sends once, not again as it repeats                                                                                                     |
 | The composer    | `Esc`                       | Leaves the composer for its heading, where the thread's keys act again                                                                                                                      |
+| An ask's card   | `Ctrl+Enter` or `Cmd+Enter` | **Send**, from its **Notes** or **Your answer** field, as the composer's does                                                                                                               |
 
 Leaving a thread with `u`, `Esc` or a `g` key keeps its draft, as leaving it any other way does. `U`
 on a thread looks only at the messages the page has loaded, so on a thread you have read whose agent
@@ -829,12 +831,7 @@ through, as in its focus mode. To turn the shortcuts listed here off in this bro
 the way of a screen reader, voice control or another tool, clear **Keyboard shortcuts** in
 **Settings**, under **Keyboard**, which also lists them. The diagram viewer's own keys stay on.
 
-**Enter sends**, also under **Keyboard**, is off until you turn it on in a browser, which keeps the
-choice. On, `Enter` in the composer's message or **Details** box sends, once there is something to
-send, and `Shift+Enter` starts a new line, as in a terminal; `Ctrl+Enter` and `Cmd+Enter` send too
-while the shortcuts are on. An `Enter` that ends an input method's composition only ends it, and
-`Enter` on the composer's buttons presses them; a held `Enter` sends once, not again as it repeats.
-While it is on, each box's hint says so. It is a choice of its own, so it holds with the shortcuts
-off. A phone's on-screen keyboard has no `Shift+Enter`, so there it leaves no way to start a new
-line: it suits a desktop browser. The new-thread sheet keeps `Enter` for a new line in its boxes
-either way.
+Turning them off turns off the single keys and `Esc`, which a screen reader or voice control may
+take for its own. `Ctrl+Enter` and `Cmd+Enter`, pressed in the composer's boxes or an ask card's
+field to send, stay on either way, since a chord pressed in a text field does not get in the way of
+screen readers or voice control; on the composer's buttons, they follow the switch.

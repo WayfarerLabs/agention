@@ -3,7 +3,6 @@ import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-libra
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
-  enterSendsChoice,
   KeyboardProvider,
   prefixTimeout,
   type Shortcut,
@@ -14,6 +13,7 @@ import {
 } from "./keyboard.tsx";
 import {
   ask,
+  failure,
   message,
   operatorMessage,
   renderAt,
@@ -727,7 +727,7 @@ describe("keys the page keeps", () => {
     expect(selected()).toBeUndefined();
   });
 
-  it("does nothing once turned off in Settings, which this browser keeps, and acts again once on", async () => {
+  it("does nothing once turned off in Settings, which this browser keeps, but send, and acts again once on", async () => {
     renderAt("/settings/keyboard");
     const toggle = await screen.findByRole<HTMLInputElement>("checkbox", {
       name: "Keyboard shortcuts",
@@ -743,15 +743,21 @@ describe("keys the page keeps", () => {
     expect(screen.queryByRole("dialog", { name: "Keyboard shortcuts" })).toBeNull();
     cleanup();
 
-    // Kept, and still off in a page opened later, the composer's keys too.
+    // Kept, and still off in a page opened later: Esc in the composer and u
+    // outside it do nothing, but the chord that sends, pressed in a text
+    // field, stays on.
     const state = await page.openWith([message(1)]);
     page.serveWrites(state);
     fireEvent.change(textBox(), { target: { value: "On it." } });
     textBox().focus();
-    press("Enter", { ctrlKey: true });
-    press("u");
-    expect(page.writes()).toEqual([]);
+    expect(press("Escape")).toBe(true);
+    expect(document.activeElement).toBe(textBox());
+    textBox().blur();
+    expect(press("u")).toBe(true);
     expect(heading().textContent).toMatch(/^#1 /);
+    textBox().focus();
+    expect(press("Enter", { ctrlKey: true })).toBe(false);
+    await waitFor(() => expect(page.bodies().map((body) => body.text)).toEqual(["On it."]));
     cleanup();
 
     renderAt("/settings/keyboard");
@@ -760,6 +766,22 @@ describe("keys the page keeps", () => {
     press("g");
     press("t");
     await waitFor(() => expect(window.location.pathname).toBe("/"));
+  });
+
+  it("sends nothing with Ctrl+Enter on the composer's buttons while they are off, the chord staying on only in its boxes", async () => {
+    window.localStorage.setItem(shortcutsChoice, "false");
+    const state = await page.openWith([message(1)]);
+    page.serveWrites(state);
+    fireEvent.change(textBox(), { target: { value: "On it." } });
+    const send = within(screen.getByRole("region", { name: "Reply" })).getByRole("button", {
+      name: "Send",
+    });
+    send.focus();
+    expect(press("Enter", { ctrlKey: true })).toBe(true);
+    expect(page.writes()).toEqual([]);
+    textBox().focus();
+    expect(press("Enter", { ctrlKey: true })).toBe(false);
+    await waitFor(() => expect(page.bodies().map((body) => body.text)).toEqual(["On it."]));
   });
 
   it("shows the shortcuts from Settings, while they are off too", async () => {
@@ -772,7 +794,7 @@ describe("keys the page keeps", () => {
   });
 });
 
-describe("Enter in the composer", () => {
+describe("Enter and Ctrl+Enter in the composer", () => {
   // openTyped opens a thread with "On it." typed in the composer's message
   // box, which has focus.
   async function openTyped() {
@@ -782,112 +804,153 @@ describe("Enter in the composer", () => {
     textBox().focus();
   }
 
-  it("leaves Enter to the box, for a new line, unless chosen in Settings, which this browser keeps", async () => {
+  it("leaves Enter to the boxes, for a new line", async () => {
     await openTyped();
     expect(press("Enter")).toBe(true);
+    openDetails().focus();
+    expect(press("Enter")).toBe(true);
     expect(page.writes()).toEqual([]);
-    cleanup();
-
-    renderAt("/settings/keyboard");
-    const toggle = await screen.findByRole<HTMLInputElement>("checkbox", { name: "Enter sends" });
-    expect(toggle.checked).toBe(false);
-    fireEvent.click(toggle);
-    expect(window.localStorage.getItem(enterSendsChoice)).toBe("true");
-    cleanup();
-
-    await openTyped();
-    expect(press("Enter")).toBe(false);
-    await waitFor(() => expect(page.bodies().map((body) => body.text)).toEqual(["On it."]));
   });
 
-  it("says in each box's description, where focus lands, whether Enter sends", async () => {
-    // describedBy reads a box's description from the elements it names.
-    const describedBy = (box: HTMLElement) =>
-      (box.getAttribute("aria-describedby") ?? "")
-        .split(" ")
-        .map((id) => document.getElementById(id)?.textContent ?? "")
-        .join(" ");
+  it("sends nothing as a held Ctrl+Enter repeats, though its send failed, its repeats typing nothing", async () => {
     await page.openWith([message(1)]);
-    const off = [describedBy(textBox()), describedBy(openDetails())];
-    cleanup();
-
-    window.localStorage.setItem(enterSendsChoice, "true");
-    await page.openWith([message(1)]);
-    const on = [describedBy(textBox()), describedBy(openDetails())];
-    on.forEach((each, index) => expect(each).not.toBe(off[index]));
+    page.api.on("POST", `${path}/messages`, failure("internal", "internal error"));
+    fireEvent.change(textBox(), { target: { value: "On it." } });
+    textBox().focus();
+    expect(press("Enter", { ctrlKey: true })).toBe(false);
+    await within(screen.getByRole("region", { name: "Reply" })).findByRole("alert");
+    expect(press("Enter", { ctrlKey: true, repeat: true })).toBe(false);
+    expect(page.writes()).toHaveLength(1);
+    // Pressed again, it sends again.
+    press("Enter", { ctrlKey: true });
+    await waitFor(() => expect(page.writes()).toHaveLength(2));
   });
+});
 
-  describe("once chosen", () => {
-    beforeEach(() => {
-      window.localStorage.setItem(enterSendsChoice, "true");
-    });
+describe("Ctrl+Enter in an ask's card", () => {
+  // openAsking opens a thread whose message 1 asks ask 1, open to the
+  // operator,
+  // in StrictMode where strict says, as main.tsx renders it.
+  async function openAsking(overrides: Parameters<typeof ask>[0] = {}, { strict = false } = {}) {
+    const state = await page.openWith(
+      [message(1, { asks: [ask(overrides)] })],
+      { open_asks: { asks: [{ number: 1, seq: 1 }], count: 1, blocking: true, overdue: false } },
+      { strict },
+    );
+    page.serveWrites(state);
+  }
+  const card = () => screen.getByRole("group", { name: /Which database/ });
+  // The card itself, which holds the group while the ask takes an answer.
+  const cardRegion = () => screen.getByRole("region", { name: /^Ask 1\b/ });
+  const field = (name: string) =>
+    within(card()).getByRole<HTMLTextAreaElement>("textbox", { name });
 
-    it("leaves Shift+Enter to the box, for a new line", async () => {
-      await openTyped();
-      expect(press("Enter", { shiftKey: true })).toBe(true);
-      expect(page.writes()).toEqual([]);
-    });
-
-    it("sends nothing with an Enter that is part of a composition", async () => {
-      await openTyped();
-      expect(press("Enter", { isComposing: true })).toBe(true);
-      expect(press("Enter", { keyCode: 229 })).toBe(true);
-      expect(page.writes()).toEqual([]);
-    });
-
-    it("sends from the Details box too, but leaves Enter to the form's buttons", async () => {
-      await openTyped();
-      const details = openDetails();
-      fireEvent.change(details, { target: { value: "More." } });
-      screen.getByRole("button", { name: "Attach files" }).focus();
-      expect(press("Enter")).toBe(true);
-      expect(page.writes()).toEqual([]);
-      details.focus();
-      expect(press("Enter")).toBe(false);
+  it.each([
+    ["Ctrl", { ctrlKey: true }],
+    ["Cmd", { metaKey: true }],
+  ])(
+    "sends from the Notes field with %s+Enter, the composer's text with the answer",
+    async (_, init) => {
+      await openAsking();
+      fireEvent.click(within(card()).getByRole("radio", { name: /^Postgres/ }));
+      fireEvent.change(textBox(), { target: { value: "Room to grow." } });
+      fireEvent.change(field("Notes"), { target: { value: "Behind a pool." } });
+      field("Notes").focus();
+      expect(press("Enter", init)).toBe(false);
       await waitFor(() =>
-        expect(page.bodies().map(({ text, detail }) => [text, detail])).toEqual([
-          ["On it.", "More."],
+        expect(page.bodies().map(({ text, answers }) => [text, answers])).toEqual([
+          ["Room to grow.", [{ ask: 1, picks: [1], text: "Behind a pool." }]],
         ]),
       );
-    });
+    },
+  );
 
-    it("still sends with Ctrl+Enter", async () => {
-      await openTyped();
-      press("Enter", { ctrlKey: true });
-      await waitFor(() => expect(page.bodies().map((body) => body.text)).toEqual(["On it."]));
-    });
+  it("leaves focus on the card once the send takes the field away, the page staying", async () => {
+    await openAsking({}, { strict: true });
+    fireEvent.click(within(card()).getByRole("radio", { name: /^Postgres/ }));
+    fireEvent.change(field("Notes"), { target: { value: "Behind a pool." } });
+    field("Notes").focus();
+    press("Enter", { ctrlKey: true });
+    await waitFor(() => expect(page.writes()).toHaveLength(1));
+    await waitFor(() => expect(within(cardRegion()).queryByRole("textbox")).toBeNull());
+    expect(document.activeElement).toBe(cardRegion());
+  });
 
-    it("sends nothing as a held Enter repeats, its repeats typing nothing either", async () => {
-      await openTyped();
-      expect(press("Enter", { shiftKey: true })).toBe(true);
-      // Shift let go while Enter repeats.
-      expect(press("Enter", { repeat: true })).toBe(false);
-      expect(press("Enter", { repeat: true })).toBe(false);
-      expect(page.writes()).toEqual([]);
-      expect(press("Enter")).toBe(false);
-      await waitFor(() => expect(page.bodies().map((body) => body.text)).toEqual(["On it."]));
-    });
+  it("leaves focus in the field as it is written in, in StrictMode", async () => {
+    await openAsking({}, { strict: true });
+    // Other moves focus to the Notes field, to write the answer in.
+    fireEvent.click(within(card()).getByRole("radio", { name: "Other" }));
+    expect(document.activeElement).toBe(field("Notes"));
+    fireEvent.change(field("Notes"), { target: { value: "M" } });
+    fireEvent.change(field("Notes"), { target: { value: "My" } });
+    expect(document.activeElement).toBe(field("Notes"));
+  });
 
-    it("sends with the shortcuts off, which take Ctrl+Enter with them", async () => {
-      window.localStorage.setItem(shortcutsChoice, "false");
-      await openTyped();
-      press("Enter", { ctrlKey: true });
-      expect(page.writes()).toEqual([]);
-      press("Enter");
-      await waitFor(() => expect(page.bodies().map((body) => body.text)).toEqual(["On it."]));
-    });
+  it("sends nothing as a held chord repeats, though its send failed", async () => {
+    await openAsking({ suggestions: [] });
+    page.api.on("POST", `${path}/messages`, failure("internal", "internal error"));
+    fireEvent.change(field("Your answer"), { target: { value: "Postgres." } });
+    field("Your answer").focus();
+    expect(press("Enter", { ctrlKey: true })).toBe(false);
+    await within(screen.getByRole("region", { name: "Reply" })).findByRole("alert");
+    expect(press("Enter", { ctrlKey: true, repeat: true })).toBe(false);
+    expect(page.writes()).toHaveLength(1);
+    press("Enter", { ctrlKey: true });
+    await waitFor(() => expect(page.writes()).toHaveLength(2));
+  });
+
+  it("sends from the field of an ask without suggestions", async () => {
+    await openAsking({ suggestions: [] });
+    fireEvent.change(field("Your answer"), { target: { value: "Postgres." } });
+    field("Your answer").focus();
+    press("Enter", { ctrlKey: true });
+    await waitFor(() =>
+      expect(page.bodies().map((body) => body.answers)).toEqual([[{ ask: 1, text: "Postgres." }]]),
+    );
+  });
+
+  it("leaves Enter to the field, for a new line", async () => {
+    await openAsking({ suggestions: [] });
+    fireEvent.change(field("Your answer"), { target: { value: "Postgres." } });
+    field("Your answer").focus();
+    expect(press("Enter")).toBe(true);
+    expect(press("Enter", { shiftKey: true })).toBe(true);
+    expect(page.writes()).toEqual([]);
+  });
+
+  it("sends nothing while Send could not, or as part of a composition", async () => {
+    await openAsking();
+    // Other without words is an answer started but not complete.
+    fireEvent.click(within(card()).getByRole("radio", { name: "Other" }));
+    expect(document.activeElement).toBe(field("Notes"));
+    press("Enter", { ctrlKey: true });
+    fireEvent.change(field("Notes"), { target: { value: "MySQL." } });
+    expect(press("Enter", { ctrlKey: true, isComposing: true })).toBe(true);
+    expect(page.writes()).toEqual([]);
+  });
+
+  it("sends with the shortcuts off too, a chord in a text field staying on", async () => {
+    window.localStorage.setItem(shortcutsChoice, "false");
+    await openAsking({ suggestions: [] });
+    fireEvent.change(field("Your answer"), { target: { value: "Postgres." } });
+    field("Your answer").focus();
+    expect(press("Enter", { ctrlKey: true })).toBe(false);
+    await waitFor(() =>
+      expect(page.bodies().map((body) => body.answers)).toEqual([[{ ask: 1, text: "Postgres." }]]),
+    );
   });
 });
 
 describe("the shortcuts declared", () => {
   // The keys of the shortcuts that act together: those of anywhere with
-  // those of one page, and the composer's within its fields alone. Side by
-  // side, the list's and a thread's act together too, and a key both bind
-  // acts by where focus is (views/Threads.test.tsx).
+  // those of one page, and the composer's, or an ask card's, within its
+  // fields alone. Side by side, the list's and a thread's act together too,
+  // and a key both bind acts by where focus is (views/Threads.test.tsx).
   const together: ShortcutPlace[][] = [
     ["Anywhere", "Thread list"],
     ["Anywhere", "Thread"],
     ["Composer"],
+    ["Ask card"],
   ];
   const keysIn = (places: ShortcutPlace[]) =>
     Object.values(shortcuts)

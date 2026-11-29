@@ -2412,13 +2412,24 @@ comments give the document's handler and its rules, among them `modified`, for A
 
 - **Binding.** While it is mounted, each place's view gives every shortcut of its place its action,
   through a hook typed by the place (`useShortcuts` for the thread list, a thread, the sessions'
-  rows and a session, `useFieldShortcuts` for the composer, whose keys act within its fields from
-  its form's key handler, and the provider for those that act anywhere), so a place binds exactly
-  its declared shortcuts, and no shortcut listed goes without an action. Only one component holds a
-  shortcut's action at a time; a second registering one throws. The actions, and the document's
-  handler, go on in layout effects, in the commit that shows the page, so a key pressed once the
-  page shows always reaches its action. Each action does what a control on the page does, only while
-  that control could, and otherwise nothing.
+  rows and a session, `useFieldShortcuts` for the composer and an ask's card, whose keys act within
+  their text fields from a key handler on them, and the provider for those that act anywhere), so a
+  place binds exactly its declared shortcuts, and no shortcut listed goes without an action. An
+  ask's card sends through the composer, which keeps what its Send shortcut does in a ref the thread
+  page passes to the cards (`sendByKey`), since the answer goes with the composer's message. Only
+  one component holds a shortcut's action at a time; a second registering one throws. The actions,
+  and the document's handler, go on in layout effects, in the commit that shows the page, so a key
+  pressed once the page shows always reaches its action. Each action does what a control on the page
+  does, only while that control could, and otherwise nothing.
+- **What the switch turns off.** The Keyboard shortcuts switch exists because single keys and
+  `Escape` collide with screen readers and voice control, which take such keys for their own. A
+  chord, a key with Ctrl or Meta held, pressed in a text field does not, so exactly one exception
+  stays on with the switch off (`staysOn`): a shortcut of a field place whose every key is a chord,
+  pressed in one of that place's text fields, as Send is from the composer's boxes and an ask's
+  field. Everything else follows the switch: single keys, `Escape`, and a chord pressed anywhere but
+  a text field, such as on the composer's buttons, where with the switch on the chord acts too. That
+  is the rule for classifying any new shortcut. It is derived from the shortcut's place and keys and
+  from where the key was pressed, so a new shortcut needs no flag of its own.
 - **The browser's keys.** A matching key is always taken from the browser: no key bound does
   anything of the browser's own where it acts, apart from `/` on the thread list, which takes
   Firefox's Quick Find, deliberately; `Enter` on a row is left out, since the row is a link the
@@ -2468,10 +2479,10 @@ the comments of the files in `src/views/thread/` how each part does it.
 What the operator keeps on one device is in the browser's local storage, through `src/device.ts`,
 the origin separating servers.
 
-- **Choices:** whether the shortcuts are on and whether Enter sends (`src/keyboard.tsx`);
-  Auto-advance (`useAutoAdvance` in `src/views/thread/neighbor-thread.ts`); and After sending's two
-  choices (`useAfterSending` in `src/views/thread/Composer.tsx`), where, without a destination kept,
-  the choice an earlier release kept, going back or staying, stands in its place.
+- **Choices:** whether the shortcuts are on (`src/keyboard.tsx`); Auto-advance (`useAutoAdvance` in
+  `src/views/thread/neighbor-thread.ts`); and After sending's two choices (`useAfterSending` in
+  `src/views/thread/Composer.tsx`), where, without a destination kept, the choice an earlier release
+  kept, going back or staying, stands in its place.
 - **Folds:** the thread list's headers and the sessions view's groups and agents, and whether it
   shows the past requests. A group's fold is kept by the group's id, and an agent's under a group by
   the group's id and the agent's name, and by its name alone otherwise. Every part of a page that
@@ -2529,8 +2540,8 @@ file's upload.
 - **Send waits**, wherever it is, until the message's files have uploaded and while a recording for
   it opens the microphone, records, transcribes or awaits Retry, saying why on Send's
   `aria-describedby` (`sendWait` in `src/attach/attach.ts`); a recording on an ask's card counts for
-  the composer's Send, which sends that answer, and the composer's Ctrl or Cmd+Enter, and its Enter
-  while Enter sends, wait as its Send does.
+  the composer's Send, which sends that answer, and Ctrl or Cmd+Enter, in the composer or on an
+  ask's card, wait as its Send does.
 - **Refusals.** A file whose name cannot be a file's (`fileName`), one over 100 MiB, or an eleventh,
   is refused in the list, saying why, without uploading.
 - **Uploading.** The others upload one at a time, in the order added. `uploadFile` in `src/api.ts`
