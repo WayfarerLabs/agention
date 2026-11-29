@@ -1,5 +1,6 @@
 width 160
 cursor 2 42 visible
+attributes
 faint 5 0 1
 faint 42 2 23
 ---

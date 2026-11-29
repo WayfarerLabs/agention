@@ -9,15 +9,19 @@ import type { Snapshot } from "../src/pane.ts";
 //
 //   width 160
 //   cursor 2 42 visible
+//   attributes
 //   faint 42 2 23
 //   ---
 //   ...
 //
-// Each "faint" line, of which there may be none or several, is a run of
-// faint text by its row and the code points of that row it spans, from up
-// to but not including to, for a capture taken with the screen's
-// attributes; a capture with no such line was taken without them, and its
-// snapshot has no faint runs to say.
+// A capture taken with the screen's attributes says so with an "attributes"
+// line, and each "faint" line after it, of which there may be none or
+// several, is a run of faint text by its row and the code points of that
+// row it spans, from up to but not including to. A capture without the
+// "attributes" line was taken without them, so its snapshot has no faint
+// runs to say, which is not the same as having none: the profiles read
+// hints by faint text where a snapshot carries attributes, and by their
+// text only where it does not.
 // A capture is of a pane the observer would read, so it reads as one pane
 // whose harness holds the terminal and takes keys, with no client attached;
 // its time is the reader's to supply.
@@ -41,6 +45,9 @@ export function readCapture(name: string, at = 0): Snapshot {
   const faint = header
     .filter(([key]) => key === "faint")
     .map(([, row, from, to]) => ({ row: Number(row), from: Number(from), to: Number(to) }));
+  if (faint.length > 0 && !fields.has("attributes")) {
+    throw new Error(`the capture ${name} has faint runs without an attributes line`);
+  }
   const field = (key: string): string[] => {
     const value = fields.get(key);
     if (end < 0 || value === undefined) {
@@ -51,7 +58,7 @@ export function readCapture(name: string, at = 0): Snapshot {
   const [x, y, visible] = field("cursor");
   return {
     lines: lines.slice(end + 1),
-    ...(faint.length > 0 && { faint }),
+    ...(fields.has("attributes") && { faint }),
     width: Number(field("width")[0]),
     cursor: { x: Number(x), y: Number(y), visible: visible === "visible" },
     hostHasTerminal: true,
@@ -68,7 +75,9 @@ export function formatCapture(snapshot: Snapshot): string {
   const header = [
     `width ${snapshot.width}`,
     `cursor ${cursor.x} ${cursor.y} ${cursor.visible ? "visible" : "hidden"}`,
-    ...(snapshot.faint ?? []).map((run) => `faint ${run.row} ${run.from} ${run.to}`),
+    ...(snapshot.faint === undefined
+      ? []
+      : ["attributes", ...snapshot.faint.map((run) => `faint ${run.row} ${run.from} ${run.to}`)]),
   ];
   return [...header, "---", ...snapshot.lines].join("\n") + "\n";
 }
