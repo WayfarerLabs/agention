@@ -16,7 +16,7 @@ export const scriptedProfile: Profile = {
       const dialog = snapshot.lines.includes("Allow this action?");
       return { kind: dialog ? "permission_prompt" : "other", ...stoppedBy };
     }
-    const input = markedInput(snapshot, "> ", [], true);
+    const input = markedInput(snapshot, "> ");
     return input === undefined
       ? { kind: "other", ...stoppedBy }
       : { kind: "input", input, ...stoppedBy };

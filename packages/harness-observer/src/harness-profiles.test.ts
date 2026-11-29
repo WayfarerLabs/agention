@@ -149,8 +149,7 @@ describe("the harness profiles", () => {
     expect(typed({ cursor: { ...snapshot.cursor, x: 5 } })).toMatchObject({
       input: { text: suggestion, cursorAtEnd: false },
     });
-    // Codex's profile reads no faint text as a hint, which its captures do
-    // not show.
+    // Codex's profile reads faint text the same way.
     const codex = profileFor("codex-0.171.0-prompt-empty");
     const codexScreen = readCapture("codex-0.171.0-prompt-pasted");
     const row = codexScreen.cursor.y;
@@ -159,7 +158,27 @@ describe("the harness profiles", () => {
       cursor: { ...codexScreen.cursor, x: 2 },
       faint: [{ row, from: 2, to: 200 }],
     });
-    expect(text).toMatchObject({ input: { text: "Run the shell command: touch x.txt" } });
+    expect(text).toMatchObject({ input: { text: "" } });
+  });
+
+  it("read a draft that matches a hint pattern as the draft where the attributes show it is not faint", () => {
+    for (const [capture, draft] of [
+      ["claude-code-2.1.332-prompt-empty", 'Try "run the tests"'],
+      ["codex-0.171.0-prompt-empty", "Ask Codex to do anything"],
+    ] as const) {
+      const snapshot = readCapture(capture);
+      const profile = profileFor(capture);
+      const marker = snapshot.lines[snapshot.cursor.y]!.slice(0, snapshot.cursor.x);
+      const lines = snapshot.lines.with(snapshot.cursor.y, marker + draft);
+      // Without attributes, the pattern makes it a hint.
+      expect(profile.screen({ ...snapshot, lines })).toMatchObject({ input: { text: "" } });
+      // A live reading shows it typed, not faint, so it is the draft.
+      for (const faint of [[], [{ row: snapshot.cursor.y, from: 0, to: 1 }]]) {
+        expect(profile.screen({ ...snapshot, lines, faint })).toMatchObject({
+          input: { text: draft, cursorAtEnd: false },
+        });
+      }
+    }
   });
 
   for (const [capture, { profile, ...screen }] of Object.entries(expected)) {

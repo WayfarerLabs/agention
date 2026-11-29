@@ -14,8 +14,9 @@ import { versionTable } from "./version-table.ts";
 //
 // The input line is the cursor's row while the cursor shows after the
 // marker, "›" and a space. An empty input shows the hint "Ask Codex to do
-// anything" with the cursor right after the marker; captures carry no
-// color, so only that text tells it from typed text.
+// anything", drawn faint, with the cursor right after the marker; the
+// captures carry no attributes, so the hint pattern serves them, and a
+// reading with attributes knows the hint by its faint text alone.
 const hints = [/^Ask Codex to do anything$/];
 
 const codex0_171_0: Profile = {
