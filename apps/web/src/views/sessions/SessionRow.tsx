@@ -4,6 +4,8 @@ import type { Agents } from "../../api.ts";
 import { MenuItem, OptionsMenu, PageHeading } from "../../components.tsx";
 import {
   conditionWords,
+  nudgeNeedsYou,
+  nudgeWords,
   type Observed,
   observedOf,
   plural,
@@ -11,6 +13,8 @@ import {
   Spoken,
   Time,
   terminalNeedsYou,
+  Unable,
+  unableOf,
   workStateWords,
 } from "../../format.tsx";
 import { Icon } from "../../icons.tsx";
@@ -21,7 +25,7 @@ import { sessionNeedsYou, useArranged } from "./arrangement.ts";
 import { GroupChip, TagChip } from "./GroupsAndTags.tsx";
 import { NeedsYouFlag, type ViewShown } from "./needs-you.tsx";
 import { type Credential, proposalOf, proposalWords, Revocation } from "./Registrations.tsx";
-import { OpenAsksLink, rollupOfSession, StrandedLink, ThreadsLink } from "./roll-ups.tsx";
+import { AgentReadLink, OpenAsksLink, rollupOfSession, ThreadsLink } from "./roll-ups.tsx";
 import { SessionDetail } from "./SessionDetail.tsx";
 
 // One session in the sessions view, or one registration waiting for
@@ -321,14 +325,21 @@ function Summary({
 // is, as the server knows it, apart from what its agent reports: whether its
 // bridge is connected, which a bridge from before monitoring never says;
 // while it is, what its terminal shows and since when, where the bridge
-// monitors it; when its agent last checked in, or that it never did; and
-// how long ago its status was last updated, once it has one, since an agent
-// can keep checking in long after its status stopped saying what it does,
-// as in "Connected, at its prompt since 14:02 · last check-in 11:40 · status
-// updated 3 hours ago". What needs the operator takes the warning's tone: a
-// bridge not connected and a check-in long enough ago to be quiet, unless
-// the session has stopped, which its state says already, and a terminal
-// showing a prompt or something that stopped it.
+// monitors it; why it cannot be monitored or nudged, with since when, where
+// that is trouble rather than how the session was set up (no tmux socket or
+// the nudge off, which the session open says in its detail); what came of its latest
+// nudge, once its bridge tried one, with the attempt's id, which the
+// harness's transcript shows too; when its agent last checked in, or that it
+// never did; and how long ago its status was last updated, once it has one,
+// since an agent can keep checking in long after its status stopped saying
+// what it does, as in "Connected, at its prompt since 14:02 · nudged 14:05
+// (3f9a0c1d2e4b) · last check-in 14:05 · status updated 3 hours ago". What
+// needs the operator takes the warning's tone: a bridge not connected and a
+// check-in long enough ago to be quiet, unless the session has stopped,
+// which its state says already; a terminal showing a prompt or something
+// that stopped it; nudge text left at the prompt; and a nudge that failed,
+// or was sent with no check-in since. One stopped at the terminal reads
+// neutral, as the choice of whoever was there.
 function PresenceLine({ session }: { session: SessionSummary }) {
   const { presence, status } = session;
   const stopped = status?.state === "stopped";
@@ -349,6 +360,20 @@ function PresenceLine({ session }: { session: SessionSummary }) {
     parts.push(
       <span className={stopped ? "session-connection" : "session-connection warning"}>
         Not connected
+      </span>,
+    );
+  }
+  const unable = presence.connected === true ? presence.monitor?.unable : undefined;
+  if (unable !== undefined && unableOf(unable.reason).tone !== "setup") {
+    parts.push(<Unable unable={unable} />);
+  }
+  const nudge = presence.last_nudge;
+  if (nudge !== undefined) {
+    const words = nudgeWords(nudge);
+    parts.push(
+      <span className={nudgeNeedsYou(nudge) ? "session-nudge warning" : "session-nudge"}>
+        {parts.length > 0 ? words : `${words.charAt(0).toUpperCase()}${words.slice(1)}`} (
+        <span className="code small">{nudge.id}</span>)
       </span>,
     );
   }
@@ -407,10 +432,10 @@ function Condition({ observed }: { observed: Observed }) {
 // open ask blocks its work, linking to its blocked threads, and its open
 // asks, linking to its open threads; whether it has no credential; the
 // operator's group and tags for it, each linking to its threads; its
-// threads' roll-up, linking to them, and how many are stranded, linking to
-// those, but for blocked, which leads its open asks already, and the
-// envelope, linking to its unread threads; its unread updates; and its
-// latest note, cut to fit, which its log holds whole.
+// threads' roll-up, linking to them, and how many are stranded and how many
+// ignored, each linking to those, but for blocked, which leads its open asks
+// already, and the envelope, linking to its unread threads; its unread
+// updates; and its latest note, cut to fit, which its log holds whole.
 function SessionFacts({
   agent,
   session,
@@ -461,7 +486,12 @@ function SessionFacts({
       </li>
       {threads.stranded > 0 && (
         <li className="bare">
-          <StrandedLink stranded={threads.stranded} {...scope} />
+          <AgentReadLink read="stranded" count={threads.stranded} {...scope} />
+        </li>
+      )}
+      {threads.ignored > 0 && (
+        <li className="bare">
+          <AgentReadLink read="ignored" count={threads.ignored} {...scope} />
         </li>
       )}
       <li className="bare">

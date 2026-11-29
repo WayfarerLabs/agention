@@ -1,4 +1,10 @@
-import type { Color, Scope, WorkOutcome, WorkState } from "@wayfarerlabs/agention-api";
+import type {
+  Color,
+  NudgeOutcome,
+  Scope,
+  WorkOutcome,
+  WorkState,
+} from "@wayfarerlabs/agention-api";
 
 // The audit log's actions: each kind of thing the log records as a success,
 // under its stable name, with the OCSF class and activity its event takes and
@@ -408,6 +414,12 @@ export const auditActions = {
         outcome: input.outcome,
         percent: input.percent,
       }),
+    ],
+  ),
+  recordNudge: write(
+    3,
+    (input: { session: SessionRef; nudge: string; outcome: Exclude<NudgeOutcome, "deferred"> }) => [
+      sessionResource(input.session, { nudge: input.nudge, outcome: input.outcome }),
     ],
   ),
   setVoiceSettings: write(3, (input: { changed: VoiceField[] }) => [

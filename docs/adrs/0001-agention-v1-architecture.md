@@ -21,10 +21,13 @@ UI" and [The web UI](../web-ui.md) describe; each session's row still marks its 
 the server delivers that log to the sinks the operator configures, and removes its events after
 their retention. Its "No push" is superseded for the operator by
 [ADR 0008](0008-web-push-to-the-operator.md): the server notifies the operator's devices through Web
-Push to the web UI when a saved view that notifies matches an agent's message; it still reaches an
-agent only when the agent checks. Its "A thread's status only rolls up its asks and is no lifecycle"
-is narrowed by [ADR 0009](0009-settled-threads.md): a thread is also Settled while its latest
-message, either party's, settles it, a claim any later message ends.
+Push to the web UI when a saved view that notifies matches an agent's message. Its "A thread's
+status only rolls up its asks and is no lifecycle" is narrowed by
+[ADR 0009](0009-settled-threads.md): a thread is also Settled while its latest message, either
+party's, settles it, a claim any later message ends. Its "No push" is superseded for agents, and its
+"No permissions, no harness control" amended, by [ADR 0011](0011-the-nudge.md): where the operator
+turns it on, the bridge nudges an agent at its prompt with one fixed message, and those keys and
+texts are the one exception.
 
 ## Context
 
@@ -220,7 +223,9 @@ without an active credential, so the operator knows the agent is not there to re
 [ADR 0010](0010-session-monitoring.md) refines this: a session's bridge keeps a background
 connection whose requests show whether it is connected and never count as the agent's calls, a
 thread is stranded too while its session is not connected, and the bridge may report what its
-harness's terminal shows.
+harness's terminal shows. [ADR 0011](0011-the-nudge.md) refines it again for a session its bridge
+can nudge: such a session idles at its prompt rather than checking, and its thread is stranded not
+for being quiet or stopped but once a nudge did not bring it.
 
 ### One thread list
 
@@ -358,8 +363,10 @@ These are deliberate limits, not gaps to fill later without a new decision:
   explicitly reports.
 - **Agention never holds up an agent's work.** An agent asks and carries on, checking for answers as
   it works, and once its other work is done keeps checking, as cheaply as it can, while it has open
-  asks or unread messages. A session's reported state, its presence and its stranded threads show
-  the person when an agent is not there to read, so they know to resume it.
+  asks or unread messages, or, where its bridge nudges it ([ADR 0011](0011-the-nudge.md)), reports
+  `idle` and ends its turn until a nudge brings it back. A session's reported state, its presence
+  and its stranded threads show the person when an agent is not there to read, so they know to
+  resume it.
 - **No push.** Agention reaches the person only through its own web UI, with no notifications, email
   or other channel, and reaches an agent only when the agent checks, through `message_wait`.
   Standard MCP notifications reach neither host's model; waking an idle agent takes each host's own
@@ -367,9 +374,11 @@ These are deliberate limits, not gaps to fill later without a new decision:
   every host supports, works well first. (Narrowed by [ADR 0006](0006-audit-log.md): the server
   delivers the audit log, and only it, to the sinks the operator configures. Superseded for the
   operator by [ADR 0008](0008-web-push-to-the-operator.md): the server notifies the operator's
-  devices through Web Push to the web UI; reaching an agent only when it checks stays.)
+  devices through Web Push to the web UI. Superseded for agents by [ADR 0011](0011-the-nudge.md):
+  the bridge may nudge an agent at its prompt.)
 - **No permissions, no harness control.** Agention does not grant permissions, inject text into an
-  agent's conversation, or control an agent harness.
+  agent's conversation, or control an agent harness (amended by [ADR 0011](0011-the-nudge.md): the
+  nudge's one fixed message, its warning and the keys that place and submit them are the exception).
 - **No MCP endpoint or authorization server on the server.** Agent hosts reach Agention only through
   the bridge, over the plain HTTP API, with keys the operator approved. Serving MCP or running OAuth
   on the server would need the machinery the bridge avoids.

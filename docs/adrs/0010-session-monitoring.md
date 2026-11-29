@@ -9,7 +9,8 @@ report what they are doing; presence is observed": a session's bridge keeps a ba
 of its own, which never counts as the agent checking in, and may report what its harness's terminal
 shows. It amends one statement of [ADR 0006](0006-audit-log.md), that read marks are the one kind of
 write a credential makes that the audit log does not record: a bridge's reports are not recorded
-either. It supersedes nothing; the nudge, which will act on the terminal, gets an ADR of its own.
+either. It supersedes nothing; the nudge, which acts on the terminal, is
+[ADR 0011](0011-the-nudge.md).
 
 ## Context
 
@@ -20,10 +21,11 @@ the person at its terminal can answer, which is the session the operator most ne
 call the bridge made counted as the agent's, so anything the bridge did on its own would have read
 as the agent checking in.
 
-The agent hosts Agention supports run in a terminal, and the setups that run several agents, such as
-Agentworks, run each session's host in a tmux server of its own. The bridge is a child of the host,
-on the same machine, as the same user who owns that tmux server, so it can read the host's screen
-without any access it lacks.
+The agent hosts Agention supports run in a terminal, and an execution platform that runs several
+agents can run each session's host in a tmux server of its own, as Agentworks, the first such
+platform, does, and tell the bridge where; nothing here depends on which platform it is. The bridge
+is a child of the host, on the same machine, as the same user who owns that tmux server, so it can
+read the host's screen without any access it lacks.
 
 ## Decision
 
@@ -65,7 +67,9 @@ without any access it lacks.
   imitate a dialog, and any holder of the session's key, its agent included, can send a report or
   keep the session connected, as it can report its status. So monitoring reaches only the operator,
   through the web UI and the operator API's session and thread reads, never an agent, and informs
-  without authorizing or triggering anything.
+  without authorizing or triggering anything. The one exception is [ADR 0011](0011-the-nudge.md)'s
+  nudge: the server says one is due only where a report says the session can be nudged and is at its
+  prompt, and only the observer's own checks let it press a key.
 - **Reports are presence, which the audit log does not record.** A bridge's report replaces the one
   before it, as a check-in replaces the session's last-seen time, and arrives as often as its
   session's condition changes. Like that stamp, which the audit log leaves out as the server's

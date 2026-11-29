@@ -8,18 +8,19 @@ import { type MouseEvent, type Ref, useLayoutEffect, useMemo, useRef, useState }
 import { query, request, sessionPath } from "../../api.ts";
 import { Loadable } from "../../components.tsx";
 import { useFresh, useReading, useResource } from "../../data.ts";
-import { plural, Since, Spoken, workStateWords } from "../../format.tsx";
+import { plural, Since, Spoken, Unable, workStateWords } from "../../format.tsx";
 import { Mark } from "../../icons.tsx";
 import { type Change, type LogLine, logLines } from "./log.ts";
 
 // What a session shows beneath its head: its goal, its credentials, how its
-// terminal is monitored and its log, which loads, refreshes and is read only
-// while it is shown.
+// terminal is monitored and whether it can be nudged, and its log, which
+// loads, refreshes and is read only while it is shown.
 
 // SessionDetail is what a session shows beneath its head, on its own page
 // or in its own pane: its goal whole, with how far it has come, its
-// credentials, how its connected bridge monitors its terminal, once it has
-// said, and its log.
+// credentials, how its connected bridge monitors its terminal and whether it
+// can nudge the agent there, or why it cannot monitor or nudge and since
+// when, once it has said, and its log.
 export function SessionDetail({
   agent,
   session,
@@ -75,6 +76,17 @@ export function SessionDetail({
               "Terminal not monitored"
             )}
           </li>
+        )}
+        {monitor?.unable !== undefined ? (
+          <li className="session-can-nudge">
+            <Unable unable={monitor.unable} />
+          </li>
+        ) : (
+          monitor?.monitored === true && (
+            <li className="session-can-nudge">
+              {monitor.nudge ? "Can be nudged" : "Cannot be nudged"}
+            </li>
+          )
         )}
       </ul>
       {status === undefined ? (

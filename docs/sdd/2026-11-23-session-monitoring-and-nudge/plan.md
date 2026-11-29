@@ -109,35 +109,57 @@
       nudge's ADR, superseding ADR 0001's "No push" for agents and amending "No permissions, no
       harness control"; review checklist A1 and A6; and the rest of E1. Done when the drift check
       passes and the project review finds none stale.
-- [ ] Renumbered as 1a was: the nudge is agent API version 9 and migration 12. Done when the gates
+- [x] Renumbered as 1a was: the nudge is agent API version 9 and migration 12. Done when the gates
       pass on the pull request brought up to date with main.
-- [ ] Renumbered again as 1a was: the nudge's ADR is 0011, its migration 16 and its agent API
+- [x] Renumbered again as 1a was: the nudge's ADR is 0011, its migration 16 and its agent API
       version 10. Done when the gates pass on the pull request brought up to date with main.
-- [ ] A nudge that settles sent, stopped or failed is one audit event naming the session, with its
+- [x] A nudge that settles sent, stopped or failed is one audit event naming the session, with its
       attempt id and outcome and no text; a claim, a deferred outcome and the server's own
       settlement of an orphaned claim record nothing. Done when the audit log's coverage test shows
       a driver for each.
-- [ ] M6's ignored status (ruling 8): a thread whose agent checked in at or after the operator's
+- [x] M6's ignored status (ruling 8): a thread whose agent checked in at or after the operator's
       earliest unread message without reading it, the quiet time past, is ignored rather than
       stranded, on the operator API's thread summary, agent-read filter and session counts and in
       the web UI. Done when the store's, HTTP and web tests show such a thread ignored and not
       stranded, and neither once the agent reads it.
-- [ ] Ruling 9's nudge: both texts carry N2's marker and an attempt id, which the claim records and
+- [x] Live on the same bed on Claude Code and Codex: the nudge cases of the definition of done. Done
+      when the pull request records the live evidence as `docs/live-testing.md` describes.
+- [x] Ruling 9's nudge: both texts carry N2's marker and an attempt id, which the claim records and
       the operator sees on the latest nudge; each attempt ends deferred, stopped, failed or sent
       (N6), a deferred one releasing its claim and the warning's check comparing only the input
       line; and the report carries CF4's reasons, shown on the session as they arise. Done when the
       observer's, bridge's, store's, HTTP and web tests show each outcome and reason, a screen
       change while the warning stands defers rather than fails, and nudge text left at the prompt
       holds the nudge off until cleared.
-- [ ] Every agent request stamps its check-in, and a claim whose outcome never came reads as under
+- [x] Every agent request stamps its check-in, and a claim whose outcome never came reads as under
       way, settling as deferred when another bridge comes to act, or as failed if one already was
       since the last check-in (HLA "The nudge"). Done when the store's, HTTP and web tests show a
       call just after a message counting as a check-in since it, an under-way claim neither shown to
       the operator nor read as sent, and both settlements.
-- [ ] Permanent docs name Agentworks as the first execution platform, never an assumption (CF3,
+- [x] Permanent docs name Agentworks as the first execution platform, never an assumption (CF3,
       ruling 9). Done when the project review finds none that assumes it.
-- [ ] Live on the same bed on Claude Code and Codex: the nudge cases of the definition of done. Done
-      when the pull request records the live evidence as `docs/live-testing.md` describes.
+- [x] Live again on the same bed on Claude Code and Codex, for ruling 9's cases of the definition of
+      done: the attempt id in the transcript and on the latest nudge, a typed-over warning reading
+      as stopped at the terminal, and nudge text left at the prompt holding the nudge off until
+      cleared. Done when the pull request records the live evidence as `docs/live-testing.md`
+      describes.
+- [x] Exact order, by the operator's ruling of 2026-11-29: a check-in's order against a message, a
+      claim, an orphan and the latest nudge is decided by the session's message positions and the
+      number of check-ins, never by times, so events in the same millisecond keep the order they
+      committed in (HLA "The server"). Done when the store's tests, with its clock frozen, show a
+      message just after a check-in making a nudge due, a claim just after one unanswered, the
+      orphan release and settlement, and a thread ignored only where the agent checked in after the
+      message, all in one millisecond.
+- [x] Exact order for claims too, within the same ruling: a nudge's claim records the session's
+      message position, which the latest nudge keeps, so whether a nudge came since the operator's
+      message, for the stranded rule and `nudged_since_unread`, is decided by order, never by times
+      (HLA "The server"). Done when the store's tests, with its clock frozen, show a failed or
+      stopped nudge's claim and the operator's messages in one millisecond, in both orders, for
+      stranded and for `nudged_since_unread`.
+- [x] Exact order by message positions alone: a claim is taken only while a message after the latest
+      check-in is unread, so positions order claims against check-ins too, and the check-in count
+      goes (HLA "The server"). Done when the store's same-millisecond tests pass unchanged on
+      positions alone, and the table refuses a latest nudge after the claim under way.
 - [ ] The release lines split: the first releases on both lines are out before this stack merges
       (C1, ruling 9). Done when they are, and the stack is brought up to date with main on top of
       them.

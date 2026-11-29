@@ -470,6 +470,12 @@ an account label, was dropped by ruling 4.
    the default session's names are out of scope.
 10. (2026-11-27) Asked in Agention to accept this FRD with ruling 9 applied, the operator chose
     "Accept". Taken: the FRD is accepted.
+11. (2026-11-29) Asked in Agention "Which of the monitoring and nudge writes does the audit log
+    record?", the operator chose "Settled nudges only". Taken: a nudge is audited once it settles
+    sent, stopped or failed, and nothing else of monitoring or the nudge is.
+12. (2026-11-29) Asked in Agention "How should #157 handle a check-in and an operator message (or a
+    nudge claim) that land in the same millisecond?", the operator chose "Exact order". Taken: a
+    check-in, a message and a claim are ordered as they committed, never by their times.
 
 ## Definition of done
 

@@ -3,6 +3,7 @@ import {
   agentApiHeader,
   agentApiVersion,
   codeLinksAgentApiVersion,
+  nudgeAgentApiVersion,
   settledAgentApiVersion,
   summaryLinksAgentApiVersion,
 } from "@wayfarerlabs/agention-api";
@@ -71,7 +72,8 @@ type Json = Record<string, unknown>;
 // write missed; summaryLinksAgentApiVersion added links to the thread
 // summaries a thread read, a list, and a wait carry; settledAgentApiVersion
 // added settles to the messages of a thread read and those a stale write
-// missed, and settled_by to the thread summaries.
+// missed, and settled_by to the thread summaries; nudgeAgentApiVersion added
+// nudge to the background poll's answer, which no other answer has.
 const added: { version: number; leaveOut: (answer: Json) => void }[] = [
   {
     version: codeLinksAgentApiVersion,
@@ -109,6 +111,12 @@ const added: { version: number; leaveOut: (answer: Json) => void }[] = [
           delete each.settled_by;
         }
       }
+    },
+  },
+  {
+    version: nudgeAgentApiVersion,
+    leaveOut: (answer) => {
+      delete answer.nudge;
     },
   },
 ];

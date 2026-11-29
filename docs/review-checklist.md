@@ -21,14 +21,23 @@ and must not be built where the trust model says it does not belong (A6).
 ## A1. Standalone and runtime-neutral
 
 Agention never grants permissions, injects into a chat, controls a harness, or acts on message
-content (ADR 0001 "Not doing"). Tailscale is one documented way to host, not a dependency (ADR 0001
+content (ADR 0001 "Not doing"), but for the nudge: where the operator turns it on, the bridge
+submits one fixed message at the agent's prompt, after a warning, both of fixed words after the
+nudge marker and a random attempt id, with Backspace and Enter as its only keys and pastes its only
+text (ADR 0011). Neither text carries anything from the server, the screen or any message, and every
+key follows the harness observer's own checks; the nudge's type is optional and off by default, and
+tmux is the one there is. Tailscale is one documented way to host, not a dependency (ADR 0001
 "Transport independence"); an execution platform, Agentworks among them, only supplies the session's
-default names, and nothing else depends on one; the MCP surface and usage skill work on every
-supported agent host (ADR 0001 "Distribution: generated agent plugins"); and Agention uses no paid
-service by default: voice's transcription provider is the one optional paid service, which the
-operator opts into and which is off until they do (ADR 0002). Look for core paths that import,
-require, or default to one host, network, or harness, a paid service on by default or without a
-decision of its own, and optionality or dependencies nothing in the docs calls for.
+default names, the monitoring and nudge settings are named for what they configure, and nothing else
+depends on one; the MCP surface and usage skill work on every supported agent host (ADR 0001
+"Distribution: generated agent plugins"); and Agention uses no paid service by default: voice's
+transcription provider is the one optional paid service, which the operator opts into and which is
+off until they do (ADR 0002). Look for core paths that import, require, or default to one host,
+network, or harness, a paid service on by default or without a decision of its own, optionality or
+dependencies nothing in the docs calls for, and any text or key reaching a pane beyond the nudge's
+own: a text built from anything but the bridge's constants, the marker and the attempt's id, a key
+but Backspace and Enter, one pressed outside the observer's `nudge`, or a Backspace that removes
+anything but the attempt's own exact text.
 
 ## A2. Actor from authentication, target from the request
 
@@ -48,13 +57,14 @@ A target the caller may not access gets the same response as one that does not e
 operation, including reading, archiving, list filters, references to threads, and long-poll wakes
 (the **Isolation** invariant in `SECURITY.md` "Security model"; `docs/architecture.md` "Store").
 Agents set and filter topics on their own session's threads, and topics never span sessions; a
-thread reference names a thread of the same session. Quiet, connected, stranded and what monitoring
-reports reach only the operator, and the operator's session groups, tags, and saved views are
-operator-only and grant nothing. Look for distinguishable errors, counts, timing paths, identifiers,
-or list positions that reveal another session's threads; references or topics that cross sessions;
-an archive mark visible to the other party; authorization not rechecked on each `message_wait` wake;
-and presence signals, groups, tags, or saved views reachable from the agent surface, read or
-written.
+thread reference names a thread of the same session. Quiet, connected, stranded, ignored, a
+session's latest nudge and what monitoring reports, whether it can be nudged and why it cannot be
+monitored or nudged among it, reach only the operator, and the operator's session groups, tags, and
+saved views are operator-only and grant nothing. Look for distinguishable errors, counts, timing
+paths, identifiers, or list positions that reveal another session's threads; references or topics
+that cross sessions; an archive mark visible to the other party; authorization not rechecked on each
+`message_wait` wake; and presence signals, groups, tags, or saved views reachable from the agent
+surface, read or written.
 
 ## A4. People and agents authenticate separately
 
@@ -104,18 +114,27 @@ gaining stored state, refusing a write, or surviving a later message.
 
 As material as A5: the server never acts on a deadline, whose consequence is entirely the
 requester's choice; goals are set explicitly and never inferred (ADR 0001 "Not doing"); derived
-signals, such as overdue, quiet, connected and stranded, and what monitoring reports, inform and
-never trigger actions or block writes; and accuracy of impact, priority, effort, progress, and
-session state is the honor system's, not something to police with enforcement ladders. The server
-infers one thing a session did not report: its own write to a thread while idle, reporting no
-status, makes it working, logged as inferred, and a stopped session stays stopped (ADR 0001
-"Sessions report what they are doing"). Notifications inform the operator and never act on an
-agent's work: a saved view that notifies may match on open asks, a derived signal, because a
-notification only tells the operator, and only an agent's message sets one off, never time passing
-(ADR 0008). Look for timers or jobs that change threads or a session's status, inferred goals,
-progress or any other state, automatic withdrawals, archives, or escalations, a notification that
-changes a thread or a session or is sent on a timer, and validation that second-guesses what the
-agent reports.
+signals, such as overdue, quiet, connected, stranded and ignored, and what monitoring reports,
+inform and never trigger actions or block writes, with one exception: a nudge due, which the server
+derives from the session's rows when read, writing nothing, and answers its bridge's poll with,
+telling it nothing more, and which the bridge claims before it nudges (ADR 0011); and accuracy of
+impact, priority, effort, progress, and session state is the honor system's, not something to police
+with enforcement ladders. The server infers one thing a session did not report: its own write to a
+thread while idle, reporting no status, makes it working, logged as inferred, and a stopped session
+stays stopped (ADR 0001 "Sessions report what they are doing"). Notifications inform the operator
+and never act on an agent's work: a saved view that notifies may match on open asks, a derived
+signal, because a notification only tells the operator, and only an agent's message sets one off,
+never time passing (ADR 0008). Look for timers or jobs that change threads or a session's status,
+inferred goals, progress or any other state, automatic withdrawals, archives, or escalations, a
+notification that changes a thread or a session or is sent on a timer, validation that
+second-guesses what the agent reports, and a nudge said to be due on anything but that rule, with a
+reason, a thread or presence beside it, or tried or claimed more than once between check-ins, by one
+bridge or across several, a restart or a takeover, but for an attempt deferred with nothing of it
+left in the pane, which releases its claim, and the first claim since the check-in that its bridge
+left under way, which the server releases when another bridge acts for the session, a second so left
+settling as failed; a claim under way read as sent or shown to the operator before it settles; and
+trouble the bridge finds after `register`, such as a pane it can no longer read, told to the agent
+rather than shown to the operator on the session.
 
 ## A7. Stale writes, request ids, and read cursors
 
@@ -386,14 +405,15 @@ one line of at most 60 characters; a failure names its route's pattern, never th
 sent. A new write joins the coverage test, `apps/server/src/audit/coverage.test.ts`, which fails on
 a `POST` declaration or a web route without a driver, and its event validates against the pinned
 OCSF schemas; an action that records nothing joins its one list, the read marks and a bridge's
-monitor reports (ADR 0010), only by a maintainer's decision. The log stays append-only: its triggers
-allow only an open failure's count to change and only the oldest event, once every sink's cursor has
-passed it, to be removed. Sinks are configured only by `serve` options, none of which takes a
-secret, and no API key, agent or browser can change one; a sink's stderr lines name it by its kind,
-never its destination. Reads record nothing, the log's own included (A18). Look for a write without
-its `recordAudit`, an event recorded outside its change's transaction, an input field that could
-carry text a client chose or a secret, a failure recorded before its budget is spent or twice, a
-sink that can block a write, and a delivery that can skip or reorder events.
+monitor reports (ADR 0010), only by a maintainer's decision, and a write that records only some of
+its calls, as a nudge records only one that settles (ADR 0011), has a driver for each. The log stays
+append-only: its triggers allow only an open failure's count to change and only the oldest event,
+once every sink's cursor has passed it, to be removed. Sinks are configured only by `serve` options,
+none of which takes a secret, and no API key, agent or browser can change one; a sink's stderr lines
+name it by its kind, never its destination. Reads record nothing, the log's own included (A18). Look
+for a write without its `recordAudit`, an event recorded outside its change's transaction, an input
+field that could carry text a client chose or a secret, a failure recorded before its budget is
+spent or twice, a sink that can block a write, and a delivery that can skip or reorder events.
 
 ## A21. Web Push to the operator
 

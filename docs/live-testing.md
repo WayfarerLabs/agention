@@ -106,7 +106,23 @@ disagreement is the finding.
   keeping a file. The bridge at the head against a server of an earlier release, which it refuses
   with what the operator upgrades, and a bridge an earlier release published against the server at
   the head, which it still serves, where the charter names those releases; the agent compatibility
-  gate covers the latter on every change (`CONTRIBUTING.md` "The agent API").
+  gate covers the latter on every change (`CONTRIBUTING.md` "The agent API"). The nudge, with
+  `AGENTION_NUDGE=tmux` and a socket of the run's own tmux server: `register`'s `answers` once
+  approved, with the nudge on and off and with a generic profile, which is never nudged; an agent at
+  its prompt nudged when the operator writes to it, checking in and updating its status, with the
+  attempt's id in the host's transcript and on the session's latest nudge; a nudge refused at a
+  permission dialog and while someone types, stopped at the terminal when the operator types over
+  its warning, deferred without a failure when something else on the screen changes while the
+  warning stands, and failed, left in the input, in Claude Code's vim normal mode; nudge text left
+  at the prompt holding the nudge off, shown on the session, until it is cleared; a pane made
+  unreachable after the bridge started, shown on the session as it happens; a bridge restarted, or a
+  second one started, in the middle of a nudge, with no second nudge before the agent checks in; a
+  session whose nudge went unanswered shown as not responding; and a thread whose agent checked in
+  after the nudge without reading it ignored, not stranded, once the quiet time passes, saying so,
+  listed by the Ignored filter and counted in the sessions view, and waiting on a new nudge,
+  neither, when the operator then writes to it or another thread of the session, stranded, not
+  ignored, if that nudge is not sent within the quiet time, and at once if it fails or is stopped
+  (`docs/operator-guide.md` "The nudge").
 - **Generated plugins** on Claude Code and Codex, and the usage skill as an agent actually follows
   it. Codex runs only basic plugin-integration prompts and live checks of monitoring and the nudge,
   an operator bound.
@@ -175,77 +191,77 @@ disagreement is the finding.
   and the full ones by touch, a touchscreen laptop among them; the Threads tab side by side at a
   desktop's width, filling it, the list kept as chosen beside each thread opened, the open thread's
   row marked, Back from thread to thread, focus back on the row left, and one at a time below that
-  width; stranded's reasons, in the warning's color in both tabs; the sessions view, its group and
-  agent folds and session rows with what each session reports, whether its bridge is connected and
-  what its terminal shows, apart from what it reports, its agent's last check-in and whether it is
-  quiet, how old its status is, the Needs you flag on a session at a prompt or stopped by something,
-  its header's count and the filter they turn on, its chip turning it off, its open asks in the
-  thread list's words and its threads' roll-up, the links from a row, an agent and a group, their
-  names and every chip standing for threads among them, to the thread list filtered to them, folding
-  nothing, and from a row's and an agent's stranded flag to their stranded threads, a row opening
-  its session and reading its log, the Sessions tab's count of registrations waiting falling as they
-  are approved or rejected, their rows atop the agents while any do, the Threads tab's count of
-  unread threads falling as they are read or archived, and the folds kept, on a phone's width too;
-  the operator's session groups and tags: a session's group and an agent's and a session's tags
-  picked from their options, each pick applied at once, by pointer and by the keys, the pickers
-  beside the menu on a wide screen and as a sheet on a phone, the chips that show them in their
-  colors in both color schemes, and Settings' groups and tags, with create, rename, its refusal of a
-  name another group or tag has, recolor, removal, asked first, and the groups' order by their
-  buttons and by dragging, followed by the sessions view; saved views: the list's **Saved views**
-  first in its head, named with the views current, its sheet from the bottom on a phone and as a
-  panel side by side, a view saved, opened in another browser to the same list, its link, Back and a
-  reload behaving as the address's, current with its filters chosen in another order, replaced only
-  once asked, and `g v` opening the sheet from a thread, from Sessions and from Settings, on a phone
-  and side by side; Settings' saved views, with rename, its refusal of a name another view has, and
-  removal, asked first; and a view naming a renamed tag still keeping its threads, and one naming a
-  removed group or tag showing the chip as removed with the list kept narrow; the sessions view's
-  arrangement, grouped by group, by agent and by session, sorted alphabetically, by registration
-  time and manually, each way, no group last, its groups moved in the manual order by their buttons
-  and by dragging, and the arrangement kept in the address through a reload, Back and a shared link;
-  a thread the operator starts there, with the warning for a session not there to see it, and the
-  agent's reply in it; registration approval, with a group and tags picked, rejection, and
-  revocation from past requests and a session's options; diagrams, drawn in light and dark, with
-  their Source toggle, their fallback, and the viewer's gestures, buttons and keys, on a phone's
-  width too; Settings in sections, listed beside the open one on a wide screen and listed first on a
-  phone with each section's way back, with `/passkeys` leading to Passkeys; API keys: one created
-  with each expiry choice, the no-expiry warning and the list's flag, a scope that a chosen one
-  includes shown chosen with it, the secret shown once with Copy and gone once dismissed, nowhere in
-  storage or the address, the list's last use, Revoke asked first, creating and revoking held back
-  without a recent sign-in, and Create held back at 20 live keys, at a phone's width too; and voice
-  set up, with the write-only key shown masked but for its last four characters, what the
-  environment supplies shown read-only, Turn off and Try it; dictation through Chromium's fake
-  microphone and a stub provider, its text at the caret with nothing sent, the microphone and what
-  it says beside Send on a short screen, its failures keeping the recording for a retry, and a
-  recording stopped when the page is hidden, alike in the composer, an ask's own-words field and the
-  new-thread sheet; and Read aloud and Stop, in WebKit too where it installs; a message's copy
-  button, with its details folded and open, and a code block's, from the keyboard and beside a long
-  line; attachments: **Attach**, its menu on a touch device (each item's picker, Escape and a tap
-  elsewhere), a pasted image and a paste carrying text, progress, **Remove**, **Retry** and **Upload
-  again**, **Send** waiting on uploads, a message of files alone, an edit keeping and removing
-  files, a new thread started with files and its sheet cancelled with uploads, each kind of file
-  shown in place, **Show image** and **Show text**, a PDF's tab, **Download**, an `attachment:`
-  link, a missing file, the thread's **Files** fold, and **Storage**, on a phone's width too; and
-  pull requests and branches: a message's one entry and its fold, the thread's fold, a row's one
-  entry, beside its checkbox too, and its mark counting several, each entry leading to the thread
-  list filtered by it, alone from a message or the thread's fold and added to the list on screen
-  from a row, but selecting the row in its place when held by touch, and when tapped while a touch
-  selection is under way, the forge link beside a message's or the fold's entry opening the forge's
-  page in a new tab, and the filter sheet's **Pull request** and **Branch** with their counts,
-  chips, and the address, on a phone's width too; and settled threads: the composer's **Settle the
-  thread**, refused before sending without text and by the server with an ask open, shown at the
-  toggle with the draft kept, and loaded by an edit or a change of answers of a settling message;
-  the message's **Settled the thread**; the thread's head saying who settled it and when; a row's
-  words naming who settled it at 320 pixels across; the filter sheet's **Settled** segment with its
-  counts and chips; and a reply from either party ending Settled (`docs/operator-guide.md` "Signing
-  in", "Adding it to a phone or a desktop", "Voice", "Attachments" and "Approving agents";
-  `docs/web-ui.md`). Real-phone passkeys, the web UI added to a phone's home screen and opening
-  standalone, Send above a phone's keyboard while writing, dictation with a real provider, diagrams
-  and their viewer in iOS Safari, what each item of Attach's menu opens on a real phone, holding a
-  row down to select it in Android Chrome, After sending's pick list told at a glance from the
-  thread bar's arrow buttons just below it, its choices read in the phone's own picker, and a photo
-  from the phone read by an agent, with an image, a PDF, a video and a text file an agent attached
-  opened in Android Chrome and Windows Edge or Chrome, are the operator's acceptance, not the
-  tester's.
+  width; stranded's and ignored's reasons, in the warning's color in both tabs; the sessions view,
+  its group and agent folds and session rows with what each session reports, whether its bridge is
+  connected and what its terminal shows, apart from what it reports, its agent's last check-in and
+  whether it is quiet, how old its status is, what came of its latest nudge, the Needs you flag on a
+  session at a prompt or stopped by something, its header's count and the filter they turn on, its
+  chip turning it off, its open asks in the thread list's words and its threads' roll-up, the links
+  from a row, an agent and a group, their names and every chip standing for threads among them, to
+  the thread list filtered to them, folding nothing, and from a row's and an agent's stranded and
+  ignored flags to their stranded and ignored threads, a row opening its session and reading its
+  log, the Sessions tab's count of registrations waiting falling as they are approved or rejected,
+  their rows atop the agents while any do, the Threads tab's count of unread threads falling as they
+  are read or archived, and the folds kept, on a phone's width too; the operator's session groups
+  and tags: a session's group and an agent's and a session's tags picked from their options, each
+  pick applied at once, by pointer and by the keys, the pickers beside the menu on a wide screen and
+  as a sheet on a phone, the chips that show them in their colors in both color schemes, and
+  Settings' groups and tags, with create, rename, its refusal of a name another group or tag has,
+  recolor, removal, asked first, and the groups' order by their buttons and by dragging, followed by
+  the sessions view; saved views: the list's **Saved views** first in its head, named with the views
+  current, its sheet from the bottom on a phone and as a panel side by side, a view saved, opened in
+  another browser to the same list, its link, Back and a reload behaving as the address's, current
+  with its filters chosen in another order, replaced only once asked, and `g v` opening the sheet
+  from a thread, from Sessions and from Settings, on a phone and side by side; Settings' saved
+  views, with rename, its refusal of a name another view has, and removal, asked first; and a view
+  naming a renamed tag still keeping its threads, and one naming a removed group or tag showing the
+  chip as removed with the list kept narrow; the sessions view's arrangement, grouped by group, by
+  agent and by session, sorted alphabetically, by registration time and manually, each way, no group
+  last, its groups moved in the manual order by their buttons and by dragging, and the arrangement
+  kept in the address through a reload, Back and a shared link; a thread the operator starts there,
+  with the warning for a session not there to see it, and the agent's reply in it; registration
+  approval, with a group and tags picked, rejection, and revocation from past requests and a
+  session's options; diagrams, drawn in light and dark, with their Source toggle, their fallback,
+  and the viewer's gestures, buttons and keys, on a phone's width too; Settings in sections, listed
+  beside the open one on a wide screen and listed first on a phone with each section's way back,
+  with `/passkeys` leading to Passkeys; API keys: one created with each expiry choice, the no-expiry
+  warning and the list's flag, a scope that a chosen one includes shown chosen with it, the secret
+  shown once with Copy and gone once dismissed, nowhere in storage or the address, the list's last
+  use, Revoke asked first, creating and revoking held back without a recent sign-in, and Create held
+  back at 20 live keys, at a phone's width too; and voice set up, with the write-only key shown
+  masked but for its last four characters, what the environment supplies shown read-only, Turn off
+  and Try it; dictation through Chromium's fake microphone and a stub provider, its text at the
+  caret with nothing sent, the microphone and what it says beside Send on a short screen, its
+  failures keeping the recording for a retry, and a recording stopped when the page is hidden, alike
+  in the composer, an ask's own-words field and the new-thread sheet; and Read aloud and Stop, in
+  WebKit too where it installs; a message's copy button, with its details folded and open, and a
+  code block's, from the keyboard and beside a long line; attachments: **Attach**, its menu on a
+  touch device (each item's picker, Escape and a tap elsewhere), a pasted image and a paste carrying
+  text, progress, **Remove**, **Retry** and **Upload again**, **Send** waiting on uploads, a message
+  of files alone, an edit keeping and removing files, a new thread started with files and its sheet
+  cancelled with uploads, each kind of file shown in place, **Show image** and **Show text**, a
+  PDF's tab, **Download**, an `attachment:` link, a missing file, the thread's **Files** fold, and
+  **Storage**, on a phone's width too; and pull requests and branches: a message's one entry and its
+  fold, the thread's fold, a row's one entry, beside its checkbox too, and its mark counting
+  several, each entry leading to the thread list filtered by it, alone from a message or the
+  thread's fold and added to the list on screen from a row, but selecting the row in its place when
+  held by touch, and when tapped while a touch selection is under way, the forge link beside a
+  message's or the fold's entry opening the forge's page in a new tab, and the filter sheet's **Pull
+  request** and **Branch** with their counts, chips, and the address, on a phone's width too; and
+  settled threads: the composer's **Settle the thread**, refused before sending without text and by
+  the server with an ask open, shown at the toggle with the draft kept, and loaded by an edit or a
+  change of answers of a settling message; the message's **Settled the thread**; the thread's head
+  saying who settled it and when; a row's words naming who settled it at 320 pixels across; the
+  filter sheet's **Settled** segment with its counts and chips; and a reply from either party ending
+  Settled (`docs/operator-guide.md` "Signing in", "Adding it to a phone or a desktop", "Voice",
+  "Attachments" and "Approving agents"; `docs/web-ui.md`). Real-phone passkeys, the web UI added to
+  a phone's home screen and opening standalone, Send above a phone's keyboard while writing,
+  dictation with a real provider, diagrams and their viewer in iOS Safari, what each item of
+  Attach's menu opens on a real phone, holding a row down to select it in Android Chrome, After
+  sending's pick list told at a glance from the thread bar's arrow buttons just below it, its
+  choices read in the phone's own picker, and a photo from the phone read by an agent, with an
+  image, a PDF, a video and a text file an agent attached opened in Android Chrome and Windows Edge
+  or Chrome, are the operator's acceptance, not the tester's.
 - **The Sessions tab side by side**, in the same browser: at a desktop's width, a row opening its
   session beside the rows at its own address, the open session's row marked, Back from session to
   session and onto the rows, focus back on the row left, and the arrangement kept through it; the
@@ -304,11 +320,16 @@ On top of the method's failure classes, look for:
   tab's count against the list's total with Unread the only filter on, the Sessions tab's count
   against the registrations waiting for approval, a filter value's count against the list that value
   produces, a group's roll-up against the threads it holds and the list its link opens, a stranded
-  count in the sessions view against the list its link opens, a session flagged Needs you or a
-  stranded thread's condition against the session's terminal, a header's Needs you count against the
-  sessions its filter lists, a tag on an agent against the threads of each of its sessions, an
-  archived thread that another party's later message failed to bring back to the list, and one the
-  caller's own message brought back.
+  or ignored count in the sessions view against the list its link opens, a session flagged Needs you
+  or a stranded thread's condition against the session's terminal, a header's Needs you count
+  against the sessions its filter lists, a session nudged more than once between its agent's
+  check-ins, across a takeover or a restart included, a draft at the prompt submitted with the
+  nudge's message, a nudge shown not responding after the agent checked in, a thread on a session
+  that can be nudged stranded while the nudge is still to come, a thread both stranded and ignored,
+  or ignored while it waits on a nudge due, or not ignored, or nudged again, once the quiet time has
+  passed since a nudge the agent checked in after without reading the thread, a tag on an agent
+  against the threads of each of its sessions, an archived thread that another party's later message
+  failed to bring back to the list, and one the caller's own message brought back.
 - **Residue**: a refused key still on disk after the `register` that replaced it, temporary key
   files beside `key.pem`, an expired pending registration that survives the next write to the
   registrations table, browser sessions that outlive a passkey link or the passkey that signed them
@@ -356,8 +377,9 @@ On top of the method's failure classes, look for:
   line or a stderr message; an event delivered out of order, or lost across a restart or a failing
   sink.
 - **Environment masking**: the session name variables, `AGENTION_` and `AGENTWORKS_`, present,
-  absent, empty or mixed, a different umask, clock skew between bridge and server,
-  `NODE_TLS_REJECT_UNAUTHORIZED=0` in the bridge's environment.
+  absent, empty or mixed, as on Agentworks, the first execution platform, or on any other, a
+  different umask, clock skew between bridge and server, `NODE_TLS_REJECT_UNAUTHORIZED=0` in the
+  bridge's environment.
 - **User hostility**: errors that do not say how to recover (an expired registration, a wrong
   origin, a skewed clock), a long poll that outlives its ceiling, a code that is hard to read aloud.
 
@@ -372,12 +394,12 @@ On top of the method's safety rails:
 - Never run a `tailscale` command: on the live instance behind `tailscale serve`, the operator runs
   every one.
 - Start every host and bridge with `AGENTION_URL`, `AGENTION_CONNECT`, `AGENTION_TMUX_SOCKET`,
-  `AGENTION_HARNESS_PROFILE`, `NODE_EXTRA_CA_CERTS`, `AGENTION_AGENT`, `AGENTION_SESSION`,
-  `AGENTWORKS_AGENT`, and `AGENTWORKS_SESSION` set for the run (the session names from the tester's
-  namespace, or unset; `AGENTION_CONNECT` and the monitoring pair empty unless the run tests them,
-  and a tmux socket only of a server the run started), never inherited, so nothing registers, signs,
-  or stores a key as the operator's real session, connects through the operator's tunnel, or reads
-  the operator's terminal.
+  `AGENTION_HARNESS_PROFILE`, `AGENTION_NUDGE`, `NODE_EXTRA_CA_CERTS`, `AGENTION_AGENT`,
+  `AGENTION_SESSION`, `AGENTWORKS_AGENT`, and `AGENTWORKS_SESSION` set for the run (the session
+  names from the tester's namespace, or unset; `AGENTION_CONNECT`, the monitoring pair and the nudge
+  empty unless the run tests them, and a tmux socket only of a server the run started), never
+  inherited, so nothing registers, signs, or stores a key as the operator's real session, connects
+  through the operator's tunnel, or reads or types into the operator's terminal.
 - Write nothing to shared `/tmp`: set `TMPDIR` to the run's scratch directory for every process the
   run starts, and put tarballs, renders, and certificates there too.
 - The bridge's key path and its fetched files' directory are fixed under the home directory, so use

@@ -263,9 +263,14 @@ as CONTRIBUTING.md "The agent API" says.
 - **Stored**: on the session, the agent's last check-in, with the agent API version of that request,
   and the time of the latest background request; in a table of its own, the latest report, which a
   claim by another bridge deletes and which a report numbered no higher than the last accepted one
-  never replaces. Every approved agent request stamps the check-in, so a check-in's order against
-  each message and attempt is exact: a reply to a nudge always shows, and a call after a message
-  always counts as checking in since it. Background requests are stamped on each one, every 25
+  never replaces. Every approved agent request stamps the check-in and records the session's latest
+  message position, and each claim records that position too, so the order of check-ins, messages
+  and attempts is exact, even within one millisecond, where their times would tie; a claim is taken
+  only while a message after the latest check-in is unread, so its position is above that
+  check-in's, and the next check-in reaches it: a reply to a nudge always shows, a call after a
+  message always counts as checking in since it, and a message just after a claim is never taken as
+  one that nudge was for. Which of them came first is decided by that order alone, never by times,
+  which serve display and the quiet time. Background requests are stamped on each one, every 25
   seconds at most. A migration adds the columns.
 - **Derived in queries**, never stored (review checklist A8): **connected**, a background request
   within the last 60 seconds; **quiet**, no check-in within `--quiet-minutes`; **stranded**, by M6;
@@ -317,8 +322,9 @@ Delivery 2 bumps the agent API to version 10:
   problem rather than warning the agent again and again. A message submitted just before its bridge
   died wakes the agent, whose check-in ends the nudge being due, so this never doubles a nudge the
   agent answered. The claim and the latest nudge are columns of their own on the session, so a
-  release needs nothing remembered. Since every check-in is stamped, an agent that checks in while
-  the nudge is under way counts as answering it. The server shows "not responding to the nudge"
+  release needs nothing remembered. Since every check-in and every claim records the session's
+  latest message position, an agent that checks in while the nudge is under way, or in the same
+  millisecond as its claim, counts as answering it. The server shows "not responding to the nudge"
   while a nudge it recorded has no check-in after it (N6), and applies M6's nudge branches, which
   strand the thread once the quiet time passes, or mark it ignored where the agent checked in since
   without reading it (ruling 8), one ordered decision in the thread read so a thread is never both.
@@ -436,12 +442,15 @@ every case.
   sits on the text's last character) and reports failed, since its own text cannot be taken back, so
   the warning stays in the input, where the operator sees it, nothing submits it, and it holds later
   nudges off until someone clears it. Learning the mode another way waits until it proves common.
-- **Hint text** in an empty input (Claude Code's `Try "..."`, Codex's "Ask Codex to do anything") is
-  told from typed text by the captured patterns, and Claude Code's prompt suggestions, which can say
-  anything, by their dim text after the prompt marker: the live run of ruling 9 found a suggestion
-  read as a draft holding every nudge off, so the observer reads the input row's text attributes for
-  the profiles that need them. An unknown hint leaves the nudge not ready, which is safe but leaves
-  the operator no way to clear it, so each harness release's captures are checked for new ones.
+- **Hint text** in an empty input (Claude Code's `Try "..."` and prompt suggestions, Codex's "Ask
+  Codex to do anything") is told from typed text by its dim text filling what follows the prompt
+  marker, with the cursor right after it, and by nothing else, so a draft that reads like a hint is
+  the draft: the live run of ruling 9 found a suggestion, which can say anything, read as a draft
+  holding every nudge off, and the published review of the nudge found a draft shaped like a hint
+  read as empty. The observer reads the screen's attributes on every reading; the captured hint
+  texts serve only captures taken without attributes. A hint not drawn dim leaves the nudge not
+  ready, which is safe but leaves the operator no way to clear it, so each harness release's
+  captures are checked for one.
 - **Bracketed paste** cannot be detected: tmux has no format saying whether the program asked for
   it. Claude Code and Codex both do, and only their profiles nudge; a profile added for a harness
   that does not must be checked for it, since that harness would receive each text as typed keys.
@@ -460,10 +469,6 @@ every case.
   registers, which is a check-in, so only a refusal followed by re-approval is left, and the thread
   then shows stranded, so the operator sees it. Settling it would need the server to tell a resumed
   bridge from one still mid-attempt; accepted until it proves to happen.
-- **The server's clock stepping back** can make a nudge due twice between check-ins: due-ness
-  compares the server's own wall-clock stamps, so a nudge claimed at a time stepped back before the
-  last check-in reads as older than it, and a message after that check-in makes another due. Clocks
-  kept by NTP slew rather than step; accepted until it proves to happen.
 - **A restarted bridge whose platform names no default session** starts reporting only at the
   agent's next tool call, since it learns its session's names then; until then the session shows
   disconnected.

@@ -1,4 +1,10 @@
-import { agentApiHeader, monitoringAgentApiVersion, scopes } from "@wayfarerlabs/agention-api";
+import {
+  agentApi,
+  agentApiHeader,
+  formatTimestamp,
+  monitoringAgentApiVersion,
+  scopes,
+} from "@wayfarerlabs/agention-api";
 import { createECDH, randomBytes } from "node:crypto";
 import { afterEach, describe, expect, it } from "vitest";
 import { issuePasskeyLink } from "../auth/passkey-links.ts";
@@ -50,10 +56,14 @@ interface Caller {
 }
 
 // What a driver does: its call, made once its setup is done, and the events
-// it records, by action, each by the caller's credential.
+// it records, by action, each by the caller's credential; the answer the call
+// gives, where the driver relies on what it answers; and a check of what the
+// call changed, where recording nothing alone would not show it did its work.
 interface Driven {
   call: Call;
   events: string[];
+  answer?: unknown;
+  changed?: () => void;
 }
 
 interface Context {
@@ -98,6 +108,89 @@ async function setUp(): Promise<{ harness: Harness; agent: AgentKey }> {
   );
   await harness.web("POST", "/s/builder/main/tags", { tags: ["infra"] });
   return { harness, agent };
+}
+
+// A nudge's calls: the bridge's background routes, at the agent API version
+// that has the nudge, by the bridge given, for an attempt by its id.
+const nudgeBridge = "bridge-0123456789";
+const otherBridge = "bridge-9876543210";
+const nudgeHeaders = { [agentApiHeader]: String(agentApi.version) };
+const nudgeAttempt = "0123456789ab";
+const nudgeCall = (body: object, bridge = nudgeBridge): Call => [
+  "POST",
+  `/s/builder/main/monitor/nudge?bridge=${bridge}`,
+  body,
+  nudgeHeaders,
+];
+const start = (id = nudgeAttempt) => ({ phase: "start", id });
+const done = (outcome: string, id = nudgeAttempt) => ({ phase: "done", id, outcome });
+
+// A bridge's report that builder/main can be nudged at its prompt.
+async function reportCanBeNudged(
+  { harness, caller }: Context,
+  bridge = nudgeBridge,
+): Promise<void> {
+  const report = await caller.call(
+    "POST",
+    `/s/builder/main/monitor?bridge=${bridge}&seq=1`,
+    {
+      monitored: true,
+      profile: "codex",
+      condition: "at_prompt",
+      since: formatTimestamp(harness.fixture.now),
+      nudge: true,
+    },
+    nudgeHeaders,
+  );
+  expect(codeOf(report)).toBe("ok");
+}
+
+// claim has a bridge claim builder/main's nudge, which must go ahead.
+async function claim({ caller }: Context, id = nudgeAttempt, bridge = nudgeBridge): Promise<void> {
+  const claimed = await caller.call(...nudgeCall(start(id), bridge));
+  expect(claimed.body).toEqual({ replaced: false, go: true });
+}
+
+// nudgeDue makes a nudge due for builder/main: its bridge reports that the
+// session can be nudged at its prompt, and the operator writes to it after
+// its agent last checked in. withClaim has the bridge claim it too.
+async function nudgeDue(context: Context, withClaim = false): Promise<void> {
+  const { harness } = context;
+  await reportCanBeNudged(context);
+  harness.fixture.advance(1);
+  await harness.web("POST", "/s/builder/main/threads/2/messages", {
+    request_id: requestId(),
+    seen_through: thread2(harness),
+    text: "Over to you.",
+  });
+  if (withClaim) {
+    await claim(context);
+  }
+}
+
+// nudgeColumns reads builder/main's claim under way and latest nudge.
+function nudgeColumns(harness: Harness): {
+  claim: string | null;
+  nudge: string | null;
+  outcome: string | null;
+} {
+  return harness.fixture.db
+    .prepare(
+      `SELECT nudge_claim_id AS claim, nudge_id AS nudge, nudge_outcome AS outcome
+       FROM sessions WHERE name = 'main'`,
+    )
+    .get() as { claim: string | null; nudge: string | null; outcome: string | null };
+}
+
+// restartBridges forgets which bridge acts for builder/main, as a server
+// restart does, so the next bridge to call takes the session.
+function restartBridges(harness: Harness): void {
+  const { id } = harness.fixture.db
+    .prepare("SELECT id FROM sessions WHERE name = 'main'")
+    .get() as {
+    id: number;
+  };
+  harness.fixture.store.bridges.forget(id);
 }
 
 // The callers of each mount. An API key's first use records its activation,
@@ -222,6 +315,82 @@ const declarations: Record<string, Driver[]> = {
       ],
       events: [],
     }),
+  ],
+  // A nudge's claim records nothing, nor does an attempt deferred, which is
+  // no nudge; an attempt that settles records its outcome, once, and an
+  // outcome naming no claim under way records nothing. The server's own
+  // settlement of a second orphan since the check-in, as failed, records
+  // nothing either.
+  recordNudge: [
+    async (context) => {
+      await nudgeDue(context);
+      return { call: nudgeCall(start()), events: [], answer: { replaced: false, go: true } };
+    },
+    ...(["sent", "stopped", "failed"] as const).map((outcome) => async (context: Context) => {
+      await nudgeDue(context, true);
+      return { call: nudgeCall(done(outcome)), events: ["recordNudge"] };
+    }),
+    async (context) => {
+      await nudgeDue(context, true);
+      return { call: nudgeCall(done("deferred")), events: [] };
+    },
+    // Sent again, as when its answer was lost.
+    async (context) => {
+      await nudgeDue(context, true);
+      await context.caller.call(...nudgeCall(done("sent")));
+      return { call: nudgeCall(done("sent")), events: [] };
+    },
+    // For an id the server never took.
+    async (context) => {
+      await nudgeDue(context, true);
+      return { call: nudgeCall(done("sent", "fedcba987654")), events: [] };
+    },
+    // For an id released, its attempt deferred.
+    async (context) => {
+      await nudgeDue(context, true);
+      await context.caller.call(...nudgeCall(done("deferred")));
+      return { call: nudgeCall(done("sent")), events: [] };
+    },
+    // The first bridge's claim is an orphan once another takes the session
+    // with a claim of its own, the first since the check-in, so the server
+    // releases it, as deferred, and the other's claim goes ahead.
+    async (context) => {
+      await nudgeDue(context, true);
+      restartBridges(context.harness);
+      return {
+        call: nudgeCall(start("aaaaaaaaaaaa"), otherBridge),
+        events: [],
+        answer: { replaced: false, go: true },
+        changed: () =>
+          expect(nudgeColumns(context.harness)).toEqual({
+            claim: "aaaaaaaaaaaa",
+            nudge: null,
+            outcome: null,
+          }),
+      };
+    },
+    // The other's claim is then a second orphan since the check-in once the
+    // first takes the session back with a claim of its own, so the server
+    // settles it as failed; with that nudge since the check-in, none is due,
+    // so the claim does not go ahead.
+    async (context) => {
+      await nudgeDue(context, true);
+      restartBridges(context.harness);
+      await reportCanBeNudged(context, otherBridge);
+      await claim(context, "aaaaaaaaaaaa", otherBridge);
+      restartBridges(context.harness);
+      return {
+        call: nudgeCall(start("bbbbbbbbbbbb")),
+        events: [],
+        answer: { replaced: false, go: false },
+        changed: () =>
+          expect(nudgeColumns(context.harness)).toEqual({
+            claim: null,
+            nudge: "aaaaaaaaaaaa",
+            outcome: "failed",
+          }),
+      };
+    },
   ],
   bulkRead: [async () => ({ call: ["POST", "/reads", { threads: [target(2, 1)] }], events: [] })],
   bulkArchive: [
@@ -406,10 +575,14 @@ async function drive(
 ): Promise<{ recorded: StoredEvent[]; listed: string[] }> {
   const { harness, agent } = await setUp();
   const caller = await callers[credential](harness, agent);
-  const { call, events } = await driver({ harness, agent, caller });
+  const { call, events, answer, changed } = await driver({ harness, agent, caller });
   const before = lastSeq(harness.fixture.db);
   const response = await caller.call(...call);
   expect([call[1], codeOf(response)]).toEqual([call[1], "ok"]);
+  if (answer !== undefined) {
+    expect([call[1], response.body]).toEqual([call[1], answer]);
+  }
+  changed?.();
   return { recorded: eventsAfter(harness.fixture.db, before), listed: events };
 }
 
