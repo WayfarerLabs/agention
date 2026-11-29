@@ -21,10 +21,9 @@
 - **The store works by id.** One function reads a thread by id with its session and authorizes that
   session; every store operation on a thread takes its id. The per-session number stays inside the
   store only, where stored references and write digests have always recorded it (E1).
-- **A hard cutover** (ruling 4) through the existing supported-versions mechanisms. The agent API's
-  version and oldest both become 9, so a released bridge is refused with the existing "update your
-  plugin" answer. The operator API serves version 2 only (or changes version 1 in place, pending the
-  operator's answer in Agention; see "The operator API").
+- **A hard cutover** (rulings 4 and 6) through the existing supported-versions mechanisms. The agent
+  API's version and oldest both become 9, so a released bridge is refused with the existing "update
+  your plugin" answer. The operator API serves version 2 alone (ruling 6).
 - **Old things that keep working**: old web addresses through one lookup on the web mount;
   notifications from an old service worker, in a new window or an open one; drafts, moved once to
   their thread's id.
@@ -126,11 +125,10 @@ refused for its missing `thread_id`.
 
 ## The operator API
 
-Pending the operator's answer in Agention (thread 42, message 14), recommended: version 2 only.
-`operatorApiVersion` becomes 2 (`apps/server/src/http/operator-api.ts:17-21`), served alone, so
-`GET /api/operator` lists only it and `/api/operator/v1` answers `not_found`; ADR 0003's rule holds
-unchanged. The alternative, version 1 changed in place, needs a one-off exception recorded in ADR
-0010, superseding ADR 0005 in part for this change only.
+Version 2, served alone (ruling 6). `operatorApiVersion` becomes 2
+(`apps/server/src/http/operator-api.ts:17-21`), so `GET /api/operator` lists only it and
+`/api/operator/v1` answers `not_found`. ADR 0003's rule holds unchanged: the new shape is a new
+version, and the old one is retired.
 
 ## The bridge
 
@@ -235,6 +233,5 @@ thread's id differs from its per-session number and a test reading the wrong one
 
 ADR 0010, "Threads are numbered across the system": why the system-wide number, why it is the
 existing id, the names (`id`, `thread_id`, `/t/:id`), and the hard cutover through the supported
-versions of both APIs (agent API oldest 9; operator API version 2 only, or the one-off exception the
-operator chooses instead). It updates the status lines of the ADRs it supersedes in part, as
-`CONTRIBUTING.md` "Architecture decision records" requires.
+versions of both APIs (agent API oldest 9; operator API version 2 alone). It supersedes nothing:
+ADRs 0003 and 0005 hold as written.

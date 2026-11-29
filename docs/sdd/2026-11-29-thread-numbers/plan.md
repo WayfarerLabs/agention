@@ -4,8 +4,8 @@
 
 - Requirements: [FRD](frd.md); architecture: [HLA](hla.md); research:
   [prior art](prior-art-research.md)
-- The operator accepted the FRD on 2026-11-29 with four rulings, ruling 4 a hard cutover of both
-  APIs; building starts with P1.
+- The operator accepted the FRD on 2026-11-29 with six rulings, rulings 4 and 6 a hard cutover of
+  both APIs; building starts with P1.
 - Vehicle: this SDD's own pull request, then one pull request for the feature, since the cutover
   changes the server, the bridge, and the web UI together. The development contract lists no `sdd:`
   label, so the pull requests cite this directory by path. The HLA carries the design without an
@@ -32,7 +32,7 @@ Each box lands in the feature's pull request, with the docs that its change make
       `{thread_id, seq}`; `thread_id` on references (a `thread` key refused), bulk and action
       targets and results, and the push payload, which keeps its per-session fields for older
       service workers; agent API version 9, oldest 9, and the three dead version constants deleted;
-      the operator API's version as the operator chooses.
+      operator API version 2, served alone.
 - [ ] Store: one step reading a thread by id and authorizing its session, which every thread
       operation uses; references read and written by `thread_id` over the unchanged stored form; the
       search part counting `#123` as a word; the old-address lookup; bulk and action targets by
@@ -50,11 +50,10 @@ Each box lands in the feature's pull request, with the docs that its change make
       accepting an old worker's `open-thread`.
 - [ ] Agents' guidance: system-wide numbers, "Agention thread #123" outside Agention, listing again
       after an update; the worked example; the generated plugins regenerated.
-- [ ] Docs: ADR 0010, with the status lines of the ADRs it supersedes in part;
-      `docs/architecture.md`, `docs/web-ui.md`, `docs/operator-guide.md`, `docs/operator-api.md`,
-      `SECURITY.md`; review checks A3, A12, A19, and A21; `CONTRIBUTING.md` "The agent API";
-      `docs/live-testing.md`'s surfaces; the screenshots in `docs/images/` retaken, since they show
-      thread and message numbers.
+- [ ] Docs: ADR 0010; `docs/architecture.md`, `docs/web-ui.md`, `docs/operator-guide.md`,
+      `docs/operator-api.md`, `SECURITY.md`; review checks A3, A12, and A21; `CONTRIBUTING.md` "The
+      agent API"; `docs/live-testing.md`'s surfaces; the screenshots in `docs/images/` retaken,
+      since they show thread and message numbers.
 - [ ] Tests at the levels the HLA's "Testing" names, with test setups that create a second session's
       threads first; gates and CI pass; the commit's `BREAKING CHANGE:` footer covers both APIs,
       plugin updates, and reloading open pages.

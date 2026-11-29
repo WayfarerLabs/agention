@@ -114,12 +114,10 @@ threads they named.
 
 ### The rest of the system
 
-**N12. The operator API** addresses and returns threads by their system-wide numbers, changed in
-place on its current version: the addresses and fields that carry per-session numbers today are
-refused, and the system-wide numbers come under names of their own, so a program written before the
-change fails loudly rather than reaching a different thread (N4). The change is marked breaking, and
-since it changes shape as well as meaning, its decision record amends ADR 0005 to allow that before
-1.0 (ruling 4, which replaces ruling 3).
+**N12. The operator API** addresses and returns threads by their system-wide numbers in a new
+version, served alone: the server no longer serves the version that carries per-session numbers, so
+a program written for it fails loudly rather than reaching a different thread (N4, rulings 4 and 6).
+The system-wide numbers come under names of their own.
 
 **N13. The audit log** names threads and messages in N3's form in what it records from this change
 on, so its records show which kind of number they carry. What it recorded before stays as recorded.
@@ -131,7 +129,10 @@ system-wide numbers, as its oldest too, so a bridge released before this change 
 first call with the answer that tells its agent to update its plugin, and never reaches a thread
 (ruling 4). The agent API's version says what changed, as the contributing guide requires. The
 release notes tell operators to update the plugin on every agent host along with the server. The
-per-session number stays only for old addresses (N8) and for what was written before the change.
+per-session number stays only inside the database (ruling 5): it is still given to each new thread,
+since removing it would rebuild the threads table, and the database uses it to resolve old addresses
+(N8) and where stored references and write digests have always recorded a thread. Nothing either API
+answers or accepts carries it, apart from the web UI's lookup of an old address.
 
 **E2. Nothing lost in the move.** Threads keep their messages, marks, references, files, and settled
 state; an unsent draft in the operator's browser stays with its thread; saved views and notification
@@ -196,3 +197,16 @@ operator answered (message 10, 2026-11-29T20:20Z):
 **4.** "Cut over hard to system-wide numbers?": "Both APIs (Recommended)", described as "Server
 accepts only the new agent API version; old plugins are refused until updated; operator API changes
 in place. Drops the compatibility machinery." This replaces ruling 3. (N12, E1)
+
+Answered in Agention on 2026-11-29 (thread 42 of `agention-claude/agention-claude`, message 15,
+2026-11-29T21:07Z), after review of the HLA:
+
+**5.** "Confirm the requirements as rewritten for the hard cutover (N4, N8, N12, E1, E3, done), with
+E1's clarification?": "Confirmed", described as "They reflect ruling 4." The clarification: the
+per-session number stays only inside the database. (E1)
+
+**6.** "Operator API cutover: serve only a new version 2, or change version 1 in place?": "Only
+version 2 (Recommended)", described as "Existing versions mechanism; v1 no longer served; no rule
+exception." The operator added: "Yeah, we about to get rid of the entire agents API, so let's just
+go with v2 for this release to leverage the existing mechanism." This replaces ruling 4's "operator
+API changes in place". (N12)
