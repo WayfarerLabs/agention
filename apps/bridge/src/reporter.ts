@@ -171,9 +171,11 @@ export class Reporter {
     this.#deferBackoff = new Backoff(options.timing);
     // A reading that changes why the session cannot be monitored can change
     // what is observed too, which the monitor yields once that reading is
-    // done; the report goes again once that has had its turn, and only where
-    // it does not carry the reason already, so no report pairs a new reason
-    // with the observation before it.
+    // done, with nothing but promise callbacks between; the report goes
+    // again once that has had its turn, and only where it does not carry the
+    // reason already, so no report pairs a new reason with the observation
+    // before the observer's own reading. A reading made to nudge yields no
+    // observation, so the report it changes stands until the observer's next.
     options.monitor.onUnableChange(() => {
       setImmediate(() => {
         const unable = this.#unableNow();
