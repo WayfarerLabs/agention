@@ -300,6 +300,8 @@ first release more than 30 days after the one that numbered them.
   needed, and round to the first in the thread after the last. Once nothing is unread it is **Jump
   to open ask**, going round those asks alone, and with neither it is gone. Its count says how many
   messages are unread, or how many asks it goes round.
+- A message a program of yours wrote with one of your [API keys](operator-guide.md#api-keys) is
+  yours, as one you typed is, and says **by program** after your name in its head.
 - Each message of yours shows, quietly at its bottom right, an envelope and the word **agent**: the
   envelope closed and accented while the agent has not read it, and open once it has. A screen
   reader says **Unread by agent** or **Read by agent**.

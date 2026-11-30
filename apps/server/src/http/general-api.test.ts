@@ -249,24 +249,25 @@ describe("the general API", () => {
       topic: "infra",
     });
     expect(codeOf(created)).toBe("ok");
-    // Each thread starts with its starter's message, on the session named.
-    const first = async (number: number) => {
+    const roles = async (number: number) => {
       const read = await harness.operator(
         secret,
         "GET",
         `/t/${harness.threadId("builder", "main", number)}`,
       );
-      const { thread, messages } = read.body as {
-        thread: { title: string };
-        messages: { author: unknown }[];
+      const { participants } = read.body as {
+        participants: { actor: unknown; role: string }[];
       };
-      return [thread.title, messages[0]?.author];
+      return participants.map(({ actor, role }) => [role, actor]);
     };
-    expect(await first(2)).toEqual(["From the operator", { kind: "person", name: "operator" }]);
-    expect(await first(3)).toEqual([
-      "From the session",
-      { kind: "session", agent: "builder", session: "main" },
-    ]);
+    const session = { kind: "session", agent: "builder", session: "main" };
+    const person = { kind: "person", name: "operator" };
+    for (const number of [2, 3]) {
+      expect(await roles(number)).toEqual([
+        ["requester", session],
+        ["audience", person],
+      ]);
+    }
   });
 
   it.each([
@@ -285,6 +286,45 @@ describe("the general API", () => {
     });
     expect(codeOf(response)).toBe(code);
     expect((await harness.web("GET", "/threads")).body).toEqual(before);
+  });
+
+  it("answers each message's method and authority, and no method for one written before it was recorded", async () => {
+    const { secret } = await harness.createKey(["threads:read", "threads:write"]);
+    const id = harness.threadId("builder", "main", 1);
+    await harness.operator(secret, "POST", `/t/${id}/messages`, {
+      request_id: "o-1",
+      seen_through: 1,
+      text: "By key",
+    });
+    await harness.web("POST", `/t/${id}/messages`, {
+      request_id: "o-2",
+      seen_through: 2,
+      text: "By passkey",
+    });
+    await harness.signed(agent, "POST", `/t/${id}/messages`, {
+      request_id: "s-1",
+      seen_through: 3,
+      text: "By signed request",
+    });
+    // A message written before methods were recorded, which only a migration
+    // could leave, so the log's guard is lifted to make one.
+    const { db } = harness.fixture;
+    db.prepare("DROP TRIGGER messages_no_update").run();
+    db.prepare("UPDATE messages SET method = NULL WHERE thread_id = ? AND seq = 1").run(id);
+    const read = await harness.operator(secret, "GET", `/t/${id}`);
+    const { messages } = read.body as {
+      messages: { author: unknown; authority: unknown; method?: string }[];
+    };
+    expect(messages.map((each) => each.method)).toEqual([
+      undefined,
+      "api_key",
+      "passkey",
+      "signed_request",
+    ]);
+    for (const each of messages) {
+      expect(each.authority).toEqual(each.author);
+    }
+    expect(messages[0]).not.toHaveProperty("method");
   });
 
   it("states its version on every answer, a refusal and a not_found included", async () => {

@@ -64,14 +64,15 @@ disagreement is the finding.
   `unsupported_version` and every answer stating `Agention-API`, `/api/operator` and every path
   under it refused as `unsupported_version` naming the general API, and the API key budget; a
   session's signed requests on the general API, a token refused on another method or path and one
-  made for the agent API refused; the operator's wait across sessions, answering at once, woken by a
-  message in another session, never woken twice for one message when its `since` is passed back,
-  continuing a full page, and ending at once with its refusal when its key is revoked or expires and
-  when the browser session holding it on the web mount signs out or loses its passkey; and
-  `--api-docs`: the page at `/docs/api/` and `/docs/api/openapi.json` without sign-in, `/docs/api`
-  leading to the page, the page running no script, the document equal to `docs/api/openapi.json` at
-  the head, and without the flag every path under `/docs/api` the JSON `not_found`
-  (`docs/architecture.md` "HTTP API", "API documentation" and "Authentication";
+  made for the agent API refused, a message each method wrote answering its `method`, and the web UI
+  marking a key's message as the operator's, by program; the operator's wait across sessions,
+  answering at once, woken by a message in another session, never woken twice for one message when
+  its `since` is passed back, continuing a full page, and ending at once with its refusal when its
+  key is revoked or expires and when the browser session holding it on the web mount signs out or
+  loses its passkey; and `--api-docs`: the page at `/docs/api/` and `/docs/api/openapi.json` without
+  sign-in, `/docs/api` leading to the page, the page running no script, the document equal to
+  `docs/api/openapi.json` at the head, and without the flag every path under `/docs/api` the JSON
+  `not_found` (`docs/architecture.md` "HTTP API", "API documentation" and "Authentication";
   `docs/operator-api.md`). The general API's `saved-views` operations with a key of each scope:
   `saved-views:read` listing the views, `saved-views:write` saving, renaming, replacing and removing
   them, a name another view has refused as `conflict`, a list the thread list refuses as

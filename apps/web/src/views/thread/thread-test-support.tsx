@@ -9,12 +9,13 @@ import type {
 import { fireEvent, screen, within } from "@testing-library/react";
 import {
   type Call,
-  FakeApi,
   failure,
+  FakeApi,
   message,
   operatorMessage,
-  type Reply,
+  participants,
   renderAt,
+  type Reply,
   threadAnswer,
   threadSummary,
 } from "../../test-support.tsx";
@@ -131,7 +132,7 @@ export class ThreadPageTest {
       const { through } = call.body as { through: number };
       const cursor = Math.max(state.thread.last_seq - state.thread.unread, through);
       state.thread = { ...state.thread, unread: state.thread.last_seq - cursor };
-      return { body: { cursors: { requester: state.thread.last_seq, audience: cursor } } };
+      return { body: { participants: participants(state.thread.last_seq, cursor) } };
     });
     this.api.on("POST", `${path}/archive`, (call) => {
       const { through } = call.body as { through: number };
@@ -151,12 +152,18 @@ export class ThreadPageTest {
     const after = Number(call.url.searchParams.get("after") ?? "0");
     const limit = Number(call.url.searchParams.get("limit") ?? "50");
     const messages = state.messages.filter((m) => m.seq > after).slice(0, limit);
-    const answer = threadAnswer(state.thread, messages);
+    const answer = threadAnswer(
+      state.thread,
+      messages,
+      participants(
+        state.requester ?? state.thread.last_seq,
+        state.thread.last_seq - state.thread.unread,
+      ),
+    );
     return {
       body: {
         ...answer,
         ...state.rollup,
-        cursors: { ...answer.cursors, requester: state.requester ?? state.thread.last_seq },
         marks: { ...answer.marks, archived_through: state.archived ?? 0 },
       },
     };

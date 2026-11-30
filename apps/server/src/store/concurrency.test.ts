@@ -2,7 +2,7 @@ import { messageSendInput } from "@wayfarerlabs/agention-api";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ApiError } from "../errors.ts";
 import { archiveThread, markRead, markUnread } from "./marks.ts";
-import { type Agent, Fixture, requestId } from "./test-fixture.ts";
+import { type Agent, Fixture, readMarksByRole, requestId } from "./test-fixture.ts";
 import { sendMessage } from "./threads.ts";
 
 let fixture: Fixture;
@@ -143,7 +143,7 @@ describe("marks", () => {
     markUnread(fixture.store, fixture.operator, target(), { from: 2 });
     archiveThread(fixture.store, agent.identity, target(), { through: 2 });
     fixture.write(agent.identity, target(), { text: "after the marks", seen_through: 2 });
-    expect(thread().cursors).toEqual({ requester: 3, audience: 1 });
+    expect(readMarksByRole(thread().participants)).toEqual({ requester: 3, audience: 1 });
     expect(thread().thread.last_seq).toBe(3);
   });
 });

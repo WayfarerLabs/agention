@@ -10,6 +10,7 @@ import {
   type ThreadCreateInput,
   threadCreateInput,
   threadGetQuery,
+  type Participants,
 } from "@wayfarerlabs/agention-api";
 import { generateKeyPairSync, randomBytes } from "node:crypto";
 import { mkdtempSync, realpathSync, rmSync } from "node:fs";
@@ -327,3 +328,14 @@ export class Fixture {
 
 // A thread id no fixture's thread has.
 export const unusedThreadId = 999_999;
+
+// readMarksByRole reads how far each party has read a thread, by its role, from
+// the thread's participants.
+export function readMarksByRole(participants: Participants): {
+  requester: number;
+  audience: number;
+} {
+  const of = (role: "requester" | "audience") =>
+    participants.find((each) => each.role === role)?.read_through;
+  return { requester: of("requester") ?? -1, audience: of("audience") ?? -1 };
+}

@@ -61,6 +61,12 @@ with nothing to tell an agent which it was.
   audience, `<origin>/api/`, and its method and URL without the query (`htm`, `htu`), and expires
   within five minutes, as every signed request does, so a token is good for one method and path, and
   a token made for the agent API is never taken in its place.
+- **Provenance.** Every message records the method that wrote it, and answers it as `method`, beside
+  `authority`, which is its author until delegation. A message written before the method was
+  recorded answers no `method`. A key's name is never shown. Author, method and authority come from
+  the identity, never the request.
+- **Participants.** A thread read answers its participants, each with its actor, its role and its
+  read mark, in place of the requester's and audience's cursors.
 - **One line of versions, one rule.** The general API continues the agent API's line at version 10,
   stated in `Agention-API` on every request and every answer. A request stating none, or one the
   server does not serve, is refused before anything it sent is read or recorded. Every change to the
@@ -76,11 +82,12 @@ with nothing to tell an agent which it was.
 
 - An operator's program written for the operator API stops working on upgrade and must move to
   `/api/` with `Agention-API: 10`; its operations keep their names, paths, scopes and bodies, but
-  for a start or a message carrying what the operator may not send, which is refused rather than
-  dropped.
+  for a thread's participants, a message's method and authority, and a start or a message carrying
+  what the operator may not send, which is refused rather than dropped.
 - The mount boundary no longer stands between an agent and the operator's operations; the policy,
   held by its tests, does. A mistake in its rules opens an operation to a caller it should not
   reach, so review treats a change to them as a change to who may do what.
+- A program reading a thread can tell a message the operator typed from one their program wrote.
 - Changing who may call an operation of the general API is a change to the policy alone; no
   operation, schema or route changes.
 - Every change to the general API is a version, so the operator's programs and the bridge get the

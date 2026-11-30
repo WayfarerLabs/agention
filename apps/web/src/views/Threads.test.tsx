@@ -4,9 +4,10 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { changeLanded } from "../api.ts";
 import { leaveNotice } from "../notice.ts";
 import {
-  FakeApi,
   failure,
+  FakeApi,
   message,
+  participants,
   renderAt,
   stubWidth,
   threadAnswer,
@@ -51,7 +52,7 @@ function serve(threads: ThreadSummary[] = rows) {
       body: threadAnswer(thread, [message(1, { text: `In ${thread.title}` })]),
     });
     api.on("POST", `${threadPath(thread.id)}/read`, {
-      body: { cursors: { requester: 1, audience: 1 } },
+      body: { participants: participants(1, 1) },
     });
   }
 }
@@ -317,7 +318,7 @@ describe("side by side", () => {
     await openList();
     api.on("POST", "/threads/actions", { body: { acted: [], declined: [], kept: [] } });
     api.on("POST", `${threadPath(41)}/unread`, {
-      body: { cursors: { requester: 1, audience: 0 } },
+      body: { participants: participants(1, 0) },
     });
     await openFromList("First");
     // In the list, the row's thread, through the list's actions.

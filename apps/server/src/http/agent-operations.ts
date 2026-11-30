@@ -1,5 +1,6 @@
 import { sessionParams, threadCreateInput, writeResult } from "@wayfarerlabs/agention-api";
 import { createThread } from "../store/index.ts";
+import { asVersion9 } from "./agent-api-9.ts";
 import {
   listSessionThreadsOperation,
   updateSessionOperation,
@@ -13,7 +14,8 @@ import { threadOperations } from "./thread-operations.ts";
 // each is within the threads:write a registration holds; the store refuses
 // any other session as not_found. A session starts a thread with
 // createThread, and its wait is named waitForThreads, as version 9 names
-// them.
+// them; the operations it shares with the general API answer as version 9
+// does (agent-api-9.ts).
 export const agentOperations = [
   updateSessionOperation,
   operation({
@@ -29,5 +31,5 @@ export const agentOperations = [
   }),
   listSessionThreadsOperation,
   { ...waitForSessionThreadsOperation, name: "waitForThreads" },
-  ...threadOperations,
+  ...threadOperations.map(asVersion9),
 ];

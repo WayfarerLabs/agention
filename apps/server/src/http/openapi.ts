@@ -2,6 +2,7 @@ import {
   agentApi,
   agentApiHeader,
   errorBody,
+  errorBody9,
   generalApi,
   generalApiHeader,
   oversizedBodyStatus,
@@ -65,11 +66,12 @@ const conventions = {
     errorBody,
     errorResponse: "error",
   },
+  // Version 9's error body, whose stale refusal carries version 9's messages.
   agent: {
     version: "agentApiVersion",
     header: agentApiHeader,
-    errorBody,
-    errorResponse: "error",
+    errorBody: errorBody9,
+    errorResponse: "agentError",
   },
 } as const;
 
@@ -94,7 +96,9 @@ const mounts: readonly Mount[] = [
     description:
       "The agent API, at version 9, which released Agention bridges call for an agent's " +
       "session until they move to the general API. Every request and every answer states in " +
-      `${agentApiHeader} the version its sender speaks.`,
+      `${agentApiHeader} the version its sender speaks. It answers a thread's read cursors in ` +
+      "place of its participants, and messages without their method or authority, a stale " +
+      "refusal's included.",
     api: "agent",
     prefix: "/api/agent",
     declarations: [registration, ...agentOperations],
@@ -344,7 +348,10 @@ export function apiDocument(): JsonObject {
           schema: { type: "string", const: String(agentApi.version) },
         },
       },
-      responses: { error: errorOf(errorBody) },
+      responses: {
+        error: errorOf(conventions.general.errorBody),
+        agentError: errorOf(conventions.agent.errorBody),
+      },
       // Last, once every schema above has named the ones it references.
       schemas: schemas.components(),
     },

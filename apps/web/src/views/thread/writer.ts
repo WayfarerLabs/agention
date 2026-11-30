@@ -1,11 +1,11 @@
 import {
   type Attachment,
   codePointLength,
-  type CursorsResult,
   type Message,
   type MessageSendRequest,
   maxMessageDetail,
   maxMessageText,
+  type ParticipantsResult,
   type WriteResult,
 } from "@wayfarerlabs/agention-api";
 import { useCallback, useRef, useState } from "react";
@@ -455,7 +455,7 @@ export function useWriter(target: ThreadTarget, onWritten: (reached?: number) =>
   const markRead = useCallback(
     (through: number) =>
       run(() =>
-        request<CursorsResult>("POST", threadPath(id, "/read"), {
+        request<ParticipantsResult>("POST", threadPath(id, "/read"), {
           csrf,
           body: { through },
         }),

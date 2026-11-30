@@ -174,10 +174,19 @@ describe("marking a thread unread", () => {
       options,
     );
 
-  it("lowers the operator's cursor and answers both cursors", async () => {
+  it("lowers the operator's read mark and answers both participants'", async () => {
     expect(codeOf(await markRead())).toBe("ok");
     const response = await markUnread();
-    expect(response.body).toEqual({ cursors: { requester: 1, audience: 0 } });
+    expect(response.body).toEqual({
+      participants: [
+        {
+          actor: { kind: "session", agent: "builder", session: "main" },
+          role: "requester",
+          read_through: 1,
+        },
+        { actor: { kind: "person", name: "operator" }, role: "audience", read_through: 0 },
+      ],
+    });
   });
 
   it("needs the CSRF token, as every change does", async () => {
@@ -353,7 +362,19 @@ describe("the operator's views", () => {
     const shown = { thread_id: id(), through: 1 };
     const reads = await harness.web("POST", "/reads", { threads: [shown] });
     expect(reads.body).toEqual({
-      threads: [{ thread_id: id(), cursors: { requester: 1, audience: 1 } }],
+      threads: [
+        {
+          thread_id: id(),
+          participants: [
+            {
+              actor: { kind: "session", agent: "builder", session: "main" },
+              role: "requester",
+              read_through: 1,
+            },
+            { actor: { kind: "person", name: "operator" }, role: "audience", read_through: 1 },
+          ],
+        },
+      ],
     });
     const archives = await harness.web("POST", "/archives", { threads: [shown] });
     expect(archives.body).toEqual({
@@ -551,6 +572,7 @@ describe("the sessions view", () => {
       seq: 1,
       text: "Please look.",
       references: [reference],
+      method: "passkey",
     });
   });
 });

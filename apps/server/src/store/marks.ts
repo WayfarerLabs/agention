@@ -2,11 +2,11 @@ import type {
   BulkArchiveResult,
   BulkMarkInput,
   BulkReadResult,
-  Cursors,
-  CursorsResult,
   MarkInput,
   Marks,
   MarksResult,
+  Participants,
+  ParticipantsResult,
   UnreadInput,
 } from "@wayfarerlabs/agention-api";
 import type { ArchivedThread } from "../audit/actions.ts";
@@ -16,7 +16,7 @@ import { invalidInput } from "../errors.ts";
 import { authorizeScope, type Identity } from "../identity.ts";
 import { statusOnWrite } from "./sessions.ts";
 import type { Store } from "./store.ts";
-import { marksOf, partyCursors } from "./thread-reads.ts";
+import { marksOf, participantsOf } from "./thread-reads.ts";
 import {
   authorizeThread,
   raiseReadMark,
@@ -41,7 +41,7 @@ export function checkThrough(thread: StoredThread, through: number, field?: stri
 }
 
 // readThrough raises the identity's read cursor on a thread it is authorized
-// for, inside the caller's transaction, and returns both parties' cursors.
+// for, inside the caller's transaction, and returns the thread's participants.
 // field names the thread in errors, when it is one of several.
 function readThrough(
   db: Database,
@@ -49,10 +49,10 @@ function readThrough(
   thread: StoredThread,
   through: number,
   field?: string,
-): Cursors {
+): Participants {
   checkThrough(thread, through, field);
   raiseReadMark(db, identity.actor, thread.id, through);
-  return partyCursors(db, thread);
+  return participantsOf(db, thread);
 }
 
 // markRead raises the identity's read cursor to through; it never lowers it.
@@ -61,14 +61,14 @@ export function markRead(
   identity: Identity,
   target: ThreadTarget,
   input: MarkInput,
-): CursorsResult {
+): ParticipantsResult {
   const { db } = store;
   return db.transaction(() => {
     const now = store.clock();
     const thread = authorizeThread(db, identity, "threads:write", target.id, now);
-    const cursors = readThrough(db, identity, thread, input.through);
+    const participants = readThrough(db, identity, thread, input.through);
     statusOnWrite(db, identity, thread.session_id, {}, now);
-    return { cursors };
+    return { participants };
   });
 }
 
@@ -90,7 +90,7 @@ export function markUnread(
   identity: Identity,
   target: ThreadTarget,
   input: UnreadInput,
-): CursorsResult {
+): ParticipantsResult {
   const { db } = store;
   return db.transaction(() => {
     const now = store.clock();
@@ -100,7 +100,7 @@ export function markUnread(
     }
     lowerReadMark(db, identity.actor, thread.id, input.from);
     statusOnWrite(db, identity, thread.session_id, {}, now);
-    return { cursors: partyCursors(db, thread) };
+    return { participants: participantsOf(db, thread) };
   });
 }
 
@@ -217,8 +217,8 @@ export function bulkRead(store: Store, identity: Identity, input: BulkMarkInput)
       threads: input.threads.map((target, index) => {
         const field = `threads.${index}`;
         const thread = authorizeThread(db, identity, "threads:write", target.thread_id, now, field);
-        const cursors = readThrough(db, identity, thread, target.through, field);
-        return { thread_id: thread.id, cursors };
+        const participants = readThrough(db, identity, thread, target.through, field);
+        return { thread_id: thread.id, participants };
       }),
     };
   });

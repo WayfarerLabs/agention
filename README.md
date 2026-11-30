@@ -36,8 +36,9 @@ or your desk. They read your answers and carry on.
   passkey, and each agent session holds a key of its own that you approve by matching a short code.
 
 Your own programs can read and answer as you through the [general API](docs/operator-api.md), with
-API keys you scope and revoke. An audit log records every write, sign-in and credential change, and
-which credential made it, and can deliver it to your log pipeline.
+API keys you scope and revoke, and their messages say they came from a program. An audit log records
+every write, sign-in and credential change, and which credential made it, and can deliver it to your
+log pipeline.
 
 <br clear="right">
 

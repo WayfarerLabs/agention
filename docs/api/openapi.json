@@ -16,7 +16,7 @@
     },
     {
       "name": "agent",
-      "description": "The agent API, at version 9, which released Agention bridges call for an agent's session until they move to the general API. Every request and every answer states in Agention-Agent-API the version its sender speaks."
+      "description": "The agent API, at version 9, which released Agention bridges call for an agent's session until they move to the general API. Every request and every answer states in Agention-Agent-API the version its sender speaks. It answers a thread's read cursors in place of its participants, and messages without their method or authority, a stale refusal's included."
     }
   ],
   "paths": {
@@ -2501,8 +2501,11 @@
                         "$ref": "#/components/schemas/Message"
                       }
                     },
-                    "cursors": {
-                      "$ref": "#/components/schemas/Cursors"
+                    "participants": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Participant"
+                      }
                     },
                     "marks": {
                       "$ref": "#/components/schemas/Marks"
@@ -2570,7 +2573,7 @@
                   "required": [
                     "thread",
                     "messages",
-                    "cursors",
+                    "participants",
                     "marks",
                     "files",
                     "pull_requests",
@@ -2853,12 +2856,15 @@
                 "schema": {
                   "type": "object",
                   "properties": {
-                    "cursors": {
-                      "$ref": "#/components/schemas/Cursors"
+                    "participants": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Participant"
+                      }
                     }
                   },
                   "required": [
-                    "cursors"
+                    "participants"
                   ]
                 }
               }
@@ -2936,12 +2942,15 @@
                 "schema": {
                   "type": "object",
                   "properties": {
-                    "cursors": {
-                      "$ref": "#/components/schemas/Cursors"
+                    "participants": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Participant"
+                      }
                     }
                   },
                   "required": [
-                    "cursors"
+                    "participants"
                   ]
                 }
               }
@@ -4175,13 +4184,16 @@
                             "minimum": 1,
                             "maximum": 9007199254740991
                           },
-                          "cursors": {
-                            "$ref": "#/components/schemas/Cursors"
+                          "participants": {
+                            "type": "array",
+                            "items": {
+                              "$ref": "#/components/schemas/Participant"
+                            }
                           }
                         },
                         "required": [
                           "thread_id",
-                          "cursors"
+                          "participants"
                         ]
                       }
                     }
@@ -6965,7 +6977,7 @@
             }
           },
           "default": {
-            "$ref": "#/components/responses/error"
+            "$ref": "#/components/responses/agentError"
           }
         }
       }
@@ -7064,7 +7076,7 @@
             }
           },
           "default": {
-            "$ref": "#/components/responses/error"
+            "$ref": "#/components/responses/agentError"
           }
         }
       }
@@ -7239,7 +7251,7 @@
             }
           },
           "default": {
-            "$ref": "#/components/responses/error"
+            "$ref": "#/components/responses/agentError"
           }
         }
       },
@@ -7401,7 +7413,7 @@
             }
           },
           "default": {
-            "$ref": "#/components/responses/error"
+            "$ref": "#/components/responses/agentError"
           }
         }
       }
@@ -7507,7 +7519,7 @@
             }
           },
           "default": {
-            "$ref": "#/components/responses/error"
+            "$ref": "#/components/responses/agentError"
           }
         }
       }
@@ -7580,7 +7592,7 @@
                     "messages": {
                       "type": "array",
                       "items": {
-                        "$ref": "#/components/schemas/Message"
+                        "$ref": "#/components/schemas/Message9"
                       }
                     },
                     "cursors": {
@@ -7663,7 +7675,7 @@
             }
           },
           "default": {
-            "$ref": "#/components/responses/error"
+            "$ref": "#/components/responses/agentError"
           }
         }
       }
@@ -7859,7 +7871,7 @@
             }
           },
           "default": {
-            "$ref": "#/components/responses/error"
+            "$ref": "#/components/responses/agentError"
           }
         }
       }
@@ -7937,7 +7949,7 @@
             }
           },
           "default": {
-            "$ref": "#/components/responses/error"
+            "$ref": "#/components/responses/agentError"
           }
         }
       }
@@ -8015,7 +8027,7 @@
             }
           },
           "default": {
-            "$ref": "#/components/responses/error"
+            "$ref": "#/components/responses/agentError"
           }
         }
       }
@@ -8093,7 +8105,7 @@
             }
           },
           "default": {
-            "$ref": "#/components/responses/error"
+            "$ref": "#/components/responses/agentError"
           }
         }
       }
@@ -8221,7 +8233,7 @@
             }
           },
           "default": {
-            "$ref": "#/components/responses/error"
+            "$ref": "#/components/responses/agentError"
           }
         }
       }
@@ -8288,7 +8300,7 @@
             }
           },
           "default": {
-            "$ref": "#/components/responses/error"
+            "$ref": "#/components/responses/agentError"
           }
         }
       }
@@ -8415,7 +8427,7 @@
             }
           },
           "default": {
-            "$ref": "#/components/responses/error"
+            "$ref": "#/components/responses/agentError"
           }
         }
       }
@@ -8560,13 +8572,13 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
+                  "$ref": "#/components/schemas/ErrorBody9"
                 }
               }
             }
           },
           "default": {
-            "$ref": "#/components/responses/error"
+            "$ref": "#/components/responses/agentError"
           }
         }
       }
@@ -8637,6 +8649,16 @@
           "application/json": {
             "schema": {
               "$ref": "#/components/schemas/ErrorBody"
+            }
+          }
+        }
+      },
+      "agentError": {
+        "description": "Refused. The status follows error.code: invalid_input 400, unsupported_version 400, unauthenticated 401, not_allowed 403, not_found 404, stale 409, request_id_conflict 409, conflict 409, rate_limited 429, storage_full 507, provider_failed 502, internal 500; a body over the server's size limit is invalid_input with 413, and one sent without a Content-Length is invalid_input with 411.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorBody9"
             }
           }
         }
@@ -9074,6 +9096,52 @@
           "error"
         ]
       },
+      "ErrorBody9": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "invalid_input",
+                  "unsupported_version",
+                  "unauthenticated",
+                  "not_allowed",
+                  "not_found",
+                  "stale",
+                  "request_id_conflict",
+                  "conflict",
+                  "rate_limited",
+                  "storage_full",
+                  "provider_failed",
+                  "internal"
+                ]
+              },
+              "message": {
+                "type": "string"
+              },
+              "field": {
+                "type": "string"
+              },
+              "missed": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/Message9"
+                }
+              }
+            },
+            "required": [
+              "code",
+              "message"
+            ]
+          }
+        },
+        "required": [
+          "error"
+        ]
+      },
       "GroupRef": {
         "type": "object",
         "properties": {
@@ -9120,6 +9188,139 @@
         ]
       },
       "Message": {
+        "type": "object",
+        "properties": {
+          "seq": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "author": {
+            "$ref": "#/components/schemas/Author"
+          },
+          "method": {
+            "type": "string",
+            "enum": [
+              "passkey",
+              "api_key",
+              "signed_request"
+            ],
+            "description": "How the author's credential was verified when the message was written: passkey, the operator's browser sign-in; api_key, one of the operator's API keys, which a program the operator runs holds; signed_request, a session's key. Absent for a message written before the method was recorded."
+          },
+          "authority": {
+            "$ref": "#/components/schemas/Author",
+            "description": "Whose authority the message speaks with: its author's, as every message's is for now."
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "live": {
+            "type": "boolean"
+          },
+          "replaced_by": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "replaces": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "text": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "references": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Reference"
+            }
+          },
+          "pull_requests": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PullRequestLink"
+            }
+          },
+          "branches": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BranchLink"
+            }
+          },
+          "attachments": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "file": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9_-]{22}$"
+                },
+                "size": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "type": {
+                  "type": "string"
+                },
+                "missing": {
+                  "type": "boolean",
+                  "const": true
+                }
+              },
+              "required": [
+                "name",
+                "file",
+                "size",
+                "type"
+              ]
+            }
+          },
+          "topic": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$"
+          },
+          "asks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AskRead"
+            }
+          },
+          "answers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AnswerRead"
+            }
+          },
+          "withdrawals": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Withdrawal"
+            }
+          },
+          "settles": {
+            "type": "boolean",
+            "const": true,
+            "description": "Present when this message settles its thread."
+          }
+        },
+        "required": [
+          "seq",
+          "author",
+          "authority",
+          "created_at",
+          "live"
+        ]
+      },
+      "Message9": {
         "type": "object",
         "properties": {
           "seq": {
@@ -9309,6 +9510,31 @@
           "count",
           "blocking",
           "overdue"
+        ]
+      },
+      "Participant": {
+        "type": "object",
+        "properties": {
+          "actor": {
+            "$ref": "#/components/schemas/Author"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "requester",
+              "audience"
+            ]
+          },
+          "read_through": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "actor",
+          "role",
+          "read_through"
         ]
       },
       "Presence": {

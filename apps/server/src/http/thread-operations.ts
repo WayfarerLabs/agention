@@ -1,11 +1,11 @@
 import {
   agentMessageSendInput,
-  cursorsResult,
   done,
   fileParams,
   fileReadQuery,
   markInput,
   marksResult,
+  participantsResult,
   threadGetQuery,
   sessionParams,
   threadFilesPage,
@@ -68,7 +68,7 @@ export const threadOperations = [
     scope: "threads:write",
     params: threadIdParams,
     body: markInput,
-    response: cursorsResult,
+    response: participantsResult,
     handler: ({ store, identity, params, body }) => markRead(store, identity, params, body),
   }),
   operation({
@@ -79,7 +79,7 @@ export const threadOperations = [
     scope: "threads:write",
     params: threadIdParams,
     body: unreadInput,
-    response: cursorsResult,
+    response: participantsResult,
     handler: ({ store, identity, params, body }) => markUnread(store, identity, params, body),
   }),
   operation({

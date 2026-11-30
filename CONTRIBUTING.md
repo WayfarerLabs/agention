@@ -277,9 +277,10 @@ may call an operation is not a change to the contract: it is a change to the aut
 
 ### The agent API
 
-The agent API stays at version 9 until the bridge moves to the general API and the agent API is no
-longer served. Agents run whatever bridge their plugin pins. The bridge and the server state the
-agent API version they speak on every request and answer, `agentApi` in
+The agent API stays at version 9, its answers shaped from the general API's
+(`apps/server/src/http/agent-api-9.ts`), until the bridge moves to the general API and the agent API
+is no longer served. Agents run whatever bridge their plugin pins. The bridge and the server state
+the agent API version they speak on every request and answer, `agentApi` in
 `packages/api/src/agent-api.ts`, whose `oldest` is the oldest version the server still serves. Each
 release's agent routes accept what every released bridge at or above `oldest` sends and answer what
 it reads, and refuse an older one, before anything else, with the answer to update its plugin. Every

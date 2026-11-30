@@ -8,7 +8,14 @@ import {
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ApiError } from "../errors.ts";
 import { revokeRegistration } from "./registrations.ts";
-import { type Agent, Fixture, hour, requestId, unusedThreadId } from "./test-fixture.ts";
+import {
+  type Agent,
+  Fixture,
+  hour,
+  readMarksByRole,
+  requestId,
+  unusedThreadId,
+} from "./test-fixture.ts";
 import { writeDigest } from "./digest.ts";
 import { listThreads } from "./thread-lists.ts";
 import { createThread, getThread, sendMessage, startThread } from "./threads.ts";
@@ -106,7 +113,7 @@ describe("createThread", () => {
     const { thread_id: id } = fixture.createThread(agent);
     expect(id).toBe(target().id);
     expect(fixture.createThread(agent)).toEqual({ thread_id: id + 1, seq: 1 });
-    const { thread, messages, cursors, marks } = read(agent.identity);
+    const { thread, messages, participants, marks } = read(agent.identity);
     expect(thread).toMatchObject({
       agent: "builder",
       session: "main",
@@ -122,11 +129,20 @@ describe("createThread", () => {
       {
         seq: 1,
         author: { kind: "session", agent: "builder", session: "main" },
+        method: "signed_request",
+        authority: { kind: "session", agent: "builder", session: "main" },
         created_at: new Date(fixture.now).toISOString(),
         live: true,
       },
     ]);
-    expect(cursors).toEqual({ requester: 1, audience: 0 });
+    expect(participants).toEqual([
+      {
+        actor: { kind: "session", agent: "builder", session: "main" },
+        role: "requester",
+        read_through: 1,
+      },
+      { actor: { kind: "person", name: "operator" }, role: "audience", read_through: 0 },
+    ]);
     expect(marks).toEqual({ read_through: 1, archived_through: 0 });
     expect(read().thread).toMatchObject({ read_through: 0, unread: 1 });
   });
@@ -254,9 +270,10 @@ describe("startThread", () => {
         detail: "Three commits landed.",
       },
     ]);
-    expect(read(agent.identity, 2)).toMatchObject({
-      thread: { unread: 1, read_through: 0 },
-      cursors: { requester: 0, audience: 1 },
+    expect(read(agent.identity, 2)).toMatchObject({ thread: { unread: 1, read_through: 0 } });
+    expect(readMarksByRole(read(agent.identity, 2).participants)).toEqual({
+      requester: 0,
+      audience: 1,
     });
     const registration = fixture.db
       .prepare("SELECT registration_id FROM messages WHERE thread_id = ?")
@@ -1075,7 +1092,7 @@ describe("topics", () => {
 });
 
 describe("getThread", () => {
-  it("pages messages after a sequence and reports both cursors and the caller's marks", () => {
+  it("pages messages after a sequence and reports both parties' reads and the caller's marks", () => {
     fixture.createThread(agent);
     for (let i = 0; i < 4; i++) {
       fixture.write(agent.identity, target(), { text: `m${i}`, asks: [{ question: `q${i}` }] });
@@ -1093,7 +1110,7 @@ describe("getThread", () => {
       [2],
       [3],
     ]);
-    expect(page.cursors).toEqual({ requester: 5, audience: 6 });
+    expect(readMarksByRole(page.participants)).toEqual({ requester: 5, audience: 6 });
     expect(page.marks).toEqual({ read_through: 5, archived_through: 0 });
     expect(page.thread).toMatchObject({ last_seq: 6, unread: 1 });
   });

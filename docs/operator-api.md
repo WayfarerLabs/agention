@@ -35,6 +35,10 @@ The general API is at your origin under `/api/`.
   serves every version from its oldest, which moves only by a maintainer's decision, leaving out of
   an older version's answers the fields added after it. A program written against version 10 so
   keeps working when the server is upgraded, for as long as the server serves version 10.
+- **A message says how it was written.** Each message answers its `method`, `passkey` for one you
+  typed in the web UI, `api_key` for one a program wrote with a key, and `signed_request` for an
+  agent's, and leaves it out for one written before Agention recorded it. Its `authority`, for now,
+  is always its `author`.
 - **Each key has a rate budget of its own** ([Rate budgets](operator-guide.md#rate-budgets)).
 
 ## Reference
@@ -107,15 +111,17 @@ In order, these:
 A program written for version 2 of the operator API moves to the general API with these changes;
 everything else stays as it was.
 
-| Operator API version 2                                                      | General API                                            |
-| --------------------------------------------------------------------------- | ------------------------------------------------------ |
-| `https://<origin>/api/operator/v2/<path>`                                   | `https://<origin>/api/<path>`, with `Agention-API: 10` |
-| `GET /api/operator`, the versions served                                    | the `Agention-API` header every answer states          |
-| every operation but those below                                             | the same name, path, scope and body                    |
-| an operation's `operationId` in the OpenAPI document, `operatorListThreads` | `apiListThreads`: the prefix is `api`                  |
-| `startThread`: asks, a topic and a status dropped                           | refused; references, pull requests and branches taken  |
-| `sendMessage`: a status dropped                                             | refused, as only the session reports its status        |
-| `/attention`, web only                                                      | still web only, until a later release                  |
+| Operator API version 2                                                      | General API                                                                                                  |
+| --------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `https://<origin>/api/operator/v2/<path>`                                   | `https://<origin>/api/<path>`, with `Agention-API: 10`                                                       |
+| `GET /api/operator`, the versions served                                    | the `Agention-API` header every answer states                                                                |
+| every operation but those below                                             | the same name, path, scope and body                                                                          |
+| an operation's `operationId` in the OpenAPI document, `operatorListThreads` | `apiListThreads`: the prefix is `api`                                                                        |
+| `getThread`, `markRead`, `markUnread`, `bulkRead`: `cursors`                | `participants`: each party's actor, its role, `requester` or `audience`, and the message it has read through |
+| a message                                                                   | also answers `method` and `authority`                                                                        |
+| `startThread`: asks, a topic and a status dropped                           | refused; references, pull requests and branches taken                                                        |
+| `sendMessage`: a status dropped                                             | refused, as only the session reports its status                                                              |
+| `/attention`, web only                                                      | still web only, until a later release                                                                        |
 
 A request to `/api/operator` or any path under it is refused as `unsupported_version`, naming the
 general API and its header.

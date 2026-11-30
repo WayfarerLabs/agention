@@ -7,6 +7,7 @@ import {
   type GroupsAndTags,
   type Message,
   type NotificationsState,
+  type Participants,
   type Registration,
   type SessionState,
   type SessionSummary,
@@ -368,10 +369,14 @@ export function threadSummary(overrides: Partial<ThreadSummary> = {}): ThreadSum
   };
 }
 
+// message is a message the session wrote, unless the overrides say
+// otherwise, its authority its author.
 export function message(seq: number, overrides: Partial<Message> = {}): Message {
+  const author = overrides.author ?? { kind: "session", agent: "builder", session: "main" };
   return {
     seq,
-    author: { kind: "session", agent: "builder", session: "main" },
+    author,
+    authority: author,
     created_at: time,
     live: true,
     ...overrides,
@@ -417,18 +422,33 @@ export function answerTo(
   };
 }
 
-// threadAnswer is a GET of a thread: the thread, its messages, both cursors,
-// the operator's marks, and no files, pull requests or branches.
+// participants are a thread's two parties as the server answers them: the
+// agent's session, its requester, and the operator, its audience, each read
+// through the sequence given.
+export function participants(requester: number, audience: number): Participants {
+  return [
+    {
+      actor: { kind: "session", agent: "builder", session: "main" },
+      role: "requester",
+      read_through: requester,
+    },
+    { actor: { kind: "person", name: "operator" }, role: "audience", read_through: audience },
+  ];
+}
+
+// threadAnswer is a GET of a thread: the thread, its messages, both
+// participants, the operator's marks, and no files, pull requests or
+// branches.
 export function threadAnswer(
   thread: ThreadSummary,
   messages: Message[],
-  cursors = { requester: thread.last_seq, audience: thread.last_seq - thread.unread },
+  parties = participants(thread.last_seq, thread.last_seq - thread.unread),
   marks = { read_through: thread.last_seq - thread.unread, archived_through: 0 },
 ): ThreadGetResult {
   return {
     thread,
     messages,
-    cursors,
+    participants: parties,
     marks,
     files: { count: 0, bytes: 0 },
     pull_requests: { links: [], truncated: false },

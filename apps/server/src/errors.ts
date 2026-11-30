@@ -1,4 +1,10 @@
-import type { ErrorBody, ErrorCode, Message } from "@wayfarerlabs/agention-api";
+import type {
+  ErrorBody,
+  ErrorBody9,
+  ErrorCode,
+  Message,
+  Message9,
+} from "@wayfarerlabs/agention-api";
 
 // A refusal of an API key the server found, which the audit log records under
 // the key and a fixed code: revoked, expired, lacking a scope, or refused by
@@ -11,12 +17,14 @@ export interface KeyRefusal {
 // ApiError is a failure the API reports to its caller in the shared error
 // shape. Anything else that escapes an operation is an internal error, whose
 // details go only to the server log. A refusal of a known key carries the key
-// and why, for the audit log; no answer ever shows them.
+// and why, for the audit log; no answer ever shows them. A stale refusal
+// carries the messages its writer missed, as the general API answers them or,
+// shaped for the agent API, as version 9 does.
 export class ApiError extends Error {
   override name = "ApiError";
   readonly code: ErrorCode;
   readonly field: string | undefined;
-  readonly missed: Message[] | undefined;
+  readonly missed: Message[] | Message9[] | undefined;
   readonly refusal: KeyRefusal | undefined;
 
   constructor(
@@ -24,7 +32,7 @@ export class ApiError extends Error {
     message: string,
     details: {
       field?: string | undefined;
-      missed?: Message[];
+      missed?: Message[] | Message9[];
       refusal?: KeyRefusal | undefined;
     } = {},
   ) {
@@ -35,7 +43,7 @@ export class ApiError extends Error {
     this.refusal = details.refusal;
   }
 
-  toBody(): ErrorBody {
+  toBody(): ErrorBody | ErrorBody9 {
     return {
       error: {
         code: this.code,

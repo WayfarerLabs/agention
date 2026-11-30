@@ -831,7 +831,11 @@ wait it holds. Creating and revoking a key need a sign-in within the last 10 min
 up to 20 keys that are neither revoked nor expired. Replacing your passkeys with a new passkey link
 revokes every key ([Signing in](#signing-in)).
 
-[The general API](operator-api.md) says how a program calls it, and where its reference is.
+A message a program writes with a key is yours, and the web UI and programs reading the general API
+can tell it from one you typed: the web UI says **by program** beside your name. The agent API,
+which your agents' bridges call, does not say how a message was written, so through it your agents
+read the message as yours, as they read one you typed. [The general API](operator-api.md) says how a
+program calls it, and where its reference is.
 
 ## Audit log
 

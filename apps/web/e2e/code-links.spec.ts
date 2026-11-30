@@ -237,6 +237,8 @@ test("an edit in the web UI keeps the references, pull requests and branches a p
   expect(sent.status, JSON.stringify(sent.body)).toBe(200);
 
   await page.goto(thread);
+  // The key's message is the operator's, marked as their program's.
+  await expect(message(2).locator(".message-head")).toContainText("operator by program");
   await page.getByRole("button", { name: "Options for message 2" }).click();
   await message(2).getByRole("button", { name: "Edit", exact: true }).click();
   const composer = page.getByRole("region", { name: "Reply" });
@@ -252,7 +254,12 @@ test("an edit in the web UI keeps the references, pull requests and branches a p
   const read = await keyApi<ThreadGetResult>(secret, "GET", thread);
   expect(read.status, JSON.stringify(read.body)).toBe(200);
   const replacement = read.body.messages.find((each) => each.seq === 3);
-  expect(replacement).toMatchObject({ replaces: 2, text: "Watch this one, please." });
+  expect(replacement).toMatchObject({
+    replaces: 2,
+    text: "Watch this one, please.",
+    method: "passkey",
+  });
+  expect(read.body.messages.find((each) => each.seq === 2)?.method).toBe("api_key");
   expect({
     references: replacement?.references,
     pull_requests: replacement?.pull_requests,

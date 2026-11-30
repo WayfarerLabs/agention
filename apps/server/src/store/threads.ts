@@ -35,7 +35,7 @@ import { statusOnWrite } from "./sessions.ts";
 import type { AgentMessage, Store } from "./store.ts";
 import {
   marksOf,
-  partyCursors,
+  participantsOf,
   readMessages,
   readThread,
   type StoredReference,
@@ -892,7 +892,7 @@ export function getThread(
     return {
       thread: readThread(store, stored.id, identity.actor, now),
       messages: readMessages(db, stored.id, query.after, query.limit),
-      cursors: partyCursors(db, stored),
+      participants: participantsOf(db, stored),
       marks: marksOf(db, identity.actor, stored.id),
       files: threadFileTotals(db, stored.id),
       ...threadLinks(db, stored.id),

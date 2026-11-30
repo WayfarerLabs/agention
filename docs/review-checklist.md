@@ -358,14 +358,15 @@ operation, a new field, or a change in what a field or value means, bumps it; th
 every version from its oldest, leaving out of an older version's answers the fields added after it
 (`CONTRIBUTING.md` "The general API"; ADR 0011). ADR 0005's change of meaning in place does not
 apply to it; look for a contract change without a version bump, and for a request stating no
-version, or one not served, reaching anything before its refusal. The agent API stays at version 9;
-look for a field a version 9 answer gains. The OpenAPI document, `docs/api/openapi.json`, is
-generated from the declarations and never edited by hand: a change to a general or agent operation,
-or to a schema one uses, regenerates it with `scripts/generate-api-docs.sh` in the same change, and
-its diff is reviewed as the contract change it is; the server's suite fails while the committed
-document differs from the code's (`CONTRIBUTING.md` "Generated API document"; `docs/architecture.md`
-"API documentation"). A saved view stores the list's view schema (`threadsView`) whole and reads it
-back strictly, so a change to that schema that would refuse a stored view, or change what one keeps,
+version, or one not served, reaching anything before its refusal. The agent API stays at version 9,
+its answers shaped from the general ones (`apps/server/src/http/agent-api-9.ts`); look for a field a
+version 9 answer gains. The OpenAPI document, `docs/api/openapi.json`, is generated from the
+declarations and never edited by hand: a change to a general or agent operation, or to a schema one
+uses, regenerates it with `scripts/generate-api-docs.sh` in the same change, and its diff is
+reviewed as the contract change it is; the server's suite fails while the committed document differs
+from the code's (`CONTRIBUTING.md` "Generated API document"; `docs/architecture.md` "API
+documentation"). A saved view stores the list's view schema (`threadsView`) whole and reads it back
+strictly, so a change to that schema that would refuse a stored view, or change what one keeps,
 ships with a migration rewriting the stored views (`docs/architecture.md` "Saved views"). Such a
 migration also turns notifying off for a view its rewrite gives a filter on that a notifying view
 refuses (`refusedFiltersOn` in `packages/api`), since only turning notifying on and a replace keep

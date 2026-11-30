@@ -600,6 +600,41 @@ describe("agent session routes", () => {
 describe("the agent API version", () => {
   const stated = (response: Response) => response.headers.get(agentApiHeader);
 
+  it("answers as version 9: a thread's cursors, and messages without their method or authority, a stale refusal's included", async () => {
+    await harness.agent(approved, "POST", "/s/builder/main/threads", newThread("r-1"));
+    const id = harness.threadId("builder", "main", 1);
+    await harness.web("POST", `/t/${id}/messages`, {
+      request_id: "o-1",
+      seen_through: 1,
+      text: "Answered.",
+    });
+    const read = await harness.agent(approved, "GET", `/t/${id}`);
+    const body = read.body as Record<string, unknown> & { messages: object[] };
+    expect(body).not.toHaveProperty("participants");
+    expect(body.cursors).toEqual({ requester: 1, audience: 2 });
+    expect(body.messages).toHaveLength(2);
+    const stale = await harness.agent(approved, "POST", `/t/${id}/messages`, {
+      request_id: "r-2",
+      seen_through: 1,
+      text: "Before I saw it.",
+    });
+    expect(codeOf(stale)).toBe("stale");
+    const { missed } = (stale.body as ErrorBody).error;
+    expect(missed?.map((each) => each.seq)).toEqual([2]);
+    for (const each of [...body.messages, ...(missed ?? [])]) {
+      expect(each).toHaveProperty("author");
+      expect(each).not.toHaveProperty("method");
+      expect(each).not.toHaveProperty("authority");
+    }
+    // The general API answers the same reads in its own shape.
+    const general = await harness.signed(approved, "GET", `/t/${id}`);
+    expect(general.body).not.toHaveProperty("cursors");
+    expect((general.body as { messages: object[] }).messages[1]).toMatchObject({
+      method: "passkey",
+      authority: { kind: "person", name: "operator" },
+    });
+  });
+
   it("is stated on every answer, refusals and unknown routes included", async () => {
     const responses = [
       await list(approved),

@@ -483,6 +483,18 @@ export type AnswerRead = z.infer<typeof answerRead>;
 export const message = z.object({
   seq: sequence,
   author,
+  method: z
+    .enum(["passkey", "api_key", "signed_request"])
+    .optional()
+    .describe(
+      "How the author's credential was verified when the message was written: passkey, the " +
+        "operator's browser sign-in; api_key, one of the operator's API keys, which a program the " +
+        "operator runs holds; signed_request, a session's key. Absent for a message written before " +
+        "the method was recorded.",
+    ),
+  authority: author.describe(
+    "Whose authority the message speaks with: its author's, as every message's is for now.",
+  ),
   created_at: z.string(),
   live: z.boolean(),
   replaced_by: sequence.optional(),
@@ -595,9 +607,18 @@ export const threadSummary = z.object({
 });
 export type ThreadSummary = z.infer<typeof threadSummary>;
 
-// How far each party has read a thread.
-export const cursors = z.object({ requester: sequence, audience: sequence });
-export type Cursors = z.infer<typeof cursors>;
+// A party to a thread: who it is, its role, on which answering and
+// withdrawing depend, and how far it has read the thread.
+export const participant = z.object({
+  actor: author,
+  role: z.enum(["requester", "audience"]),
+  read_through: sequence,
+});
+export type Participant = z.infer<typeof participant>;
+
+// A thread's parties, its requester first.
+export const participants = z.array(participant);
+export type Participants = z.infer<typeof participants>;
 
 // The caller's own marks on a thread: how far it has read and archived it.
 // Nothing shows one party's archive mark to the other.
@@ -610,21 +631,21 @@ export type Marks = z.infer<typeof marks>;
 export const writeResult = z.object({ thread_id: threadId, seq: sequence });
 export type WriteResult = z.infer<typeof writeResult>;
 
-export const cursorsResult = z.object({ cursors });
-export type CursorsResult = z.infer<typeof cursorsResult>;
+export const participantsResult = z.object({ participants });
+export type ParticipantsResult = z.infer<typeof participantsResult>;
 
 export const marksResult = z.object({ marks });
 export type MarksResult = z.infer<typeof marksResult>;
 
 // The thread, a page of its messages after the requested sequence (more
-// follow while the last is below the thread's last_seq), both read cursors,
+// follow while the last is below the thread's last_seq), its participants,
 // the caller's marks, the distinct files its live messages carry, and the
 // distinct pull requests and branches they name; a replaced message still
 // reads back with its own.
 export const threadGetResult = z.object({
   thread: threadSummary,
   messages: z.array(message),
-  cursors,
+  participants,
   marks,
   files: fileTotals,
   pull_requests: pullRequestRollup,

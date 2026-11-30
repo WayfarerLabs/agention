@@ -155,7 +155,8 @@ inferred types the server, the bridge and the web UI share:
 - the scopes, `<resource>:<access>`, and which each includes (`holdsScope`); an API key's secret,
   name, scopes and expiry, the key list, a new key with its secret, a revoked key, and the bound on
   the keys the operator holds ([API keys](#api-keys));
-- the general API's version and the header that carries it;
+- the general API's version and the header that carries it, a thread's participants, and what the
+  agent API answers at version 9 in their place (`packages/api/src/agent-api-9.ts`);
 - the claims of an agent's token, and of a token bound to its request, and the error shape.
 
 ### Bounds
@@ -1123,6 +1124,11 @@ by the same handler and under the same rule; the policy refuses the session's ow
 - **Two waits.** The session's own, `waitForSessionThreads` on `GET /s/:agent/:session/wait`, beside
   its thread list, and the operator's across sessions, `waitForThreads` on `GET /wait`, each answer
   what their own caller reads, so each stays an operation of its own.
+- **A thread's participants.** Reading a thread, marking it read or unread, and bulk read answer its
+  `participants`, each with its actor, its role and its read mark.
+- **A message's provenance.** Each message answers the `method` that wrote it, `passkey`, `api_key`
+  or `signed_request`, leaving it out for one written before it was recorded, and its `authority`,
+  which is its author.
 
 | Scope               | Grants                                                                                                                                                                                                                                                                                                                                              |
 | ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -1159,10 +1165,12 @@ Each names its scope, and an agent's registration holds `threads:write` over its
 covers every one.
 
 The agent API answers at version 9 until the bridge moves to the general API and it is no longer
-served: it starts a thread with `createThread`, and its long poll keeps its name, `waitForThreads`.
-Registration, the one route a key not yet approved may call, is on both the agent API and the
-general API, and authenticates against the key its token carries, so its route is built by hand from
-its declaration.
+served (`agent-api-9.ts`): its long poll keeps its name, `waitForThreads`, and a thread's read, its
+read and unread marks, and a stale refusal's missed messages are shaped from the general answers,
+with both parties' `cursors` in place of the participants and messages without their method or
+authority. Registration, the one route a key not yet approved may call, is on both the agent API and
+the general API, and authenticates against the key its token carries, so its route is built by hand
+from its declaration.
 
 The long poll answers at once while a thread in the session has unread messages newer than its
 `since`, and otherwise ends when such a message commits, when its credential is revoked, when the
@@ -2272,7 +2280,8 @@ to work with the new server.
 
 The web UI calls the web mount alone, which attaches the general API's operations beside its own
 routes ([General operations](#general-operations)), so it reads what any client of the general API
-reads.
+reads: a thread's participants, from which it takes the agent's read mark, and each message's
+method, by which it marks a message the operator's program wrote with an API key.
 
 ### The thread list
 
