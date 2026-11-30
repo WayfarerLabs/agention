@@ -1408,6 +1408,13 @@ every path under `/docs/api` answers the JSON `not_found`, never the web UI's pa
 `apps/server/src/auth/` turns credentials into the identities the store takes. Every operation's
 transaction then confirms the credential is still live ([Authorization](#authorization)).
 
+An identity (`identity.ts`) names its actor and whether that actor is a person or a session, the
+method its credential was verified by (a passkey, through the browser session its sign-in opened, an
+API key, or a request signed by a session's key), the credential itself, what it may reach, and the
+request it arrived as. Only a passkey has a sign-in, so only its identity carries when the sign-in
+opened the browser session, which is what a recent sign-in is measured from. One builder per method
+makes each identity, so the method, the credential and the sign-in time always agree.
+
 ### Agent tokens
 
 Each request carries a compact JWS signed with the session's Ed25519 key. Its header names the key

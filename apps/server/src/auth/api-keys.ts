@@ -17,7 +17,12 @@ import {
 import { recordAudit } from "../audit/record.ts";
 import type { Database } from "../database/database.ts";
 import { apiKeyUnauthenticated, invalidInput, notFound } from "../errors.ts";
-import { type Identity, keyRefusalCode, type RequestOrigin } from "../identity.ts";
+import {
+  type Identity,
+  identityForApiKey,
+  keyRefusalCode,
+  type RequestOrigin,
+} from "../identity.ts";
 import { everySession, type Store } from "../store/index.ts";
 import { requireRecentSignIn, signedInSession } from "./browser-sessions.ts";
 import { hashOfSecret, newSecret } from "./secrets.ts";
@@ -227,12 +232,7 @@ export function authenticateApiKey(
   if (code !== undefined) {
     throw apiKeyUnauthenticated({ key: row.id, code });
   }
-  const identity: Identity = {
-    actor: actor.id,
-    credential: { kind: "api_key", id: row.id },
-    grants: { sessions: "all", scopes: scopesOf(row) },
-    origin,
-  };
+  const identity = identityForApiKey(row.id, actor.id, scopesOf(row), origin);
   if (row.last_used_at === null) {
     db.transaction(() => {
       const first = db

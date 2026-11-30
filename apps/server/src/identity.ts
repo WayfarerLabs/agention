@@ -14,10 +14,22 @@ import {
 // keys. A browser session is looked up by its cookie's hash, and named
 // everywhere else by its own id, which is not secret, and the passkey that
 // signed it in.
-export type Credential =
-  | { kind: "registration"; registrationId: number }
-  | { kind: "browser_session"; hash: Uint8Array; id: string; passkeyId: number }
-  | { kind: "api_key"; id: number };
+export type RegistrationCredential = { kind: "registration"; registrationId: number };
+export type BrowserSessionCredential = {
+  kind: "browser_session";
+  hash: Uint8Array;
+  id: string;
+  passkeyId: number;
+};
+export type ApiKeyCredential = { kind: "api_key"; id: number };
+export type Credential = RegistrationCredential | BrowserSessionCredential | ApiKeyCredential;
+
+// Who acts: a person or a session.
+export type ActorType = "person" | "session";
+
+// How a credential is verified: a passkey, through the browser session its
+// sign-in opened, an API key, or a request signed by a session's key.
+export type Method = "passkey" | "api_key" | "signed_request";
 
 // The request an identity's call arrived as: the peer's address when it is
 // known and usable, the user agent cut to 256 code units, the method, the
@@ -41,15 +53,24 @@ export interface Grants {
   scopes: readonly Scope[];
 }
 
-// Identity is who is acting, with what credential, what it may reach, and the
-// request it arrived as. The actor is always taken from authentication, never
-// from request content.
-export interface Identity {
+// Identity is who is acting, of which type, with what credential and method,
+// what it may reach, and the request it arrived as. The actor is always taken
+// from authentication, never from request content. signedInAt is when the
+// passkey sign-in behind a browser session opened it, the only method with a
+// sign-in; the union keeps the method, the credential and it in agreement.
+interface IdentityBase {
   actor: number;
-  credential: Credential;
+  actorType: ActorType;
   grants: Grants;
   origin: RequestOrigin;
 }
+
+export type Identity = IdentityBase &
+  (
+    | { method: "passkey"; credential: BrowserSessionCredential; signedInAt: number }
+    | { method: "api_key"; credential: ApiKeyCredential; signedInAt?: undefined }
+    | { method: "signed_request"; credential: RegistrationCredential; signedInAt?: undefined }
+  );
 
 // identityForRegistration builds the identity of an agent credential: its
 // actor is the session the registration was approved for, and it reaches that
@@ -72,6 +93,8 @@ export function identityForRegistration(
   }
   return {
     actor: row.actor_id,
+    actorType: "session",
+    method: "signed_request",
     credential: { kind: "registration", registrationId },
     grants: { sessions: [row.session_id], scopes: ["threads:write"] },
     origin,
@@ -79,7 +102,7 @@ export function identityForRegistration(
 }
 
 // identityForBrowserSession builds the operator's identity from a browser
-// session: every session, with every scope.
+// session: every session, with every scope, signed in when the session opened.
 export function identityForBrowserSession(
   db: Database,
   hash: Uint8Array,
@@ -87,18 +110,40 @@ export function identityForBrowserSession(
 ): Identity | undefined {
   const row = db
     .prepare(
-      `SELECT a.id AS actor_id, b.id, b.passkey_id
+      `SELECT a.id AS actor_id, b.id, b.passkey_id, b.created_at
        FROM browser_sessions b JOIN actors a ON a.person_id = b.person_id
        WHERE b.hash = ?`,
     )
-    .get(hash) as { actor_id: number; id: string; passkey_id: number } | undefined;
+    .get(hash) as
+    { actor_id: number; id: string; passkey_id: number; created_at: number } | undefined;
   if (row === undefined) {
     return undefined;
   }
   return {
     actor: row.actor_id,
+    actorType: "person",
+    method: "passkey",
     credential: { kind: "browser_session", hash, id: row.id, passkeyId: row.passkey_id },
+    signedInAt: row.created_at,
     grants: { sessions: "all", scopes },
+    origin,
+  };
+}
+
+// identityForApiKey builds the identity of an API key its verifier found
+// live: the person's actor, over every session, within the key's scopes.
+export function identityForApiKey(
+  keyId: number,
+  actor: number,
+  keyScopes: readonly Scope[],
+  origin: RequestOrigin,
+): Identity {
+  return {
+    actor,
+    actorType: "person",
+    method: "api_key",
+    credential: { kind: "api_key", id: keyId },
+    grants: { sessions: "all", scopes: keyScopes },
     origin,
   };
 }
