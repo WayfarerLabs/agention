@@ -103,8 +103,12 @@ refused for its missing `thread_id`.
   (`apps/server/src/push/encryption.ts:12`, its largest-payload test at
   `encryption.test.ts:94-104`), so `paddedLength` grows from 1024 to 1088 bytes, still one size for
   every message and well within the smallest push service limit. The old fields, and the larger
-  record, go in the first release more than 30 days after this one, since an old service worker is
-  replaced once its windows close or a day passes without an update check.
+  record, go in the first release more than 30 days after this one (agention#218). Thirty days
+  bounds how long the fields stay, not how long old workers live: an updated worker takes over only
+  once every web UI window the old one controls has closed, so a device whose web UI stays open
+  throughout can keep an old worker past it. Such a worker cannot read the newer payload, so it
+  shows its generic notification, which opens the inbox rather than the thread, until the operator
+  closes every web UI window and opens one again.
 - `docs/api/openapi.json` is regenerated; its `info.version` names agent API 9 and the operator
   API's version.
 
