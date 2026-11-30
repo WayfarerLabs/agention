@@ -255,31 +255,32 @@ disagreement is the finding.
   settled threads: the composer's **Settle the thread**, refused before sending without text and by
   the server with an ask open, shown at the toggle with the draft kept, and loaded by an edit or a
   change of answers of a settling message; the message's **Settled the thread**; the thread's head
-  saying who settled it and when; a row's words naming who settled it at 320 pixels across; the
-  filter sheet's **Settled** segment with its counts and chips; and a reply from either party ending
-  Settled; and drafts: a reply with an answer picked, notes, details, **Settle the thread** and a
-  file, written in one browser and finished in another, which then shows it ended; **Saving draft**,
-  **Draft saved** and **Not saved yet** offline and back online; two tabs of one thread, the older
-  offering **Load it** and **Keep mine** and keeping its words until chosen; a new thread's draft
-  kept by **Close** and its session row's pencil; **Discard draft** removing the draft's files; the
-  list's pencil and the filter sheet's **Draft** segment, **Only** finding an archived thread with
-  **Archived** shown and unavailable; drafts a browser kept before the server kept them moved from
-  two browsers; and the copies left unsaved gone after signing out; and holding and reading: a
-  thread holding still while a reply is written, the agent's new messages behind **Show 1 new
-  message**, a draft opened on another device holding what arrived since it was written, showing
-  them with nothing to change and with an answered or revised ask, **Show them** and **Keep
-  writing**, the words that wait moved to an ask, put in the reply and removed, **Send** waiting on
-  them, a send refused for messages waiting and the offer in its place, and **Archive all** through
-  the point; opening a thread and leaving it, a jump to a message's address, and messages arriving
-  or shown reading nothing until the operator acts with them on screen, a wheel, a drag, a tap and
-  typing each reading what is on screen after about a second, a message a scroll never reaches
-  staying unread, a fling past messages reading none, and **Mark read** and `I` on the thread
-  (`docs/operator-guide.md` "Signing in", "Adding it to a phone or a desktop", "Voice",
-  "Attachments" and "Approving agents"; `docs/web-ui.md`). Real-phone passkeys, the web UI added to
-  a phone's home screen and opening standalone, Send above a phone's keyboard while writing,
-  dictation with a real provider, diagrams and their viewer in iOS Safari, what each item of
-  Attach's menu opens on a real phone, holding a row down to select it in Android Chrome, After
-  sending's pick list told at a glance from the thread bar's arrow buttons just below it, its
+  showing the **Settled** flag, who settled it, and when; a row's **Settled** flag and words naming
+  who settled it at 320 pixels across, in both themes; a session's, an agent's, and a group's counts
+  of Settled threads opening them; the filter sheet's **Settled** segment with its counts and chips;
+  and a reply from either party ending Settled; and drafts: a reply with an answer picked, notes,
+  details, **Settle the thread** and a file, written in one browser and finished in another, which
+  then shows it ended; **Saving draft**, **Draft saved** and **Not saved yet** offline and back
+  online; two tabs of one thread, the older offering **Load it** and **Keep mine** and keeping its
+  words until chosen; a new thread's draft kept by **Close** and its session row's pencil; **Discard
+  draft** removing the draft's files; the list's pencil and the filter sheet's **Draft** segment,
+  **Only** finding an archived thread with **Archived** shown and unavailable; drafts a browser kept
+  before the server kept them moved from two browsers; and the copies left unsaved gone after
+  signing out; and holding and reading: a thread holding still while a reply is written, the agent's
+  new messages behind **Show 1 new message**, a draft opened on another device holding what arrived
+  since it was written, showing them with nothing to change and with an answered or revised ask,
+  **Show them** and **Keep writing**, the words that wait moved to an ask, put in the reply and
+  removed, **Send** waiting on them, a send refused for messages waiting and the offer in its place,
+  and **Archive all** through the point; opening a thread and leaving it, a jump to a message's
+  address, and messages arriving or shown reading nothing until the operator acts with them on
+  screen, a wheel, a drag, a tap and typing each reading what is on screen after about a second, a
+  message a scroll never reaches staying unread, a fling past messages reading none, and **Mark
+  read** and `I` on the thread (`docs/operator-guide.md` "Signing in", "Adding it to a phone or a
+  desktop", "Voice", "Attachments" and "Approving agents"; `docs/web-ui.md`). Real-phone passkeys,
+  the web UI added to a phone's home screen and opening standalone, Send above a phone's keyboard
+  while writing, dictation with a real provider, diagrams and their viewer in iOS Safari, what each
+  item of Attach's menu opens on a real phone, holding a row down to select it in Android Chrome,
+  After sending's pick list told at a glance from the thread bar's arrow buttons just below it, its
   choices read in the phone's own picker, and a photo from the phone read by an agent, with an
   image, a PDF, a video and a text file an agent attached opened in Android Chrome and Windows Edge
   or Chrome, and reading on a real phone, by a fling, a drag, a tap and with the keyboard up, are

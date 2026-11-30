@@ -121,6 +121,8 @@ const checked = (legend: string) =>
     .find((radio) => radio.checked)
     ?.closest("label")?.textContent;
 
+const asOperator = { kind: "person", name: "operator" } as const;
+
 const asking = threadSummary({
   id: 44,
   title: "Pick a database",
@@ -248,7 +250,7 @@ describe("the thread list", () => {
     expect(status("Pick a database")).toBeNull();
   });
 
-  it("marks a Settled thread's row in words naming who settled it, ahead of how its asks ended", async () => {
+  it("marks a Settled thread's row with Settled's flag, named for who settled it, ahead of how its asks ended", async () => {
     serve([
       threadSummary({
         id: 1,
@@ -268,9 +270,27 @@ describe("the thread list", () => {
       }),
       threadSummary({ id: 4, title: "Answered only", status: "answered" }),
       threadSummary({ id: 5, title: "Open", status: "none" }),
+      // Settled's flag shows whatever else the row shows, an open ask too.
+      { ...asking, id: 6, title: "Settled while asking", unread: 0, settled_by: asOperator },
     ]);
     renderAt("/");
     await screen.findByText("By the session");
+    // The mark is the row's own: the flag and its icon, then who settled it,
+    // which the row's link is named with.
+    const mark = (title: string) =>
+      screen.getByRole("link", { name: new RegExp(title) }).querySelector(".settled-mark");
+    for (const [title, who] of [
+      ["By the session", /main$/],
+      ["By another session", /reviewer\/nightly$/],
+      ["Settled while asking", /you$/],
+    ] as const) {
+      const shown = mark(title)?.textContent ?? "-";
+      expect(shown).toMatch(who);
+      expect(mark(title)?.querySelector(".flag.settled svg")).not.toBeNull();
+      expect(screen.getByRole("link", { name: new RegExp(`${title}.*${shown}`) })).toBeTruthy();
+    }
+    expect(mark("Answered only")).toBeNull();
+    expect(mark("Open")).toBeNull();
     const status = (name: string) =>
       screen.getByRole("link", { name: new RegExp(name) }).querySelector(".row-status")
         ?.textContent;

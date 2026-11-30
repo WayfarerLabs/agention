@@ -50,6 +50,7 @@ import {
   composeSessions,
   OpenAsksLink,
   SessionsRollupMarks,
+  SettledLink,
   StrandedLink,
   ThreadsLink,
 } from "./roll-ups.tsx";
@@ -309,9 +310,10 @@ export function SessionFolds({
 // GroupFoldOf is a group under its head, which names the group, linking to
 // its threads, and carries its sessions' roll-up, with Blocked on you while
 // any blocking ask is open in them, unless the view was cut short or an
-// agent under it left sessions out, and a link to its threads. In the manual
-// order, its head ends in its moves and the handle a mouse drags it by, and
-// takes another group dropped on it.
+// agent under it left sessions out, a link to its threads, and while any
+// are Settled, a link to those, saying how many unless the roll-up is cut
+// short. In the manual order, its head ends in its moves and the handle a
+// mouse drags it by, and takes another group dropped on it.
 function GroupFoldOf({
   group,
   agents,
@@ -335,6 +337,7 @@ function GroupFoldOf({
     truncated || agents.some((entry) => entry.truncated)
       ? undefined
       : composeSessions(agents.flatMap((entry) => entry.sessions));
+  const settled = agents.reduce((total, entry) => total + countsOf(entry).settled, 0);
   const narrowing: Partial<ThreadsView> = { session_group: [group?.id ?? noGroup] };
   const label = group === undefined ? "no group" : name;
   const classes = [moves?.dragging ? "dragging" : "", over ? "drop-over" : ""].join(" ").trim();
@@ -361,6 +364,13 @@ function GroupFoldOf({
             </span>
           )}
           <ThreadsLink rollup={rollup} narrowing={narrowing} label={label} />
+          {settled > 0 && (
+            <SettledLink
+              settled={rollup === undefined ? undefined : settled}
+              narrowing={narrowing}
+              label={label}
+            />
+          )}
         </>
       }
       actions={
@@ -443,10 +453,10 @@ function AgentFolds({
   const inGroup = group === undefined ? undefined : group === noGroup ? noGroup : group.id;
   const level = group === undefined ? 3 : 4;
   return agents.map((entry) => {
-    const { asks, blocking, stranded } = countsOf(entry);
+    const { asks, blocking, stranded, settled } = countsOf(entry);
     // The roll-up of an agent that left sessions out would be short, and so
-    // would its count of stranded threads, which then shows whether any of
-    // the sessions it lists has some, but not how many.
+    // would its counts of stranded and Settled threads, which then show
+    // whether any of the sessions it lists has some, but not how many.
     const rollup = entry.truncated ? undefined : composeSessions(entry.sessions);
     const sessions = plural(entry.sessions.length, "session");
     const fold =
@@ -488,6 +498,13 @@ function AgentFolds({
             {stranded > 0 && (
               <StrandedLink
                 stranded={entry.truncated ? undefined : stranded}
+                narrowing={narrowing}
+                label={entry.agent}
+              />
+            )}
+            {settled > 0 && (
+              <SettledLink
+                settled={entry.truncated ? undefined : settled}
                 narrowing={narrowing}
                 label={entry.agent}
               />
@@ -551,7 +568,8 @@ function AgentMenu({
 }
 
 // countsOf adds up what an agent's sessions the view lists hold beyond their
-// roll-up: their open asks, the blocking among them, and stranded threads.
+// roll-up: their open asks, the blocking among them, and their stranded and
+// Settled threads.
 function countsOf(entry: Held) {
   const sum = (count: (session: SessionSummary) => number) =>
     entry.sessions.reduce((total, session) => total + count(session), 0);
@@ -559,5 +577,6 @@ function countsOf(entry: Held) {
     asks: sum((session) => session.open_asks.count),
     blocking: sum((session) => session.open_asks.blocking_count),
     stranded: sum((session) => session.threads.stranded),
+    settled: sum((session) => session.threads.settled),
   };
 }

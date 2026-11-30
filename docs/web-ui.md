@@ -198,21 +198,23 @@ button, which acts when pressed or opens a dialog or a menu of things to do, has
   one the list leads with, the first in its order among those the filters keep, with its priority,
   blocked and assuming marks, how long answering takes when the agent said, and how many more are
   open; otherwise, muted, **Answered**, or **Withdrawn:** and the agent's latest reason on one line.
-  A Settled thread says so first on that line, in words, with who settled it: **Settled by you**, or
-  by its session's name, such as **Settled by main**; it keeps its place in the list's order. When
-  any of the asks open to you has an answer-by, the row also shows the earliest answer-by among
-  them, whichever ask carries it: **Due** and the time when that falls today, or the date and time
-  on another day, with the year only when it is not this year's; and once the server finds it
-  passed, as the **Overdue** filter does, **Overdue since** then. Holding the pointer over the time
-  shows it in full. A stranded thread shows a **Stranded** tag in the warning's color, as the
-  sessions view flags stranded threads, saying why: its session **stopped**, with how; it is quiet,
-  **last seen** when, or **never seen**; or it has **no active credential**. A session with no
-  active credential also shows its own tag, unless the stranded tag already says so. When the
-  thread's messages name one GitHub pull request or branch, it shows beneath, beside the same icon
-  of two lines merging into one, by its short form, which adds it to the filters on, keeping the
-  others, the order and the grouping; its link to GitHub is on the thread's page. When they name two
-  or more, that icon among the row's marks says how many, which a screen reader says in full, such
-  as **2 pull requests, 1 branch**, and the thread's head lists them.
+  A Settled thread says so first on that line, whatever else the row shows, with a **Settled** flag
+  filled in its own green, led by a check mark, and who settled it: **by you**, or by its session's
+  name, such as **by main**; a screen reader says **Settled by main**. While you have read it all,
+  its card's border takes the same green. It keeps its place in the list's order. When any of the
+  asks open to you has an answer-by, the row also shows the earliest answer-by among them, whichever
+  ask carries it: **Due** and the time when that falls today, or the date and time on another day,
+  with the year only when it is not this year's; and once the server finds it passed, as the
+  **Overdue** filter does, **Overdue since** then. Holding the pointer over the time shows it in
+  full. A stranded thread shows a **Stranded** tag in the warning's color, as the sessions view
+  flags stranded threads, saying why: its session **stopped**, with how; it is quiet, **last seen**
+  when, or **never seen**; or it has **no active credential**. A session with no active credential
+  also shows its own tag, unless the stranded tag already says so. When the thread's messages name
+  one GitHub pull request or branch, it shows beneath, beside the same icon of two lines merging
+  into one, by its short form, which adds it to the filters on, keeping the others, the order and
+  the grouping; its link to GitHub is on the thread's page. When they name two or more, that icon
+  among the row's marks says how many, which a screen reader says in full, such as **2 pull
+  requests, 1 branch**, and the thread's head lists them.
 - A bar at the foot of the list, **List actions** to a screen reader, acts on every thread shown,
   leaving out those under a folded header, as **Select all** does. It stays in view as the list
   scrolls, below its last row once you reach it, and a row you move to with the keys scrolls into
@@ -269,15 +271,15 @@ the browser's tab names it the same way, such as **#123 Release checklist**. Und
 session and topic say where the thread is, and each opens the list narrowed to it alone, with no
 other filter on, showing everything there in the order and grouping you left the list in. A small
 arrow just after the session opens the session's own page in the sessions view, and **Back** returns
-to the thread. Beneath, a Settled thread says **Settled by** whom, you or its session, and when, as
-[Settling a thread](#settling-a-thread) describes; then, muted, a thread whose asks were answered or
-withdrawn says so, as its row does, and a stranded thread says why its session has not read your
-latest messages: it stopped, and how, or its agent was last seen when, or never; a session with no
-active credential says so in a notice under the head, its name opening the session's page.
-**Threads** stays marked in the navigation. The head holds **Jump to unread** while anything is
-unread or an ask is open to you. The messages open on the newest ones, or on the first one you had
-not read after those you archived when that comes before them, and show earlier and later ones when
-you ask.
+to the thread. Beneath, a Settled thread shows the **Settled** flag its row shows, with by whom, you
+or its session, and when, as [Settling a thread](#settling-a-thread) describes; then, muted, a
+thread whose asks were answered or withdrawn says so, as its row does, and a stranded thread says
+why its session has not read your latest messages: it stopped, and how, or its agent was last seen
+when, or never; a session with no active credential says so in a notice under the head, its name
+opening the session's page. **Threads** stays marked in the navigation. The head holds **Jump to
+unread** while anything is unread or an ask is open to you. The messages open on the newest ones, or
+on the first one you had not read after those you archived when that comes before them, and show
+earlier and later ones when you ask.
 
 Every thread has a number of its own, counted across all your sessions in the order threads begin,
 and each message a number within its thread, so a message is named by both: message 4 of thread
@@ -623,10 +625,11 @@ Settling says, in a message, that a thread's matter is over, with why in its tex
 Settled while its latest message settles it, so any later message ends it: a reply from you or the
 agent, a replacement that does not settle again, or a retraction. Either of you may settle a thread,
 with any message but its first, once no ask is left open. A message that settles shows **Settled the
-thread** among what it does, the thread's head shows **Settled by** whom and when, and its row says
-so. Settling reads and archives nothing: an agent's settling message is unread for you like any
-other, so you can check it. To clear Settled threads, choose **Settled**: **Only** in the filters,
-then select them all and **Archive**, or choose **Hide** to leave them out, in a saved view too.
+thread** among what it does, the thread's head and its row show the **Settled** flag with who
+settled it, the head with when too. Settling reads and archives nothing: an agent's settling message
+is unread for you like any other, so you can check it. To clear Settled threads, choose **Settled**:
+**Only** in the filters, then select them all and **Archive**, or choose **Hide** to leave them out,
+in a saved view too.
 
 ## The sessions view
 
@@ -661,23 +664,28 @@ From the top:
   explains instead how a registration arrives.
 - Everything in the view that stands for threads is a link opening the thread list on those threads
   alone, with no other filter on: a group's, an agent's or a session's name, a count of threads, the
-  envelope, **Blocked on you**, open asks and stranded threads, each within the header or row it
-  sits on, and a group's or a tag's chip, on the threads in that group or carrying that tag wherever
-  they are. Following one never folds anything: the chevron before a name folds what it heads, as a
-  click anywhere else on the header or the row does but on a link or a button.
+  envelope, **Blocked on you**, open asks, stranded threads, and Settled threads, each within the
+  header or row it sits on, and a group's or a tag's chip, on the threads in that group or carrying
+  that tag wherever they are. Following one never folds anything: the chevron before a name folds
+  what it heads, as a click anywhere else on the header or the row does but on a link or a button.
 - **Agents** holds each agent under a header that folds, as the thread list's group headers do, with
   how many sessions it has and what they add up to: their threads' roll-up and unread updates as
-  each session's row shows them, their open asks as each row shows its own, their stranded threads,
-  and the agent's tags. At the header's end, its threads open the thread list on the agent's
-  threads; how many of them are stranded, flagged while any are, opens it on those, as the
-  **Stranded** filter does; and the **⋯** button opens **Tags**. Once you have put any session in a
-  group, the agents fold under their groups, groups in your order and **No group** last, each
-  group's head showing what its sessions add up to, with **Blocked on you** when an ask in them
-  blocks an agent's work on your answer, and a link opening the thread list on the group's threads.
+  each session's row shows them, their open asks as each row shows its own, their stranded and
+  Settled threads, and the agent's tags. At the header's end, its threads open the thread list on
+  the agent's threads; how many of them are stranded, flagged while any are, opens it on those, as
+  the **Stranded** filter does; how many are Settled, such as **3 Settled**, in the Settled flag
+  while any are, opens it on those, as the **Settled** filter's **Only** does; and the **⋯** button
+  opens **Tags**. Once you have put any session in a group, the agents fold under their groups,
+  groups in your order and **No group** last, each group's head showing what its sessions add up to,
+  with **Blocked on you** when an ask in them blocks an agent's work on your answer, a link opening
+  the thread list on the group's threads, and while any are Settled, how many, opening it on those.
   An agent with sessions in two groups shows under each with that group's sessions, and its threads'
-  links open its threads, and its stranded threads, in that group. This browser keeps the groups you
-  fold, a group however you rename it. Under each agent, each session is a row, so that many fit on
-  a screen. Its first line holds the session's name, the title its agent gave this line of work, cut
+  links open its threads, and its stranded and Settled threads, in that group. When an agent has
+  more sessions than the view lists, the stranded and Settled links on its header, and the Settled
+  link on its group's head, say no count, since it would be short, and so does a group's Settled
+  link when the view itself lists only some of the agents. This browser keeps the groups you fold, a
+  group however you rename it. Under each agent, each session is a row, so that many fit on a
+  screen. Its first line holds the session's name, the title its agent gave this line of work, cut
   to fit, and its percent toward the goal; the second, **Last seen** and when, or **Never seen**, in
   the warning's color while the session is quiet and has not stopped, and once it has reported a
   status, how long ago it last updated it, such as **status updated 2 hours ago**, since a session
@@ -700,9 +708,11 @@ From the top:
   - its group, in a chip with a dashed border, and its tags, each led by **#**;
   - its threads' roll-up, as the thread list's headers show theirs: how many threads you have not
     archived, which opens the thread list on the session; how many are stranded, flagged as on an
-    agent's header, which opens it on those alone; the closed envelope with how many are unread, or
-    the open envelope when none is, the closed one opening it on the session's unread threads.
-    **Blocked on you** shows once, before its open asks, as on an agent's header;
+    agent's header, which opens it on those alone; while any are Settled, how many, such as **2
+    Settled**, in the flag a Settled thread's row shows, which opens it on those alone, as the
+    **Settled** filter's **Only** does; the closed envelope with how many are unread, or the open
+    envelope when none is, the closed one opening it on the session's unread threads. **Blocked on
+    you** shows once, before its open asks, as on an agent's header;
   - its unread updates, such as **2 new updates**;
   - and its latest update's note, cut to fit, with none after the server marked it working.
 

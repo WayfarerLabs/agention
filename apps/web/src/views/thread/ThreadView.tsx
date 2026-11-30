@@ -24,6 +24,7 @@ import {
   Loadable,
   PageHeading,
   PathPart,
+  SettledMark,
   Tags,
   ThreadTitle,
   usePageTitle,
@@ -38,7 +39,6 @@ import {
   absenceOf,
   plural,
   asksOutcomeWords,
-  settledByWords,
   Spoken,
   threadWhereabouts,
   Time,
@@ -970,7 +970,7 @@ function ThreadPage({
         </p>
         {thread.settled_by !== undefined && (
           <p className="thread-status settled">
-            {settledByWords(thread)} <Time value={thread.updated_at} />
+            <SettledMark thread={thread} /> <Time value={thread.updated_at} />
           </p>
         )}
         {asksOutcomeWords(thread) !== undefined && (

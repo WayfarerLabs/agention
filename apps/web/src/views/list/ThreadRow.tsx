@@ -10,7 +10,14 @@ import {
   useLayoutEffect,
   useRef,
 } from "react";
-import { type FoldLevel, PathParts, placeOf, Tags, ThreadTitle } from "../../components.tsx";
+import {
+  type FoldLevel,
+  PathParts,
+  placeOf,
+  SettledMark,
+  Tags,
+  ThreadTitle,
+} from "../../components.tsx";
 import {
   absenceOf,
   absenceWords,
@@ -106,13 +113,15 @@ function MessageCount({ unread, total }: { unread: number; total: number }) {
 // each behind its badge, and when it last changed; for a thread with asks
 // open, which the operator as its audience answers, the question of the one
 // it leads with: the first in the list's order among those the filters keep;
-// otherwise, muted, that its asks were answered or withdrawn; and whether it
-// is stranded, and why; and whether the operator has a draft of a reply to
-// it, the server's or one this device has not saved yet. The link records
-// the list on screen as it is followed, so the thread page returns to it.
-// While its live messages name several pull requests and branches, a mark
-// among the others counts them; while they name one, beneath the link, that
-// entry, which adds its filter to the list on screen.
+// otherwise, muted, that its asks were answered or withdrawn; while it is
+// Settled, Settled's flag with who settled it, its card's border taking
+// Settled's color unless unread's accent holds it; whether it is stranded,
+// and why; and whether the operator has a draft of a reply to it, the
+// server's or one this device has not saved yet. The link records the list on
+// screen as it is followed, so the thread page returns to it. While its live
+// messages name several pull requests and branches, a mark among the others
+// counts them; while they name one, beneath the link, that entry, which adds
+// its filter to the list on screen.
 //
 // Side by side, the row of the thread open beside the list is marked current,
 // and opening it again moves focus to where opening it lands, in the
@@ -191,16 +200,20 @@ export function ThreadRow({
   const { open_asks: asks } = thread;
   const ask = asks.lead;
   const Heading = headings[level];
-  // A Settled thread says so, and who settled it, in words, since a phone
-  // shows no tooltip, ahead of how its asks ended, so a narrow row that cuts
-  // the line still shows it.
-  const statusParts = [
-    settledByWords(thread),
-    ask === undefined ? asksOutcomeWords(thread) : undefined,
-  ].filter((part) => part !== undefined);
+  // A Settled thread says so with Settled's flag, whatever else it shows,
+  // and who settled it in words, since a phone shows no tooltip, ahead of
+  // how its asks ended, so a narrow row that cuts the line still shows it.
+  const settled = settledByWords(thread);
+  const outcome = ask === undefined ? asksOutcomeWords(thread) : undefined;
+  const statusParts = [settled, outcome].filter((part) => part !== undefined);
   const status = statusParts.length === 0 ? undefined : statusParts.join(" · ");
   const notes = strandedTags(thread);
-  const classes = ["thread-row", thread.unread > 0 ? "unread" : "", selected ? "selected" : ""];
+  const classes = [
+    "thread-row",
+    thread.unread > 0 ? "unread" : "",
+    settled === undefined ? "" : "settled",
+    selected ? "selected" : "",
+  ];
   return (
     <li
       className={classes.filter(Boolean).join(" ")}
@@ -253,7 +266,9 @@ export function ThreadRow({
         )}
         {status !== undefined && (
           <p className="row-status" title={status}>
-            {status}
+            <SettledMark thread={thread} />
+            {settled !== undefined && outcome !== undefined && " · "}
+            {outcome}
           </p>
         )}
         {notes.length > 0 && <Tags tags={notes} />}
