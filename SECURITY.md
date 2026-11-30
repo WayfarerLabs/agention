@@ -52,7 +52,9 @@ the server's part of them on every request, and the web UI renders content inert
   on the web mount, an agent's token only on the agent mount, and an API key only on the operator
   mount. Beside the mounts, one authorization policy decides, before any input is read, which actor
   types and methods may call each operation and which need a sign-in within the last 10 minutes; an
-  operation it does not name is refused to everyone.
+  operation it does not name is refused to everyone. Removing another device's subscription needs a
+  recent sign-in that the policy cannot see, since it depends on which device the request names, so
+  the store checks that one itself.
 - **Inert content.** A message's text, its detail, its references and the pull requests and branches
   it names are displayed, never executed, fetched or followed by the server: Agention never contacts
   GitHub or any other forge about them, and they say only what their writer declared. Markdown

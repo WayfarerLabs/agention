@@ -19,20 +19,20 @@ it state behavior in their own words, without requirement numbers or pointers he
 
 ## Where the code goes
 
-| Where                                                                                            | Holds                                                                                               |
-| ------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------- |
-| `S/identity.ts`                                                                                  | `Identity` gaining `actorType`, `method` and `signedInAt`; the three builders; `ownPerson`          |
-| `S/policy.ts` (new)                                                                              | the rules, as data; `decideCall`, `admitCall`, `authorizeCall`, `signedInRecently`, the window      |
-| `S/http/verifiers.ts` (new)                                                                      | `passkeyVerifier`, `apiKeyVerifier`, `signedRequestVerifier`, moved out of the three mounts         |
-| `S/http/operations.ts`                                                                           | `MountOptions.group`; `answer` admitting the call before the scope check                            |
-| `S/http/web-api.ts`, `S/http/operator-api.ts`, `S/http/agent-api.ts`                             | each mount built on its verifier; the web mount's `session(name)` gate in place of `requireSession` |
-| `S/auth/browser-sessions.ts`                                                                     | `signedInSession`, `SignedInSession`, `requireRecentSignIn` and `recentSignIn` removed              |
-| `S/auth/api-keys.ts`, `S/auth/operator-passkeys.ts`, `S/auth/passkeys.ts`                        | asking the policy and reading `ownPerson` in place of `signedInSession`                             |
-| `S/store/notifications.ts`, `S/store/voice-settings.ts`                                          | the same; the browser session read from the credential                                              |
-| `S/store/registrations.ts`                                                                       | approval's enrollment check                                                                         |
-| `S/database/migrations.ts`, `S/database/migrations.test.ts`                                      | the migration adding `messages.method`, and its frozen hash                                         |
-| `S/store/threads.ts`                                                                             | `appendMessage` writing `method`                                                                    |
-| `S/policy.test.ts` (new), `S/store/recent-sign-in.test.ts` (new), and beside each changed module | the tests ([Tests](#tests))                                                                         |
+| Where                                                                                            | Holds                                                                                                    |
+| ------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------- |
+| `S/identity.ts`                                                                                  | `Identity` gaining `actorType`, `method` and `signedInAt`; the three builders; `ownPerson`               |
+| `S/policy.ts` (new)                                                                              | the rules, as data; `decideCall`, `admitCall`, `authorizeCall`, `signedInRecently`, the window           |
+| `S/http/verifiers.ts` (new)                                                                      | `passkeyVerifier`, `apiKeyVerifier`, `signedRequestVerifier`, moved out of the three mounts              |
+| `S/http/operations.ts`                                                                           | `MountOptions.group`; `answer` admitting the call before the scope check                                 |
+| `S/http/web-api.ts`, `S/http/operator-api.ts`, `S/http/agent-api.ts`                             | each mount built on its verifier; the web mount's `admitBrowser(name)` gate in place of `requireSession` |
+| `S/auth/browser-sessions.ts`                                                                     | `signedInSession`, `SignedInSession`, `requireRecentSignIn` and `recentSignIn` removed                   |
+| `S/auth/api-keys.ts`, `S/auth/operator-passkeys.ts`, `S/auth/passkeys.ts`                        | asking the policy and reading `ownPerson` in place of `signedInSession`                                  |
+| `S/store/notifications.ts`, `S/store/voice-settings.ts`                                          | the same; the browser session read from the credential                                                   |
+| `S/store/registrations.ts`                                                                       | approval's enrollment check                                                                              |
+| `S/database/migrations.ts`, `S/database/migrations.test.ts`                                      | the migration adding `messages.method`, and its frozen hash                                              |
+| `S/store/threads.ts`                                                                             | `appendMessage` writing `method`                                                                         |
+| `S/policy.test.ts` (new), `S/store/recent-sign-in.test.ts` (new), and beside each changed module | the tests ([Tests](#tests))                                                                              |
 
 ## The identity
 
@@ -61,11 +61,13 @@ export type Identity = IdentityBase &
   );
 ```
 
-- **`actorType`** is what the policy reads of the actor. Each builder takes it from the `actors` row
-  it already joins (`actors` holds exactly one of a session or a person,
-  `S/database/migrations.ts:45-50`), never from the method, so a method allowed to another actor
-  type later needs no change here. `actor` stays the `actors` id that some forty readers use;
-  turning it into an object would churn them for nothing delivery 1 needs.
+- **`actorType`** is what the policy reads of the actor. Each builder sets it as a fixed value
+  matching the `actors` column it joins on (`actors` holds exactly one of a session or a person,
+  `S/database/migrations.ts:45-50`): a registration's builder joins on `session_id`, the others on
+  `person_id`. It is a field of its own, not derived from the method, so a method allowed to another
+  actor type later adds a builder rather than changing the policy. `actor` stays the `actors` id
+  that some forty readers use; turning it into an object would churn them for nothing delivery 1
+  needs.
 - **`method`** is `passkey` for a browser session, `api_key` for an API key and `signed_request` for
   an approved registration. The credential union (`S/identity.ts:17-20`) stays as it is, each member
   named as above, since the audit log, the waits and the store's own checks key on it
@@ -77,7 +79,7 @@ export type Identity = IdentityBase &
   same browser is a new row under a new hash. So reading it once, at authentication, is the value
   `signedInSession` reads again inside each transaction today
   (`S/auth/browser-sessions.ts:214-225`). It is absent for the other methods, which have no sign-in.
-- **`grants`** stays as it is: the HLA's `scopes` is `grants.scopes`, beside the sessions the
+- **`grants`** stays as it is, and the HLA now names it so: its scopes beside the sessions the
   identity reaches.
 
 ### Where it is built
@@ -85,11 +87,11 @@ export type Identity = IdentityBase &
 One builder per method, all in `S/identity.ts`, each called by its method's verifier and, outside a
 request, only by the sign-in's audit event and by tests:
 
-| Method           | Builder                                                                                                                  | Also called by                                                                                 |
-| ---------------- | ------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------- |
-| `passkey`        | `identityForBrowserSession` (`S/identity.ts:83-104`), also selecting `b.created_at`                                      | `signedInAs` for the sign-in's audit event (`S/auth/passkeys.ts:73`); the store's test fixture |
-| `api_key`        | `identityForApiKey` (new), moved out of `authenticateApiKey` (`S/auth/api-keys.ts:230-235`), taking the row already read | none                                                                                           |
-| `signed_request` | `identityForRegistration` (`S/identity.ts:58-79`)                                                                        | the store's test fixture, and `S/store/registrations.test.ts`                                  |
+| Method           | Builder                                                                                                                                     | Also called by                                                                                 |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| `passkey`        | `identityForBrowserSession` (`S/identity.ts:83-104`), also selecting `b.created_at`                                                         | `signedInAs` for the sign-in's audit event (`S/auth/passkeys.ts:73`); the store's test fixture |
+| `api_key`        | `identityForApiKey` (new), moved out of `authenticateApiKey` (`S/auth/api-keys.ts:230-235`), taking what the row already read as one object | none                                                                                           |
+| `signed_request` | `identityForRegistration` (`S/identity.ts:58-79`)                                                                                           | the store's test fixture, and `S/store/registrations.test.ts`                                  |
 
 ## Verifiers
 
@@ -194,7 +196,7 @@ time, and a test holds that every one is named.
   read. Its refusal passes through `recordRefusal` (`S/http/operations.ts:177-200`), which records
   nothing for an error without a refusal.
 - **The web mount's own routes.** `requireSession` (`S/http/web-api.ts:148-151`) becomes
-  `session(name)`, which runs `passkeyVerifier`, admits `{ group: "web", name }` and sets the
+  `admitBrowser(name)`, which runs `passkeyVerifier`, admits `{ group: "web", name }` and sets the
   identity, before the route's handler reads its cookie, path or body. Every route that takes
   `requireSession` today takes `session` with its entry's name, the old-address lookup included
   (`S/http/old-format.ts:19-26` takes the middleware it is given).
@@ -240,8 +242,9 @@ which the policy makes, `signedInSession` answered the person and the browser se
 which the store reads without it:
 
 - **The person** a key or passkey belongs to comes from the actor: `ownPerson(db, identity)` in
-  `S/identity.ts` answers the person an identity acts as, from `actors.person_id`, which a
-  session's actor lacks, so it refuses a session's identity as `not_found`. It is enrollment's check too ([Enrollment](#enrollment)).
+  `S/identity.ts` answers the person an identity acts as, from `actors.person_id`, which a session's
+  actor lacks, so it refuses a session's identity as `not_found`. It is enrollment's check too
+  ([Enrollment](#enrollment)).
 - **The browser session's own facts** (its id, which device is this browser's, and its passkey,
   which passkey is current and whether removing one signs this browser out) are read from the
   credential when the method is `passkey`, and are absent otherwise: no device is a key's own, no
@@ -378,8 +381,9 @@ also writes the method (see [Commit sequence](#commit-sequence)), with its hash 
 -- The method of the credential each message was written with: passkey (the
 -- operator's browser session), api_key or signed_request (an agent's
 -- registration). Every message from this migration on records one; earlier
--- messages keep NULL, which says it was not recorded. A trigger rather than a
--- CHECK holds it, so a later method changes the trigger, not the table.
+-- messages keep NULL, which says it was not recorded. A trigger holds it,
+-- since no CHECK can require a method of new rows while older rows stay
+-- NULL; allowing another method later replaces the trigger, not the table.
 ALTER TABLE messages ADD COLUMN method TEXT;
 CREATE TRIGGER messages_method BEFORE INSERT ON messages
 WHEN new.method IS NULL OR new.method NOT IN ('passkey', 'api_key', 'signed_request')
@@ -390,16 +394,18 @@ END;
 
 - **Older messages** keep `NULL`; messages are append-only by trigger
   (`S/database/migrations.ts:209-216`), so nothing fills it in later, and nothing guesses.
-- **The trigger, not a `CHECK`.** A column `CHECK` added by `ALTER TABLE` is fixed for good:
-  allowing a later method would mean rebuilding `messages`, with its triggers, views and full-text
-  index. A trigger is dropped and recreated in one migration. It also holds that every new message
-  records a method, which no `CHECK` can say while older rows are `NULL`.
+- **The trigger, not a `CHECK`.** Every new message must record a method while older rows stay
+  `NULL`, which no `CHECK` can say: `ADD COLUMN ... CHECK (method IS NOT NULL)` fails on a table
+  holding messages. A column `CHECK` added by `ALTER TABLE` is also fixed for good, so allowing a
+  later method would mean rebuilding `messages`, with its triggers, views and full-text index, where
+  a trigger is dropped and recreated in one migration.
 - **Not tied to `registration_id`.** A `CHECK` that `signed_request` goes with a registration would
   hold today, but would fix the pairing of method and actor type in the table, which FRD A2 keeps to
   enrollment.
 - **Tests that insert messages by hand** against the full schema (`S/database/database.test.ts`,
-  `S/database/vacuum-mode.test.ts`, `S/database/files-schema.test.ts`, `S/store/settled.test.ts`)
-  add `method`; those inserting at an earlier migration stay as they are.
+  `S/database/files-schema.test.ts`, `S/store/settled.test.ts`) add `method`; those inserting at an
+  earlier migration, `S/database/vacuum-mode.test.ts` and the earlier-release tests in
+  `S/database/database.test.ts`, stay as they are.
 
 ### Where messages are written
 
@@ -445,7 +451,8 @@ New tests, each at the boundary it guards:
   `NULL` once migrated; the agent's writes record `signed_request`, the web mount's `passkey` and a
   key's `api_key`, for a new thread, a message and the declines of acting on many threads; the
   trigger refuses a `NULL` and an unknown method.
-- **Enrollment**: `ownPerson` and `requirePerson` refuse a session's identity.
+- **Enrollment**: `ownPerson` and `requirePerson` refuse a session's identity, and approving a
+  registration is refused to a session's identity even holding `sessions:approve`.
 
 Unchanged, and passing as they are but for imports: the protections of FRD A4 over HTTP
 (`S/http/api-keys.test.ts`, `S/http/operator-passkeys.test.ts`, `S/http/settings.test.ts`,
@@ -589,8 +596,8 @@ functions calling `signedInSession`.
   check alone between a key and them, until delivery 3's scopes.
 
 Taken after the complexity pass: with the actor-type and method part of all sixteen asks removed,
-every test still passed, since each function's only caller is a web route that has already asked
-the policy under the same name, so a second ask of a rule needing no recent sign-in cannot refuse
+every test still passed, since each function's only caller is a web route that has already asked the
+policy under the same name, so a second ask of a rule needing no recent sign-in cannot refuse
 anything the first did not. And a store function naming its route's rule is a pattern deliveries 2
 and 3 should not copy: the eight that ask again do so only for the time, which the first ask cannot
 see. The other eight confirm only that the credential is live, with `checkCredential`.

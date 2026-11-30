@@ -160,7 +160,7 @@ export type Decision = "allowed" | "refused" | "not_recent";
 
 // ruleOf reads the rule naming call, if any. Only the rules' own entries
 // count, never a member every object inherits, such as toString.
-export function ruleOf(call: { group: Group; name: string }): Rule | undefined {
+function ruleOf(call: { group: Group; name: string }): Rule | undefined {
   const group: Readonly<Record<string, Rule>> = rules[call.group];
   return Object.hasOwn(group, call.name) ? group[call.name] : undefined;
 }

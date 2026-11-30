@@ -237,7 +237,12 @@ export function authenticateApiKey(
   if (code !== undefined) {
     throw apiKeyUnauthenticated({ key: row.id, code });
   }
-  const identity = identityForApiKey(row.id, actor.id, scopesOf(row), origin);
+  const identity = identityForApiKey({
+    id: row.id,
+    actor: actor.id,
+    scopes: scopesOf(row),
+    origin,
+  });
   if (row.last_used_at === null) {
     db.transaction(() => {
       const first = db

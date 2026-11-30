@@ -252,9 +252,9 @@ text and is never a thread's first, and the store holds that it leaves no ask op
 A message records the method of the credential it was written with, `method`: `passkey` for the
 operator's browser session, `api_key` for one of the operator's API keys, or `signed_request` for an
 agent's registration. The identity supplies it, never the request. A trigger refuses a message
-written without one, or with any other value, so a later method replaces the trigger rather than
-rebuilding the table; messages written before the column was added keep `NULL`, which says it was
-not recorded. No answer carries it yet.
+written without one, or with any other value: no `CHECK` can require a method of new messages while
+those written before the column was added keep `NULL`, which says it was not recorded, and a later
+method then replaces the trigger rather than rebuilding the table. No answer carries it yet.
 
 Two views define once, for every query, which messages are live (`live_messages`: no later message
 replaces them) and which asks are open (`open_asks`: on a live message, and no live message answers
@@ -457,16 +457,16 @@ each gives the actor types and methods that may call it and whether a sign-in wi
 minutes must stand behind the call. An operation the rules do not name is refused to every caller as
 `not_found`, as one outside a credential's scopes is, and a call needing a recent sign-in without
 one is `not_allowed`. Every mount asks the policy before reading any input
-([Operations](#operations)). The work behind each route whose rule needs a recent sign-in asks it again,
-inside its transaction with the time then, so a request admitted just inside the window whose work
-runs after it is refused; the work behind the other web routes confirms only that the credential is
-still live.
-Removing another device's subscription needs a recent sign-in, and removing this browser's own does
-not; since which device a request names is its input, the store checks that one itself. The rules
-give the agent mount's operations to a session's signed requests, the shared operations to the
-operator through a passkey or an API key, and the web mount's own routes to a passkey alone, with a
-recent sign-in for the changes that need one. No operation's declaration, schema or documentation
-carries any of this, so who may call an operation changes in the rules alone.
+([Operations](#operations)). The work behind each route whose rule needs a recent sign-in asks it
+again, inside its transaction with the time then, so a request admitted just inside the window whose
+work runs after it is refused; the work behind the other web routes confirms only that the
+credential is still live. Removing another device's subscription needs a recent sign-in, and
+removing this browser's own does not; since which device a request names is its input, the store
+checks that one itself. The rules give the agent mount's operations to a session's signed requests,
+the shared operations to the operator through a passkey or an API key, and the web mount's own
+routes to a passkey alone, with a recent sign-in for the changes that need one. No operation's
+declaration, schema or documentation carries any of this, so who may call an operation changes in
+the rules alone.
 
 Enrollment keeps a rule of its own beside the policy: only a person enrolls a passkey or an API key,
 for their own account, and only a person approves a session's key.

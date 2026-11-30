@@ -132,19 +132,19 @@ export function identityForBrowserSession(
 
 // identityForApiKey builds the identity of an API key its verifier found
 // live: the person's actor, over every session, within the key's scopes.
-export function identityForApiKey(
-  keyId: number,
-  actor: number,
-  keyScopes: readonly Scope[],
-  origin: RequestOrigin,
-): Identity {
+export function identityForApiKey(key: {
+  id: number;
+  actor: number;
+  scopes: readonly Scope[];
+  origin: RequestOrigin;
+}): Identity {
   return {
-    actor,
+    actor: key.actor,
     actorType: "person",
     method: "api_key",
-    credential: { kind: "api_key", id: keyId },
-    grants: { sessions: "all", scopes: keyScopes },
-    origin,
+    credential: { kind: "api_key", id: key.id },
+    grants: { sessions: "all", scopes: key.scopes },
+    origin: key.origin,
   };
 }
 
@@ -166,10 +166,9 @@ export function requirePerson(identity: Identity): void {
 }
 
 // ownPerson answers the person an identity acts as, for the records a person
-// holds of their own: their passkeys and API keys. It refuses any other actor
-// as requirePerson does.
+// holds of their own: their passkeys and API keys. Any other actor has no
+// person, and is refused as not_found.
 export function ownPerson(db: Database, identity: Identity): number {
-  requirePerson(identity);
   const row = db.prepare("SELECT person_id FROM actors WHERE id = ?").get(identity.actor) as
     { person_id: number | null } | undefined;
   if (row?.person_id === null || row === undefined) {

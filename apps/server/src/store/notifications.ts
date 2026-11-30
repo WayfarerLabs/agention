@@ -267,10 +267,10 @@ function updateHeld(
 }
 
 // turnOnDevice registers this browser's subscription, which the
-// authorization policy keeps to a recent sign-in. An endpoint the server already holds is updated as a refresh
-// updates it, rather than duplicated; a new one takes the place of the
-// subscription this browser session holds, if any, or is added while fewer
-// than maxPushDevices are.
+// authorization policy keeps to a recent sign-in. An endpoint the server
+// already holds is updated as a refresh updates it, rather than duplicated; a
+// new one takes the place of the subscription this browser session holds, if
+// any, or is added while fewer than maxPushDevices are.
 export function turnOnDevice(
   store: Store,
   identity: Identity,
