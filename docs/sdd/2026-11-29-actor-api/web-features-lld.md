@@ -1,9 +1,9 @@
 # Actor API: Web-Only Features Low-Level Design
 
 - Status: Reviewed by the effort lead, who decided Q1 to Q5 and Q7 to Q10 as recommended and, after
-  the implementation's review, reversed Q4; Q6 is assumed as recommended for a release holding
-  deliveries 1 to 3, pending the operator's ruling ([decisions](#decisions)). [As built](#as-built)
-  records where the implementation differs from the first design.
+  the implementation's review, reversed Q4; the operator settled Q6 by holding releases (FRD
+  ruling 12) ([decisions](#decisions)). [As built](#as-built) records where the implementation
+  differs from the first design.
 - Date: 2026-11-30
 - Requirements: [FRD](frd.md) G1, G2, G3, A4 and rulings 2, 6 and 9; architecture: [HLA](hla.md)
   "One authorization policy", "Scopes", "The target"; plan item: the first box of "Delivery 3" in
@@ -244,11 +244,11 @@ Delivery 3 adds operations and scope values to the general API, a contract chang
 version under its own rule (`general-api-lld.md` "Versioning"; CONTRIBUTING "The general API"). No
 existing operation's answer changes: a key never holds a new scope, so no key's listing shows one,
 and every new field is on a new operation. So whether it bumps depends on what a release has served
-([decision Q6](#q6-the-version)). Assumed, pending the operator: delivery 3 ships in the release
-that first serves the general API, with deliveries 1 and 2, so the general API stays at version 10,
-since no client has read version 10 without these operations. Should a release serve version 10
-first, delivery 3 is the next version, `oldest` staying 10, every version served answering alike,
-since a new operation is one an older client never calls.
+([decision Q6](#q6-the-version)). Settled by the operator holding releases (FRD ruling 12): delivery
+3 ships in the release that first serves the general API, with deliveries 1 and 2, so the general
+API stays at version 10, since no client has read version 10 without these operations. Should a
+release serve version 10 first, delivery 3 is the next version, `oldest` staying 10, every version
+served answering alike, since a new operation is one an older client never calls.
 
 ## Tests
 
@@ -335,9 +335,8 @@ first that needs them ([decision Q10](#q10-splitting-commit-3)).
 ## Decisions
 
 The effort lead decided Q1 to Q5 and Q7 to Q10 as recommended on 2026-11-30, reversed Q4 after the
-implementation's review the same day, and assumes Q6's recommendation while the operator is asked to
-hold releases (Agention thread 8, ask 19). Each records the option taken and the alternatives
-considered.
+implementation's review the same day; the operator settled Q6 by holding releases (FRD ruling 12).
+Each records the option taken and the alternatives considered.
 
 ### Q1. Registrations in `countAttention`
 
@@ -380,10 +379,11 @@ keeping the id, two routes on one path, which the web mount cannot serve beside 
 
 ### Q6. The version
 
-An operator question, through the release it decides and `general-api-lld.md` decision Q7. Assumed,
-pending the operator: deliveries 1 to 3 ship in one release, so delivery 3 keeps version 10.
-Considered: the next version should a release serve 10 first, `oldest` staying 10; bumping
-regardless, a version no release ever served without its successor.
+An operator question, through the release it decides and `general-api-lld.md` decision Q7. Settled
+by FRD ruling 12, which holds server releases until deliveries 2 and 3 and the drafts effort's part
+2 merge: deliveries 1 to 3 ship in one release, so delivery 3 keeps version 10. Considered: the next
+version should a release serve 10 first, `oldest` staying 10; bumping regardless, a version no
+release ever served without its successor.
 
 ### Q7. How handlers reach the server's configuration
 
