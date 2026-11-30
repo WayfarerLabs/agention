@@ -86,7 +86,11 @@ server, its files keep their own lifetime (D7), and D6's filter finds old drafts
 the first time the web UI opens after it. When the server already has a different draft for that
 thread, for example one another device moved first, the operator chooses between them as in D5, and
 the browser keeps its copy until they do; an identical copy simply merges. A draft leaves the
-browser once the server holds it or the operator has chosen.
+browser once the server holds it or the operator has chosen. This holds for 30 days (ruling 4): a
+draft kept under the per-session key from before system-wide thread numbers moves until that
+effort's cleanup release, and one kept under a thread's number until the first release more than 30
+days after the one that ships drafts on the server. After that, a draft a browser kept and never
+moved, because the web UI was not opened there in time, is gone.
 
 ### Threads that hold still
 
@@ -183,3 +187,9 @@ Given in Agention, thread 43 of `agention-claude/agention-claude`, 2026-11-30.
    Simply sitting on screen can't be a enough." R1's rule, about a second on screen plus scrolling,
    tapping, clicking, or typing while the message is there, follows from that answer and was offered
    for confirmation in the same thread.
+4. **Old drafts move for 30 days.** At the session's terminal on 2026-11-30, about the old resource
+   format of system-wide thread numbers, the operator said: "I really don't want to be stuck
+   accepting the old resource format indefinitely. Can we do it in such a way that it can be cleanly
+   removed in 30 days?" That effort recorded it as its ruling 8. Applied here, D9's move of browser
+   drafts ends on the same terms: the per-session key with that effort's cleanup, and the key by
+   thread number 30 days after this effort's drafts ship. Offered for confirmation in thread 43.
