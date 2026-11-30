@@ -237,15 +237,16 @@ tests, is what remains (Risks).
 ### Scopes
 
 Scopes stay as today, with what waits on the operator under `threads:read`, and the operations that
-leave the web mount get scopes of their own: `keys:read` and `keys:write`, `passkeys:write`,
-`settings:read` and `settings:write`, `transcriptions:create` and `notifications:write`. A browser
-session holds every scope, as today, so the web UI is unchanged. The scopes and the policy are
-independent: the policy decides which methods may call an operation, and the scope which
-credentials. Opening one of these operations to keys is then a change to the policy, after which
-only a key holding its scope reaches it, never every key. Settings offers a new key only the scopes
-whose operations the policy opens to keys, read from the policy rather than kept beside it. A key
-reaches what it reaches today plus what waits on the operator, which reverses the operator API's
-ruling 11 ("`/attention` stays web-only") as the operator ruled (ruling 6).
+leave the web mount get scopes of their own: `keys:read` and `keys:write`, `passkeys:read` and
+`passkeys:write`, `settings:read` and `settings:write`, `transcriptions:create`, and
+`notifications:read` and `notifications:write`. A browser session holds every scope, as today, so
+the web UI is unchanged. The scopes and the policy are independent: the policy decides which methods
+may call an operation, and the scope which credentials. Opening one of these operations to keys is
+then a change to the policy, after which only a key holding its scope reaches it, never every key.
+Settings offers a new key only the scopes whose operations the policy opens to keys, read from the
+policy rather than kept beside it. A key reaches what it reaches today plus what waits on the
+operator, which reverses the operator API's ruling 11 ("`/attention` stays web-only") as the
+operator ruled (ruling 6).
 
 ## Provenance
 

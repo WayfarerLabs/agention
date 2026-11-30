@@ -106,7 +106,8 @@ feature routes delivery 3 moves, and the live run passes.
       mount.
 - [ ] Permanent docs: `docs/architecture.md` "Web-only routes"; `SECURITY.md` "Voice",
       "Notifications" and "API keys"; ADRs 0002, 0003 and 0008 where they state web-only facts; the
-      operator guide; the operator API guide.
+      operator guide; the operator API guide; `docs/review-checklist.md` A4 and A18;
+      `docs/web-ui.md`; `docs/live-testing.md`.
 
 Done when the web mount's only routes outside the operation list are the browser mechanics, and
 every protection of FRD A4 holds in tests from both mounts.
