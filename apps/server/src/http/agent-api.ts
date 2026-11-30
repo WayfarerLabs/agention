@@ -95,6 +95,7 @@ export function agentApi(options: AgentApiOptions): Hono<IdentityEnv> {
   api.use("/t/*", authenticate);
   addOperations(api, agentOperations, {
     store,
+    group: "agent",
     shutdown: options.shutdown,
     log,
     recordFailure: options.recordFailure,

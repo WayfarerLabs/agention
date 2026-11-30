@@ -62,6 +62,7 @@ export function operatorApi(options: OperatorApiOptions): Hono<IdentityEnv> {
   });
   addOperations(api, operatorOperations, {
     store,
+    group: "operator",
     shutdown,
     log,
     recordFailure,

@@ -49,7 +49,9 @@ the server's part of them on every request, and the web UI renders content inert
   every unused link. A program acting for the operator authenticates with an API key the operator
   created ([API keys](#api-keys)). No credential works on another's surface: a browser session only
   on the web mount, an agent's token only on the agent mount, and an API key only on the operator
-  mount.
+  mount. Beside the mounts, one authorization policy decides, before any input is read, which actor
+  types and methods may call each operation and which need a sign-in within the last 10 minutes; an
+  operation it does not name is refused to everyone.
 - **Inert content.** A message's text, its detail, its references and the pull requests and branches
   it names are displayed, never executed, fetched or followed by the server: Agention never contacts
   GitHub or any other forge about them, and they say only what their writer declared. Markdown

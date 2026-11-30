@@ -443,6 +443,19 @@ names, and input its schema has already parsed.
 
 ### Authorization
 
+Who may call an operation is decided first, by one authorization policy (`policy.ts`). Its rules are
+data, keyed by the list an operation belongs to (the agent mount's operations, the operations the
+operator and web mounts share, or the web mount's own routes) and by its name within that list, and
+each gives the actor types and methods that may call it and whether a sign-in within the last 10
+minutes must stand behind the call. An operation the rules do not name is refused to every caller as
+`not_found`, as one outside a credential's scopes is, and a call needing a recent sign-in without
+one is `not_allowed`. Every mount asks the policy before reading any input
+([Operations](#operations)). The rules give the agent mount's operations to a session's signed
+requests, the shared operations to the operator through a passkey or an API key, and the web mount's
+own routes to a passkey alone, with a recent sign-in for the changes that need one. No operation's
+declaration, schema or documentation carries any of this, so who may call an operation changes in
+the rules alone.
+
 An identity holds scopes, `<resource>:<access>` ([HTTP API](#http-api)): a browser session holds
 every one, an API key those the operator gave it, and an agent's registration `threads:write` over
 its own session.
@@ -1043,10 +1056,12 @@ documentation is built from the same lists ([API documentation](#api-documentati
 A mount builds its routes from a list of operations. Each route:
 
 1. authenticates;
-2. refuses an identity without the operation's scope as `not_found`, as if the operation did not
+2. asks the authorization policy whether the identity may call the operation
+   ([Authorization](#authorization));
+3. refuses an identity without the operation's scope as `not_found`, as if the operation did not
    exist, before reading any input;
-3. reads the path, the query and a JSON body through their schemas;
-4. answers what the handler returns, as JSON.
+4. reads the path, the query and a JSON body through their schemas;
+5. answers what the handler returns, as JSON.
 
 The store confirms the scope again inside the operation's transaction
 ([Authorization](#authorization)).
@@ -1126,6 +1141,10 @@ Web-only routes are plain routes on the web mount, which no key can call:
   `/notifications/devices/refresh` and `/notifications/devices/:id/remove`, and a view's notifying,
   `POST /notifications/views` and `/notifications/views/:id/remove`
   ([Notifications](#notifications)).
+
+Each of them that acts with an identity authenticates the browser session, then asks the
+authorization policy, under the route's own name, before reading any input
+([Authorization](#authorization)).
 
 `provider_failed` comes only from the web mount, and transcriptions spend no rate budget.
 

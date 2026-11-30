@@ -6,6 +6,7 @@ import { refusedActivity } from "../audit/actions.ts";
 import type { FailureRecorder } from "../audit/record.ts";
 import { ApiError } from "../errors.ts";
 import { holds, type Identity, scopeRefused } from "../identity.ts";
+import { admitCall } from "../policy.ts";
 import type { Store } from "../store/index.ts";
 import { parse, parseBody, parseQuery, type Schema } from "./input.ts";
 
@@ -132,6 +133,9 @@ export function operation<P, Q, B, R, S extends Scope | undefined = undefined>(
 
 export interface MountOptions<E extends IdentityEnv = IdentityEnv> {
   store: Store;
+  // The list the operations belong to, which the authorization policy names
+  // them under.
+  group: "agent" | "operator";
   // Aborts when the server shuts down, ending the operations that wait.
   shutdown: AbortSignal;
   // Where a failure an operation carries on past is written.
@@ -144,8 +148,10 @@ export interface MountOptions<E extends IdentityEnv = IdentityEnv> {
 }
 
 // addOperations adds a route for each operation to a mount. Each
-// authenticates first, then refuses an identity without the operation's scope
-// as not_found, as if the operation did not exist, before reading any input;
+// authenticates first, then asks the authorization policy whether the
+// identity may call the operation, and refuses an identity without the
+// operation's scope as not_found, as if the operation did not exist, before
+// reading any input;
 // then it reads the path, the query and a JSON body through their schemas, in
 // that order, and answers what the handler returns, as JSON unless the
 // operation answers bytes. A GET route answers HEAD too, without a body. A
@@ -199,8 +205,8 @@ function recordRefusal(
   );
 }
 
-// answer runs an operation for an authenticated identity: the scope, then
-// the input, then the handler.
+// answer runs an operation for an authenticated identity: the policy, the
+// scope, then the input, then the handler.
 async function answer<E extends IdentityEnv>(
   c: Context<E>,
   each: Operation,
@@ -208,6 +214,7 @@ async function answer<E extends IdentityEnv>(
   options: MountOptions<E>,
 ): Promise<Response> {
   const { store, shutdown, log } = options;
+  admitCall(identity, { group: options.group, name: each.name }, store.clock());
   if (each.scope !== undefined && !holds(identity, each.scope)) {
     throw scopeRefused(identity);
   }
