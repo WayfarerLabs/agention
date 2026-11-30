@@ -94,20 +94,21 @@ feature routes delivery 3 moves, and the live run passes.
 
 ## Delivery 3: the web-only features
 
-- [ ] `web-features-lld.md`: each web-only route's operation, its policy entry (HLA "One
-      authorization policy") and the browser mechanics that stay web routes.
-- [ ] What waits on the operator, open to keys under `threads:read` (ruling 6), and key and passkey
+- [x] `web-features-lld.md`: each web-only route's operation, its policy entry (HLA "One
+      authorization policy") and the browser mechanics that stay web routes (agention#225).
+- [x] What waits on the operator, open to keys under `threads:read` (ruling 6), and key and passkey
       management, Settings, transcription and which views notify as operations of the list, the
-      policy allowing only a passkey sign-in on the latter, recent where today.
-- [ ] The web mount's own routes reduced to the browser mechanics, the parity test's temporary list
-      of web-only feature routes emptied, so FRD G2 holds in full.
-- [ ] Live run: an API key reading what waits on the operator and refused each operation the policy
+      policy allowing only a passkey sign-in on the latter, recent where today (agention#225).
+- [x] The web mount's own routes reduced to the browser mechanics, the parity test's temporary list
+      of web-only feature routes emptied, so FRD G2 holds in full (agention#225).
+- [x] Live run: an API key reading what waits on the operator and refused each operation the policy
       keeps to a passkey sign-in, through the general API, and the web UI doing each through its
-      mount.
-- [ ] Permanent docs: `docs/architecture.md` "Web-only routes"; `SECURITY.md` "Voice",
+      mount; a push subscription was unreachable in the headless browser, so turning a device on and
+      removing a real one were driven as routes only (agention#225).
+- [x] Permanent docs: `docs/architecture.md` "Web-only routes"; `SECURITY.md` "Voice",
       "Notifications" and "API keys"; ADRs 0002, 0003 and 0008 where they state web-only facts; the
       operator guide; the operator API guide; `docs/review-checklist.md` A4 and A18;
-      `docs/web-ui.md`; `docs/live-testing.md`.
+      `docs/web-ui.md`; `docs/live-testing.md` (agention#225).
 
 Done when the web mount's only routes outside the operation list are the browser mechanics, and
 every protection of FRD A4 holds in tests from both mounts.
