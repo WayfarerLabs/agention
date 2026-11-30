@@ -88,10 +88,13 @@ thread `#123` beside the threads whose messages mention it. A saved view that se
 includes that thread from then on, as intended. Agents' search of their threads' titles is
 unchanged.
 
-**N8. Old addresses keep working.** An address the web UI gave before this change, including links
-already shared, opens the same thread at its new address. A notification already on a device opens
-its thread, and on a device whose notification handler predates the change, a notification sent
-after it still shows and opens its thread, until the first release more than 30 days after this one.
+**N8. Old addresses keep working for 30 days.** An address the web UI gave before this change,
+including links already shared, opens the same thread at its new address. A notification already on
+a device opens its thread, and on a device whose notification handler predates the change, a
+notification sent after it still shows and opens its thread. A draft the browser kept under an old
+key moves to its thread. All of it holds until the first release more than 30 days after this one,
+which removes every reader of the old format (ruling 8); after it, an old address shows the web UI's
+Not found page, and a draft not yet moved is gone.
 
 ### Agents
 
@@ -131,14 +134,14 @@ first call with the answer that tells its agent to update its plugin, and never 
 release notes tell operators to update the plugin on every agent host along with the server. The
 per-session number stays only inside the database (ruling 5): it is still given to each new thread,
 since removing it would rebuild the threads table, and the database uses it to resolve old addresses
-(N8) and where stored references and write digests have always recorded a thread. Nothing either API
-answers or accepts carries it, apart from the web UI's lookup of an old address and, until that
-release, what older service workers read in a notification.
+until the cleanup release (N8, ruling 8) and where stored references and write digests have always
+recorded a thread. Nothing either API answers or accepts carries it, apart from the web UI's lookup
+of an old address and what older service workers read in a notification, both until that release.
 
 **E2. Nothing lost in the move.** Threads keep their messages, marks, references, files, and settled
-state; an unsent draft in the operator's browser stays with its thread; saved views and notification
-settings work as before; and a write retried across the upgrade with its request id gets its
-original answer.
+state; an unsent draft in the operator's browser stays with its thread, once moved (N8); saved views
+and notification settings work as before; and a write retried across the upgrade with its request id
+gets its original answer.
 
 **E3. Tests** cover N1, N4's refusals and old meanings at each surface its first paragraph names,
 N10's answer for another session's number, N11, N8's old addresses and old notifications, E1's
@@ -211,3 +214,21 @@ version 2 (Recommended)", described as "Existing versions mechanism; v1 no longe
 exception." The operator added: "Yeah, we about to get rid of the entire agents API, so let's just
 go with v2 for this release to leverage the existing mechanism." This replaces ruling 4's "operator
 API changes in place". (N12)
+
+Answered in Agention on 2026-11-30 (thread 42 of `agention-claude/agention-claude`, message 20,
+2026-11-30T00:00Z), after the operator pointed at the actor API design (agention#213), which also
+starts an API at version 9:
+
+**7.** "Thread numbers and the actor API (PR 213): ship thread numbers first, combine, or same
+release?": "Thread numbers first (Recommended)", described as "Build #211 now; actor API starts at
+version 10 on system-wide numbers." This effort ships on its own, before the actor API.
+
+Asked at the session's terminal on 2026-11-30, after a message from the actor API's lead on #211
+relayed the operator's answer in that effort's thread ("Remove after 30 days"), the operator said:
+
+**8.** "I really don't want to be stuck accepting the old resource format indefinitely. Can we do it
+in such a way that it can be cleanly removed in 30 days?" Every reader of the old format (the
+old-address lookup and route, the draft move and old draft keys, and the old notification and
+window-message shapes) goes in the first release more than 30 days after this one, and the code is
+shaped so that removing it is mostly deleting it. This replaces N8's open-ended old addresses, and
+limits E1's old-address lookup and E2's draft move to the same 30 days. (N8, E1, E2)

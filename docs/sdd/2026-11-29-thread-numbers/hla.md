@@ -85,7 +85,8 @@ session, such as creating a thread, listing, waiting, and updating the session's
 
 **The old-address lookup**, on the web mount only: `GET /s/:agent/:session/threads/:number/id`
 answers `{id}` for a thread the operator may read, and `not_found` otherwise. It serves old web
-addresses, notifications from old service workers, and the draft move (N8, E2).
+addresses, notifications from old service workers, and the draft move (N8, E2), until the cleanup
+release below.
 
 **Bulk and action targets** (`packages/api/src/thread-lists.ts:559-670`): `{agent, session, thread}`
 becomes `{thread_id}`, in requests and results, and `/threads/actions/matching` answers `thread_id`.
@@ -141,8 +142,9 @@ Version 2, served alone (ruling 6). `operatorApiVersion` becomes 2
 `/api/operator/v1` answers `not_found`. ADR 0003's rule holds unchanged: the new shape is a new
 version. Retiring version 1 in the same release, rather than serving it beside version 2 for a
 while, is the maintainer's decision of ruling 6; ADR 0003 and review check A19 describe a new
-version "beside the old", so they and the comment at `operator-api.ts:12-16` gain "or in place of
-it, by a maintainer's decision". The audit log's service name for the operator API
+version "beside the old": the check and the comment at `operator-api.ts:12-16` gain "or in place of
+it, by a maintainer's decision", and ADR 0003, a historical record, gains a note that ADR 0010
+supersedes it in part. The audit log's service name for the operator API
 (`apps/server/src/identity.ts:33`, `operator-api.ts:70`) becomes `operator/v2`.
 
 ## The bridge
@@ -178,8 +180,9 @@ API's list filter and saved views share the part.
   (`views/thread/ThreadView.tsx:117-125`) starts its page so the message is on it; the view scrolls
   to the message's element (`message-<seq>`) and marks it as the address's target. A message number
   past the thread's last opens the thread as usual.
-- **Copying a message's address** (ruling 1): each message's head gains a copy control that writes
-  the absolute `/t/123.4` address to the clipboard and says it did.
+- **Copying a message's address** (ruling 1): each message's options menu gains **Copy address**,
+  which writes the absolute `/t/123.4` address to the clipboard and says it did, so every message
+  has an options menu.
 - **Keys**: list rows, selection, shortcuts, groups, and read-aloud key threads by `id` in place of
   `agent/session/number` (`views/list/selection.tsx:26-27`, `views/list/ThreadRow.tsx:173`, `226`,
   `views/ThreadList.tsx:289-290`, `351`, `views/list/shortcuts.ts:42`, `views/list/ListBar.tsx:57`,
@@ -190,14 +193,21 @@ API's list filter and saved views share the part.
   old-address lookup, and forgets a draft only when the lookup answers `not_found`; any other
   failure, such as being signed out or offline, keeps the draft for the next start. The pass runs at
   every start, since a page left open across the upgrade keeps writing drafts under old keys until
-  it is reloaded, and it stays until browser drafts themselves are retired by the drafts effort
-  (agention#212), which moves drafts to the server.
+  it is reloaded, until the cleanup release below.
 - **Notifications**: the new service worker tags and opens by `thread_id`, reading old payloads too,
   and its text leads with `#123`. An old service worker lives on beside the new page until every
   window closes, since the app never calls `skipWaiting`: when it opens a window it uses the old
   route, which resolves; when a window is open it posts `open-thread` with
-  `{agent, session, thread}` (`packages/api/src/notifications.ts:109`), so the page's listener
-  (`apps/web/src/push/open-thread.ts`) accepts that shape too and resolves it through the lookup.
+  `{agent, session, thread}` (`sessionOpenThreadMessage`, `packages/api/src/old-format.ts`), so the
+  page's listener (`apps/web/src/push/open-thread.ts`) accepts that shape too and resolves it
+  through the lookup.
+- **The cleanup release** (ruling 8, agention#218), the first more than 30 days after this one,
+  removes every reader of the old format: the old-address lookup and its store function, the old
+  route and its resolution, the draft move and the page's wait for it, and the old notification and
+  window-message shapes with the larger push record. The code keeps them in a few modules that are
+  removed whole, with their own tests, and marks each remaining call site with agention#218, so the
+  cleanup is mostly deleting files. After it, an old address shows the web UI's Not found page, and
+  a draft a browser kept under an old key and never moved is gone.
 - **Pages left open across the upgrade** fail safe: their old routes answer `not_found` and their
   old bulk shapes are refused, so they reach no thread, but they stay broken until reloaded. The
   release note says to reload open pages.
@@ -235,7 +245,9 @@ that operator API programs need the new version's names.
 ## Testing
 
 Test setups create a second session's threads first by default (store, HTTP, bridge, and web), so a
-thread's id differs from its per-session number and a test reading the wrong one fails.
+thread's id differs from its per-session number and a test reading the wrong one fails. Suites whose
+subject counts every session, thread, registration, or audit event opt out, each with a comment
+saying why.
 
 - **Store:** a thread cannot be deleted; references written by `thread_id` and read back with it,
   old stored references included; the cross-session reference refusal; digests equal for a write
