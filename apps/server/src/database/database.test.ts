@@ -334,7 +334,7 @@ describe("messages, asks, answers and withdrawals", () => {
       { method: "passkey" },
     ]);
     insertMessage(3, { method: "api_key" });
-    expect(() => insertMessage(4, { method: "cookie" })).toThrow(/method/);
+    expect(() => insertMessage(4, { method: "cookie" })).toThrow();
     expect(() =>
       database
         .prepare(
@@ -342,7 +342,11 @@ describe("messages, asks, answers and withdrawals", () => {
              request_id, digest) VALUES (1, 4, 1, 4, 2, 1, 'r4', zeroblob(32))`,
         )
         .run(),
-    ).toThrow(/method/);
+    ).toThrow();
+    // The same message with a method is written, so neither refusal was for anything else.
+    expect(database.prepare("SELECT count(*) AS count FROM messages").get()).toEqual({ count: 3 });
+    insertMessage(4, { method: "api_key" });
+    expect(database.prepare("SELECT count(*) AS count FROM messages").get()).toEqual({ count: 4 });
   });
 
   it("are replaced at most once each", () => {

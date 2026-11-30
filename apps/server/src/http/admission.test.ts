@@ -104,18 +104,36 @@ describe("the web mount's own routes", () => {
     expect(Object.values(ownRoutes).sort()).toEqual(Object.keys(rules.web).sort());
   });
 
+  // Each route needing a recent sign-in, with a malformed body or path.
+  const malformed = [
+    ["POST", "/passkeys/register/begin", "{"],
+    ["POST", "/passkeys/register/finish", "{"],
+    ["POST", "/passkeys/x/remove", undefined],
+    ["POST", "/settings/voice", "{"],
+    ["POST", "/settings/voice/clear", undefined],
+    ["POST", "/keys", "{"],
+    ["POST", "/keys/x/revoke", undefined],
+    ["POST", "/notifications/devices", "{"],
+  ] as const;
+
+  it("admit a sign-in just inside the window to every route needing a recent one", async () => {
+    harness.fixture.advance(recentSignInWindow - 1);
+    const answered = [];
+    for (const [method, path, body] of malformed) {
+      answered.push([path, codeOf(await harness.web(method, path, body))]);
+    }
+    // Each reads its input, which only the clearing of voice settings, with
+    // none, has whole.
+    expect(answered).toEqual(
+      malformed.map(([, path]) => [
+        path,
+        path === "/settings/voice/clear" ? "ok" : "invalid_input",
+      ]),
+    );
+  });
+
   it("refuse a sign-in past the window before reading the input of any needing a recent one", async () => {
     harness.fixture.advance(recentSignInWindow);
-    const malformed = [
-      ["POST", "/passkeys/register/begin", "{"],
-      ["POST", "/passkeys/register/finish", "{"],
-      ["POST", "/passkeys/x/remove", undefined],
-      ["POST", "/settings/voice", "{"],
-      ["POST", "/settings/voice/clear", undefined],
-      ["POST", "/keys", "{"],
-      ["POST", "/keys/x/revoke", undefined],
-      ["POST", "/notifications/devices", "{"],
-    ] as const;
     for (const [method, path, body] of malformed) {
       expect([path, codeOf(await harness.web(method, path, body))]).toEqual([path, "not_allowed"]);
     }

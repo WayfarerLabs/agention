@@ -8,9 +8,9 @@ import { TestAuthenticator } from "../auth/test-authenticator.ts";
 import { ApiError } from "../errors.ts";
 import type { Identity } from "../identity.ts";
 import { decideCall, recentSignInWindow, rules, type WebRouteName } from "../policy.ts";
-import { clearVoiceSettings, saveVoiceSettings } from "./index.ts";
+import { clearVoiceSettings, findOperator, saveVoiceSettings } from "./index.ts";
 import { turnOnDevice } from "./notifications.ts";
-import { Fixture } from "./test-fixture.ts";
+import { Fixture, insertTestPasskey } from "./test-fixture.ts";
 
 // A request the policy admits just inside the recent sign-in's window, whose
 // work starts once the window has ended, is refused by the store, which asks
@@ -58,8 +58,12 @@ const work: Record<string, (identity: Identity) => Promise<() => unknown>> = {
     });
     return () => revokeApiKey(fixture.store, identity, key.id);
   },
-  removePasskey: async (identity) => () =>
-    removePasskey(fixture.store, identity, fixture.passkeyId),
+  // A second passkey, so removing it is the operator's to do.
+  removePasskey: async (identity) => {
+    const operator = findOperator(fixture.db);
+    const second = insertTestPasskey(fixture.db, operator?.personId ?? 0, fixture.now);
+    return () => removePasskey(fixture.store, identity, second);
+  },
   beginAddingPasskey: async (identity) => () => beginAdding(fixture.store, rp, identity, "Phone"),
   finishAddingPasskey: async (identity) => {
     const begun = await beginAdding(fixture.store, rp, identity, "Phone");
@@ -129,10 +133,7 @@ describe("work needing a recent sign-in", () => {
   it("is done while the sign-in is recent", async () => {
     for (const [name, prepare] of Object.entries(work)) {
       const run = await prepare(fixture.operator);
-      expect([name, await codeOf(run)]).toEqual([
-        name,
-        name === "removePasskey" ? "invalid_input" : "ok",
-      ]);
+      expect([name, await codeOf(run)]).toEqual([name, "ok"]);
     }
   });
 });

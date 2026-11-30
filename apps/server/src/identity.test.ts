@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { authenticateApiKey, createApiKey } from "./auth/api-keys.ts";
 import { ApiError } from "./errors.ts";
-import { ownPerson, requirePerson } from "./identity.ts";
-import { Fixture, testOrigin } from "./store/test-fixture.ts";
+import { type Identity, ownPerson, requirePerson } from "./identity.ts";
+import { approveRegistration, submitRegistration } from "./store/index.ts";
+import { Fixture, newPublicKey, testOrigin } from "./store/test-fixture.ts";
 
 let fixture: Fixture;
 
@@ -59,5 +60,43 @@ describe("enrollment", () => {
     );
     expect(() => ownPerson(fixture.db, identity)).toThrow(ApiError);
     expect(() => requirePerson(identity)).toThrow(ApiError);
+  });
+});
+
+describe("approving a registration", () => {
+  it("is refused to a session, even one holding the scope that approves", () => {
+    const { identity } = fixture.registerAgent("builder", "main");
+    const approver: Identity = {
+      ...identity,
+      grants: { ...identity.grants, scopes: ["sessions:approve"] },
+    };
+    const key = newPublicKey();
+    submitRegistration(fixture.store, key, { agent: "reviewer", session: "main" }, testOrigin);
+    const { id } = fixture.db
+      .prepare("SELECT id FROM registrations WHERE public_key = ?")
+      .get(key) as {
+      id: number;
+    };
+    const approve = (by: Identity) => () =>
+      approveRegistration(fixture.store, by, id, {
+        agent: { name: "reviewer", existing: false },
+        session: { name: "main", existing: false },
+      });
+    expect(approve(approver)).toThrow(ApiError);
+    expect(
+      (
+        fixture.db.prepare("SELECT status FROM registrations WHERE id = ?").get(id) as {
+          status: string;
+        }
+      ).status,
+    ).toBe("pending");
+    approve(fixture.operator)();
+    expect(
+      (
+        fixture.db.prepare("SELECT status FROM registrations WHERE id = ?").get(id) as {
+          status: string;
+        }
+      ).status,
+    ).toBe("approved");
   });
 });
