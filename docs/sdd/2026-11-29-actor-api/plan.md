@@ -16,6 +16,9 @@
       opened as a draft pull request (agention#213).
 - [x] The operator's acceptance of the FRD and rulings on its open choices, recorded verbatim
       (rulings 2 to 6, agention#213).
+- [ ] FRD G2's list of browser mechanics amended to name system-wide thread numbers' old-address
+      lookup, put to the operator in Agention and their answer recorded as a ruling; if they
+      decline, the lookup's place is settled before delivery 3.
 - [ ] The amendment of the separate-releases requirements (FRD C4) put to the operator in Agention,
       with what it would change in that effort's FRD, and their answer recorded here.
 
