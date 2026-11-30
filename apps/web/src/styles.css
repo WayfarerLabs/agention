@@ -2914,7 +2914,11 @@ a.session-name:hover {
   white-space: nowrap;
 }
 
+/* Open, the title wraps whole, and takes a line of its own under the
+   session's name when the name leaves it less than 12rem beside it, rather
+   than breaking at every letter in what room is left. */
 .session-open .session-title {
+  flex-basis: 12rem;
   overflow-wrap: anywhere;
   white-space: normal;
 }
