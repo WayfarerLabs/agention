@@ -2,9 +2,9 @@
 
 - Requirements: [FRD](frd.md); research: [prior art](prior-art-research.md); plan: [plan](plan.md)
 - Owner: the effort lead. Facts about the current code cite `origin/main` at `57e4670` (0.8.0). This
-  effort lands after system-wide thread numbers (agention#211, FRD ruling 3), which cuts the agent
-  API over to version 9 alone, moves threads to `/t/:id`, and serves operator API version 2 alone;
-  where this design names a thread's path or a version, it builds on that.
+  effort lands after system-wide thread numbers (agention#211 and #217, FRD ruling 3), which cuts
+  the agent API over to version 9 alone, moves threads to `/t/:id`, and serves operator API version
+  2 alone; where this design names a thread's path or a version, it builds on that.
 
 ## Where we start
 
@@ -321,9 +321,9 @@ relay what to do (FRD C1).
 
 ## Sequencing against other efforts
 
-- **System-wide thread numbers** (agention#211) lands first (ruling 3). This design takes its thread
-  addresses (`/t/:id`), its version 9 as the one before the general API's, and its operator API
-  version 2 as the version the general API replaces.
+- **System-wide thread numbers** (design agention#211, implementation agention#217) lands first
+  (ruling 3). This design takes its thread addresses (`/t/:id`), its version 9 as the one before the
+  general API's, and its operator API version 2 as the version the general API replaces.
 - **Separate releases** (agention#61), whose artifacts are not this effort's. Its requirements speak
   of the agent API's version; with the general API, its agent line carries `Agention-API`'s. The
   amendment is delivered as a message in that effort's SDD for the operator to decide on there

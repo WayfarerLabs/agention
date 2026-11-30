@@ -3,10 +3,10 @@
 - Requirements: [FRD](frd.md), accepted by the operator on 2026-11-30 (ruling 2); architecture:
   [HLA](hla.md); research: [prior-art-research.md](prior-art-research.md)
 - Vehicle: pull requests in this repository, each complete on its own and merged in order: this SDD,
-  then deliveries 1 to 4, each on its own branch from `main` after system-wide thread numbers
-  (agention#211) has merged (ruling 3). Each delivery carries its own LLD, permanent docs and tests,
-  and checks its boxes in its own pull request, citing it. Each delivery's docs describe only what
-  is true once it merges.
+  then deliveries 1 to 4, each on its own branch from `main` after system-wide thread numbers has
+  shipped (ruling 3): its design (agention#211) and its implementation (agention#217) merged. Each
+  delivery carries its own LLD, permanent docs and tests, and checks its boxes in its own pull
+  request, citing it. Each delivery's docs describe only what is true once it merges.
 - Every delivery runs the private review lanes (project review, complexity pass, correctness lane)
   before it is handed off, then the gates, CI and the published-feedback rounds the operator allows.
 
