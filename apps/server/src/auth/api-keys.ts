@@ -21,17 +21,18 @@ import {
   type Identity,
   identityForApiKey,
   keyRefusalCode,
+  ownPerson,
   type RequestOrigin,
 } from "../identity.ts";
+import { authorizeCall, signedInRecently } from "../policy.ts";
 import { everySession, type Store } from "../store/index.ts";
-import { requireRecentSignIn, signedInSession } from "./browser-sessions.ts";
 import { hashOfSecret, newSecret } from "./secrets.ts";
 
 // The operator's API keys. A key acts as the operator over every session,
 // within the scopes it holds, until it expires or is revoked. Only its hash is
-// stored. Keys are created, listed and revoked only through a browser
-// session, and creating or revoking one needs a recent sign-in, as changing
-// passkeys does; no key can manage keys.
+// stored. The authorization policy keeps creating, listing and revoking keys
+// to a passkey's sign-in, and creating or revoking one to a recent sign-in, as
+// changing passkeys is; no key can manage keys.
 
 const hour = 60 * 60 * 1000;
 const day = 24 * hour;
@@ -113,11 +114,14 @@ export function listApiKeys(store: Store, identity: Identity): ApiKeyList {
   const { db } = store;
   return db.transaction(() => {
     const now = store.clock();
-    const session = signedInSession(db, identity, now);
+    authorizeCall(db, identity, { group: "web", name: "listApiKeys" }, now);
     const rows = db
       .prepare(`${selectKeys} WHERE person_id = ? ORDER BY id DESC`)
-      .all(session.personId) as unknown as KeyRow[];
-    return { keys: rows.map((row) => summaryOf(row, now)), recent: session.recent };
+      .all(ownPerson(db, identity)) as unknown as KeyRow[];
+    return {
+      keys: rows.map((row) => summaryOf(row, now)),
+      recent: signedInRecently(identity, now),
+    };
   });
 }
 
@@ -131,13 +135,13 @@ export function createApiKey(
   const { db } = store;
   return db.transaction(() => {
     const now = store.clock();
-    const session = signedInSession(db, identity, now);
-    requireRecentSignIn(session);
+    authorizeCall(db, identity, { group: "web", name: "createApiKey" }, now);
+    const personId = ownPerson(db, identity);
     const expiresAt = expiryOf(input.expiry, now);
     deleteDead(db, now);
     const { count } = db
       .prepare("SELECT count(*) AS count FROM api_keys WHERE person_id = ?")
-      .get(session.personId) as { count: number };
+      .get(personId) as { count: number };
     if (count >= maxApiKeys) {
       throw invalidInput(
         undefined,
@@ -152,7 +156,7 @@ export function createApiKey(
          RETURNING id, person_id, name, scopes, created_at, expires_at, last_used_at, revoked_at`,
       )
       .get(
-        session.personId,
+        personId,
         input.name,
         JSON.stringify(input.scopes),
         secret.hash,
@@ -176,12 +180,12 @@ export function revokeApiKey(store: Store, identity: Identity, id: number): ApiK
   const { db } = store;
   const revoked = db.transaction(() => {
     const now = store.clock();
-    const session = signedInSession(db, identity, now);
-    requireRecentSignIn(session);
+    authorizeCall(db, identity, { group: "web", name: "revokeApiKey" }, now);
+    const personId = ownPerson(db, identity);
     deleteDead(db, now);
     const found = db
       .prepare("SELECT 1 FROM api_keys WHERE id = ? AND person_id = ?")
-      .get(id, session.personId);
+      .get(id, personId);
     if (found === undefined) {
       throw notFound("id");
     }

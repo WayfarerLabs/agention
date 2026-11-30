@@ -148,6 +148,36 @@ export function identityForApiKey(
   };
 }
 
+// browserSessionOf answers the browser session behind an identity signed in
+// with a passkey, and undefined for any other method, which has no browser of
+// its own: no device, passkey or sign-out is this browser's for it.
+export function browserSessionOf(identity: Identity): BrowserSessionCredential | undefined {
+  return identity.method === "passkey" ? identity.credential : undefined;
+}
+
+// requirePerson refuses, as not_found, an identity that does not act as a
+// person. Enrollment holds it: only a person enrolls a passkey or an API key,
+// for their own account, and only a person approves a session's key,
+// whichever callers the authorization policy admits.
+export function requirePerson(identity: Identity): void {
+  if (identity.actorType !== "person") {
+    throw notFound();
+  }
+}
+
+// ownPerson answers the person an identity acts as, for the records a person
+// holds of their own: their passkeys and API keys. It refuses any other actor
+// as requirePerson does.
+export function ownPerson(db: Database, identity: Identity): number {
+  requirePerson(identity);
+  const row = db.prepare("SELECT person_id FROM actors WHERE id = ?").get(identity.actor) as
+    { person_id: number | null } | undefined;
+  if (row?.person_id === null || row === undefined) {
+    throw notFound();
+  }
+  return row.person_id;
+}
+
 // checkCredential confirms the identity's credential is still live: the
 // registration still approved, the browser session unexpired, the API key
 // neither revoked nor expired. It answers when the credential will expire,

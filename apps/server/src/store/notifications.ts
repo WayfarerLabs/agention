@@ -13,14 +13,10 @@ import {
 } from "@wayfarerlabs/agention-api";
 import { createECDH } from "node:crypto";
 import { recordAudit } from "../audit/record.ts";
-import {
-  requireRecentSignIn,
-  type SignedInSession,
-  signedInSession,
-} from "../auth/browser-sessions.ts";
 import type { Database } from "../database/database.ts";
 import { invalidInput, notFound } from "../errors.ts";
-import type { Identity } from "../identity.ts";
+import { type BrowserSessionCredential, browserSessionOf, type Identity } from "../identity.ts";
+import { authorizeCall, notRecentlySignedIn, signedInRecently } from "../policy.ts";
 import { endpointProblem } from "../push/endpoint.ts";
 import { findOperator } from "./directory.ts";
 import { sessionThreadOf } from "./old-format.ts";
@@ -39,6 +35,17 @@ import { readThread } from "./thread-reads.ts";
 // actorOf is an audit event's actor for an identity.
 const actorOf = (identity: Identity) => ({ kind: "identity", identity }) as const;
 
+// thisBrowser answers the browser session a device's subscription is held
+// under, which only an identity signed in with a passkey has: a subscription
+// is this browser's, so there is none to turn on or refresh without one.
+function thisBrowser(identity: Identity): BrowserSessionCredential {
+  const session = browserSessionOf(identity);
+  if (session === undefined) {
+    throw notFound();
+  }
+  return session;
+}
+
 // readNotifications reads what Settings show of notifications.
 export function readNotifications(
   store: Store,
@@ -47,7 +54,9 @@ export function readNotifications(
 ): NotificationsState {
   const { db } = store;
   return db.transaction(() => {
-    const session = signedInSession(db, identity, store.clock());
+    const now = store.clock();
+    authorizeCall(db, identity, { group: "web", name: "readNotifications" }, now);
+    const current = browserSessionOf(identity)?.id;
     const devices = (
       db
         .prepare(
@@ -55,13 +64,18 @@ export function readNotifications(
            ORDER BY id`,
         )
         .all() as unknown as DeviceRow[]
-    ).map((row) => deviceOf(row, session.id));
+    ).map((row) => deviceOf(row, current));
     const notifying = (
       db.prepare("SELECT id FROM saved_views WHERE notifies = 1 ORDER BY id").all() as {
         id: number;
       }[]
     ).map((row) => row.id);
-    return { public_key: publicKey, recent: session.recent, devices, notifying };
+    return {
+      public_key: publicKey,
+      recent: signedInRecently(identity, now),
+      devices,
+      notifying,
+    };
   });
 }
 
@@ -72,7 +86,7 @@ export function notifyView(store: Store, identity: Identity, id: number): void {
   const { db } = store;
   db.transaction(() => {
     const now = store.clock();
-    signedInSession(db, identity, now);
+    authorizeCall(db, identity, { group: "web", name: "notifyView" }, now);
     const row = db.prepare("SELECT name, view, notifies FROM saved_views WHERE id = ?").get(id) as
       { name: string; view: string; notifies: number } | undefined;
     if (row === undefined) {
@@ -99,7 +113,7 @@ export function stopNotifying(store: Store, identity: Identity, id: number): voi
   const { db } = store;
   db.transaction(() => {
     const now = store.clock();
-    signedInSession(db, identity, now);
+    authorizeCall(db, identity, { group: "web", name: "stopNotifying" }, now);
     const row = db.prepare("SELECT name, notifies FROM saved_views WHERE id = ?").get(id) as
       { name: string; notifies: number } | undefined;
     if (row === undefined) {
@@ -122,7 +136,7 @@ interface DeviceRow {
   accepted_at: number | null;
 }
 
-const deviceOf = (row: DeviceRow, current: string): PushDevice => ({
+const deviceOf = (row: DeviceRow, current: string | undefined): PushDevice => ({
   id: row.id,
   label: row.label,
   created_at: formatTimestamp(row.created_at),
@@ -212,7 +226,7 @@ function updateHeld(
   now: number,
   held: HeldRow,
   subscription: Subscription,
-  session: SignedInSession,
+  session: BrowserSessionCredential,
 ): PushDeviceResult {
   const { db } = store;
   const replaced = (
@@ -247,8 +261,8 @@ function updateHeld(
   return { device: readDevice(db, held.id, session.id) };
 }
 
-// turnOnDevice registers this browser's subscription, with a recent
-// sign-in. An endpoint the server already holds is updated as a refresh
+// turnOnDevice registers this browser's subscription, which the
+// authorization policy keeps to a recent sign-in. An endpoint the server already holds is updated as a refresh
 // updates it, rather than duplicated; a new one takes the place of the
 // subscription this browser session holds, if any, or is added while fewer
 // than maxPushDevices are.
@@ -260,8 +274,8 @@ export function turnOnDevice(
   const { db } = store;
   return db.transaction(() => {
     const now = store.clock();
-    const session = signedInSession(db, identity, now);
-    requireRecentSignIn(session);
+    authorizeCall(db, identity, { group: "web", name: "turnOnDevice" }, now);
+    const session = thisBrowser(identity);
     const subscription = checkedSubscription(input);
     const held = heldRow(db, subscription.endpoint);
     if (held !== undefined) {
@@ -316,7 +330,8 @@ export function refreshDevice(
   const { db } = store;
   return db.transaction(() => {
     const now = store.clock();
-    const session = signedInSession(db, identity, now);
+    authorizeCall(db, identity, { group: "web", name: "refreshDevice" }, now);
+    const session = thisBrowser(identity);
     const subscription = checkedSubscription(input);
     const held = heldRow(db, subscription.endpoint);
     if (held === undefined) {
@@ -328,20 +343,22 @@ export function refreshDevice(
 
 // removeDevice removes a device's subscription. This browser's own needs no
 // recent sign-in, since it is turning this device off; another device's
-// needs one, as revoking an API key does.
+// needs one, as revoking an API key does. Which device a request names is
+// its input, which the authorization policy decides before reading, so this
+// rule is the store's own.
 export function removeDevice(store: Store, identity: Identity, id: number): void {
   const { db } = store;
   db.transaction(() => {
     const now = store.clock();
-    const session = signedInSession(db, identity, now);
+    authorizeCall(db, identity, { group: "web", name: "removeDevice" }, now);
     const row = db
       .prepare("SELECT label, session_id FROM push_subscriptions WHERE id = ?")
       .get(id) as { label: string; session_id: string } | undefined;
     if (row === undefined) {
       throw notFound("id");
     }
-    if (row.session_id !== session.id) {
-      requireRecentSignIn(session);
+    if (row.session_id !== browserSessionOf(identity)?.id && !signedInRecently(identity, now)) {
+      throw notRecentlySignedIn();
     }
     db.prepare("DELETE FROM push_subscriptions WHERE id = ?").run(id);
     recordAudit(store, now, actorOf(identity), "removePushDevice", {

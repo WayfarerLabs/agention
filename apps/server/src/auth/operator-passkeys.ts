@@ -2,26 +2,22 @@ import { formatTimestamp, type PasskeyList, type PasskeyRemoved } from "@wayfare
 import { recordAudit } from "../audit/record.ts";
 import type { Database } from "../database/database.ts";
 import { invalidInput, notFound } from "../errors.ts";
-import type { Identity } from "../identity.ts";
+import { browserSessionOf, type Identity, ownPerson } from "../identity.ts";
+import { authorizeCall, signedInRecently } from "../policy.ts";
 import { everySession, type Store } from "../store/index.ts";
-import {
-  liveSessionsOf,
-  requireRecentSignIn,
-  type SignedInSession,
-  signedInSession,
-} from "./browser-sessions.ts";
+import { liveSessionsOf } from "./browser-sessions.ts";
 
 // The operator's own list of their passkeys: each named, renamed at will, and
-// removed while another remains. Removing one needs a recent sign-in, as
-// adding one does.
+// removed while another remains. The authorization policy keeps removing one
+// to a recent sign-in, as adding one is.
 
-function listOf(db: Database, session: SignedInSession): PasskeyList {
+function listOf(db: Database, identity: Identity, now: number): PasskeyList {
   const rows = db
     .prepare(
       `SELECT id, name, created_at, last_used_at FROM passkeys
        WHERE person_id = ? ORDER BY created_at, id`,
     )
-    .all(session.personId) as {
+    .all(ownPerson(db, identity)) as {
     id: number;
     name: string;
     created_at: number;
@@ -33,16 +29,20 @@ function listOf(db: Database, session: SignedInSession): PasskeyList {
       name: row.name,
       created_at: formatTimestamp(row.created_at),
       ...(row.last_used_at === null ? {} : { last_used_at: formatTimestamp(row.last_used_at) }),
-      current: row.id === session.passkeyId,
+      current: row.id === browserSessionOf(identity)?.passkeyId,
     })),
-    recent: session.recent,
+    recent: signedInRecently(identity, now),
   };
 }
 
 // listPasskeys lists the operator's passkeys, oldest first.
 export function listPasskeys(store: Store, identity: Identity): PasskeyList {
   const { db } = store;
-  return db.transaction(() => listOf(db, signedInSession(db, identity, store.clock())));
+  return db.transaction(() => {
+    const now = store.clock();
+    authorizeCall(db, identity, { group: "web", name: "listPasskeys" }, now);
+    return listOf(db, identity, now);
+  });
 }
 
 // renamePasskey names one of the operator's passkeys anew.
@@ -50,10 +50,10 @@ export function renamePasskey(store: Store, identity: Identity, id: number, name
   const { db } = store;
   return db.transaction(() => {
     const now = store.clock();
-    const session = signedInSession(db, identity, now);
+    authorizeCall(db, identity, { group: "web", name: "renamePasskey" }, now);
     const previous = db
       .prepare("SELECT name FROM passkeys WHERE id = ? AND person_id = ?")
-      .get(id, session.personId) as { name: string } | undefined;
+      .get(id, ownPerson(db, identity)) as { name: string } | undefined;
     if (previous === undefined) {
       throw notFound("id");
     }
@@ -75,15 +75,14 @@ export function removePasskey(store: Store, identity: Identity, id: number): Pas
   const { db } = store;
   const removed = db.transaction(() => {
     const now = store.clock();
-    const session = signedInSession(db, identity, now);
+    authorizeCall(db, identity, { group: "web", name: "removePasskey" }, now);
     const held = db
       .prepare("SELECT id, name FROM passkeys WHERE person_id = ?")
-      .all(session.personId) as { id: number; name: string }[];
+      .all(ownPerson(db, identity)) as { id: number; name: string }[];
     const passkey = held.find((row) => row.id === id);
     if (passkey === undefined) {
       throw notFound("id");
     }
-    requireRecentSignIn(session);
     if (held.length === 1) {
       throw invalidInput("id", "this is your only passkey: add another before removing it");
     }
@@ -93,7 +92,7 @@ export function removePasskey(store: Store, identity: Identity, id: number): Pas
       endedSessions: ended,
     });
     db.prepare("DELETE FROM passkeys WHERE id = ?").run(id);
-    return { signed_out: id === session.passkeyId };
+    return { signed_out: id === browserSessionOf(identity)?.passkeyId };
   });
   store.notifier.notify(everySession);
   return removed;

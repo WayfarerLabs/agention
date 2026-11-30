@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { authenticateApiKey, createApiKey } from "./auth/api-keys.ts";
+import { ApiError } from "./errors.ts";
+import { ownPerson, requirePerson } from "./identity.ts";
 import { Fixture, testOrigin } from "./store/test-fixture.ts";
 
 let fixture: Fixture;
@@ -46,5 +48,16 @@ describe("an identity", () => {
       "signed_request",
       undefined,
     ]);
+  });
+});
+
+describe("enrollment", () => {
+  it("is a person's alone, for their own account", () => {
+    const { identity } = fixture.registerAgent("builder", "main");
+    expect(ownPerson(fixture.db, fixture.operator)).toBe(
+      (fixture.db.prepare("SELECT id FROM people").get() as { id: number }).id,
+    );
+    expect(() => ownPerson(fixture.db, identity)).toThrow(ApiError);
+    expect(() => requirePerson(identity)).toThrow(ApiError);
   });
 });

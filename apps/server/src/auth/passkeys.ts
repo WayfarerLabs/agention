@@ -17,15 +17,19 @@ import type { NamedRef } from "../audit/actions.ts";
 import { recordAudit } from "../audit/record.ts";
 import type { Database } from "../database/database.ts";
 import { invalidInput, unauthenticated } from "../errors.ts";
-import { type Identity, identityForBrowserSession, type RequestOrigin } from "../identity.ts";
+import {
+  type Identity,
+  identityForBrowserSession,
+  ownPerson,
+  type RequestOrigin,
+} from "../identity.ts";
+import { authorizeCall } from "../policy.ts";
 import { everySession, findOperator, insertOperator, type Store } from "../store/index.ts";
 import {
   closeBrowserSession,
   liveSessionsOf,
   type OpenedBrowserSession,
   openBrowserSession,
-  requireRecentSignIn,
-  signedInSession,
 } from "./browser-sessions.ts";
 import { consumePasskeyLink, findPasskeyLink } from "./passkey-links.ts";
 import {
@@ -505,9 +509,9 @@ export async function finishLink(
   return signedIn;
 }
 
-// beginAdding starts adding a passkey, named name, on the device in hand. It
-// needs a recent sign-in, and asks for a passkey other than those the
-// operator holds.
+// beginAdding starts adding a passkey, named name, on the device in hand,
+// asking for a passkey other than those the operator holds. The
+// authorization policy keeps it to a recent sign-in.
 export async function beginAdding(
   store: Store,
   rp: RelyingParty,
@@ -516,13 +520,13 @@ export async function beginAdding(
 ): Promise<Ceremony> {
   const { db } = store;
   const { operatorName, userHandle, exclude } = db.transaction(() => {
-    const session = signedInSession(db, identity, store.clock());
-    requireRecentSignIn(session);
+    authorizeCall(db, identity, { group: "web", name: "beginAddingPasskey" }, store.clock());
+    const personId = ownPerson(db, identity);
     const operator = findOperator(db);
     if (operator === undefined) {
       throw new Error("a signed-in browser has no operator");
     }
-    const held = roomFor(heldPasskeys(db, session.personId));
+    const held = roomFor(heldPasskeys(db, personId));
     return { operatorName: operator.name, userHandle: held.userHandle, exclude: held.credentials };
   });
   const options = await registrationOptions(rp, operatorName, userHandle, exclude);
@@ -554,12 +558,12 @@ export async function finishAdding(
   const passkey = await verifyNewPasskey(rp, challenge, input, userHandle);
   db.transaction(() => {
     const now = store.clock();
-    const session = signedInSession(db, identity, now);
-    requireRecentSignIn(session);
+    authorizeCall(db, identity, { group: "web", name: "finishAddingPasskey" }, now);
+    const personId = ownPerson(db, identity);
     if (!markChallengeUsed(db, challenge, now)) {
       throw challengeGone();
     }
-    const id = insertPasskey(db, session.personId, passkey, name, now, null);
+    const id = insertPasskey(db, personId, passkey, name, now, null);
     recordAudit(store, now, { kind: "identity", identity }, "addPasskey", {
       passkey: { id, name },
     });

@@ -450,11 +450,18 @@ each gives the actor types and methods that may call it and whether a sign-in wi
 minutes must stand behind the call. An operation the rules do not name is refused to every caller as
 `not_found`, as one outside a credential's scopes is, and a call needing a recent sign-in without
 one is `not_allowed`. Every mount asks the policy before reading any input
-([Operations](#operations)). The rules give the agent mount's operations to a session's signed
-requests, the shared operations to the operator through a passkey or an API key, and the web mount's
-own routes to a passkey alone, with a recent sign-in for the changes that need one. No operation's
-declaration, schema or documentation carries any of this, so who may call an operation changes in
-the rules alone.
+([Operations](#operations)). The store asks it again, with the time then, inside the transaction of
+the work behind the web mount's own routes for API keys, passkeys, notifications and changes to
+voice settings, so a request admitted just inside the window whose work runs after it is refused.
+Removing another device's subscription needs a recent sign-in, and removing this browser's own does
+not; since which device a request names is its input, the store checks that one itself. The rules
+give the agent mount's operations to a session's signed requests, the shared operations to the
+operator through a passkey or an API key, and the web mount's own routes to a passkey alone, with a
+recent sign-in for the changes that need one. No operation's declaration, schema or documentation
+carries any of this, so who may call an operation changes in the rules alone.
+
+Enrollment keeps a rule of its own beside the policy: only a person enrolls a passkey or an API key,
+for their own account, and only a person approves a session's key.
 
 An identity holds scopes, `<resource>:<access>` ([HTTP API](#http-api)): a browser session holds
 every one, an API key those the operator gave it, and an agent's registration `threads:write` over

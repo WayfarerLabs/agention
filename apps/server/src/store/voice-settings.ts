@@ -10,10 +10,10 @@ import {
   type VoiceSettingsInput,
 } from "@wayfarerlabs/agention-api";
 import { recordAudit } from "../audit/record.ts";
-import { requireRecentSignIn, signedInSession } from "../auth/browser-sessions.ts";
 import type { Database } from "../database/database.ts";
 import { invalidInput } from "../errors.ts";
 import type { Identity } from "../identity.ts";
+import { authorizeCall } from "../policy.ts";
 import { checkBaseUrl } from "../transcription/base-url.ts";
 import { storageTotals } from "./files.ts";
 import type { Store } from "./store.ts";
@@ -152,7 +152,7 @@ export function saveVoiceSettings(
   const { db } = store;
   return db.transaction(() => {
     const now = store.clock();
-    requireRecentSignIn(signedInSession(db, identity, now));
+    authorizeCall(db, identity, { group: "web", name: "saveVoiceSettings" }, now);
     for (const field of fieldsFrom(environment)) {
       if (input[field] !== undefined) {
         throw invalidInput(field, "is set by the server's environment, so leave it out");
@@ -215,7 +215,7 @@ export function clearVoiceSettings(
   const { db } = store;
   return db.transaction(() => {
     const now = store.clock();
-    requireRecentSignIn(signedInSession(db, identity, now));
+    authorizeCall(db, identity, { group: "web", name: "clearVoiceSettings" }, now);
     db.prepare("DELETE FROM voice_settings").run();
     recordAudit(store, now, { kind: "identity", identity }, "clearVoiceSettings", {});
     return settingsOf(db, environment);
