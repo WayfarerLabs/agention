@@ -18,13 +18,14 @@
       (rulings 2 to 6, agention#213).
 - [x] FRD G2's list of browser mechanics amended to name system-wide thread numbers' old-address
       lookup for as long as it is served, put to the operator in Agention and their answer recorded
-      as a ruling (ruling 9).
-- [x] The amendment of the separate-releases requirements (FRD C4) put to the operator in Agention
-      and their answer recorded (ruling 7), with what it would change in that effort's FRD delivered
-      as a message there
-      (`docs/sdd/2026-11-22-separate-releases/message-2026-11-30-general-api-version.md`).
+      as a ruling (ruling 9, agention#213).
+- [x] The operator's answer on who carries the amendment of the separate-releases requirements (FRD
+      C4) recorded (ruling 7), and the amendment drafted as a message in that effort's SDD for the
+      operator to decide on there
+      (`docs/sdd/2026-11-22-separate-releases/message-2026-11-30-general-api-version.md`,
+      agention#213).
 - [x] FRD C1 amended so the cutover happens once and the general API then serves every version from
-      10, put to the operator in Agention and their answer recorded (ruling 8).
+      10, put to the operator in Agention and their answer recorded (ruling 8, agention#213).
 
 Done when the operator has accepted the FRD and the SDD has merged.
 
@@ -57,13 +58,12 @@ existing test passes unchanged in intent, and `scripts/check.sh` passes.
 
 - [ ] `general-api-lld.md`: the mount at `/api/` and its verifiers; the merged operations (HLA
       "Reads that answer for the caller") on system-wide thread addresses; `participants`; `method`
-      and `authority` in the message answer; `Agention-API`, required, at version 10, with the range
-      of versions served from it; the signed request's `aud`, `htm`, `htu` and `iat`; the web mount
-      attaching the list; the operator API's replacement and its mapping.
+      and `authority` in the message answer; `Agention-API`, required, at version 10 and oldest 10,
+      and its refusal worded for any caller; the signed request's `aud`, `htm`, `htu` and `iat`; the
+      web mount attaching the list; the operator API's replacement and its mapping.
 - [ ] The general API mount at version 10, serving the operation list to API keys and signed
-      requests, with signed requests bound to their request (FRD A7), refusing a missing version or
-      one it does not serve with its fix, and answering each version it serves as that version
-      states, as the agent API does (FRD C1).
+      requests, with signed requests bound to their request (FRD A7), and refusing a missing version
+      or one outside its range, 10 to its own, with its fix (FRD C1).
 - [ ] The agent API left served as system-wide thread numbers leaves it, until delivery 4.
 - [ ] The web mount attaching the same list with the browser session, a test holding its own routes
       to the named browser mechanics plus, until delivery 3, the web-only feature routes it names

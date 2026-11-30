@@ -1,7 +1,7 @@
 # Actor API: Functional Requirements
 
-- Status: Accepted by the operator on 2026-11-30 (ruling 2), with rulings 3 to 9; C1 amended by
-  ruling 8, G2 by ruling 9
+- Status: Accepted by the operator on 2026-11-30 (ruling 2), with rulings 3 to 9; C4 amended by
+  ruling 7, C1 by ruling 8, G2 by ruling 9
 - Date: 2026-11-29
 - Repository: `WayfarerLabs/agention`, which holds this SDD; paths below are relative to its root
 - Ownership: the operator owns these requirements. The effort lead owns the HLA, plan and LLDs and
@@ -73,10 +73,10 @@ client.
 uses is an operation of the general API, with the same scope and the same handler. The web UI keeps
 its own in-process mount for the browser's mechanics only: the passkey ceremonies and the browser
 session they open, the cookie, CSRF and `Origin` checks, signing out, and turning this browser's
-notifications on and off; and, until system-wide thread numbers retires it with its old notification
-fields, that effort's lookup of an old per-session web address (ruling 9). The web mount serves the
-general API's operations from the same list, and a test fails when it serves any other route outside
-those mechanics.
+notifications on and off; and, for as long as system-wide thread numbers serves it, that effort's
+lookup of an old per-session web address (ruling 9). The web mount serves the general API's
+operations from the same list, and a test fails when it serves any other route outside those
+mechanics.
 
 **G3. One policy decides who may call what.** Which actors, which methods and how recent a sign-in
 may call each operation is one authorization decision, made in one place for every operation. The
@@ -244,9 +244,14 @@ kept outside it (bookmarks, shared links, notifications already on a device), wh
 resolves, and asked again (ruling 9).
 
 **8.** "After the general API's one-time cutover at version 10, should later versions keep serving
-older ones (as the agent API does today), or serve the newest only?": "Cut over once".
+older ones (as the agent API does today), or serve the newest only?": "Cut over once", described in
+the ask as "Oldest stays 10; later versions downgrade answers; separate releases' rules carry over".
 
 **9.** "Keep #211's old-address lookup (old bookmarks, shared links and notifications already on
-devices keep opening their thread)?": "Keep it 30 days". The lookup's lifetime is system-wide thread
-numbers' requirement N8, whose amendment is that effort's to record; this effort names the lookup in
-G2 for as long as it is served.
+devices keep opening their thread)?": "Keep it 30 days". The ask described that option as removing
+the lookup with system-wide thread numbers' temporary notification fields, which was wrong about
+that effort: it keeps the lookup with no end date, for old addresses and to move unsent drafts until
+browser drafts move to the server. Message 15 corrected this and put the lookup's lifetime to the
+operator again. That lifetime is system-wide thread numbers' requirement N8 and its draft move,
+whatever the answer, so it is that effort's to record; this effort names the lookup in G2 for as
+long as it is served.

@@ -80,10 +80,9 @@ Two mounts, one operation list, one authorization policy and one version line:
 - **One more web route, from system-wide thread numbers.** Its lookup from an old per-session web
   address to a thread (`GET /s/:agent/:session/threads/:number/id`, web mount only) serves old
   browser addresses, old service workers' notifications and draft moves, and its E1 keeps the
-  per-session number out of both APIs. It is a browser mechanic for as long as it is served (FRD G2,
-  ruling 9): kept on the web mount and named in the parity test's list until system-wide thread
-  numbers removes it with its old notification fields, in the first release more than 30 days after
-  its own.
+  per-session number out of both APIs. It is a browser mechanic for as long as that effort serves it
+  (FRD G2, ruling 9): kept on the web mount and named in the parity test's list. When it goes is
+  that effort's decision, not this design's.
 - **The agent API and the operator API are no longer served** once the bridge has moved (FRD C1,
   C2): no frozen mount remains. A plugin speaking the agent API is refused with its fix, and the
   operator API guide maps each operator API version 2 operation to the general API's.
@@ -298,9 +297,13 @@ ruling 11 ("`/attention` stays web-only") as the operator ruled (ruling 6).
   another version's answers (FRD C1).
 - **A range from 10.** The cutover happens once (ruling 8): the general API's oldest version is 10,
   and later versions keep serving every version from it, leaving out the fields added after the
-  version a request states, as the agent API does today (`agent-api-version.ts:31-137`). That
-  mechanism moves to the general API mount unchanged, so a plugin left as it was keeps working when
-  the server is upgraded, and the separate-releases effort's "behind" stays a notice, not a refusal.
+  version a request states, as the agent API's rule does, so a plugin left as it was keeps working
+  when the server is upgraded and the separate-releases effort's "behind" stays a notice, not a
+  refusal. The range check is `requireServedAgentApiVersion`'s (`agent-api-version.ts:37-62`),
+  reworded for any caller and without its missing-header default. System-wide thread numbers deletes
+  the answer reshaping, since nothing needs it at one version; with only 10 served the general API
+  needs none either, and the reshaping returns with the first field added after 10, as
+  `CONTRIBUTING.md` "The agent API" describes.
 - **One rule for change.** Every change to the contract bumps the version, as the agent API's rule
   is today, so the bridge and an operator's program get the same promise. ADR 0005's in-place change
   of meaning does not apply to the general API; the effort's ADR says so.
@@ -323,10 +326,10 @@ relay what to do (FRD C1).
   version 2 as the version the general API replaces.
 - **Separate releases** (agention#61), whose artifacts are not this effort's. Its requirements speak
   of the agent API's version; with the general API, its agent line carries `Agention-API`'s. The
-  amendment, which renames those terms and starts that effort's delivery 1 after this effort's
-  delivery 2, is delivered as a message in that effort's SDD for the operator to accept there
-  (ruling 7). Its rules carry over unchanged, since the general API keeps the agent API's range of
-  versions (ruling 8).
+  amendment is delivered as a message in that effort's SDD for the operator to decide on there
+  (ruling 7). Most of its rules carry over, since the general API keeps the agent API's range of
+  versions (ruling 8); the message names the ones the cutover changes, and asks that effort's
+  contract split to start after this effort's delivery 2 and its bridge-side work after delivery 4.
 - **Session monitoring and nudge** (agention#120, #140, #152, #157), which lands after this effort.
   Its agent API additions become general API versions and fields when it is rebased.
 
