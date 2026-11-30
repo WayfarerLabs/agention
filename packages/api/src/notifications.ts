@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { threadId } from "./bounds.ts";
+import { queryNumber, threadId } from "./bounds.ts";
 import { oldPushFields } from "./old-format.ts";
 import { savedViewId } from "./saved-views.ts";
 import { singleLineText } from "./text.ts";
@@ -7,9 +7,9 @@ import type { ThreadFilters } from "./thread-lists.ts";
 
 // Notifications: the operator's devices that receive Web Push, and the saved
 // views that notify, a view notifying when an agent's message leaves a thread
-// its list keeps. Only the web UI reaches them until a later release makes
-// them operations of the general API, which meanwhile neither changes nor
-// shows them, and no agent route does.
+// its list keeps. They are operations of the general API that the server
+// keeps to a passkey's sign-in, so only the web UI reaches them, and no API
+// key or agent does.
 
 // The filters that keep a saved view from notifying while they are on:
 // search, since a notification never acts on what messages say, and overdue
@@ -40,6 +40,10 @@ export function refusedFiltersOn(filters: ThreadFilters): NotifyRefusedFilter[] 
 export const maxPushDevices = 10;
 
 export const pushDeviceId = z.number().int().min(1).max(Number.MAX_SAFE_INTEGER);
+
+// A device's path parameter, here beside its id rather than with the other
+// paths' (routes.ts), which this file's imports reach.
+export const pushDeviceParams = z.object({ id: queryNumber(pushDeviceId) });
 
 // What a device reported of its browser and platform, as "Chrome on Android".
 export const pushDeviceLabel = singleLineText({ min: 1, max: 60 });

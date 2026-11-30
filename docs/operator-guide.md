@@ -810,9 +810,10 @@ keys**. **Create an API key** asks for:
   A write or approve scope includes its resource's read; `sessions:write` and `sessions:approve`
   include neither the other. `sessions:approve` lets whoever holds the key let an agent into your
   sessions, where it writes to you as any agent does, so give it only to a program that decides
-  registrations for you. No key, whatever its scopes, can manage keys, passkeys or Settings, Storage
-  among them, or dictate: those need your passkey. Nor can it report a session's status or read a
-  session's own thread list and wait, which are the session's.
+  registrations for you. No key, whatever its scopes, can manage keys, passkeys, Settings, Storage
+  among them, or notifications, or dictate: those need your passkey, and the form offers no scope
+  for them. Nor can it report a session's status or read a session's own thread list and wait, which
+  are the session's.
 
 - **Expiry**: 7, 30 (the default), 60 or 90 days; a date you choose, up to a year away, through
   whose end the key works; or no expiry. A key without an expiry works until you revoke it, so if it

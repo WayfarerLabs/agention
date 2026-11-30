@@ -1,20 +1,15 @@
 import {
-  apiKeyCreateInput,
   newPasskeyInput,
-  notifyViewInput,
   passkeyLinkBeginInput,
   passkeyNameInput,
   pushSubscriptionInput,
   type SessionState,
   signInFinishInput,
-  voiceSettingsInput,
 } from "@wayfarerlabs/agention-api";
 import { type Context, Hono, type MiddlewareHandler } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import type { FailureRecorder } from "../audit/record.ts";
-import { createApiKey, listApiKeys, revokeApiKey } from "../auth/api-keys.ts";
 import { resumeBrowserSession, signOut } from "../auth/browser-sessions.ts";
-import { listPasskeys, removePasskey, renamePasskey } from "../auth/operator-passkeys.ts";
 import {
   beginAdding,
   beginLink,
@@ -29,30 +24,14 @@ import {
 import { challengeLifetime } from "../auth/sealed-challenges.ts";
 import { unauthenticated } from "../errors.ts";
 import { admitCall, type WebRouteName } from "../policy.ts";
-import {
-  clearVoiceSettings,
-  findOperator,
-  readSettings,
-  saveVoiceSettings,
-  type Store,
-  type VoiceEnvironment,
-} from "../store/index.ts";
-import {
-  notifyView,
-  readNotifications,
-  refreshDevice,
-  removeDevice,
-  stopNotifying,
-  turnOnDevice,
-} from "../store/notifications.ts";
-import type { TranscriptionProvider } from "../transcription/provider.ts";
-import { apiKeyOf, parseBody, passkeyOf, pushDeviceOf, savedViewOf } from "./input.ts";
-import { addOldThreadLookup } from "./old-format.ts";
+import { findOperator, type Store } from "../store/index.ts";
+import { refreshDevice, turnOffDevice, turnOnDevice } from "../store/notifications.ts";
 import { generalOperations } from "./general-operations.ts";
-import { addOperations, type IdentityEnv } from "./operations.ts";
+import { parseBody } from "./input.ts";
+import { addOldThreadLookup } from "./old-format.ts";
+import { addOperations, type IdentityEnv, type Services } from "./operations.ts";
 import { requestOrigin } from "./origin.ts";
 import type { RateBudgets } from "./rates.ts";
-import { transcribe } from "./transcription-route.ts";
 import { isMutation, passkeyVerifier } from "./verifiers.ts";
 
 // The cookies a server sets: its browser session and a passkey ceremony's
@@ -81,11 +60,8 @@ export interface WebApiOptions {
   // The server's name, the relying party's name a new passkey carries.
   name: string;
   budgets: RateBudgets;
-  // The voice settings the server's environment supplies.
-  voiceEnvironment: VoiceEnvironment;
-  transcription: TranscriptionProvider;
-  // The server's push public key, base64url, which a browser subscribes with.
-  pushPublicKey: string;
+  // The server's configuration, which some operations read.
+  services: Services;
   log: (message: string) => void;
   recordFailure: FailureRecorder;
   // Aborts when the server shuts down.
@@ -102,7 +78,7 @@ function signedIn(operatorName: string, csrfToken: string): SessionState {
 // and carry the session's CSRF token, and any request with an Authorization
 // header is refused, so an agent's token never works here.
 export function webApi(options: WebApiOptions): Hono<IdentityEnv> {
-  const { store, origin, name, budgets, voiceEnvironment, recordFailure } = options;
+  const { store, origin, name, budgets, recordFailure } = options;
   const rp = relyingParty(origin, name);
   // A failed sign-in or link has no actor; once it has spent its budget, it
   // is recorded under the request it arrived as.
@@ -220,11 +196,8 @@ export function webApi(options: WebApiOptions): Hono<IdentityEnv> {
     return c.json(state);
   });
 
-  // The operator's passkeys. Adding one on this device is a ceremony like the
-  // others, run by a signed-in browser.
-  api.get("/passkeys", admitBrowser("listPasskeys"), (c) =>
-    c.json(listPasskeys(store, c.var.identity)),
-  );
+  // Adding a passkey on this device is a ceremony like the others, run by a
+  // signed-in browser with a recent sign-in.
   api.post("/passkeys/register/begin", admitBrowser("beginAddingPasskey"), async (c) => {
     const { name } = await parseBody(c, passkeyNameInput);
     return started(c, await beginAdding(store, rp, c.var.identity, name));
@@ -235,83 +208,29 @@ export function webApi(options: WebApiOptions): Hono<IdentityEnv> {
     await finishAdding(store, rp, sealed, c.var.identity, input);
     return c.json({});
   });
-  api.post("/passkeys/:id/name", admitBrowser("renamePasskey"), async (c) => {
-    const id = passkeyOf(c);
-    const { name } = await parseBody(c, passkeyNameInput);
-    renamePasskey(store, c.var.identity, id, name);
-    return c.json({});
-  });
-  api.post("/passkeys/:id/remove", admitBrowser("removePasskey"), (c) => {
-    const removed = removePasskey(store, c.var.identity, passkeyOf(c));
-    if (removed.signed_out) {
-      deleteCookie(c, sessionCookie, cookieAttributes);
-    }
-    return c.json(removed);
-  });
 
-  // The operator's settings. Every voice change needs a recent sign-in, as
-  // changing passkeys does.
-  api.get("/settings", admitBrowser("readSettings"), (c) =>
-    c.json(readSettings(store, voiceEnvironment)),
-  );
-  api.post("/settings/voice", admitBrowser("saveVoiceSettings"), async (c) => {
-    const input = await parseBody(c, voiceSettingsInput);
-    return c.json(saveVoiceSettings(store, c.var.identity, voiceEnvironment, input));
-  });
-  api.post("/settings/voice/clear", admitBrowser("clearVoiceSettings"), (c) =>
-    c.json(clearVoiceSettings(store, c.var.identity, voiceEnvironment)),
-  );
-  // Transcribing spends no rate budget: the budgets guard against failed
-  // authentication and agents' submissions, and a signed-in operator
-  // dictating is neither.
-  api.post("/transcriptions", admitBrowser("transcribe"), (c) =>
-    transcribe(c, store, voiceEnvironment, options.transcription, options.log),
-  );
-
-  // The operator's API keys, which only a browser session manages. Creating
-  // and revoking one needs a recent sign-in, as changing passkeys does.
-  api.get("/keys", admitBrowser("listApiKeys"), (c) => c.json(listApiKeys(store, c.var.identity)));
-  api.post("/keys", admitBrowser("createApiKey"), async (c) =>
-    c.json(createApiKey(store, c.var.identity, await parseBody(c, apiKeyCreateInput))),
-  );
-  api.post("/keys/:id/revoke", admitBrowser("revokeApiKey"), (c) =>
-    c.json(revokeApiKey(store, c.var.identity, apiKeyOf(c))),
-  );
-
-  // Notifications: this browser's device and the others, and which saved
-  // views notify, which only a browser session manages or sees. Turning a
-  // device on and removing another need a recent sign-in, as API keys do;
-  // turning this device off, refreshing its subscription, and turning a
-  // view's notifying on or off need none.
-  api.get("/notifications", admitBrowser("readNotifications"), (c) =>
-    c.json(readNotifications(store, c.var.identity, options.pushPublicKey)),
-  );
+  // This browser's device: turning it on needs a recent sign-in, as API keys
+  // do; refreshing its subscription and turning it off need none.
   api.post("/notifications/devices", admitBrowser("turnOnDevice"), async (c) =>
     c.json(turnOnDevice(store, c.var.identity, await parseBody(c, pushSubscriptionInput))),
   );
   api.post("/notifications/devices/refresh", admitBrowser("refreshDevice"), async (c) =>
     c.json(refreshDevice(store, c.var.identity, await parseBody(c, pushSubscriptionInput))),
   );
-  api.post("/notifications/devices/:id/remove", admitBrowser("removeDevice"), (c) => {
-    removeDevice(store, c.var.identity, pushDeviceOf(c));
-    return c.json({});
-  });
-  api.post("/notifications/views", admitBrowser("notifyView"), async (c) => {
-    const { view } = await parseBody(c, notifyViewInput);
-    notifyView(store, c.var.identity, view);
-    return c.json({});
-  });
-  api.post("/notifications/views/:id/remove", admitBrowser("stopNotifying"), (c) => {
-    stopNotifying(store, c.var.identity, savedViewOf(c));
+  api.post("/notifications/devices/off", admitBrowser("turnOffDevice"), (c) => {
+    turnOffDevice(store, c.var.identity);
     return c.json({});
   });
 
   addOldThreadLookup(api, store, admitBrowser("findThreadId")); // Old format (agention#218): old addresses.
 
-  // Every operation an API key may call, for the browser session, which
-  // holds every scope.
+  // The general API's operations, for the browser session, which holds every
+  // scope. Those the authorization policy keeps to a passkey's sign-in, as
+  // managing keys and passkeys, Settings and notifications are, are served
+  // here alone in practice, since no key or signed request has one.
   addOperations(api, generalOperations, {
     store,
+    services: options.services,
     group: "general",
     shutdown: options.shutdown,
     log: options.log,

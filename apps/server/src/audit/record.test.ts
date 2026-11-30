@@ -59,7 +59,10 @@ describe("recording", () => {
   it("times an event as its write, by the clock the write read", () => {
     // A clock that moves on every read, so a second read tells.
     let ticks = fixture.now;
-    const store = createStore(fixture.db, { clock: () => (ticks += 1) });
+    const store = createStore(fixture.db, {
+      clock: () => (ticks += 1),
+      grantableScopes: fixture.store.grantableScopes,
+    });
     createApiKey(store, fixture.operator, {
       name: "ci",
       scopes: ["threads:read"],

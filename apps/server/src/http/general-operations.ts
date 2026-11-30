@@ -102,7 +102,9 @@ import {
   waitForEverySession,
   waitForThreads,
 } from "../store/index.ts";
+import { grantableScopes, rules } from "../policy.ts";
 import { type Declaration, type Operation, operation } from "./operations.ts";
+import { settingsOperations } from "./settings-operations.ts";
 import { RateLimitedError } from "./rates.ts";
 import { threadOperations } from "./thread-operations.ts";
 
@@ -615,7 +617,12 @@ export const generalOperations: readonly GeneralOperation[] = [
     response: registrationResult,
     handler: ({ store, identity, params }) => revokeRegistration(store, identity, params.id),
   }),
+
+  ...settingsOperations,
 ];
+
+// The scopes a key may hold, which agention serve gives the store.
+export const grantable: readonly Scope[] = grantableScopes(generalOperations, rules.general);
 
 // Registration is the one route a key the operator has not approved may call,
 // on the general API and the agent API alike, so it authenticates in its own

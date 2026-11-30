@@ -18,6 +18,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import type { Database } from "../database/database.ts";
 import { openTestDatabase } from "../database/test-database.ts";
+import { grantable } from "../http/general-operations.ts";
 import {
   type Identity,
   identityForBrowserSession,
@@ -134,6 +135,7 @@ export class Fixture {
     storeName(this.db, options.name ?? "Agention");
     this.store = createStore(this.db, {
       clock: () => this.now,
+      grantableScopes: grantable,
       ...(options.quietAfter === undefined ? {} : { quietAfter: options.quietAfter }),
       ...(options.afterAgentMessage === undefined
         ? {}

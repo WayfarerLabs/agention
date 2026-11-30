@@ -5,9 +5,10 @@ import { issuePasskeyLink } from "../auth/passkey-links.ts";
 import { TestAuthenticator, TestBrowser } from "./test-browser.ts";
 import { codeOf, Harness } from "./test-harness.ts";
 
-// Notifications on the web mount, which alone reaches them, and what an API
-// key holding saved-views:write does to a view's notifying through the
-// general API.
+// Notifications on the web mount, which alone reaches them, since the
+// authorization policy keeps them to a passkey's sign-in, and what an API key
+// holding saved-views:write does to a view's notifying through the general
+// API.
 
 let harness: Harness;
 
@@ -61,6 +62,24 @@ describe("the web mount", () => {
     ]);
   });
 
+  it("turns this browser's device off with no recent sign-in, and removes one by id only with one", async () => {
+    const on = await harness.web("POST", "/notifications/devices", subscription());
+    const { id } = (on.body as { device: { id: number } }).device;
+    harness.fixture.advance(10 * 60 * 1000);
+    const removed = await harness.web("POST", `/notifications/devices/${id}/remove`);
+    expect(codeOf(removed)).toBe("not_allowed");
+    expect(codeOf(await harness.web("POST", "/notifications/devices/off"))).toBe("ok");
+    expect((await state()).devices).toEqual([]);
+    expect(codeOf(await harness.web("POST", "/notifications/devices/off"))).toBe("not_found");
+    harness.signIn();
+    const again = await harness.web("POST", "/notifications/devices", subscription());
+    const removing = (again.body as { device: { id: number } }).device.id;
+    expect(codeOf(await harness.web("POST", `/notifications/devices/${removing}/remove`))).toBe(
+      "ok",
+    );
+    expect((await state()).devices).toEqual([]);
+  });
+
   it("refuses a body that breaks a bound, naming the field", async () => {
     const good = subscription();
     for (const [body, field] of [
@@ -108,12 +127,15 @@ describe("the web mount", () => {
 });
 
 describe("the general API", () => {
-  it("has no notification route", async () => {
+  it("refuses a key every notification operation and route as not_found", async () => {
     const { secret } = await harness.createKey(["saved-views:write", "threads:write"]);
     for (const [method, path] of [
       ["GET", "/notifications"],
       ["POST", "/notifications/devices"],
+      ["POST", "/notifications/devices/off"],
+      ["POST", "/notifications/devices/1/remove"],
       ["POST", "/notifications/views"],
+      ["POST", "/notifications/views/1/remove"],
     ] as const) {
       expect(
         codeOf(await harness.operator(secret, method, path, method === "GET" ? undefined : {})),

@@ -23,11 +23,20 @@ import type { TranscriptionProvider } from "../transcription/provider.ts";
 import { Fixture } from "../store/test-fixture.ts";
 import { createApp, securityHeaderValues } from "./app.ts";
 import { type ListenAddress, type Listening, listen } from "./listener.ts";
+import type { Services } from "./operations.ts";
 import type { Rates } from "./rates.ts";
 import { cookieNames } from "./web-api.ts";
 
 export const origin = "https://agention.test";
 export const host = "agention.test";
+
+// The server's configuration for a test calling operations outside an app:
+// voice off, a provider that hears nothing and a push key no device holds.
+export const testServices: Services = {
+  voiceEnvironment: {},
+  transcription: { transcribe: () => Promise.resolve("") },
+  pushPublicKey: "",
+};
 
 // The cookies a server at the test origin sets.
 export const { session: sessionCookie, challenge: challengeCookie } = cookieNames(origin);

@@ -7,9 +7,9 @@ import { beginAdding, finishAdding, relyingParty } from "../auth/passkeys.ts";
 import { TestAuthenticator } from "../auth/test-authenticator.ts";
 import { ApiError } from "../errors.ts";
 import type { Identity } from "../identity.ts";
-import { decideCall, recentSignInWindow, rules, type WebRouteName } from "../policy.ts";
+import { type Call, decideCall, recentSignInWindow, rules, type WebRouteName } from "../policy.ts";
 import { clearVoiceSettings, findOperator, saveVoiceSettings } from "./index.ts";
-import { turnOnDevice } from "./notifications.ts";
+import { removeDevice, turnOnDevice } from "./notifications.ts";
 import { Fixture, insertTestPasskey } from "./test-fixture.ts";
 
 // A request the policy admits just inside the recent sign-in's window, whose
@@ -41,8 +41,9 @@ const device = () => {
   };
 };
 
-// The work behind each route needing a recent sign-in, run as identity.
-// prepare runs while the sign-in is still recent, and answers the work.
+// The work behind each operation or route needing a recent sign-in, run as
+// identity. prepare runs while the sign-in is still recent, and answers the
+// work.
 const work: Record<string, (identity: Identity) => Promise<() => unknown>> = {
   createApiKey: async (identity) => () =>
     createApiKey(fixture.store, identity, {
@@ -84,7 +85,22 @@ const work: Record<string, (identity: Identity) => Promise<() => unknown>> = {
     ),
   clearVoiceSettings: async (identity) => () => clearVoiceSettings(fixture.store, identity, {}),
   turnOnDevice: async (identity) => () => turnOnDevice(fixture.store, identity, device()),
+  removeDevice: async (identity) => {
+    const { device: added } = turnOnDevice(fixture.store, identity, device());
+    return () => removeDevice(fixture.store, identity, added.id);
+  },
 };
+
+// The calls whose rule needs a recent sign-in, the general API's and the web
+// mount's own.
+const recentCalls: Call[] = [
+  ...Object.entries(rules.general)
+    .filter(([, rule]) => rule.recentSignIn)
+    .map(([name]) => ({ group: "general", name }) as const),
+  ...Object.entries(rules.web)
+    .filter(([, rule]) => rule.recentSignIn)
+    .map(([name]) => ({ group: "web", name: name as WebRouteName }) as const),
+];
 
 const auditEvents = () =>
   (fixture.db.prepare("SELECT count(*) AS count FROM audit_events").get() as { count: number })
@@ -103,24 +119,18 @@ async function codeOf(fn: () => unknown): Promise<string> {
 }
 
 describe("work needing a recent sign-in", () => {
-  it("is named for every route whose rule needs one", () => {
-    expect(Object.keys(work).sort()).toEqual(
-      Object.entries(rules.web)
-        .filter(([, rule]) => rule.recentSignIn)
-        .map(([name]) => name)
-        .sort(),
-    );
+  it("is named for every operation and route whose rule needs one", () => {
+    expect(Object.keys(work).sort()).toEqual(recentCalls.map((call) => call.name).sort());
   });
 
-  it.each(Object.keys(work))(
+  it.each(recentCalls.map((call) => [call.name, call] as const))(
     "%s is refused once the window ends, though admitted just inside it",
-    async (name) => {
+    async (name, call) => {
       const signedInAt = fixture.now;
       fixture.advance(recentSignInWindow - 1);
       const run = await (work[name] as (identity: Identity) => Promise<() => unknown>)(
         fixture.operator,
       );
-      const call = { group: "web", name: name as WebRouteName } as const;
       expect(decideCall(fixture.operator, call, fixture.now)).toBe("allowed");
       const before = auditEvents();
       fixture.advance(1);

@@ -2,7 +2,7 @@ import { formatTimestamp, type PasskeyList, type PasskeyRemoved } from "@wayfare
 import { recordAudit } from "../audit/record.ts";
 import type { Database } from "../database/database.ts";
 import { invalidInput, notFound } from "../errors.ts";
-import { browserSessionOf, checkCredential, type Identity, ownPerson } from "../identity.ts";
+import { authorizeScope, browserSessionOf, type Identity, ownPerson } from "../identity.ts";
 import { authorizeCall, signedInRecently } from "../policy.ts";
 import { everySession, type Store } from "../store/index.ts";
 import { liveSessionsOf } from "./browser-sessions.ts";
@@ -40,7 +40,7 @@ export function listPasskeys(store: Store, identity: Identity): PasskeyList {
   const { db } = store;
   return db.transaction(() => {
     const now = store.clock();
-    checkCredential(db, identity, now);
+    authorizeScope(db, identity, "passkeys:read", now);
     return listOf(db, identity, now);
   });
 }
@@ -50,7 +50,7 @@ export function renamePasskey(store: Store, identity: Identity, id: number, name
   const { db } = store;
   return db.transaction(() => {
     const now = store.clock();
-    checkCredential(db, identity, now);
+    authorizeScope(db, identity, "passkeys:write", now);
     const previous = db
       .prepare("SELECT name FROM passkeys WHERE id = ? AND person_id = ?")
       .get(id, ownPerson(db, identity)) as { name: string } | undefined;
@@ -75,7 +75,8 @@ export function removePasskey(store: Store, identity: Identity, id: number): Pas
   const { db } = store;
   const removed = db.transaction(() => {
     const now = store.clock();
-    authorizeCall(db, identity, { group: "web", name: "removePasskey" }, now);
+    authorizeCall(db, identity, { group: "general", name: "removePasskey" }, now);
+    authorizeScope(db, identity, "passkeys:write", now);
     const held = db
       .prepare("SELECT id, name FROM passkeys WHERE person_id = ?")
       .all(ownPerson(db, identity)) as { id: number; name: string }[];

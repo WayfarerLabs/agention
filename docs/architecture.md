@@ -463,17 +463,17 @@ minutes must stand behind the call. An operation the rules do not name is refuse
 one is `not_allowed`. Every mount asks the policy before reading any input
 ([Operations](#operations)). The work behind each route whose rule needs a recent sign-in asks it
 again, inside its transaction with the time then, so a request admitted just inside the window whose
-work runs after it is refused; the work behind the other web routes confirms only that the
-credential is still live. Removing another device's subscription needs a recent sign-in, and
-removing this browser's own does not; since which device a request names is its input, the store
-checks that one itself. The rules give the agent API's operations to a session's signed requests; of
-the general API's, a thread's operations and starting one to either party through any method, the
-session's own status, thread list and wait to a session's signed requests, and the rest to the
-operator through a passkey or an API key; and the web mount's own routes to a passkey alone, with a
-recent sign-in for the changes that need one. A caller the rules refuse is answered `not_found`, and
-an API key so refused is recorded in the audit log ([Audit log](#audit-log)). No operation's
-declaration, schema or documentation carries any of this, so who may call an operation changes in
-the rules alone.
+work runs after it is refused; the work behind the others confirms that the credential is still live
+and, for an operation, that it holds the operation's scope. The rules give the agent API's
+operations to a session's signed requests; of the general API's, a thread's operations and starting
+one to either party through any method, the session's own status, thread list and wait to a
+session's signed requests, the operator's keys, passkeys, Settings, notifications and transcribing
+to a passkey alone, and the rest to the operator through a passkey or an API key; and the web
+mount's own routes, the browser's mechanics, to a passkey alone. A change to who can act as the
+operator or where their voice goes, and turning a device on or removing one, need a recent sign-in.
+A caller the rules refuse is answered `not_found`, and an API key so refused is recorded in the
+audit log ([Audit log](#audit-log)). No operation's declaration, schema or documentation carries any
+of this, so who may call an operation changes in the rules alone.
 
 Enrollment keeps a rule of its own beside the policy: only a person enrolls a passkey or an API key,
 for their own account, and only a person approves a session's key.
@@ -1101,9 +1101,14 @@ A mount builds its routes from a list of operations. Each route:
 The store confirms the scope again inside the operation's transaction
 ([Authorization](#authorization)).
 
-An operation whose body or answer is a file's bytes declares it as bytes (`BytesBody`,
-`BytesAnswer`), with what the documentation says of it: the mount reads no such body, the handler
-reads the bytes from the request, and it answers a response it built, its bytes streamed.
+An operation whose body or answer is bytes, a file's or a recording's, declares it as bytes
+(`BytesBody`, `BytesAnswer`), with what the documentation says of it: the mount reads no such body,
+the handler reads the bytes from the request, and it answers a response it built, its bytes
+streamed.
+
+A handler runs with the store and the server's configuration (`Services`): the voice settings the
+environment supplies, the transcription provider and the push public key, which Settings,
+transcribing and notifications read.
 
 ### General operations
 
@@ -1111,10 +1116,11 @@ General operations (`general-operations.ts`) are every operation of the general 
 one scope it requires. Being in the list is what puts an operation on the general API, so one left
 out is not there, and the authorization policy decides who may call each one in it. The list holds a
 thread's operations (`thread-operations.ts`), starting a thread, the session's own status, thread
-list and wait, and the operator's operations below. The web mount attaches the same list to the
-browser session, which holds every scope, so the web UI calls each operation the general API serves,
-by the same handler and under the same rule; the policy refuses the session's own to it as
-`not_found`.
+list and wait, and the operator's operations below, with what the web UI's Settings manage, the API
+keys, passkeys, settings, transcribing and notifications, in `settings-operations.ts`. The web mount
+attaches the same list to the browser session, which holds every scope, so the web UI calls each
+operation the general API serves, by the same handler and under the same rule; the policy refuses
+the session's own to it as `not_found`.
 
 - **Starting a thread** is one operation, `startThread`, on `POST /s/:agent/:session/threads`: a
   session starts one with the operator, as `createThread` does on the agent API, and the operator
@@ -1133,24 +1139,53 @@ by the same handler and under the same rule; the policy refuses the session's ow
 - **A message's provenance.** Each message answers the `method` that wrote it, `passkey`, `api_key`
   or `signed_request`, leaving it out for one written before it was recorded, and its `authority`,
   which is its author.
+- **Kept to a passkey's sign-in.** The API keys (`GET /keys`, `POST /keys`,
+  `POST /keys/:id/revoke`), the passkeys (`GET /passkeys`, `POST /passkeys/:id/name`,
+  `POST /passkeys/:id/remove`), the settings (`GET /settings`, which includes the space attachments
+  take, `POST /settings/voice` and `POST /settings/voice/clear`), transcribing
+  (`POST /transcriptions`, whose body is a recording sent as `audio/webm`, `audio/mp4` or
+  `audio/ogg`, at least 1,000 bytes, under the same body cap as every other; [Voice](#voice)), and
+  the notifications (`GET /notifications`, `POST /notifications/devices/:id/remove`,
+  `POST /notifications/views` and `POST /notifications/views/:id/remove`;
+  [Notifications](#notifications)) are operations, documented as every other, which the policy keeps
+  to the browser session, so no key or signed request reaches them whatever its scopes. Removing a
+  passkey ends the browser sessions it signed in in the store, this one's included, and answers
+  `signed_out`; it sets no cookie, and the cookie left naming the ended session lets nothing in
+  until the browser drops it. Transcribing spends no rate budget.
+- **The scopes a key may hold** are those some operation the policy lets an API key call requires
+  (`grantableScopes` in `policy.ts`), which `agention serve` gives the store, since the store cannot
+  reach the operations; the key list answers them as `grantable_scopes` and the key form offers
+  them, and the store refuses creating a key with another as `invalid_input` on `scopes`, so no key
+  holds a scope that grants it nothing today and would widen what it reaches the day the policy
+  opens an operation to keys.
 
-| Scope               | Grants                                                                                                                                                                                                                                                                                                                                              |
-| ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `threads:read`      | The thread list (`GET /threads`), its counts (`GET /threads/counts`), the threads above and below one in it (`GET /t/:id/neighbors`), the wait across sessions (`GET /wait`), what waits on the operator (`GET /attention`), a thread with its messages, a thread's files and the file a message carries                                            |
-| `threads:write`     | Starting a thread on a session, sending a message, marking a thread read or unread and archiving it, bulk read and archive (`POST /reads` and `POST /archives`), the actions on many threads, named (`POST /threads/actions`) or matching the list's filters (`POST /threads/actions/matching`), and uploading a file and removing a pending upload |
-| `sessions:read`     | The sessions view (`GET /sessions`), a session's log (`GET /s/:agent/:session/updates`), the groups and tags (`GET /groups-and-tags`) and the registrations (`GET /registrations`)                                                                                                                                                                  |
-| `sessions:write`    | The log's read mark and the groups' and tags' writes, each a POST naming its action (`/groups`, `/groups/order`, `/groups/:id/name`, `/groups/:id/color`, `/groups/:id/remove`, `/tags`, `/tags/:tag/name`, `/tags/:tag/color`, `/tags/:tag/remove`, `/s/:agent/:session/group`, `/s/:agent/:session/tags` and `/agents/:agent/tags`)               |
-| `sessions:approve`  | Approving, rejecting and revoking a registration, with `sessions:write` too for an approval that gives the session's group or tags                                                                                                                                                                                                                  |
-| `saved-views:read`  | The saved views (`GET /saved-views`)                                                                                                                                                                                                                                                                                                                |
-| `saved-views:write` | Saving, renaming, replacing and removing a saved view (`POST /saved-views`, `/saved-views/:id/name`, `/saved-views/:id/view` and `/saved-views/:id/remove`), which changes what notifies when the view notifies                                                                                                                                     |
+| Scope                   | Grants                                                                                                                                                                                                                                                                                                                                              |
+| ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `threads:read`          | The thread list (`GET /threads`), its counts (`GET /threads/counts`), the threads above and below one in it (`GET /t/:id/neighbors`), the wait across sessions (`GET /wait`), what waits on the operator (`GET /attention`), a thread with its messages, a thread's files and the file a message carries                                            |
+| `threads:write`         | Starting a thread on a session, sending a message, marking a thread read or unread and archiving it, bulk read and archive (`POST /reads` and `POST /archives`), the actions on many threads, named (`POST /threads/actions`) or matching the list's filters (`POST /threads/actions/matching`), and uploading a file and removing a pending upload |
+| `sessions:read`         | The sessions view (`GET /sessions`), a session's log (`GET /s/:agent/:session/updates`), the groups and tags (`GET /groups-and-tags`) and the registrations (`GET /registrations`)                                                                                                                                                                  |
+| `sessions:write`        | The log's read mark and the groups' and tags' writes, each a POST naming its action (`/groups`, `/groups/order`, `/groups/:id/name`, `/groups/:id/color`, `/groups/:id/remove`, `/tags`, `/tags/:tag/name`, `/tags/:tag/color`, `/tags/:tag/remove`, `/s/:agent/:session/group`, `/s/:agent/:session/tags` and `/agents/:agent/tags`)               |
+| `sessions:approve`      | Approving, rejecting and revoking a registration, with `sessions:write` too for an approval that gives the session's group or tags                                                                                                                                                                                                                  |
+| `saved-views:read`      | The saved views (`GET /saved-views`)                                                                                                                                                                                                                                                                                                                |
+| `saved-views:write`     | Saving, renaming, replacing and removing a saved view (`POST /saved-views`, `/saved-views/:id/name`, `/saved-views/:id/view` and `/saved-views/:id/remove`), which changes what notifies when the view notifies                                                                                                                                     |
+| `keys:read`             | The API keys (`GET /keys`), with the scopes a new key may hold                                                                                                                                                                                                                                                                                      |
+| `keys:write`            | Creating and revoking a key                                                                                                                                                                                                                                                                                                                         |
+| `passkeys:read`         | The passkeys (`GET /passkeys`)                                                                                                                                                                                                                                                                                                                      |
+| `passkeys:write`        | Renaming and removing a passkey                                                                                                                                                                                                                                                                                                                     |
+| `settings:read`         | The settings (`GET /settings`), with the space attachments take                                                                                                                                                                                                                                                                                     |
+| `settings:write`        | Saving and clearing the voice settings                                                                                                                                                                                                                                                                                                              |
+| `transcriptions:create` | Transcribing a recording (`POST /transcriptions`)                                                                                                                                                                                                                                                                                                   |
+| `notifications:read`    | The devices that receive notifications and which views notify (`GET /notifications`)                                                                                                                                                                                                                                                                |
+| `notifications:write`   | Removing a device, and turning a view's notifying on and off                                                                                                                                                                                                                                                                                        |
 
-A write or approve scope includes its resource's read, and neither includes the other. Two writes
-reach across resources, as intended: renaming a tag, under `sessions:write`, renames it in the saved
-views naming it too, so they keep their meaning; and replacing or removing a view that notifies,
-under `saved-views:write`, changes what notifies, ending its notifying when the new list has a
-filter on that a notifying view refuses or the view goes ([Notifications](#notifications)). A test
-over the list holds every operation a read scope grants to a `GET` without a body whose store work
-writes nothing.
+A write or approve scope includes its resource's read, and neither includes the other; no key holds
+the scopes of the operations kept to a passkey's sign-in, which the browser session holds as it
+holds every scope. Two writes reach across resources, as intended: renaming a tag, under
+`sessions:write`, renames it in the saved views naming it too, so they keep their meaning; and
+replacing or removing a view that notifies, under `saved-views:write`, changes what notifies, ending
+its notifying when the new list has a filter on that a notifying view refuses or the view goes
+([Notifications](#notifications)). A test over the list holds every operation a read scope grants to
+a `GET` without a body whose store work writes nothing.
 
 ### Agent operations
 
@@ -1185,27 +1220,19 @@ API key or browser session ends or expires ([Waits](#waits)).
 ### Web-only routes
 
 Web-only routes are plain routes on the web mount, which no key or signed request can call: the
-browser's own mechanics, and, until a later release makes them operations of the general API, the
-features below that only the web UI has. A test holds the web mount's routes to the general list and
-these alone (`admission.test.ts`).
+browser's own mechanics, which hold a cookie or the browser's own device, and nothing else. A test
+holds the web mount's routes to the general list and these alone (`admission.test.ts`).
 
-- the browser session, the passkey ceremonies and signing out;
-- the passkeys;
-- the settings: `GET /settings`, which includes the space attachments take, `POST /settings/voice`
-  and `POST /settings/voice/clear`;
-- `POST /transcriptions`, whose body is a recording sent as `audio/webm`, `audio/mp4` or
-  `audio/ogg`, at least 1,000 bytes, under the same body cap as every other ([Voice](#voice));
-- the API keys: `GET /keys`, `POST /keys` and `POST /keys/:id/revoke`;
-- notifications: `GET /notifications`, the devices' `POST /notifications/devices`,
-  `/notifications/devices/refresh` and `/notifications/devices/:id/remove`, and a view's notifying,
-  `POST /notifications/views` and `/notifications/views/:id/remove`
-  ([Notifications](#notifications)).
+- the browser session (`GET /session`), the sign-in and passkey link ceremonies and signing out;
+- adding a passkey on this browser, a ceremony with its challenge cookie;
+- this browser's own device: turning it on (`POST /notifications/devices`), refreshing its
+  subscription (`POST /notifications/devices/refresh`) and turning it off
+  (`POST /notifications/devices/off`) ([Notifications](#notifications));
+- the lookup from a thread's old web address, while old addresses are served.
 
 Each of them that acts with an identity authenticates the browser session, then asks the
 authorization policy, under the route's own name, before reading any input
 ([Authorization](#authorization)).
-
-`provider_failed` comes only from the web mount, and transcriptions spend no rate budget.
 
 ### Input and errors
 
@@ -1583,10 +1610,10 @@ authenticator overwrites the old passkey instead of keeping it.
 
 ### API keys
 
-The operator creates a key on the web mount, with a name, one or more scopes and an expiry: 7, 30,
-60 or 90 days, a time after now and at most 365 days away, or none. Its secret, `agention_` and 256
-random bits in unpadded base64url, so people and secret scanners recognize one, is answered once, as
-the key is created.
+The operator creates a key in Settings, with a name, one or more of the scopes a key may hold
+([General operations](#general-operations)) and an expiry: 7, 30, 60 or 90 days, a time after now
+and at most 365 days away, or none. Its secret, `agention_` and 256 random bits in unpadded
+base64url, so people and secret scanners recognize one, is answered once, as the key is created.
 
 - **Recent sign-in.** Creating and revoking a key need a session opened within the last 10 minutes,
   as passkey changes do; listing them does not, and the list says whether the sign-in is recent, as
@@ -1604,8 +1631,8 @@ the key is created.
   same transaction.
 - **Reach.** A key acts as the operator over every session, within its scopes and what the
   authorization policy lets a key call ([Authorization](#authorization)): never a session's own
-  status, thread list or wait, which answer it `not_found`. The API keys, passkeys, settings and
-  transcription are [web-only routes](#web-only-routes), so no key reaches them.
+  status, thread list or wait, which answer it `not_found`. The policy keeps the API keys, passkeys,
+  settings, transcribing and notifications to a passkey's sign-in, so no key reaches them.
 
 ### Browser sessions, stored secrets and cleanup
 
@@ -1703,9 +1730,9 @@ A failure, `fetch`'s own included, becomes a `ProviderFailure` of one kind:
 - another status;
 - an answer that is not a transcript.
 
-`POST /transcriptions` answers it as `provider_failed`, status 502, with a message naming the kind
-and never the provider's body, and logs only the kind and status. An upload the browser abandons
-before it arrives whole is logged as cancelled too.
+`transcribe` (`POST /transcriptions`) answers it as `provider_failed`, status 502, with a message
+naming the kind and never the provider's body, and logs only the kind and status. An upload the
+browser abandons before it arrives whole is logged as cancelled too.
 
 A transcript that is the prompt sent, ignoring case, punctuation and the spacing between words, is
 answered as empty, since Whisper sometimes answers silence with its prompt.
@@ -1731,10 +1758,10 @@ the impact filter alone, numbered past a name already taken and skipped beside 2
   refuses a view with one on, naming it, and `replaceSavedView` turns `notifies` off in its own
   update when the new list has one on, so no notifying view ever has one. A migration that rewrites
   stored views does the same for a view its rewrite gives one.
-- **Who sets them.** Only the web mount's `POST /notifications/views` and its remove; no saved views
-  operation reads `notifies`, so the general API never says which views notify. A key holding
-  `saved-views:write` changes what notifies only by replacing or removing a view, the second write
-  across resources of [General operations](#general-operations).
+- **Who sets them.** Only `notifyView` (`POST /notifications/views`) and `stopNotifying`, which the
+  policy keeps to a passkey's sign-in; no saved views operation reads `notifies`, so no key learns
+  which views notify. A key holding `saved-views:write` changes what notifies only by replacing or
+  removing a view, the second write across resources of [General operations](#general-operations).
 
 ### The check
 
@@ -1787,8 +1814,12 @@ and platform, when it was turned on, and when a push service last accepted a sen
 - **Refresh** (`POST /notifications/devices/refresh`), which the web UI sends as it starts and after
   an in-app sign-in, updates only an endpoint the server holds, moving it to this browser session;
   any other is `not_found`, and the web UI shows the device as stopped.
-- **Remove** (`POST /notifications/devices/:id/remove`) needs a recent sign-in for another device's,
-  not for this browser's own, which is turning it off.
+- **Off** (`POST /notifications/devices/off`), on the web mount, removes the device this browser
+  session holds, with no recent sign-in, since it is turning this device off, and is `not_found`
+  when it holds none.
+- **Remove** (`removeDevice`, `POST /notifications/devices/:id/remove`) removes any device by its
+  id, this browser's included, and needs a recent sign-in, which the policy decides before reading
+  the id.
 - Signing out removes the device its session holds; a new sign-in on the same browser does not, and
   its next refresh moves it. Removing a passkey removes its devices by the cascade.
 
@@ -1882,11 +1913,11 @@ what never is.
   `end_time` on, unless delivery has taken that event, which starts a new one. A failure that cannot
   be recorded is logged at most once a minute, and the answer is unchanged.
 - **Every write is covered.** `audit/coverage.test.ts` drives every `POST` declaration of the
-  general API, by the browser session and an API key wherever the policy lets the operator call it,
-  and of the agent API, by a registration, and every `POST` route of the web mount's own, fails on
-  one without a driver, holds the one list of those that record nothing, the read marks, and finds
-  exactly the events each records, each valid against the pinned OCSF class schemas in
-  `audit/fixtures/`.
+  general API, by the browser session and an API key wherever the policy lets each call it, and of
+  the agent API, by a registration, and every `POST` route of the web mount's own, fails on one
+  without a driver, and finds exactly the events each driver lists, each an action of the audit log
+  and valid against the pinned OCSF class schemas in `audit/fixtures/`, or none, as for the read
+  marks and transcribing.
 
 ### Delivery
 

@@ -253,13 +253,13 @@ describe("the browser's subscription", () => {
   });
 
   describe("turnOff", () => {
-    it("removes the device the server lists as this one", async () => {
+    it("turns off the device the server lists as this one", async () => {
       keepDeviceNotifications({ state: "on" });
       held.subscription = subscription(serverKey);
-      api.on("POST", "/notifications/devices/7/remove", { body: {} });
+      api.on("POST", "/notifications/devices/off", { body: {} });
       await turnOff({ id: 7, label: "Chrome", created_at: "", current: true }, "token");
       expect(api.callsTo("POST", "/notifications/devices/refresh")).toEqual([]);
-      expect(api.callsTo("POST", "/notifications/devices/7/remove")).toHaveLength(1);
+      expect(api.callsTo("POST", "/notifications/devices/off")).toHaveLength(1);
       expect([held.unsubscribed, readDeviceNotifications()]).toEqual([1, { state: "off" }]);
     });
 
@@ -269,9 +269,9 @@ describe("the browser's subscription", () => {
       api.on("POST", "/notifications/devices/refresh", {
         body: { device: { id: 7, label: "Chrome", created_at: "", current: true } },
       });
-      api.on("POST", "/notifications/devices/7/remove", { body: {} });
+      api.on("POST", "/notifications/devices/off", { body: {} });
       await turnOff(undefined, "token");
-      expect(api.callsTo("POST", "/notifications/devices/7/remove")).toHaveLength(1);
+      expect(api.callsTo("POST", "/notifications/devices/off")).toHaveLength(1);
       expect([held.unsubscribed, readDeviceNotifications()]).toEqual([1, { state: "off" }]);
     });
 

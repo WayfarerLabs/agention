@@ -5,8 +5,8 @@ import { timestamp } from "./time.ts";
 
 // API keys, which the operator creates in Settings for a client to call the
 // general API as them, within the key's scopes and what the server lets a key
-// call. Keys are managed only on the
-// web mount, behind a passkey; no key can manage keys.
+// call. Managing keys is an operation the server lets only a passkey's
+// browser session call, so no key can manage keys.
 
 // The operator holds at most this many keys that are neither revoked nor
 // expired.
@@ -59,7 +59,9 @@ export const apiKeyScopes = z
 
 export const apiKeyCreateInput = z.object({
   name: apiKeyName,
-  scopes: apiKeyScopes,
+  scopes: apiKeyScopes.describe(
+    "the scopes the key holds, each once, only among the key list's grantable_scopes",
+  ),
   expiry: apiKeyExpiry,
 });
 export type ApiKeyCreateInput = z.infer<typeof apiKeyCreateInput>;
@@ -81,9 +83,16 @@ export const apiKeySummary = z.object({
 });
 export type ApiKeySummary = z.infer<typeof apiKeySummary>;
 
-// The operator's keys, newest first, and whether this browser signed in
-// recently enough to create or revoke one.
-export const apiKeyList = z.object({ keys: z.array(apiKeySummary), recent: z.boolean() });
+// The operator's keys, newest first, whether this browser signed in recently
+// enough to create or revoke one, and the scopes a new key may hold: those
+// some operation the server lets an API key call requires.
+export const apiKeyList = z.object({
+  keys: z.array(apiKeySummary),
+  recent: z.boolean(),
+  grantable_scopes: z
+    .array(scope)
+    .describe("The scopes a new key may hold, as the server lets an API key call operations."),
+});
 export type ApiKeyList = z.infer<typeof apiKeyList>;
 
 // A new key, with its secret, which the server answers this once and never

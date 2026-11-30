@@ -73,6 +73,14 @@ with nothing to tell an agent which it was.
   contract, a change in meaning included, bumps the version, and the server serves every version
   from the oldest, which only a maintainer's decision moves, leaving out of an older version's
   answers the fields added after it. ADR 0005's change of meaning in place does not apply.
+- **The web UI's own features are operations.** Managing API keys and passkeys, the settings,
+  transcribing and notifications are operations of the general API, each under a scope of its own,
+  which the policy keeps to a passkey's sign-in, and a recent one where a change needs it. The web
+  mount serves beside the general list only the browser's mechanics, which hold a cookie or the
+  browser's own device: its session, the sign-in and link ceremonies, adding a passkey, and turning
+  this browser's device on, refreshing it and turning it off. A key holds only the scopes some
+  operation the policy lets a key call requires, so no key holds a scope that grants it nothing
+  today.
 - **The operator API is no longer served.** `/api/operator` and every path under it answer
   `unsupported_version`, naming the general API and its header, and the operator API guide maps each
   of its operations to the general API's. The agent API stays at version 9, its answers shaped from

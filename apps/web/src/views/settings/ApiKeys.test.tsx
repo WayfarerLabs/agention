@@ -47,7 +47,17 @@ const dashboard = apiKey(1, "dashboard", {
   last_used_at: time,
 });
 const forever = apiKey(2, "forever", { scopes: ["sessions:approve"], expires_at: undefined });
-const two: ApiKeyList = { keys: [dashboard, forever], recent: true };
+// The scopes the server lets a key hold.
+const grantable_scopes: Scope[] = [
+  "threads:read",
+  "threads:write",
+  "sessions:read",
+  "sessions:write",
+  "sessions:approve",
+  "saved-views:read",
+  "saved-views:write",
+];
+const two: ApiKeyList = { keys: [dashboard, forever], recent: true, grantable_scopes };
 
 function serve(list: ApiKeyList) {
   api.on("GET", "/keys", { body: list });
@@ -98,7 +108,7 @@ describe("the API keys in Settings", () => {
     expect(times("forever")).toEqual([time]);
     cleanup();
 
-    await open({ keys: [], recent: true });
+    await open({ keys: [], recent: true, grantable_scopes });
     expect(within(section()).queryAllByRole("article")).toEqual([]);
     expect(section().querySelector(".empty")).not.toBeNull();
   });
@@ -111,6 +121,7 @@ describe("the API keys in Settings", () => {
         apiKey(3, "live"),
       ],
       recent: true,
+      grantable_scopes,
     });
     expect(article("gone").querySelector(".tags .danger")).not.toBeNull();
     expect(article("old").querySelector(".tags .warning")).not.toBeNull();
@@ -146,6 +157,16 @@ describe("the API keys in Settings", () => {
       scopes: ["threads:write", "sessions:approve"],
       expiry: { kind: "days", days: 30 },
     });
+  });
+
+  it("offers only the scopes the server lets a key hold", async () => {
+    await open({ ...two, grantable_scopes: ["threads:read", "sessions:read"] });
+    startCreating();
+    const offered = within(section())
+      .getAllByRole<HTMLInputElement>("checkbox")
+      .map((box) => box.getAttribute("aria-labelledby"))
+      .map((labelledBy) => document.getElementById(labelledBy ?? "")?.textContent);
+    expect(offered).toEqual(["threads:read", "sessions:read"]);
   });
 
   it("keeps a read chosen before its write once the write is unchosen", async () => {
@@ -243,7 +264,7 @@ describe("the API keys in Settings", () => {
 
   it("holds back Create an API key while the operator holds the most keys there can be", async () => {
     const keys = Array.from({ length: 20 }, (_, index) => apiKey(index + 1, `key ${index + 1}`));
-    await open({ keys, recent: true });
+    await open({ keys, recent: true, grantable_scopes });
     const create = button("Create an API key");
     expect(create.disabled).toBe(true);
     expect(describer(create)).not.toBeNull();

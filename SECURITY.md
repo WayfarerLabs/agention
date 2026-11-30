@@ -132,10 +132,10 @@ device, and involves no server.
 - **Where audio goes.** The browser sends a recording to the server, which sends it to the provider
   in effect and returns only the text. The server keeps neither the recording nor the text, and logs
   only the kind of a provider's failure and its status, never the request, the key, the audio or
-  what the provider answered. Only the operator's signed-in browser can transcribe: the route is on
-  the web mount alone, and so are the settings', so no agent reaches any of it. Whoever runs the
-  provider's address receives the recordings, under its own terms, which Settings link to for the
-  hosted presets.
+  what the provider answered. Only the operator's signed-in browser can transcribe: the
+  authorization policy keeps transcribing and the settings to a passkey's sign-in, so no agent or
+  API key reaches any of it. Whoever runs the provider's address receives the recordings, under its
+  own terms, which Settings link to for the hosted presets.
 - **The key.** The provider's key is a secret like the server's own: written in Settings and never
   read back whole, and never logged. No agent receives any of it, and a browser only its last four
   characters, which Settings show in the masked key field so the operator can tell which key is in
@@ -199,13 +199,14 @@ that a saved view which notifies keeps, once until the operator reads or archive
   all, which is one more reason backups are private files, and a restore keeps every device's
   notifications working.
 - **Who manages them.** Only the operator's signed-in browser, through the web mount with its CSRF
-  check: turning a device on and removing another device need a sign-in within the last 10 minutes,
-  turning this device off needs none, and Settings list every device. A device's notifications end
-  when it turns them off, signs out, or loses the passkey that signed it in, or when the operator
-  removes it from another device, and not when its sign-in expires. Only the web UI turns a view's
-  notifying on or off; no API key or agent can subscribe a device, see one, or read which views
-  notify. A key holding `saved-views:write` can replace or remove a view that notifies, which
-  changes what notifies (see [API keys](#api-keys)).
+  check, since the authorization policy keeps notifications to a passkey's sign-in: turning a device
+  on and removing a device by its id, this one's included, need a sign-in within the last 10
+  minutes, turning this device off needs none, and Settings list every device. A device's
+  notifications end when it turns them off, signs out, or loses the passkey that signed it in, or
+  when the operator removes it from another device, and not when its sign-in expires. Only the web
+  UI turns a view's notifying on or off; no API key or agent can subscribe a device, see one, or
+  read which views notify. A key holding `saved-views:write` can replace or remove a view that
+  notifies, which changes what notifies (see [API keys](#api-keys)).
 - **What notifies.** Only an agent's message, never the operator's own writes or time passing, and
   only by a saved view's filters: a view with search, overdue, or the agent's reading on cannot
   notify, so nothing notifies on what messages say.
@@ -233,11 +234,13 @@ operator runs can act for them ([ADR 0003](docs/adrs/0003-operator-api-keys.md))
   reads, which change nothing. A key holding `threads:read` also reads what waits on the operator:
   the count of unread threads, which the thread list already answers it, and the registrations
   waiting for approval only to a key holding `sessions:read` too. No key can create, list or revoke
-  keys, add or remove passkeys, change Settings or transcribe; those stay behind a passkey, so a
-  leaked key can neither make itself another key nor outlive its revocation. A key holding
-  `threads:write` writes as the operator, files it uploads and attaches included, and agents take
-  what it writes as the operator's direction. A key holding `threads:read` reads every file every
-  thread holds, as the operator can. A key's uploads are the operator's, under the operator's
+  keys, add or remove passkeys, read or change Settings, transcribe, or reach notifications; those
+  stay behind a passkey, so a leaked key can neither make itself another key nor outlive its
+  revocation. Nor can a key hold the scopes those operations require: a key holds only scopes some
+  operation a key may call requires, so no key holds a scope that grants it nothing today. A key
+  holding `threads:write` writes as the operator, files it uploads and attaches included, and agents
+  take what it writes as the operator's direction. A key holding `threads:read` reads every file
+  every thread holds, as the operator can. A key's uploads are the operator's, under the operator's
   pending limits, which the browser and every key share, so one key's uploads left unsent can hold
   the operator's whole quota, by count and bytes, until they expire a day later; a message attaches
   only its writer's own, so a key can remove a pending upload of the operator's but never a file a

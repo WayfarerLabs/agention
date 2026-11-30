@@ -7,7 +7,8 @@ import type { FailureRecorder } from "../audit/record.ts";
 import { ApiError } from "../errors.ts";
 import { holds, type Identity, scopeRefused } from "../identity.ts";
 import { admitCall } from "../policy.ts";
-import type { Store } from "../store/index.ts";
+import type { Store, VoiceEnvironment } from "../store/index.ts";
+import type { TranscriptionProvider } from "../transcription/provider.ts";
 import { parse, parseBody, parseQuery, type Schema } from "./input.ts";
 
 // An operation is a route declared once, with its schemas, so that both the
@@ -33,6 +34,9 @@ export interface BytesBody {
   bytes: "body";
   // What the request's bytes and headers are, for the documentation.
   description: string;
+  // The media types the bytes may be sent as, for the documentation; any type
+  // at all when left out.
+  types?: readonly string[];
 }
 
 // An answer of bytes, which a request may ask for one range of, with Range,
@@ -73,20 +77,21 @@ export interface Declaration {
   response: DescribedSchema<unknown> | BytesAnswer;
 }
 
-// What an operation's handler runs with: the store, who is calling, and the
-// input its schemas parsed. signal aborts when the client goes away or the
-// server shuts down, for an operation that waits. request is the request
-// itself, which only an operation whose body or answer is bytes reads, and
-// log is where it writes a failure it carries on past. dropConnection ends
-// the connection the request arrived on at once, for an answer of bytes that
-// fails after it started, so its client sees the answer cut short rather
-// than ended; it is undefined when the app answers in process, through
-// app.request, with no connection. refused records a refusal of a known API
-// key that such an answer meets once it has started, as a download's later
-// chunk meets a key revoked since, which its client sees only as the answer
-// cut short.
+// What an operation's handler runs with: the store, the server's configuration,
+// who is calling, and the input its schemas parsed. signal aborts when the
+// client goes away or the server shuts down, for an operation that waits.
+// request is the request itself, which only an operation whose body or answer
+// is bytes reads, and log is where it writes a failure it carries on past.
+// dropConnection ends the connection the request arrived on at once, for an
+// answer of bytes that fails after it started, so its client sees the answer
+// cut short rather than ended; it is undefined when the app answers in process,
+// through app.request, with no connection. refused records a refusal of a known
+// API key that such an answer meets once it has started, as a download's later
+// chunk meets a key revoked since, which its client sees only as the answer cut
+// short.
 export interface OperationInput<P, Q, B> {
   store: Store;
+  services: Services;
   identity: Identity;
   params: P;
   query: Q;
@@ -96,6 +101,15 @@ export interface OperationInput<P, Q, B> {
   log: (message: string) => void;
   dropConnection: (() => void) | undefined;
   refused: (error: unknown) => void;
+}
+
+// The server's configuration the operations read, beside the store: the voice
+// settings its environment supplies, the transcription provider's client, and
+// its push public key, base64url, which a browser subscribes with.
+export interface Services {
+  voiceEnvironment: VoiceEnvironment;
+  transcription: TranscriptionProvider;
+  pushPublicKey: string;
 }
 
 // Operation is a declaration with the handler that answers it.
@@ -133,6 +147,8 @@ export function operation<P, Q, B, R, S extends Scope | undefined = undefined>(
 
 export interface MountOptions<E extends IdentityEnv = IdentityEnv> {
   store: Store;
+  // The server's configuration, which some operations read.
+  services: Services;
   // The list the operations belong to, which the authorization policy names
   // them under.
   group: "agent" | "general";
@@ -228,6 +244,7 @@ async function answer<E extends IdentityEnv>(
   const outgoing = (c.env as HttpBindings | undefined)?.outgoing;
   const result = await each.handler({
     store,
+    services: options.services,
     identity,
     params,
     query,

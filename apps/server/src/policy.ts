@@ -1,3 +1,4 @@
+import { type Scope, scopes } from "@wayfarerlabs/agention-api";
 import type { Database } from "./database/database.ts";
 import { type ApiError, notAllowed } from "./errors.ts";
 import {
@@ -17,9 +18,7 @@ import {
 // Every mount asks it before reading any input. The work behind each route
 // whose rule needs a recent sign-in asks it again, inside its transaction
 // with the time then, so a request admitted just inside the window whose
-// work starts after it is refused. Removing another device's subscription
-// needs a recent sign-in too, which the store checks itself, since which
-// device a request names is its input.
+// work starts after it is refused.
 
 // A rule: the actor types and methods that may call an operation, and whether
 // a sign-in within recentSignInWindow must stand behind the call.
@@ -60,29 +59,15 @@ export const participant = rule(
   false,
 );
 
-// The web mount's own routes, each named for the store function it calls.
+// The web mount's own routes, the browser's mechanics, each named for the
+// store function it calls.
 const web = {
   signOut: browser,
-  listPasskeys: browser,
   beginAddingPasskey: recentBrowser,
   finishAddingPasskey: recentBrowser,
-  renamePasskey: browser,
-  removePasskey: recentBrowser,
-  readSettings: browser,
-  saveVoiceSettings: recentBrowser,
-  clearVoiceSettings: recentBrowser,
-  transcribe: browser,
-  listApiKeys: browser,
-  createApiKey: recentBrowser,
-  revokeApiKey: recentBrowser,
-  readNotifications: browser,
   turnOnDevice: recentBrowser,
   refreshDevice: browser,
-  // Removing another device's subscription needs a recent sign-in, which
-  // depends on the device the request names, so removeDevice checks it.
-  removeDevice: browser,
-  notifyView: browser,
-  stopNotifying: browser,
+  turnOffDevice: browser,
   findThreadId: browser,
 } satisfies Record<string, Rule>;
 
@@ -156,6 +141,24 @@ export const rules = Object.freeze({
     approveRegistration: operator,
     rejectRegistration: operator,
     revokeRegistration: operator,
+    // The operator's keys, passkeys, Settings and notifications, and
+    // transcribing, kept to a passkey's sign-in, as before they were
+    // operations; changing who can act as the operator, or where their voice
+    // goes, needs a recent one.
+    listApiKeys: browser,
+    createApiKey: recentBrowser,
+    revokeApiKey: recentBrowser,
+    listPasskeys: browser,
+    renamePasskey: browser,
+    removePasskey: recentBrowser,
+    readSettings: browser,
+    saveVoiceSettings: recentBrowser,
+    clearVoiceSettings: recentBrowser,
+    transcribe: browser,
+    readNotifications: browser,
+    removeDevice: recentBrowser,
+    notifyView: browser,
+    stopNotifying: browser,
   } satisfies Record<string, Rule>),
   web: Object.freeze(web),
 });
@@ -196,7 +199,10 @@ export function signedInRecently(caller: Caller, now: number): boolean {
 // when the rules do not name it or leave out the caller's actor type or
 // method, not_recent when its rule needs a recent sign-in the caller lacks.
 export function decideCall(caller: Caller, call: Call, now: number): Decision {
-  const found = ruleOf(call);
+  return decide(ruleOf(call), caller, now);
+}
+
+function decide(found: Rule | undefined, caller: Caller, now: number): Decision {
   if (
     found === undefined ||
     !found.actors.includes(caller.actorType) ||
@@ -205,6 +211,27 @@ export function decideCall(caller: Caller, call: Call, now: number): Decision {
     return "refused";
   }
   return found.recentSignIn && !signedInRecently(caller, now) ? "not_recent" : "allowed";
+}
+
+// grantableScopes answers the scopes an API key may hold: each one some
+// operation requires that the rules, given by name, let the operator call
+// through a key. A scope no key can use stays off every key, so no key holds
+// a scope that grants it nothing today. The store keeps the answer for the
+// general API's operations and rules (Store).
+export function grantableScopes(
+  operations: readonly { name: string; scope: Scope }[],
+  named: Readonly<Record<string, Rule>>,
+): Scope[] {
+  const key: Caller = { actorType: "person", method: "api_key" };
+  const used = new Set(
+    operations
+      .filter(
+        ({ name }) =>
+          decide(Object.hasOwn(named, name) ? named[name] : undefined, key, 0) === "allowed",
+      )
+      .map((each) => each.scope),
+  );
+  return scopes.filter((each) => used.has(each));
 }
 
 // notRecentlySignedIn refuses a call a sign-in this old cannot make.
