@@ -198,7 +198,7 @@ time, and a test holds that every one is named.
 - **The web mount's own routes.** `requireSession` (`S/http/web-api.ts:148-151`) becomes
   `admitBrowser(name)`, which runs `passkeyVerifier`, admits `{ group: "web", name }` and sets the
   identity, before the route's handler reads its cookie, path or body. Every route that takes
-  `requireSession` today takes `session` with its entry's name, the old-address lookup included
+  `requireSession` today takes `admitBrowser` with its entry's name, the old-address lookup included
   (`S/http/old-format.ts:19-26` takes the middleware it is given).
 
 ### Asked again inside protected work
