@@ -1,6 +1,7 @@
 # Actor API: Functional Requirements
 
-- Status: Accepted by the operator on 2026-11-30 (ruling 2), with rulings 3 to 6
+- Status: Accepted by the operator on 2026-11-30 (ruling 2), with rulings 3 to 9; C1 amended by
+  ruling 8, G2 by ruling 9
 - Date: 2026-11-29
 - Repository: `WayfarerLabs/agention`, which holds this SDD; paths below are relative to its root
 - Ownership: the operator owns these requirements. The effort lead owns the HLA, plan and LLDs and
@@ -72,8 +73,10 @@ client.
 uses is an operation of the general API, with the same scope and the same handler. The web UI keeps
 its own in-process mount for the browser's mechanics only: the passkey ceremonies and the browser
 session they open, the cookie, CSRF and `Origin` checks, signing out, and turning this browser's
-notifications on and off. The web mount serves the general API's operations from the same list, and
-a test fails when it serves any other route outside those mechanics.
+notifications on and off; and, until system-wide thread numbers retires it with its old notification
+fields, that effort's lookup of an old per-session web address (ruling 9). The web mount serves the
+general API's operations from the same list, and a test fails when it serves any other route outside
+those mechanics.
 
 **G3. One policy decides who may call what.** Which actors, which methods and how recent a sign-in
 may call each operation is one authorization decision, made in one place for every operation. The
@@ -145,10 +148,12 @@ today (presence, stranded, ignored, groups, tags, saved views) stays the operato
 
 ### Compatibility
 
-**C1. Older plugins are refused, with the fix.** As system-wide thread numbers do (its ruling 4),
-the general API cuts over: a bridge that speaks an older version is refused before anything it sent
-is recorded, with a message the agent can relay telling the operator to update the Agention plugin
-and restart the session (ruling 4).
+**C1. Older plugins are refused once, with the fix.** As system-wide thread numbers do (its ruling
+4), the general API cuts over once: a bridge from before it, which speaks the agent API, is refused
+before anything it sent is recorded, with a message the agent can relay telling the operator to
+update the Agention plugin and restart the session (ruling 4). From then on the general API serves
+every version from its oldest, 10, leaving out what later versions added, as the agent API does
+today, so a plugin left as it was keeps working when the server is upgraded (ruling 8).
 
 **C2. The general API replaces the operator API.** Whatever version of the operator API is served
 when this effort lands (version 2, after system-wide thread numbers) is no longer served. The change
@@ -161,8 +166,9 @@ refusal.
 
 **C4. The separate-releases effort follows the general API.** Its agent line carries the general
 API's version. Its accepted requirements speak of the agent API's version (when a plugin is behind,
-the release order, an older server), so they need the operator's amendment; this effort asks for it
-and states the sequencing.
+the release order, an older server), so they need the operator's amendment. This effort's lead
+drafts it as a message in that effort's SDD, for the operator to accept there (ruling 7), and states
+the sequencing.
 
 ### Engineering
 
@@ -224,3 +230,23 @@ agents writing to agents later), and C4's request that the separate-releases req
 to the general API's version, with that effort's first delivery after this effort's general API
 delivery. The amendment itself is that effort's FRD, the operator's to make; this effort has only
 asked for it.
+
+The operator answered in Agention on 2026-11-30 (thread 8 of `wf-agention-dev/wf-agention-apimcp`,
+messages 8 and 13), to the asks of messages 7, 9 and 10:
+
+**7.** "Who carries the separate-releases FRD amendment (to the general API's version, its first
+delivery after this effort's general API delivery)?": "You draft it".
+
+To the ask of message 7 on counting system-wide thread numbers' old-address lookup as a browser
+mechanic, the operator asked: "Why bother if it's just a browser mechanic? They just need to refresh
+to get the latest app, right?" Message 9 answered that a refresh updates the app but not addresses
+kept outside it (bookmarks, shared links, notifications already on a device), which only the lookup
+resolves, and asked again (ruling 9).
+
+**8.** "After the general API's one-time cutover at version 10, should later versions keep serving
+older ones (as the agent API does today), or serve the newest only?": "Cut over once".
+
+**9.** "Keep #211's old-address lookup (old bookmarks, shared links and notifications already on
+devices keep opening their thread)?": "Keep it 30 days". The lookup's lifetime is system-wide thread
+numbers' requirement N8, whose amendment is that effort's to record; this effort names the lookup in
+G2 for as long as it is served.
