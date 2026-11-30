@@ -15,12 +15,8 @@ import { agentApi } from "./agent-api.ts";
 import { stateAgentApiVersion } from "./agent-api-version.ts";
 import { serveApiDocs } from "./api-docs.ts";
 import { diagramFramePath, serveDiagramFrame } from "./diagram-frame.ts";
-import {
-  operatorApi,
-  operatorApiPrefix,
-  servedVersions,
-  versionsDeclaration,
-} from "./operator-api.ts";
+import { generalApi } from "./general-api.ts";
+import { requireGeneralApi, stateGeneralApiVersion } from "./general-api-version.ts";
 import { declaredOwn } from "./own-headers.ts";
 import { defaultRates, RateBudgets, RateLimitedError, type Rates } from "./rates.ts";
 import { isUploadRequest } from "./uploads.ts";
@@ -111,9 +107,9 @@ function invalidBody(message: string): ErrorBody {
 }
 
 // createApp builds the server's one Hono application: the agent API at
-// /api/agent, the web API at /api/web, the operator API's versions at
-// /api/operator, the API's documentation under /docs/api/ when asked for,
-// the diagram frame at /diagram-frame, and the web UI on every other path.
+// /api/agent, the web API at /api/web, the general API at every other path
+// under /api, the API's documentation under /docs/api/ when asked for, the
+// diagram frame at /diagram-frame, and the web UI on every other path.
 export function createApp(options: AppOptions): Hono {
   const { store, origin, name } = options;
   const host = new URL(origin).host;
@@ -129,6 +125,8 @@ export function createApp(options: AppOptions): Hono {
   // speaks, those of the checks before the mount included, so a bridge can
   // tell an answer from this server from one an older server gave.
   app.use("/api/agent/*", stateAgentApiVersion);
+  // So does every answer on the general API state its version.
+  app.use(stateGeneralApiVersion);
 
   // The server answers only for its origin's host, so a page on another name
   // that resolves to this server cannot reach it. No forwarded header is read.
@@ -170,6 +168,8 @@ export function createApp(options: AppOptions): Hono {
   app.use("/api/*", (c, next) =>
     (isUploadRequest(c.req.method, c.req.url) ? fileLimit : requestLimit)(c, next),
   );
+  // The general API's checks, on its paths alone, before any of its routes.
+  app.use(requireGeneralApi);
 
   app.route("/api/agent", agentApi({ store, origin, budgets, recordFailure, shutdown, log }));
   app.route(
@@ -187,11 +187,7 @@ export function createApp(options: AppOptions): Hono {
       shutdown,
     }),
   );
-  app.on(versionsDeclaration.method, "/api/operator", (c) => c.json(servedVersions));
-  app.route(
-    operatorApiPrefix,
-    operatorApi({ store, origin, budgets, recordFailure, shutdown, log }),
-  );
+  app.route("/api", generalApi({ store, origin, budgets, recordFailure, shutdown, log }));
   app.all("/api", (c) => c.json(notFoundBody, 404));
   app.all("/api/*", (c) => c.json(notFoundBody, 404));
   if (options.apiDocs === true) {

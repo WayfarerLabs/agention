@@ -2,7 +2,7 @@ import {
   type AnswerRead,
   type AskRead,
   type AskSummary,
-  type Cursors,
+  type Participants,
   type Effort,
   effort,
   formatTimestamp,
@@ -22,6 +22,7 @@ import {
   type WorkState,
 } from "@wayfarerlabs/agention-api";
 import type { Database } from "../database/database.ts";
+import type { Method } from "../identity.ts";
 import { readAttachments } from "./attachments.ts";
 import { readLinks, summaryLinksFor } from "./code-links.ts";
 import { authorFrom, authorOf } from "./directory.ts";
@@ -415,10 +416,10 @@ export interface ThreadParties {
   audience_actor_id: number;
 }
 
-// partyCursors reads how far the thread's requester and audience have each
-// read it.
-export function partyCursors(db: Database, thread: ThreadParties): Cursors {
-  return db
+// participantsOf reads the thread's parties, its requester first, with how
+// far each has read it.
+export function participantsOf(db: Database, thread: ThreadParties): Participants {
+  const read = db
     .prepare(
       `SELECT
          COALESCE((SELECT read_seq FROM thread_marks WHERE actor_id = :requester
@@ -431,6 +432,18 @@ export function partyCursors(db: Database, thread: ThreadParties): Cursors {
       requester: thread.requester_actor_id,
       audience: thread.audience_actor_id,
     }) as { requester: number; audience: number };
+  return [
+    {
+      actor: authorOf(db, thread.requester_actor_id),
+      role: "requester",
+      read_through: read.requester,
+    },
+    {
+      actor: authorOf(db, thread.audience_actor_id),
+      role: "audience",
+      read_through: read.audience,
+    },
+  ];
 }
 
 // marksOf reads an actor's own marks on a thread.
@@ -444,6 +457,7 @@ export function marksOf(db: Database, actor: number, threadId: number): Marks {
 interface MessageRow {
   seq: number;
   actor_id: number;
+  method: Method | null;
   created_at: number;
   text: string | null;
   detail: string | null;
@@ -569,7 +583,7 @@ export function readMessages(
 ): Message[] {
   const rows = db
     .prepare(
-      `SELECT m.seq, m.actor_id, m.created_at, m.text, m.detail, m.message_references,
+      `SELECT m.seq, m.actor_id, m.method, m.created_at, m.text, m.detail, m.message_references,
          m.replaces_seq, m.topic, m.settles,
          EXISTS (SELECT 1 FROM live_messages l
            WHERE l.thread_id = m.thread_id AND l.seq = m.seq) AS live,
@@ -634,9 +648,13 @@ export function readMessages(
     const own = asks.get(row.seq);
     const answered = answers.get(row.seq);
     const withdrew = withdrawals.get(row.seq);
+    const author = authorOf(db, row.actor_id);
     return {
       seq: row.seq,
-      author: authorOf(db, row.actor_id),
+      author,
+      ...(row.method === null ? {} : { method: row.method }),
+      // Until delegation, every message speaks with its author's authority.
+      authority: author,
       created_at: formatTimestamp(row.created_at),
       live: row.live === 1,
       ...(row.replaced_by === null ? {} : { replaced_by: row.replaced_by }),

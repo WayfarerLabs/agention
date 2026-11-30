@@ -300,6 +300,8 @@ first release more than 30 days after the one that numbered them.
   needed, and round to the first in the thread after the last. Once nothing is unread it is **Jump
   to open ask**, going round those asks alone, and with neither it is gone. Its count says how many
   messages are unread, or how many asks it goes round.
+- A message a program of yours wrote with one of your [API keys](operator-guide.md#api-keys) is
+  yours, as one you typed is, and says **by program** after your name in its head.
 - Each message of yours shows, quietly at its bottom right, an envelope and the word **agent**: the
   envelope closed and accented while the agent has not read it, and open once it has. A screen
   reader says **Unread by agent** or **Read by agent**.
@@ -374,8 +376,8 @@ first release more than 30 days after the one that numbered them.
   site's name. A replaced message keeps its own, but they leave the thread's list unless its
   replacement names them again. They are what the writer declared: Agention never contacts GitHub,
   so a link says nothing about whether the pull request is open, merged, or still exists, which the
-  message's text says when it matters. Programs using the operator API can name them on a message
-  too, and list and count threads by them as the filters do.
+  message's text says when it matters. Programs using the [general API](operator-api.md) can name
+  them on a message too, and list and count threads by them as the filters do.
 - Each ask shows as a card on its message, which may carry several. Asks are numbered within the
   thread as the agent writes them, and the card leads with the number (**Ask 3**), then the
   question, its priority, impact, how long answering takes when the agent said, and answer-by, what

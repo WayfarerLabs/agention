@@ -1,4 +1,4 @@
-import { agentApi, agentApiHeader } from "@wayfarerlabs/agention-api";
+import { agentApi, agentApiHeader, generalApi, generalApiHeader } from "@wayfarerlabs/agention-api";
 import { getRequestListener } from "@hono/node-server";
 import { createServer, type Server } from "node:http";
 import { connect, type Socket } from "node:net";
@@ -162,23 +162,24 @@ describe("the listener's deadlines, on a fake clock", () => {
     expect(deadlines.tracking).toBe(0);
   });
 
-  // The head of an upload of size bytes, on the agent mount or, with an API
-  // key, the operator mount.
-  const uploadHead = async (mount: "agent" | "operator", size: number) => {
+  // The head of an upload of size bytes, on the agent API or, with an API
+  // key, the general API.
+  const uploadHead = async (mount: "agent" | "general", size: number) => {
     const path = "/s/builder/main/uploads?name=slow.txt";
     if (mount === "agent") {
       return agentHead(path, size, "text/plain");
     }
     const { secret } = await harness.createKey(["threads:write"]);
-    return headOf("POST", `/api/operator/v2${path}`, {
+    return headOf("POST", `/api${path}`, {
+      [generalApiHeader.toLowerCase()]: String(generalApi.version),
       authorization: `Bearer ${secret}`,
       "content-type": "text/plain",
       "content-length": String(size),
     });
   };
 
-  it.each(["agent", "operator"] as const)(
-    "let an upload on the %s mount trickling a byte a second finish long past 30 seconds",
+  it.each(["agent", "general"] as const)(
+    "let an upload on the %s API trickling a byte a second finish long past 30 seconds",
     async (mount) => {
       const size = 45;
       const connection = open(port, await uploadHead(mount, size));
@@ -216,6 +217,27 @@ describe("the listener's deadlines, on a fake clock", () => {
     advance(1000);
     await until(() => connection.closed(), "the connection to close");
     expect(headersOf(connection.received()).status).toBe(408);
+  });
+
+  it("state the general API's version on a request they cut off there", async () => {
+    const { secret } = await harness.createKey(["threads:write"]);
+    const connection = open(
+      port,
+      headOf("POST", "/api/t/1/read", {
+        [generalApiHeader.toLowerCase()]: String(generalApi.version),
+        authorization: `Bearer ${secret}`,
+        "content-type": "application/json",
+        "content-length": "100",
+      }),
+    );
+    await until(() => deadlines.tracking === 1, "the request's headers");
+    advance(0);
+    advance(timeouts.bodyIdle);
+    await until(() => connection.closed(), "the connection to close");
+    const { status, headers } = headersOf(connection.received());
+    expect(status).toBe(408);
+    expect(headers[generalApiHeader.toLowerCase()]).toBe(String(generalApi.version));
+    expect(headers[agentApiHeader.toLowerCase()]).toBeUndefined();
   });
 
   it("close a connection whose body still trickles in once its answer has gone", async () => {
@@ -276,6 +298,7 @@ describe("the listener's deadlines, on a fake clock", () => {
     const { status, headers } = headersOf(web.received());
     expect(status).toBe(408);
     expect(headers[agentApiHeader.toLowerCase()]).toBeUndefined();
+    expect(headers[generalApiHeader.toLowerCase()]).toBeUndefined();
     expect(headers["content-security-policy"]).toBe(
       securityHeaderValues(origin).get("content-security-policy"),
     );

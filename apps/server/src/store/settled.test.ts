@@ -5,7 +5,6 @@ import {
   sessionThreadsQuery,
   threadCreateInput,
   threadFilters,
-  threadStartInput,
   threadsQuery,
 } from "@wayfarerlabs/agention-api";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -136,7 +135,6 @@ describe("a settling message", () => {
   it("never starts a thread: a first message's schemas drop it, and the database refuses it", () => {
     const first = { request_id: "r", title: "Report", text: "Done.", settles: true };
     expect(threadCreateInput.parse(first)).not.toHaveProperty("settles");
-    expect(threadStartInput.parse(first)).not.toHaveProperty("settles");
     fixture.createThread(agent, { text: "Report." });
     const insert = (seq: number, text: string | null) =>
       fixture.db

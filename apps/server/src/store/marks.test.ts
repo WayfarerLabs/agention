@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ApiError } from "../errors.ts";
 import type { Identity } from "../identity.ts";
 import { archiveThread, bulkArchive, bulkRead, markRead, markUnread } from "./marks.ts";
-import { type Agent, Fixture, unusedThreadId } from "./test-fixture.ts";
+import { type Agent, Fixture, readMarksByRole, unusedThreadId } from "./test-fixture.ts";
 import { listSessionThreads, listThreads } from "./thread-lists.ts";
 
 let fixture: Fixture;
@@ -33,9 +33,9 @@ function failure(fn: () => unknown): { code: string; field: string | undefined }
 }
 
 const read = (through: number, identity: Identity = fixture.operator, number = 1) =>
-  markRead(fixture.store, identity, target(number), { through }).cursors;
+  readMarksByRole(markRead(fixture.store, identity, target(number), { through }).participants);
 const unread = (from: number, identity: Identity = fixture.operator) =>
-  markUnread(fixture.store, identity, target(), { from }).cursors;
+  readMarksByRole(markUnread(fixture.store, identity, target(), { from }).participants);
 const archive = (through: number, identity: Identity = fixture.operator, number = 1) =>
   archiveThread(fixture.store, identity, target(number), { through }).marks;
 
@@ -123,7 +123,7 @@ describe("unread", () => {
     expect(unreadCount()).toBe(0);
     expect(operatorList({ include_archived: "true", unread: "true" })).toEqual([]);
     // The read cursor stays where it was, so the agent sees only what was read.
-    expect(fixture.thread(agent.identity, target()).cursors.audience).toBe(0);
+    expect(readMarksByRole(fixture.thread(agent.identity, target()).participants).audience).toBe(0);
   });
 });
 
@@ -289,9 +289,14 @@ describe("bulk marks", () => {
     const result = bulkRead(fixture.store, fixture.operator, {
       threads: [shown(1, 1), shown(2, 1)],
     });
-    expect(result.threads).toEqual([
-      { ...named(1), cursors: { requester: 1, audience: 1 } },
-      { ...named(2), cursors: { requester: 2, audience: 1 } },
+    expect(
+      result.threads.map(({ participants, ...rest }) => ({
+        ...rest,
+        ...readMarksByRole(participants),
+      })),
+    ).toEqual([
+      { ...named(1), requester: 1, audience: 1 },
+      { ...named(2), requester: 2, audience: 1 },
     ]);
     expect(operatorList({ include_archived: "true", unread: "true" })).toEqual([2]);
   });

@@ -11,7 +11,7 @@ import { registrationCode } from "@wayfarerlabs/agention-api/registration-code";
 import { SignJWT } from "jose";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { hour, unusedThreadId } from "../store/test-fixture.ts";
-import { seenFailureLogInterval } from "./agent-api.ts";
+import { seenFailureLogInterval } from "./registration.ts";
 import {
   agentHeaders,
   type AgentKey,
@@ -600,6 +600,41 @@ describe("agent session routes", () => {
 describe("the agent API version", () => {
   const stated = (response: Response) => response.headers.get(agentApiHeader);
 
+  it("answers as version 9: a thread's cursors, and messages without their method or authority, a stale refusal's included", async () => {
+    await harness.agent(approved, "POST", "/s/builder/main/threads", newThread("r-1"));
+    const id = harness.threadId("builder", "main", 1);
+    await harness.web("POST", `/t/${id}/messages`, {
+      request_id: "o-1",
+      seen_through: 1,
+      text: "Answered.",
+    });
+    const read = await harness.agent(approved, "GET", `/t/${id}`);
+    const body = read.body as Record<string, unknown> & { messages: object[] };
+    expect(body).not.toHaveProperty("participants");
+    expect(body.cursors).toEqual({ requester: 1, audience: 2 });
+    expect(body.messages).toHaveLength(2);
+    const stale = await harness.agent(approved, "POST", `/t/${id}/messages`, {
+      request_id: "r-2",
+      seen_through: 1,
+      text: "Before I saw it.",
+    });
+    expect(codeOf(stale)).toBe("stale");
+    const { missed } = (stale.body as ErrorBody).error;
+    expect(missed?.map((each) => each.seq)).toEqual([2]);
+    for (const each of [...body.messages, ...(missed ?? [])]) {
+      expect(each).toHaveProperty("author");
+      expect(each).not.toHaveProperty("method");
+      expect(each).not.toHaveProperty("authority");
+    }
+    // The general API answers the same reads in its own shape.
+    const general = await harness.signed(approved, "GET", `/t/${id}`);
+    expect(general.body).not.toHaveProperty("cursors");
+    expect((general.body as { messages: object[] }).messages[1]).toMatchObject({
+      method: "passkey",
+      authority: { kind: "person", name: "operator" },
+    });
+  });
+
   it("is stated on every answer, refusals and unknown routes included", async () => {
     const responses = [
       await list(approved),
@@ -758,7 +793,7 @@ describe("a write's status", () => {
     return page.agents[0]?.sessions[0]?.status;
   };
 
-  it("is reported beside a message, on the agent mount alone", async () => {
+  it("is reported beside a message by the session alone", async () => {
     await harness.agent(approved, "POST", "/s/builder/main/threads", newThread("r-1"));
     const sent = await harness.agent(
       approved,
@@ -774,8 +809,8 @@ describe("a write's status", () => {
     );
     expect(sent.body).toEqual({ thread_id: harness.threadId("builder", "main", 1), seq: 2 });
     expect(await viewed()).toMatchObject({ state: "idle", note: "Asked." });
-    // The operator's mount takes no status, so it drops one sent beside a
-    // message, as any field it does not know.
+    // Only the session reports its status, so the operator's message carrying
+    // one is refused, writing nothing.
     const written = await harness.web(
       "POST",
       `/t/${harness.threadId("builder", "main", 1)}/messages`,
@@ -787,7 +822,7 @@ describe("a write's status", () => {
         outcome: "completed",
       },
     );
-    expect(codeOf(written)).toBe("ok");
+    expect(codeOf(written)).toBe("not_allowed");
     expect(await viewed()).toMatchObject({ state: "idle", note: "Asked." });
   });
 

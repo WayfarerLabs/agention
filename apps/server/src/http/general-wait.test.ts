@@ -2,7 +2,14 @@ import type { ErrorBody, OperatorWaitResult } from "@wayfarerlabs/agention-api";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { everySession, maxOperatorWaits } from "../store/index.ts";
 import { hour } from "../store/test-fixture.ts";
-import { type AgentKey, codeOf, Harness, newThread, type Response } from "./test-harness.ts";
+import {
+  type AgentKey,
+  codeOf,
+  generalHeaders,
+  Harness,
+  newThread,
+  type Response,
+} from "./test-harness.ts";
 
 let harness: Harness;
 let builder: AgentKey;
@@ -200,8 +207,8 @@ describe("the waits one credential holds", () => {
     const leaving = new AbortController();
     const pending = await holdAll((index) =>
       harness
-        .request("GET", `/api/operator/v2/wait?wait=${index === 0 ? 1 : 25}`, {
-          headers: { authorization: `Bearer ${held}` },
+        .request("GET", `/api/wait?wait=${index === 0 ? 1 : 25}`, {
+          headers: { authorization: `Bearer ${held}`, ...generalHeaders },
           ...(index === 1 ? { signal: leaving.signal } : {}),
         })
         .catch(() => undefined),

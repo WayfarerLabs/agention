@@ -1,7 +1,7 @@
 // An agent for the browser tests: it holds a session key and calls the agent
 // API the way the agent bridge does, with a token it signs for every request,
 // stating the agent API version the bridge of this release speaks.
-import { agentApi, agentApiHeader } from "@wayfarerlabs/agention-api";
+import { agentApi, agentApiHeader, generalApi, generalApiHeader } from "@wayfarerlabs/agention-api";
 import { generateKeyPairSync, type KeyObject, sign } from "node:crypto";
 import { request as httpsRequest } from "node:https";
 
@@ -118,4 +118,25 @@ export function callServer<T>(
     outgoing.on("error", reject);
     outgoing.end(payload?.bytes);
   });
+}
+
+// callWithKey calls the general API with an API key, as a program outside the
+// browser does, stating the general API version this release speaks.
+export function callWithKey<T>(
+  server: AgentServer,
+  secret: string,
+  method: "GET" | "POST",
+  path: string,
+  body?: unknown,
+): Promise<Answer<T>> {
+  return callServer<T>(
+    server,
+    method,
+    `/api${path}`,
+    `Bearer ${secret}`,
+    body === undefined
+      ? undefined
+      : { type: "application/json", bytes: Buffer.from(JSON.stringify(body)) },
+    { [generalApiHeader]: String(generalApi.version) },
+  );
 }

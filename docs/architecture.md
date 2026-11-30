@@ -5,16 +5,18 @@ considered, are recorded in [ADR 0001](adrs/0001-agention-v1-architecture.md).
 
 ## Overview
 
-Agention is one server process over one SQLite file. Three kinds of client reach it, each on a mount
-of its own with a credential of its own, and all three mounts are adapters over the same store
-operations, which enforce authorization themselves.
+Agention is one server process over one SQLite file. Three kinds of client reach it, each with a
+credential of its own: the agent bridge on the agent API at `/api/agent/`, the operator's programs
+on the general API at `/api/`, which serves a session's signed requests too, and the web UI on the
+web mount at `/api/web/`. Every mount is an adapter over the same store operations, which enforce
+authorization themselves, and one authorization policy decides what each credential reaches.
 
 ```mermaid
 flowchart LR
   agent["Agent session"] -- "MCP tools, over stdio" --> bridge["Agent bridge<br>agention-mcp"]
   bridge -- "/api/agent/<br>token signed with the session's key" --> http
   browser["Web UI<br>in the operator's browser"] -- "/api/web/<br>passkey sign-in, session cookie" --> http
-  program["The operator's programs"] -- "/api/operator/v2/<br>API key" --> http
+  program["The operator's programs"] -- "/api/<br>API key" --> http
   subgraph server["agention serve"]
     http["HTTP API"] --> auth["Authentication"] --> store["Store"] --> db[("SQLite")]
   end
@@ -152,8 +154,10 @@ inferred types the server, the bridge and the web UI share:
   branch names; and a thread's roll-up of each;
 - the scopes, `<resource>:<access>`, and which each includes (`holdsScope`); an API key's secret,
   name, scopes and expiry, the key list, a new key with its secret, a revoked key, and the bound on
-  the keys the operator holds ([API keys](#api-keys)); and the operator API's versions;
-- the claims of an agent's token, and the error shape.
+  the keys the operator holds ([API keys](#api-keys));
+- the general API's version and the header that carries it, a thread's participants, and what the
+  agent API answers at version 9 in their place (`packages/api/src/agent-api-9.ts`);
+- the claims of an agent's token, and of a token bound to its request, and the error shape.
 
 ### Bounds
 
@@ -451,9 +455,9 @@ names, and input its schema has already parsed.
 ### Authorization
 
 Who may call an operation is decided first, by one authorization policy (`policy.ts`). Its rules are
-data, keyed by the list an operation belongs to (the agent mount's operations, the operations the
-operator and web mounts share, or the web mount's own routes) and by its name within that list, and
-each gives the actor types and methods that may call it and whether a sign-in within the last 10
+data, keyed by the list an operation belongs to (the agent API's operations, the general API's,
+which the web mount attaches too, or the web mount's own routes) and by its name within that list,
+and each gives the actor types and methods that may call it and whether a sign-in within the last 10
 minutes must stand behind the call. An operation the rules do not name is refused to every caller as
 `not_found`, as one outside a credential's scopes is, and a call needing a recent sign-in without
 one is `not_allowed`. Every mount asks the policy before reading any input
@@ -462,9 +466,12 @@ again, inside its transaction with the time then, so a request admitted just ins
 work runs after it is refused; the work behind the other web routes confirms only that the
 credential is still live. Removing another device's subscription needs a recent sign-in, and
 removing this browser's own does not; since which device a request names is its input, the store
-checks that one itself. The rules give the agent mount's operations to a session's signed requests,
-the shared operations to the operator through a passkey or an API key, and the web mount's own
-routes to a passkey alone, with a recent sign-in for the changes that need one. No operation's
+checks that one itself. The rules give the agent API's operations to a session's signed requests; of
+the general API's, a thread's operations and starting one to either party through any method, the
+session's own status, thread list and wait to a session's signed requests, and the rest to the
+operator through a passkey or an API key; and the web mount's own routes to a passkey alone, with a
+recent sign-in for the changes that need one. A caller the rules refuse is answered `not_found`, and
+an API key so refused is recorded in the audit log ([Audit log](#audit-log)). No operation's
 declaration, schema or documentation carries any of this, so who may call an operation changes in
 the rules alone.
 
@@ -571,9 +578,9 @@ earliest.
 
 ### Presence, quiet and stranded
 
-Every authenticated call on the agent mount, and `register` from an approved key, the first call of
-every conversation, marks its session seen before its own work, in a transaction of its own, so a
-call refused later still counts.
+Every call a session's signed request authenticates, on the agent API or the general API, and
+`register` from an approved key, the first call of every conversation, marks its session seen before
+its own work, in a transaction of its own, so a call refused later still counts.
 
 - It writes only while the registration is still approved, so a revocation that commits as a token
   is verified stamps nothing.
@@ -595,10 +602,11 @@ stranded; a grouped list's presence for a session or an agent carries neither.
 
 ### Session status
 
-A session reports its status itself, on the agent mount's status route or beside a write. A thread
-it starts or a message it sends may carry a state, with its outcome, and a note, which apply as an
-update with them would, in the write's transaction once the write has passed its checks. A write
-that fails therefore changes no status, and a retry of the same request id applies nothing again.
+A session reports its status itself, on its status route or beside a write, which only a session's
+own signed requests may send. A thread it starts or a message it sends may carry a state, with its
+outcome, and a note, which apply as an update with them would, in the write's transaction once the
+write has passed its checks. A write that fails therefore changes no status, and a retry of the same
+request id applies nothing again.
 
 The server infers one change of its own. A write the session makes to one of its threads (starting
 it, a message, a read or unread mark, archiving) while it is idle and reports nothing of its status
@@ -723,12 +731,13 @@ UI's address names a list by. Listing them needs `saved-views:read` and every ch
 
 ### Threads the operator starts
 
-The operator starts a thread on a session with a title and a first message of text, with its detail
-and its files, uploads of theirs to that session, checked as any first message's are. The session
-stays the thread's requester and the operator its audience, so the operator's request has no field
-for asks or a topic, nor for references, which the web UI does not offer there; a request carrying
-any of them starts a thread without them. The session reads the thread as the operator's words and
-replies in it.
+The operator starts a thread on a session with a title and a first message of text, with its detail,
+its references, pull requests and branches, and its files, uploads of theirs to that session,
+checked as any first message's are. It is the same operation, `startThread`, as a session's start of
+a thread with the operator, its handler choosing by the caller's actor type. The session stays the
+thread's requester and the operator its audience, so a start by the operator without text, or
+carrying asks, a topic or a session's status, is refused, and nothing is started. The session reads
+the thread as the operator's words and replies in it.
 
 The thread starts whatever the session's state or credential, stranded from the start when the
 session is not there to read it; the operator's read mark reaches their message, and the session's
@@ -1052,14 +1061,25 @@ make room.
 
 ## HTTP API
 
-`apps/server/src/http/` serves one Hono application on `@hono/node-server`, with three mounts:
-`/api/agent/` for the agent bridge, `/api/web/` for the web UI, and `/api/operator/v2/` for a client
-acting as the operator with an API key. Each mount authenticates its own credential and refuses the
-others': the agent mount and the operator mount refuse any request carrying a cookie, so a browser's
-sign-in never reaches them, and the web mount refuses any request carrying an `Authorization`
-header, so no token or key rides a cookie's authority. The operator mount takes only an API key, as
-`Authorization: Bearer`, and needs no CSRF token or `Origin`, since a browser never sends a bearer
-key on its own.
+`apps/server/src/http/` serves one Hono application on `@hono/node-server`, with three mounts: the
+general API at `/api/` (`general-api.ts`), for an API key acting as the operator and a request a
+session's key signed; the agent API at `/api/agent/`, for the agent bridge of this release and those
+before it, until the bridge moves to the general API; and the web mount at `/api/web/`, for the web
+UI. The general API is every path under `/api/` whose first segment is neither `web` nor `agent`.
+
+- **The general API** takes an API key or a signed request, as `Authorization: Bearer`, and the
+  bearer's form chooses the verifier: a key is `agention_` and 43 base64url characters, a signed
+  request a compact JWS, and anything else is refused as `unauthenticated`, spending the failed-key
+  budget. It refuses any request carrying a cookie, so a browser's sign-in never reaches it, and
+  needs no CSRF token or `Origin`, since a browser never sends a bearer on its own. Its checks
+  before any route, the operator API's old address, the version and the cookie, run for its paths
+  alone (`general-api-version.ts`), so they never reach the other two mounts.
+- **The agent API** takes only a session's signed request, and refuses a cookie too.
+- **The web mount** takes only the browser session's cookie, and refuses any request carrying an
+  `Authorization` header, so no token or key rides a cookie's authority.
+
+What each credential then reaches is the authorization policy's decision, not the mount's
+([Authorization](#authorization)).
 
 ### Operations
 
@@ -1085,12 +1105,30 @@ An operation whose body or answer is a file's bytes declares it as bytes (`Bytes
 `BytesAnswer`), with what the documentation says of it: the mount reads no such body, the handler
 reads the bytes from the request, and it answers a response it built, its bytes streamed.
 
-### Operator operations
+### General operations
 
-Operator operations (`operator-operations.ts`) are every operation an API key may call, each with
-the one scope it requires. Being in the list is what puts an operation on the operator mount, so one
-left out is not there. The web mount serves the same list to the browser session, which holds every
-scope, so both mounts run the same handlers.
+General operations (`general-operations.ts`) are every operation of the general API, each with the
+one scope it requires. Being in the list is what puts an operation on the general API, so one left
+out is not there, and the authorization policy decides who may call each one in it. The list holds a
+thread's operations (`thread-operations.ts`), starting a thread, the session's own status, thread
+list and wait, and the operator's operations below. The web mount attaches the same list to the
+browser session, which holds every scope, so the web UI calls each operation the general API serves,
+by the same handler and under the same rule; the policy refuses the session's own to it as
+`not_found`.
+
+- **Starting a thread** is one operation, `startThread`, on `POST /s/:agent/:session/threads`: a
+  session starts one with the operator, as `createThread` does on the agent API, and the operator
+  starts one on a session ([Threads the operator starts](#threads-the-operator-starts)).
+- **Sending a message** takes the session's status beside it, which only the session itself may
+  send; the operator's message carrying one is refused.
+- **Two waits.** The session's own, `waitForSessionThreads` on `GET /s/:agent/:session/wait`, beside
+  its thread list, and the operator's across sessions, `waitForThreads` on `GET /wait`, each answer
+  what their own caller reads, so each stays an operation of its own.
+- **A thread's participants.** Reading a thread, marking it read or unread, and bulk read answer its
+  `participants`, each with its actor, its role and its read mark.
+- **A message's provenance.** Each message answers the `method` that wrote it, `passkey`, `api_key`
+  or `signed_request`, leaving it out for one written before it was recorded, and its `authority`,
+  which is its author.
 
 | Scope               | Grants                                                                                                                                                                                                                                                                                                                                              |
 | ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -1112,25 +1150,27 @@ writes nothing.
 
 ### Agent operations
 
-Agent operations (`agent-operations.ts`) are the agent mount's: a session's status, starting a
-thread in it, its thread list and its long poll, and the operations on one thread and on a session's
-uploads (`thread-operations.ts`). Every mount shares those last, a thread's under `/t/:id`, by its
-number across the system, and the uploads under `/s/:agent/:session`, so the role, message and file
-checks have one handler each:
+Agent operations (`agent-operations.ts`) are the agent API's: a session's status, starting a thread
+in it, its thread list and its long poll, and the operations on one thread and on a session's
+uploads (`thread-operations.ts`), which every mount shares, a thread's under `/t/:id`, by its number
+across the system, and the uploads under `/s/:agent/:session`, so the role, message and file checks
+have one handler each:
 
 - a thread (`/t/:id`);
-- a message, whose schema each mount gives, since only the agent mount's carries the session's
-  status;
+- a message, with the session's status beside it;
 - its read and unread marks and archiving;
 - a thread's files, a file a message carries, an upload and removing one ([Files](#files)).
 
 Each names its scope, and an agent's registration holds `threads:write` over its own session, which
 covers every one.
 
-One path can name different operations on different mounts: `POST /s/:agent/:session/threads` is an
-agent's `createThread` on the agent mount and the operator's `startThread` on the others.
-Registration, the one agent route a key not yet approved may call, authenticates against the key its
-token carries, so its route is built by hand from its declaration.
+The agent API answers at version 9 until the bridge moves to the general API and it is no longer
+served (`agent-api-9.ts`): its long poll keeps its name, `waitForThreads`, and a thread's read, its
+read and unread marks, and a stale refusal's missed messages are shaped from the general answers,
+with both parties' `cursors` in place of the participants and messages without their method or
+authority. Registration, the one route a key not yet approved may call, is on both the agent API and
+the general API, and authenticates against the key its token carries, so its route is built by hand
+from its declaration.
 
 The long poll answers at once while a thread in the session has unread messages newer than its
 `since`, and otherwise ends when such a message commits, when its credential is revoked, when the
@@ -1140,7 +1180,10 @@ API key or browser session ends or expires ([Waits](#waits)).
 
 ### Web-only routes
 
-Web-only routes are plain routes on the web mount, which no key can call:
+Web-only routes are plain routes on the web mount, which no key or signed request can call: the
+browser's own mechanics, and, until a later release makes them operations of the general API, the
+features below that only the web UI has. A test holds the web mount's routes to the general list and
+these alone (`admission.test.ts`).
 
 - the browser session, the passkey ceremonies and signing out;
 - the passkeys;
@@ -1168,7 +1211,8 @@ authorization policy, under the route's own name, before reading any input
 Every route reads its path, query and body through the shared schemas, so input outside a bound
 fails as `invalid_input` before any operation runs, and maps failures to the shared error shape and
 its statuses. Anything that is not an API error is logged and answered as `internal`, with no
-details. Unknown API routes answer `not_found`.
+details. Unknown API routes answer `not_found`; on the general API, a request must first state a
+version the server serves ([Versions of the APIs](#versions-of-the-apis)).
 
 A request body on an API route must declare its length, so its size is known before anything is read
 or authenticated: a chunked body is answered with status 411, and one over its bound with
@@ -1202,9 +1246,32 @@ route set, except those the route declared its own for its response with `ownHea
 
 ### Versions of the APIs
 
-The agent mount speaks a version of the agent API, `agentApi` in `packages/api`, serving every
-version from its `oldest`, which only a maintainer's decision moves. Every change to the agent
-contract bumps it ([CONTRIBUTING.md](../CONTRIBUTING.md#the-agent-api)).
+The general API and the agent API continue one line of versions: the agent API's ended at 9, and the
+general API's starts at 10. Each serves every version from its `oldest`, which only a maintainer's
+decision moves, and every change to its contract, a change in meaning included, bumps it
+([CONTRIBUTING.md](../CONTRIBUTING.md#the-general-api)).
+
+The general API speaks `generalApi` in `packages/api`, version 10, the oldest it serves.
+
+- **Answers.** Every answer on the general API, the refusals of the checks before it and `not_found`
+  included, states the server's version in the `Agention-API` header, set by the first middleware
+  for the general API's paths, and so does an answer the listener's deadlines cut off there.
+- **Requests.** A request must state the version its client speaks there; one stating none is
+  refused as `unsupported_version`, naming the header and the versions served. A version is read
+  whole, however many digits it has, and a header that is not a positive integer written without
+  leading zeros is `invalid_input`, naming it.
+- **Older versions.** Only version 10 is served, so every request answers alike. When a version adds
+  a field while an older one is still served, an answer to a request stating the older version
+  leaves the field out, as the agent API's rule is.
+- **Refusals.** A request stating a version above the server's or below its oldest is refused as
+  `unsupported_version`, status 400, before authentication or any other work, so nothing it sent is
+  read or recorded, naming the versions the server serves, never its release.
+- **The operator API's address.** `/api/operator` and every path under it answer
+  `unsupported_version`, naming the general API and its header, since the operator API it served is
+  no longer served ([ADR 0011](adrs/0011-actors-and-the-general-api.md)).
+
+The agent API speaks `agentApi` in `packages/api`, version 9, which it keeps until it is no longer
+served ([Agent operations](#agent-operations)).
 
 - **Answers.** Every answer on the agent mount, the refusals of the checks before it included,
   states the server's version in the `Agention-Agent-API` header, set by the first middleware for
@@ -1226,17 +1293,7 @@ contract bumps it ([CONTRIBUTING.md](../CONTRIBUTING.md#the-agent-api)).
 
 The web mount is not versioned: the server serves its own web UI, always in step.
 
-The operator mount's version is in its path, `/api/operator/v2/`. A version changes only additively,
-with new operations, new optional request fields and new response fields, so a client ignores
-response fields it does not know; a change that would break a client is a new version beside the
-old, or in place of it, by a maintainer's decision. Version 2, which names threads by their numbers
-across the system, took version 1's place
-([ADR 0010](adrs/0010-threads-numbered-across-the-system.md)), so the server serves it alone and the
-audit log names the API's service `operator/v2`. Until 1.0, a change in what an existing field or
-value means may land in place by a maintainer's decision, marked breaking
-([ADR 0005](adrs/0005-operator-api-meaning-before-1-0.md)). `GET /api/operator`, which needs no
-credential, answers the versions the server serves, `{"versions":[2]}`, and a version it does not
-serve is unknown, as any unknown API route is.
+The audit log names each mount's service: `api` for the general API, `agent` and `web`.
 
 ### The web UI's files
 
@@ -1282,9 +1339,9 @@ under `assets/` are ([The web UI's files](#the-web-uis-files)).
 
 The routes on files are among the operations every mount shares under `/s/:agent/:session`
 ([Agent operations](#agent-operations)), behind each mount's own authentication and the scopes in
-the table under [Operator operations](#operator-operations). An API key's uploads are the
-operator's, as its messages are, so they share the operator's pending limits ([Uploads](#uploads)),
-and the web UI can name one in a message.
+the table under [General operations](#general-operations). An API key's uploads are the operator's,
+as its messages are, so they share the operator's pending limits ([Uploads](#uploads)), and the web
+UI can name one in a message.
 
 #### Uploading
 
@@ -1395,16 +1452,18 @@ security headers, the agent API version on the agent mount included.
 
 ## API documentation
 
-`apps/server/src/http/openapi.ts` builds one OpenAPI 3.1 document of the operator API and the agent
+`apps/server/src/http/openapi.ts` builds one OpenAPI 3.1 document of the general API and the agent
 API from the operation lists the mounts build their routes from, so it cannot describe a route,
 field or bound the server does not have.
 
-- **Operations.** Each operation has its path, an `operationId` of its mount's name and its own,
-  such as `operatorListThreads`, its summary, its parameters and body described as input and its
-  answer as output, and its authentication: on the operator mount the `apiKey` bearer scheme, whose
-  description lists every scope with what it grants, with the scope the operation requires, and on
-  the agent mount the `agentToken` scheme and the agent API's version header. `GET /api/operator` is
-  in it too.
+- **Operations.** Each operation has its path, an `operationId` of its API's name and its own, such
+  as `apiListThreads` or `agentGetThread`, its summary, its parameters and body described as input
+  and its answer as output, its API's version header on the request and the answer, and its
+  authentication. On the general API, every operation offers the `apiKey` bearer scheme, whose
+  description lists every scope with what it grants, with the scope the operation requires, and the
+  `signedRequest` scheme alike, so the document says nothing of which callers the policy lets call
+  what; registration offers the signed request alone. On the agent API, it is the `agentToken`
+  scheme, with version 9's schemas.
 - **Files.** An upload's body is described as any media type, `*/*`, with what its `Content-Type`
   declares, and a file read's answer as its served types, with the `Range` header, 206 and 416.
 - **Refusals.** Every refusal is one shared `error` response, whose description gives each error
@@ -1450,19 +1509,31 @@ opened the browser session, which is what a recent sign-in is measured from. One
 makes each identity, so the method, the credential and the sign-in time always agree.
 
 A mount authenticates through one verifier (`http/verifiers.ts`) per method: the passkey verifier on
-the web mount, the API key verifier on the operator mount, and the signed-request verifier on the
-agent mount. A verifier knows its method alone and spends its method's rate budgets
+the web mount, the signed-request verifier on the agent API, and on the general API the API key
+verifier or the signed-request verifier, chosen by the bearer's form ([HTTP API](#http-api)). A
+verifier knows its method alone and spends its method's rate budgets
 ([Rate budgets](#rate-budgets)). What a mount checks of every request, those that act before any
 identity exists included, stays the mount's: the refusal of a cookie or of `Authorization`, the web
-mount's `Origin`, and the agent API's version.
+mount's `Origin`, and each API's version.
 
 ### Agent tokens
 
 Each request carries a compact JWS signed with the session's Ed25519 key. Its header names the key
-as `kid` and the algorithm as `EdDSA`, the only one accepted; its claims bind it to the canonical
-origin (`aud`) and expire within 300 seconds of the server's clock (`exp`). The server finds the
+as `kid` and the algorithm as `EdDSA`, the only one accepted; its claims bind it to its audience
+(`aud`) and expire within 300 seconds of the server's clock (`exp`). The server finds the
 registration by key, verifies the signature against the key, checks the claims, and admits only an
 approved registration.
+
+- **On the agent API** the audience is the canonical origin.
+- **On the general API** the audience is the general API's own, `<origin>/api/`, so a token made for
+  either API is never accepted by the other. A token there is also bound to its request: `htm` is
+  its method as sent, `HEAD` included, and `htu` its URL without the query, its path as sent,
+  percent-encoding included and dot segments resolved as a URL parser resolves them, each compared
+  with the request it arrived on. A token missing either is refused; any other claim, such as `iat`,
+  is ignored, since the expiry alone bounds a token's life. Registration on the general API
+  (`POST /api/registrations`) takes a token bound the same way, checked against the key it submits.
+  A token covers neither the body nor the query, so whoever captures one in transit can repeat that
+  method and path with another body until it expires, which TLS and the short lifetime bound.
 
 Every refusal of an agent's credential, including one inside the operation, such as a long poll a
 revocation ends, tells the agent to call `register`, which reports what the operator still has to
@@ -1523,16 +1594,17 @@ the key is created.
   creating transaction.
 - **The list** holds every key, newest first, with its scopes, its status and its times, a revoked
   or expired one included until it is deleted, as below.
-- **On the operator mount,** the key must exist, unrevoked and unexpired, so a revoked key is
-  refused from its next request, a wait it holds ends at once, and a file it is uploading or reading
-  stops within a chunk ([Uploads](#uploads), [Reading a file](#reading-a-file)).
+- **On the general API,** the key must exist, unrevoked and unexpired, so a revoked key is refused
+  from its next request, a wait it holds ends at once, and a file it is uploading or reading stops
+  within a chunk ([Uploads](#uploads), [Reading a file](#reading-a-file)).
 - **Refusals.** Every refusal of a key is the same `unauthenticated`, telling the client to check
   the key or create a new one in Settings, so it never says whether a key existed.
 - **Use.** A key's use is recorded at most hourly, and its first use in the audit log too, in the
   same transaction.
-- **Reach.** A key acts as the operator over every session, within its scopes; the API keys,
-  passkeys, settings and transcription are [web-only routes](#web-only-routes), so no key reaches
-  them.
+- **Reach.** A key acts as the operator over every session, within its scopes and what the
+  authorization policy lets a key call ([Authorization](#authorization)): never a session's own
+  status, thread list or wait, which answer it `not_found`. The API keys, passkeys, settings and
+  transcription are [web-only routes](#web-only-routes), so no key reaches them.
 
 ### Browser sessions, stored secrets and cleanup
 
@@ -1563,8 +1635,8 @@ identity provider, would change Agention in these places:
 - **The session log.** Each entry in `session_updates` names the registration that wrote it, in a
   column that is never null.
 - **The signals.** Whether a session holds a working credential (`credential_active`, in the thread
-  list and the registrations' queries) and its last-seen stamp (`markSeen`, which the agent mount
-  calls for a registration) are both keyed on registrations.
+  list and the registrations' queries) and its last-seen stamp (`markSeen`, which the agent API and
+  the general API call for a signed request) are both keyed on registrations.
 
 Everything else keys on agents and sessions themselves, not on the credential that let them in.
 
@@ -1659,9 +1731,9 @@ the impact filter alone, numbered past a name already taken and skipped beside 2
   update when the new list has one on, so no notifying view ever has one. A migration that rewrites
   stored views does the same for a view its rewrite gives one.
 - **Who sets them.** Only the web mount's `POST /notifications/views` and its remove; no saved views
-  operation reads `notifies`, so the operator API never says which views notify. A key holding
+  operation reads `notifies`, so the general API never says which views notify. A key holding
   `saved-views:write` changes what notifies only by replacing or removing a view, the second write
-  across resources of [Operator operations](#operator-operations).
+  across resources of [General operations](#general-operations).
 
 ### The check
 
@@ -1752,14 +1824,15 @@ none is keyed on the source address.
 
 - **A key's own budget.** A request signed by a key the server has a registration for spends that
   key's own budget, whether it is a pending agent checking its registration or an approved agent's
-  session call, and a request on the operator mount carrying a live API key spends that key's own
-  (`apiKey`). A key's bucket that has refilled is dropped when another key's is added, so the server
-  holds buckets only for keys that spent recently, however many it has ever seen.
+  session call, on either API, and a request on the general API carrying a live API key spends that
+  key's own (`apiKey`). A key's bucket that has refilled is dropped when another key's is added, so
+  the server holds buckets only for keys that spent recently, however many it has ever seen.
 - **One budget per class.** Everything else spends one budget per class: registrations of new keys,
-  failed agent authentication, failed API key authentication (`failedKeyAuth`), failed passkey
-  sign-ins and failed passkey links. Every class but new registrations is charged only for a request
-  that failed, after it was checked, so draining one never refuses a valid key, passkey or link, and
-  beginning a ceremony costs nothing.
+  failed agent authentication, failed API key authentication, a bearer of neither a key's nor a
+  signed request's form on the general API included (`failedKeyAuth`), failed passkey sign-ins and
+  failed passkey links. Every class but new registrations is charged only for a request that failed,
+  after it was checked, so draining one never refuses a valid key, passkey or link, and beginning a
+  ceremony costs nothing.
 
 An exhausted budget answers `rate_limited`, with a `Retry-After` header, as does a wait across
 sessions past its credential's limit ([Waits](#waits)). The
@@ -1797,7 +1870,8 @@ what never is.
 - **Failures in a transaction of their own.** A failed sign-in or link, and a refusal of an API key
   the server found, are recorded by `recordFailure` once the refusal has spent its rate budget:
   `spendOnFailure` passes it to a recorder once its token is spent, and `addOperations` catches the
-  refusals of a known key after authentication, a scope refused at the mount or in the store, or a
+  refusals of a known key after authentication, a scope refused at the mount or in the store
+  (`authorizeScope`), the authorization policy refusing the call at the mount (`admitCall`), or a
   key revoked or expired since it authenticated, as `ApiError`s that name the key and why beside
   their code, which no answer shows. A key refused partway through a download, once its answer has
   started, is recorded through the operation's `refused`, with no `http_response`, since its client
@@ -1806,10 +1880,12 @@ what never is.
   with a count of 1, open until the minute ends; a later one raises that event's count and moves its
   `end_time` on, unless delivery has taken that event, which starts a new one. A failure that cannot
   be recorded is logged at most once a minute, and the answer is unchanged.
-- **Every write is covered.** `audit/coverage.test.ts` drives every `POST` declaration on the three
-  mounts and every `POST` route of the web mount's own, fails on one without a driver, holds the one
-  list of those that record nothing, the read marks, and finds exactly the events each records, each
-  valid against the pinned OCSF class schemas in `audit/fixtures/`.
+- **Every write is covered.** `audit/coverage.test.ts` drives every `POST` declaration of the
+  general API, by the browser session and an API key wherever the policy lets the operator call it,
+  and of the agent API, by a registration, and every `POST` route of the web mount's own, fails on
+  one without a driver, holds the one list of those that record nothing, the read marks, and finds
+  exactly the events each records, each valid against the pinned OCSF class schemas in
+  `audit/fixtures/`.
 
 ### Delivery
 
@@ -2201,6 +2277,11 @@ brand and after each page's own name in its title.
 
 A tab opened before the server is upgraded keeps running the UI it loaded, so it may need a reload
 to work with the new server.
+
+The web UI calls the web mount alone, which attaches the general API's operations beside its own
+routes ([General operations](#general-operations)), so it reads what any client of the general API
+reads: a thread's participants, from which it takes the agent's read mark, and each message's
+method, by which it marks a message the operator's program wrote with an API key.
 
 ### The thread list
 

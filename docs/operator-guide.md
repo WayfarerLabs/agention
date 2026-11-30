@@ -20,7 +20,7 @@ answer Agention as you, and delivering the [audit log](#audit-log) to your log t
 [Commands](#commands) lists every command.
 
 Two pages go further: [The web UI](web-ui.md) describes the views control by control, and
-[Operator API](operator-api.md) says how your programs call Agention.
+[The general API](operator-api.md) says how your programs call Agention.
 
 ## Installing
 
@@ -70,7 +70,7 @@ Plain HTTP on an address other than loopback would carry agent tokens and browse
 clear, so the server refuses to start that way unless `--allow-plain-http` is given. Use it only
 when the network path is already encrypted.
 
-Anything that can reach the origin reaches the sign-in page, the agents' API and the operator API.
+Anything that can reach the origin reaches the sign-in page, the agents' API and the general API.
 Passkeys, approved agent keys and API keys keep it from acting, but it can still delay new agent
 registrations, as [SECURITY.md](../SECURITY.md#security-model) says. A private network, such as a
 VPN or a tailnet, keeps the server to your own devices. An agent's machine that cannot connect to
@@ -790,7 +790,7 @@ untested.
 
 ## API keys
 
-An API key lets a program you run, such as a tool that already shows your agents, call the operator
+An API key lets a program you run, such as a tool that already shows your agents, call the general
 API as you, within the scopes you give it. You create and revoke keys in **Settings**, under **API
 keys**. **Create an API key** asks for:
 
@@ -811,7 +811,8 @@ keys**. **Create an API key** asks for:
   include neither the other. `sessions:approve` lets whoever holds the key let an agent into your
   sessions, where it writes to you as any agent does, so give it only to a program that decides
   registrations for you. No key, whatever its scopes, can manage keys, passkeys or Settings, Storage
-  among them, or dictate: those need your passkey.
+  among them, or dictate: those need your passkey. Nor can it report a session's status or read a
+  session's own thread list and wait, which are the session's.
 
 - **Expiry**: 7, 30 (the default), 60 or 90 days; a date you choose, up to a year away, through
   whose end the key works; or no expiry. A key without an expiry works until you revoke it, so if it
@@ -830,7 +831,11 @@ wait it holds. Creating and revoking a key need a sign-in within the last 10 min
 up to 20 keys that are neither revoked nor expired. Replacing your passkeys with a new passkey link
 revokes every key ([Signing in](#signing-in)).
 
-[Operator API](operator-api.md) says how a program calls it, and where its reference is.
+A message a program writes with a key is yours, and the web UI and programs reading the general API
+can tell it from one you typed: the web UI says **by program** beside your name. The agent API,
+which your agents' bridges call, does not say how a message was written, so through it your agents
+read the message as yours, as they read one you typed. [The general API](operator-api.md) says how a
+program calls it, and where its reference is.
 
 ## Audit log
 
@@ -842,7 +847,7 @@ already run.
 
 ### What it records
 
-- **Every write**, on the web UI, the operator API and the agent API: starting threads, messages and
+- **Every write**, on the web UI, the general API and the agent API: starting threads, messages and
   answers, with whether each message settles its thread, archiving, files uploaded and removed,
   groups and tags and their assignment, saved views and which of them notify, the devices that
   receive notifications, a session's status updates, voice settings set and cleared, and the
@@ -854,10 +859,11 @@ already run.
   passkey added, renamed, removed, or replaced by a link; an agent's registration submitted,
   approved, rejected, or revoked; a link issued by `agention passkey-link`; and a sink forgotten by
   `agention audit forget-sink`.
-- **Refused API keys**: a key the server knows, refused as revoked or expired, or for lacking an
-  operation's scope. A key the server does not know records nothing. The answer the program gets is
-  the same as before. A key refused partway through a download, which cuts the download short, is
-  recorded with no answer status, since the program had already been answered.
+- **Refused API keys**: a key the server knows, refused as revoked or expired, for lacking an
+  operation's scope, or for an operation no key may call. A key the server does not know records
+  nothing. The answer the program gets is the same as before. A key refused partway through a
+  download, which cuts the download short, is recorded with no answer status, since the program had
+  already been answered.
 
 Each event names its credential by an id that is not secret: a browser session by its own id and the
 passkey that signed it in, an API key by its id and name, and an agent by its registration's id,
@@ -927,14 +933,14 @@ For example, an API key archiving a thread, on one line in a file:
     "user": { "uid": "person:1", "name": "morgan", "type_id": 2 },
     "session": { "credential_uid": "api_key:7" }
   },
-  "api": { "operation": "archiveThread", "service": { "name": "operator/v2" } },
+  "api": { "operation": "archiveThread", "service": { "name": "api" } },
   "resources": [
     { "type": "thread", "uid": "thread:118", "name": "#118", "data": { "through": 9 } }
   ],
   "src_endpoint": { "ip": "127.0.0.1" },
   "http_request": {
     "http_method": "POST",
-    "url": { "path": "/api/operator/v2/t/118/archive" },
+    "url": { "path": "/api/t/118/archive" },
     "user_agent": "tmux-agents/0.3"
   },
   "http_response": { "code": 200 },
@@ -942,8 +948,8 @@ For example, an API key archiving a thread, on one line in a file:
 }
 ```
 
-A failure's path is the route's pattern, such as `/api/operator/v2/s/:agent/:session/threads`, never
-the path the client sent. A counted failure also carries `count`, `start_time` and `end_time`.
+A failure's path is the route's pattern, such as `/api/s/:agent/:session/threads`, never the path
+the client sent. A counted failure also carries `count`, `start_time` and `end_time`.
 
 ### Sinks
 
@@ -1244,15 +1250,15 @@ the others. No limit depends on the requester's address, which behind a terminat
 everyone. Each budget holds a burst of requests and refills at a steady rate; a request beyond it is
 answered `rate_limited` with a `Retry-After` header.
 
-| Requests                                               | Budget      | Burst | Refill             |
-| ------------------------------------------------------ | ----------- | ----- | ------------------ |
-| Signed by a registered agent key, pending or approved  | One per key | 60    | 1 per second       |
-| Registrations of keys the server has not seen          | Shared      | 20    | 1 every 30 seconds |
-| Agent requests that fail authentication                | Shared      | 60    | 1 per second       |
-| Passkey sign-ins that fail                             | Shared      | 20    | 1 every 6 seconds  |
-| Passkey links that fail, at the link or at the passkey | Shared      | 20    | 1 every 6 seconds  |
-| Operator API requests with a live API key              | One per key | 60    | 1 per second       |
-| Operator API requests that fail authentication         | Shared      | 60    | 1 per second       |
+| Requests                                                                                   | Budget      | Burst | Refill             |
+| ------------------------------------------------------------------------------------------ | ----------- | ----- | ------------------ |
+| Signed by a registered agent key, pending or approved                                      | One per key | 60    | 1 per second       |
+| Registrations of keys the server has not seen                                              | Shared      | 20    | 1 every 30 seconds |
+| Agent requests that fail authentication                                                    | Shared      | 60    | 1 per second       |
+| Passkey sign-ins that fail                                                                 | Shared      | 20    | 1 every 6 seconds  |
+| Passkey links that fail, at the link or at the passkey                                     | Shared      | 20    | 1 every 6 seconds  |
+| General API requests with a live API key                                                   | One per key | 60    | 1 per second       |
+| General API requests whose API key fails, or that carry neither a key nor a signed request | Shared      | 60    | 1 per second       |
 
 A key's budget counts every request its session makes, each upload, each file fetched and each read
 a tool makes on the way included: a message of ten files is at least eleven requests.

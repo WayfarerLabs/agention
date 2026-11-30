@@ -164,8 +164,7 @@ A7) a token also carries:
 - `aud`: the general API's own audience, `<origin>/api/`, so a token made for the agent API is never
   accepted in its place while both are served (Delivery 2 to Delivery 4);
 - `htm` and `htu`: the request's method and its URL without the query, compared with the request it
-  arrived on, as DPoP does;
-- `iat`: when it was made, within the five-minute bound.
+  arrived on, as DPoP does.
 
 The general API refuses a signed request missing any of them. Registration on the general API
 (`POST /api/registrations`) takes a token bound the same way, checked against the key it submits.
@@ -300,11 +299,11 @@ ruling 11 ("`/attention` stays web-only") as the operator ruled (ruling 6).
   and later versions keep serving every version from it, leaving out the fields added after the
   version a request states, as the agent API's rule does, so a plugin left as it was keeps working
   when the server is upgraded and the separate-releases effort's "behind" stays a notice, not a
-  refusal. The range check is `requireServedAgentApiVersion`'s (`agent-api-version.ts:37-62`),
-  reworded for any caller and without its missing-header default. System-wide thread numbers deletes
-  the answer reshaping, since nothing needs it at one version; with only 10 served the general API
-  needs none either, and the reshaping returns with the first field added after 10, as
-  `CONTRIBUTING.md` "The agent API" describes.
+  refusal. The range check is `requireServedAgentApiVersion`'s (`agent-api-version.ts:27-54` at
+  `823d76b`), reworded for any caller and without its missing-header default. System-wide thread
+  numbers deletes the answer reshaping, since nothing needs it at one version; with only 10 served
+  the general API needs none either, and the reshaping returns with the first field added after 10,
+  as `CONTRIBUTING.md` "The agent API" describes.
 - **One rule for change.** Every change to the contract bumps the version, as the agent API's rule
   is today, so the bridge and an operator's program get the same promise. ADR 0005's in-place change
   of meaning does not apply to the general API; the effort's ADR says so.

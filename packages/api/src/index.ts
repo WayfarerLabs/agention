@@ -1,10 +1,13 @@
 export * from "./agent-api.ts";
+// The agent API at version 9, until it is no longer served.
+export * from "./agent-api-9.ts";
 export * from "./api-keys.ts";
 export * from "./attention.ts";
 export * from "./bounds.ts";
 export * from "./code-links.ts";
 export * from "./errors.ts";
 export * from "./files.ts";
+export * from "./general-api.ts";
 export * from "./groups-and-tags.ts";
 export * from "./names.ts";
 export * from "./notifications.ts";

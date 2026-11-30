@@ -54,21 +54,26 @@ disagreement is the finding.
   mount only, each unknown on the agent mount; every voice change refused without a recent sign-in;
   a base URL the rule refuses in any spelling of a refused address; a changed base URL clearing the
   key; no answer or log carrying a key or a provider's body; and each provider failure, against a
-  local stub provider (`docs/architecture.md` "Voice"). The operator mount (`/api/operator/v2`) with
-  keys created in Settings, driven with `curl` from the served documentation alone: a key of each
-  scope reading and writing what its scope grants, a write or an approval refused to a read key as
-  `not_found`, a cookie on the operator mount and a key on the web mount refused, a mistyped,
-  revoked or expired key refused with one and the same answer, the key, passkey, settings and
-  transcription routes unknown there, `GET /api/operator` listing the versions and an unknown
-  version `not_found`, and the API key budget; the operator's wait across sessions, answering at
-  once, woken by a message in another session, never woken twice for one message when its `since` is
-  passed back, continuing a full page, and ending at once with its refusal when its key is revoked
-  or expires and when the browser session holding it on the web mount signs out or loses its
-  passkey; and `--api-docs`: the page at `/docs/api/` and `/docs/api/openapi.json` without sign-in,
-  `/docs/api` leading to the page, the page running no script, the document equal to
+  local stub provider (`docs/architecture.md` "Voice"). The general API (`/api/`) with keys created
+  in Settings, driven with `curl` from the served documentation alone: a key of each scope reading
+  and writing what its scope grants, a write or an approval refused to a read key as `not_found`, a
+  session's own status, thread list and wait refused to a key as `not_found`, a cookie on the
+  general API and a key on the web mount refused, a mistyped, revoked or expired key refused with
+  one and the same answer, the key, passkey, settings and transcription routes unknown there, a
+  request without `Agention-API`, or with a version above or below those served, refused as
+  `unsupported_version` and every answer stating `Agention-API`, `/api/operator` and every path
+  under it refused as `unsupported_version` naming the general API, and the API key budget; a
+  session's signed requests on the general API, a token refused on another method or path and one
+  made for the agent API refused, a message each method wrote answering its `method`, and the web UI
+  marking a key's message as the operator's, by program; the operator's wait across sessions,
+  answering at once, woken by a message in another session, never woken twice for one message when
+  its `since` is passed back, continuing a full page, and ending at once with its refusal when its
+  key is revoked or expires and when the browser session holding it on the web mount signs out or
+  loses its passkey; and `--api-docs`: the page at `/docs/api/` and `/docs/api/openapi.json` without
+  sign-in, `/docs/api` leading to the page, the page running no script, the document equal to
   `docs/api/openapi.json` at the head, and without the flag every path under `/docs/api` the JSON
   `not_found` (`docs/architecture.md` "HTTP API", "API documentation" and "Authentication";
-  `docs/operator-api.md`). The operator mount's `saved-views` operations with a key of each scope:
+  `docs/operator-api.md`). The general API's `saved-views` operations with a key of each scope:
   `saved-views:read` listing the views, `saved-views:write` saving, renaming, replacing and removing
   them, a name another view has refused as `conflict`, a list the thread list refuses as
   `invalid_input` naming the part, and each refused as `not_found` to a key without its scope; a tag
@@ -77,19 +82,19 @@ disagreement is the finding.
   that has search on ending its notifying, which Settings' Notify switch then shows off, a replace
   with a list that has none keeping it, and its removal of a notifying view ending it, the listed
   views carrying no sign of which notify (`docs/architecture.md` "Notifications"). The file routes
-  on every mount, the operator mount with a key of each threads scope among them: an upload's
-  answer, each of its refusals by its code and status (chunked, over 100 MiB, the pending limits by
-  count and bytes, `storage_full` with the disk filled, a length that does not match), a message
-  naming another writer's, another session's, an expired or an attached upload refused alike, `keep`
-  on a replacement; a file read with each single range, several ranges answered whole, a range
-  outside the file answered 416 with `Content-Range`, `HEAD`, and a `file` reference that is not the
-  file's, and another session's thread, `not_found`; on the operator mount, an upload or its removal
-  refused to a key without `threads:write` and a list or read refused to one without `threads:read`,
-  as `not_found`, removing an attached file refused, and the file still reading, and a revoked key's
+  on every mount, the general API with a key of each threads scope among them: an upload's answer,
+  each of its refusals by its code and status (chunked, over 100 MiB, the pending limits by count
+  and bytes, `storage_full` with the disk filled, a length that does not match), a message naming
+  another writer's, another session's, an expired or an attached upload refused alike, `keep` on a
+  replacement; a file read with each single range, several ranges answered whole, a range outside
+  the file answered 416 with `Content-Range`, `HEAD`, and a `file` reference that is not the file's,
+  and another session's thread, `not_found`; on the general API, an upload or its removal refused to
+  a key without `threads:write` and a list or read refused to one without `threads:read`, as
+  `not_found`, removing an attached file refused, and the file still reading, and a revoked key's
   transfer stopped within a chunk; and the listener's deadlines, an idle body cut at 30 seconds with
-  a 408 carrying the security headers and, on the agent mount, the version, a request body cut at 30
-  seconds whole, and an upload trickling past that finishing (`docs/architecture.md` "HTTP API" and
-  "Serving").
+  a 408 carrying the security headers and, on the agent API and the general API, the version, a
+  request body cut at 30 seconds whole, and an upload trickling past that finishing
+  (`docs/architecture.md` "HTTP API" and "Serving").
 - **Agent bridge**, started the way the plugin declares it: for the head under test, the plugins
   rendered against its packed bridge (`CONTRIBUTING.md` "Generated plugins"), whose entry is
   `npx -y --package=<tarball> agention-mcp`; the published bridge from npm only when the charter

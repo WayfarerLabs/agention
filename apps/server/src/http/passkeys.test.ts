@@ -9,7 +9,7 @@ import {
   TestBrowser,
   TestServer,
 } from "./test-browser.ts";
-import { challengeCookie, sessionCookie } from "./test-harness.ts";
+import { challengeCookie, generalHeaders, sessionCookie } from "./test-harness.ts";
 
 let server: TestServer;
 
@@ -337,8 +337,12 @@ describe("a later passkey link", () => {
     expect(codeOf(created)).toBe("ok");
     const { secret } = created.body as { secret: string };
     const withKey = () =>
-      server.app.request("/api/operator/v2/threads", {
-        headers: { host: new URL(server.origin).host, authorization: `Bearer ${secret}` },
+      server.app.request("/api/threads", {
+        headers: {
+          host: new URL(server.origin).host,
+          authorization: `Bearer ${secret}`,
+          ...generalHeaders,
+        },
       });
     expect((await withKey()).status).toBe(200);
 

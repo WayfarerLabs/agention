@@ -1,9 +1,9 @@
 import type {
-  CursorsResult,
   MarkInput,
   Marks,
   MarksResult,
   Message,
+  ParticipantsResult,
   ThreadGetResult,
   ThreadSummary,
   ThreadsView,
@@ -324,7 +324,7 @@ export function ThreadView({ id, at }: { id: number; at?: number | undefined }) 
       [data, onScreen, revealed],
     ),
     (through, csrf) =>
-      request<CursorsResult>("POST", threadPath(id, "/read"), {
+      request<ParticipantsResult>("POST", threadPath(id, "/read"), {
         csrf,
         body: { through },
       }),
@@ -389,7 +389,7 @@ function ThreadPage({
   setUnfolded: (unfolded: boolean) => void;
   arrived: string | undefined;
 }) {
-  const { thread, messages, cursors, marks } = data;
+  const { thread, messages, participants, marks } = data;
   const { reach, refresh, show } = loaded;
   const target: ThreadTarget = useMemo(
     () => ({ id: thread.id, agent: thread.agent, session: thread.session }),
@@ -491,7 +491,10 @@ function ThreadPage({
     onward: () => void = returnToList,
   ) => {
     const done = await action.run((csrf) =>
-      request<CursorsResult | MarksResult>("POST", threadPath(target.id, route), { csrf, body }),
+      request<ParticipantsResult | MarksResult>("POST", threadPath(target.id, route), {
+        csrf,
+        body,
+      }),
     );
     if (done !== undefined && stillOpen()) {
       onward();
@@ -891,7 +894,8 @@ function ThreadPage({
               failure: markFailure,
             },
     },
-    agentRead: cursors.requester,
+    // The agent's read mark: the session is the thread's requester.
+    agentRead: participants.find((each) => each.role === "requester")?.read_through ?? 0,
   };
 
   // Archive all, by its button or e: nothing while the page is leaving,

@@ -135,7 +135,7 @@ export interface MountOptions<E extends IdentityEnv = IdentityEnv> {
   store: Store;
   // The list the operations belong to, which the authorization policy names
   // them under.
-  group: "agent" | "operator";
+  group: "agent" | "general";
   // Aborts when the server shuts down, ending the operations that wait.
   shutdown: AbortSignal;
   // Where a failure an operation carries on past is written.
@@ -176,8 +176,9 @@ export function addOperations<E extends IdentityEnv>(
   }
 }
 
-// recordRefusal records a refusal of a known API key, for a scope or as
-// revoked or expired since it authenticated, within the key's own budget,
+// recordRefusal records a refusal of a known API key, for a scope, by the
+// authorization policy, or as revoked or expired since it authenticated,
+// within the key's own budget,
 // which authenticating spent. One met once the answer started was answered
 // with no status of its own.
 function recordRefusal(
@@ -193,9 +194,9 @@ function recordRefusal(
   const { code } = error.refusal;
   recordFailure(
     { kind: "identity", identity },
-    code === "scope"
+    code === "scope" || code === "policy"
       ? {
-          action: "authorizeScope",
+          action: code === "scope" ? "authorizeScope" : "admitCall",
           operation: each.name,
           activity: refusedActivity(each.name, identity.origin.method),
         }

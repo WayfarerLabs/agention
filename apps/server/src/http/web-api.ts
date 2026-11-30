@@ -49,7 +49,7 @@ import {
 import type { TranscriptionProvider } from "../transcription/provider.ts";
 import { apiKeyOf, parseBody, passkeyOf, pushDeviceOf, savedViewOf } from "./input.ts";
 import { addOldThreadLookup } from "./old-format.ts";
-import { operatorOperations } from "./operator-operations.ts";
+import { generalOperations } from "./general-operations.ts";
 import { addOperations, type IdentityEnv } from "./operations.ts";
 import { requestOrigin } from "./origin.ts";
 import type { RateBudgets } from "./rates.ts";
@@ -317,9 +317,9 @@ export function webApi(options: WebApiOptions): Hono<IdentityEnv> {
 
   // Every operation an API key may call, for the browser session, which
   // holds every scope.
-  addOperations(api, operatorOperations, {
+  addOperations(api, generalOperations, {
     store,
-    group: "operator",
+    group: "general",
     shutdown: options.shutdown,
     log: options.log,
     recordFailure,

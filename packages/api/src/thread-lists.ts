@@ -25,11 +25,11 @@ import { name, sessionPathPattern, topicPathPattern } from "./names.ts";
 import { type Presence, presence } from "./sessions.ts";
 import { singleLineText } from "./text.ts";
 import {
-  cursors,
   effort,
   impact,
   marks,
   maxAnswers,
+  participants,
   type Priority,
   priority,
   type ThreadStatus,
@@ -568,7 +568,9 @@ export const bulkMarkInput = z.object({
 });
 export type BulkMarkInput = z.infer<typeof bulkMarkInput>;
 
-export const bulkReadResult = z.object({ threads: z.array(threadTarget.extend({ cursors })) });
+export const bulkReadResult = z.object({
+  threads: z.array(threadTarget.extend({ participants })),
+});
 export type BulkReadResult = z.infer<typeof bulkReadResult>;
 
 // Bulk archive skips each thread holding an ask open to the caller, naming

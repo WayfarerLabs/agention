@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { codeOf, Harness } from "./test-harness.ts";
 
 // The operator's saved views on the web mount and, through API keys, the
-// operator mount.
+// general API.
 
 let harness: Harness;
 

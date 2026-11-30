@@ -16,8 +16,9 @@ import {
   csrf,
   message,
   operatorMessage,
-  type Reply,
+  participants,
   renderAt,
+  type Reply,
   threadAnswer,
   threadSummary,
   titled,
@@ -163,6 +164,24 @@ describe("the thread page", () => {
     expect(document.querySelector(".thread-header ~ .notice")?.textContent).toContain(
       "builder/main",
     );
+  });
+
+  it("marks a message the operator's program wrote with a key as theirs, by program", async () => {
+    await page.open({
+      thread: threadSummary({ last_seq: 3, unread: 0 }),
+      messages: [
+        message(1, { method: "signed_request" }),
+        operatorMessage(2, { text: "From the status board.", method: "api_key" }),
+        operatorMessage(3, { text: "From me.", method: "passkey" }),
+      ],
+    });
+    const head = (seq: number) =>
+      messageArticle(seq).querySelector(".message-head")?.textContent ?? "";
+    expect(head(2)).toContain("operator by program · ");
+    expect(head(1)).not.toContain("by program");
+    expect(head(3)).not.toContain("by program");
+    // It is the operator's message, as one they wrote themselves is.
+    expect(messageArticle(2).getAttribute("aria-label")).toMatch(/^Message 2 by operator\b/);
   });
 
   it("shows an answer's own words as plain text with its line breaks, beside Markdown text", async () => {
@@ -661,7 +680,7 @@ describe("reading", () => {
     page.api.on("POST", `${path}/read`, () =>
       attempts++ === 0
         ? { status: 502, text: "<h1>Bad gateway</h1>" }
-        : { body: { cursors: { requester: 3, audience: 3 } } },
+        : { body: { participants: participants(3, 3) } },
     );
     state.thread = { ...state.thread, last_seq: 3, unread: 1 };
     state.messages = [...state.messages, message(3, { text: "Agent note" })];
@@ -1288,7 +1307,7 @@ describe("a message's options", () => {
   });
 
   it("mark the thread unread from a message and return to the list, replacing the page", async () => {
-    page.api.on("POST", `${path}/unread`, { body: { cursors: { requester: 4, audience: 1 } } });
+    page.api.on("POST", `${path}/unread`, { body: { participants: participants(4, 1) } });
     await thread();
     const length = window.history.length;
     fireEvent.click(option(2, "Mark unread from here"));
@@ -1328,7 +1347,7 @@ describe("a message's options", () => {
     fireEvent.focus(window);
     await screen.findByText("Agent note");
     expect(page.reads()).toEqual([]);
-    release({ body: { cursors: { requester: 3, audience: 1 } } });
+    release({ body: { participants: participants(3, 1) } });
     await screen.findByRole("heading", { level: 1, name: "Threads" });
     expect(page.reads()).toEqual([]);
   });
@@ -1379,7 +1398,7 @@ describe("a message's options", () => {
     renderAt(path);
     await waitFor(() => expect(page.reads()).toEqual([2]));
     expect(option(2, "Mark unread from here").disabled).toBe(true);
-    release({ body: { cursors: { requester: 2, audience: 2 } } });
+    release({ body: { participants: participants(2, 2) } });
     await waitFor(() => expect(option(2, "Mark unread from here").disabled).toBe(false));
   });
 });

@@ -1,6 +1,6 @@
 // Uploads and file reads through the app, on the agent or the web mount, for
-// the HTTP tests of files; operator-files.test.ts calls the operator mount
-// with keys itself.
+// the HTTP tests of files; general-files.test.ts calls the general API with
+// keys itself.
 import {
   agentApi,
   agentApiHeader,

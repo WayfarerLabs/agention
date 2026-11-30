@@ -6,6 +6,7 @@ import {
   type Call,
   failure,
   message,
+  participants,
   threadAnswer,
   threadSummary,
   titleOf,
@@ -50,7 +51,7 @@ function serveNeighbors(numbers: { above?: number; below?: number }): void {
         body: threadAnswer(thread(number), [message(1)]),
       });
       page.api.on("POST", `${threadPath(number)}/read`, {
-        body: { cursors: { requester: 1, audience: 1 } },
+        body: { participants: participants(1, 1) },
       });
     }
   }

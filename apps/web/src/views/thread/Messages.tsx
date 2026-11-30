@@ -1051,8 +1051,12 @@ function MessageBody({
       <div className="message-head">
         <p>
           <MessageReadMark message={message} unread={unread} />{" "}
-          <span className="author">{authorName(message.author)}</span> ·{" "}
-          <Time value={message.created_at} /> · {name}
+          <span className="author">{authorName(message.author)}</span>
+          {/* The operator's program wrote it, with one of their API keys. */}
+          {message.method === "api_key" && (
+            <span title="Written by a program with one of your API keys"> by program</span>
+          )}{" "}
+          · <Time value={message.created_at} /> · {name}
           {actions !== undefined && message.seq <= actions.archivedThrough && (
             <>
               {" "}

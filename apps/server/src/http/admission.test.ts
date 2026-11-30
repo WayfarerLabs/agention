@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ApiError } from "../errors.ts";
 import { recentSignInWindow, rules } from "../policy.ts";
 import { addOperations, type IdentityEnv, operation } from "./operations.ts";
-import { operatorOperations } from "./operator-operations.ts";
+import { generalOperations } from "./general-operations.ts";
 import { codeOf, Harness } from "./test-harness.ts";
 
 let harness: Harness;
@@ -33,7 +33,7 @@ describe("an operation the policy does not name", () => {
     const api = new Hono<IdentityEnv>();
     addOperations(api, [declared("unnamed"), declared("bulkRead")], {
       store: harness.fixture.store,
-      group: "operator",
+      group: "general",
       shutdown: harness.shutdown.signal,
       log: () => {},
       recordFailure: () => {},
@@ -56,33 +56,46 @@ describe("an operation the policy does not name", () => {
   });
 });
 
-// Each of the web mount's own routes that acts with an identity, by its rule's
-// name.
+// The web mount attaches every operation of the general API, and beside them
+// only its own routes, each acting with an identity by its rule's name: the
+// browser's own mechanics, and, marked "operation", the features only the
+// web UI has, which will become operations of the general API.
 const ownRoutes: Record<string, keyof typeof rules.web> = {
   "POST /auth/signout": "signOut",
-  "GET /passkeys": "listPasskeys",
   "POST /passkeys/register/begin": "beginAddingPasskey",
   "POST /passkeys/register/finish": "finishAddingPasskey",
+  // Operation: the passkeys.
+  "GET /passkeys": "listPasskeys",
   "POST /passkeys/:id/name": "renamePasskey",
   "POST /passkeys/:id/remove": "removePasskey",
+  // Operation: Settings and transcription.
   "GET /settings": "readSettings",
   "POST /settings/voice": "saveVoiceSettings",
   "POST /settings/voice/clear": "clearVoiceSettings",
   "POST /transcriptions": "transcribe",
+  // Operation: the API keys.
   "GET /keys": "listApiKeys",
   "POST /keys": "createApiKey",
   "POST /keys/:id/revoke": "revokeApiKey",
+  // Operation: the notifications Settings shows, and which views notify.
   "GET /notifications": "readNotifications",
-  "POST /notifications/devices": "turnOnDevice",
-  "POST /notifications/devices/refresh": "refreshDevice",
-  "POST /notifications/devices/:id/remove": "removeDevice",
   "POST /notifications/views": "notifyView",
   "POST /notifications/views/:id/remove": "stopNotifying",
+  // This browser's own notifications, turned on and refreshed.
+  "POST /notifications/devices": "turnOnDevice",
+  "POST /notifications/devices/refresh": "refreshDevice",
+  // Will split: removing this browser's own device stays here, and removing
+  // another device, which Settings does, becomes an operation.
+  "POST /notifications/devices/:id/remove": "removeDevice",
+  // Operation: the counts of what waits on the operator.
   "GET /attention": "countAttention",
+  // The lookup from a thread's old web address, kept while old addresses are
+  // served.
   "GET /s/:agent/:session/threads/:number/id": "findThreadId",
 };
 
-// The web mount's routes that act before any identity exists.
+// The web mount's routes that act before any identity exists: reading the
+// browser's session and the sign-in and link ceremonies.
 const beforeIdentity = [
   "GET /session",
   "POST /auth/signin/begin",
@@ -92,15 +105,16 @@ const beforeIdentity = [
 ];
 
 describe("the web mount's own routes", () => {
-  it("each have a rule, and every rule a route", () => {
-    const shared = new Set(operatorOperations.map((each) => `${each.method} ${each.path}`));
-    const own = new Set(
+  it("are, beside the general API's operations, the named routes alone, each with a rule", () => {
+    const shared = generalOperations.map((each) => `${each.method} ${each.path}`);
+    const routes = new Set(
       harness.app.routes
         .filter((route) => route.method !== "ALL" && route.path.startsWith("/api/web/"))
-        .map((route) => `${route.method} ${route.path.slice("/api/web".length)}`)
-        .filter((route) => !shared.has(route) && !beforeIdentity.includes(route)),
+        .map((route) => `${route.method} ${route.path.slice("/api/web".length)}`),
     );
-    expect([...own].sort()).toEqual(Object.keys(ownRoutes).sort());
+    expect([...routes].sort()).toEqual(
+      [...shared, ...Object.keys(ownRoutes), ...beforeIdentity].sort(),
+    );
     expect(Object.values(ownRoutes).sort()).toEqual(Object.keys(rules.web).sort());
   });
 

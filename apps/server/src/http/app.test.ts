@@ -1,13 +1,21 @@
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import type { ErrorBody } from "@wayfarerlabs/agention-api";
+import { type ErrorBody, generalApiHeader } from "@wayfarerlabs/agention-api";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { Hono } from "hono";
 import { testDirectory } from "../test-directory.ts";
 import { contentSecurityPolicy, maxBodyBytes, securityHeaders } from "./app.ts";
 import { ownHeaders } from "./own-headers.ts";
-import { agentHeaders, type AgentKey, codeOf, Harness, newThread, origin } from "./test-harness.ts";
+import {
+  agentHeaders,
+  type AgentKey,
+  codeOf,
+  generalHeaders,
+  Harness,
+  newThread,
+  origin,
+} from "./test-harness.ts";
 import { nameSlots } from "./web-ui.ts";
 import { unusedThreadId } from "../store/test-fixture.ts";
 
@@ -279,8 +287,22 @@ describe("the web UI", () => {
       ["GET", "/api/agent/registrations"],
       ["POST", "/somewhere"],
     ] as const) {
-      const response = await harness.request(method, target, { headers: agentHeaders });
+      const response = await harness.request(method, target, {
+        headers: { ...agentHeaders, ...generalHeaders },
+      });
       expect([target, response.status, codeOf(response)]).toEqual([target, 404, "not_found"]);
+    }
+  });
+
+  it("serves paths that only start with api, never the general API's checks", async () => {
+    for (const target of ["/apiary", "/api.json", "/api-keys"]) {
+      const response = await harness.request("GET", target);
+      expect([target, response.status, response.headers.get(generalApiHeader)]).toEqual([
+        target,
+        200,
+        null,
+      ]);
+      expect(response.headers.get("content-type")).toMatch(/^text\/html/);
     }
   });
 

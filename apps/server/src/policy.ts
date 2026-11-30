@@ -1,6 +1,12 @@
 import type { Database } from "./database/database.ts";
-import { type ApiError, notAllowed, notFound } from "./errors.ts";
-import { type ActorType, checkCredential, type Identity, type Method } from "./identity.ts";
+import { type ApiError, notAllowed } from "./errors.ts";
+import {
+  type ActorType,
+  checkCredential,
+  type Identity,
+  type Method,
+  policyRefused,
+} from "./identity.ts";
 
 // The authorization policy: which actor types and methods may call each
 // operation, and whether it needs a recent sign-in. It is the one place that
@@ -45,6 +51,15 @@ export const operator = rule(["person"], ["passkey", "api_key"], false);
 export const browser = rule(["person"], ["passkey"], false);
 export const recentBrowser = rule(["person"], ["passkey"], true);
 
+// A thread's party of either kind, the operator or a session, through any
+// method. Enrollment pairs a person only with a passkey or an API key and a
+// session only with a signed request, so no other pairing reaches it.
+export const participant = rule(
+  ["person", "session"],
+  ["passkey", "api_key", "signed_request"],
+  false,
+);
+
 // The web mount's own routes, each named for the store function it calls.
 const web = {
   signOut: browser,
@@ -73,9 +88,11 @@ const web = {
 } satisfies Record<string, Rule>;
 
 // The rules, by the list an operation belongs to and its name within it:
-// agent, the agent mount's operations; operator, the operations the operator
-// and web mounts share; web, the web mount's own routes. A name is unique only
-// within its list, as the agent's waitForThreads and the operator's show.
+// agent, the agent API's operations, until it is no longer served; general,
+// the general API's, which the web mount serves too; web, the web mount's own
+// routes. A name is unique only within its list, as the agent API's
+// waitForThreads, the session's wait, and the general API's, the operator's
+// across sessions, show.
 export const rules = Object.freeze({
   agent: Object.freeze({
     updateSession: agent,
@@ -92,25 +109,28 @@ export const rules = Object.freeze({
     listThreadFiles: agent,
     readFile: agent,
   } satisfies Record<string, Rule>),
-  operator: Object.freeze({
+  general: Object.freeze({
     listThreads: operator,
     countThreads: operator,
     findThreadNeighbors: operator,
     waitForThreads: operator,
-    getThread: operator,
-    sendMessage: operator,
-    markRead: operator,
-    markUnread: operator,
-    archiveThread: operator,
-    uploadFile: operator,
-    removeUpload: operator,
-    listThreadFiles: operator,
-    readFile: operator,
-    startThread: operator,
+    getThread: participant,
+    sendMessage: participant,
+    markRead: participant,
+    markUnread: participant,
+    archiveThread: participant,
+    uploadFile: participant,
+    removeUpload: participant,
+    listThreadFiles: participant,
+    readFile: participant,
+    startThread: participant,
     bulkRead: operator,
     bulkArchive: operator,
     actOnThreads: operator,
     actOnMatchingThreads: operator,
+    updateSession: agent,
+    listSessionThreads: agent,
+    waitForSessionThreads: agent,
     listSessions: operator,
     readSessionLog: operator,
     markSessionLogRead: operator,
@@ -147,7 +167,7 @@ export type WebRouteName = keyof typeof web;
 // mount's routes are named in code by hand, so the compiler holds each to a
 // rule; the lists' names come from their declarations.
 export type Call =
-  { group: "agent" | "operator"; name: string } | { group: "web"; name: WebRouteName };
+  { group: "agent" | "general"; name: string } | { group: "web"; name: WebRouteName };
 
 // What the policy reads of the caller, which every identity carries.
 export interface Caller {
@@ -195,14 +215,14 @@ export function notRecentlySignedIn(): ApiError {
   );
 }
 
-// admitCall admits the call at now or throws: to a caller the policy refuses,
-// the operation does not exist, as to one without its scope; a call needing a
-// recent sign-in says so. Neither refusal names a key, so neither is
-// recorded in the audit log.
-export function admitCall(caller: Caller, call: Call, now: number): void {
-  const decision = decideCall(caller, call, now);
+// admitCall admits the identity's call at now or throws: to an identity the
+// policy refuses, the operation does not exist, as to one without its scope,
+// and the refusal of an API key names the key, for the audit log
+// (policyRefused); a call needing a recent sign-in says so.
+export function admitCall(identity: Identity, call: Call, now: number): void {
+  const decision = decideCall(identity, call, now);
   if (decision === "refused") {
-    throw notFound();
+    throw policyRefused(identity);
   }
   if (decision === "not_recent") {
     throw notRecentlySignedIn();

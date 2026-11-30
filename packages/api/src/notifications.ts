@@ -7,8 +7,9 @@ import type { ThreadFilters } from "./thread-lists.ts";
 
 // Notifications: the operator's devices that receive Web Push, and the saved
 // views that notify, a view notifying when an agent's message leaves a thread
-// its list keeps. Only the web UI reaches them; the operator API neither
-// changes nor shows them, and no agent route does.
+// its list keeps. Only the web UI reaches them until a later release makes
+// them operations of the general API, which meanwhile neither changes nor
+// shows them, and no agent route does.
 
 // The filters that keep a saved view from notifying while they are on:
 // search, since a notification never acts on what messages say, and overdue

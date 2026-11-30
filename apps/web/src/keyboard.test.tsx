@@ -16,6 +16,7 @@ import {
   failure,
   message,
   operatorMessage,
+  participants,
   renderAt,
   threadSummary,
   titleOf,
@@ -364,7 +365,7 @@ describe("on a thread's page", () => {
   describe("marks the thread unread with U and returns to the list, as Mark unread from here does", () => {
     const marked = () => page.api.callsTo("POST", `${path}/unread`).map((call) => call.body);
     beforeEach(() => {
-      page.api.on("POST", `${path}/unread`, { body: { cursors: { requester: 3, audience: 1 } } });
+      page.api.on("POST", `${path}/unread`, { body: { participants: participants(3, 1) } });
     });
 
     // openReading opens a thread whose last two messages are unread, holding
@@ -377,7 +378,7 @@ describe("on a thread's page", () => {
       const held = new Promise<void>((resolve) => (release = resolve));
       page.api.on("POST", `${path}/read`, async () => {
         await held;
-        return { body: { cursors: { requester: 3, audience: 3 } } };
+        return { body: { participants: participants(3, 3) } };
       });
       renderAt(path);
       await screen.findByRole("heading", { level: 1 });
@@ -423,7 +424,7 @@ describe("on a thread's page", () => {
         const second = new Promise<void>((resolve) => (releaseSecond = resolve));
         page.api.on("POST", `${path}/read`, async () => {
           await second;
-          return { body: { cursors: { requester: 4, audience: 4 } } };
+          return { body: { participants: participants(4, 4) } };
         });
         state.messages = [...state.messages, message(4)];
         state.thread = { ...state.thread, last_seq: 4, unread: 3 };
@@ -478,7 +479,7 @@ describe("on a thread's page", () => {
       const held = new Promise<void>((resolve) => (release = resolve));
       page.api.on("POST", `${path}/unread`, async () => {
         await held;
-        return { body: { cursors: { requester: 3, audience: 1 } } };
+        return { body: { participants: participants(3, 1) } };
       });
       await page.openWith([message(1), message(2)]);
       press("U", { shiftKey: true });

@@ -2,24 +2,29 @@ import {
   type ApiKeyList,
   type ErrorBody,
   formatTimestamp,
+  generalApi,
+  generalApiHeader,
   type Scope,
   scopes,
   threadsQuery,
 } from "@wayfarerlabs/agention-api";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { authenticateApiKey } from "../auth/api-keys.ts";
+import { decideCall } from "../policy.ts";
 import { listThreads } from "../store/index.ts";
 import { asOf } from "../store/thread-lists.ts";
 import { hour, testOrigin } from "../store/test-fixture.ts";
-import { operatorOperations } from "./operator-operations.ts";
+import { generalOperations } from "./general-operations.ts";
 import { uploaded } from "./file-test-support.ts";
 import { defaultRates } from "./rates.ts";
 import {
   type AgentKey,
   codeOf,
+  generalHeaders,
   Harness,
   newAgentKey,
   newThread,
+  origin,
   sessionCookie,
 } from "./test-harness.ts";
 
@@ -37,11 +42,11 @@ afterEach(() => {
   harness.close();
 });
 
-// A request to every operator operation, with valid input and any headers
-// it needs, keyed by the operation's name. Decisions on registrations use a
-// pending one of their own, submitted first. The agent's thread 2 starts
-// with a file, which a file read reads, and the operator holds a pending
-// upload, which removing one removes.
+// A request to every operation of the general API, with valid input and any
+// headers it needs, keyed by the operation's name. Decisions on registrations
+// use a pending one of their own, submitted first. The agent's thread 2
+// starts with a file, which a file read reads, and the operator holds a
+// pending upload, which removing one removes.
 type Call = [string, string, unknown, Record<string, string>?];
 
 async function requests(): Promise<Record<string, Call>> {
@@ -74,6 +79,9 @@ async function requests(): Promise<Record<string, Call>> {
       `/t/${harness.threadId("builder", "main", 2)}/messages/1/files/notes.txt`,
       undefined,
     ],
+    updateSession: ["POST", "/s/builder/main/status", { state: "working" }],
+    listSessionThreads: ["GET", "/s/builder/main/threads", undefined],
+    waitForSessionThreads: ["GET", "/s/builder/main/wait?wait=0", undefined],
     listThreads: ["GET", "/threads", undefined],
     countThreads: ["GET", "/threads/counts", undefined],
     findThreadNeighbors: [
@@ -177,45 +185,249 @@ const granting: Record<Scope, Scope[]> = {
   "saved-views:write": ["saved-views:write"],
 };
 
-describe("the operator mount", () => {
-  it("lists the versions it serves, and knows no other", async () => {
-    const versions = await harness.request("GET", "/api/operator");
-    expect(versions.body).toEqual({ versions: [2] });
-    const { secret } = await harness.createKey(["threads:read"]);
-    // Version 1, which named threads by their numbers within their sessions,
-    // is no longer served, so a program written for it fails loudly.
-    for (const version of ["v1", "v3"]) {
-      expect(
-        codeOf(
-          await harness.request("GET", `/api/operator/${version}/threads`, {
-            headers: { authorization: `Bearer ${secret}` },
-          }),
-        ),
-      ).toBe("not_found");
-    }
-    expect(codeOf(await harness.operator(secret, "GET", "/threads"))).toBe("ok");
-  });
+// Whether the policy lets the operator's key, or a session's signed request,
+// call an operation.
+const keyMay = (name: string) =>
+  decideCall({ actorType: "person", method: "api_key" }, { group: "general", name }, 0) ===
+  "allowed";
+const sessionMay = (name: string) =>
+  decideCall({ actorType: "session", method: "signed_request" }, { group: "general", name }, 0) ===
+  "allowed";
 
-  it("serves every operator operation, each to a key holding its scope", async () => {
+describe("the general API", () => {
+  it("serves every operation the policy lets a key call, each to a key holding its scope", async () => {
     const all = await requests();
-    expect(Object.keys(all).sort()).toEqual(operatorOperations.map((each) => each.name).sort());
+    expect(Object.keys(all).sort()).toEqual(generalOperations.map((each) => each.name).sort());
     const { secret } = await harness.createKey([...scopes]);
-    for (const each of operatorOperations) {
+    for (const each of generalOperations) {
       const [method, path, body, headers] = all[each.name] ?? ["GET", "/", undefined];
       const response = await harness.operator(secret, method, path, body, headers);
-      expect([each.name, codeOf(response)]).toEqual([each.name, "ok"]);
+      const expected = keyMay(each.name) ? "ok" : "not_found";
+      expect([each.name, codeOf(response)]).toEqual([each.name, expected]);
     }
   });
 
   it.each(scopes)("refuses every operation %s does not grant as not_found", async (held) => {
     const all = await requests();
     const { secret } = await harness.createKey([held]);
-    for (const each of operatorOperations) {
+    for (const each of generalOperations) {
       const [method, path, body, headers] = all[each.name] ?? ["GET", "/", undefined];
       const response = await harness.operator(secret, method, path, body, headers);
-      const expected = granting[each.scope].includes(held) ? "ok" : "not_found";
+      const expected =
+        keyMay(each.name) && granting[each.scope].includes(held) ? "ok" : "not_found";
       expect([each.name, codeOf(response)]).toEqual([each.name, expected]);
     }
+  });
+
+  it("serves a session's signed requests what the policy lets a session call, and refuses the rest as not_found", async () => {
+    const all = await requests();
+    // The session removes an upload of its own.
+    const own = await uploaded(harness, "agent", agent, Buffer.from("draft"));
+    all.removeUpload = ["POST", `/s/builder/main/uploads/${own.upload}/remove`, undefined];
+    for (const each of generalOperations) {
+      const [method, path, body, headers] = all[each.name] ?? ["GET", "/", undefined];
+      const response = await harness.signed(agent, method, path, body, {
+        ...(headers === undefined ? {} : { headers }),
+      });
+      const expected = sessionMay(each.name) ? "ok" : "not_found";
+      expect([each.name, codeOf(response)]).toEqual([each.name, expected]);
+    }
+  });
+
+  it("starts a session's thread as createThread does, and a person's as startThread does", async () => {
+    const { secret } = await harness.createKey(["threads:read", "threads:write"]);
+    const started = await harness.operator(secret, "POST", "/s/builder/main/threads", {
+      request_id: "o-1",
+      title: "From the operator",
+      text: "Look at this.",
+      references: [{ label: "Spec", url: "https://example.com/r" }],
+    });
+    expect(codeOf(started)).toBe("ok");
+    const created = await harness.signed(agent, "POST", "/s/builder/main/threads", {
+      request_id: "s-1",
+      title: "From the session",
+      topic: "infra",
+    });
+    expect(codeOf(created)).toBe("ok");
+    const roles = async (number: number) => {
+      const read = await harness.operator(
+        secret,
+        "GET",
+        `/t/${harness.threadId("builder", "main", number)}`,
+      );
+      const { participants } = read.body as {
+        participants: { actor: unknown; role: string }[];
+      };
+      return participants.map(({ actor, role }) => [role, actor]);
+    };
+    const session = { kind: "session", agent: "builder", session: "main" };
+    const person = { kind: "person", name: "operator" };
+    for (const number of [2, 3]) {
+      expect(await roles(number)).toEqual([
+        ["requester", session],
+        ["audience", person],
+      ]);
+    }
+  });
+
+  it.each([
+    ["asks", { asks: [{ question: "May I?" }] }, "not_allowed"],
+    ["topic", { topic: "infra" }, "not_allowed"],
+    ["state", { state: "working" }, "not_allowed"],
+    ["text", { text: undefined }, "invalid_input"],
+  ])("refuses a person's start carrying %s, starting nothing", async (_, extra, code) => {
+    const { secret } = await harness.createKey(["threads:read", "threads:write"]);
+    const before = (await harness.web("GET", "/threads")).body;
+    const response = await harness.operator(secret, "POST", "/s/builder/main/threads", {
+      request_id: "o-1",
+      title: "t",
+      text: "x",
+      ...extra,
+    });
+    expect(codeOf(response)).toBe(code);
+    expect((await harness.web("GET", "/threads")).body).toEqual(before);
+  });
+
+  it("answers each message's method and authority, and no method for one written before it was recorded", async () => {
+    const { secret } = await harness.createKey(["threads:read", "threads:write"]);
+    const id = harness.threadId("builder", "main", 1);
+    await harness.operator(secret, "POST", `/t/${id}/messages`, {
+      request_id: "o-1",
+      seen_through: 1,
+      text: "By key",
+    });
+    await harness.web("POST", `/t/${id}/messages`, {
+      request_id: "o-2",
+      seen_through: 2,
+      text: "By passkey",
+    });
+    await harness.signed(agent, "POST", `/t/${id}/messages`, {
+      request_id: "s-1",
+      seen_through: 3,
+      text: "By signed request",
+    });
+    // A message written before methods were recorded, which only a migration
+    // could leave, so the log's guard is lifted to make one.
+    const { db } = harness.fixture;
+    db.prepare("DROP TRIGGER messages_no_update").run();
+    db.prepare("UPDATE messages SET method = NULL WHERE thread_id = ? AND seq = 1").run(id);
+    const read = await harness.operator(secret, "GET", `/t/${id}`);
+    const { messages } = read.body as {
+      messages: { author: unknown; authority: unknown; method?: string }[];
+    };
+    expect(messages.map((each) => each.method)).toEqual([
+      undefined,
+      "api_key",
+      "passkey",
+      "signed_request",
+    ]);
+    for (const each of messages) {
+      expect(each.authority).toEqual(each.author);
+    }
+    expect(messages[0]).not.toHaveProperty("method");
+  });
+
+  it("states its version on every answer, a refusal and a not_found included", async () => {
+    const { secret } = await harness.createKey(["threads:read"]);
+    for (const [path, code] of [
+      ["/threads", "ok"],
+      ["/t/999999", "not_found"],
+      ["/registrations", "not_found"],
+      ["/nowhere", "not_found"],
+    ] as const) {
+      const response = await harness.operator(secret, "GET", path);
+      expect([path, codeOf(response), response.headers.get(generalApiHeader)]).toEqual([
+        path,
+        code,
+        String(generalApi.version),
+      ]);
+    }
+  });
+
+  it.each([
+    ["no version", undefined, "unsupported_version"],
+    ["a malformed version", "v10", "invalid_input"],
+    ["a version below those served", String(generalApi.oldest - 1), "unsupported_version"],
+    ["a version above those served", String(generalApi.version + 1), "unsupported_version"],
+  ])("refuses a request stating %s before reading it", async (_, stated, code) => {
+    const { key, secret } = await harness.createKey(["threads:write"]);
+    const id = harness.threadId("builder", "main", 1);
+    const before = (await harness.web("GET", `/t/${id}`)).body;
+    const response = await harness.request("POST", `/api/t/${id}/messages`, {
+      body: { request_id: "o-1", seen_through: 1, text: "m" },
+      headers: {
+        authorization: `Bearer ${secret}`,
+        ...(stated === undefined ? {} : { [generalApiHeader]: stated }),
+      },
+    });
+    expect(codeOf(response)).toBe(code);
+    expect(response.headers.get(generalApiHeader)).toBe(String(generalApi.version));
+    expect((await harness.web("GET", `/t/${id}`)).body).toEqual(before);
+    const { keys } = (await harness.web("GET", "/keys")).body as ApiKeyList;
+    expect(keys.find((each) => each.id === key.id)?.last_used_at).toBeUndefined();
+  });
+
+  it("leaves the web mount and the agent API without its version", async () => {
+    const web = await harness.web("GET", "/threads");
+    const agentRead = await harness.agent(agent, "GET", "/s/builder/main/threads");
+    for (const response of [web, agentRead]) {
+      expect(codeOf(response)).toBe("ok");
+      expect(response.headers.get(generalApiHeader)).toBeNull();
+    }
+  });
+
+  it("takes a session's token only for the request it signed, and registers a key with one", async () => {
+    const path = "/s/builder/main/threads";
+    expect(codeOf(await harness.signed(agent, "GET", path))).toBe("ok");
+    // A token for the agent API, and one for the general API on the agent API.
+    const forAgentApi = await harness.token(agent);
+    const onGeneral = await harness.request("GET", `/api${path}`, {
+      headers: { authorization: `Bearer ${forAgentApi}`, ...generalHeaders },
+    });
+    expect(codeOf(onGeneral)).toBe("unauthenticated");
+    const onAgent = await harness.agent(agent, "GET", path, undefined, {
+      claims: { aud: `${origin}/api/` },
+    });
+    expect(codeOf(onAgent)).toBe("unauthenticated");
+    // Another method or path than the one it was made for.
+    for (const claims of [{ htm: "POST" }, { htu: `${origin}/api/threads` }]) {
+      expect(codeOf(await harness.signed(agent, "GET", path, undefined, { claims }))).toBe(
+        "unauthenticated",
+      );
+    }
+    const fresh = newAgentKey();
+    const registered = await harness.signed(fresh, "POST", "/registrations", {
+      agent: "builder",
+      session: "other",
+    });
+    expect(registered.body).toMatchObject({ status: "pending" });
+  });
+
+  it("takes a token made for the method sent, a HEAD as HEAD, and for the path as sent, encoded", async () => {
+    const id = harness.threadId("builder", "main", 1);
+    const path = `/t/${id}`;
+    expect((await harness.signed(agent, "HEAD", path)).status).toBe(200);
+    const asGet = await harness.signed(agent, "HEAD", path, undefined, { claims: { htm: "GET" } });
+    expect(asGet.status).toBe(401);
+    // The thread's number with its first digit percent-encoded, which the
+    // server routes as the number itself.
+    const encoded = `/t/%${String(id).charCodeAt(0).toString(16)}${String(id).slice(1)}`;
+    expect(codeOf(await harness.signed(agent, "GET", encoded))).toBe("ok");
+    const decoded = await harness.signed(agent, "GET", encoded, undefined, {
+      claims: { htu: `${origin}/api${path}` },
+    });
+    expect(codeOf(decoded)).toBe("unauthenticated");
+  });
+
+  it("refuses the operator API's address, telling its client where to go", async () => {
+    const { secret } = await harness.createKey(["threads:read"]);
+    for (const path of ["/api/operator", "/api/operator/v2/threads", "/api/operator/v1/sessions"]) {
+      const response = await harness.request("GET", path, {
+        headers: { authorization: `Bearer ${secret}`, ...generalHeaders },
+      });
+      expect([path, codeOf(response)]).toEqual([path, "unsupported_version"]);
+    }
+    expect(codeOf(await harness.operator(secret, "GET", "/operators"))).toBe("not_found");
   });
 
   it("refuses a missing scope before reading the input", async () => {
@@ -412,30 +624,33 @@ describe("searching by a thread's number", () => {
 describe("a key's credential", () => {
   // The refusal every bad key gets, whatever is wrong with it.
   async function refusalOf(authorization?: string): Promise<ErrorBody> {
-    const response = await harness.request("GET", "/api/operator/v2/threads", {
-      headers: authorization === undefined ? {} : { authorization },
+    const response = await harness.request("GET", "/api/threads", {
+      headers: authorization === undefined ? generalHeaders : { authorization, ...generalHeaders },
     });
     expect(response.status).toBe(401);
     return response.body as ErrorBody;
   }
 
-  it("is refused alike whether missing, malformed, unknown, revoked or expired", async () => {
+  it("is refused alike whether unknown, revoked or expired", async () => {
     const revoked = await harness.createKey(["threads:read"]);
     await harness.web("POST", `/keys/${revoked.key.id}/revoke`);
     const expiring = await harness.createKey(["threads:read"], { kind: "days", days: 7 });
     harness.fixture.advance(7 * 24 * hour);
     const unknown = `agention_${"A".repeat(43)}`;
     const refusals = [
-      await refusalOf(),
-      await refusalOf("Bearer"),
-      await refusalOf("Bearer not-a-key"),
       await refusalOf(`Bearer ${unknown}`),
-      await refusalOf(`Basic ${revoked.secret}`),
       await refusalOf(`Bearer ${revoked.secret}`),
       await refusalOf(`Bearer ${expiring.secret}`),
     ];
     expect(new Set(refusals.map((each) => JSON.stringify(each))).size).toBe(1);
     expect(refusals[0]?.error.code).toBe("unauthenticated");
+  });
+
+  it("is refused when missing, or neither a key nor a signed token", async () => {
+    const { secret } = await harness.createKey(["threads:read"]);
+    for (const authorization of [undefined, "Bearer", "Bearer not-a-key", `Basic ${secret}`]) {
+      expect((await refusalOf(authorization)).error.code).toBe("unauthenticated");
+    }
   });
 
   it("stops working at once when revoked", async () => {
@@ -469,8 +684,8 @@ describe("a key's credential", () => {
       cookie: `${sessionCookie}=${harness.cookie}`,
     });
     expect(codeOf(response)).toBe("unauthenticated");
-    const cookieAlone = await harness.request("GET", "/api/operator/v2/threads", {
-      headers: { cookie: `${sessionCookie}=${harness.cookie}` },
+    const cookieAlone = await harness.request("GET", "/api/threads", {
+      headers: { cookie: `${sessionCookie}=${harness.cookie}`, ...generalHeaders },
     });
     expect(codeOf(cookieAlone)).toBe("unauthenticated");
   });

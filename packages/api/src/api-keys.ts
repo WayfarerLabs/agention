@@ -4,7 +4,8 @@ import { singleLineText } from "./text.ts";
 import { timestamp } from "./time.ts";
 
 // API keys, which the operator creates in Settings for a client to call the
-// operator API as them, within the key's scopes. Keys are managed only on the
+// general API as them, within the key's scopes and what the server lets a key
+// call. Keys are managed only on the
 // web mount, behind a passkey; no key can manage keys.
 
 // The operator holds at most this many keys that are neither revoked nor
@@ -92,8 +93,3 @@ export type ApiKeyCreated = z.infer<typeof apiKeyCreated>;
 
 export const apiKeyRevoked = z.object({ key: apiKeySummary });
 export type ApiKeyRevoked = z.infer<typeof apiKeyRevoked>;
-
-// The versions of the operator API the server serves, at /api/operator; each
-// is served under /api/operator/v<version>/.
-export const operatorApiVersions = z.object({ versions: z.array(z.number().int().min(1)) });
-export type OperatorApiVersions = z.infer<typeof operatorApiVersions>;

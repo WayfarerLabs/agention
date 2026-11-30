@@ -3,7 +3,14 @@ import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiFailure } from "../api.ts";
 import { forgetDrafts, keepDraft, maxDrafts, readDraft, signOutMark } from "../device.ts";
-import { FakeApi, message, renderAt, threadAnswer, threadSummary } from "../test-support.tsx";
+import {
+  FakeApi,
+  message,
+  participants,
+  renderAt,
+  threadAnswer,
+  threadSummary,
+} from "../test-support.tsx";
 import { draftMoveWait, moveDrafts } from "./drafts.ts";
 
 // Drafts kept under their old keys, by their thread's session and its number
@@ -175,7 +182,7 @@ describe("the web UI with drafts kept under their old keys", () => {
           return { body: { id: 43 } };
         })
         .on("GET", "/t/44", { body: threadAnswer(thread, [message(1)]) })
-        .on("POST", "/t/44/read", { body: { cursors: { requester: 1, audience: 1 } } });
+        .on("POST", "/t/44/read", { body: { participants: participants(1, 1) } });
       renderAt("/t/44");
       await waitFor(() => expect(api.callsTo("GET", "/t/44").length).toBeGreaterThan(0));
       await waitFor(() =>
@@ -215,7 +222,7 @@ describe("the web UI with drafts kept under their old keys", () => {
         return { body: { id: 43 } };
       })
       .on("GET", "/t/43", { body: threadAnswer(thread, [message(1)]) })
-      .on("POST", "/t/43/read", { body: { cursors: { requester: 1, audience: 1 } } });
+      .on("POST", "/t/43/read", { body: { participants: participants(1, 1) } });
     renderAt("/t/43");
     await waitFor(() => expect(api.callsTo("GET", "/t/43").length).toBeGreaterThan(0));
     await waitFor(() => expect(api.callsTo("GET", "/s/builder/main/threads/3/id")).toHaveLength(1));

@@ -174,10 +174,19 @@ describe("marking a thread unread", () => {
       options,
     );
 
-  it("lowers the operator's cursor and answers both cursors", async () => {
+  it("lowers the operator's read mark and answers both participants'", async () => {
     expect(codeOf(await markRead())).toBe("ok");
     const response = await markUnread();
-    expect(response.body).toEqual({ cursors: { requester: 1, audience: 0 } });
+    expect(response.body).toEqual({
+      participants: [
+        {
+          actor: { kind: "session", agent: "builder", session: "main" },
+          role: "requester",
+          read_through: 1,
+        },
+        { actor: { kind: "person", name: "operator" }, role: "audience", read_through: 0 },
+      ],
+    });
   });
 
   it("needs the CSRF token, as every change does", async () => {
@@ -353,7 +362,19 @@ describe("the operator's views", () => {
     const shown = { thread_id: id(), through: 1 };
     const reads = await harness.web("POST", "/reads", { threads: [shown] });
     expect(reads.body).toEqual({
-      threads: [{ thread_id: id(), cursors: { requester: 1, audience: 1 } }],
+      threads: [
+        {
+          thread_id: id(),
+          participants: [
+            {
+              actor: { kind: "session", agent: "builder", session: "main" },
+              role: "requester",
+              read_through: 1,
+            },
+            { actor: { kind: "person", name: "operator" }, role: "audience", read_through: 1 },
+          ],
+        },
+      ],
     });
     const archives = await harness.web("POST", "/archives", { threads: [shown] });
     expect(archives.body).toEqual({
@@ -525,23 +546,34 @@ describe("the sessions view", () => {
     ]);
   });
 
-  it("starts the operator's thread with no asks, topic or references, whatever its body carries", async () => {
+  it("starts the operator's thread with its references, refusing the requester's asks and topic", async () => {
+    const start = { request_id: "o-parts", title: "Look at this", text: "Please look." };
+    for (const [field, value] of [
+      ["asks", [{ question: "Ship it?" }]],
+      ["topic", "release"],
+    ] as const) {
+      const refused = await harness.web("POST", "/s/builder/main/threads", {
+        ...start,
+        [field]: value,
+      });
+      expect([field, codeOf(refused)]).toEqual([field, "not_allowed"]);
+    }
+    const reference = { label: "The pull request", url: "https://example.com/pull/1" };
     const started = await harness.web("POST", "/s/builder/main/threads", {
-      request_id: "o-parts",
-      title: "Look at this",
-      text: "Please look.",
-      asks: [{ question: "Ship it?" }],
-      topic: "release",
-      references: [{ label: "The pull request", url: "https://example.com/pull/1" }],
+      ...start,
+      references: [reference],
     });
     expect(codeOf(started)).toBe("ok");
     const { thread_id: id } = started.body as WriteResult;
     const read = (await harness.web("GET", `/t/${id}`)).body as ThreadGetResult;
     expect(read.thread).not.toHaveProperty("topic");
     expect(read.thread.open_asks.count).toBe(0);
-    expect(read.messages[0]).toMatchObject({ seq: 1, text: "Please look." });
-    expect(read.messages[0]).not.toHaveProperty("asks");
-    expect(read.messages[0]).not.toHaveProperty("references");
+    expect(read.messages[0]).toMatchObject({
+      seq: 1,
+      text: "Please look.",
+      references: [reference],
+      method: "passkey",
+    });
   });
 });
 

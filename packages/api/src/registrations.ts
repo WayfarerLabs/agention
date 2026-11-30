@@ -19,6 +19,17 @@ export type PublicKey = z.infer<typeof publicKey>;
 export const agentTokenClaims = z.object({ aud: z.string(), exp: z.number() });
 export type AgentTokenClaims = z.infer<typeof agentTokenClaims>;
 
+// The claims of a token bound to the one request it was made for, as the
+// general API takes it: its audience, the general API at the server's origin,
+// when it expires, in seconds since the epoch, and the request's method and
+// the path of its URL as sent, without query or fragment. Any other claim,
+// such as when it was made, is ignored: the expiry alone bounds its life.
+export const boundTokenClaims = agentTokenClaims.extend({
+  htm: z.string(),
+  htu: z.string(),
+});
+export type BoundTokenClaims = z.infer<typeof boundTokenClaims>;
+
 // The code the operator matches before approving: a digest of the public key,
 // grouped as the agent relays it.
 // cspell:disable-next-line
