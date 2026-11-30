@@ -83,7 +83,6 @@ const web = {
   removeDevice: browser,
   notifyView: browser,
   stopNotifying: browser,
-  countAttention: browser,
   findThreadId: browser,
 } satisfies Record<string, Rule>;
 
@@ -113,6 +112,7 @@ export const rules = Object.freeze({
     listThreads: operator,
     countThreads: operator,
     findThreadNeighbors: operator,
+    countAttention: operator,
     waitForThreads: operator,
     getThread: participant,
     sendMessage: participant,

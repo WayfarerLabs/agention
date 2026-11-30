@@ -87,8 +87,6 @@ const ownRoutes: Record<string, keyof typeof rules.web> = {
   // Will split: removing this browser's own device stays here, and removing
   // another device, which Settings does, becomes an operation.
   "POST /notifications/devices/:id/remove": "removeDevice",
-  // Operation: the counts of what waits on the operator.
-  "GET /attention": "countAttention",
   // The lookup from a thread's old web address, kept while old addresses are
   // served.
   "GET /s/:agent/:session/threads/:number/id": "findThreadId",

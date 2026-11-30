@@ -83,6 +83,7 @@ async function requests(): Promise<Record<string, Call>> {
     listSessionThreads: ["GET", "/s/builder/main/threads", undefined],
     waitForSessionThreads: ["GET", "/s/builder/main/wait?wait=0", undefined],
     listThreads: ["GET", "/threads", undefined],
+    countAttention: ["GET", "/attention", undefined],
     countThreads: ["GET", "/threads/counts", undefined],
     findThreadNeighbors: [
       "GET",
@@ -325,6 +326,27 @@ describe("the general API", () => {
       expect(each.authority).toEqual(each.author);
     }
     expect(messages[0]).not.toHaveProperty("method");
+  });
+
+  it("counts what waits on the operator for a key, the registrations only with sessions:read", async () => {
+    const pending = newAgentKey();
+    await harness.register(pending, "builder", "pending");
+    const reader = await harness.createKey(["threads:read"]);
+    const both = await harness.createKey(["threads:read", "sessions:read"]);
+    const counted = await harness.operator(reader.secret, "GET", "/attention");
+    expect(counted.body).toEqual({ unread_threads: 1 });
+    expect((await harness.operator(both.secret, "GET", "/attention")).body).toEqual({
+      unread_threads: 1,
+      pending_registrations: 1,
+    });
+    expect((await harness.web("GET", "/attention")).body).toEqual({
+      unread_threads: 1,
+      pending_registrations: 1,
+    });
+    const sessionsOnly = await harness.createKey(["sessions:read"]);
+    expect(codeOf(await harness.operator(sessionsOnly.secret, "GET", "/attention"))).toBe(
+      "not_found",
+    );
   });
 
   it("states its version on every answer, a refusal and a not_found included", async () => {

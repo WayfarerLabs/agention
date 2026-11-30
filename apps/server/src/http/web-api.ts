@@ -31,7 +31,6 @@ import { unauthenticated } from "../errors.ts";
 import { admitCall, type WebRouteName } from "../policy.ts";
 import {
   clearVoiceSettings,
-  countAttention,
   findOperator,
   readSettings,
   saveVoiceSettings,
@@ -306,12 +305,6 @@ export function webApi(options: WebApiOptions): Hono<IdentityEnv> {
     stopNotifying(store, c.var.identity, savedViewOf(c));
     return c.json({});
   });
-
-  // What waits on the operator, which the navigation's tabs count: the web
-  // UI's own summary, which no API key reaches.
-  api.get("/attention", admitBrowser("countAttention"), (c) =>
-    c.json(countAttention(store, c.var.identity)),
-  );
 
   addOldThreadLookup(api, store, admitBrowser("findThreadId")); // Old format (agention#218): old addresses.
 

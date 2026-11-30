@@ -1121,6 +1121,10 @@ by the same handler and under the same rule; the policy refuses the session's ow
   starts one on a session ([Threads the operator starts](#threads-the-operator-starts)).
 - **Sending a message** takes the session's status beside it, which only the session itself may
   send; the operator's message carrying one is refused.
+- **What waits on the operator.** `countAttention` on `GET /attention` counts the threads holding a
+  message the caller has not read, the thread list's total with Unread the only filter on, and, only
+  for a caller holding `sessions:read`, the registrations waiting for approval, which it leaves out
+  otherwise. It is the operator's, through a passkey or an API key.
 - **Two waits.** The session's own, `waitForSessionThreads` on `GET /s/:agent/:session/wait`, beside
   its thread list, and the operator's across sessions, `waitForThreads` on `GET /wait`, each answer
   what their own caller reads, so each stays an operation of its own.
@@ -1132,7 +1136,7 @@ by the same handler and under the same rule; the policy refuses the session's ow
 
 | Scope               | Grants                                                                                                                                                                                                                                                                                                                                              |
 | ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `threads:read`      | The thread list (`GET /threads`), its counts (`GET /threads/counts`), the threads above and below one in it (`GET /t/:id/neighbors`), the wait across sessions (`GET /wait`), a thread with its messages, a thread's files and the file a message carries                                                                                           |
+| `threads:read`      | The thread list (`GET /threads`), its counts (`GET /threads/counts`), the threads above and below one in it (`GET /t/:id/neighbors`), the wait across sessions (`GET /wait`), what waits on the operator (`GET /attention`), a thread with its messages, a thread's files and the file a message carries                                            |
 | `threads:write`     | Starting a thread on a session, sending a message, marking a thread read or unread and archiving it, bulk read and archive (`POST /reads` and `POST /archives`), the actions on many threads, named (`POST /threads/actions`) or matching the list's filters (`POST /threads/actions/matching`), and uploading a file and removing a pending upload |
 | `sessions:read`     | The sessions view (`GET /sessions`), a session's log (`GET /s/:agent/:session/updates`), the groups and tags (`GET /groups-and-tags`) and the registrations (`GET /registrations`)                                                                                                                                                                  |
 | `sessions:write`    | The log's read mark and the groups' and tags' writes, each a POST naming its action (`/groups`, `/groups/order`, `/groups/:id/name`, `/groups/:id/color`, `/groups/:id/remove`, `/tags`, `/tags/:tag/name`, `/tags/:tag/color`, `/tags/:tag/remove`, `/s/:agent/:session/group`, `/s/:agent/:session/tags` and `/agents/:agent/tags`)               |
@@ -1187,9 +1191,6 @@ these alone (`admission.test.ts`).
 
 - the browser session, the passkey ceremonies and signing out;
 - the passkeys;
-- the counts of what waits on the operator that the navigation's tabs show (`GET /attention`: the
-  unread threads, the thread list's total with Unread the only filter on, and the registrations
-  waiting for approval);
 - the settings: `GET /settings`, which includes the space attachments take, `POST /settings/voice`
   and `POST /settings/voice/clear`;
 - `POST /transcriptions`, whose body is a recording sent as `audio/webm`, `audio/mp4` or

@@ -1,5 +1,6 @@
 import {
   agentParams,
+  attentionCounts,
   approveInput,
   bulkArchiveResult,
   bulkMarkInput,
@@ -65,6 +66,7 @@ import {
   approveRegistration,
   bulkArchive,
   bulkRead,
+  countAttention,
   countThreads,
   createThread,
   createGroup,
@@ -203,6 +205,18 @@ export const generalOperations: readonly GeneralOperation[] = [
     response: threadNeighbors,
     handler: ({ store, identity, params, query }) =>
       findThreadNeighbors(store, identity, params, query),
+  }),
+  // What waits on the operator, as the web UI's navigation counts it.
+  operation({
+    name: "countAttention",
+    method: "GET",
+    path: "/attention",
+    summary:
+      "Count what waits on you: the threads holding a message you have not read, and, with " +
+      "sessions:read, the registrations waiting for approval",
+    scope: "threads:read",
+    response: attentionCounts,
+    handler: ({ store, identity }) => countAttention(store, identity),
   }),
   // The operator's long poll, the agent's waitForThreads across every
   // session. It ends when a message it reports commits, the credential is

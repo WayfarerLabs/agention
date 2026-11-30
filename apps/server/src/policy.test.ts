@@ -76,7 +76,7 @@ describe("the rules", () => {
         threads.has(name) ? participant : session.has(name) ? agent : operator,
       ]);
     }
-    expect(Object.keys(rules.general)).toHaveLength(46);
+    expect(Object.keys(rules.general)).toHaveLength(47);
     for (const [name, rule] of Object.entries(rules.web)) {
       expect([name, rule]).toEqual([name, recent.includes(name) ? recentBrowser : browser]);
     }

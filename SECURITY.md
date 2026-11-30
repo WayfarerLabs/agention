@@ -230,30 +230,32 @@ operator runs can act for them ([ADR 0003](docs/adrs/0003-operator-api-keys.md))
 - **What it reaches.** The operations its scopes grant that the authorization policy lets the
   operator call through a key, and nothing else: an operation outside them, a session's own status,
   thread list and wait among them, answers as one that does not exist, and a read scope grants only
-  reads, which change nothing. No key can create, list or revoke keys, add or remove passkeys,
-  change Settings or transcribe; those stay behind a passkey, so a leaked key can neither make
-  itself another key nor outlive its revocation. A key holding `threads:write` writes as the
-  operator, files it uploads and attaches included, and agents take what it writes as the operator's
-  direction. A key holding `threads:read` reads every file every thread holds, as the operator can.
-  A key's uploads are the operator's, under the operator's pending limits, which the browser and
-  every key share, so one key's uploads left unsent can hold the operator's whole quota, by count
-  and bytes, until they expire a day later; a message attaches only its writer's own, so a key can
-  remove a pending upload of the operator's but never a file a message carries. A leaked key holding
-  `sessions:approve` can approve an agent's registration, letting an agent of its holder's choosing
-  into the operator's sessions, so Settings and the operator guide say what that scope grants.
-  Approving that also sets the session's group or tags needs `sessions:write` too, which the store
-  checks with the approval. The operator's saved views, each a name and a thread list, have scopes
-  of their own: `saved-views:read` reads them, and a key holding `saved-views:write` can change
-  which lists the operator's views open, since a view grants nothing and opening one only shows a
-  list, and so what notifies the operator: replacing a view that notifies changes what it matches,
-  and ends its notifying when the new list has a filter on that cannot notify, and removing it ends
-  its notifying. The key can neither see nor set which views notify, nor reach a device (see
-  [Notifications](#notifications)); saved views and notifications shipped in one release, so no key
-  issued before gained this. Renaming a tag with `sessions:write` renames it in the saved views
-  naming it too, as it renames it everywhere else. A message written with a key is the operator's,
-  and records that a key wrote it, though not which, which the web UI and the general API's readers
-  of the thread see; the agent API, which agents' bridges call, does not answer it. The
-  [audit log](#audit-log) records which key wrote it.
+  reads, which change nothing. A key holding `threads:read` also reads what waits on the operator:
+  the count of unread threads, which the thread list already answers it, and the registrations
+  waiting for approval only to a key holding `sessions:read` too. No key can create, list or revoke
+  keys, add or remove passkeys, change Settings or transcribe; those stay behind a passkey, so a
+  leaked key can neither make itself another key nor outlive its revocation. A key holding
+  `threads:write` writes as the operator, files it uploads and attaches included, and agents take
+  what it writes as the operator's direction. A key holding `threads:read` reads every file every
+  thread holds, as the operator can. A key's uploads are the operator's, under the operator's
+  pending limits, which the browser and every key share, so one key's uploads left unsent can hold
+  the operator's whole quota, by count and bytes, until they expire a day later; a message attaches
+  only its writer's own, so a key can remove a pending upload of the operator's but never a file a
+  message carries. A leaked key holding `sessions:approve` can approve an agent's registration,
+  letting an agent of its holder's choosing into the operator's sessions, so Settings and the
+  operator guide say what that scope grants. Approving that also sets the session's group or tags
+  needs `sessions:write` too, which the store checks with the approval. The operator's saved views,
+  each a name and a thread list, have scopes of their own: `saved-views:read` reads them, and a key
+  holding `saved-views:write` can change which lists the operator's views open, since a view grants
+  nothing and opening one only shows a list, and so what notifies the operator: replacing a view
+  that notifies changes what it matches, and ends its notifying when the new list has a filter on
+  that cannot notify, and removing it ends its notifying. The key can neither see nor set which
+  views notify, nor reach a device (see [Notifications](#notifications)); saved views and
+  notifications shipped in one release, so no key issued before gained this. Renaming a tag with
+  `sessions:write` renames it in the saved views naming it too, as it renames it everywhere else. A
+  message written with a key is the operator's, and records that a key wrote it, though not which,
+  which the web UI and the general API's readers of the thread see; the agent API, which agents'
+  bridges call, does not answer it. The [audit log](#audit-log) records which key wrote it.
 - **Its life.** A key expires when the operator chose, at most a year after it was created, unless
   they chose no expiry, which Settings warn against. Revocation and expiry take effect at once:
   every operation confirms the key inside its own transaction, and a wait the key holds ends with

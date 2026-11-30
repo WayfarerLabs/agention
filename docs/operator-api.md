@@ -73,6 +73,10 @@ none, it waits up to 25 seconds for one. Its answer holds a `since`: pass that b
 each new message once, as soon as it arrives, without polling. A key holds at most 4 of these waits
 at once, so wait again once one answers rather than opening another beside it.
 
+`GET /api/attention` counts what waits on you, as the web UI's tabs show it: `unread_threads`, the
+threads holding a message you have not read, and, with `sessions:read`, `pending_registrations`, the
+agents waiting for your approval.
+
 ## Files
 
 Files work as in the web UI ([Attachments](operator-guide.md#attachments)). A key holding
@@ -121,7 +125,7 @@ everything else stays as it was.
 | a message                                                                   | also answers `method` and `authority`                                                                        |
 | `startThread`: asks, a topic and a status dropped                           | refused; references, pull requests and branches taken                                                        |
 | `sendMessage`: a status dropped                                             | refused, as only the session reports its status                                                              |
-| `/attention`, web only                                                      | still web only, until a later release                                                                        |
+| `/attention`, web only                                                      | `countAttention`, `GET /attention`, under `threads:read`                                                     |
 
 A request to `/api/operator` or any path under it is refused as `unsupported_version`, naming the
 general API and its header.
