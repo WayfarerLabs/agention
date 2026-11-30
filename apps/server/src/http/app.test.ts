@@ -8,7 +8,6 @@ import { testDirectory } from "../test-directory.ts";
 import { contentSecurityPolicy, maxBodyBytes, securityHeaders } from "./app.ts";
 import { ownHeaders } from "./own-headers.ts";
 import {
-  agentHeaders,
   type AgentKey,
   codeOf,
   generalHeaders,
@@ -69,7 +68,7 @@ describe("the Host check", () => {
     ["an address", "127.0.0.1"],
     ["two hosts", "agention.test, agention.test"],
   ])("refuses %s on every path", async (_, host) => {
-    for (const target of ["/", "/api/web/session", "/api/agent/registrations"]) {
+    for (const target of ["/", "/api/web/session", "/api/registrations"]) {
       const response = await harness.request("GET", target, { headers: { host } });
       expect([target, response.status, codeOf(response)]).toEqual([target, 400, "invalid_input"]);
     }
@@ -82,7 +81,7 @@ describe("request bodies", () => {
   beforeEach(async () => {
     harness = new Harness();
     agent = await harness.approvedAgent("builder", "main");
-    await harness.agent(agent, "POST", "/s/builder/main/threads", newThread("r-1"));
+    await harness.signed(agent, "POST", "/s/builder/main/threads", newThread("r-1"));
   });
 
   // A JSON mark padded with an unknown field to the given size.
@@ -92,7 +91,7 @@ describe("request bodies", () => {
   }
 
   it("are accepted up to 2 MiB", async () => {
-    const response = await harness.agent(
+    const response = await harness.signed(
       agent,
       "POST",
       `/t/${harness.threadId("builder", "main", 1)}/read`,
@@ -147,7 +146,7 @@ describe("request bodies", () => {
     expect(Buffer.byteLength(body)).toBeGreaterThan(0.8 * maxBodyBytes);
     // The whole body is read and every bound checked: what stops it is that a
     // session does not answer.
-    const response = await harness.agent(
+    const response = await harness.signed(
       agent,
       "POST",
       `/t/${harness.threadId("builder", "main", 1)}/messages`,
@@ -168,7 +167,7 @@ describe("request bodies", () => {
       body(raw(0xef, 0xbb, 0xbf), text('{"through":1}')),
     ];
     for (const body of bodies) {
-      const response = await harness.agent(
+      const response = await harness.signed(
         agent,
         "POST",
         `/t/${harness.threadId("builder", "main", 1)}/read`,
@@ -181,7 +180,12 @@ describe("request bodies", () => {
   it("over 2 MiB are refused with 413, on both mounts", async () => {
     const body = paddedMark(maxBodyBytes + 1);
     const responses = [
-      await harness.agent(agent, "POST", `/t/${harness.threadId("builder", "main", 1)}/read`, body),
+      await harness.signed(
+        agent,
+        "POST",
+        `/t/${harness.threadId("builder", "main", 1)}/read`,
+        body,
+      ),
       await harness.web("POST", `/t/${harness.threadId("builder", "main", 1)}/read`, body),
       await harness.web("POST", "/auth/signin/finish", body, { cookie: null }),
     ];
@@ -284,11 +288,10 @@ describe("the web UI", () => {
     for (const [method, target] of [
       ["GET", "/api"],
       ["GET", "/api/other"],
-      ["GET", "/api/agent/registrations"],
       ["POST", "/somewhere"],
     ] as const) {
       const response = await harness.request(method, target, {
-        headers: { ...agentHeaders, ...generalHeaders },
+        headers: generalHeaders,
       });
       expect([target, response.status, codeOf(response)]).toEqual([target, 404, "not_found"]);
     }

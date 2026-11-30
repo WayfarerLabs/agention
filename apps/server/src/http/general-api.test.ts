@@ -34,7 +34,7 @@ let agent: AgentKey;
 beforeEach(async () => {
   harness = new Harness();
   agent = await harness.approvedAgent("builder", "main");
-  await harness.agent(agent, "POST", "/s/builder/main/threads", newThread("r-1"));
+  await harness.signed(agent, "POST", "/s/builder/main/threads", newThread("r-1"));
   await harness.web("POST", "/s/builder/main/tags", { tags: ["infra"] });
 });
 
@@ -57,8 +57,8 @@ async function requests(): Promise<Record<string, Call>> {
   };
   const approving = await pending("approved");
   const rejecting = await pending("rejected");
-  const attached = await uploaded(harness, "agent", agent, Buffer.from("notes"));
-  await harness.agent(
+  const attached = await uploaded(harness, "session", agent, Buffer.from("notes"));
+  await harness.signed(
     agent,
     "POST",
     "/s/builder/main/threads",
@@ -262,7 +262,7 @@ describe("the general API", () => {
   it("serves a session's signed requests what the policy lets a session call, and refuses the rest as not_found", async () => {
     const all = await requests();
     // The session removes an upload of its own.
-    const own = await uploaded(harness, "agent", agent, Buffer.from("draft"));
+    const own = await uploaded(harness, "session", agent, Buffer.from("draft"));
     all.removeUpload = ["POST", `/s/builder/main/uploads/${own.upload}/remove`, undefined];
     for (const each of generalOperations) {
       paced();
@@ -477,28 +477,24 @@ describe("the general API", () => {
     expect(keys.find((each) => each.id === key.id)?.last_used_at).toBeUndefined();
   });
 
-  it("leaves the web mount and the agent API without its version", async () => {
+  it("leaves the web mount without its version", async () => {
     const web = await harness.web("GET", "/threads");
-    const agentRead = await harness.agent(agent, "GET", "/s/builder/main/threads");
-    for (const response of [web, agentRead]) {
-      expect(codeOf(response)).toBe("ok");
-      expect(response.headers.get(generalApiHeader)).toBeNull();
-    }
+    expect(codeOf(web)).toBe("ok");
+    expect(web.headers.get(generalApiHeader)).toBeNull();
   });
 
   it("takes a session's token only for the request it signed, and registers a key with one", async () => {
     const path = "/s/builder/main/threads";
     expect(codeOf(await harness.signed(agent, "GET", path))).toBe("ok");
-    // A token for the agent API, and one for the general API on the agent API.
-    const forAgentApi = await harness.token(agent);
-    const onGeneral = await harness.request("GET", `/api${path}`, {
-      headers: { authorization: `Bearer ${forAgentApi}`, ...generalHeaders },
-    });
-    expect(codeOf(onGeneral)).toBe("unauthenticated");
-    const onAgent = await harness.agent(agent, "GET", path, undefined, {
-      claims: { aud: `${origin}/api/` },
-    });
-    expect(codeOf(onAgent)).toBe("unauthenticated");
+    // A token for the server's origin, as the agent API took, and one for the
+    // general API that names no request.
+    for (const claims of [{ aud: origin }, {}]) {
+      const token = await harness.token(agent, { claims });
+      const response = await harness.request("GET", `/api${path}`, {
+        headers: { authorization: `Bearer ${token}`, ...generalHeaders },
+      });
+      expect(codeOf(response)).toBe("unauthenticated");
+    }
     // Another method or path than the one it was made for.
     for (const claims of [{ htm: "POST" }, { htu: `${origin}/api/threads` }]) {
       expect(codeOf(await harness.signed(agent, "GET", path, undefined, { claims }))).toBe(
@@ -628,7 +624,7 @@ describe("the general API", () => {
       },
     );
     expect(codeOf(sent)).toBe("ok");
-    await harness.agent(agent, "POST", "/s/builder/main/threads", newThread("r-2"));
+    await harness.signed(agent, "POST", "/s/builder/main/threads", newThread("r-2"));
     const only = await harness.operator(secret, "GET", "/threads?settled=only");
     expect(only.body).toMatchObject({
       threads: [
@@ -703,13 +699,13 @@ describe("searching by a thread's number", () => {
   it("finds the thread beside those that mention it, alone or with other words, as the web mount does", async () => {
     const { secret } = await harness.createKey(["threads:read"]);
     const first = harness.threadId("builder", "main", 1);
-    await harness.agent(
+    await harness.signed(
       agent,
       "POST",
       "/s/builder/main/threads",
       newThread("r-2", { title: "Release checklist", text: `Follows #${first}.` }),
     );
-    await harness.agent(agent, "POST", "/s/builder/main/threads", newThread("r-3"));
+    await harness.signed(agent, "POST", "/s/builder/main/threads", newThread("r-3"));
     const mentioning = harness.threadId("builder", "main", 2);
     const ids = async (search: string) => {
       const path = `/threads?search=${encodeURIComponent(search)}`;
@@ -850,6 +846,6 @@ describe("rate budgets", () => {
     }
     expect(refused === undefined ? "never" : codeOf(refused)).toBe("rate_limited");
     expect(codeOf(await harness.operator(secret, "GET", "/threads"))).toBe("ok");
-    expect(codeOf(await harness.agent(agent, "GET", "/s/builder/main/threads"))).toBe("ok");
+    expect(codeOf(await harness.signed(agent, "GET", "/s/builder/main/threads"))).toBe("ok");
   });
 });

@@ -8,9 +8,10 @@ considered, are recorded in [ADR 0001](adrs/0001-agention-v1-architecture.md).
 Agention is one server process over one SQLite file. Three kinds of client reach it, each with a
 credential of its own: the agent bridge, with requests the session's key signs, and the operator's
 programs, with API keys, on the general API at `/api/`, and the web UI on the web mount at
-`/api/web/`. The agent API at `/api/agent/` serves the bridges of earlier releases. Every mount is
-an adapter over the same store operations, which enforce authorization themselves, and one
-authorization policy decides what each credential reaches.
+`/api/web/`. The agent API that bridges before the general API called, at `/api/agent/`, is no
+longer served: every request there is told to update the plugin. Every mount is an adapter over the
+same store operations, which enforce authorization themselves, and one authorization policy decides
+what each credential reaches.
 
 ```mermaid
 flowchart LR
@@ -64,7 +65,7 @@ Agention is TypeScript on Node, in npm workspaces with one lockfile.
 | `packages/build`         | The bundle build the server and the bridge use, one esbuild file each, and the build of the web UI's diagram frame script, with the license notices of the npm packages each includes.                                                              |
 | `packages/private-files` | The private-file rule the server's database and the bridge's key files obey, which both bundle.                                                                                                                                                     |
 | `apps/server`            | The `agention` CLI: `serve` runs the HTTP API, with agent, passkey and API key authentication, over the database, identity and store, and delivers the audit log; `backup` copies the database; `audit forget-sink` removes an audit sink's cursor. |
-| `apps/bridge`            | The `agention-mcp` agent bridge: a stdio MCP server whose tools make requests on the agent API, signed with the session's key.                                                                                                                      |
+| `apps/bridge`            | The `agention-mcp` agent bridge: a stdio MCP server whose tools make requests on the general API, signed with the session's key.                                                                                                                    |
 | `apps/web`               | The React web UI, built with Vite, which the server package ships and serves: passkey sign-in and the operator's views.                                                                                                                             |
 | `apps/agent-plugin`      | The canonical plugin definition and usage skill, and the generator that renders the Claude Code and Codex plugins.                                                                                                                                  |
 | `scripts/`               | The checks CI runs, file linting, plugin generation, the generation of the API's OpenAPI document, and the retaking of the README's screenshots.                                                                                                    |
@@ -457,25 +458,24 @@ names, and input its schema has already parsed.
 ### Authorization
 
 Who may call an operation is decided first, by one authorization policy (`policy.ts`). Its rules are
-data, keyed by the list an operation belongs to (the agent API's operations, the general API's,
-which the web mount attaches too, or the web mount's own routes) and by its name within that list,
-and each gives the actor types and methods that may call it and whether a sign-in within the last 10
-minutes must stand behind the call. An operation the rules do not name is refused to every caller as
-`not_found`, as one outside a credential's scopes is, and a call needing a recent sign-in without
-one is `not_allowed`. Every mount asks the policy before reading any input
-([Operations](#operations)). The work behind each route whose rule needs a recent sign-in asks it
-again, inside its transaction with the time then, so a request admitted just inside the window whose
-work runs after it is refused; the work behind the others confirms that the credential is still live
-and, for an operation, that it holds the operation's scope. The rules give the agent API's
-operations to a session's signed requests; of the general API's, a thread's operations and starting
-one to either party through any method, the session's own status, thread list and wait to a
-session's signed requests, the operator's keys, passkeys, Settings, notifications and transcribing
-to a passkey alone, and the rest to the operator through a passkey or an API key; and the web
-mount's own routes, the browser's mechanics, to a passkey alone. A change to who can act as the
-operator or where their voice goes, and turning a device on or removing one, need a recent sign-in.
-A caller the rules refuse is answered `not_found`, and an API key so refused is recorded in the
-audit log ([Audit log](#audit-log)). No operation's declaration, schema or documentation carries any
-of this, so who may call an operation changes in the rules alone.
+data, keyed by the list an operation belongs to (the general API's operations, which the web mount
+attaches too, or the web mount's own routes) and by its name within that list, and each gives the
+actor types and methods that may call it and whether a sign-in within the last 10 minutes must stand
+behind the call. An operation the rules do not name is refused to every caller as `not_found`, as
+one outside a credential's scopes is, and a call needing a recent sign-in without one is
+`not_allowed`. Every mount asks the policy before reading any input ([Operations](#operations)). The
+work behind each route whose rule needs a recent sign-in asks it again, inside its transaction with
+the time then, so a request admitted just inside the window whose work runs after it is refused; the
+work behind the others confirms that the credential is still live and, for an operation, that it
+holds the operation's scope. The rules give, of the general API's operations, a thread's operations
+and starting one to either party through any method, the session's own status, thread list and wait
+to a session's signed requests, the operator's keys, passkeys, Settings, notifications and
+transcribing to a passkey alone, and the rest to the operator through a passkey or an API key; and
+the web mount's own routes, the browser's mechanics, to a passkey alone. A change to who can act as
+the operator or where their voice goes, and turning a device on or removing one, need a recent
+sign-in. A caller the rules refuse is answered `not_found`, and an API key so refused is recorded in
+the audit log ([Audit log](#audit-log)). No operation's declaration, schema or documentation carries
+any of this, so who may call an operation changes in the rules alone.
 
 Enrollment keeps a rule of its own beside the policy: only a person enrolls a passkey or an API key,
 for their own account, and only a person approves a session's key.
@@ -580,9 +580,9 @@ earliest.
 
 ### Presence, quiet and stranded
 
-Every call a session's signed request authenticates, on the agent API or the general API, and
-`register` from an approved key, the first call of every conversation, marks its session seen before
-its own work, in a transaction of its own, so a call refused later still counts.
+Every call a session's signed request authenticates on the general API, and `register` from an
+approved key, the first call of every conversation, marks its session seen before its own work, in a
+transaction of its own, so a call refused later still counts.
 
 - It writes only while the registration is still approved, so a revocation that commits as a token
   is verified stamps nothing.
@@ -1063,11 +1063,10 @@ make room.
 
 ## HTTP API
 
-`apps/server/src/http/` serves one Hono application on `@hono/node-server`, with three mounts: the
+`apps/server/src/http/` serves one Hono application on `@hono/node-server`, with two mounts: the
 general API at `/api/` (`general-api.ts`), for an API key acting as the operator and a request a
-session's key signed; the agent API at `/api/agent/`, for the agent bridge of this release and those
-before it, until the bridge moves to the general API; and the web mount at `/api/web/`, for the web
-UI. The general API is every path under `/api/` whose first segment is neither `web` nor `agent`.
+session's key signed, the agent bridge's; and the web mount at `/api/web/`, for the web UI. The
+general API is every path under `/api/` whose first segment is neither `web` nor `agent`.
 
 - **The general API** takes an API key or a signed request, as `Authorization: Bearer`, and the
   bearer's form chooses the verifier: a key is `agention_` and 43 base64url characters, a signed
@@ -1075,8 +1074,17 @@ UI. The general API is every path under `/api/` whose first segment is neither `
   budget. It refuses any request carrying a cookie, so a browser's sign-in never reaches it, and
   needs no CSRF token or `Origin`, since a browser never sends a bearer on its own. Its checks
   before any route, the operator API's old address, the version and the cookie, run for its paths
-  alone (`general-api-version.ts`), so they never reach the other two mounts.
-- **The agent API** takes only a session's signed request, and refuses a cookie too.
+  alone (`general-api-version.ts`), so they never reach the web mount.
+- **The agent API's place**, `/api/agent` and every path under it, where bridges released before the
+  bridge moved to the general API still call, answers every request `unsupported_version`, right
+  after the host check and before the body checks, authentication or anything else, with the fix to
+  update the Agention plugin and restart the session (`agent-api-retired.ts`). It states
+  `Agention-Agent-API: 10`, the version the line continued to as the general API's, since each such
+  bridge from 0.3.0 takes an answer stating a version below its own for an older server's and would
+  tell the agent to upgrade the server instead. That 10 is a contract with bridges already released,
+  so it stays as the general API's version moves on. The refusal comes before the body is read, so
+  the listener's deadlines never cut a request there in practice; should one, its answer states 10
+  too, as a safeguard. The refusal reads, records and spends nothing.
 - **The web mount** takes only the browser session's cookie, and refuses any request carrying an
   `Authorization` header, so no token or key rides a cookie's authority.
 
@@ -1125,8 +1133,8 @@ operation the general API serves, by the same handler and under the same rule; t
 the session's own to it as `not_found`.
 
 - **Starting a thread** is one operation, `startThread`, on `POST /s/:agent/:session/threads`: a
-  session starts one with the operator, as `createThread` does on the agent API, and the operator
-  starts one on a session ([Threads the operator starts](#threads-the-operator-starts)).
+  session starts one with the operator, and the operator starts one on a session
+  ([Threads the operator starts](#threads-the-operator-starts)).
 - **Sending a message** takes the session's status beside it, which only the session itself may
   send; the operator's message carrying one is refused.
 - **What waits on the operator.** `countAttention` on `GET /attention` counts the threads holding a
@@ -1191,11 +1199,11 @@ a `GET` without a body whose store work writes nothing.
 
 ### Agent operations
 
-Agent operations (`agent-operations.ts`) are the agent API's: a session's status, starting a thread
-in it, its thread list and its long poll, and the operations on one thread and on a session's
-uploads (`thread-operations.ts`), which every mount shares, a thread's under `/t/:id`, by its number
-across the system, and the uploads under `/s/:agent/:session`, so the role, message and file checks
-have one handler each:
+A session's own operations are general operations: its status, starting a thread in it, its thread
+list and its long poll, `waitForSessionThreads`, which the policy gives to its signed requests
+alone. The operations on one thread and on a session's uploads (`thread-operations.ts`) are shared
+by both mounts, a thread's under `/t/:id`, by its number across the system, and the uploads under
+`/s/:agent/:session`, so the role, message and file checks have one handler each:
 
 - a thread (`/t/:id`);
 - a message, with the session's status beside it;
@@ -1203,15 +1211,8 @@ have one handler each:
 - a thread's files, a file a message carries, an upload and removing one ([Files](#files)).
 
 Each names its scope, and an agent's registration holds `threads:write` over its own session, which
-covers every one.
-
-The agent API answers at version 9 until the bridge moves to the general API and it is no longer
-served (`agent-api-9.ts`): its long poll keeps its name, `waitForThreads`, and a thread's read, its
-read and unread marks, and a stale refusal's missed messages are shaped from the general answers,
-with both parties' `cursors` in place of the participants and messages without their method or
-authority. Registration, the one route a key not yet approved may call, is on both the agent API and
-the general API, and authenticates against the key its token carries, so its route is built by hand
-from its declaration.
+covers every one. Registration, the one route a key not yet approved may call, authenticates against
+the key its token carries, so its route is built by hand from its declaration.
 
 The long poll answers at once while a thread in the session has unread messages newer than its
 `since`, and otherwise ends when such a message commits, when its credential is revoked, when the
@@ -1276,8 +1277,8 @@ route set, except those the route declared its own for its response with `ownHea
 
 ### Versions of the APIs
 
-The general API and the agent API continue one line of versions: the agent API's ended at 9, and the
-general API's starts at 10. Each serves every version from its `oldest`, which only a maintainer's
+The general API continues the line of versions the agent API began: the agent API's ended at 9, and
+the general API's starts at 10. It serves every version from its `oldest`, which only a maintainer's
 decision moves, and every change to its contract, a change in meaning included, bumps it
 ([CONTRIBUTING.md](../CONTRIBUTING.md#the-general-api)).
 
@@ -1292,7 +1293,7 @@ The general API speaks `generalApi` in `packages/api`, version 10, the oldest it
   leading zeros is `invalid_input`, naming it.
 - **Older versions.** Only version 10 is served, so every request answers alike. When a version adds
   a field while an older one is still served, an answer to a request stating the older version
-  leaves the field out, as the agent API's rule is.
+  leaves the field out, so a bridge never has to fit a field it does not know within its answer cap.
 - **Refusals.** A request stating a version above the server's or below its oldest is refused as
   `unsupported_version`, status 400, before authentication or any other work, so nothing it sent is
   read or recorded, naming the versions the server serves, never its release.
@@ -1300,30 +1301,12 @@ The general API speaks `generalApi` in `packages/api`, version 10, the oldest it
   `unsupported_version`, naming the general API and its header, since the operator API it served is
   no longer served ([ADR 0011](adrs/0011-actors-and-the-general-api.md)).
 
-The agent API speaks `agentApi` in `packages/api`, version 9, which it keeps until it is no longer
-served ([Agent operations](#agent-operations)).
-
-- **Answers.** Every answer on the agent mount, the refusals of the checks before it included,
-  states the server's version in the `Agention-Agent-API` header, set by the first middleware for
-  the mount's paths.
-- **Requests.** A request states its own there, and a missing one means 1, which every bridge
-  released before the header sends. A version is read whole, however many digits it has, and a
-  header that is not a positive integer written without leading zeros is `invalid_input`, naming it.
-- **Older versions.** The oldest version served is 9, the server's own, since version 9 numbered
-  threads across the system and no older bridge can work with that, so every version served answers
-  alike. When a version adds a field while an older one is still served, an answer to a request
-  stating the older version leaves the field out, so a bridge never has to fit a field it does not
-  know within its answer cap ([CONTRIBUTING.md](../CONTRIBUTING.md#the-agent-api)).
-- **Refusals.** The mount's first middleware refuses a request stating a version above the server's
-  or below its oldest as `unsupported_version`, status 400, before authentication or any other work,
-  worded for the agent as the bridge's own problems are: a newer bridge is told to have the operator
-  upgrade the server or pin the plugin to a release that matches the server, an older one to have
-  them update the plugin. Anyone who reaches the server can read the refusal, so it names the
-  versions the server serves, never its release.
+The agent API is no longer served: its place refuses every request with the fix to update the
+plugin, stating `Agention-Agent-API: 10` ([HTTP API](#http-api)).
 
 The web mount is not versioned: the server serves its own web UI, always in step.
 
-The audit log names each mount's service: `api` for the general API, `agent` and `web`.
+The audit log names each mount's service: `api` for the general API, and `web`.
 
 ### The web UI's files
 
@@ -1367,7 +1350,7 @@ under `assets/` are ([The web UI's files](#the-web-uis-files)).
 
 ### Files
 
-The routes on files are among the operations every mount shares under `/s/:agent/:session`
+The routes on files are among the operations both mounts share under `/s/:agent/:session`
 ([Agent operations](#agent-operations)), behind each mount's own authentication and the scopes in
 the table under [General operations](#general-operations). An API key's uploads are the operator's,
 as its messages are, so they share the operator's pending limits ([Uploads](#uploads)), and the web
@@ -1463,7 +1446,7 @@ Beside `Content-Length`, a file answers with `Accept-Ranges: bytes`, a strong `E
 in hex, `Cross-Origin-Resource-Policy: same-origin`,
 `Content-Security-Policy: sandbox; default-src 'none'; frame-ancestors 'none'` and
 `Cache-Control: private, max-age=31536000, immutable`, the last two declared its own, and the other
-security headers, the agent API version on the agent mount included.
+security headers, the general API's version on the general API included.
 
 #### Refusals on bodies and files
 
@@ -1487,13 +1470,12 @@ API from the operation lists the mounts build their routes from, so it cannot de
 field or bound the server does not have.
 
 - **Operations.** Each operation has its path, an `operationId` of its API's name and its own, such
-  as `apiListThreads` or `agentGetThread`, its summary, its parameters and body described as input
-  and its answer as output, its API's version header on the request and the answer, and its
-  authentication. On the general API, every operation offers the `apiKey` bearer scheme, whose
-  description lists every scope with what it grants, with the scope the operation requires, and the
-  `signedRequest` scheme alike, so the document says nothing of which callers the policy lets call
-  what; registration offers the signed request alone. On the agent API, it is the `agentToken`
-  scheme, with version 9's schemas.
+  as `apiListThreads`, its summary, its parameters and body described as input and its answer as
+  output, its API's version header on the request and the answer, and its authentication. On the
+  general API, every operation offers the `apiKey` bearer scheme, whose description lists every
+  scope with what it grants, with the scope the operation requires, and the `signedRequest` scheme
+  alike, so the document says nothing of which callers the policy lets call what; registration
+  offers the signed request alone.
 - **Files.** An upload's body is described as any media type, `*/*`, with what its `Content-Type`
   declares, and a file read's answer as its served types, with the `Range` header, 206 and 416.
 - **Refusals.** Every refusal is one shared `error` response, whose description gives each error
@@ -1539,35 +1521,33 @@ opened the browser session, which is what a recent sign-in is measured from. One
 makes each identity, so the method, the credential and the sign-in time always agree.
 
 A mount authenticates through one verifier (`http/verifiers.ts`) per method: the passkey verifier on
-the web mount, the signed-request verifier on the agent API, and on the general API the API key
-verifier or the signed-request verifier, chosen by the bearer's form ([HTTP API](#http-api)). A
-verifier knows its method alone and spends its method's rate budgets
-([Rate budgets](#rate-budgets)). What a mount checks of every request, those that act before any
-identity exists included, stays the mount's: the refusal of a cookie or of `Authorization`, the web
-mount's `Origin`, and each API's version.
+the web mount, and on the general API the API key verifier or the signed-request verifier, chosen by
+the bearer's form ([HTTP API](#http-api)). A verifier knows its method alone and spends its method's
+rate budgets ([Rate budgets](#rate-budgets)). What a mount checks of every request, those that act
+before any identity exists included, stays the mount's: the refusal of a cookie or of
+`Authorization`, the web mount's `Origin`, and each API's version.
 
 ### Agent tokens
 
 Each request carries a compact JWS signed with the session's Ed25519 key. Its header names the key
 as `kid` and the algorithm as `EdDSA`, the only one accepted; its claims bind it to its audience
-(`aud`) and expire within 300 seconds of the server's clock (`exp`). The server finds the
-registration by key, verifies the signature against the key, checks the claims, and admits only an
-approved registration.
+(`aud`), the general API's own, `<origin>/api/`, and to its request, and expire within 300 seconds
+of the server's clock (`exp`). The server finds the registration by key, verifies the signature
+against the key, checks the claims, and admits only an approved registration.
 
-- **On the agent API** the audience is the canonical origin.
-- **On the general API** the audience is the general API's own, `<origin>/api/`, so a token made for
-  either API is never accepted by the other. A token there is also bound to its request: `htm` is
-  its method as sent, `HEAD` included, and `htu` its URL without the query, its path as sent,
-  percent-encoding included and dot segments resolved as a URL parser resolves them, each compared
-  with the request it arrived on. A token missing either is refused; any other claim, such as `iat`,
-  is ignored, since the expiry alone bounds a token's life. Registration on the general API
-  (`POST /api/registrations`) takes a token bound the same way, checked against the key it submits.
-  A token covers neither the body nor the query, so whoever captures one in transit can repeat that
-  method and path with another body until it expires, which TLS and the short lifetime bound.
+- **Its request.** `htm` is its method as sent, `HEAD` included, and `htu` its URL without the
+  query, its path as sent, percent-encoding included and dot segments resolved as a URL parser
+  resolves them, each compared with the request it arrived on. A token missing either is refused;
+  any other claim, such as `iat`, is ignored, since the expiry alone bounds a token's life.
+- **Registration** (`POST /api/registrations`) takes a token bound the same way, checked against the
+  key it submits.
+- **What it covers.** A token covers neither the body nor the query, so whoever captures one in
+  transit can repeat that method and path with another body until it expires, which TLS and the
+  short lifetime bound.
 
 Every refusal of an agent's credential, including one inside the operation, such as a long poll a
 revocation ends, tells the agent to call `register`, which reports what the operator still has to
-do. A token for another audience is refused with a message naming the expected origin. The
+do. A token for another audience is refused with a message naming the general API's. The
 registration route verifies the token against the key it names, which may be new.
 
 ### Passkeys
@@ -1665,8 +1645,8 @@ identity provider, would change Agention in these places:
 - **The session log.** Each entry in `session_updates` names the registration that wrote it, in a
   column that is never null.
 - **The signals.** Whether a session holds a working credential (`credential_active`, in the thread
-  list and the registrations' queries) and its last-seen stamp (`markSeen`, which the agent API and
-  the general API call for a signed request) are both keyed on registrations.
+  list and the registrations' queries) and its last-seen stamp (`markSeen`, which the general API
+  calls for a signed request) are both keyed on registrations.
 
 Everything else keys on agents and sessions themselves, not on the credential that let them in.
 
@@ -1915,11 +1895,10 @@ what never is.
   `end_time` on, unless delivery has taken that event, which starts a new one. A failure that cannot
   be recorded is logged at most once a minute, and the answer is unchanged.
 - **Every write is covered.** `audit/coverage.test.ts` drives every `POST` declaration of the
-  general API, by the browser session and an API key wherever the policy lets each call it, and of
-  the agent API, by a registration, and every `POST` route of the web mount's own, fails on one
-  without a driver, and finds exactly the events each driver lists, each an action of the audit log
-  and valid against the pinned OCSF class schemas in `audit/fixtures/`, or none, as for the read
-  marks and transcribing.
+  general API, by the browser session, an API key and a registration wherever the policy lets each
+  call it, and every `POST` route of the web mount's own, fails on one without a driver, and finds
+  exactly the events each driver lists, each an action of the audit log and valid against the pinned
+  OCSF class schemas in `audit/fixtures/`, or none, as for the read marks and transcribing.
 
 ### Delivery
 
@@ -2273,7 +2252,8 @@ in and every field it may leave out. Each tool also declares the result size to 
 The bridge's tests run the server from `apps/server` in process, over TLS with a certificate made at
 test time, and drive bridges through the MCP SDK's client, in memory or as a process over stdio
 (`apps/bridge/src/test-harness.ts`). The agent compatibility gate runs each released bridge's
-published bundle the same way against the server at HEAD
+published bundle the same way against the server at HEAD, a release calling the agent API refused
+with the fix and nothing recorded, and one calling the general API driven through every tool
 ([CONTRIBUTING.md](../CONTRIBUTING.md#the-agent-api) "The agent API").
 
 ## Web UI
@@ -2868,5 +2848,5 @@ the generated outputs stay current without regeneration. A `v*` tag runs
 `.github/workflows/release.yml`, which publishes both packages through npm's trusted publishing, as
 [CONTRIBUTING.md](../CONTRIBUTING.md#releasing) describes.
 
-The agent API has a version of its own, which a release bumps only when it changes the agent
+The general API has a version of its own, which a release bumps only when it changes the API's
 contract, as [Versions of the APIs](#versions-of-the-apis) describes.

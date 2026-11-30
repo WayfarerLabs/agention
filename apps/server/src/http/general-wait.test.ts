@@ -42,7 +42,7 @@ const sinceOf = (response: Response) => (response.body as OperatorWaitResult).si
 // An agent starts a thread in its own session, whose first message the
 // operator has not read.
 async function started(key: AgentKey, path: string, requestId: string): Promise<void> {
-  const response = await harness.agent(key, "POST", `${path}/threads`, newThread(requestId));
+  const response = await harness.signed(key, "POST", `${path}/threads`, newThread(requestId));
   expect(response.status).toBe(200);
 }
 

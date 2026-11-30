@@ -151,7 +151,7 @@ export interface MountOptions<E extends IdentityEnv = IdentityEnv> {
   services: Services;
   // The list the operations belong to, which the authorization policy names
   // them under.
-  group: "agent" | "general";
+  group: "general";
   // Aborts when the server shuts down, ending the operations that wait.
   shutdown: AbortSignal;
   // Where a failure an operation carries on past is written.

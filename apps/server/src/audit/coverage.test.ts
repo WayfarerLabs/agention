@@ -2,7 +2,6 @@ import { minRecordingBytes } from "@wayfarerlabs/agention-api";
 import { createECDH, randomBytes } from "node:crypto";
 import { afterEach, describe, expect, it } from "vitest";
 import { issuePasskeyLink } from "../auth/passkey-links.ts";
-import { agentOperations } from "../http/agent-operations.ts";
 import { generalOperations, grantable } from "../http/general-operations.ts";
 import { TestAuthenticator, TestBrowser } from "../http/test-browser.ts";
 import {
@@ -23,8 +22,8 @@ import { isAuditAction } from "./actions.ts";
 import { eventsAfter, lastSeq, parsed, problemsOf, type StoredEvent } from "./test-events.ts";
 
 // Every write records its event: each POST declaration on the web mount and
-// the general and agent APIs, and each POST route of the web mount's own, is
-// driven here, and must record exactly the events listed, each an action of
+// the general API, and each POST route of the web mount's own, is driven
+// here, and must record exactly the events listed, each an action of
 // the audit log, with the credential that made it, or none, as for the read
 // marks and transcribing. A declaration or route without a driver fails, so a
 // new write cannot go unrecorded unnoticed. Every event recorded validates
@@ -32,17 +31,16 @@ import { eventsAfter, lastSeq, parsed, problemsOf, type StoredEvent } from "./te
 
 type CredentialKind = "browser_session" | "api_key" | "registration";
 
-// Who calls: each credential, and a registration's signed requests on the
-// general API as well as on the agent API.
-type CallerKind = CredentialKind | "signed_request";
+// Who calls: the operator's browser and API key, and a session's signed
+// requests, whose credential is its registration.
+type CallerKind = "browser_session" | "api_key" | "signed_request";
 
 // A call as a mount takes it: method, path within the mount, body, headers.
 type Call = [string, string, unknown?, Record<string, string>?];
 
-// Who drives a declaration: the operator's browser on the web mount, an API
-// key holding every scope a key may hold on the general API, or the agent's
-// registration on the agent API or, through signed requests, on the general
-// API.
+// Who drives a declaration: the operator's browser on the web mount, or on
+// the general API an API key holding every scope a key may hold or the
+// agent's registration, through signed requests.
 interface Caller {
   credential: CredentialKind;
   call(...call: Call): Promise<Response>;
@@ -87,13 +85,13 @@ async function setUp(): Promise<{ harness: Harness; agent: AgentKey }> {
   const harness = new Harness({ transcription: testServices.transcription });
   allHarnesses.push(harness);
   const agent = await harness.approvedAgent("builder", "main");
-  await harness.agent(
+  await harness.signed(
     agent,
     "POST",
     "/s/builder/main/threads",
     newThread(requestId(), { asks: [{ question: "Ship it?" }] }),
   );
-  await harness.agent(
+  await harness.signed(
     agent,
     "POST",
     "/s/builder/main/threads",
@@ -119,11 +117,6 @@ const callers: Record<CallerKind, (harness: Harness, agent: AgentKey) => Promise
       call: (method, path, body, headers) => harness.operator(secret, method, path, body, headers),
     };
   },
-  registration: async (harness, agent) => ({
-    credential: "registration",
-    call: (method, path, body, headers) =>
-      harness.agent(agent, method, path, body, headers === undefined ? {} : { headers }),
-  }),
   signed_request: async (harness, agent) => ({
     credential: "registration",
     call: (method, path, body, headers) =>
@@ -534,9 +527,7 @@ function expectRecorded(events: StoredEvent[], actions: string[], credential: st
 
 describe("every write", () => {
   it("is a declaration with a driver", () => {
-    const posts = [...generalOperations, ...agentOperations].filter(
-      (each) => each.method === "POST",
-    );
+    const posts = generalOperations.filter((each) => each.method === "POST");
     for (const name of new Set(posts.map((each) => each.name))) {
       expect([name, declarations[name] !== undefined]).toEqual([name, true]);
     }
@@ -554,7 +545,6 @@ describe("every write", () => {
   const mounts: [CallerKind, readonly { name: string; method: string }[]][] = [
     ["browser_session", allowed({ actorType: "person", method: "passkey", signedInAt: 0 })],
     ["api_key", allowed({ actorType: "person", method: "api_key" })],
-    ["registration", agentOperations],
     ["signed_request", allowed({ actorType: "session", method: "signed_request" })],
   ];
   const cases = mounts.flatMap(([kind, operations]) =>
@@ -587,7 +577,7 @@ describe("every write", () => {
     const { harness } = await setUp();
     const key = newAgentKey();
     const submit = () =>
-      harness.agent(key, "POST", "/registrations", { agent: "builder", session: "new" });
+      harness.signed(key, "POST", "/registrations", { agent: "builder", session: "new" });
     const before = lastSeq(harness.fixture.db);
     expect(codeOf(await submit())).toBe("ok");
     const events = eventsAfter(harness.fixture.db, before);

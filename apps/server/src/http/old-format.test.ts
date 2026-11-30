@@ -10,8 +10,8 @@ let agent: AgentKey;
 beforeEach(async () => {
   harness = new Harness();
   agent = await harness.approvedAgent("builder", "main");
-  await harness.agent(agent, "POST", "/s/builder/main/threads", newThread("r-1"));
-  await harness.agent(agent, "POST", "/s/builder/main/threads", newThread("r-2"));
+  await harness.signed(agent, "POST", "/s/builder/main/threads", newThread("r-1"));
+  await harness.signed(agent, "POST", "/s/builder/main/threads", newThread("r-2"));
 });
 
 afterEach(() => {

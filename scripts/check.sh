@@ -223,8 +223,8 @@ fi
 
 if [[ $mode == all ]]; then
     step "Agent compatibility"
-    # Every released bridge against the agent routes at HEAD, as
-    # CONTRIBUTING.md "The agent API" describes.
+    # Every released bridge against the server at HEAD, as CONTRIBUTING.md
+    # "The agent API" describes.
     scripts/check-agent-compatibility.sh
 fi
 

@@ -11,8 +11,7 @@ import { failureRecorder } from "../audit/record.ts";
 import { ApiError } from "../errors.ts";
 import type { Store, VoiceEnvironment } from "../store/index.ts";
 import { openAiCompatible, type TranscriptionProvider } from "../transcription/provider.ts";
-import { agentApi } from "./agent-api.ts";
-import { stateAgentApiVersion } from "./agent-api-version.ts";
+import { agentApiRetired } from "./agent-api-retired.ts";
 import { serveApiDocs } from "./api-docs.ts";
 import { diagramFramePath, serveDiagramFrame } from "./diagram-frame.ts";
 import { generalApi } from "./general-api.ts";
@@ -107,10 +106,11 @@ function invalidBody(message: string): ErrorBody {
   return { error: { code: "invalid_input", message } };
 }
 
-// createApp builds the server's one Hono application: the agent API at
-// /api/agent, the web API at /api/web, the general API at every other path
-// under /api, the API's documentation under /docs/api/ when asked for, the
-// diagram frame at /diagram-frame, and the web UI on every other path.
+// createApp builds the server's one Hono application: the web API at
+// /api/web, the general API at every other path under /api but /api/agent,
+// where the agent API is no longer served, the API's documentation under
+// /docs/api/ when asked for, the diagram frame at /diagram-frame, and the web
+// UI on every other path.
 export function createApp(options: AppOptions): Hono {
   const { store, origin, name } = options;
   const host = new URL(origin).host;
@@ -122,11 +122,9 @@ export function createApp(options: AppOptions): Hono {
 
   app.use(securityHeaders(origin));
 
-  // Every answer on the agent mount states the agent API version the server
-  // speaks, those of the checks before the mount included, so a bridge can
-  // tell an answer from this server from one an older server gave.
-  app.use("/api/agent/*", stateAgentApiVersion);
-  // So does every answer on the general API state its version.
+  // Every answer on the general API states its version, those of the checks
+  // before its routes included, so a client can tell an answer from this
+  // server from one an older server gave.
   app.use(stateGeneralApiVersion);
 
   // The server answers only for its origin's host, so a page on another name
@@ -137,6 +135,11 @@ export function createApp(options: AppOptions): Hono {
     }
     await next();
   });
+
+  // A bridge released before the general API is told to update its plugin,
+  // before any check of its request.
+  app.all("/api/agent", agentApiRetired);
+  app.all("/api/agent/*", agentApiRetired);
 
   // A body must declare its length, so its size is known before anything is
   // read and before authentication runs.
@@ -178,7 +181,6 @@ export function createApp(options: AppOptions): Hono {
     pushPublicKey: options.pushPublicKey,
   };
   const mounted = { store, origin, budgets, recordFailure, shutdown, log, services };
-  app.route("/api/agent", agentApi(mounted));
   app.route("/api/web", webApi({ ...mounted, name }));
   app.route("/api", generalApi(mounted));
   app.all("/api", (c) => c.json(notFoundBody, 404));

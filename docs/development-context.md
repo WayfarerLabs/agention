@@ -54,15 +54,15 @@ index of those docs.
   and one SQLite database"; `docs/architecture.md` "Database" and "Store"); user and machine
   interfaces and their clients: the `agention` CLI (`docs/operator-guide.md` "Commands"), the agent
   bridge's MCP tools, which agent hosts run (`docs/architecture.md` "Agent bridge"), the HTTP API's
-  web mount, the agent API at version 9, and the versioned general API, whose clients are programs
-  the operator runs with API keys and agents' sessions with signed requests (`docs/architecture.md`
-  "HTTP API"; `docs/operator-api.md`; ADR 0011), and the web UI in the operator's browsers
-  (`docs/web-ui.md`); supported environment matrix: a Linux server with Node.js 24 or later
-  (`docs/operator-guide.md`, its opening and "Linux: a systemd user unit"; the macOS launchd setup
-  is documented as untested in "macOS: a launchd agent"), mobile and desktop browsers with
-  WebAuthn's JSON helpers (`docs/operator-guide.md` "Signing in"; `docs/web-ui.md`), and Claude Code
-  and Codex as agent hosts, with Node.js 24 or later for the bridge (`docs/operator-guide.md`
-  "Agents" and "Installing the plugins")
+  web mount and the versioned general API, whose clients are programs the operator runs with API
+  keys and agents' sessions with signed requests (`docs/architecture.md` "HTTP API";
+  `docs/operator-api.md`; ADR 0011), and the web UI in the operator's browsers (`docs/web-ui.md`);
+  supported environment matrix: a Linux server with Node.js 24 or later (`docs/operator-guide.md`,
+  its opening and "Linux: a systemd user unit"; the macOS launchd setup is documented as untested in
+  "macOS: a launchd agent"), mobile and desktop browsers with WebAuthn's JSON helpers
+  (`docs/operator-guide.md` "Signing in"; `docs/web-ui.md`), and Claude Code and Codex as agent
+  hosts, with Node.js 24 or later for the bridge (`docs/operator-guide.md` "Agents" and "Installing
+  the plugins")
 
 ## Contribution and gates
 
@@ -127,9 +127,9 @@ index of those docs.
   `docs/operator-guide.md` "Commands" and "Running the server"; `agention-mcp --help`; the API's
   request and response schemas in `packages/api` (`docs/architecture.md` "API contract") and the
   bridge's tool schemas, generated from them (`docs/architecture.md` "Agent bridge"); the OpenAPI
-  document of the general and agent APIs, `docs/api/openapi.json`, and the page rendered from it,
-  which `agention serve --api-docs` serves at `/docs/api/` (`docs/architecture.md` "API
-  documentation"; `docs/operator-api.md` "Reference")
+  document of the general API, `docs/api/openapi.json`, and the page rendered from it, which
+  `agention serve --api-docs` serves at `/docs/api/` (`docs/architecture.md` "API documentation";
+  `docs/operator-api.md` "Reference")
 
 ## Testing
 

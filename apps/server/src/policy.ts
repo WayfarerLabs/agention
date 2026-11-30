@@ -72,27 +72,9 @@ const web = {
 } satisfies Record<string, Rule>;
 
 // The rules, by the list an operation belongs to and its name within it:
-// agent, the agent API's operations, until it is no longer served; general,
-// the general API's, which the web mount serves too; web, the web mount's own
-// routes. A name is unique only within its list, as the agent API's
-// waitForThreads, the session's wait, and the general API's, the operator's
-// across sessions, show.
+// general, the general API's, which the web mount serves too; web, the web
+// mount's own routes.
 export const rules = Object.freeze({
-  agent: Object.freeze({
-    updateSession: agent,
-    createThread: agent,
-    listSessionThreads: agent,
-    waitForThreads: agent,
-    getThread: agent,
-    sendMessage: agent,
-    markRead: agent,
-    markUnread: agent,
-    archiveThread: agent,
-    uploadFile: agent,
-    removeUpload: agent,
-    listThreadFiles: agent,
-    readFile: agent,
-  } satisfies Record<string, Rule>),
   general: Object.freeze({
     listThreads: operator,
     countThreads: operator,
@@ -169,8 +151,7 @@ export type WebRouteName = keyof typeof web;
 // A call the policy decides: an operation, by its list and its name. The web
 // mount's routes are named in code by hand, so the compiler holds each to a
 // rule; the lists' names come from their declarations.
-export type Call =
-  { group: "agent" | "general"; name: string } | { group: "web"; name: WebRouteName };
+export type Call = { group: "general"; name: string } | { group: "web"; name: WebRouteName };
 
 // What the policy reads of the caller, which every identity carries.
 export interface Caller {

@@ -2,7 +2,6 @@ import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it } from "vitest";
 import { apiDocsPage } from "./api-docs.ts";
 import { contentSecurityPolicy } from "./app.ts";
-import { agentOperations } from "./agent-operations.ts";
 import { apiDocument, apiDocumentText } from "./openapi.ts";
 import { generalOperations, registration } from "./general-operations.ts";
 import { codeOf, Harness, origin } from "./test-harness.ts";
@@ -21,7 +20,7 @@ describe("the OpenAPI document", () => {
     expect(readFileSync(committed, "utf8") === apiDocumentText()).toBe(true);
   });
 
-  it("documents every operation of both APIs, each offering a key with its scope and a signed request on the general API", () => {
+  it("documents every operation of the general API, each offering a key with its scope and a signed request", () => {
     const paths = apiDocument().paths as Record<string, Record<string, Record<string, unknown>>>;
     const documented = Object.values(paths).flatMap((item) => Object.values(item));
     const byId = new Map(documented.map((each) => [each.operationId, each]));
@@ -34,15 +33,8 @@ describe("the OpenAPI document", () => {
         [{ apiKey: [each.scope] }, { signedRequest: [] }],
       ]);
     }
-    for (const each of agentOperations) {
-      const name = idOf("agent", each.name);
-      expect([name, byId.get(name)?.security]).toEqual([name, [{ agentToken: [] }]]);
-    }
     expect([...byId.keys()].sort()).toEqual(
-      [
-        ...[registration, ...generalOperations].map((each) => idOf("api", each.name)),
-        ...[registration, ...agentOperations].map((each) => idOf("agent", each.name)),
-      ].sort(),
+      [registration, ...generalOperations].map((each) => idOf("api", each.name)).sort(),
     );
   });
 });

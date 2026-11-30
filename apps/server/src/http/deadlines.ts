@@ -1,21 +1,28 @@
 import {
-  agentApi,
-  agentApiHeader,
   generalApi,
   generalApiHeader,
   type ErrorBody,
   timedOutBodyStatus,
 } from "@wayfarerlabs/agention-api";
 import type { IncomingMessage, ServerResponse } from "node:http";
+import { agentApiHeader, isAgentApiPath, retiredAgentApiVersion } from "./agent-api-retired.ts";
 import { isGeneralApiPath } from "./general-api-version.ts";
 import { isUploadRequest } from "./uploads.ts";
 
-// versionHeaderOf is the version header an answer cut off at a path states,
-// as every answer on the agent API and the general API states its version.
-function versionHeaderOf(url: string): Record<string, string> {
-  const path = url.split("?")[0] ?? "";
-  if (path.startsWith("/api/agent/")) {
-    return { [agentApiHeader.toLowerCase()]: String(agentApi.version) };
+// versionHeaderOf is the version header an answer cut off at a request target
+// states, as every answer on the general API states its version. It reads the
+// target by the path Hono routes, dot segments resolved and the query
+// ignored, as isUploadRequest does, so it classifies the request as the route
+// that answers it does. The agent API's
+// place answers every request right after the host check, before its body is
+// read, so no cut there reaches a 408 in practice; its branch is a deliberate
+// safeguard, stating the version the refusal states, so that should a cut
+// ever answer there, a bridge released before the general API relays it
+// rather than taking it for an older server's answer.
+export function versionHeaderOf(target: string): Record<string, string> {
+  const path = URL.parse(`http://listener${target}`)?.pathname ?? "";
+  if (isAgentApiPath(path)) {
+    return { [agentApiHeader.toLowerCase()]: retiredAgentApiVersion };
   }
   return isGeneralApiPath(path)
     ? { [generalApiHeader.toLowerCase()]: String(generalApi.version) }
@@ -137,8 +144,9 @@ export class Deadlines {
   // A request already answered has left the response, and Node discards the
   // rest of its body, so its socket is destroyed itself.
   // The answer carries what the app's middleware would have added: the
-  // security headers, and on the agent mount the agent API version, without
-  // which a bridge would take it for the answer of a server older than itself.
+  // security headers, and the version header the path's answers state
+  // (versionHeaderOf), without which a bridge would take it for the answer of
+  // a server older than itself.
   #cut(tracked: Tracked, message: string): void {
     this.#tracked.delete(tracked);
     const { request, response } = tracked;

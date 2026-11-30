@@ -31,7 +31,6 @@ import {
   testOrigin,
 } from "../store/test-fixture.ts";
 import { asOf, listThreads } from "../store/thread-lists.ts";
-import { agentOperations } from "./agent-operations.ts";
 import { parse } from "./input.ts";
 import { isBytes, type Operation } from "./operations.ts";
 import { generalOperations, registration, sessionOperations } from "./general-operations.ts";
@@ -156,10 +155,8 @@ describe("an operation a read scope grants", () => {
 });
 
 describe("the declarations", () => {
-  it.each([
-    ["general", generalOperations],
-    ["agent", [registration, ...agentOperations]],
-  ] as const)("name each %s operation once, and each method and path once", (_, list) => {
+  it("name each operation once, and each method and path once", () => {
+    const list = [registration, ...generalOperations];
     const names = list.map((each) => each.name);
     const routes = list.map((each) => `${each.method} ${each.path}`);
     expect(new Set(names).size).toBe(names.length);
@@ -167,7 +164,7 @@ describe("the declarations", () => {
   });
 
   it("declare each path parameter in the path's schema", () => {
-    for (const each of [...generalOperations, ...agentOperations]) {
+    for (const each of generalOperations) {
       const inPath = [...each.path.matchAll(/:([a-z]+)/g)].map((match) => match[1]);
       const declared =
         each.params === undefined ? [] : Object.keys(parse(each.params, pathValues) as object);
@@ -330,21 +327,20 @@ describe("the store work of an operation", () => {
     });
   });
 
-  it.each([
-    ...generalOperations.map((each) => ["general", each.name, each] as const),
-    ...agentOperations.map((each) => ["agent", each.name, each] as const),
-  ])("on the %s API, %s, refuses an identity without its scope", async (list, _, operation) => {
-    const { scope } = operation;
-    // The session's own operations are the session's to call; the rest of
-    // the general API's, the operator's.
-    const identity =
-      list === "general" && !sessionOperations.some((each) => each.name === operation.name)
-        ? fixture.operator
-        : agent.identity;
-    const before = changes();
-    const lacking = scopes.filter((each) => !holdsScope([each], scope));
-    expect(await run(operation, holding(identity, lacking))).toBe("not_found");
-    expect(changes()).toBe(before);
-    expect(await run(operation, holding(identity, [scope]))).toBe("ok");
-  });
+  it.each(generalOperations.map((each) => [each.name, each] as const))(
+    "%s refuses an identity without its scope",
+    async (_, operation) => {
+      const { scope } = operation;
+      // The session's own operations are the session's to call; the rest, the
+      // operator's.
+      const identity = sessionOperations.some((each) => each.name === operation.name)
+        ? agent.identity
+        : fixture.operator;
+      const before = changes();
+      const lacking = scopes.filter((each) => !holdsScope([each], scope));
+      expect(await run(operation, holding(identity, lacking))).toBe("not_found");
+      expect(changes()).toBe(before);
+      expect(await run(operation, holding(identity, [scope]))).toBe("ok");
+    },
+  );
 });

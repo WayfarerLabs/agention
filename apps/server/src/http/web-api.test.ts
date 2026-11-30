@@ -37,7 +37,7 @@ let agent: AgentKey;
 beforeEach(async () => {
   harness = new Harness({ otherThreads: 0 });
   agent = await harness.approvedAgent("builder", "main");
-  await harness.agent(agent, "POST", "/s/builder/main/threads", newThread("r-1"));
+  await harness.signed(agent, "POST", "/s/builder/main/threads", newThread("r-1"));
 });
 
 afterEach(() => {
@@ -201,13 +201,13 @@ describe("acting on many threads", () => {
   });
 
   it("declines the asks open to the operator, marks read and archives, and reports what it kept", async () => {
-    await harness.agent(
+    await harness.signed(
       agent,
       "POST",
       "/s/builder/main/threads",
       newThread("r-2", { asks: [{ question: "Ship it?" }] }),
     );
-    await harness.agent(
+    await harness.signed(
       agent,
       "POST",
       "/s/builder/main/threads",
@@ -215,7 +215,7 @@ describe("acting on many threads", () => {
     );
     const thread = (number: number, through: number) => ({ ...named(number), through });
     // Thread 3 moved on since the list showed it.
-    await harness.agent(agent, "POST", `/t/${harness.threadId("builder", "main", 3)}/messages`, {
+    await harness.signed(agent, "POST", `/t/${harness.threadId("builder", "main", 3)}/messages`, {
       request_id: "r-4",
       seen_through: 1,
       text: "Or not?",
@@ -239,7 +239,7 @@ describe("acting on many threads", () => {
       kept: [{ ...named(3), open_asks: [1] }],
     });
     // The agent reads the operator's decline.
-    const read = await harness.agent(agent, "GET", `/t/${harness.threadId("builder", "main", 2)}`);
+    const read = await harness.signed(agent, "GET", `/t/${harness.threadId("builder", "main", 2)}`);
     expect((read.body as ThreadGetResult).messages.at(-1)).toMatchObject({
       seq: 2,
       author: { kind: "person" },
@@ -441,7 +441,7 @@ describe("the operator's views", () => {
 });
 
 describe("the sessions view", () => {
-  const report = (body: unknown) => harness.agent(agent, "POST", "/s/builder/main/status", body);
+  const report = (body: unknown) => harness.signed(agent, "POST", "/s/builder/main/status", body);
 
   it("lists each agent's sessions with their status and unread updates", async () => {
     await report({ state: "working", title: "Retire invoices", goal: "Drop the table" });
@@ -531,7 +531,7 @@ describe("the sessions view", () => {
       text: "Main moved again.",
     });
     expect(codeOf(conflict)).toBe("request_id_conflict");
-    const waited = await harness.agent(agent, "GET", "/s/builder/main/wait?wait=0");
+    const waited = await harness.signed(agent, "GET", "/s/builder/main/wait?wait=0");
     expect((waited.body as WaitResult).threads).toMatchObject([
       { id: harness.threadId("builder", "main", 2), title: "Rebase onto main", unread: 1 },
     ]);

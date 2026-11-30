@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
-  agentHeaders,
   type AgentKey,
   codeOf,
+  generalHeaders,
   Harness,
   newThread,
   sessionCookie,
@@ -21,7 +21,7 @@ beforeEach(async () => {
     [mine, "builder/main"],
     [theirs, "reviewer/main"],
   ] as const) {
-    const response = await harness.agent(key, "POST", `/s/${session}/threads`, newThread("r-1"));
+    const response = await harness.signed(key, "POST", `/s/${session}/threads`, newThread("r-1"));
     expect(response.status).toBe(200);
   }
 });
@@ -128,11 +128,11 @@ function webSessionRoutes(session: string): [string, string, unknown][] {
 describe("authorization over HTTP", () => {
   it("answers every agent route on another session as not_found", async () => {
     for (const [method, path, body] of agentRoutes("reviewer/main")) {
-      const response = await harness.agent(mine, method, path, body);
+      const response = await harness.signed(mine, method, path, body);
       expect([path, codeOf(response)]).toEqual([path, "not_found"]);
     }
     for (const [method, path, body] of agentRoutes("builder/main")) {
-      const response = await harness.agent(mine, method, path, body);
+      const response = await harness.signed(mine, method, path, body);
       expect([path, codeOf(response)]).toEqual([path, "ok"]);
     }
   });
@@ -143,10 +143,10 @@ describe("authorization over HTTP", () => {
     const theirs = agentRoutes("reviewer/main");
     const missing = agentRoutes("builder/nowhere", unusedThreadId);
     for (const [index, [method, path, body]] of missing.entries()) {
-      const response = await harness.agent(mine, method, path, body);
+      const response = await harness.signed(mine, method, path, body);
       expect([path, codeOf(response)]).toEqual([path, "not_found"]);
       const [otherMethod, otherPath, otherBody] = theirs[index] as [string, string, unknown];
-      const other = await harness.agent(mine, otherMethod, otherPath, otherBody);
+      const other = await harness.signed(mine, otherMethod, otherPath, otherBody);
       expect([path, response.status, response.body]).toEqual([path, other.status, other.body]);
     }
     for (const [method, path, body] of [
@@ -163,7 +163,7 @@ describe("authorization over HTTP", () => {
   });
 
   it("takes the actor from the token, never from the request", async () => {
-    const response = await harness.agent(
+    const response = await harness.signed(
       mine,
       "POST",
       `/t/${harness.threadId("builder", "main", 1)}/messages`,
@@ -192,7 +192,7 @@ describe("the operator's own routes", () => {
       ...groupAndTagRoutes,
       ...settingsRoutes,
     ] as const) {
-      const response = await harness.agent(mine, method, path, body);
+      const response = await harness.signed(mine, method, path, body);
       expect([path, codeOf(response)]).toEqual([path, "not_found"]);
     }
   });
@@ -225,11 +225,11 @@ describe("credentials on the other mount", () => {
       ...agentRoutes("builder/main"),
     ];
     for (const [method, path, body] of routes) {
-      const withToken = await harness.agent(mine, method, path, body, { headers: { cookie } });
+      const withToken = await harness.signed(mine, method, path, body, { headers: { cookie } });
       expect([path, codeOf(withToken)]).toEqual([path, "unauthenticated"]);
-      const alone = await harness.request(method, `/api/agent${path}`, {
+      const alone = await harness.request(method, `/api${path}`, {
         body,
-        headers: { ...agentHeaders, cookie },
+        headers: { ...generalHeaders, cookie },
       });
       expect([path, codeOf(alone)]).toEqual([path, "unauthenticated"]);
     }
