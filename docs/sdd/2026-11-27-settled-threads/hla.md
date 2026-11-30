@@ -169,15 +169,24 @@ The compatibility suite (`apps/bridge/src/released-bridges.compat.ts`) gains a
   loads from the message only while that message is the thread's latest, so an edit of an older
   settling message does not settle again over a later reply.
 - **The thread page.** A settling message's events line (`Messages.tsx:758-787`) reads **Settled the
-  thread**, as the topic's line does. The head (`ThreadView.tsx:888-930`) shows **Settled** with who
-  and when while the thread is Settled.
-- **The list.** A Settled thread's row says so in words on the row, with who settled it, for example
-  **Settled by you** or **Settled by billing-7**, since a phone shows no title; the row keeps its
-  place (S7). Where on the row, among `.marks` (`ThreadRow.tsx:223-228`) with its words shown
-  (`apps/web/src/icons.tsx:118-139`) or beside the session in `.where`, is the build's to choose
-  against the narrowest phone. The filter sheet's **Settled** segment sits after Status's ask
-  filters (Priority, Impact, Due, Effort), and its chip reads **Settled only** or **Settled hidden**
+  thread**, as the topic's line does. The head (`ThreadView.tsx:888-930`) shows the **Settled** flag
+  the row shows, with who and when, while the thread is Settled (ruling 6).
+- **The list.** A Settled thread's row leads its status line with a **Settled** flag, whatever else
+  the row shows: filled in a color of its own in both themes, led by its icon so it does not rest on
+  the color, and followed by who settled it in words, for example **Settled by you** or **Settled by
+  billing-7**, since a phone shows no title; the row's border takes the same color unless unread's
+  holds it, and the row keeps its place (S7, ruling 6). The thread's row and head share the mark
+  (`SettledMark`). The filter sheet's **Settled** segment sits after Status's ask filters (Priority,
+  Impact, Due, Effort), and its chip reads **Settled only** or **Settled hidden**
   (`FilterSheet.tsx`, `Chips.tsx`).
+- **The counts (rulings 6 and 7).** The sessions list's summary of a session counts its Settled
+  threads among those the operator has not archived, `threads.settled`, beside `stranded`, joining
+  the general API's version 10. The session's facts, on its row and its detail, show it as **N
+  Settled** in the same flag, linking to the thread list on the session's Settled threads, and show
+  nothing at zero. The sessions view's agent headers and group heads roll the sessions' counts up
+  the same way (`SettledLink`), as an agent's header rolls up its stranded threads, each linking to
+  its Settled threads, within the group under a group; while the view left some of their sessions
+  out, they show the flag with no count, which would be short.
 - **Clearing** is what exists: filter to Settled, select all, then **Read** and **Archive**, or act
   on every matching thread.
 - **The word (S14).** `settledWords` (`apps/web/src/format.tsx:200-209`), which says a thread's asks
