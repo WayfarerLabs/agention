@@ -1,6 +1,6 @@
 # Actor API: Functional Requirements
 
-- Status: Accepted by the operator on 2026-11-30 (ruling 2), with rulings 3 to 10; C4 amended by
+- Status: Accepted by the operator on 2026-11-30 (ruling 2), with rulings 3 to 12; C4 amended by
   ruling 7, C1 by ruling 8, G2 by ruling 9
 - Date: 2026-11-29
 - Repository: `WayfarerLabs/agention`, which holds this SDD; paths below are relative to its root
@@ -262,3 +262,21 @@ The operator answered in Agention on 2026-11-30 (thread 8, message 16), to the a
 what should happen to it?": "Remove after 30 days, I comment on #211". This effort's lead posted the
 answer on agention#211 for that effort's lead to confirm with the operator and record; G2 is
 unchanged, since it names the lookup for as long as it is served.
+
+The operator answered in Agention on 2026-11-30 (thread 8, message 28), to the asks of message 27,
+after the drafts and live threads effort reported the operator's answer there that its part 2 "waits
+for the actor API":
+
+**11.** "Confirm: the general API takes version 10, and drafts part 2 (#223) ships its read-mark
+change inside it rather than taking its own version?": "Confirmed".
+
+**12.** "Hold server releases from #222's merge until actor API deliveries 2 and 3 (#224, #225) and
+drafts part 2 (#223) merge, so version 10 ships whole?": "Hold until those merge".
+
+With them the operator wrote: "Yeah, I'm a little confused as to why we're even talking about API
+version 10. Wouldn't this be a brand new API with a brand new sequence? It's not a big deal, but it
+just seems strange to me. That said, the principle here, you're going to be the first to move. We'll
+break the API once with this, and then we'll come back and add drafts and other stuff afterwards."
+Message 29 answered that 10 continues the agent API's sequence, so no number names two contracts and
+the retired agent path states 10 to give released bridges the right fix, and kept 10 unless the
+operator prefers to restart.

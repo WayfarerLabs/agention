@@ -1,11 +1,11 @@
 # Actor API: General API Low-Level Design
 
-- Status: Reviewed by the effort lead, who decided Q1 to Q6 as recommended; Q7 is assumed as
-  recommended, pending the operator's ruling ([decisions](#decisions)). Amended on 2026-11-30 to
-  match the code after its review: the checks' place, a malformed version's refusal, `iat` dropped,
-  the policy refusal's audit name, the parity test, and the commit split.
+- Status: Reviewed by the effort lead, who decided Q1 to Q6 as recommended; the operator confirmed
+  Q7 (FRD ruling 11) ([decisions](#decisions)). Amended on 2026-11-30 to match the code after its
+  review: the checks' place, a malformed version's refusal, `iat` dropped, the policy refusal's
+  audit name, the parity test, and the commit split.
 - Date: 2026-11-30
-- Requirements: [FRD](frd.md) G1, G2, G3, A7, P1, P3, V1, C1 to C4, E1, E2 and rulings 2 to 10;
+- Requirements: [FRD](frd.md) G1, G2, G3, A7, P1, P3, V1, C1 to C4, E1, E2 and rulings 2 to 12;
   architecture: [HLA](hla.md) "The target", "Authentication", "Who may call what", "Provenance",
   "Reads that answer for the caller", "Versioning"; plan item: the first box of "Delivery 2" in
   [the plan](plan.md); built on [delivery 1's design](identity-lld.md).
@@ -430,9 +430,8 @@ join the parity test's temporary list.
 
 ## Decisions
 
-The effort lead decided Q1 to Q6 as recommended on 2026-11-30, and assumes Q7's recommendation while
-the operator is asked (Agention thread 8, ask 18). Each records the option taken and the
-alternatives considered.
+The effort lead decided Q1 to Q6 as recommended on 2026-11-30; the operator confirmed Q7 (FRD ruling
+11). Each records the option taken and the alternatives considered.
 
 ### Q1. Keeping the agent API at version 9
 
@@ -476,8 +475,9 @@ recording nothing, which leaves a leaked key probing the session's operations wi
 
 ### Q7. Version 10 and the drafts effort
 
-An operator question, since the answer may change FRD C1 and ruling 8. Assumed, pending the
-operator: the general API takes 10, delivery 2 shipping before the drafts effort's agent API change,
-and FRD C1 stands; the version lives in one constant, `generalApi`, so another answer is a one-line
+An operator question, since the answer may change FRD C1 and ruling 8. Confirmed by the operator
+(FRD ruling 11): the general API takes 10, and the drafts effort's read-mark change ships inside it
+rather than taking a version of its own, with no release serving 10 before both land (ruling 12);
+FRD C1 stands; the version lives in one constant, `generalApi`, so another answer is a one-line
 change. Considered: the drafts effort first, the general API then starting at 11 with oldest 11 and
 FRD C1 and ruling 8 amended.
