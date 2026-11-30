@@ -1,13 +1,14 @@
 # Actor API: Functional Requirements
 
-- Status: Draft for the operator's acceptance
+- Status: Accepted by the operator on 2026-11-30 (ruling 2), with rulings 3 to 6
 - Date: 2026-11-29
 - Repository: `WayfarerLabs/agention`, which holds this SDD; paths below are relative to its root
 - Ownership: the operator owns these requirements. The effort lead owns the HLA, plan and LLDs and
   records operator rulings here verbatim.
 - Origin: the operator's thread "Generalized actor API idea" in Agention (2026-11-26 to 2026-11-27),
   and the direction of 2026-11-29 to design it now, ahead of session monitoring and nudge (ruling
-  1). Agention as released in 0.8.0 is the baseline. Research: [prior art](prior-art-research.md).
+  1). The baseline is Agention as released in 0.8.0 with system-wide thread numbers (agention#211)
+  built on it, which this effort follows (ruling 3). Research: [prior art](prior-art-research.md).
 
 ## Why this exists
 
@@ -32,9 +33,10 @@ delegated threads and more than one person. And agents cannot tell what they act
 message whose author is a person as the operator speaking, and a message an API key writes is
 stamped as the person's too, with nothing saying a program wrote it.
 
-The separate-releases effort will release the bridge and plugins as their own line, versioned by the
-agent API's version. Settling one general API before that line ships is far cheaper than merging two
-released contracts after it.
+System-wide thread numbers (agention#211) cut both APIs over to their new versions, refusing older
+plugins. The separate-releases effort will release the bridge and plugins as their own line,
+versioned by the agent API's version. Settling one general API before that line ships is far cheaper
+than merging two released contracts after it.
 
 ## Who this is for
 
@@ -73,10 +75,12 @@ session they open, the cookie, CSRF and `Origin` checks, signing out, and turnin
 notifications on and off. The web mount serves the general API's operations from the same list, and
 a test fails when it serves any other route outside those mechanics.
 
-**G3. Each operation names who may call it.** An operation names the methods it may be called with,
-and the actor types it serves. An operation that names a method is reachable with it; one that does
-not is refused, so a new operation reaches nothing until it says so, as being left out of the
-operator API's list does today.
+**G3. One policy decides who may call what.** Which actors, which methods and how recent a sign-in
+may call each operation is one authorization decision, made in one place for every operation. The
+operations, their schemas and the API's contract carry no notion of it, so the API surface is the
+same for every client, and changing who may call an operation changes that policy alone. An
+operation the policy does not name is refused to every caller, as being left out of the operator
+API's list makes an operation unreachable today (rulings 2 and 6).
 
 ### Actors and authentication
 
@@ -94,12 +98,13 @@ and a session may use a signed request. Enrollment refuses any other pairing, an
 record names the actor type it belongs to. Allowing another pair is a change to enrollment and to
 that method's record.
 
-**A4. Protections kept.** What only a passkey sign-in may do today stays so: creating, listing and
-revoking API keys, adding and removing passkeys, reading and changing Settings, transcribing, seeing
-or setting which views notify, and turning a device's notifications on. No API key or signed request
-can do any of them. What needs a recent sign-in (within ten minutes) among them today still does. A
-leaked key therefore cannot mint keys, redirect dictation audio, spend the transcription provider,
-or reach notifications.
+**A4. Protections kept, as the policy's starting point.** To start, the policy keeps what only a
+passkey sign-in may do today: creating, listing and revoking API keys, adding and removing passkeys,
+reading and changing Settings, transcribing, seeing or setting which views notify, and turning a
+device's notifications on; and it keeps the recent sign-in (within ten minutes) where today needs
+one. No API key or signed request can do any of them, so a leaked key cannot mint keys, redirect
+dictation audio, spend the transcription provider, or reach notifications. Each of these is an entry
+in the policy (G3), not a property of the operation.
 
 **A5. Credentials belong to actors.** Every credential belongs to one actor and keeps what its
 method needs: when it was created and last used, when it expires and whether it was revoked, where
@@ -113,8 +118,7 @@ session, by approving the session's registration, which stays the gate on who ma
 operator.
 
 **A7. A signed request is good for one request.** A signed request made for the general API is
-accepted only for the method and URL it was made for, only within its short lifetime, and never by
-any other mount.
+accepted only for the method and URL it was made for, and only within its short lifetime.
 
 ### Messages and reads
 
@@ -140,12 +144,15 @@ today (presence, stranded, ignored, groups, tags, saved views) stays the operato
 
 ### Compatibility
 
-**C1. Released bridges keep working.** Every released bridge keeps working against a server that
-serves the general API, as the agent API's compatibility promise holds today.
+**C1. Older plugins are refused, with the fix.** As system-wide thread numbers do (its ruling 4),
+the general API cuts over: a bridge that speaks an older version is refused before anything it sent
+is recorded, with a message the agent can relay telling the operator to update the Agention plugin
+and restart the session (ruling 4).
 
-**C2. The old operator API** is retired or kept as the operator rules (open choice 2). If retired,
-the change is marked `BREAKING CHANGE` as ADR 0005 asks, and the operator API guide maps each old
-operation to its general API operation.
+**C2. The general API replaces the operator API.** Whatever version of the operator API is served
+when this effort lands (version 2, after system-wide thread numbers) is no longer served. The change
+is marked `BREAKING CHANGE` as ADR 0005 asks, and the operator API guide maps each old operation to
+its general API operation (ruling 5).
 
 **C3. The bridge moves to the general API.** The bridge released from this effort on speaks the
 general API, so new agent features land once, in it, and it tells an older server apart from a
@@ -163,13 +170,13 @@ rules, provenance and the general API, superseding the parts of ADR 0001 and ADR
 stating how ADR 0005's rule applies to the general API.
 
 **E2. Collateral.** The architecture document, `SECURITY.md` (including its promise that no
-credential works on another's surface, which the general API replaces with G3), the operator guide,
-the web UI guide, the operator API guide, CONTRIBUTING ("The agent API"), the review checklist, the
-usage skill and the generated plugins, and the OpenAPI document describe the general API.
+credential works on another's surface, which the policy of G3 replaces), the operator guide, the web
+UI guide, the operator API guide, CONTRIBUTING ("The agent API"), the review checklist, the usage
+skill and the generated plugins, and the OpenAPI document describe the general API.
 
-**E3. Proven against real clients.** C1 is proved by the agent compatibility gate, as today, and the
-general API is driven live from the bridge on Claude Code and Codex, with an API key from `curl`,
-and from the web UI.
+**E3. Proven against real clients.** The general API is driven live from the bridge on Claude Code
+and Codex, with an API key from `curl`, and from the web UI, and an older plugin is shown refused
+with its fix.
 
 ## Out of scope
 
@@ -184,30 +191,28 @@ and from the web UI.
 - **Sessions holding API keys**, for headless clients (A3 leaves room for it).
 - **New authentication methods**, such as OAuth or single sign-on.
 
-## Open choices
-
-Each is put to the operator in Agention with the recommendation first.
-
-1. **Scope of this effort.** Recommended: the shape only (G, A, P, V, C above); delegation,
-   multi-person and agent-to-agent work later, each on this shape.
-2. **The old operator API.** Recommended: retire `/api/operator/v1/` in this effort, with a
-   `BREAKING CHANGE` and the operator API guide's mapping, since keeping it frozen means keeping a
-   second translation of every changed answer for as long as it lives. The alternative is keeping it
-   frozen until 1.0. The answer depends on whether programs beyond the operator's own use it, such
-   as the terminal multiplexer integration that asked for the operator API.
-3. **Which web-only features keys may use.** Recommended: what waits on the operator becomes a
-   general API operation a key may call with `threads:read`, for integrations that show which agents
-   need the operator; this reverses the operator API effort's ruling 11, which kept `/attention`
-   web-only. Key and passkey management, Settings, transcription and which views notify become
-   general API operations only a passkey sign-in may call, recent where today (A4), and turning a
-   browser's notifications on stays a browser mechanic. The alternative is keeping what waits on the
-   operator passkey-only too, as ruling 11 left it.
-4. **Sequencing against separate releases.** Recommended: this FRD is accepted before that effort's
-   first delivery starts, and the operator amends that effort's requirements (C4). The nudge stack
-   lands after this effort (ruling 1), rebased onto the general API by its own lead.
-
 ## Operator rulings, 2026-11-29 onward
 
 1. (2026-11-29) Asked whether to start drafting the actor API design note now, while the nudge stack
    waited, the operator picked "Start now" and added: "Yeah, we should do this before nudge. Please
    continue."
+
+The operator answered in Agention on 2026-11-30 (thread 8 of `wf-agention-dev/wf-agention-apimcp`,
+message 6), to the asks of message 4:
+
+1. "Accept the actor API requirements (#213), revised to your answers below?": "Accept", adding:
+   "Just please don't assume too much as far as "what requires a passkey". That should be a single,
+   swappable decision that gates an otherwise completely general API surface."
+2. "Land #211 (system-wide thread numbers) first, then the actor API on top of it?": "#211 first".
+3. "Released bridges: cut over hard as #211 does (no frozen agent mount), or keep a frozen mount for
+   them?": "Cut over hard".
+4. "Let the general API replace the operator API (whatever version #211 leaves), with a BREAKING
+   CHANGE and a mapping table?": "Replace it".
+5. "Let API keys read the attention counts (what waits on you), reversing operator API ruling 11?":
+   "Open to keys", adding: "Again, "passkey-only" is just an authz decision. It should not have any
+   structural representation in the API."
+
+The same message's replacement kept, as recommended and accepted with ruling 2: the shape only in
+this effort (delegation, more than one person and agents writing to agents later), and the
+separate-releases requirements amended to the general API's version, with that effort's first
+delivery after this effort's general API delivery (C4).

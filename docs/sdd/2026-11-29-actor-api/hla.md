@@ -1,7 +1,10 @@
 # Actor API: High-Level Architecture
 
 - Requirements: [FRD](frd.md); research: [prior art](prior-art-research.md); plan: [plan](plan.md)
-- Owner: the effort lead. Facts about the current code cite `origin/main` at `57e4670` (0.8.0).
+- Owner: the effort lead. Facts about the current code cite `origin/main` at `57e4670` (0.8.0). This
+  effort lands after system-wide thread numbers (agention#211, FRD ruling 3), which cuts the agent
+  API over to version 9 alone, moves threads to `/t/:id`, and serves operator API version 2 alone;
+  where this design names a thread's path or a version, it builds on that.
 
 ## Where we start
 
@@ -58,31 +61,25 @@
 flowchart LR
   B[Bridge] -->|signed request| G
   K[Programs with API keys] -->|API key| G
-  OB[Released bridges] -->|signed request, versions 1 to 8| A
   W[Web UI] -->|cookie, CSRF| M[Web mount]
   subgraph Server
-    G[General API /api/, version 9 on] --> O
-    A[Agent mount /api/agent/, frozen at 8] --> F[Today's agent operations] --> S
-    M --> O
-    O[One operation list, each naming its methods and actor types] --> S[Store: scopes re-checked]
+    G[General API /api/, version 10] --> P
+    M --> P
+    P[One authorization policy] --> O[One operation list] --> S[Store: scopes re-checked]
   end
 ```
 
-Three mounts and one version line, the general API and the web mount sharing one operation list:
+Two mounts, one operation list, one authorization policy and one version:
 
-- **The general API** at `/api/`, beside the reserved first segments `agent`, `web` and `operator`.
-  It serves the operation list to API keys and signed requests (FRD G1).
-- **The agent mount** at `/api/agent/` serves versions 1 to 8 of the same line, for every released
-  bridge (FRD C1): today's agent operations, at today's paths, as their own declarations over the
-  same store functions, answering through the downgrade it already applies (Versioning). It gains no
-  operation, so its unbound tokens reach nothing new.
+- **The general API** at `/api/`, beside the reserved first segment `web`. It serves the operation
+  list to API keys and signed requests (FRD G1), at version 10.
 - **The web mount** stays at `/api/web/`, in process (FRD G2). It attaches the same list with the
   browser session, plus the browser mechanics. Parity holds by construction, and a test holds the
   web mount's own routes to the named mechanics.
-- **The operator API** at `/api/operator/v1/` is retired in this effort, as recommended (FRD open
-  choice 2), with a `BREAKING CHANGE` and the operator API guide's mapping. If the operator keeps
-  it, it becomes a fourth attachment of the list with its own translation of every answer that
-  changes, for as long as it lives.
+- **The agent API and the operator API are no longer served** once the bridge has moved (FRD C1,
+  C2): no frozen mount and no downgrade remain. A plugin speaking an older version is refused with
+  its fix, and the operator API guide maps each operator API version 2 operation to the general
+  API's.
 
 ## Authentication
 
@@ -155,16 +152,14 @@ Today a signed request's token claims only its audience and expiry
 captured token works for any request until it expires, up to five minutes. On the general API (FRD
 A7) a token also carries:
 
-- `aud`: the general API's own audience, `<origin>/api/`, which the agent mount's exact match on the
-  origin refuses, so a token made for the general API is never accepted on the agent mount;
+- `aud`: the general API's own audience, `<origin>/api/`, so a token made for the agent API is never
+  accepted in its place while both are served (Delivery 2 to Delivery 4);
 - `htm` and `htu`: the request's method and its URL without the query, compared with the request it
   arrived on, as DPoP does;
 - `iat`: when it was made, within the five-minute bound.
 
-The general API refuses a signed request missing any of them, so a token made for the agent mount
-works only there. Registration on the general API (`POST /api/registrations`) takes a token bound
-the same way, checked against the key it submits; the agent mount keeps its registration route for
-released bridges.
+The general API refuses a signed request missing any of them. Registration on the general API
+(`POST /api/registrations`) takes a token bound the same way, checked against the key it submits.
 
 What it leaves, as accepted residual risk: a token covers neither the body nor the query, so whoever
 captures one in transit can repeat that method and path with another body within its lifetime. TLS
@@ -173,19 +168,33 @@ and the short lifetime bound that; a body digest would cost hashing every upload
 
 ## Who may call what
 
-### Each operation names its callers
+### One authorization policy
 
-An operation's declaration names, beside its scope:
+Who may call an operation is decided in one place, one policy, apart from the operations (FRD G3,
+rulings 2 and 6). An operation's declaration keeps what it has today, its schemas, its handler and
+its scope, and says nothing of methods, actor types or sign-in recency, so neither the API's
+contract nor its OpenAPI document has any notion of "passkey only".
 
-- `methods`: the methods it may be called with. An operation without one is refused to it (FRD G3),
-  as being left out of a mount's list makes an operation unreachable today;
-- `actors`: the actor types it serves;
-- `recentSignIn`: whether it needs a passkey sign-in within ten minutes (FRD A4).
+- **Its input** is the identity (actor type, method, `signedInAt`, scopes) and the operation's name;
+  its answer is allow or refuse.
+- **Its rules** are data in one module: for each operation, the actor types, methods and sign-in
+  recency it allows. An operation the policy does not name is refused to every caller, so a new
+  operation reaches nothing until the policy says so.
+- **Where it runs.** Every mount asks it before reading any input, and the store's scope check
+  confirms the scope inside the transaction, as today.
+- **Swappable.** Changing who may call an operation, such as letting a key manage Settings, is one
+  change to the policy's rules; replacing the policy, for thread grants or more than one person, is
+  one change to that module. No operation, schema or route changes either way.
+- **Held by tests** over the policy's rules: every operation in the list is named, and each starting
+  entry below holds.
+
+The policy's starting rules, which keep today's protections (FRD A4) and open what waits on the
+operator to keys (ruling 6):
 
 | Operations                                                                                                                                                                                              | Actors                                             | Methods                          | Recent sign-in   |
 | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------- | -------------------------------- | ---------------- |
 | a thread and its messages, marks, files and uploads, as a participant                                                                                                                                   | person, session                                    | passkey, API key, signed request | no               |
-| a session's own thread list and wait, as the agent mount's today                                                                                                                                        | session (its own)                                  | signed request                   | no               |
+| a session's own thread list and wait                                                                                                                                                                    | session (its own)                                  | signed request                   | no               |
 | report a session's status                                                                                                                                                                               | session (its own)                                  | signed request                   | no               |
 | start a thread                                                                                                                                                                                          | session (with the operator), person (on a session) | all three                        | no               |
 | the thread list with its filters, counts and neighbors, the wait across sessions, sessions, a session's log, groups and tags, registrations and their approval, saved views, what waits on the operator | person                                             | passkey, API key                 | no               |
@@ -197,24 +206,23 @@ Registration stays a route of its own, authenticated by the key it submits, as t
 
 What `SECURITY.md` "Isolation" and checklist A3 keep from agents stays the operator's: presence,
 stranded and ignored, groups, tags, saved views and the thread list's filters on them. They are
-answered only by operations whose `actors` is the person, and the thread read answers presence and
-stranded only to the audience, as `packages/api/src/threads.ts:572-575, 603-604` do today.
+answered only by operations the policy gives the person alone, and the thread read answers presence
+and stranded only to the audience, as `packages/api/src/threads.ts:572-575, 603-604` do today.
 
 ### What replaces "no credential works on another's surface"
 
 `SECURITY.md` and checklist A4 promise today that a credential works only on its own mount. With one
-general API that promise becomes: a credential reaches only the operations that name its method and
-its actor type, and the store's scope check confirms it, as today. The mount boundary was a second
-layer between an agent and the operator-only operations, and it goes; the per-operation `methods`
-and `actors`, held by tests over the list, are what remains (Risks).
+general API that promise becomes: a credential reaches only the operations the policy allows its
+actor type and method, and the store's scope check confirms it, as today. The mount boundary was a
+second layer between an agent and the operator-only operations, and it goes; the policy, held by its
+tests, is what remains (Risks).
 
 ### Scopes
 
-Scopes stay as today, with what waits on the operator under `threads:read`. The passkey-only
-operations need no new scope: the method decides them, and a browser session holds every scope. A
-key keeps its reach of today plus what waits on the operator, which reverses the operator API's
-ruling 11 ("`/attention` stays web-only") if the operator agrees (FRD open choice 3); nothing a key
-cannot do today becomes possible, as `SECURITY.md` "API keys" and "Notifications" state.
+Scopes stay as today, with what waits on the operator under `threads:read`. The operations only a
+passkey sign-in may call need no new scope: the policy decides them, and a browser session holds
+every scope. A key keeps its reach of today plus what waits on the operator, which reverses the
+operator API's ruling 11 ("`/attention` stays web-only") as the operator ruled (ruling 6).
 
 ## Provenance
 
@@ -258,52 +266,47 @@ cannot do today becomes possible, as `SECURITY.md` "API keys" and "Notifications
 
 ## Versioning
 
-- **One line, continued.** The general API continues the agent API's numbering: its first version is
-  9, stated in the header `Agention-API` on every answer, refusals included. The agent mount serves
-  versions 1 to 8 under `Agention-Agent-API`, as today.
-- **Required on the general API.** A general API request without `Agention-API` is refused with the
-  fix, so a program never silently gets an old version's answers. The agent mount keeps reading a
-  missing header as version 1, as released bridges rely on.
-- **The downgrade grows by one entry.** Answers are built at the newest version and downgraded to
-  the version a request states (`agent-api-version.ts:75-137`). Version 9's entry turns
-  `participants` back into the cursors and drops `method` and `authority`, so the agent mount
-  answers exactly as today. Its requests need no translation: its declarations keep today's paths
-  and inputs, `createThread`'s and `sendMessage`'s with the session's status among them, over the
-  store functions the general API's `startThread` and `sendMessage` call. Today the mechanism only
-  drops fields; it grows to rename one.
+- **One line, continued.** After system-wide thread numbers the agent API is at version 9 alone. The
+  general API continues the line at version 10, stated in the header `Agention-API` on every answer,
+  refusals included.
+- **Required.** A request without `Agention-API`, or with an older version, is refused before
+  anything it sent is recorded, with the fix, so a program never silently gets another version's
+  answers (FRD C1).
+- **No downgrade.** With the cutover (ruling 4) the server serves one version, so the per-version
+  answer downgrade (`agent-api-version.ts:75-137`) is not carried into the general API.
 - **One rule for change.** Every change to the contract bumps the version, as the agent API's rule
-  is today, so a released bridge and an operator's program get the same promise. ADR 0005's in-place
-  change of meaning does not apply to the general API; the effort's ADR says so.
+  is today, so the bridge and an operator's program get the same promise. ADR 0005's in-place change
+  of meaning does not apply to the general API; the effort's ADR says so.
 
 ## The bridge
 
-The bridge released from this effort on calls the general API at version 9 (FRD C3), with its signed
-requests bound as above. Its tools keep their names and their answers' meaning, so the usage skill
-changes only for provenance. It tells an older server by an answer without `Agention-API`, which
-every server before this effort gives on `/api/`, and reports it with the operator's fix, as the
-separate-releases effort's C3 asks.
+The bridge released from this effort on calls the general API at version 10 (FRD C3), with its
+signed requests bound as above. Its tools keep their names and their answers' meaning, so the usage
+skill changes only for provenance. It tells an older server by an answer without `Agention-API`,
+which every server before this effort gives on `/api/`, and reports it with the operator's fix, as
+the separate-releases effort's C3 asks. The agent API stays served until this bridge ships, then
+goes (Plan, Delivery 4).
 
 ## Sequencing against other efforts
 
-These are requests to the operator, since neither effort's artifacts are this effort's:
-
-- **Separate releases** (agention#61). Its requirements speak of the agent API's version, which
-  freezes at 8 here: under its U2, a bridge on version 8 would never read as behind, however far the
-  general API moves. Its delivery 1 splits `packages/api` by what the bridge's bundle needs, which
-  the general API changes. This effort asks the operator to amend that FRD's terms to the general
-  API's version and to start its delivery 1 after this effort's delivery 2.
-- **Session monitoring and nudge** (agention#120, #140, #152, #157), which the operator ruled lands
-  after this effort. Its agent API versions 9 and 10 and its operator API fields become general API
-  versions and fields when its lead rebases it.
+- **System-wide thread numbers** (agention#211) lands first (ruling 3). This design takes its thread
+  addresses (`/t/:id`), its version 9 as the one before the general API's, and its operator API
+  version 2 as the version the general API replaces.
+- **Separate releases** (agention#61), whose artifacts are not this effort's. Its requirements speak
+  of the agent API's version; with the general API, its agent line carries `Agention-API`'s. Under
+  ruling 2 this effort asks the operator to amend that FRD's terms and to start its delivery 1 after
+  this effort's delivery 2.
+- **Session monitoring and nudge** (agention#120, #140, #152, #157), which lands after this effort.
+  Its agent API additions become general API versions and fields when it is rebased.
 
 ## Risks
 
 - **The mount boundary goes.** An agent's signed request now reaches the same mount as the
-  operator-only operations. A wrong `methods` or `actors` on one declaration would expose it. Tests
-  over the whole list pin each operation's callers, and checklist A4 changes to review them.
-- **A large change touching every client.** Delivery 1 changes no contract; the agent mount keeps
-  today's operations and answers, proved by the released bridges' compatibility gate; the operator
-  API's retirement is the one deliberate break, announced.
+  operator-only operations. A wrong rule in the policy would expose one. Tests over the policy pin
+  each operation's callers, and checklist A4 changes to review the policy.
+- **A cutover touching every client.** Delivery 1 changes no contract. The agent API stays served
+  until the bridge that speaks the general API ships, so no release strands a session; then a plugin
+  speaking the agent API is refused with its fix, as system-wide thread numbers already do once.
 - **Provenance changes what agents read.** The trust rule keeps today's meaning (FRD P2), reviewed
   against `SECURITY.md` and checklist A1 to A21; `authority` is answered but not read yet.
 - **Body replay of a captured signed request**, within its lifetime and under TLS, accepted above.
