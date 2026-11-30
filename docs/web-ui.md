@@ -161,6 +161,11 @@ button, which acts when pressed or opens a dialog or a menu of things to do, has
   how many threads the list holds with none, and the button at the foot closes the sheet, saying how
   many threads the list holds; so does Escape.
 
+- At the head's right end, the list says how many threads its filters keep, such as **143 threads**,
+  on a line of its own beneath the controls where the row has no room for it, as on a phone. It
+  follows the filters, and threads arriving or leaving; it says nothing while the count is not yet
+  known, stays while another order or grouping loads, and steps aside while the search field takes
+  the head's row. The bar at the foot of the list says how many of them are shown.
 - Each filter that is on shows beneath the head as a compact chip, such as **Unread**, **Status:
   Withdrawn**, **Priority: Urgent, High**, or **Settled only** and **Settled hidden**; an agent,
   session or topic shows behind its badge, such as **builder**, a topic as `session/topic`, or **2

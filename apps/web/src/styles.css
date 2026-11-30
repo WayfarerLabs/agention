@@ -781,6 +781,28 @@ legend {
   gap: var(--space-2);
 }
 
+/* How many threads the filters keep, last in the head's row and pushed to
+   its right end. Where the row has no room left for it, as on a phone or
+   with every word shown by touch, it wraps to a line of its own beneath the
+   controls, at that line's right end, so it never moves or wraps a control.
+   Its box keeps one width, blank while it loads or showing a count, so it
+   wraps the same either way: twelve digits' width, which holds
+   "9999 threads" with room to spare in the fonts measured (Lato, DejaVu
+   Sans, Arial, and Roboto); a count of five digits or more may widen it. It
+   is a line tall even while blank, so the list beneath does not shift: 1lh,
+   after 1.5em, the body's line height, for a browser without the lh unit. */
+.list-total {
+  flex: none;
+  min-width: 12ch;
+  min-height: 1.5em;
+  min-height: 1lh;
+  margin: 0 0 0 auto;
+  color: var(--color-muted);
+  font-size: var(--text-small);
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+}
+
 /* The narrowest phones keep the head's controls closer, and draw Filters'
    count on its corner, as a set control's mark is, so the count takes no
    room from the row and its six touch targets still share one row at 320

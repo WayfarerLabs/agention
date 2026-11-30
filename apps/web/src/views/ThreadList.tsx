@@ -57,20 +57,22 @@ import { ThreadRow } from "./list/ThreadRow.tsx";
 // opens the search field in place of the row;
 // Filters, which opens a sheet holding every filter, the search among them,
 // whose box there edits the same text; the order beside the button that
-// reverses it; and how the list is grouped. Each filter that is on shows
-// beneath as a chip that removes it. Grouped, each header's links add its
-// group, and a mark's filter, to the filters on. All of it lives in the
-// address. The head stays put while the list below it loads afresh, so its
-// controls keep focus.
+// reverses it; and how the list is grouped; and at its end, how many threads
+// the filters keep. Each filter that is on shows beneath as a chip that
+// removes it. Grouped, each header's links add its group, and a mark's
+// filter, to the filters on. All of it lives in the address. The head stays
+// put while the list below it loads afresh, so its controls keep focus.
 
 export function ThreadList() {
   const view = useListView();
   const here = listHref(view);
-  // The total shown is the list's on screen, so it clears while another
-  // loads.
-  const [loaded, setLoaded] = useState<{ list: string; total: number }>();
-  const total = loaded?.list === here ? loaded.total : undefined;
-  const onTotal = useCallback((count: number) => setLoaded({ list: here, total: count }), [here]);
+  const filters = query(queryOf(view, threadFilters.shape));
+  // How many threads the filters keep, which the server counts by the
+  // filters alone, so it stays as another order or grouping loads and
+  // clears while a list with other filters does.
+  const [loaded, setLoaded] = useState<{ filters: string; total: number }>();
+  const total = loaded?.filters === filters ? loaded.total : undefined;
+  const onTotal = useCallback((count: number) => setLoaded({ filters, total: count }), [filters]);
   // The page has one title and one level-one heading: side by side, the
   // thread's while one is open beside the list, and the list's otherwise.
   const threadBeside = useContext(ListBeside)?.open !== undefined;
@@ -115,7 +117,6 @@ export function ThreadList() {
     // rise over the sheet as it opens.
     sheetHeading.current?.focus();
   };
-  const filters = query(queryOf(view, threadFilters.shape));
   const counts = useFollowing(filters, sheetOpen, () =>
     request<ThreadCounts>("GET", `/threads/counts${filters}`),
   );
@@ -148,6 +149,7 @@ export function ThreadList() {
         field={field}
         searchId={searchId}
         on={on}
+        total={total}
         opener={opener}
         openSheet={openSheet}
         sorting={sorting}
