@@ -11,6 +11,7 @@ import {
   type ReactNode,
   type RefObject,
   type SetStateAction,
+  useCallback,
   useEffect,
   useLayoutEffect,
   useId,
@@ -21,6 +22,7 @@ import { describeFailure } from "../../api.ts";
 import { MenuItem, OptionsMenu, Status } from "../../components.tsx";
 import { CopyButton, useCopy } from "../../copy.tsx";
 import { Icon, Mark } from "../../icons.tsx";
+import { useFieldShortcuts } from "../../keyboard.tsx";
 import {
   absoluteTime,
   authorName,
@@ -85,6 +87,10 @@ export interface MessageActions {
   // How many drafts the composer has ended, sent or discarded, so a
   // transcript for a draft that ended while it was recorded goes nowhere.
   draftsEnded(): number;
+  // send does what the composer's Send shortcut does: sends what the
+  // composer holds, the answers on the asks' cards with it, while its Send
+  // can.
+  send(): void;
   // Told when an ask's card starts recording its own words, and when it has
   // none left, which holds the composer's draft open as its own does.
   recording(ask: number, active: boolean): void;
@@ -335,8 +341,19 @@ function AskCard({
     words: useRef<HTMLTextAreaElement>(null),
   };
   const focusNext = useRef<keyof typeof targets>(undefined);
+  // The own-words field going away with focus in it, as it does once a send
+  // takes the answer it held, leaves focus on the card. The field says so
+  // from its layout cleanup, which StrictMode also runs, in simulation, as
+  // the field first mounts; only a field really gone has had its ref
+  // detached by the time the card's layout effect runs.
+  const wordsLeftWithFocus = useRef(false);
+  const wordsGone = useCallback(() => {
+    wordsLeftWithFocus.current = true;
+  }, []);
   useLayoutEffect(() => {
-    const next = focusNext.current;
+    const gone = wordsLeftWithFocus.current && targets.words.current === null;
+    wordsLeftWithFocus.current = false;
+    const next = focusNext.current ?? (gone ? "card" : undefined);
     focusNext.current = undefined;
     if (next !== undefined) {
       targets[next].current?.focus();
@@ -489,6 +506,8 @@ function AskCard({
       writing={actions?.writing === true}
       draftsEnded={() => actions?.draftsEnded() ?? 0}
       onRecording={(active) => actions?.recording(ask.number, active)}
+      onSend={() => actions?.send()}
+      onGone={wordsGone}
     />
   );
 
@@ -646,7 +665,10 @@ function AskCard({
 // and dictation while voice is on, which puts its text at the field's caret
 // unless the composer's draft was discarded since the recording started, and
 // waits while the composer's message is on its way. It tells the card as a
-// recording starts and once none is left, its going away included.
+// recording starts and once none is left, its going away included. Its Send
+// shortcut sends as the composer's does, since the answer goes with the
+// composer's message. Going away with focus in it, it tells the card, from
+// its layout cleanup, which runs before React removes it from the page.
 function OwnWords({
   box,
   id,
@@ -660,6 +682,8 @@ function OwnWords({
   writing,
   draftsEnded,
   onRecording,
+  onSend,
+  onGone,
 }: {
   box: RefObject<HTMLTextAreaElement | null>;
   id: string;
@@ -673,8 +697,21 @@ function OwnWords({
   writing: boolean;
   draftsEnded: () => number;
   onRecording: (active: boolean) => void;
+  onSend: () => void;
+  // Stable across renders, since a new one would tell the card on every
+  // render while the field has focus.
+  onGone: () => void;
 }) {
   const tools = useRef<HTMLDivElement>(null);
+  const keys = useFieldShortcuts("Ask card", { sendFromAsk: onSend });
+  useLayoutEffect(() => {
+    const field = box.current;
+    return () => {
+      if (field !== null && field === document.activeElement) {
+        onGone();
+      }
+    };
+  }, [box, onGone]);
   // How many drafts had ended as a recording started.
   const endedAtRecording = useRef(0);
   const { dictation } = useDictationInto({
@@ -703,6 +740,7 @@ function OwnWords({
         aria-invalid={error === undefined ? undefined : true}
         aria-describedby={error === undefined ? undefined : `${id}-error`}
         onChange={(event) => onChange(event.target.value)}
+        onKeyDown={keys}
         onBlur={(event) => {
           // Moving to Dictate is not leaving the field.
           const to = event.relatedTarget;

@@ -413,6 +413,8 @@ function ThreadPage({
   const voiceOn = useVoiceOn();
   // How many drafts have ended, sent or discarded, which the composer counts.
   const draftsEnded = useRef(0);
+  // What the composer's Send shortcut does, which the composer keeps current.
+  const sendByKey = useRef(() => {});
   const files = useDraftFiles(target);
   // Kept files belong to the replacement staged, which loaded them, so they
   // go once none is staged: removed, sent, or dropped by what landed since.
@@ -827,6 +829,7 @@ function ThreadPage({
       voiceOn,
       writing: writer.pending,
       draftsEnded: () => draftsEnded.current,
+      send: () => sendByKey.current(),
       recording: (ask, active) =>
         setAnswersRecording((current) => {
           if (current.has(ask) === active) {
@@ -1022,6 +1025,7 @@ function ThreadPage({
         files={files}
         restored={restored}
         box={composerBox}
+        sendByKey={sendByKey}
         recordingAnswer={answersRecording.size > 0}
         voiceOn={voiceOn}
         draftsEnded={draftsEnded}
