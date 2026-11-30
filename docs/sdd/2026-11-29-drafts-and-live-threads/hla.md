@@ -9,11 +9,13 @@
 
 - **One draft record per thread, and one per session for a new thread,** kept by the server in a new
   table, owned by the operator's actor. Its contents are a JSON document the web UI writes and reads
-  whole, validated against a schema of its parts and a size bound. The server interprets nothing
-  inside it; a send validates the uploads it carries, as today.
-- **Web mount only.** The draft routes live beside the web UI's own routes, which no API key reaches
-  (`apps/server/src/http/web-api.ts:283-333`). The operator API gains only the has-draft filter and
-  its counts (D3, D6). Agent responses gain nothing.
+  whole, validated against a schema of its parts and a size bound. The server reads only whether a
+  draft is empty, since saving an empty draft ends it; a send validates the uploads it carries, as
+  today.
+- **General operations kept to a passkey.** The drafts are general operations under scopes of their
+  own, `drafts:read` and `drafts:write`, which no key may hold, and the authorization policy keeps
+  them to a passkey's sign-in, so only the web UI reaches them. A key gains only the has-draft
+  filter and its counts (D3, D6). Agent responses gain nothing.
 - **Revisions, never repeated.** Every draft key carries a revision that only ever rises, across
   discards and sends. A save states the revision it builds on, and the server refuses one that is
   not current, so two pages never overwrite each other silently (D5). The same comparison carries an
@@ -24,12 +26,12 @@
 - **Reading is a client-side observation.** Each message's end is watched on screen, and the page
   records the operator's own input. The read mark advances by the rule in R1 and ruling 3. The
   server's read operation does not change; what calls it does.
-- **Agent API version 10** says the operator's read cursor now means seen (R5). Released bridges
-  keep working, since the oldest version served stays at 9 (E1).
+- **General API version 10** says how far the operator has read now means seen (R5): by ruling 6,
+  the change ships inside the actor API's version 10, which agents' bridges call.
 
 ## Storage
 
-- **Migration 15 adds `drafts`:**
+- **Migration 17 adds `drafts`:**
   - `actor_id`, and exactly one of `thread_id` (a reply's draft) and `session_id` (a new thread's),
     enforced by a check, each unique per actor by its own index; plain foreign keys, as the rest of
     the schema has, since threads, sessions, and actors are never deleted.
@@ -39,7 +41,7 @@
     holding an old revision can never match a new draft.
   - `updated_at`.
 - Migrations are an append-only array whose count is `PRAGMA user_version`
-  (`apps/server/src/database/migrations.ts:7-15`, `database.ts:128-161`), now at 14 (`:892-900`).
+  (`apps/server/src/database/migrations.ts:7-15`, `database.ts:128-161`), now at 16 (`:916-936`).
 - **Backups** copy the whole database file (`apps/server/src/database/backup.ts`), so drafts are in
   them with no change (D3). `SECURITY.md` and `docs/architecture.md` "Database" say so.
 - **Drafts last until sent or discarded** (D8, ruling 2): nothing sweeps them. A draft's uploads
@@ -53,8 +55,9 @@ and reads back what it wrote:
 - **Thread draft (D1):** the reply's text and details and whether details are open; the settles
   toggle; the staged answers, each with its picks, "Other" words, notes, or decline, and the ask it
   answers by message and number; a staged change of answers or edit of a message; the files, each as
-  its upload reference, name, size, and expiry; the point it was written against (`basis`); and the
-  words H3 keeps for asks and messages that changed (below).
+  its upload reference, name, size, and expiry; and the point it was written against (`basis`). P2
+  adds the words H3 keeps for asks and messages that changed (below), with a default, so a draft P1
+  saved still reads.
 - **New-thread draft (D2):** title, text, details, and files.
 - **Bound:** a draft is refused past a size the LLD sets from the composer's own limits, within the
   request body limit (`apps/server/src/http/app.ts:34`).
@@ -68,14 +71,17 @@ The composer state this replaces is spread over `ThreadView` (text, details, set
 of state with the draft document, so what the page shows and what the server keeps are the same
 value.
 
-## Routes (web mount only)
+## Operations (the browser session's only)
 
-Every write is a POST, as everywhere in the server (`Declaration.method` is GET or POST;
-`apps/server/src/http/operations.ts:64`), with the action in the path where needed:
+The drafts are general operations (`apps/server/src/http/draft-operations.ts`) under `drafts:read`
+and `drafts:write`, scopes no key may hold, that the authorization policy keeps to a passkey's
+sign-in, as managing keys and Settings are, so only the web UI reaches them; an API key or an agent
+is refused as `not_found`. Every write is a POST, as everywhere in the server (`Declaration.method`
+is GET or POST; `apps/server/src/http/operations.ts:64`), with the action in the path where needed:
 
 - `GET /drafts` answers the keys of the operator's live drafts: thread ids and session names. The
   thread list and the Sessions list mark rows from it (D2, D6), replacing the per-row `localStorage`
-  read (`apps/web/src/views/list/ThreadRow.tsx:234`), and no operator API answer gains a field.
+  read (`apps/web/src/views/list/ThreadRow.tsx:234`), and no general API answer gains a field.
 - `GET /t/:id/draft` and `GET /s/:agent/:session/draft` answer the draft and its revision, or none
   with the revision it ended at.
 - `POST /t/:id/draft` saves a whole draft, stating the revision it builds on (0 for a key that never
@@ -85,8 +91,8 @@ Every write is a POST, as everywhere in the server (`Declaration.method` is GET 
 - The same pair under `/s/:agent/:session/` for a new thread's draft.
 - Each route authorizes the thread or session for the operator as every thread operation does
   (`authorizeThread`, in this branch's store). They record nothing in the audit log: D4 is the
-  maintainer's decision that A20 asks for. Each gets a driver in the coverage test's web routes,
-  recording no events (`apps/server/src/audit/coverage.test.ts:735-746`).
+  maintainer's decision that A20 asks for. Each write gets a driver in the coverage test's
+  declarations, recording no events (`apps/server/src/audit/coverage.test.ts`).
 
 ## Sending ends the draft
 
@@ -94,25 +100,29 @@ Every write is a POST, as everywhere in the server (`Declaration.method` is GET 
   at the revision the page states, so a send never leaves its words behind as a draft when the page
   is killed right after it (as on a phone switching apps). A newer revision from another device
   survives, and that page learns of the send at its next check (D4, D5).
-- The web mount today mounts the operator API's declarations as they are (`web-api.ts:336-343`). It
-  now builds its own send and start-thread declarations with a web message input that adds the draft
-  revision. Send comes from the factory that already takes its input per mount
-  (`threadOperations(messageInput)`, `apps/server/src/http/thread-operations.ts:34-40`);
-  start-thread, inline in the operator operations today (`operator-operations.ts:182-192`), is
-  extracted the same way. The operator API's input, and its OpenAPI document, stay as they are, so a
-  program's send never touches a draft. A test pins that an API key's send leaves the operator's
+- The web mount serves the general API's declarations under their names, so the policy's general
+  rules admit them, but builds its own send and start-thread with inputs that add the draft
+  revision: `threadOperationsWith(send)` and `generalOperationsFor({send, start})`
+  (`apps/server/src/http/thread-operations.ts`, `general-operations.ts`), assembled in
+  `web-operations.ts`. The general API's own inputs, and its OpenAPI document, stay as they are, so
+  a program's send never touches a draft. A test pins that an API key's send leaves the operator's
   draft in place.
+- The web mount's send and start-thread answers add where the draft stands (its revision, and
+  whether it is still live), so the page never guesses a revision another device may have taken.
 - Before sending, the page flushes or cancels its pending save, so the revision it states is the one
   the server holds.
 
 ## Saving (D4) and two pages (D5)
 
-- `useDraft` saves about a second after the last change. When the page is hidden or left, it first
-  writes the pending copy to the device synchronously, then tries a `keepalive` save, whose body
-  browsers cap at 64 KiB, so a larger draft is still kept on the device. The page shows Saving,
-  Saved, or Not saved yet.
-- **A copy on the device.** A save not yet confirmed is kept under `agention.draft-pending.<key>`
-  with the revision it builds on. The app retries every pending copy when it starts and when the
+- `useDraft` saves about a second after the last change. When the page is hidden, it writes the
+  pending copy to the device synchronously, then saves as usual and adopts the answer, so its
+  revision stays current. When the page goes (`pagehide`), it writes the copy, then tries a
+  `keepalive` save, whose answer nobody reads, so a draft the browser will not send that way is
+  still kept on the device. While a send is on its way, the page writes copies but sends no save.
+  The page shows Saving, Saved, or Not saved yet.
+- **A copy on the device.** A save not yet confirmed is kept with the revision it builds on, one
+  copy for each page at `agention.draft-pending.<key>@<page>`, a lock each open page holds telling
+  its copy from that of a page gone. The app retries every pending copy when it starts and when the
   browser comes back online, not only when that thread opens, so other devices and the filter see it
   (D3, D6). Sign-out clears these keys with today's drafts (`device.ts:434-439`) and keeps the
   existing sign-out mark, so a page opened before signing out keeps nothing (`:196-198`).
@@ -124,9 +134,11 @@ Every write is a POST, as everywhere in the server (`Declaration.method` is GET 
   takes a copy without asking. A copy meeting a draft that has since ended, a moved browser draft on
   revision 0 included, gets the same offer, since the ended revision proves the copy stale, so words
   already sent or discarded never come back silently.
-- **Refresh.** `useDraft` reads the draft through `useResource`, which refreshes every ten seconds
-  while visible and on focus (`apps/web/src/data.ts:10-12, 101-118`), so a desktop tab offers the
-  draft written on the phone before the operator types over it.
+- **Refresh.** `useDraft` reads the draft every ten seconds while visible and on focus, as
+  `useResource` refreshes (`apps/web/src/data.ts:10-12, 101-118`), so a desktop tab offers the draft
+  written on the phone before the operator types over it. It polls on its own rather than through
+  `useResource`, since it must not meet a read while one of its saves, or a send, is on its way:
+  that answer says where the draft stands instead.
 - **Discard** asks first and ends the draft at the page's revision. Emptying every part also ends
   it, since an empty draft is no draft.
 
@@ -145,24 +157,24 @@ Every write is a POST, as everywhere in the server (`Declaration.method` is GET 
   (`attach.ts:143-150`).
 - Uploading and removing a file stay audited, since they are writes others can see in the files
   list; saving the draft that names them is not.
-- The caps are shared across every draft, which a day's lifetime keeps small. The plan's tests
-  include a draft hitting the cap.
+- The caps are shared across every draft, which a day's lifetime keeps small.
 
 ## Finding drafts (D6)
 
 - **Filter.** `draft: only | hide` joins the thread filters in `packages/api/src/thread-lists.ts`
   (beside `settled` and `unread`, `:70-81`), with counts `draft {any, only, hide}` (`:380-388`). In
   the store it is one predicate over the operator's live drafts in `listParts`
-  (`apps/server/src/store/thread-lists.ts:116-170`). It follows `include_archived` like every other
-  filter, so its counts add up.
-- **Archived threads.** When the operator picks the draft filter, the web UI also shows archived
-  threads, and that pairing lives in the address and in saved views as any filter does, so the
-  filter finds every draft (D6). An operator API program asks for archived threads as it does for
-  any filter.
+  (`apps/server/src/store/thread-lists.ts:116-170`).
+- **Archived threads.** `draft: only` includes archived threads itself, so the filter finds every
+  draft (D6) for the web UI and a general API program alike, and its count matches the list it
+  gives. One filter overriding another has precedent: the status choices turn the ask filters off
+  (`thread-lists.ts:918-922`). While it is on, showing archived threads changes nothing, so the web
+  UI shows that toggle as on and inactive, and the `any` count is no longer `only` plus `hide`.
 - **Flows with no other change:** the list's address (`apps/web/src/router.tsx:15-58`), saved views
   (an added optional field needs no migration; `apps/server/src/store/saved-views.ts:36-42`), and
-  notifying views (`thread-lists.ts:627-641`), which may use it. Agents' own lists use a separate
-  query (`thread-lists.ts:120-130`), so the filter never reaches them.
+  notifying views (`thread-lists.ts:627-641`), which may use it. Agents' sessions lists share the
+  store's list parts (`thread-lists.ts:176`), but their query has no draft field and their actor
+  holds no drafts, so the filter never reaches them.
 
 ## Moving browser drafts (D9)
 
@@ -176,7 +188,9 @@ Every write is a POST, as everywhere in the server (`Declaration.method` is GET 
   the old-address lookup they rely on. The reader of `agention.draft.<id>` records goes in the first
   release more than 30 days after the one that ships P1, with the same accepted cost: a draft a
   browser kept there and never moved, because that browser did not open the web UI in that time, is
-  gone. Both readers sit in the module that holds the move, removed whole.
+  gone. Each reader sits in a module removed whole on its own date: the move with the other
+  old-format readers (`apps/web/src/old-format/`), and the id-key reader in
+  `apps/web/src/drafts/legacy.ts`, its call sites marked for its removal.
 
 ## Threads that hold still (H1 to H4)
 
@@ -252,17 +266,18 @@ Every write is a POST, as everywhere in the server (`Declaration.method` is GET 
 - **Notifications.** A thread notifies again only after the operator reads past its notified message
   (`apps/server/src/store/notifications.ts:382-428`), so a stricter rule delays the next
   notification of an unread thread, as the FRD accepts. Nothing changes in the server.
-- **The operator API** is unchanged in meaning: its `read_through`, `unread`, and cursors still
-  state the operator's mark, which a program sets explicitly. Only when the web UI moves the mark
-  changes, so no operator API break or footer is needed.
-- **Agents (R5).** The agent API's version goes to 10, with oldest at 9
-  (`packages/api/src/agent-api.ts:13`), since what the operator's cursor
-  (`ThreadGetResult.cursors.audience`) tells an agent changes (CONTRIBUTING "The agent API"). The
-  usage skill, the shared `cursors` schema's description, and the bridge's `thread_get`,
-  `thread_read`, and `message_wait` descriptions
-  (`apps/bridge/src/tools.ts:336-338, 423-424, 460-462`) say what the cursor means, and the plugins
-  are regenerated. The actor API (#213) also plans a version bump and a decision record; whichever
-  ships second takes the next number of each.
+- **Programs.** For the operator's own programs, the general API's `read_through`, `unread`, and the
+  audience's `read_through` among a thread's participants still state the operator's mark, which a
+  program sets explicitly. Only when the web UI moves the mark changes.
+- **Agents (R5).** Agents read how far the operator has read as the audience's `read_through` among
+  a thread's participants (`ThreadGetResult.participants`, the `participant` schema in
+  `packages/api/src/threads.ts:610-616`) through the general API, which the bridge calls since the
+  actor API's cutover, and what it tells an agent changes, so the general API's version says so
+  (`packages/api/src/general-api.ts`, CONTRIBUTING "The general API"): by ruling 6, the change ships
+  inside the actor API's version 10. The usage skill, the `participant` schema's description of
+  `read_through`, and the bridge's `thread_get`, `thread_read`, and `message_wait` descriptions
+  (`apps/bridge/src/tools.ts:336-339, 431-432, 469-470`) say what it means, and the plugins are
+  regenerated.
 
 ## Collateral
 
