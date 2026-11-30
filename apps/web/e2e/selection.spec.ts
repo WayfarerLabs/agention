@@ -10,7 +10,7 @@
 // the list and of a thread's page; and, while typing, a press in the Send row
 // landing on the first try.
 import type { BrowserContext, CDPSession, Locator, Page } from "@playwright/test";
-import type { ThreadGetResult } from "@wayfarerlabs/agention-api";
+import type { ThreadGetResult, WriteResult } from "@wayfarerlabs/agention-api";
 import type { Agent } from "./agent.ts";
 import { signIn, threads } from "./files.ts";
 import { expect, resize, test } from "./fixtures.ts";
@@ -552,7 +552,7 @@ test("on a desktop, pressing Send while typing sends at the first press, the Sen
     { length: 12 },
     (_, index) => `Line ${index + 1} of what the agent found, long enough to fill the screen.`,
   ).join("\n\n");
-  const started = await agent.send<{ number: number }>("POST", threads, {
+  const started = await agent.send<WriteResult>("POST", threads, {
     request_id: "press-1",
     title: "Press once",
     text: long,
@@ -609,7 +609,7 @@ test("on a desktop, pressing Send while typing sends at the first press, the Sen
     await page.mouse.up();
     await expect
       .poll(async () => {
-        const read = await agent.send<ThreadGetResult>("GET", `${threads}/${started.body.number}`);
+        const read = await agent.send<ThreadGetResult>("GET", `/t/${started.body.thread_id}`);
         return read.body.messages.at(-1)?.text;
       })
       .toBe("On its way.");
@@ -619,7 +619,7 @@ test("on a desktop, pressing Send while typing sends at the first press, the Sen
 });
 
 test("pressing Send while typing in an ask's box sends the answer at the first press", async () => {
-  const started = await agent.send<{ number: number }>("POST", threads, {
+  const started = await agent.send<WriteResult>("POST", threads, {
     request_id: "press-ask",
     title: "Press an answer",
     text: Array.from(
@@ -632,7 +632,7 @@ test("pressing Send while typing in an ask's box sends the answer at the first p
   const wide = page.viewportSize() ?? { width: 1280, height: 800 };
   try {
     await resize(page, { width: 1280, height: 500 });
-    await page.goto(`${threads}/${started.body.number}`);
+    await page.goto(`/t/${started.body.thread_id}`);
     const answer = page.locator(".message textarea").first();
     await answer.focus();
     await answer.evaluate((element) => element.scrollIntoView({ block: "end" }));
@@ -654,7 +654,7 @@ test("pressing Send while typing in an ask's box sends the answer at the first p
     await page.mouse.up();
     await expect
       .poll(async () => {
-        const read = await agent.send<ThreadGetResult>("GET", `${threads}/${started.body.number}`);
+        const read = await agent.send<ThreadGetResult>("GET", `/t/${started.body.thread_id}`);
         return read.body.messages.at(-1)?.answers?.[0]?.text;
       })
       .toBe("8443");
