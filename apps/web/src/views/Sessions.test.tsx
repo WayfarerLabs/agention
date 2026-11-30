@@ -275,12 +275,12 @@ describe("the sessions view", () => {
         sessionSummary({
           open_asks: { count: 2, blocking_count: 1 },
           unread_updates: 3,
-          threads: { total: 4, unread: 2, stranded: 1 },
+          threads: { total: 4, unread: 2, stranded: 1, settled: 0 },
         }),
         sessionSummary({
           session: "side",
           open_asks: { count: 1, blocking_count: 0 },
-          threads: { total: 1, unread: 1, stranded: 0 },
+          threads: { total: 1, unread: 1, stranded: 0, settled: 0 },
         }),
       ]),
       agent("reviewer", [sessionSummary()]),
@@ -343,7 +343,7 @@ describe("the sessions view", () => {
           },
           open_asks: { count: 3, blocking_count: 2 },
           unread_updates: 2,
-          threads: { total: 4, unread: 1, stranded: 1 },
+          threads: { total: 4, unread: 1, stranded: 1, settled: 0 },
         }),
         sessionSummary({ session: "review", status: { state: "idle", updated_at: time } }),
         sessionSummary({
@@ -470,7 +470,7 @@ describe("the sessions view", () => {
       agent("builder", [
         sessionSummary({
           open_asks: { count: 1, blocking_count: 1 },
-          threads: { total: 2, unread: 1, stranded: 0 },
+          threads: { total: 2, unread: 1, stranded: 0, settled: 0 },
         }),
       ]),
     ]);
@@ -528,7 +528,7 @@ describe("folded by group", () => {
     sessionSummary({
       session,
       ...(group === undefined ? {} : { group }),
-      threads: { total: threads, unread: 0, stranded: 0 },
+      threads: { total: threads, unread: 0, stranded: 0, settled: 0 },
       ...more,
     });
   // builder has sessions in Billing, in archive and in no group; reviewer
@@ -537,14 +537,14 @@ describe("folded by group", () => {
     agent("builder", [
       sessionIn(billing, "main", 2, {
         unread_updates: 1,
-        threads: { total: 2, unread: 0, stranded: 1 },
+        threads: { total: 2, unread: 0, stranded: 1, settled: 0 },
       }),
       sessionIn(undefined, "side", 3),
       sessionIn(archive, "old", 1),
     ]),
     agent("reviewer", [
       sessionIn(billing, "main", 1, {
-        threads: { total: 1, unread: 1, stranded: 0 },
+        threads: { total: 1, unread: 1, stranded: 0, settled: 0 },
         open_asks: { count: 1, blocking_count: 1 },
       }),
     ]),

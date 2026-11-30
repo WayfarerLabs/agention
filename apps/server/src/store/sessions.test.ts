@@ -295,7 +295,7 @@ describe("a stopped session", () => {
       stranded: true,
       presence: { quiet: false, state: "stopped", outcome: "completed" },
     });
-    expect(summary().threads).toEqual({ total: 1, unread: 0, stranded: 1 });
+    expect(summary().threads).toEqual({ total: 1, unread: 0, stranded: 1, settled: 0 });
   });
 
   it("strands nothing once it resumes, or once it has read the message", () => {
@@ -343,7 +343,7 @@ describe("listSessions", () => {
             presence: { quiet: true },
             registrations: [],
             unread_updates: 0,
-            threads: { total: 0, unread: 0, stranded: 0 },
+            threads: { total: 0, unread: 0, stranded: 0, settled: 0 },
             open_asks: { count: 0, blocking_count: 0 },
           },
           {
@@ -363,7 +363,7 @@ describe("listSessions", () => {
               updated_at: formatTimestamp(fixture.now),
             },
             unread_updates: 1,
-            threads: { total: 0, unread: 0, stranded: 0 },
+            threads: { total: 0, unread: 0, stranded: 0, settled: 0 },
             open_asks: { count: 0, blocking_count: 0 },
           },
         ],
@@ -431,18 +431,43 @@ describe("listSessions", () => {
     archiveThread(fixture.store, fixture.operator, fixture.threadTarget(agent, 3), { through: 2 });
     fixture.seen(agent);
     fixture.seen(other);
-    expect(summary().threads).toEqual({ total: 2, unread: 0, stranded: 0 });
+    expect(summary().threads).toEqual({ total: 2, unread: 0, stranded: 0, settled: 0 });
     fixture.advance(defaultQuietAfter + seenStep + 1);
-    expect(summary().threads).toEqual({ total: 2, unread: 0, stranded: 2 });
+    expect(summary().threads).toEqual({ total: 2, unread: 0, stranded: 2, settled: 0 });
     fixture.thread(agent.identity, fixture.threadTarget(agent, 1));
     fixture.write(agent.identity, fixture.threadTarget(agent, 1), { text: "Read." });
     // The session's answer is unread by the operator.
-    expect(summary().threads).toEqual({ total: 2, unread: 1, stranded: 1 });
+    expect(summary().threads).toEqual({ total: 2, unread: 1, stranded: 1, settled: 0 });
     const page = listSessions(fixture.store, fixture.operator, sessionsQuery.parse({}));
-    expect(page.agents[1]?.sessions[0]?.threads).toEqual({ total: 1, unread: 1, stranded: 0 });
+    expect(page.agents[1]?.sessions[0]?.threads).toEqual({
+      total: 1,
+      unread: 1,
+      stranded: 0,
+      settled: 0,
+    });
     // Reading it, or archiving a thread, leaves nothing unread there.
     markRead(fixture.store, fixture.operator, fixture.threadTarget(agent, 1), { through: 3 });
     expect(summary().threads.unread).toBe(0);
+  });
+
+  it("counts each session's Settled threads the operator has not archived", () => {
+    const other = fixture.registerAgent("reviewer", "main");
+    for (let number = 1; number <= 3; number++) {
+      fixture.createThread(agent);
+      fixture.write(agent.identity, fixture.threadTarget(agent, number), {
+        text: "Merged, so done.",
+        settles: true,
+      });
+    }
+    fixture.createThread(other);
+    expect(summary().threads.settled).toBe(3);
+    // An archived thread leaves the count, as it leaves the total, and a
+    // later message ends Settled.
+    archiveThread(fixture.store, fixture.operator, fixture.threadTarget(agent, 3), { through: 2 });
+    fixture.write(fixture.operator, fixture.threadTarget(agent, 2), { text: "One more thing." });
+    expect(summary().threads).toMatchObject({ total: 2, settled: 1 });
+    const page = listSessions(fixture.store, fixture.operator, sessionsQuery.parse({}));
+    expect(page.agents[1]?.sessions[0]?.threads.settled).toBe(0);
   });
 
   it("counts each session's open asks in all its threads, and the blocking among them", () => {

@@ -722,8 +722,8 @@ that never reported, then stopped ones, each latest seen first. Each session car
   entry was written;
 - its unread updates;
 - how many of its threads the operator has not archived, with how many of those hold messages the
-  operator has not read and how many are stranded, counted for every session of the page in one
-  statement grouped over the threads as the operator sees them;
+  operator has not read, how many are stranded, and how many are Settled, counted for every session
+  of the page in one statement grouped over the threads as the operator sees them;
 - how many asks are open in all its threads, with how many of those are blocking, which is what
   waits on the operator, counted in one statement grouped over the open asks;
 - `bridge_version`, how its bridge stands with the server while it is live

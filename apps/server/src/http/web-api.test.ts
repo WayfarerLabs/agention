@@ -464,7 +464,7 @@ describe("the sessions view", () => {
               updated_at: expect.any(String),
             },
             unread_updates: 2,
-            threads: { total: 1, unread: 1, stranded: 0 },
+            threads: { total: 1, unread: 1, stranded: 0, settled: 0 },
           },
         ],
         truncated: false,

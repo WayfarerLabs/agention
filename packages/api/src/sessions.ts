@@ -213,13 +213,13 @@ export type BridgeVersion = z.infer<typeof bridgeVersion>;
 // entry's note and when that entry was written, absent until it first reports;
 // how many of its log's entries the operator has not read; how many of its
 // threads the operator has not archived, how many of those hold messages the
-// operator has not read, and how many are stranded; and how many asks are open
-// in all its threads, and how many of those are blocking, which is what waits
-// on the operator. The operator can never archive a thread holding an ask open
-// to them, so their thread list shows every thread these asks are in. It also
-// carries the operator's group for it, absent when it is in none, its tags, in
-// name order, and how the API version its bridge speaks stands with the
-// server's while it is live.
+// operator has not read, how many are stranded, and how many are Settled; and
+// how many asks are open in all its threads, and how many of those are
+// blocking, which is what waits on the operator. The operator can never
+// archive a thread holding an ask open to them, so their thread list shows
+// every thread these asks are in. It also carries the operator's group for
+// it, absent when it is in none, its tags, in name order, and how the API
+// version its bridge speaks stands with the server's while it is live.
 export const sessionSummary = z.object({
   session: name,
   created_at: z.string(),
@@ -231,7 +231,12 @@ export const sessionSummary = z.object({
   ),
   status: sessionStatus.extend({ note: z.string().optional(), updated_at: z.string() }).optional(),
   unread_updates: sequence,
-  threads: z.object({ total: sequence, unread: sequence, stranded: sequence }),
+  threads: z.object({
+    total: sequence,
+    unread: sequence,
+    stranded: sequence,
+    settled: sequence,
+  }),
   open_asks: z.object({ count: sequence, blocking_count: sequence }),
   bridge_version: bridgeVersion.optional(),
 });
