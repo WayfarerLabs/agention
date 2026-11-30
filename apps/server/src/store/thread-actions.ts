@@ -14,11 +14,10 @@ import { archiveFound, checkThrough, lowerReadMark, openAsksThrough } from "./ma
 import type { Store } from "./store.ts";
 import { matchingThreads, readAsOf } from "./thread-lists.ts";
 import {
-  authorizeSession,
+  authorizeThread,
   declineAsks,
   messageEntry,
   raiseReadMark,
-  requireThread,
   type StoredThread,
   threadRef,
 } from "./threads.ts";
@@ -55,13 +54,7 @@ interface Acting {
 // archiveAndRead archives a thread through a message, keeping out a thread
 // holding an ask open to the caller at or before it, and marks the thread it
 // archives read through that message too.
-function archiveAndRead(
-  acting: Acting,
-  thread: StoredThread,
-  named: Named,
-  target: Target,
-  through: number,
-): void {
+function archiveAndRead(acting: Acting, thread: StoredThread, named: Named, through: number): void {
   const { db, identity, done } = acting;
   const outcome = archiveFound(db, identity, thread, through);
   if ("openAsks" in outcome) {
@@ -70,7 +63,7 @@ function archiveAndRead(
   }
   raiseReadMark(db, identity.actor, thread.id, through);
   done.acted.push(named);
-  acting.archived.push({ thread: threadRef(thread, target), through });
+  acting.archived.push({ thread: threadRef(thread), through });
 }
 
 // unreadFrom finds the message marking a thread unread starts from: the
@@ -94,10 +87,9 @@ function unreadFrom(
 // when the caller named it.
 function actOn(acting: Acting, action: ThreadAction, target: Target, field?: string): void {
   const { db, identity, now, done } = acting;
-  const sessionId = authorizeSession(db, identity, "threads:write", target, now, field);
-  const thread = requireThread(db, sessionId, target.thread, field);
+  const thread = authorizeThread(db, identity, "threads:write", target.thread_id, now, field);
   checkThrough(thread, target.through, field);
-  const named = { agent: target.agent, session: target.session, thread: target.thread };
+  const named = { thread_id: thread.id };
   switch (action) {
     case "read":
       raiseReadMark(db, identity.actor, thread.id, target.through);
@@ -112,12 +104,12 @@ function actOn(acting: Acting, action: ThreadAction, target: Target, field?: str
       return;
     }
     case "read_and_archive":
-      archiveAndRead(acting, thread, named, target, target.through);
+      archiveAndRead(acting, thread, named, target.through);
       return;
     case "decline_read_and_archive": {
       const asks = openAsksThrough(db, identity, thread, target.through);
       if (asks.length === 0) {
-        archiveAndRead(acting, thread, named, target, target.through);
+        archiveAndRead(acting, thread, named, target.through);
         return;
       }
       // A message the caller has not seen could change what it would
@@ -127,9 +119,9 @@ function actOn(acting: Acting, action: ThreadAction, target: Target, field?: str
         return;
       }
       const { seq, messages } = declineAsks(db, identity, thread, asks, now);
-      acting.written.add(sessionId);
+      acting.written.add(thread.session_id);
       done.declined.push({ ...named, asks });
-      const ref = threadRef(thread, target);
+      const ref = threadRef(thread);
       for (const message of messages) {
         acting.declines.push(
           messageEntry(
@@ -142,7 +134,7 @@ function actOn(acting: Acting, action: ThreadAction, target: Target, field?: str
           ),
         );
       }
-      archiveAndRead(acting, { ...thread, last_seq: seq }, named, target, seq);
+      archiveAndRead(acting, { ...thread, last_seq: seq }, named, seq);
       return;
     }
   }

@@ -22,9 +22,8 @@ const touch = "(pointer: coarse)";
 // How long a finger rests on a row to select it, in milliseconds.
 export const longPress = 500;
 
-// The key a thread is selected by.
-export const threadKey = (thread: { agent: string; session: string; number: number }) =>
-  `${thread.agent}/${thread.session}/${thread.number}`;
+// The key a thread is selected by: its number.
+export const threadKey = (thread: { id: number }) => String(thread.id);
 
 // What a row needs of the selection: whether the device is touch-first,
 // whether anything is selected, whether its thread is, and a way to select

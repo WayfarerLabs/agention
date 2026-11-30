@@ -8,6 +8,8 @@ export * from "./files.ts";
 export * from "./groups-and-tags.ts";
 export * from "./names.ts";
 export * from "./notifications.ts";
+// Old format (agention#218): what older addresses, drafts, and service workers name.
+export * from "./old-format.ts";
 export * from "./origin.ts";
 export * from "./passkeys.ts";
 export * from "./references.ts";

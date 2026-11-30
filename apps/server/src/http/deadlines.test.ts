@@ -6,13 +6,24 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { securityHeaderValues } from "./app.ts";
 import { Deadlines } from "./deadlines.ts";
 import { timeouts } from "./listener.ts";
-import { type AgentKey, Harness, host, newAgentKey, newThread, origin } from "./test-harness.ts";
+import {
+  agentHeaders,
+  type AgentKey,
+  Harness,
+  host,
+  newAgentKey,
+  newThread,
+  origin,
+} from "./test-harness.ts";
+
+// Its subject is the wait across every session, so it starts with no other session's threads
+// (otherThreads).
 
 let harness: Harness;
 let agent: AgentKey;
 
 beforeEach(async () => {
-  harness = new Harness();
+  harness = new Harness({ otherThreads: 0 });
   agent = await harness.approvedAgent("builder", "main");
 });
 
@@ -106,6 +117,7 @@ describe("the listener's deadlines, on a fake clock", () => {
 
   const agentHead = async (path: string, length: number, type = "application/json") =>
     headOf("POST", `/api/agent${path}`, {
+      ...agentHeaders,
       authorization: `Bearer ${await harness.token(agent)}`,
       "content-type": type,
       "content-length": String(length),
@@ -158,7 +170,7 @@ describe("the listener's deadlines, on a fake clock", () => {
       return agentHead(path, size, "text/plain");
     }
     const { secret } = await harness.createKey(["threads:write"]);
-    return headOf("POST", `/api/operator/v1${path}`, {
+    return headOf("POST", `/api/operator/v2${path}`, {
       authorization: `Bearer ${secret}`,
       "content-type": "text/plain",
       "content-length": String(size),
@@ -185,7 +197,10 @@ describe("the listener's deadlines, on a fake clock", () => {
 
   it("cut any other request still arriving 30 seconds after its headers, however it trickles", async () => {
     await harness.agent(agent, "POST", "/s/builder/main/threads", newThread("r-1"));
-    const connection = open(port, await agentHead("/s/builder/main/threads/1/read", 100));
+    const connection = open(
+      port,
+      await agentHead(`/t/${harness.threadId("builder", "main", 1)}/read`, 100),
+    );
     // Its 30 seconds count from when its headers arrive.
     await until(() => deadlines.tracking === 1, "the request's headers");
     for (let second = 1; second < 30; second++) {
@@ -230,6 +245,7 @@ describe("the listener's deadlines, on a fake clock", () => {
     const poll = open(
       port,
       headOf("GET", "/api/agent/s/builder/main/wait?wait=1", {
+        ...agentHeaders,
         authorization: `Bearer ${await harness.token(agent)}`,
       }),
     );
@@ -289,6 +305,7 @@ describe("the listener's deadlines, on real timers", () => {
         const body = open(
           port,
           headOf("POST", "/api/agent/registrations", {
+            ...agentHeaders,
             authorization: `Bearer ${await harness.token(newAgentKey())}`,
             "content-type": "application/json",
             "content-length": "100",

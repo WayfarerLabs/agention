@@ -76,7 +76,8 @@ describe("aes128gcm for Web Push", () => {
     const device = newDevice();
     const smallest = encryptPush(Buffer.alloc(0), device.keys);
     const largest = encryptPush(Buffer.alloc(maxDataLength, 0x61), device.keys);
-    expect([smallest.length, largest.length]).toEqual([1126, 1126]);
+    // Old format (agention#218): the larger record.
+    expect([smallest.length, largest.length]).toEqual([1190, 1190]);
     expect(decrypt(largest, device)).toEqual(Buffer.alloc(maxDataLength, 0x61));
     const again = encryptPush(Buffer.alloc(0), device.keys);
     // The salt, then the message's public key after the record size and its
@@ -93,14 +94,16 @@ describe("aes128gcm for Web Push", () => {
 describe("the push payload", () => {
   it("fits the padded record with every field at its largest", () => {
     const largest: PushPayload = pushPayload.parse({
+      thread_id: Number.MAX_SAFE_INTEGER,
+      title: "\u{10FFFF}".repeat(200),
+      why: "blocking",
+      // Old format (agention#218): the fields older service workers read.
       agent: "a".repeat(63),
       session: "s".repeat(63),
       thread: Number.MAX_SAFE_INTEGER,
-      title: "\u{10FFFF}".repeat(200),
-      why: "blocking",
     });
     const length = Buffer.byteLength(JSON.stringify(largest));
-    expect(length).toBe(1005);
+    expect(length).toBe(1034);
     expect(length).toBeLessThanOrEqual(maxDataLength);
   });
 });

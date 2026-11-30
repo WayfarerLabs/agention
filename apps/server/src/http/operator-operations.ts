@@ -46,7 +46,7 @@ import {
   threadFilters,
   threadList,
   threadNeighbors,
-  threadParams,
+  threadIdParams,
   threadStartInput,
   threadsQuery,
   threadsView,
@@ -131,12 +131,12 @@ export const operatorOperations: readonly OperatorOperation[] = [
   operation({
     name: "findThreadNeighbors",
     method: "GET",
-    path: "/s/:agent/:session/threads/:thread/neighbors",
+    path: "/t/:id/neighbors",
     summary:
       "Find the threads just above and below a thread in the thread list, filtered, sorted " +
       "and grouped, with the thread at its own place though the filters would leave it out",
     scope: "threads:read",
-    params: threadParams,
+    params: threadIdParams,
     query: threadsView,
     response: threadNeighbors,
     handler: ({ store, identity, params, query }) =>

@@ -112,7 +112,7 @@ describe("threadCreateInput", () => {
     ],
     [
       "a reference label of white space",
-      { references: [{ label: " ", thread: 1 }] },
+      { references: [{ label: " ", thread_id: 1 }] },
       "references.0.label",
     ],
     ["a request id with a space", { request_id: "a b" }, "request_id"],
@@ -439,7 +439,7 @@ describe("bounds", () => {
       "references",
       threadCreateInput,
       create,
-      (n: number) => ({ references: Array(n).fill({ label: "l", thread: 1 }) }),
+      (n: number) => ({ references: Array(n).fill({ label: "l", thread_id: 1 }) }),
       20,
     ],
     [

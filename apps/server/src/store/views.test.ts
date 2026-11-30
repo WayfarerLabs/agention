@@ -2,12 +2,15 @@ import { afterEach, beforeEach, expect, it } from "vitest";
 import { ApiError } from "../errors.ts";
 import type { Identity } from "../identity.ts";
 import { archiveThread } from "./marks.ts";
-import { type Agent, Fixture, threadTarget } from "./test-fixture.ts";
+import { type Agent, Fixture } from "./test-fixture.ts";
+
+// Its subject is every thread the server holds, so it starts with no other session's threads
+// (otherThreads).
 
 let fixture: Fixture;
 
 beforeEach(() => {
-  fixture = new Fixture();
+  fixture = new Fixture({ otherThreads: 0 });
 });
 
 afterEach(() => {
@@ -141,13 +144,14 @@ it("derives what a fold over each thread's log derives", () => {
       fixture.createThread(agent, random.chance(0.5) ? { asks: someAsks(), topic: "start" } : {});
       continue;
     }
-    const target = threadTarget(agent, 1 + Math.floor(random.pick([0, 0.3, 0.6, 0.9]) * count));
+    const target = fixture.threadTarget(
+      agent,
+      1 + Math.floor(random.pick([0, 0.3, 0.6, 0.9]) * count),
+    );
     const operator = random.chance(0.5);
     const identity: Identity = operator ? fixture.operator : agent.identity;
     const last = fixture.lastSeq(target);
-    const { id: threadId } = fixture.db
-      .prepare("SELECT id FROM threads WHERE session_id = ? AND number = ?")
-      .get(agent.sessionId, target.thread) as { id: number };
+    const threadId = target.id;
     const key = markKey(threadId, identity.actor);
     if (random.chance(0.1)) {
       const through = 1 + Math.floor(random.pick([0.5, 0.9, 0.99]) * last);
@@ -166,12 +170,12 @@ it("derives what a fold over each thread's log derives", () => {
       }
       continue;
     }
-    const thread = `JOIN threads t ON t.id = m.thread_id WHERE t.session_id = ? AND t.number = ?`;
+    const thread = "WHERE m.thread_id = ?";
     const numbers = (sql: string, column: string, ...more: unknown[]) =>
       (
         fixture.db
           .prepare(`SELECT m.${column} AS value FROM ${sql}`)
-          .all(agent.sessionId, target.thread, ...(more as number[])) as { value: number }[]
+          .all(threadId, ...(more as number[])) as { value: number }[]
       ).map((row) => row.value);
     const highestAsk = Math.max(0, ...numbers(`asks m ${thread}`, "number"));
     // Mostly what the write may name, sometimes anything, which may be refused.
@@ -317,9 +321,12 @@ it("derives what a fold over each thread's log derives", () => {
         m.withdrawals.some((ask) => log[(m.replaces ?? 0) - 1]?.asks.includes(ask)),
     ).length;
     // The thread's latest sequence is its log's.
-    expect(fixture.lastSeq(threadTarget(agent, number))).toBe(log.length);
+    expect(fixture.lastSeq(fixture.threadTarget(agent, number))).toBe(log.length);
     for (const identity of [fixture.operator, agent.identity]) {
-      const { thread, messages, marks } = fixture.thread(identity, threadTarget(agent, number));
+      const { thread, messages, marks } = fixture.thread(
+        identity,
+        fixture.threadTarget(agent, number),
+      );
       expect(messages).toHaveLength(log.length);
       const mark = archiveMarks.get(markKey(id, identity.actor)) ?? 0;
       expect(marks.archived_through).toBe(mark);

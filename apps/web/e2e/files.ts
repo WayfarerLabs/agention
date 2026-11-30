@@ -148,6 +148,23 @@ export async function signIn(
   return { context, page, agent };
 }
 
+// startOtherThread registers and approves a second session, builder/side,
+// and starts a thread in it, so the threads a test then starts in
+// builder/main are numbered after it: a thread's number differs from its
+// number within its session, and a page that read the one for the other
+// would fail. It leaves the page on the Sessions tab.
+export async function startOtherThread(page: Page, server: Agention): Promise<void> {
+  const side = new Agent(server);
+  await side.send("POST", "/registrations", { agent: "builder", session: "side" });
+  await approve(page, registrationCode(side.publicKey as PublicKey));
+  const started = await side.send("POST", "/s/builder/side/threads", {
+    request_id: "other-session-1",
+    title: "Another session's thread",
+    text: "Started first.",
+  });
+  expect(started.status, JSON.stringify(started.body)).toBe(200);
+}
+
 // upload uploads bytes as the agent, under a name and a declared type, and
 // returns the reference a message names it by.
 export async function upload(

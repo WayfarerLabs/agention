@@ -66,10 +66,13 @@ describe("reference", () => {
     expect(reference.safeParse({ label: "PR", url: "https://example.com/pr/12" }).success).toBe(
       true,
     );
-    expect(reference.safeParse({ label: "Earlier", thread: 3 }).success).toBe(true);
-    expect(reference.safeParse({ label: "Earlier", thread: 1.5 }).success).toBe(false);
+    expect(reference.safeParse({ label: "Earlier", thread_id: 3 }).success).toBe(true);
+    expect(reference.safeParse({ label: "Earlier", thread_id: 1.5 }).success).toBe(false);
     // Thread numbers count from 1.
-    expect(reference.safeParse({ label: "Earlier", thread: 0 }).success).toBe(false);
+    expect(reference.safeParse({ label: "Earlier", thread_id: 0 }).success).toBe(false);
+    // A thread by its number within its session, as before threads were
+    // numbered across the system, is no thread at all.
+    expect(reference.safeParse({ label: "Earlier", thread: 3 }).success).toBe(false);
   });
 
   it("refuses a URL that is not linkable", () => {

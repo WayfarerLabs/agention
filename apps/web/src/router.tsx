@@ -239,25 +239,12 @@ export function showList(view: ThreadsView): void {
   window.dispatchEvent(new Event(navigated));
 }
 
-// ThreadLink links to another thread of a session, carrying on the list the
+// ThreadLink links to another thread, by its number, carrying on the list the
 // thread page on screen returns to, as its history entry holds it when
 // followed.
-export function ThreadLink({
-  agent,
-  session,
-  thread,
-  children,
-}: {
-  agent: string;
-  session: string;
-  thread: number;
-  children: ReactNode;
-}) {
+export function ThreadLink({ id, children }: { id: number; children: ReactNode }) {
   return (
-    <Link
-      to={threadHref(agent, session, thread)}
-      state={() => ({ from: listHref(originOf(window.history.state)) })}
-    >
+    <Link to={threadHref(id)} state={() => ({ from: listHref(originOf(window.history.state)) })}>
       {children}
     </Link>
   );

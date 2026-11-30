@@ -18,7 +18,7 @@ import {
   queryList,
   queryNumber,
   sequence,
-  threadNumber,
+  threadId,
 } from "./bounds.ts";
 import { groupId, groupRef, maxGroups, tagName } from "./groups-and-tags.ts";
 import { name, sessionPathPattern, topicPathPattern } from "./names.ts";
@@ -556,7 +556,7 @@ export const operatorWaitResult = z.object({
 });
 export type OperatorWaitResult = z.infer<typeof operatorWaitResult>;
 
-const threadTarget = z.object({ agent: name, session: name, thread: threadNumber });
+const threadTarget = z.object({ thread_id: threadId });
 
 // Many threads marked at once, each through the message the list showed, so a
 // message that arrived since stays unread and keeps its thread out of the archive.
@@ -609,9 +609,7 @@ export const threadActionInput = z.object({
     .min(1)
     .max(maxActionThreads)
     .refine(
-      (threads) =>
-        new Set(threads.map(({ agent, session, thread }) => `${agent}/${session}/${thread}`))
-          .size === threads.length,
+      (threads) => new Set(threads.map(({ thread_id: id }) => id)).size === threads.length,
       "names a thread twice",
     )
     .describe(

@@ -13,7 +13,7 @@ import { archiveThread, markRead, markUnread } from "./marks.ts";
 import { listSessions, sessionLog } from "./sessions.ts";
 import { listSessionThreads } from "./thread-lists.ts";
 import { createThread, getThread, sendMessage } from "./threads.ts";
-import { type Agent, Fixture, threadTarget } from "./test-fixture.ts";
+import { type Agent, Fixture, unusedThreadId } from "./test-fixture.ts";
 import { waitForThreads } from "./wait.ts";
 
 // What a session's writes to its threads do to its status: the state and
@@ -21,7 +21,7 @@ import { waitForThreads } from "./wait.ts";
 
 let fixture: Fixture;
 let agent: Agent;
-const target = (number = 1) => threadTarget(agent, number);
+const target = (number = 1) => fixture.threadTarget(agent, number);
 
 beforeEach(() => {
   fixture = new Fixture();
@@ -238,14 +238,15 @@ describe("a write that reports the status", () => {
     expect(
       failure(() =>
         fixture.createThread(agent, {
-          references: [{ label: "Nowhere", thread: 9 }],
+          references: [{ label: "Nowhere", thread_id: unusedThreadId }],
           state: "idle",
         }),
       ).field,
-    ).toBe("references.0.thread");
+    ).toBe("references.0.thread_id");
     expect(logged()).toHaveLength(1);
     expect(fixture.lastSeq(target())).toBe(2);
-    expect(fixture.lastSeq(target(2))).toBe(0);
+    // The refused thread was never created.
+    expect(() => target(2)).toThrow();
   });
 
   // Each write that takes a status, as a function of its request id and the

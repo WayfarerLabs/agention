@@ -84,11 +84,15 @@ it("keeps every secret and all content out of the log", async () => {
   });
 
   // The operator's, through the browser and a key.
-  const answered = await harness.web("POST", "/s/builder/main/threads/1/messages", {
-    request_id: "o-1",
-    seen_through: 1,
-    answers: [{ ask: 1, text: `${marker}-answer` }],
-  });
+  const answered = await harness.web(
+    "POST",
+    `/t/${harness.threadId("builder", "main", 1)}/messages`,
+    {
+      request_id: "o-1",
+      seen_through: 1,
+      answers: [{ ask: 1, text: `${marker}-answer` }],
+    },
+  );
   expect(codeOf(answered)).toBe("ok");
   const { secret } = await harness.createKey(["threads:write"]);
   keep(secret, hashOfSecret(secret));
@@ -156,7 +160,7 @@ it("keeps every secret and all content out of the log", async () => {
   // A key's refusal, which the log records, with a marker in its path and
   // its body.
   const { secret: reader } = await harness.createKey(["threads:read"]);
-  const refused = await harness.operator(reader, "POST", `/s/${marker}/main/threads/1/read`, {
+  const refused = await harness.operator(reader, "POST", `/t/${marker}/read`, {
     through: 1,
     x: marker,
   });

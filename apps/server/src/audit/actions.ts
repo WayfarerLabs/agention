@@ -45,11 +45,11 @@ export interface AgentRef {
   agent: string;
 }
 
+// A thread, by its id, which is its number across the system, written #123.
 export interface ThreadRef {
   id: number;
   agent: string;
   session: string;
-  number: number;
 }
 
 export interface GroupRef {
@@ -168,7 +168,7 @@ const sessionResource = (ref: SessionRef, data?: JsonObject): JsonObject => ({
 const threadResource = (ref: ThreadRef, data?: JsonObject): JsonObject => ({
   type: "thread",
   uid: `thread:${ref.id}`,
-  name: `${sessionName(ref)}/${ref.number}`,
+  name: `#${ref.id}`,
   data,
 });
 
@@ -178,7 +178,7 @@ const statusData = (status: LoggedStatus | null): Json =>
 const messageResource = (message: MessageEntry): JsonObject => ({
   type: "message",
   uid: `message:${message.thread.id}/${message.seq}`,
-  name: `${sessionName(message.thread)}/${message.thread.number}/${message.seq}`,
+  name: `#${message.thread.id}.${message.seq}`,
   data: {
     asks: message.asks,
     answers: message.answers,

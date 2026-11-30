@@ -2109,6 +2109,15 @@ article:has(:is(textarea, input:not([type="checkbox"], [type="radio"])):focus) .
   margin-bottom: 0;
 }
 
+/* The message a thread's address names, /t/123.4: a ring in the text's
+   color, as the current row's, apart from unread's accent, kept while it
+   holds the focus the page gave it as it opened. */
+.message[aria-current="location"],
+.message[aria-current="location"]:focus {
+  outline: 2px solid var(--color-text);
+  outline-offset: 2px;
+}
+
 .message.replaced {
   padding: 0 var(--space-4);
   background: var(--color-surface-2);

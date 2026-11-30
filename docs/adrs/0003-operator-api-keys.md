@@ -58,7 +58,8 @@ contract, and documentation.
 - **The version is in the path.** A version changes only additively; a change that would break a
   client is a new version beside the old (superseded in part, until 1.0, by
   [ADR 0005](0005-operator-api-meaning-before-1-0.md): what a field or value means may change in
-  place). `GET /api/operator` lists the versions served.
+  place; and by [ADR 0010](0010-threads-numbered-across-the-system.md): a new version may take the
+  old one's place, by a maintainer's decision). `GET /api/operator` lists the versions served.
 - **Documentation generated from the declarations.** The operator and agent operations produce one
   OpenAPI 3.1 document with zod's own JSON Schema output. `agention serve --api-docs` serves it and
   a static page rendered from it under `/docs/api/`; without the flag nothing is served there. The

@@ -238,6 +238,10 @@ export const statusLabel: Record<ThreadStatus, TerseLabel> = {
 export const plural = (count: number, one: string, several = `${one}s`) =>
   `${count} ${count === 1 ? one : several}`;
 
+// messageName names a message by its thread's number and its own number
+// within the thread, as in "#123.4".
+export const messageName = (thread: number, seq: number) => `#${thread}.${seq}`;
+
 // byteSize says how large something is in binary units, as the limits are:
 // bytes under 1 KiB, and above, to three figures: "512 B", "1.2 MiB",
 // "100 MiB".

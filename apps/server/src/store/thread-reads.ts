@@ -330,7 +330,7 @@ export function toThreadSummary(row: ThreadRow, now: number, links: SummaryLinks
   return {
     agent: row.agent_name,
     session: row.session_name,
-    number: row.number,
+    id: row.id,
     title: row.title,
     created_at: formatTimestamp(row.created_at),
     updated_at: formatTimestamp(row.updated_at),
@@ -628,6 +628,7 @@ export function readMessages(
   );
   const files = readAttachments(db, span);
   const links = readLinks(db, span);
+  const references = answeredReferences(db, threadId);
   return rows.map((row) => {
     const attached = files.get(row.seq);
     const own = asks.get(row.seq);
@@ -644,7 +645,7 @@ export function readMessages(
       ...(row.detail === null ? {} : { detail: row.detail }),
       ...(row.message_references === null
         ? {}
-        : { references: JSON.parse(row.message_references) as Reference[] }),
+        : { references: references(JSON.parse(row.message_references) as StoredReference[]) }),
       ...links.get(row.seq),
       ...(attached === undefined ? {} : { attachments: attached }),
       ...(row.topic === null ? {} : { topic: row.topic }),
@@ -656,6 +657,40 @@ export function readMessages(
       ...(row.settles === 1 ? { settles: true as const } : {}),
     };
   });
+}
+
+// A reference as a message stores it: a thread of the message's session by
+// the thread's number within it, under thread, which is how every message
+// has stored one (storedReferences in threads.ts, answeredReferences).
+export type StoredReference = Omit<Reference, "thread_id"> & { thread?: number };
+
+// answeredReferences turns a thread's messages' stored references into the
+// form the API answers: each thread they name, by its number within the
+// thread's session as messages store it (storedReferences), named by its id.
+// A stored reference names a thread of the session, since threads are never
+// deleted; one that names no thread there, which only a database changed by
+// hand holds, keeps its URL or identifier without the thread, or is left out
+// when it has neither, rather than failing the read.
+function answeredReferences(
+  db: Database,
+  threadId: number,
+): (stored: StoredReference[]) => Reference[] {
+  const find = db.prepare(
+    `SELECT named.id FROM threads t
+     JOIN threads named ON named.session_id = t.session_id AND named.number = ?
+     WHERE t.id = ?`,
+  );
+  return (stored) =>
+    stored.flatMap(({ thread, ...reference }) => {
+      if (thread === undefined) {
+        return [reference];
+      }
+      const named = find.get(thread, threadId) as { id: number } | undefined;
+      if (named !== undefined) {
+        return [{ ...reference, thread_id: named.id }];
+      }
+      return reference.url !== undefined || reference.identifier !== undefined ? [reference] : [];
+    });
 }
 
 // pageOf splits rows read with one extra past the limit into a page and

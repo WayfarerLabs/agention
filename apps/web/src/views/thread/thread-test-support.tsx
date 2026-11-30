@@ -22,7 +22,9 @@ import { afterSendingChoice } from "./Composer.tsx";
 import { mine } from "./Messages.tsx";
 import { autoAdvanceChoice } from "./neighbor-thread.ts";
 
-export const path = "/s/builder/main/threads/1";
+// The thread the page serves, thread 41, as though other sessions' threads
+// came first, so its number differs from its number within the session.
+export const path = "/t/41";
 
 export interface State {
   thread: ThreadSummary;
@@ -41,7 +43,7 @@ export const range = (from: number, to: number) =>
 
 // written answers a write as landed at seq.
 export const written = (seq: number): Reply => ({
-  body: { number: 1, seq } satisfies WriteResult,
+  body: { thread_id: 41, seq } satisfies WriteResult,
 });
 
 // The composer's message box, whatever it is labelled.
@@ -109,7 +111,7 @@ export const shownMessages = (
     .filter((text) => text !== undefined)
     .map(Number);
 
-// ThreadPageTest serves one thread, builder/main #1, to the thread page,
+// ThreadPageTest serves one thread, builder/main #41, to the thread page,
 // which stays open after sending, to show what sending did, and goes back to
 // the list after archiving, unless a test chooses otherwise.
 export class ThreadPageTest {

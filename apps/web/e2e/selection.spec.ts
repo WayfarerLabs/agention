@@ -120,7 +120,7 @@ test("with a mouse, checkboxes select threads, beside a thread too, and the bar 
   await selected().getByRole("button", { name: "Decline, mark read and archive" }).click();
   await page.getByRole("button", { name: "Decline, mark read and archive" }).click();
   await expect(page.getByText("No threads to show.")).toBeVisible();
-  const read = await agent.send<ThreadGetResult>("GET", `${threads}/2`);
+  const read = await agent.send<ThreadGetResult>("GET", "/t/2");
   expect(read.body.messages.at(-1)).toMatchObject({
     author: { kind: "person" },
     answers: [

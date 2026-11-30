@@ -340,13 +340,16 @@ export async function clickFold(header: HTMLElement) {
 
 const time = "2026-10-27T12:00:00.000Z";
 
+// A thread, by default builder/main's thread 41, as though other sessions'
+// threads came first, so its number differs from its number within the
+// session.
 export function threadSummary(overrides: Partial<ThreadSummary> = {}): ThreadSummary {
   const lastSeq = overrides.last_seq ?? 1;
   const unread = overrides.unread ?? 1;
   return {
     agent: "builder",
     session: "main",
-    number: 1,
+    id: 41,
     title: "Choose a database",
     created_at: time,
     updated_at: time,

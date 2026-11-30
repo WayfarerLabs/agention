@@ -140,6 +140,10 @@ const detail = ["## Rollback plan", "", "Revert the tag and redeploy the previou
   "\n",
 );
 
+// Where builder/main starts threads. It is the only session on its server, so
+// its threads are numbered 1, 2, 3 in the order they start: these tests count
+// the sessions view's agents, sessions, and threads with it alone, so they
+// start no other session's threads first, as thread-numbers.spec.ts does.
 const threads = "/s/builder/main/threads";
 
 // The navigation's tabs, each named by its label and then its count, while
@@ -228,7 +232,7 @@ test("the operator answers two asks in one message, and the agent reads the answ
       { question: "Tag the release?", suggestions: [{ label: "Tag it" }, { label: "Skip" }] },
     ],
   });
-  expect(created.body).toEqual({ number: 1, seq: 1 });
+  expect(created.body).toEqual({ thread_id: 1, seq: 1 });
 
   await showList();
   await page.getByRole("heading", { name: `#1 ${title}`, exact: true }).click();
@@ -316,7 +320,7 @@ test("the operator answers two asks in one message, and the agent reads the answ
   await expect(answered.locator(".event").last()).not.toContainText("Other");
   await expect(tag.getByText("Tag with the next one.")).toBeVisible();
 
-  const read = await agent.send<ThreadGetResult>("GET", `${threads}/1`);
+  const read = await agent.send<ThreadGetResult>("GET", "/t/1");
   expect(read.body.thread.title).toBe(title);
   expect(read.body.messages[0]).toMatchObject({ text, detail });
   expect(read.body.messages.at(-1)).toMatchObject({
@@ -341,8 +345,8 @@ test("a write the agent overtakes keeps the draft and sends after one action", a
   const draft = "Thanks; holding until Monday.";
   await page.getByLabel("Message", { exact: true }).fill(draft);
 
-  const before = await agent.send<ThreadGetResult>("GET", `${threads}/1`);
-  const overtaking = await agent.send<WriteResult>("POST", `${threads}/1/messages`, {
+  const before = await agent.send<ThreadGetResult>("GET", "/t/1");
+  const overtaking = await agent.send<WriteResult>("POST", "/t/1/messages", {
     request_id: "agent-note-1",
     seen_through: before.body.thread.last_seq,
     text: "Holding the release.",
@@ -357,7 +361,7 @@ test("a write the agent overtakes keeps the draft and sends after one action", a
   await expect(stale).toHaveCount(0);
   await expect(page.getByRole("region", { name: "Reply" }).getByRole("status")).toBeVisible();
 
-  const read = await agent.send<ThreadGetResult>("GET", `${threads}/1`);
+  const read = await agent.send<ThreadGetResult>("GET", "/t/1");
   expect(read.body.messages.at(-1)).toMatchObject({ author: { kind: "person" }, text: draft });
   expect(read.body.cursors.audience).toBe(read.body.thread.last_seq);
 });
@@ -415,7 +419,7 @@ test("Send stays on a short phone's screen while the message box is at its foot,
   });
   expect(covered[1], `${covered[0]} is covered`).toBe(true);
   // A send that fails says so beside Send, on screen.
-  await page.route("**/threads/1/messages", (route) =>
+  await page.route("**/t/1/messages", (route) =>
     route.request().method() === "POST" ? route.fulfill({ status: 500 }) : route.fallback(),
   );
   await send.click();
@@ -424,7 +428,7 @@ test("Send stays on a short phone's screen while the message box is at its foot,
   const notice = await boxOf(failed);
   expect(notice.y).toBeGreaterThanOrEqual(0);
   expect(notice.y + notice.height).toBeLessThanOrEqual(500);
-  await page.unroute("**/threads/1/messages");
+  await page.unroute("**/t/1/messages");
   await box.fill("");
   // It never lies over the messages: at the top of the thread it stays in
   // the composer, below its heading.
@@ -452,8 +456,8 @@ test("text written to take the page down shows as text, and the page stays up", 
     title: "Deep text",
     text: `${">".repeat(980)} quoted too deep`,
   });
-  expect(created.body).toEqual({ number: 2, seq: 1 });
-  const deep = await agent.send<WriteResult>("POST", `${threads}/2/messages`, {
+  expect(created.body).toEqual({ thread_id: 2, seq: 1 });
+  const deep = await agent.send<WriteResult>("POST", "/t/2/messages", {
     request_id: "deep-message",
     seen_through: 1,
     text: "Nested emphasis.",
@@ -461,7 +465,7 @@ test("text written to take the page down shows as text, and the page stays up", 
   });
   expect(deep.status).toBe(200);
 
-  await page.goto(`${threads}/2`);
+  await page.goto("/t/2");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("#2 Deep text");
   const first = page.getByRole("article", { name: "Message 1 by builder/main" });
   await expect(first.locator(".plain")).toContainText("quoted too deep");
@@ -526,7 +530,7 @@ test("opening a thread reads it, and marking it unread from a message returns it
     title: "Release notes are up",
     text: "In the usual place.",
   });
-  expect(created.body).toEqual({ number: 3, seq: 1 });
+  expect(created.body).toEqual({ thread_id: 3, seq: 1 });
 
   // The Threads tab counts the one thread unread, until it is read.
   await showList();
@@ -534,7 +538,7 @@ test("opening a thread reads it, and marking it unread from a message returns it
   await page.getByRole("heading", { name: "Release notes are up" }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("#3 Release notes are up");
   await expect
-    .poll(async () => (await agent.send<ThreadGetResult>("GET", `${threads}/3`)).body.cursors)
+    .poll(async () => (await agent.send<ThreadGetResult>("GET", "/t/3")).body.cursors)
     .toEqual({ requester: 1, audience: 1 });
   await expect(tab("Threads")).toHaveAccessibleName("Threads");
 
@@ -560,7 +564,7 @@ test("opening a thread reads it, and marking it unread from a message returns it
   const row = page.getByRole("link", { name: /Release notes are up/ });
   await expect(row.getByTitle("1 of 1 message unread")).toBeVisible();
   await expect(tab("Threads")).toHaveAccessibleName(/^Threads\s*1\b/);
-  const read = await agent.send<ThreadGetResult>("GET", `${threads}/3`);
+  const read = await agent.send<ThreadGetResult>("GET", "/t/3");
   expect(read.body.cursors.audience).toBe(0);
 });
 
@@ -591,7 +595,7 @@ test("archiving a thread takes it off the list until archived threads are includ
 });
 
 test("the list narrows by its filters and search, counts them, orders by its sort, and resets the filters at once", async () => {
-  const written = await agent.send<WriteResult>("POST", `${threads}/2/messages`, {
+  const written = await agent.send<WriteResult>("POST", "/t/2/messages", {
     request_id: "deep-follow-up",
     seen_through: 2,
     text: "One more thing.",
@@ -1110,9 +1114,9 @@ test("an ask the agent withdraws reads as withdrawn with its reason, on the list
     title: "Merge the release branch",
     asks: [{ question: "Merge it now?", suggestions: [{ label: "Merge" }, { label: "Wait" }] }],
   });
-  const { number } = created.body;
+  const { thread_id: id } = created.body;
   const reason = "The release job merged it.";
-  const withdrawn = await agent.send<WriteResult>("POST", `${threads}/${number}/messages`, {
+  const withdrawn = await agent.send<WriteResult>("POST", `/t/${id}/messages`, {
     request_id: "withdraw-merge",
     seen_through: 1,
     withdrawals: [{ ask: 1, reason }],
@@ -1124,7 +1128,7 @@ test("an ask the agent withdraws reads as withdrawn with its reason, on the list
   await expect(row.locator(".row-status")).toHaveText(`Withdrawn: ${reason}`);
   await row.click();
   const card = page.getByRole("region", { name: "Ask 1: Merge it now?" });
-  await expect(card.locator(".ask-state")).toHaveText(`Withdrawn in #2: ${reason}`);
+  await expect(card.locator(".ask-state")).toHaveText(`Withdrawn in #${id}.2: ${reason}`);
   await expect(card.getByRole("radio")).toHaveCount(0);
   await expect(page.getByRole("article", { name: /^Message 2 by/ }).locator(".event")).toHaveText([
     `Withdrew ask 1: ${reason}`,
@@ -1233,10 +1237,10 @@ test("the sessions view shows a session's status and log, and starts a thread th
   if (wide !== null) {
     await resize(page, wide);
   }
-  const number = Number(new URL(page.url()).pathname.split("/").at(-1));
+  const id = Number(new URL(page.url()).pathname.split("/").at(-1));
 
   // The agent reads the thread as the operator's own words.
-  const read = await agent.send<ThreadGetResult>("GET", `${threads}/${number}`);
+  const read = await agent.send<ThreadGetResult>("GET", `/t/${id}`);
   expect(read.body.messages[0]?.author.kind).toBe("person");
   expect(read.body.messages[0]?.attachments?.map((each) => each.name)).toEqual(["plan.txt"]);
   expect(read.body.thread.title).toBe("Keep the archive");
@@ -2064,12 +2068,12 @@ test("signing in with the passkey returns to the page that needed it", async () 
   page.off("response", refused);
   expect(strays).toEqual([]);
 
-  await page.goto(`${threads}/1`);
+  await page.goto("/t/1");
   await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
-  expect(new URL(page.url()).searchParams.get("next")).toBe(`${threads}/1`);
+  expect(new URL(page.url()).searchParams.get("next")).toBe("/t/1");
   await page.getByRole("button", { name: "Sign in with a passkey" }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(`#1 ${title}`);
-  expect(new URL(page.url()).pathname).toBe(`${threads}/1`);
+  expect(new URL(page.url()).pathname).toBe("/t/1");
 });
 
 test("a passkey added on a second device signs in, and the first is removed", async () => {

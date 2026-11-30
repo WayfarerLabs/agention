@@ -264,35 +264,38 @@ writes the same files. No gate redraws or compares them, as for the screenshots.
 
 ### The agent API
 
-Agents run whatever bridge their plugin pins, so the agent routes only grow: each release's agent
-routes accept what every released bridge sends and answer what it reads. An answer to a request
-stating an older version leaves out the fields added after it, so a bridge never has to read, or fit
-within its answer cap, a field it does not know. The bridge and the server state the agent API
-version they speak on every request and answer, `agentApi` in `packages/api/src/agent-api.ts`. Every
-change to the agent contract, a new route, a new field, or a change in what a field or value means,
-bumps its `version` by one; its `oldest`, the oldest version the server still serves, moves only by
-a maintainer's decision.
+Agents run whatever bridge their plugin pins. The bridge and the server state the agent API version
+they speak on every request and answer, `agentApi` in `packages/api/src/agent-api.ts`, whose
+`oldest` is the oldest version the server still serves. Each release's agent routes accept what
+every released bridge at or above `oldest` sends and answer what it reads, and refuse an older one,
+before anything else, with the answer to update its plugin. Every change to the agent contract, a
+new route, a new field, or a change in what a field or value means, bumps `version` by one; `oldest`
+moves only by a maintainer's decision. A field added while an older version is still served is left
+out of an answer to a request stating that version, so a bridge never has to read, or fit within its
+answer cap, a field it does not know: the agent mount reshapes such answers by the version a request
+states, a mechanism that returns with the first field added while `oldest` stays below `version`.
 
 The agent compatibility gate holds the rule. For each `v*` tag reachable from HEAD and not on HEAD
 itself, `scripts/check-agent-compatibility.sh` installs that release's bridge from npm by its exact
 version into a scratch directory, with the seven-day wait off (see [Dependencies](#dependencies)),
 and checks its registry signatures and provenance with `npm audit signatures`. The bridge's suite,
 `apps/bridge/src/released-bridges.compat.ts`, then starts each installed bundle as an agent host
-would, over standard input and output, against the server at HEAD, and drives register, approval and
-every tool the release has, with the fields it sends: asks and answers, a withdrawal, a replacement,
-a stale write, a later message's ask, topic, detail and references, the list's filters and waits.
-Every release also reads messages carrying files: the operator's, which wakes its wait, and one of
-its own it replaces without keeping the file, with the messages' `attachments` and the thread's file
-totals passing through; a release that has the file tools drives `file_get` and `file_upload` too,
-and one whose writes take pull requests and branches names them, replaces them and lists its threads
-by them. Every release reads the summary of a thread naming one pull request, which the operator
-settles, from a thread read, a list, and a wait, with its `links` and `settled_by`, and the settling
-message's `settles`, each exactly when the version its requests state has it; a release whose
-messages take `settles` settles a thread of its own, which the operator's reply ends. Any refusal of
-valid input fails it, and so does any answer the release cannot read. A tag whose version npm does
-not have yet, as for a minute after a release, fails it too, named with npm's own error, and so does
-a clone without tags. A new tool or field joins the suite. `scripts/check.sh --fast` skips the gate,
-which needs the network.
+would, over standard input and output, against the server at HEAD, whose other session's threads
+come first so a thread's number differs from its number within the session. A release stating a
+version below `oldest` must be refused on its first call with the answer to update its plugin, and
+nothing more; any other release is driven through register, approval and every tool, with the fields
+it sends: asks and answers, a withdrawal, a replacement, a stale write, a later message's ask,
+topic, detail and references, a reference to another thread, the list's filters and waits. It also
+reads messages carrying files, the operator's, which wakes its wait, and one of its own it replaces
+without keeping the file, with the messages' `attachments` and the thread's file totals passing
+through, drives `file_get` and `file_upload`, names pull requests and branches, replaces them and
+lists its threads by them, and reads the summary of a thread naming one pull request, which the
+operator settles, from a thread read, a list, and a wait, with its `links` and `settled_by`, and the
+settling message's `settles`; it settles a thread of its own, which the operator's reply ends. Any
+refusal of valid input fails it, and so does any answer the release cannot read. A tag whose version
+npm does not have yet, as for a minute after a release, fails it too, named with npm's own error,
+and so does a clone without tags. A new tool or field joins the suite. `scripts/check.sh --fast`
+skips the gate, which needs the network.
 
 ## Dependencies
 

@@ -19,9 +19,10 @@ let total: number;
 // The list's as_of, which each answer of the list carries.
 let asOf: string;
 
-const first = threadSummary({ number: 1, title: "Choose a database", last_seq: 3 });
+// Threads 41 to 43, as though other sessions' threads came first.
+const first = threadSummary({ id: 41, title: "Choose a database", last_seq: 3 });
 const second = threadSummary({
-  number: 2,
+  id: 42,
   title: "Pick a port",
   last_seq: 5,
   open_asks: {
@@ -35,7 +36,7 @@ const second = threadSummary({
   },
   status: "open",
 });
-const third = threadSummary({ number: 3, title: "Ship it", unread: 0, last_seq: 2 });
+const third = threadSummary({ id: 43, title: "Ship it", unread: 0, last_seq: 2 });
 
 const done: ThreadActionResult = { acted: [], declined: [], kept: [] };
 
@@ -49,7 +50,7 @@ beforeEach(() => {
   api.on("POST", "/threads/actions/matching", { body: done });
   // A thread a row opens.
   for (const thread of threads) {
-    api.on("GET", `/s/builder/main/threads/${thread.number}`, {
+    api.on("GET", `/t/${thread.id}`, {
       body: threadAnswer(thread, [message(1)]),
     });
   }
@@ -89,12 +90,7 @@ const action = (name: string) =>
   });
 const actionCalls = () => api.callsTo("POST", "/threads/actions");
 const said = () => waitFor(() => expect(screen.getByRole("status").textContent).not.toBe(""));
-const through = (thread: ThreadSummary) => ({
-  agent: thread.agent,
-  session: thread.session,
-  thread: thread.number,
-  through: thread.last_seq,
-});
+const through = (thread: ThreadSummary) => ({ thread_id: thread.id, through: thread.last_seq });
 
 // press holds a finger on an element for as long as a press takes, then
 // lifts it.
@@ -171,7 +167,7 @@ describe("the bar at the list's foot", () => {
 
   it("disables every action but Clear while more are selected than one action takes", async () => {
     threads = Array.from({ length: 501 }, (_, index) =>
-      threadSummary({ number: index + 1, title: `Thread ${index + 1}` }),
+      threadSummary({ id: index + 1, title: `Thread ${index + 1}` }),
     );
     total = 501;
     renderAt("/");
@@ -473,7 +469,7 @@ describe("selecting with a mouse", () => {
     expect(screen.queryByRole("button", { name: "Archive all read" })).toBeNull();
     // A row's link still opens its thread.
     fireEvent.click(shown("Choose a database"));
-    expect(window.location.pathname).toBe("/s/builder/main/threads/1");
+    expect(window.location.pathname).toBe("/t/41");
   });
 
   it("marks the threads selected read through the latest message each showed", async () => {
@@ -811,8 +807,8 @@ describe("selecting with a mouse", () => {
 
   it("moves focus to the row in its place, or the last, once a key's mark takes its row out of the list", async () => {
     api.on("POST", "/threads/actions", (call) => {
-      const { threads: marked } = call.body as { threads: { thread: number }[] };
-      threads = threads.filter((each) => !marked.some((one) => one.thread === each.number));
+      const { threads: marked } = call.body as { threads: { thread_id: number }[] };
+      threads = threads.filter((each) => !marked.some((one) => one.thread_id === each.id));
       total = threads.length;
       return { body: done };
     });
@@ -907,7 +903,7 @@ describe("selecting on a touch screen", () => {
     // checkboxes are gone.
     await waitFor(() => expect(rowCheckboxes()).toHaveLength(0));
     fireEvent.click(shown("Ship it"));
-    expect(window.location.pathname).toBe("/s/builder/main/threads/3");
+    expect(window.location.pathname).toBe("/t/43");
   });
 
   it("selects a row in place of following its pull request while a tap selects", async () => {

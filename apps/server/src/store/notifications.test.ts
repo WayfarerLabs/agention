@@ -26,14 +26,7 @@ import {
 } from "./notifications.ts";
 import { createSavedView, readView, removeSavedView, replaceSavedView } from "./saved-views.ts";
 import type { AgentMessage } from "./store.ts";
-import {
-  type Agent,
-  Fixture,
-  hour,
-  insertTestPasskey,
-  testOrigin,
-  threadTarget,
-} from "./test-fixture.ts";
+import { type Agent, Fixture, hour, insertTestPasskey, testOrigin } from "./test-fixture.ts";
 
 // Notifications in the store: which saved views notify, the devices that
 // receive them, and the check after an agent's message, with the mark that
@@ -49,6 +42,8 @@ beforeEach(() => {
   heard = [];
   fixture = new Fixture({ afterAgentMessage: (message) => heard.push(message) });
   builder = fixture.registerAgent("builder", "main");
+  // The other session's threads every fixture starts with notify nothing here.
+  heard.splice(0);
 });
 
 afterEach(() => {
@@ -121,26 +116,24 @@ function recorded(change: () => unknown): string[] {
   return eventsAfter(fixture.db, before).map((event) => event.action);
 }
 
-// The thread's mark, null when it has not notified since the operator last
-// read or archived it.
-const mark = (thread: number) =>
+// The mark of the builder's thread, by its number within the session, null
+// when it has not notified since the operator last read or archived it.
+const mark = (number: number) =>
   (
     fixture.db
-      .prepare(
-        `SELECT notified_seq FROM thread_marks m JOIN threads t ON t.id = m.thread_id
-         WHERE m.actor_id = 1 AND t.number = ?`,
-      )
-      .get(thread) as { notified_seq: number | null } | undefined
+      .prepare("SELECT notified_seq FROM thread_marks WHERE actor_id = 1 AND thread_id = ?")
+      .get(fixture.threadTarget(builder, number).id) as { notified_seq: number | null } | undefined
   )?.notified_seq ?? null;
 
 // checked runs the check on each message heard since the last call, as
-// agention serve does, answering the threads' numbers that notified.
+// agention serve does, answering the threads that notified by their numbers
+// within their sessions.
 function checked(): number[] {
   const numbers: number[] = [];
   for (const message of heard.splice(0)) {
     const notification = checkNotification(store(), message);
     if (notification !== undefined) {
-      numbers.push(notification.payload.thread);
+      numbers.push(fixture.numberOf(notification.payload.thread_id));
     }
   }
   return numbers;
@@ -221,14 +214,20 @@ describe("the check", () => {
   });
 
   it("answers the thread's title and why it needs the operator, never a message's text", () => {
-    fixture.createThread(builder, { title: "Release", text: "secret words", ...blockingAsk });
+    const { thread_id: id } = fixture.createThread(builder, {
+      title: "Release",
+      text: "secret words",
+      ...blockingAsk,
+    });
     const [message] = heard.splice(0);
     expect(checkNotification(store(), message as AgentMessage)?.payload).toEqual({
+      thread_id: id,
+      title: "Release",
+      why: "blocking",
+      // Old format (agention#218): the fields older service workers read.
       agent: "builder",
       session: "main",
       thread: 1,
-      title: "Release",
-      why: "blocking",
     });
   });
 
@@ -277,14 +276,14 @@ describe("the check", () => {
       startingView(),
       savedViewViewInput.parse({ view: { agent: ["builder"] } }),
     );
-    fixture.write(builder.identity, threadTarget(builder, thread.number), { text: "Again" });
+    fixture.write(builder.identity, { id: thread.thread_id }, { text: "Again" });
     expect(checked()).toEqual([1]);
   });
 
   it("stays quiet on an agent's settling message under a view hiding Settled threads", () => {
     removeSavedView(store(), operator(), startingView());
     notifyView(store(), operator(), save("Unsettled", { settled: "hide" }));
-    const thread = threadTarget(builder, fixture.createThread(builder).number);
+    const thread = { id: fixture.createThread(builder).thread_id };
     expect(checked()).toEqual([1]);
     markRead(store(), operator(), thread, markInput.parse({ through: 1 }));
     fixture.write(builder.identity, thread, { text: "Merged, so done.", settles: true });
@@ -319,7 +318,7 @@ describe("the check", () => {
 });
 
 describe("the mark", () => {
-  const target = (number: number) => threadTarget(builder, number);
+  const target = (number: number) => fixture.threadTarget(builder, number);
   const write = () =>
     fixture.write(builder.identity, target(1), { text: "More", asks: [blockingAsk.asks[0]] });
   const read = (through: number) =>

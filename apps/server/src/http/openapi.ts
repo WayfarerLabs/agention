@@ -12,6 +12,7 @@ import {
 import { JsonSchemas } from "@wayfarerlabs/agention-api/json-schemas";
 import { maxTokenLifetime } from "../auth/agent-tokens.ts";
 import { agentOperations, registration } from "./agent-operations.ts";
+import { servedAgentApiVersions } from "./agent-api-version.ts";
 import {
   type BytesAnswer,
   type BytesBody,
@@ -257,7 +258,7 @@ export function apiDocument(): JsonObject {
         "Agention bridge. Every body is JSON but a file's bytes, which an upload sends and a " +
         "file read answers, and every refusal is the shared error shape. " +
         `GET /api/operator lists the operator API versions the server serves; the agent API ` +
-        `serves versions ${agentApi.oldest} to ${agentApi.version}.`,
+        `serves ${servedAgentApiVersions}.`,
     },
     externalDocs: operatorApiGuide,
     tags: mounts.flatMap(({ tag, description }) =>
@@ -292,7 +293,7 @@ export function apiDocument(): JsonObject {
           in: "header",
           required: false,
           description:
-            `The agent API version the bridge speaks, ${agentApi.oldest} when absent; a ` +
+            "The agent API version the bridge speaks, 1 when absent; a " +
             "version the server does not serve is refused as unsupported_version.",
           schema: { type: "string", pattern: "^[1-9][0-9]*$" },
         },

@@ -4,7 +4,7 @@ import { issuePasskeyLink } from "../auth/passkey-links.ts";
 import { boundedUserAgent, peerAddress } from "../http/origin.ts";
 import { createApiKey } from "../auth/api-keys.ts";
 import { createGroup, createStore } from "../store/index.ts";
-import { type Agent, Fixture, testOrigin, threadTarget } from "../store/test-fixture.ts";
+import { type Agent, Fixture, testOrigin } from "../store/test-fixture.ts";
 import { openFailureQuery, recordFailure } from "./record.ts";
 import { eventsAfter, lastSeq, parsed, problemsOf } from "./test-events.ts";
 
@@ -26,7 +26,7 @@ describe("recording", () => {
   it("leaves no event for a write that fails", () => {
     fixture.createThread(agent, { asks: [{ question: "Ship it?" }] });
     const before = lastSeq(fixture.db);
-    const target = threadTarget(agent, 1);
+    const target = fixture.threadTarget(agent, 1);
     fixture.write(agent.identity, target, { text: "m" });
     expect(() =>
       fixture.write(agent.identity, target, { text: "stale", seen_through: 1 }),

@@ -6,7 +6,7 @@ import {
 } from "@wayfarerlabs/agention-api";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "../errors.ts";
-import { type Agent, Fixture, threadTarget } from "./test-fixture.ts";
+import { type Agent, Fixture, unusedThreadId } from "./test-fixture.ts";
 import { actOnMatchingThreads, actOnThreads } from "./thread-actions.ts";
 import { asOf, listThreads } from "./thread-lists.ts";
 
@@ -24,12 +24,12 @@ afterEach(() => {
   fixture.close();
 });
 
-const target = (number: number, of: Agent = agent) => threadTarget(of, number);
+const target = (number: number, of: Agent = agent) => fixture.threadTarget(of, number);
 const shown = (number: number, through: number, of: Agent = agent) => ({
-  ...target(number, of),
+  thread_id: target(number, of).id,
   through,
 });
-const named = (number: number, of: Agent = agent) => target(number, of);
+const named = (number: number, of: Agent = agent) => ({ thread_id: target(number, of).id });
 
 const act = (action: ThreadAction, threads: ReturnType<typeof shown>[]) =>
   actOnThreads(fixture.store, fixture.operator, { action, threads });
@@ -54,7 +54,7 @@ const actMatching = (
 // route reads it.
 function listed(query: Record<string, string> = {}): string[] {
   return listThreads(fixture.store, fixture.operator, threadsQuery.parse(query)).threads.map(
-    (thread) => `${thread.agent}/${thread.number}`,
+    (thread) => `${thread.agent}/${fixture.numberOf(thread.id)}`,
   );
 }
 
@@ -177,13 +177,11 @@ describe("acting on threads named one by one", () => {
       code: "invalid_input",
       field: "threads.1.through",
     });
-    expect(attempt([shown(1, 1), shown(3, 1)])).toEqual({ code: "not_found", field: "threads.1" });
-    expect(
-      attempt([
-        shown(1, 1),
-        shown(1, 1, { ...agent, target: { agent: "nobody", session: "main" } }),
-      ]),
-    ).toEqual({
+    expect(attempt([shown(1, 1), { thread_id: unusedThreadId, through: 1 }])).toEqual({
+      code: "not_found",
+      field: "threads.1",
+    });
+    expect(attempt([shown(1, 1), { ...shown(1, 1), thread_id: unusedThreadId }])).toEqual({
       code: "not_found",
       field: "threads.1",
     });
@@ -215,11 +213,11 @@ describe("acting on the threads the filters keep", () => {
       kept: [],
     });
     expect(listed()).toEqual([]);
-    expect(actMatching("unread", { include_archived: true }).acted).toEqual([
-      named(1),
-      named(2),
-      named(1, other),
-    ]);
+    // The other session's threads, which every fixture starts with, and the
+    // operator archived, come first: they were created first.
+    expect(
+      actMatching("unread", { include_archived: true, agent: ["builder", "reviewer"] }).acted,
+    ).toEqual([named(1), named(2), named(1, other)]);
   });
 
   it("keeps only the threads whose live messages name a pull request the filters name", () => {

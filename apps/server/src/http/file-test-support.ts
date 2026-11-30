@@ -1,7 +1,12 @@
 // Uploads and file reads through the app, on the agent or the web mount, for
 // the HTTP tests of files; operator-files.test.ts calls the operator mount
 // with keys itself.
-import { type ErrorBody, type UploadResult } from "@wayfarerlabs/agention-api";
+import {
+  agentApi,
+  agentApiHeader,
+  type ErrorBody,
+  type UploadResult,
+} from "@wayfarerlabs/agention-api";
 import { type AgentKey, type Harness, host, origin, sessionCookie } from "./test-harness.ts";
 
 export type Mount = "agent" | "web";
@@ -22,7 +27,10 @@ export async function mountHeaders(
   method: string,
 ): Promise<Record<string, string>> {
   if (mount === "agent") {
-    return { authorization: `Bearer ${await harness.token(agent)}` };
+    return {
+      authorization: `Bearer ${await harness.token(agent)}`,
+      [agentApiHeader]: String(agentApi.version),
+    };
   }
   return {
     cookie: `${sessionCookie}=${harness.cookie}`,
@@ -109,7 +117,7 @@ export async function readFile(
   return send(
     harness,
     method,
-    `/api/${mount}/s/builder/main/threads/1/messages/${seq}/files/${encodeURIComponent(name)}${query}`,
+    `/api/${mount}/t/${harness.threadId("builder", "main", 1)}/messages/${seq}/files/${encodeURIComponent(name)}${query}`,
     { ...(await mountHeaders(harness, mount, agent, method)), ...options.headers },
   );
 }

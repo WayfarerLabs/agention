@@ -167,7 +167,7 @@ export function NewThreadSheet({
       (result) => result !== undefined,
     );
     if (result !== undefined && stillOpen()) {
-      navigate(threadHref(agent, session.session, result.number));
+      navigate(threadHref(result.thread_id));
     }
   };
 

@@ -60,8 +60,9 @@ function sequencesOf(messages: unknown): number[] {
   return (messages as { seq: number }[]).map((message) => message.seq);
 }
 
+// numbersOf reads the threads of a list by their numbers within builder/main.
 function numbersOf(threads: unknown): number[] {
-  return (threads as { number: number }[]).map((thread) => thread.number);
+  return (threads as { id: number }[]).map((thread) => harness.server.fixture.numberOf(thread.id));
 }
 
 describe("a result over the cap", () => {
@@ -70,7 +71,9 @@ describe("a result over the cap", () => {
     for (let i = 0; i < 8; i++) {
       await harness.operatorWrites(1, { text: "Notes.", detail: "m".repeat(9_000) });
     }
-    const answer = await bridge.call("thread_get", { thread: 1 });
+    const answer = await bridge.call("thread_get", {
+      thread_id: harness.threadId("builder", "main", 1),
+    });
     withinCap(answer);
     expect(sequencesOf((answer.json as { messages: unknown }).messages)).toEqual([1, 2, 3, 4]);
   });
@@ -80,7 +83,10 @@ describe("a result over the cap", () => {
     for (let i = 0; i < 3; i++) {
       await harness.operatorWrites(1, { text: "Notes.", detail: "m".repeat(20_000) });
     }
-    const answer = await bridge.call("thread_get", { thread: 1, after: 1 });
+    const answer = await bridge.call("thread_get", {
+      thread_id: harness.threadId("builder", "main", 1),
+      after: 1,
+    });
     withinCap(answer);
     expect(sequencesOf((answer.json as { messages: unknown }).messages)).toEqual([2]);
   });
@@ -162,7 +168,7 @@ describe("a result over the cap", () => {
 
   it("stops asking again from a server that ignores the page size", async () => {
     await startThread("r1");
-    const path = "/api/agent/s/builder/main/threads/1";
+    const path = `/api/agent/t/${String(harness.threadId("builder", "main", 1))}`;
     let asked = 0;
     harness.beforeRequest = (request) => {
       if (request.method !== "GET" || new URL(request.url).pathname !== path) {
@@ -174,9 +180,11 @@ describe("a result over the cap", () => {
         text: "Notes.",
         detail: "m".repeat(20_000),
       }));
-      return serverJson({ thread: { number: 1, last_seq: 3 }, messages, cursors: {} });
+      return serverJson({ thread: { id: 1, last_seq: 3 }, messages, cursors: {} });
     };
-    const answer = await bridge.call("thread_get", { thread: 1 });
+    const answer = await bridge.call("thread_get", {
+      thread_id: harness.threadId("builder", "main", 1),
+    });
     withinCap(answer);
     expect(asked).toBe(2);
     expect((answer.json as { omitted: unknown }).omitted).toBeDefined();
@@ -191,7 +199,7 @@ describe("a result over the cap", () => {
       }
       // Twenty threads, each leading with a question of about 2,400 bytes.
       const threads = Array.from({ length: 20 }, (_, i) => ({
-        number: i + 1,
+        id: i + 1,
         open_asks: {
           asks: [{ number: 1, seq: 1 }],
           lead: { number: 1, seq: 1, question: astral(600) },
@@ -222,7 +230,7 @@ describe("a result over the cap", () => {
       }
       // Twenty threads, each naming one branch whose URL takes 2,048 bytes.
       const threads = Array.from({ length: 20 }, (_, i) => ({
-        number: i + 1,
+        id: i + 1,
         links: { pull_requests: 0, branches: 1, branch: branches(1, i, 2_048)[0] },
       }));
       return serverJson({ threads });
@@ -244,7 +252,9 @@ describe("a result over the cap", () => {
     const line = "- A finding, with the evidence for it and what it means for the choice.\n";
     const detail = line.repeat(Math.ceil(20_000 / line.length)).slice(0, 20_000);
     await startThread("r1", { text, detail, asks: [{ question: "Which?" }] });
-    const answer = await bridge.call("thread_get", { thread: 1 });
+    const answer = await bridge.call("thread_get", {
+      thread_id: harness.threadId("builder", "main", 1),
+    });
     withinCap(answer);
     const result = answer.json as { messages: object[]; omitted?: string[] };
     expect(result.omitted).toBeUndefined();
@@ -255,14 +265,18 @@ describe("a result over the cap", () => {
     await startThread("r1");
     // Three bytes each: 60,000 bytes of detail.
     await bridge.ok("message_send", {
-      thread: 1,
+      thread_id: harness.threadId("builder", "main", 1),
       request_id: "r2",
       seen_through: 1,
       text: "Summary.",
       detail: "\u20ac".repeat(20_000),
       asks: [{ question: "Still on?" }],
     });
-    const answer = await bridge.call("thread_get", { thread: 1, after: 1, limit: 1 });
+    const answer = await bridge.call("thread_get", {
+      thread_id: harness.threadId("builder", "main", 1),
+      after: 1,
+      limit: 1,
+    });
     withinCap(answer);
     const result = answer.json as { messages: object[]; omitted: string[] };
     expect(result.omitted).toEqual(["messages.0.detail"]);
@@ -274,7 +288,7 @@ describe("a result over the cap", () => {
 
   it("leaves out a message's files when they alone are too long", async () => {
     await startThread("r1");
-    const path = "/api/agent/s/builder/main/threads/1";
+    const path = `/api/agent/t/${String(harness.threadId("builder", "main", 1))}`;
     harness.beforeRequest = (request) => {
       if (request.method !== "GET" || new URL(request.url).pathname !== path) {
         return undefined;
@@ -288,12 +302,14 @@ describe("a result over the cap", () => {
         type: "text/plain",
       }));
       return serverJson({
-        thread: { number: 1, last_seq: 1 },
+        thread: { id: 1, last_seq: 1 },
         messages: [{ seq: 1, text: "Files.", attachments }],
         cursors: {},
       });
     };
-    const answer = await bridge.call("thread_get", { thread: 1 });
+    const answer = await bridge.call("thread_get", {
+      thread_id: harness.threadId("builder", "main", 1),
+    });
     withinCap(answer);
     const result = answer.json as { messages: object[]; omitted: string[] };
     expect(result.omitted).toEqual(["messages.0.attachments"]);
@@ -302,7 +318,9 @@ describe("a result over the cap", () => {
 
   it("leaves out references when they alone are too long", async () => {
     await startThread("r1", { text: "Details.", references: references(2_048) });
-    const answer = await bridge.call("thread_get", { thread: 1 });
+    const answer = await bridge.call("thread_get", {
+      thread_id: harness.threadId("builder", "main", 1),
+    });
     withinCap(answer);
     const result = answer.json as { messages: object[]; omitted: string[] };
     expect(result.omitted).toEqual(["messages.0.references"]);
@@ -316,7 +334,10 @@ describe("a result over the cap", () => {
     for (let i = 0; i < 3; i++) {
       await harness.operatorWrites(1, { text: "Notes.", detail: "m".repeat(10_000) });
     }
-    const answer = await bridge.call("thread_get", { thread: 1, after: 1 });
+    const answer = await bridge.call("thread_get", {
+      thread_id: harness.threadId("builder", "main", 1),
+      after: 1,
+    });
     withinCap(answer);
     const result = answer.json as Record<string, unknown>;
     expect(sequencesOf(result.messages)).toEqual([2, 3, 4]);
@@ -324,14 +345,20 @@ describe("a result over the cap", () => {
     expect(result).not.toHaveProperty("branches");
     expect(result.pull_requests).toEqual({ links: [], truncated: false });
     // Fewer messages bring the roll-up back.
-    const fewer = await bridge.ok("thread_get", { thread: 1, after: 1, limit: 1 });
+    const fewer = await bridge.ok("thread_get", {
+      thread_id: harness.threadId("builder", "main", 1),
+      after: 1,
+      limit: 1,
+    });
     expect(fewer).not.toHaveProperty("omitted");
     expect((fewer.branches as { links: unknown[] }).links).toHaveLength(13);
   });
 
   it("leaves out a message's branches when they alone are too long", async () => {
     await startThread("r1", { text: "Branches.", branches: branches(20, 0, 2_048) });
-    const answer = await bridge.call("thread_get", { thread: 1 });
+    const answer = await bridge.call("thread_get", {
+      thread_id: harness.threadId("builder", "main", 1),
+    });
     withinCap(answer);
     const result = answer.json as { messages: object[]; omitted: string[] };
     expect(result.omitted).toEqual(["branches", "messages.0.branches"]);
@@ -341,7 +368,10 @@ describe("a result over the cap", () => {
   it("counts bytes of UTF-8, not UTF-16 code units", async () => {
     // Three bytes each, but one code unit: 20,000 code units, 60,000 bytes.
     await startThread("r1", { text: "Summary.", detail: "\u20ac".repeat(20_000) });
-    const answer = await bridge.call("thread_get", { thread: 1, limit: 1 });
+    const answer = await bridge.call("thread_get", {
+      thread_id: harness.threadId("builder", "main", 1),
+      limit: 1,
+    });
     expect(answer.text.length).toBeLessThan(maxResultBytes);
     withinCap(answer);
     expect((answer.json as { omitted: string[] }).omitted).toEqual(["messages.0.detail"]);
@@ -356,7 +386,9 @@ describe("a result over the cap", () => {
       references: references(2_048),
       asks: [{ question: "q", suggestions: [{ label: "a", description: "d".repeat(300) }] }],
     });
-    const answer = await bridge.call("thread_get", { thread: 1 });
+    const answer = await bridge.call("thread_get", {
+      thread_id: harness.threadId("builder", "main", 1),
+    });
     withinCap(answer);
     const result = answer.json as { messages: object[]; omitted: string[] };
     expect(result.omitted).toEqual(["messages.0.references", "messages.0.detail"]);
@@ -370,8 +402,15 @@ describe("a result over the cap", () => {
     const asks = Array.from({ length: 10 }, () => ({ question: astral(300) }));
     await startThread("r1", { asks });
     const withdrawals = asks.map((_, i) => ({ ask: i + 1, reason: astral(300) }));
-    await bridge.ok("message_send", { thread: 1, request_id: "w", seen_through: 1, withdrawals });
-    const answer = await bridge.call("thread_get", { thread: 1 });
+    await bridge.ok("message_send", {
+      thread_id: harness.threadId("builder", "main", 1),
+      request_id: "w",
+      seen_through: 1,
+      withdrawals,
+    });
+    const answer = await bridge.call("thread_get", {
+      thread_id: harness.threadId("builder", "main", 1),
+    });
     withinCap(answer);
     const result = answer.json as { messages: object[]; omitted?: string[] };
     expect(result.messages).toHaveLength(2);
@@ -386,7 +425,9 @@ describe("a result over the cap", () => {
       fallback: astral(1_000),
     }));
     await startThread("r1", { asks });
-    const answer = await bridge.call("thread_get", { thread: 1 });
+    const answer = await bridge.call("thread_get", {
+      thread_id: harness.threadId("builder", "main", 1),
+    });
     withinCap(answer);
     const result = answer.json as { messages: { asks: object[] }[]; omitted: string[] };
     expect(result.omitted.length).toBeGreaterThan(0);
@@ -422,18 +463,22 @@ describe("a result over the cap", () => {
     ["messages.0.withdrawals.0.reason", { message: { withdrawals: [{ ask: 1, reason: over }] } }],
   ])("leaves out %s, as every other text", async (path, { thread = {}, message = {} }) => {
     await startThread("r1");
-    const threadPath = "/api/agent/s/builder/main/threads/1";
+    const threadPath = `/api/agent/t/${String(harness.threadId("builder", "main", 1))}`;
     harness.beforeRequest = (request) => {
       if (request.method !== "GET" || new URL(request.url).pathname !== threadPath) {
         return undefined;
       }
       return serverJson({
-        thread: { number: 1, last_seq: 2, ...thread },
+        thread: { id: 1, last_seq: 2, ...thread },
         messages: [{ seq: 2, ...message }],
         cursors: {},
       });
     };
-    const answer = await bridge.call("thread_get", { thread: 1, after: 1, limit: 1 });
+    const answer = await bridge.call("thread_get", {
+      thread_id: harness.threadId("builder", "main", 1),
+      after: 1,
+      limit: 1,
+    });
     withinCap(answer);
     expect((answer.json as { omitted: string[] }).omitted).toEqual([path]);
   });
@@ -443,13 +488,15 @@ describe("a result over the cap", () => {
     await startThread("r1", { asks });
     for (let seq = 1; seq < 200; seq++) {
       await bridge.ok("message_send", {
-        thread: 1,
+        thread_id: harness.threadId("builder", "main", 1),
         request_id: `m${seq}`,
         seen_through: seq,
         asks,
       });
     }
-    const answer = await bridge.call("thread_get", { thread: 1 });
+    const answer = await bridge.call("thread_get", {
+      thread_id: harness.threadId("builder", "main", 1),
+    });
     withinCap(answer);
     const { thread } = answer.json as {
       thread: { open_asks: { asks: unknown[]; count: number } };
@@ -467,7 +514,7 @@ describe("a stale error over the error limit", () => {
       await harness.operatorWrites(1, { text: "Notes.", detail: "m".repeat(4_000) });
     }
     const answer = await bridge.call("message_send", {
-      thread: 1,
+      thread_id: harness.threadId("builder", "main", 1),
       request_id: "r2",
       seen_through: 1,
       text: "Late.",
@@ -487,7 +534,7 @@ describe("a stale error over the error limit", () => {
       await harness.operatorWrites(1, { text: "Notes.", detail: "\u20ac".repeat(2_000) });
     }
     const answer = await bridge.call("message_send", {
-      thread: 1,
+      thread_id: harness.threadId("builder", "main", 1),
       request_id: "r2",
       seen_through: 1,
       text: "Late.",
@@ -502,7 +549,7 @@ describe("a stale error over the error limit", () => {
     await startThread("r1");
     await harness.operatorWrites(1, { text: "Notes.", detail: "m".repeat(12_000) });
     const answer = await bridge.call("message_send", {
-      thread: 1,
+      thread_id: harness.threadId("builder", "main", 1),
       request_id: "r2",
       seen_through: 1,
       text: "Late.",

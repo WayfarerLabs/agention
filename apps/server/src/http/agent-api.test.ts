@@ -1,11 +1,8 @@
 import {
   agentApi,
   agentApiHeader,
-  codeLinksAgentApiVersion,
   type ErrorBody,
   formatTimestamp,
-  settledAgentApiVersion,
-  summaryLinksAgentApiVersion,
   type ThreadGetResult,
   type ThreadPage,
   type WaitResult,
@@ -13,9 +10,10 @@ import {
 import { registrationCode } from "@wayfarerlabs/agention-api/registration-code";
 import { SignJWT } from "jose";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { hour } from "../store/test-fixture.ts";
+import { hour, unusedThreadId } from "../store/test-fixture.ts";
 import { seenFailureLogInterval } from "./agent-api.ts";
 import {
+  agentHeaders,
   type AgentKey,
   codeOf,
   Harness,
@@ -56,7 +54,9 @@ describe("agent tokens", () => {
   });
 
   it("refuse a request without a token", async () => {
-    const response = await harness.request("GET", "/api/agent/s/builder/main/threads");
+    const response = await harness.request("GET", "/api/agent/s/builder/main/threads", {
+      headers: agentHeaders,
+    });
     expect(response.status).toBe(401);
     expect(codeOf(response)).toBe("unauthenticated");
   });
@@ -68,7 +68,7 @@ describe("agent tokens", () => {
   ])("refuse %s", async (_, header) => {
     const token = await harness.token(approved);
     const response = await harness.request("GET", "/api/agent/s/builder/main/threads", {
-      headers: { authorization: header(token) },
+      headers: { ...agentHeaders, authorization: header(token) },
     });
     expect(codeOf(response)).toBe("unauthenticated");
   });
@@ -118,7 +118,7 @@ describe("agent tokens", () => {
     const unsigned = `${base64url({ alg: "none", kid: approved.publicKey })}.${base64url(claims)}.`;
     for (const token of [hmac, ed25519, unsigned]) {
       const response = await harness.request("GET", "/api/agent/s/builder/main/threads", {
-        headers: { authorization: `Bearer ${token}` },
+        headers: { ...agentHeaders, authorization: `Bearer ${token}` },
       });
       expect(codeOf(response)).toBe("unauthenticated");
     }
@@ -263,7 +263,7 @@ describe("registration", () => {
       registration: { status: "revoked", granted: { credential_active: false } },
     });
     expect((await harness.register(approved, "builder", "main")).status).toBe("revoked");
-    const thread = await harness.web("GET", "/s/builder/main/threads/1");
+    const thread = await harness.web("GET", `/t/${harness.threadId("builder", "main", 1)}`);
     expect(thread.status).toBe(200);
   });
 });
@@ -302,14 +302,20 @@ describe("the long poll", () => {
     await created();
     const pending = wait(approved, "wait=25");
     await waiting();
-    const answer = await harness.web("POST", "/s/builder/main/threads/1/messages", {
-      request_id: "w-1",
-      seen_through: 1,
-      text: "here",
-    });
+    const answer = await harness.web(
+      "POST",
+      `/t/${harness.threadId("builder", "main", 1)}/messages`,
+      {
+        request_id: "w-1",
+        seen_through: 1,
+        text: "here",
+      },
+    );
     expect(answer.status).toBe(200);
     const result = await pending;
-    expect((result.body as WaitResult).threads.map((thread) => thread.number)).toEqual([1]);
+    expect((result.body as WaitResult).threads.map((thread) => thread.id)).toEqual([
+      harness.threadId("builder", "main", 1),
+    ]);
   });
 
   it("ends as unauthenticated when its credential is revoked", async () => {
@@ -361,9 +367,7 @@ describe("presence", () => {
     const first = harness.fixture.now;
     expect(lastSeen()).toBe(first);
     harness.fixture.advance(30_000);
-    expect(codeOf(await harness.agent(approved, "GET", "/s/builder/main/threads/9"))).toBe(
-      "not_found",
-    );
+    expect(codeOf(await harness.agent(approved, "GET", `/t/${unusedThreadId}`))).toBe("not_found");
     expect(lastSeen()).toBe(first);
     harness.fixture.advance(30_000);
     expect(codeOf(await harness.agent(approved, "GET", "/s/builder/main/threads?limit=0"))).toBe(
@@ -405,7 +409,7 @@ describe("presence", () => {
 
   it("show to the operator alone, with whether a thread is stranded", async () => {
     await harness.agent(approved, "POST", "/s/builder/main/threads", newThread("r-1"));
-    await harness.web("POST", "/s/builder/main/threads/1/messages", {
+    await harness.web("POST", `/t/${harness.threadId("builder", "main", 1)}/messages`, {
       request_id: "o-1",
       seen_through: 1,
       text: "Over to you.",
@@ -425,7 +429,8 @@ describe("presence", () => {
 });
 
 describe("agent session routes", () => {
-  const thread = "/s/builder/main/threads/1";
+  // builder/main's thread 1, read as each test runs.
+  const thread = () => `/t/${harness.threadId("builder", "main", 1)}`;
 
   it("start, list, read, write to, mark and archive a thread", async () => {
     const created = await harness.agent(
@@ -434,38 +439,40 @@ describe("agent session routes", () => {
       "/s/builder/main/threads",
       newThread("r-1", { asks: [{ question: "Ship it?" }] }),
     );
-    expect(created.body).toEqual({ number: 1, seq: 1 });
+    expect(created.body).toEqual({ thread_id: harness.threadId("builder", "main", 1), seq: 1 });
     const listed = await harness.agent(
       approved,
       "GET",
       "/s/builder/main/threads?status=open&search=quest",
     );
-    expect((listed.body as ThreadPage).threads.map((t) => t.number)).toEqual([1]);
-    expect((await harness.agent(approved, "GET", thread)).status).toBe(200);
-    const sent = await harness.agent(approved, "POST", `${thread}/messages`, {
+    expect((listed.body as ThreadPage).threads.map((t) => t.id)).toEqual([
+      harness.threadId("builder", "main", 1),
+    ]);
+    expect((await harness.agent(approved, "GET", thread())).status).toBe(200);
+    const sent = await harness.agent(approved, "POST", `${thread()}/messages`, {
       request_id: "r-2",
       seen_through: 1,
       text: "more detail",
     });
-    expect(sent.body).toEqual({ number: 1, seq: 2 });
-    const read = await harness.agent(approved, "POST", `${thread}/read`, { through: 2 });
+    expect(sent.body).toEqual({ thread_id: harness.threadId("builder", "main", 1), seq: 2 });
+    const read = await harness.agent(approved, "POST", `${thread()}/read`, { through: 2 });
     expect(read.body).toEqual({ cursors: { requester: 2, audience: 0 } });
-    const archived = await harness.agent(approved, "POST", `${thread}/archive`, { through: 2 });
+    const archived = await harness.agent(approved, "POST", `${thread()}/archive`, { through: 2 });
     expect(archived.body).toEqual({ marks: { read_through: 2, archived_through: 2 } });
   });
 
   it("mark a thread unread from the operator's message", async () => {
     await harness.agent(approved, "POST", "/s/builder/main/threads", newThread("r-1"));
-    await harness.web("POST", `${thread}/messages`, {
+    await harness.web("POST", `${thread()}/messages`, {
       request_id: "o-1",
       seen_through: 1,
       text: "Answered.",
     });
-    await harness.agent(approved, "POST", `${thread}/read`, { through: 2 });
-    const unread = await harness.agent(approved, "POST", `${thread}/unread`, { from: 2 });
+    await harness.agent(approved, "POST", `${thread()}/read`, { through: 2 });
+    const unread = await harness.agent(approved, "POST", `${thread()}/unread`, { from: 2 });
     expect(unread.body).toEqual({ cursors: { requester: 1, audience: 2 } });
     for (const from of [undefined, 0, 3]) {
-      const refused = await harness.agent(approved, "POST", `${thread}/unread`, { from });
+      const refused = await harness.agent(approved, "POST", `${thread()}/unread`, { from });
       expect(codeOf(refused)).toBe("invalid_input");
       expect((refused.body as ErrorBody).error.field).toBe("from");
     }
@@ -479,18 +486,23 @@ describe("agent session routes", () => {
       ["GET", "/s/builder/main/threads?status=closed", undefined, "status"],
       ["GET", "/s/builder/main/threads?status=open&status=none", undefined, "status"],
       ["POST", "/s/builder/main/threads", newThread("r-1", { topic: "Auth" }), "topic"],
-      ["POST", `${thread}/messages`, { request_id: "m", seen_through: 1, topic: "a/b" }, "topic"],
+      [
+        "POST",
+        `/t/${unusedThreadId}/messages`,
+        { request_id: "m", seen_through: 1, topic: "a/b" },
+        "topic",
+      ],
       ["GET", "/s/builder/main/threads?topic=builder/main/auth", undefined, "topic"],
       ["GET", "/s/builder/main/threads?pull_request=acme/agention", undefined, "pull_request"],
       ["GET", "/s/builder/main/threads?branch=acme/agention:a..b", undefined, "branch"],
       [
         "POST",
-        `${thread}/messages`,
+        `/t/${unusedThreadId}/messages`,
         { request_id: "m", seen_through: 1, branches: [{ repo: "acme", branch: "main" }] },
         "branches.0.repo",
       ],
       ["GET", "/s/builder/main/wait?wait=26", undefined, "wait"],
-      ["GET", "/s/builder/main/threads/x", undefined, "thread"],
+      ["GET", "/t/x", undefined, "id"],
       ["GET", "/s/Builder/main/threads", undefined, "agent"],
     ];
     for (const [method, path, body, field] of cases) {
@@ -510,22 +522,22 @@ describe("agent session routes", () => {
       "/s/builder/main/threads",
       newThread("r-1", { text, detail }),
     );
-    expect(created.body).toEqual({ number: 2, seq: 1 });
-    const sent = await harness.agent(approved, "POST", `${thread}/messages`, {
+    expect(created.body).toEqual({ thread_id: harness.threadId("builder", "main", 2), seq: 1 });
+    const sent = await harness.agent(approved, "POST", `${thread()}/messages`, {
       request_id: "a-1",
       seen_through: 1,
       text,
       detail,
     });
-    expect(sent.body).toEqual({ number: 1, seq: 2 });
-    const answered = await harness.web("POST", `${thread}/messages`, {
+    expect(sent.body).toEqual({ thread_id: harness.threadId("builder", "main", 1), seq: 2 });
+    const answered = await harness.web("POST", `${thread()}/messages`, {
       request_id: "o-1",
       seen_through: 2,
       text,
       detail,
     });
-    expect(answered.body).toEqual({ number: 1, seq: 3 });
-    for (const read of [harness.agent(approved, "GET", thread), harness.web("GET", thread)]) {
+    expect(answered.body).toEqual({ thread_id: harness.threadId("builder", "main", 1), seq: 3 });
+    for (const read of [harness.agent(approved, "GET", thread()), harness.web("GET", thread())]) {
       const { messages } = (await read).body as ThreadGetResult;
       expect(messages.slice(1).map((message) => [message.text, message.detail])).toEqual([
         [text, detail],
@@ -547,15 +559,21 @@ describe("agent session routes", () => {
     const numbers = async (query: string) =>
       (
         (await harness.agent(approved, "GET", `/s/builder/main/threads?${query}`)).body as {
-          threads: { number: number }[];
+          threads: { id: number }[];
         }
-      ).threads.map((each) => each.number);
+      ).threads.map((each) => harness.fixture.numberOf(each.id));
     expect(await numbers(`pull_request=${encodeURIComponent("Acme/Agention#135")}`)).toEqual([1]);
     expect(await numbers(`branch=${encodeURIComponent("acme/agention:feat/a#1")}`)).toEqual([1]);
     expect(await numbers(`branch=${encodeURIComponent("acme/agention:feat/a")}`)).toEqual([]);
-    const read = await harness.agent(approved, "GET", "/s/builder/main/threads/1", undefined, {
-      headers: { [agentApiHeader]: String(agentApi.version) },
-    });
+    const read = await harness.agent(
+      approved,
+      "GET",
+      `/t/${harness.threadId("builder", "main", 1)}`,
+      undefined,
+      {
+        headers: { [agentApiHeader]: String(agentApi.version) },
+      },
+    );
     expect(read.body).toMatchObject({
       messages: [{ pull_requests: [pull], branches: [branch] }],
       pull_requests: { links: [pull], truncated: false },
@@ -564,11 +582,11 @@ describe("agent session routes", () => {
   });
 
   it("refuses a body that is not JSON", async () => {
-    const asText = await harness.agent(approved, "POST", `${thread}/read`, "{}", {
+    const asText = await harness.agent(approved, "POST", `/t/${unusedThreadId}/read`, "{}", {
       headers: { "content-type": "text/plain" },
     });
     expect(codeOf(asText)).toBe("invalid_input");
-    const malformed = await harness.agent(approved, "POST", `${thread}/read`, "{");
+    const malformed = await harness.agent(approved, "POST", `/t/${unusedThreadId}/read`, "{");
     expect(codeOf(malformed)).toBe("invalid_input");
   });
 
@@ -593,14 +611,16 @@ describe("the agent API version", () => {
         agent: "builder",
         session: "main",
       }),
-      await harness.request("GET", "/api/agent/s/builder/main/threads"),
+      await harness.request("GET", "/api/agent/s/builder/main/threads", {
+        headers: agentHeaders,
+      }),
       await harness.agent(approved, "GET", "/s/builder/main/threads?limit=0"),
       await harness.agent(approved, "GET", "/s/builder/main/topics"),
       await harness.agent(approved, "GET", "/s/builder/main/threads", undefined, {
         headers: { [agentApiHeader]: String(agentApi.version + 1) },
       }),
       await harness.request("GET", "/api/agent/registrations", {
-        headers: { host: "elsewhere.test" },
+        headers: { ...agentHeaders, host: "elsewhere.test" },
       }),
     ];
     expect(responses.map((response) => response.status)).toEqual([
@@ -619,150 +639,34 @@ describe("the agent API version", () => {
     expect(stated(response)).toBeNull();
   });
 
-  it("serves a request without the header as version 1, and one stating its own", async () => {
-    for (const version of [undefined, "1", String(agentApi.version)]) {
-      const headers = version === undefined ? {} : { [agentApiHeader]: version };
-      expect([version, codeOf(await list(approved, { headers }))]).toEqual([version, "ok"]);
-    }
-  });
-
-  it("leaves pull requests and branches out of answers to a version before them", async () => {
-    const pull = { repo: "acme/agention", number: 135 };
-    const branch = { repo: "acme/agention", branch: "feat/links" };
-    await harness.agent(
-      approved,
-      "POST",
-      "/s/builder/main/threads",
-      newThread("r-1", { pull_requests: [pull], branches: [branch] }),
-    );
-    // What a bridge stating the version reads: the thread, its first message
-    // and the first message a stale write missed.
-    const answers = async (version: string | undefined) => {
-      const headers = version === undefined ? {} : { [agentApiHeader]: version };
-      const read = await harness.agent(approved, "GET", "/s/builder/main/threads/1", undefined, {
-        headers,
+  it("refuses a bridge released before threads were numbered across the system, before authenticating", async () => {
+    // A missing header means 1, the version of every bridge before the
+    // header; 8 was the last before version 9 numbered threads across the
+    // system, which is also the oldest this server serves.
+    expect(agentApi.oldest).toBe(9);
+    const key = newAgentKey();
+    const register = async (version: string | undefined) =>
+      harness.request("POST", "/api/agent/registrations", {
+        body: { agent: "builder", session: "second" },
+        headers: {
+          authorization: `Bearer ${await harness.token(key)}`,
+          ...(version === undefined ? {} : { [agentApiHeader]: version }),
+        },
       });
-      const stale = await harness.agent(
-        approved,
-        "POST",
-        "/s/builder/main/threads/1/messages",
-        { request_id: `r-${version ?? "none"}`, seen_through: 0, text: "Late." },
-        { headers },
-      );
-      const { messages, ...thread } = read.body as { messages: object[] };
-      return [thread, messages[0], (stale.body as ErrorBody).error.missed?.[0]];
-    };
-    for (const version of [undefined, String(codeLinksAgentApiVersion - 1)]) {
-      for (const answer of await answers(version)) {
-        expect([version, answer]).toEqual([version, expect.objectContaining({})]);
-        expect(answer).not.toHaveProperty("pull_requests");
-        expect(answer).not.toHaveProperty("branches");
-      }
+    const registrations = () =>
+      harness.fixture.db.prepare("SELECT count(*) AS n FROM registrations").get();
+    const before = registrations();
+    for (const version of [undefined, "1", "8"]) {
+      const response = await register(version);
+      expect([version, response.status, codeOf(response)]).toEqual([
+        version,
+        400,
+        "unsupported_version",
+      ]);
+      expect(response.headers.get(agentApiHeader)).toBe(String(agentApi.version));
     }
-    const [thread, message, missed] = await answers(String(agentApi.version));
-    expect(thread).toMatchObject({
-      pull_requests: { links: [pull] },
-      branches: { links: [branch] },
-    });
-    for (const answer of [message, missed]) {
-      expect(answer).toMatchObject({ seq: 1, pull_requests: [pull], branches: [branch] });
-    }
-  });
-
-  it("leaves links out of the thread summaries answered to a version before them", async () => {
-    const pull = { repo: "acme/agention", number: 135 };
-    await harness.agent(
-      approved,
-      "POST",
-      "/s/builder/main/threads",
-      newThread("r-1", { pull_requests: [pull] }),
-    );
-    await harness.web("POST", "/s/builder/main/threads/1/messages", {
-      request_id: "o-1",
-      seen_through: 1,
-      text: "Seen it.",
-    });
-    // The summaries a bridge stating the version reads: a thread's, and those
-    // of a list and a wait.
-    const summaries = async (version: string | undefined) => {
-      const headers = version === undefined ? {} : { [agentApiHeader]: version };
-      const read = async (path: string) =>
-        (await harness.agent(approved, "GET", `/s/builder/main${path}`, undefined, { headers }))
-          .body as { thread?: object; threads?: object[] };
-      return [
-        (await read("/threads/1")).thread,
-        ...((await read("/threads")).threads ?? []),
-        ...((await read("/wait")).threads ?? []),
-      ];
-    };
-    for (const version of [undefined, String(summaryLinksAgentApiVersion - 1)]) {
-      const read = await summaries(version);
-      expect([version, read.length]).toEqual([version, 3]);
-      for (const summary of read) {
-        expect(summary).toMatchObject({ number: 1 });
-        expect(summary).not.toHaveProperty("links");
-      }
-    }
-    for (const summary of await summaries(String(agentApi.version))) {
-      expect(summary).toMatchObject({
-        number: 1,
-        links: { pull_requests: 1, branches: 0, pull_request: pull },
-      });
-    }
-  });
-
-  it("leaves settling out of answers to a version before it", async () => {
-    await harness.agent(approved, "POST", "/s/builder/main/threads", newThread("r-1"));
-    await harness.web("POST", "/s/builder/main/threads/1/messages", {
-      request_id: "o-1",
-      seen_through: 1,
-      text: "Merged, so done.",
-      settles: true,
-    });
-    // What a bridge stating the version reads: the summaries of a thread read,
-    // a list and a wait, the settling message, and the one a stale write
-    // missed.
-    const answers = async (version: string | undefined) => {
-      const headers = version === undefined ? {} : { [agentApiHeader]: version };
-      const read = async (path: string) =>
-        (await harness.agent(approved, "GET", `/s/builder/main${path}`, undefined, { headers }))
-          .body as { thread?: object; threads?: object[]; messages?: object[] };
-      const thread = await read("/threads/1?after=1");
-      const stale = await harness.agent(
-        approved,
-        "POST",
-        "/s/builder/main/threads/1/messages",
-        { request_id: `r-${version ?? "none"}`, seen_through: 1, text: "Late." },
-        { headers },
-      );
-      return {
-        summaries: [
-          thread.thread,
-          ...((await read("/threads")).threads ?? []),
-          ...((await read("/wait")).threads ?? []),
-        ],
-        messages: [thread.messages?.[0], (stale.body as ErrorBody).error.missed?.[0]],
-      };
-    };
-    for (const version of [undefined, String(settledAgentApiVersion - 1)]) {
-      const { summaries, messages } = await answers(version);
-      expect([version, summaries.length, messages.length]).toEqual([version, 3, 2]);
-      for (const summary of summaries) {
-        expect(summary).toMatchObject({ number: 1 });
-        expect(summary).not.toHaveProperty("settled_by");
-      }
-      for (const message of messages) {
-        expect(message).toMatchObject({ seq: 2, text: "Merged, so done." });
-        expect(message).not.toHaveProperty("settles");
-      }
-    }
-    const { summaries, messages } = await answers(String(agentApi.version));
-    for (const summary of summaries) {
-      expect(summary).toMatchObject({ settled_by: { kind: "person", name: "operator" } });
-    }
-    for (const message of messages) {
-      expect(message).toMatchObject({ seq: 2, settles: true });
-    }
+    expect(registrations()).toEqual(before);
+    expect(codeOf(await register(String(agentApi.version)))).toBe("ok");
   });
 
   it("refuses a newer version before authenticating, so the call spends and stamps nothing", async () => {
@@ -779,11 +683,23 @@ describe("the agent API version", () => {
       { headers },
     );
     expect(codeOf(registering)).toBe("unsupported_version");
-    const seen = harness.fixture.db.prepare("SELECT last_seen_at FROM sessions").get();
+    const seen = harness.fixture.db
+      .prepare(
+        `SELECT last_seen_at FROM sessions s JOIN agents a ON a.id = s.agent_id
+         WHERE a.name = 'builder' AND s.name = 'main'`,
+      )
+      .get();
     expect(seen).toEqual({ last_seen_at: null });
-    expect(harness.fixture.db.prepare("SELECT count(*) AS n FROM registrations").get()).toEqual({
-      n: 1,
-    });
+    expect(
+      harness.fixture.db
+        .prepare("SELECT count(*) AS n FROM registrations WHERE public_key = ?")
+        .get(approved.publicKey),
+    ).toEqual({ n: 1 });
+    expect(
+      harness.fixture.db
+        .prepare("SELECT count(*) AS n FROM registrations WHERE status = 'pending'")
+        .get(),
+    ).toEqual({ n: 0 });
   });
 
   it("refuses a version above the server's however many digits it has", async () => {
@@ -844,37 +760,49 @@ describe("a write's status", () => {
 
   it("is reported beside a message, on the agent mount alone", async () => {
     await harness.agent(approved, "POST", "/s/builder/main/threads", newThread("r-1"));
-    const sent = await harness.agent(approved, "POST", "/s/builder/main/threads/1/messages", {
-      request_id: "r-2",
-      seen_through: 1,
-      text: "Over to you.",
-      state: "idle",
-      note: "Asked.",
-    });
-    expect(sent.body).toEqual({ number: 1, seq: 2 });
+    const sent = await harness.agent(
+      approved,
+      "POST",
+      `/t/${harness.threadId("builder", "main", 1)}/messages`,
+      {
+        request_id: "r-2",
+        seen_through: 1,
+        text: "Over to you.",
+        state: "idle",
+        note: "Asked.",
+      },
+    );
+    expect(sent.body).toEqual({ thread_id: harness.threadId("builder", "main", 1), seq: 2 });
     expect(await viewed()).toMatchObject({ state: "idle", note: "Asked." });
     // The operator's mount takes no status, so it drops one sent beside a
     // message, as any field it does not know.
-    const written = await harness.web("POST", "/s/builder/main/threads/1/messages", {
-      request_id: "o-1",
-      seen_through: 2,
-      text: "Thanks.",
-      state: "stopped",
-      outcome: "completed",
-    });
+    const written = await harness.web(
+      "POST",
+      `/t/${harness.threadId("builder", "main", 1)}/messages`,
+      {
+        request_id: "o-1",
+        seen_through: 2,
+        text: "Thanks.",
+        state: "stopped",
+        outcome: "completed",
+      },
+    );
     expect(codeOf(written)).toBe("ok");
     expect(await viewed()).toMatchObject({ state: "idle", note: "Asked." });
   });
 
   it("is working once an idle session writes, from a bridge of any version served", async () => {
-    for (const version of [undefined, String(agentApi.version - 1)]) {
+    const served = Array.from({ length: agentApi.version - agentApi.oldest + 1 }, (_, index) =>
+      String(agentApi.oldest + index),
+    );
+    for (const version of served) {
       await status({ state: "idle", note: "Waiting." });
-      const headers = version === undefined ? {} : { [agentApiHeader]: version };
+      const headers = { [agentApiHeader]: version };
       const created = await harness.agent(
         approved,
         "POST",
         "/s/builder/main/threads",
-        newThread(`r-${version ?? "none"}`),
+        newThread(`r-${version}`),
         { headers },
       );
       expect([version, codeOf(created)]).toEqual([version, "ok"]);

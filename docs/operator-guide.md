@@ -593,10 +593,11 @@ Change, stop or remove it like any other.
 
 ### What a notification shows
 
-The thread's title and why it needs you: **Blocking ask**, **Urgent ask**, **Open ask**, or **New
-message** when no ask is open. Never what a message says. Opening it opens the thread in Agention,
-in a window already showing it if one is open, signing in first if the browser is signed out. A
-later notification of the same thread replaces the earlier one.
+The thread's number and title, such as **#123 Release checklist**, and why it needs you: **Blocking
+ask**, **Urgent ask**, **Open ask**, or **New message** when no ask is open. Never what a message
+says. Opening it opens the thread in Agention, in a window already showing it if one is open,
+signing in first if the browser is signed out. A later notification of the same thread replaces the
+earlier one.
 
 There are no quiet hours in Agention: use your phone's **Do Not Disturb**. On Android, find **Do Not
 Disturb** in the phone's settings (under **Notifications** on most phones, **Sounds** on some), set
@@ -645,8 +646,8 @@ A message's text can link to one of its own files as `[the log](attachment:build
 `[the log](<attachment:build log.txt>)` for a name with spaces, which opens it as its entry does.
 **Files** in the thread's head, folded on every visit, lists the files the thread's current messages
 carry, newest first, each with who attached it, when its message was written, and a link to that
-message. A file that only the earlier version of an edited message carries stays on that version,
-and leaves the thread's files and their count.
+message, named as `#123.4`. A file that only the earlier version of an edited message carries stays
+on that version, and leaves the thread's files and their count.
 
 The limits:
 
@@ -862,9 +863,9 @@ Each event names its credential by an id that is not secret: a browser session b
 passkey that signed it in, an API key by its id and name, and an agent by its registration's id,
 with its agent and session. It names what was acted on by id, with the names you and your agents
 chose for agents, sessions, groups, tags, saved views, keys, and passkeys, and the devices' labels.
-It names a thread by its agent, session and number, never its title, a file by its id, never its
-name, and a saved view by its id and name, never its list. No event holds a message's or an answer's
-text, a file's bytes, a transcription, or any secret.
+It names a thread by its number, `#123`, and a message by its own after it, `#123.4`, never by
+title, a file by its id, never its name, and a saved view by its id and name, never its list. No
+event holds a message's or an answer's text, a file's bytes, a transcription, or any secret.
 
 The address recorded is the connection's peer. Behind `tailscale serve` or a platform's router that
 is the proxy's address, often the loopback, since the server reads no forwarded header. The user
@@ -926,14 +927,14 @@ For example, an API key archiving a thread, on one line in a file:
     "user": { "uid": "person:1", "name": "morgan", "type_id": 2 },
     "session": { "credential_uid": "api_key:7" }
   },
-  "api": { "operation": "archiveThread", "service": { "name": "operator/v1" } },
+  "api": { "operation": "archiveThread", "service": { "name": "operator/v2" } },
   "resources": [
-    { "type": "thread", "uid": "thread:118", "name": "claude/builder/42", "data": { "through": 9 } }
+    { "type": "thread", "uid": "thread:118", "name": "#118", "data": { "through": 9 } }
   ],
   "src_endpoint": { "ip": "127.0.0.1" },
   "http_request": {
     "http_method": "POST",
-    "url": { "path": "/api/operator/v1/s/claude/builder/threads/42/archive" },
+    "url": { "path": "/api/operator/v2/t/118/archive" },
     "user_agent": "tmux-agents/0.3"
   },
   "http_response": { "code": 200 },
@@ -941,7 +942,7 @@ For example, an API key archiving a thread, on one line in a file:
 }
 ```
 
-A failure's path is the route's pattern, such as `/api/operator/v1/s/:agent/:session/threads`, never
+A failure's path is the route's pattern, such as `/api/operator/v2/s/:agent/:session/threads`, never
 the path the client sent. A counted failure also carries `count`, `start_time` and `end_time`.
 
 ### Sinks

@@ -7,7 +7,7 @@ import {
   sequence,
   type ServedType,
   servedType,
-  threadNumber,
+  threadId,
   typeOfName,
   type UploadResult,
 } from "@wayfarerlabs/agention-api";
@@ -101,7 +101,7 @@ const fileUploadInput = z.object({
 });
 
 const fileGetInput = z.object({
-  thread: threadNumber.describe("The thread's number in this session."),
+  thread_id: threadId.describe("One of this session's threads, by its number: thread #123 is 123."),
   seq: sequence.min(1).describe("The sequence of the message that carries the file."),
   name: fileName.describe("The file's name in that message, as its attachments list it."),
 });
@@ -164,8 +164,8 @@ export function registerFileTools(
     fileGetInput,
     async (input, signal) => {
       const { home } = connected();
-      const { api, key, sessionPath } = await inSession(signal);
-      const thread = `${sessionPath}/threads/${input.thread}`;
+      const { api, key } = await inSession(signal);
+      const thread = `/t/${input.thread_id}`;
       // The message's list of files gives the file's reference, which names
       // what is fetched and the file it is written to.
       const page = await api.request(key, {

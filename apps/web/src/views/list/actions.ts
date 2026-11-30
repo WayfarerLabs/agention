@@ -22,12 +22,7 @@ export const actionLabel: Record<ThreadAction, string> = {
 // message the list showed, so a message that arrived since stays unread and
 // keeps its thread in the list.
 export function targetsOf(threads: readonly ThreadSummary[]): ThreadActionInput["threads"] {
-  return threads.map((thread) => ({
-    agent: thread.agent,
-    session: thread.session,
-    thread: thread.number,
-    through: thread.last_seq,
-  }));
+  return threads.map((thread) => ({ thread_id: thread.id, through: thread.last_seq }));
 }
 
 // actOn does an action to the threads named, in one request.

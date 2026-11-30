@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { threadNumber } from "./bounds.ts";
+import { threadId } from "./bounds.ts";
 import { codePointLength, singleLineText } from "./text.ts";
 
 export const maxUrlLength = 2048;
@@ -50,11 +50,13 @@ export const reference = z
     label: singleLineText({ min: 1, max: 100 }),
     identifier: singleLineText({ min: 1, max: 200 }).optional(),
     url: linkableUrl.optional(),
-    thread: threadNumber.optional().describe("A thread of the same session, by its number."),
+    thread_id: threadId
+      .optional()
+      .describe("A thread of the same session, by its number: thread #123 is 123."),
   })
   .refine(
     (value) =>
-      value.identifier !== undefined || value.url !== undefined || value.thread !== undefined,
+      value.identifier !== undefined || value.url !== undefined || value.thread_id !== undefined,
     { message: "needs an identifier, a URL or a thread", path: ["identifier"] },
   );
 

@@ -58,7 +58,7 @@ const operatorApi = <T>(secret: string, method: "GET" | "POST", path: string, bo
   callServer<T>(
     server,
     method,
-    `/api/operator/v1${path}`,
+    `/api/operator/v2${path}`,
     `Bearer ${secret}`,
     body === undefined
       ? undefined
@@ -87,7 +87,7 @@ test("a message's and a thread's pull requests and branches show compactly on a 
     pull_requests: [pull],
   });
   expect(created.status, JSON.stringify(created.body)).toBe(200);
-  const thread = `${threads}/${created.body.number}`;
+  const thread = `/t/${created.body.thread_id}`;
   const sent = await agent.send<WriteResult>("POST", `${thread}/messages`, {
     request_id: "links-2",
     seen_through: 1,
@@ -230,7 +230,7 @@ test("an edit in the web UI keeps the references, pull requests and branches a p
     text: "Which branch should I watch?",
   });
   expect(created.status, JSON.stringify(created.body)).toBe(200);
-  const thread = `${threads}/${created.body.number}`;
+  const thread = `/t/${created.body.thread_id}`;
   const kept = {
     references: [{ label: "CI run", url: "https://ci.example.com/runs/7" }],
     pull_requests: [pull],

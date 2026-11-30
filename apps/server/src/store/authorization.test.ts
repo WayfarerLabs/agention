@@ -25,9 +25,10 @@ import {
   Fixture,
   hour,
   newPublicKey,
+  otherSession,
   requestId,
-  threadTarget,
   testOrigin,
+  unusedThreadId,
 } from "./test-fixture.ts";
 import { listSessionThreads, listThreads } from "./thread-lists.ts";
 import { createThread, getThread, sendMessage } from "./threads.ts";
@@ -49,6 +50,19 @@ afterEach(() => {
   fixture.close();
 });
 
+// refusalOf gives how fn is refused, all an answer would carry of it, or ok.
+async function refusalOf(fn: () => unknown): Promise<unknown> {
+  try {
+    await fn();
+  } catch (error) {
+    if (error instanceof ApiError) {
+      return { code: error.code, message: error.message, field: error.field };
+    }
+    throw error;
+  }
+  return "ok";
+}
+
 async function codeOf(fn: () => unknown): Promise<string> {
   try {
     await fn();
@@ -62,9 +76,15 @@ async function codeOf(fn: () => unknown): Promise<string> {
 }
 
 // Every operation on a session or thread, run by identity against target.
-function sessionOperations(identity: Identity, target: { agent: string; session: string }) {
-  const thread = { ...target, thread: 1 };
-  const marked = [{ ...target, thread: 1, through: 1 }];
+// sessionOperations gives every operation on a session, those on a thread
+// on the session's first thread, read as the operation runs, or on the
+// thread thread names when the session has none.
+function sessionOperations(
+  identity: Identity,
+  target: { agent: string; session: string },
+  thread = () => fixture.threadTarget({ target }, 1),
+) {
+  const marked = () => [{ thread_id: thread().id, through: 1 }];
   return {
     createThread: () =>
       createThread(
@@ -77,20 +97,20 @@ function sessionOperations(identity: Identity, target: { agent: string; session:
       sendMessage(
         fixture.store,
         identity,
-        thread,
+        thread(),
         messageSendInput.parse({ request_id: requestId(), seen_through: 1, text: "m" }),
       ),
-    markRead: () => markRead(fixture.store, identity, thread, { through: 1 }),
-    markUnread: () => markUnread(fixture.store, identity, thread, { from: 1 }),
-    archiveThread: () => archiveThread(fixture.store, identity, thread, { through: 1 }),
-    getThread: () => getThread(fixture.store, identity, thread, threadGetQuery.parse({})),
+    markRead: () => markRead(fixture.store, identity, thread(), { through: 1 }),
+    markUnread: () => markUnread(fixture.store, identity, thread(), { from: 1 }),
+    archiveThread: () => archiveThread(fixture.store, identity, thread(), { through: 1 }),
+    getThread: () => getThread(fixture.store, identity, thread(), threadGetQuery.parse({})),
     listSessionThreads: () =>
       listSessionThreads(fixture.store, identity, target, sessionThreadsQuery.parse({})),
     pollThreads: () => pollThreads(fixture.store, identity, target, 0, 50),
     waitForThreads: () =>
       waitForThreads(fixture.store, identity, target, waitQuery.parse({ wait: "0" })),
-    bulkRead: () => bulkRead(fixture.store, identity, { threads: marked }),
-    bulkArchive: () => bulkArchive(fixture.store, identity, { threads: marked }),
+    bulkRead: () => bulkRead(fixture.store, identity, { threads: marked() }),
+    bulkArchive: () => bulkArchive(fixture.store, identity, { threads: marked() }),
   };
 }
 
@@ -130,14 +150,23 @@ describe("a foreign session", () => {
   it.each(Object.keys(sessionOperations({} as Identity, { agent: "", session: "" })))(
     "is indistinguishable from a missing one to %s",
     async (name) => {
-      const missing = sessionOperations(mine.identity, { agent: "nobody", session: "main" });
+      const missing = sessionOperations(
+        mine.identity,
+        { agent: "nobody", session: "main" },
+        () => ({
+          id: unusedThreadId,
+        }),
+      );
       expect(await codeOf(missing[name as "getThread"])).toBe("not_found");
+      // Its whole refusal is the foreign session's.
+      const foreign = sessionOperations(mine.identity, theirs.target)[name as "getThread"];
+      expect(await refusalOf(missing[name as "getThread"])).toEqual(await refusalOf(foreign));
     },
   );
 
   it("is absent from the thread list of an identity that does not reach it", () => {
     // A message mine has not read, on a thread mine cannot reach.
-    fixture.write(fixture.operator, threadTarget(theirs, 1), { text: "for them" });
+    fixture.write(fixture.operator, fixture.threadTarget(theirs, 1), { text: "for them" });
     const all = threadsQuery.parse({ include_archived: "true" });
     expect(listThreads(fixture.store, mine.identity, all).threads).toEqual([
       expect.objectContaining({ agent: "builder" }),
@@ -146,16 +175,16 @@ describe("a foreign session", () => {
     const sessions = listThreads(fixture.store, fixture.operator, all).threads.map(
       (thread) => thread.agent,
     );
-    expect(sessions.sort()).toEqual(["builder", "reviewer"]);
+    expect([...new Set(sessions)].sort()).toEqual(["builder", otherSession.agent, "reviewer"]);
   });
 
   it("is absent from the wait across sessions of an identity that does not reach it", () => {
-    fixture.write(fixture.operator, threadTarget(theirs, 1), { text: "for them" });
-    fixture.write(fixture.operator, threadTarget(mine, 1), { text: "for me" });
+    fixture.write(fixture.operator, fixture.threadTarget(theirs, 1), { text: "for them" });
+    fixture.write(fixture.operator, fixture.threadTarget(mine, 1), { text: "for me" });
     const agents = (identity: Identity) =>
       pollEverySession(fixture.store, identity, 0, 50).result.threads.map((each) => each.agent);
     expect(agents(mine.identity)).toEqual(["builder"]);
-    fixture.write(theirs.identity, threadTarget(theirs, 1), { text: "for the operator" });
+    fixture.write(theirs.identity, fixture.threadTarget(theirs, 1), { text: "for the operator" });
     expect(agents(mine.identity)).toEqual(["builder"]);
     expect(agents(fixture.operator)).toEqual(["reviewer"]);
   });
@@ -268,8 +297,8 @@ describe("an expired browser session", () => {
 describe("the actor", () => {
   it("comes from authentication, with the credential recorded for sessions", () => {
     const second = fixture.registerAgent("builder", "main");
-    fixture.write(second.identity, threadTarget(mine, 1), { text: "from the second key" });
-    fixture.write(fixture.operator, threadTarget(mine, 1), { text: "from the operator" });
+    fixture.write(second.identity, fixture.threadTarget(mine, 1), { text: "from the second key" });
+    fixture.write(fixture.operator, fixture.threadTarget(mine, 1), { text: "from the operator" });
     const rows = fixture.db
       .prepare(
         `SELECT m.seq, m.actor_id, m.registration_id FROM messages m
@@ -281,7 +310,7 @@ describe("the actor", () => {
       { seq: 2, actor_id: mine.identity.actor, registration_id: second.registrationId },
       { seq: 3, actor_id: fixture.operator.actor, registration_id: null },
     ]);
-    const { messages } = fixture.thread(fixture.operator, threadTarget(mine, 1));
+    const { messages } = fixture.thread(fixture.operator, fixture.threadTarget(mine, 1));
     expect(messages.map((message) => message.author)).toEqual([
       { kind: "session", agent: "builder", session: "main" },
       { kind: "session", agent: "builder", session: "main" },

@@ -12,10 +12,14 @@ import type { RateBudgets } from "./rates.ts";
 // The version of the operator API this mount serves, and where. A version
 // changes only additively, with new operations, new optional request fields
 // and new response fields; a change that would break a client is a new
-// version beside the old, by a maintainer's decision. Until 1.0, a change in
-// what a field or value means may land in place, marked breaking.
-export const operatorApiVersion = 1;
+// version beside the old, or in place of it, by a maintainer's decision.
+// Until 1.0, a change in what a field or value means may land in place,
+// marked breaking.
+export const operatorApiVersion = 2;
 export const operatorApiPrefix = `/api/operator/v${operatorApiVersion}`;
+
+// The API's service, as the audit log names it.
+const service = `operator/v${operatorApiVersion}` as const;
 
 // The versions this server serves, which GET /api/operator answers.
 export const servedVersions: OperatorApiVersions = { versions: [operatorApiVersion] };
@@ -42,12 +46,12 @@ export interface OperatorApiOptions {
   log: (message: string) => void;
 }
 
-// operatorApi is version 1 of the operator API, mounted at operatorApiPrefix:
-// the operations an API key may call, each within the key's scopes, with the
-// same handlers the web mount runs. A key is the only credential it takes, as
-// Authorization: Bearer; any request with a cookie is refused, so a browser's
-// sign-in never works here, and no CSRF token or Origin is needed, since a
-// browser never sends a bearer key on its own.
+// operatorApi is the operator API, as of operatorApiVersion, mounted at
+// operatorApiPrefix: the operations an API key may call, each within the
+// key's scopes, with the same handlers the web mount runs. A key is the only
+// credential it takes, as Authorization: Bearer; any request with a cookie is
+// refused, so a browser's sign-in never works here, and no CSRF token or
+// Origin is needed, since a browser never sends a bearer key on its own.
 export function operatorApi(options: OperatorApiOptions): Hono<IdentityEnv> {
   const { store, origin: serverOrigin, budgets, shutdown, log, recordFailure } = options;
   const api = new Hono<IdentityEnv>();
@@ -67,7 +71,7 @@ export function operatorApi(options: OperatorApiOptions): Hono<IdentityEnv> {
     log,
     recordFailure,
     authenticate: async (c) => {
-      const origin = requestOrigin(c, "operator/v1", serverOrigin);
+      const origin = requestOrigin(c, service, serverOrigin);
       const { identity, keyId } = await budgets.spendOnFailure(
         "failedKeyAuth",
         async () => authenticateApiKey(store, c.req.header("authorization"), origin),

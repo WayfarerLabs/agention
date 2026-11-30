@@ -30,7 +30,7 @@ export interface RequestOrigin {
   method: "GET" | "HEAD" | "POST";
   path: string;
   route: string;
-  service: "web" | "operator/v1" | "agent";
+  service: "web" | "operator/v2" | "agent";
   serverOrigin: string;
 }
 

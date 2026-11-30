@@ -25,6 +25,9 @@ import { parse } from "./input.ts";
 import { isBytes, type Operation } from "./operations.ts";
 import { operatorOperations } from "./operator-operations.ts";
 
+// Its subject is every registration and its id, so it starts with no other session's threads
+// (otherThreads).
+
 let fixture: Fixture;
 let agent: Agent;
 // Each identity's pending upload in builder/main, by its actor.
@@ -45,7 +48,7 @@ function pendingUpload(identity: Identity): string {
 }
 
 beforeEach(() => {
-  fixture = new Fixture();
+  fixture = new Fixture({ otherThreads: 0 });
   agent = fixture.registerAgent("builder", "main");
   fixture.createThread(agent);
   // Thread 2 starts with a file, which a file read reads.
@@ -71,7 +74,6 @@ const changes = () =>
 const pathValues: Record<string, string> = {
   agent: "builder",
   session: "main",
-  thread: "1",
   id: "1",
   tag: "infra",
   upload: "A".repeat(22),
@@ -79,11 +81,19 @@ const pathValues: Record<string, string> = {
   name: "notes.txt",
 };
 
-// The path values an operation takes in place of those above: the thread
-// whose first message carries a file, for a file read.
-const pathsOf: Record<string, Record<string, string>> = {
-  readFile: { thread: "2" },
-};
+// The path values an operation takes in place of those above, read as it
+// runs: an operation on a thread names the agent's thread 1, and a file read
+// thread 2, whose first message carries a file.
+const threadOperationNames = new Set(
+  operatorOperations.filter((each) => each.path.startsWith("/t/")).map((each) => each.name),
+);
+function pathOf(name: string): Record<string, string> {
+  const thread = (number: number) => ({ id: String(fixture.threadTarget(agent, number).id) });
+  if (name === "readFile") {
+    return { ...pathValues, ...thread(2) };
+  }
+  return threadOperationNames.has(name) ? { ...pathValues, ...thread(1) } : pathValues;
+}
 
 // requestFor is the request itself, which only an operation whose body or
 // answer is bytes reads: an upload's body is a small file.
@@ -107,7 +117,7 @@ describe("an operation a read scope grants", () => {
       expect(operation.method).toBe("GET");
       expect(operation.body).toBeUndefined();
       const before = changes();
-      const path = { ...pathValues, ...pathsOf[operation.name] };
+      const path = pathOf(operation.name);
       await operation.handler({
         store: fixture.store,
         identity: fixture.operator,
@@ -155,11 +165,18 @@ const bodies: Record<string, unknown> = {
   markRead: { through: 1 },
   markUnread: { from: 1 },
   archiveThread: { through: 1 },
-  bulkRead: { threads: [{ agent: "builder", session: "main", thread: 1, through: 1 }] },
-  bulkArchive: { threads: [{ agent: "builder", session: "main", thread: 1, through: 1 }] },
-  actOnThreads: {
-    action: "read",
-    threads: [{ agent: "builder", session: "main", thread: 1, through: 1 }],
+  // The thread targets name the agent's thread 1, read as the operation runs.
+  get bulkRead() {
+    return { threads: [{ thread_id: fixture.threadTarget(agent, 1).id, through: 1 }] };
+  },
+  get bulkArchive() {
+    return { threads: [{ thread_id: fixture.threadTarget(agent, 1).id, through: 1 }] };
+  },
+  get actOnThreads() {
+    return {
+      action: "read",
+      threads: [{ thread_id: fixture.threadTarget(agent, 1).id, through: 1 }],
+    };
   },
   // A list read now, when the operation runs.
   get actOnMatchingThreads() {
@@ -203,10 +220,10 @@ const pendingRegistration: Record<string, string> = {
 
 // run calls the operation's handler, and so its store work, as identity.
 async function run(operation: Operation, identity: Identity): Promise<string> {
+  const named = pathOf(operation.name);
   const path = {
-    ...pathValues,
-    ...pathsOf[operation.name],
-    id: pendingRegistration[operation.name] ?? pathValues.id,
+    ...named,
+    id: pendingRegistration[operation.name] ?? named.id,
     upload: pendingUploads.get(identity.actor) ?? pathValues.upload,
   };
   try {

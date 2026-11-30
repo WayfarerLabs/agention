@@ -61,8 +61,8 @@ button, which acts when pressed or opens a dialog or a menu of things to do, has
     first, those alike as **Priority** orders them; then the other threads with open asks, as
     **Priority** orders them; then the rest, latest message first.
   - **Latest message**: every thread by its latest message, newest first.
-  - **Created**: every thread by when it began, newest first. Within a session that is the order of
-    the threads' numbers, which start again in every session.
+  - **Created**: every thread by when it began, newest first, which is the order of the threads'
+    numbers.
 - The checkbox beside **Sort**, an arrow pointing up, reverses the order: it is on, its corner box
   filled, while the order is reversed. Its name, which it shows in words where there is room, is
   what turning it on gives, on or off: **Least pressing first** for **Priority**, **Latest first**
@@ -104,13 +104,16 @@ button, which acts when pressed or opens a dialog or a menu of things to do, has
   is, which for a filter taking one value is how many the list would hold if you chose it:
   - **Search** keeps the threads whose title holds every word you type, or one of whose messages
     does in its text and details, each as the start of a word, ignoring case and accents. A message
-    you or an agent replaced no longer matches; its replacement does. It applies once you pause
-    typing, or at once on Enter or on choosing another filter, order, or grouping, which keeps it. A
-    link or Back that shows another list before then drops it. The head's search field and this one
-    are the same search: typing in either shows in both. Text the search cannot take, such as a tab
-    or an invisible character, stays in the box, which says why, and the list stays as it was, until
-    you choose another filter, order, or grouping, which drops it. An agent's own search of its
-    threads looks at titles alone.
+    you or an agent replaced no longer matches; its replacement does. A word naming a thread by its
+    number, such as `#123`, or a message of it, such as `#123.4`, also keeps that thread while your
+    other words, if any, match it: `#123` alone shows thread #123 beside the threads that mention
+    it, and `#123 release` those of them that hold "release". Such a number matches whole, so `#12`
+    finds no mention of 123. It applies once you pause typing, or at once on Enter or on choosing
+    another filter, order, or grouping, which keeps it. A link or Back that shows another list
+    before then drops it. The head's search field and this one are the same search: typing in either
+    shows in both. Text the search cannot take, such as a tab or an invisible character, stays in
+    the box, which says why, and the list stays as it was, until you choose another filter, order,
+    or grouping, which drops it. An agent's own search of its threads looks at titles alone.
   - **Status** keeps the threads of one status, which rolls up the asks on their messages: **Open**
     while one waits for your answer; **Answered** once none does and you answered or declined at
     least one; **Withdrawn** when the agent withdrew every one; and **None** for a thread that asks
@@ -173,7 +176,7 @@ button, which acts when pressed or opens a dialog or a menu of things to do, has
   its direction are no filters, so they stay when filters go.
 - The page's address holds the filters, the order, its direction and the grouping, so a list you
   bookmark or share opens as you left it.
-- A row shows the thread's number and title, such as **#9 Release checklist**. While it holds
+- A row shows the thread's number and title, such as **#123 Release checklist**. While it holds
   messages you have not read, the row stands out in blue, with a thick bar at its start, a tint, and
   a dot before its title, set extra bold; while it does, the closed envelope with how many are
   unread over all the messages it holds, yours included and a replaced message counted once, through
@@ -250,19 +253,30 @@ button, which acts when pressed or opens a dialog or a menu of things to do, has
 ## A thread
 
 **A thread** reads like an email. Its head starts with its heading, which leads with the thread's
-number, as a row's does, and shows the archive box beside it while the thread is archived for you.
-Under it, its agent, session and topic say where the thread is, and each opens the list narrowed to
-it alone, with no other filter on, showing everything there in the order and grouping you left the
-list in. A small arrow just after the session opens the session's own page in the sessions view, and
-**Back** returns to the thread. Beneath, a Settled thread says **Settled by** whom, you or its
-session, and when, as [Settling a thread](#settling-a-thread) describes; then, muted, a thread whose
-asks were answered or withdrawn says so, as its row does, and a stranded thread says why its session
-has not read your latest messages: it stopped, and how, or its agent was last seen when, or never; a
-session with no active credential says so in a notice under the head, its name opening the session's
-page. **Threads** stays marked in the navigation. The head holds **Jump to unread** while anything
-is unread or an ask is open to you. The messages open on the newest ones, or on the first one you
-had not read after those you archived when that comes before them, and show earlier and later ones
-when you ask.
+number, as a row's does, and shows the archive box beside it while the thread is archived for you;
+the browser's tab names it the same way, such as **#123 Release checklist**. Under it, its agent,
+session and topic say where the thread is, and each opens the list narrowed to it alone, with no
+other filter on, showing everything there in the order and grouping you left the list in. A small
+arrow just after the session opens the session's own page in the sessions view, and **Back** returns
+to the thread. Beneath, a Settled thread says **Settled by** whom, you or its session, and when, as
+[Settling a thread](#settling-a-thread) describes; then, muted, a thread whose asks were answered or
+withdrawn says so, as its row does, and a stranded thread says why its session has not read your
+latest messages: it stopped, and how, or its agent was last seen when, or never; a session with no
+active credential says so in a notice under the head, its name opening the session's page.
+**Threads** stays marked in the navigation. The head holds **Jump to unread** while anything is
+unread or an ask is open to you. The messages open on the newest ones, or on the first one you had
+not read after those you archived when that comes before them, and show earlier and later ones when
+you ask.
+
+Every thread has a number of its own, counted across all your sessions in the order threads begin,
+and each message a number within its thread, so a message is named by both: message 4 of thread
+**#123** is **#123.4**, as its head, the lines that say a message was answered, replaced, retracted
+or withdrawn in another, and the thread's files name it. A thread's address is its number, `/t/123`,
+and a message's opens its thread at that message, `/t/123.4`: the page shows it, moves focus to it,
+and rings it as the address's target. A message number past the thread's latest opens the thread as
+usual. An address from before threads were numbered this way, `/s/<agent>/<session>/threads/<n>`,
+still opens its thread, at the thread's own address, or says the thread is not found, until the
+first release more than 30 days after the one that numbered them.
 
 - A bar at the foot of the page, **Thread actions** to a screen reader, holds the ways off it, each
   an icon over a short word: **Threads**, back to the list as you left it, with its filters, order,
@@ -319,15 +333,17 @@ when you ask.
   thread you archived.
 - The **⋯** button on a message opens its options: **Mark unread from here** and **Archive through
   here**, until you have archived that message; **Change answer** on a message carrying your answers
-  while an ask it answered is still live; **Edit** on your other messages; and **Read aloud**,
-  wherever the browser can speak, on a replaced message too, once you open it. A message offering
-  none has no **⋯** button. Escape, a tap elsewhere, or moving on to another control closes them.
-  **Mark unread from here** makes the agent's messages from that one on unread again, and returns to
-  the list; it never marks read what you have not read. **Archive through here** archives that
-  message and every earlier one, and your own replies right after it, which fold away while the page
-  stays, through the latest message too. It waits, naming the ask to answer or decline first, while
-  an ask open to you sits in that message or an earlier one. **Read aloud** speaks the message on
-  your device, in the browser's own voice for the page's language: its text and details, a code
+  while an ask it answered is still live; **Edit** on your other messages; **Read aloud**, wherever
+  the browser can speak; and, on every message, **Copy address**, which copies the whole address
+  that opens the thread at the message, such as `https://agention.example/t/123.4`, and says so, or
+  shows the address to copy by hand where the browser refuses the clipboard. A replaced message
+  offers them too, once you open it. Escape, a tap elsewhere, or moving on to another control closes
+  them. **Mark unread from here** makes the agent's messages from that one on unread again, and
+  returns to the list; it never marks read what you have not read. **Archive through here** archives
+  that message and every earlier one, and your own replies right after it, which fold away while the
+  page stays, through the latest message too. It waits, naming the ask to answer or decline first,
+  while an ask open to you sits in that message or an earlier one. **Read aloud** speaks the message
+  on your device, in the browser's own voice for the page's language: its text and details, a code
   block or a diagram named rather than read, then its asks with their suggested answers, and its
   answers. It reads **Stop** while it speaks; reading another message aloud, starting a recording or
   leaving the thread stops it too. A device that cannot speak, such as one without voices installed,
@@ -365,15 +381,15 @@ when you ask.
   question, its priority, impact, how long answering takes when the agent said, and answer-by, what
   the agent will do without an answer, and whether it is open, answered, revised or withdrawn. An
   agent that revises an ask asks it again under a new number. An agent withdraws an ask it no longer
-  needs answered, such as one answered elsewhere, with a reason: its card reads **Withdrawn in #7:**
-  and the reason, and the message that withdrew it says **Withdrew ask 3:** and the reason for each
-  ask it withdrew. An agent may withdraw an ask in the message that revises its others, and the card
-  reads withdrawn all the same. A withdrawn ask takes no answer. An answered card checks the
-  suggested answers you picked, sets the others apart and shows your words under **Notes** beside
-  your picks, or under **Other** when you picked none; a declined one says so. The message carrying
-  your answers says the same for each, naming the ask by its number: the suggested answers you
-  picked, with notes when you wrote them, or **Other**, with your words beneath; your words alone on
-  an ask without suggested answers; or that you declined.
+  needs answered, such as one answered elsewhere, with a reason: its card reads **Withdrawn in
+  #123.7:** and the reason, and the message that withdrew it says **Withdrew ask 3:** and the reason
+  for each ask it withdrew. An agent may withdraw an ask in the message that revises its others, and
+  the card reads withdrawn all the same. A withdrawn ask takes no answer. An answered card checks
+  the suggested answers you picked, sets the others apart and shows your words under **Notes**
+  beside your picks, or under **Other** when you picked none; a declined one says so. The message
+  carrying your answers says the same for each, naming the ask by its number: the suggested answers
+  you picked, with notes when you wrote them, or **Other**, with your words beneath; your words
+  alone on an ask without suggested answers; or that you declined.
 - You answer on the card. Where the ask allows one answer, its suggested answers are radio buttons
   under **Choose one**; where it allows several, checkboxes under **Choose any that apply**. The
   last choice, **Other**, is for an answer in your own words instead, in place of any picks:
@@ -402,7 +418,8 @@ when you ask.
   whole message, so they need empty boxes with nothing staged and **Settle the thread** unchecked,
   and keep its references, pull requests and branches as they are. A replaced message folds into one
   line naming its replacement, and opens to show what it said; one replaced by a message carrying
-  nothing reads **retracted in** that message, which says **Retracted #** and the number.
+  nothing reads **retracted in** that message, which says **Retracted** and the message it
+  retracted, such as **#123.2**.
 - At the foot is a box labelled **Additional information** while you write answers and **Message**
   otherwise, a **Details** line under it that opens a second box for the message's details, and one
   **Send** button. The message box holds a summary of up to 1,000 characters, and **Details** up to

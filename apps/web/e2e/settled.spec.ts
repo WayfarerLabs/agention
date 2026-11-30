@@ -18,20 +18,20 @@ const problems: string[] = [];
 
 // startThread starts a thread as the agent, answering its number.
 async function startThread(request: string, title: string): Promise<number> {
-  const answer = await agent.send<{ number: number }>("POST", threads, {
+  const answer = await agent.send<{ thread_id: number }>("POST", threads, {
     request_id: request,
     title,
     text: "The integration test report.",
   });
   expect(answer.status, JSON.stringify(answer.body)).toBe(200);
-  return answer.body.number;
+  return answer.body.thread_id;
 }
 
 // settle settles a thread as the agent, having read it to its latest
 // message.
 async function settle(number: number, text: string): Promise<void> {
-  const read = await agent.send<ThreadGetResult>("GET", `${threads}/${number}`);
-  const answer = await agent.send("POST", `${threads}/${number}/messages`, {
+  const read = await agent.send<ThreadGetResult>("GET", `/t/${number}`);
+  const answer = await agent.send("POST", `/t/${number}/messages`, {
     request_id: `settle-${number}-${read.body.thread.last_seq}`,
     seen_through: read.body.thread.last_seq,
     text,
@@ -131,6 +131,6 @@ test("beside a thread, the operator filters to Settled threads, selects them all
   await expect(rowOf("Still needs a look")).toHaveCount(1);
   await expect(rowOf("Merged report")).toHaveCount(0);
   await expect(rowOf("Answered elsewhere")).toHaveCount(0);
-  const read = await agent.send<ThreadGetResult>("GET", `${threads}/${kept}`);
+  const read = await agent.send<ThreadGetResult>("GET", `/t/${kept}`);
   expect(read.body.thread).not.toHaveProperty("settled_by");
 });

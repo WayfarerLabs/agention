@@ -178,7 +178,7 @@ describe("the passkeys in Settings", () => {
   });
 
   it("removes a passkey once confirmed, signing out when it signed this browser in, which forgets its drafts", async () => {
-    const thread = { agent: "builder", session: "main", number: 1 };
+    const thread = { id: 41 };
     keepDraft(
       thread,
       { text: "Half a reply", detail: "", basis: 1, leftBehind: false },

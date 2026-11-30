@@ -9,7 +9,8 @@ import {
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ApiError } from "../errors.ts";
 import { revokeRegistration } from "./registrations.ts";
-import { type Agent, Fixture, hour, requestId, threadTarget } from "./test-fixture.ts";
+import { type Agent, Fixture, hour, requestId, unusedThreadId } from "./test-fixture.ts";
+import { writeDigest } from "./digest.ts";
 import { listThreads } from "./thread-lists.ts";
 import { createThread, getThread, sendMessage, startThread } from "./threads.ts";
 
@@ -25,7 +26,7 @@ afterEach(() => {
   fixture.close();
 });
 
-const target = (number = 1) => threadTarget(agent, number);
+const target = (number = 1) => fixture.threadTarget(agent, number);
 
 function read(identity = fixture.operator, number = 1) {
   return fixture.thread(identity, target(number));
@@ -103,12 +104,14 @@ describe("createThread", () => {
   });
 
   it("answers with the thread's number and its first message, which may carry nothing", () => {
-    expect(fixture.createThread(agent)).toEqual({ number: 1, seq: 1 });
+    const { thread_id: id } = fixture.createThread(agent);
+    expect(id).toBe(target().id);
+    expect(fixture.createThread(agent)).toEqual({ thread_id: id + 1, seq: 1 });
     const { thread, messages, cursors, marks } = read(agent.identity);
     expect(thread).toMatchObject({
       agent: "builder",
       session: "main",
-      number: 1,
+      id,
       title: "A question",
       last_seq: 1,
       read_through: 1,
@@ -129,24 +132,98 @@ describe("createThread", () => {
     expect(read().thread).toMatchObject({ read_through: 0, unread: 1 });
   });
 
-  it("numbers threads from 1 within each session", () => {
+  it("numbers threads across every session, in the order they are created", () => {
     const other = fixture.registerAgent("builder", "side");
-    expect(fixture.createThread(agent).number).toBe(1);
-    expect(fixture.createThread(agent).number).toBe(2);
-    expect(fixture.createThread(other).number).toBe(1);
+    const first = fixture.createThread(agent).thread_id;
+    expect(fixture.createThread(other).thread_id).toBe(first + 1);
+    expect(fixture.createThread(agent).thread_id).toBe(first + 2);
+    expect([target(1).id, target(2).id]).toEqual([first, first + 2]);
   });
 
-  it("references only threads of its session", () => {
+  it("references only threads of its session, by their numbers", () => {
+    const other = fixture.registerAgent("reviewer", "main");
+    const theirs = fixture.createThread(other).thread_id;
+    const reference = (id: number) => ({ references: [{ label: "x", thread_id: id }] });
+    expect(failure(() => fixture.createThread(agent, reference(theirs)))).toEqual({
+      code: "invalid_input",
+      field: "references.0.thread_id",
+    });
+    expect(failure(() => fixture.createThread(agent, reference(unusedThreadId)))).toEqual({
+      code: "invalid_input",
+      field: "references.0.thread_id",
+    });
+    const earlier = fixture.createThread(agent).thread_id;
+    fixture.createThread(agent, { references: [{ label: "Earlier", thread_id: earlier }] });
+    expect(read(fixture.operator, 2).messages[0]?.references).toEqual([
+      { label: "Earlier", thread_id: earlier },
+    ]);
+    // The message stores the thread it names by its number within the
+    // session, as messages stored before threads were numbered across the
+    // system do too, and reads back by its id.
+    const stored = fixture.db
+      .prepare("SELECT message_references FROM messages WHERE thread_id = ?")
+      .get(target(2).id) as { message_references: string };
+    expect(JSON.parse(stored.message_references)).toEqual([{ label: "Earlier", thread: 1 }]);
+  });
+
+  it("keeps a stored reference naming no thread of the session without the thread, rather than failing", () => {
+    const earlier = fixture.createThread(agent).thread_id;
+    fixture.createThread(agent, { references: [{ label: "Earlier", thread_id: earlier }] });
+    // Only a database changed by hand holds one, past the rule that keeps
+    // messages as written.
+    const { sql } = fixture.db
+      .prepare(
+        "SELECT sql FROM sqlite_master WHERE type = 'trigger' AND name = 'messages_no_update'",
+      )
+      .get() as { sql: string };
+    fixture.db.prepare("DROP TRIGGER messages_no_update").run();
+    fixture.db.prepare("UPDATE messages SET message_references = ? WHERE thread_id = ?").run(
+      JSON.stringify([
+        { label: "Gone", thread: 9 },
+        { label: "Gone with a URL", url: "https://y.example", thread: 9 },
+        { label: "Gone with an identifier", identifier: "#12", thread: 9 },
+        { label: "Kept", url: "https://x.example" },
+      ]),
+      target(2).id,
+    );
+    fixture.db.prepare(sql).run();
+    // One left with nothing goes; one with a URL or an identifier stays
+    // without the thread.
+    expect(read(fixture.operator, 2).messages[0]?.references).toEqual([
+      { label: "Gone with a URL", url: "https://y.example" },
+      { label: "Gone with an identifier", identifier: "#12" },
+      { label: "Kept", url: "https://x.example" },
+    ]);
+  });
+
+  it("hashes a write as before threads were numbered across the system, so a retry answers as it did", () => {
     const other = fixture.registerAgent("reviewer", "main");
     fixture.createThread(other);
-    expect(
-      failure(() => fixture.createThread(agent, { references: [{ label: "x", thread: 1 }] })),
-    ).toEqual({ code: "invalid_input", field: "references.0.thread" });
-    fixture.createThread(agent);
-    fixture.createThread(agent, { references: [{ label: "Earlier", thread: 1 }] });
-    expect(read(fixture.operator, 2).messages[0]?.references).toEqual([
-      { label: "Earlier", thread: 1 },
-    ]);
+    const earlier = fixture.createThread(agent).thread_id;
+    const later = fixture.createThread(agent).thread_id;
+    const content = { text: "See", references: [{ label: "Earlier", thread_id: earlier }] };
+    const id = requestId();
+    const written = fixture.write(agent.identity, { id: later }, { request_id: id, ...content });
+    // Before, a write named its thread, and the threads it referenced, by
+    // their numbers within the session, 2 and 1.
+    const before = writeDigest(
+      "message_send",
+      { session: agent.sessionId, thread: 2 },
+      { text: "See", references: [{ label: "Earlier", thread: 1 }] },
+    );
+    const { digest } = fixture.db
+      .prepare("SELECT digest FROM messages WHERE thread_id = ? AND seq = ?")
+      .get(later, written.seq) as { digest: Uint8Array };
+    expect(Buffer.from(digest).equals(before)).toBe(true);
+    expect(fixture.write(agent.identity, { id: later }, { request_id: id, ...content })).toEqual(
+      written,
+    );
+  });
+
+  it("cannot be deleted, so no number is ever given to another thread", () => {
+    const { thread_id: id } = fixture.createThread(agent);
+    expect(() => fixture.db.prepare("DELETE FROM threads WHERE id = ?").run(id)).toThrow();
+    expect(target().id).toBe(id);
   });
 
   it("is refused to anyone but the session itself", () => {
@@ -166,7 +243,7 @@ describe("startThread", () => {
         text: "Main moved; please rebase.",
         detail: "Three commits landed.",
       }),
-    ).toEqual({ number: 2, seq: 1 });
+    ).toEqual({ thread_id: target(2).id, seq: 1 });
     const operatorView = read(fixture.operator, 2);
     expect(operatorView.thread).toMatchObject({ title: "Rebase onto main", unread: 0 });
     expect(operatorView.marks).toEqual({ read_through: 1, archived_through: 0 });
@@ -183,10 +260,8 @@ describe("startThread", () => {
       cursors: { requester: 0, audience: 1 },
     });
     const registration = fixture.db
-      .prepare(
-        "SELECT registration_id FROM messages m JOIN threads t ON t.id = m.thread_id WHERE t.number = 2",
-      )
-      .get() as { registration_id: number | null };
+      .prepare("SELECT registration_id FROM messages WHERE thread_id = ?")
+      .get(target(2).id) as { registration_id: number | null };
     expect(registration.registration_id).toBeNull();
   });
 
@@ -215,13 +290,13 @@ describe("startThread", () => {
       code: "request_id_conflict",
       field: "request_id",
     });
-    expect(fixture.startThread(agent).number).toBe(2);
+    expect(fixture.startThread(agent).thread_id).toBe(first.thread_id + 1);
   });
 
   it("starts a thread on a session with no credential, stranded from the start", () => {
     fixture.seen(agent);
     revokeRegistration(fixture.store, fixture.operator, agent.registrationId);
-    expect(fixture.startThread(agent)).toEqual({ number: 1, seq: 1 });
+    expect(fixture.startThread(agent)).toEqual({ thread_id: target().id, seq: 1 });
     expect(read().thread).toMatchObject({ stranded: true, credential_active: false });
   });
 
@@ -868,11 +943,11 @@ describe("withdrawals", () => {
         withdrawals: [{ ask: 1, reason: why }],
       });
     expect(sendMessage(fixture.store, agent.identity, target(), input(reason))).toEqual({
-      number: 1,
+      thread_id: target().id,
       seq: 2,
     });
     expect(sendMessage(fixture.store, agent.identity, target(), input(reason))).toEqual({
-      number: 1,
+      thread_id: target().id,
       seq: 2,
     });
     expect(
@@ -1024,9 +1099,11 @@ describe("getThread", () => {
     expect(page.thread).toMatchObject({ last_seq: 6, unread: 1 });
   });
 
-  it("answers not_found for a thread number the session does not have", () => {
+  it("answers not_found for a thread number no thread has", () => {
     fixture.createThread(agent);
-    expect(failure(() => read(fixture.operator, 2)).code).toBe("not_found");
+    expect(failure(() => fixture.thread(fixture.operator, { id: unusedThreadId })).code).toBe(
+      "not_found",
+    );
   });
 });
 

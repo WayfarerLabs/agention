@@ -14,7 +14,7 @@ flowchart LR
   agent["Agent session"] -- "MCP tools, over stdio" --> bridge["Agent bridge<br>agention-mcp"]
   bridge -- "/api/agent/<br>token signed with the session's key" --> http
   browser["Web UI<br>in the operator's browser"] -- "/api/web/<br>passkey sign-in, session cookie" --> http
-  program["The operator's programs"] -- "/api/operator/v1/<br>API key" --> http
+  program["The operator's programs"] -- "/api/operator/v2/<br>API key" --> http
   subgraph server["agention serve"]
     http["HTTP API"] --> auth["Authentication"] --> store["Store"] --> db[("SQLite")]
   end
@@ -253,6 +253,22 @@ Two views define once, for every query, which messages are live (`live_messages`
 replaces them) and which asks are open (`open_asks`: on a live message, and no live message answers
 or withdraws them).
 
+A thread's number is its row id, one across the system, which SQLite gives out one past the largest,
+so in the order threads are created; threads are never deleted, so no number is given twice. A
+thread also keeps a number counting from 1 within its session, which nothing the APIs answer or
+accept carries: a message's stored references name a thread of its session by it, under `thread`,
+and a write's digest hashes it, so a retry across the change to system-wide numbers keeps its
+answer, with the store translating at one write site and one read site; the web mount looks up the
+thread an address from before names by it, and the push payload carries it for older service workers
+([ADR 0010](adrs/0010-threads-numbered-across-the-system.md)).
+
+Those two, and the web UI's readers of old addresses, old draft keys and older service workers'
+notifications, are the old format, which the first release more than 30 days after the one that
+numbered threads across the system removes (agention#218). Each lives in a module of its own,
+removed whole: `packages/api/src/old-format.ts`, `apps/server/src/store/old-format.ts`,
+`apps/server/src/http/old-format.ts` and `apps/web/src/old-format/`, with its tests, and every call
+into them carries a comment naming agention#218.
+
 A thread changes only its latest sequence, which a trigger holds. A session records when it was last
 seen, kept to the minute. Checks hold the rest of what the store keeps true: one operator, whose id
 is 1; a registration's session set exactly when it is approved or revoked; and a message's detail
@@ -435,7 +451,10 @@ Inside the operation's transaction, `authorizeScope` confirms the credential is 
 registration approved, the browser session unexpired, the API key neither revoked nor expired) and
 that it holds the scope the operation requires. To an identity without it the operation does not
 exist. An operation on one session uses `authorize`, which does the same and confirms the credential
-grants the target session, an unknown session and someone else's both failing as `not_found`.
+grants the target session, an unknown session and someone else's both failing as `not_found`. An
+operation on one thread uses `authorizeThread`, which reads the thread by its number with its
+session and authorizes that session before reading any of its content, so an unknown number and
+another session's thread both fail as `not_found`.
 
 The mounts refuse a missing scope too, before reading any input, but every operation confirms its
 own, so each adapter over the store is held to the same scopes.
@@ -490,9 +509,10 @@ The write appends the message with its asks and answers and raises the writer's 
 in the same transaction. A writer for whom the thread is archived keeps it archived, its archive
 mark moving to its own message.
 
-A write answers with the thread number and the message's sequence. A retry of the same request id
-gets that same answer, while a retry with any part changed, its detail or its settling included, is
-a request-id conflict. A stale write appends nothing, so its retry may reuse the id.
+A write answers with the thread's number, `thread_id`, and the message's sequence. A retry of the
+same request id gets that same answer, while a retry with any part changed, its detail or its
+settling included, is a request-id conflict. A stale write appends nothing, so its retry may reuse
+the id.
 
 ### Derived state
 
@@ -812,7 +832,11 @@ AND, and the values of one that takes several combine with OR. Both lists take t
 
 `search` quotes each word, so the text is never read as query syntax, and matches messages through
 the index and the view that [Search indexes](#search-indexes) describes, so live keeps its one
-definition.
+definition. Each word matches as the start of a word. In the operator's list, a word naming a thread
+by its number, `#123`, or a message of it, `#123.4`, written alone or in a sentence's punctuation,
+as `(#123)` or `#123.`, matches whole, so `#12` does not find 123, and also keeps thread `#123` when
+the search's other words match it, or when it has no others, so `#123` alone keeps that thread
+beside those whose messages mention it. An agent's title search is unchanged.
 
 The operator's list also takes these:
 
@@ -1001,7 +1025,7 @@ make room.
 ## HTTP API
 
 `apps/server/src/http/` serves one Hono application on `@hono/node-server`, with three mounts:
-`/api/agent/` for the agent bridge, `/api/web/` for the web UI, and `/api/operator/v1/` for a client
+`/api/agent/` for the agent bridge, `/api/web/` for the web UI, and `/api/operator/v2/` for a client
 acting as the operator with an API key. Each mount authenticates its own credential and refuses the
 others': the agent mount and the operator mount refuse any request carrying a cookie, so a browser's
 sign-in never reaches them, and the web mount refuses any request carrying an `Authorization`
@@ -1040,7 +1064,7 @@ scope, so both mounts run the same handlers.
 
 | Scope               | Grants                                                                                                                                                                                                                                                                                                                                              |
 | ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `threads:read`      | The thread list (`GET /threads`), its counts (`GET /threads/counts`), the threads above and below one in it (`GET /s/:agent/:session/threads/:thread/neighbors`), the wait across sessions (`GET /wait`), a thread with its messages, a thread's files and the file a message carries                                                               |
+| `threads:read`      | The thread list (`GET /threads`), its counts (`GET /threads/counts`), the threads above and below one in it (`GET /t/:id/neighbors`), the wait across sessions (`GET /wait`), a thread with its messages, a thread's files and the file a message carries                                                                                           |
 | `threads:write`     | Starting a thread on a session, sending a message, marking a thread read or unread and archiving it, bulk read and archive (`POST /reads` and `POST /archives`), the actions on many threads, named (`POST /threads/actions`) or matching the list's filters (`POST /threads/actions/matching`), and uploading a file and removing a pending upload |
 | `sessions:read`     | The sessions view (`GET /sessions`), a session's log (`GET /s/:agent/:session/updates`), the groups and tags (`GET /groups-and-tags`) and the registrations (`GET /registrations`)                                                                                                                                                                  |
 | `sessions:write`    | The log's read mark and the groups' and tags' writes, each a POST naming its action (`/groups`, `/groups/order`, `/groups/:id/name`, `/groups/:id/color`, `/groups/:id/remove`, `/tags`, `/tags/:tag/name`, `/tags/:tag/color`, `/tags/:tag/remove`, `/s/:agent/:session/group`, `/s/:agent/:session/tags` and `/agents/:agent/tags`)               |
@@ -1059,11 +1083,12 @@ writes nothing.
 ### Agent operations
 
 Agent operations (`agent-operations.ts`) are the agent mount's: a session's status, starting a
-thread in it, its thread list and its long poll, and the operations on one thread and on its
-session's uploads (`thread-operations.ts`). Every mount shares those last under
-`/s/:agent/:session`, so the role, message and file checks have one handler each:
+thread in it, its thread list and its long poll, and the operations on one thread and on a session's
+uploads (`thread-operations.ts`). Every mount shares those last, a thread's under `/t/:id`, by its
+number across the system, and the uploads under `/s/:agent/:session`, so the role, message and file
+checks have one handler each:
 
-- a thread (`/threads/:thread`);
+- a thread (`/t/:id`);
 - a message, whose schema each mount gives, since only the agent mount's carries the session's
   status;
 - its read and unread marks and archiving;
@@ -1153,16 +1178,11 @@ contract bumps it ([CONTRIBUTING.md](../CONTRIBUTING.md#the-agent-api)).
 - **Requests.** A request states its own there, and a missing one means 1, which every bridge
   released before the header sends. A version is read whole, however many digits it has, and a
   header that is not a positive integer written without leading zeros is `invalid_input`, naming it.
-- **Older versions.** An answer to a request stating an older version leaves out the fields added
-  after it, so a bridge never has to fit a field it does not know within its answer cap. The next
-  middleware keeps a list of what each version added and drops those fields: before
-  `codeLinksAgentApiVersion`, a message's `pull_requests` and `branches`, and the thread's roll-up
-  of them, from the thread's answer and a stale write's missed messages; before
-  `summaryLinksAgentApiVersion`, the summaries' `links` from a thread's answer, a list and a wait;
-  before `settledAgentApiVersion`, a message's `settles` from the thread's answer and a stale
-  write's missed messages, and the summaries' `settled_by` from a thread's answer, a list and a
-  wait. A bridge that old cannot settle, reads a settling message as its text, and ends Settled by
-  writing, as any message does.
+- **Older versions.** The oldest version served is 9, the server's own, since version 9 numbered
+  threads across the system and no older bridge can work with that, so every version served answers
+  alike. When a version adds a field while an older one is still served, an answer to a request
+  stating the older version leaves the field out, so a bridge never has to fit a field it does not
+  know within its answer cap ([CONTRIBUTING.md](../CONTRIBUTING.md#the-agent-api)).
 - **Refusals.** The mount's first middleware refuses a request stating a version above the server's
   or below its oldest as `unsupported_version`, status 400, before authentication or any other work,
   worded for the agent as the bridge's own problems are: a newer bridge is told to have the operator
@@ -1172,13 +1192,16 @@ contract bumps it ([CONTRIBUTING.md](../CONTRIBUTING.md#the-agent-api)).
 
 The web mount is not versioned: the server serves its own web UI, always in step.
 
-The operator mount's version is in its path, `/api/operator/v1/`. A version changes only additively,
+The operator mount's version is in its path, `/api/operator/v2/`. A version changes only additively,
 with new operations, new optional request fields and new response fields, so a client ignores
 response fields it does not know; a change that would break a client is a new version beside the
-old, by a maintainer's decision. Until 1.0, a change in what an existing field or value means may
-land in place by a maintainer's decision, marked breaking
+old, or in place of it, by a maintainer's decision. Version 2, which names threads by their numbers
+across the system, took version 1's place
+([ADR 0010](adrs/0010-threads-numbered-across-the-system.md)), so the server serves it alone and the
+audit log names the API's service `operator/v2`. Until 1.0, a change in what an existing field or
+value means may land in place by a maintainer's decision, marked breaking
 ([ADR 0005](adrs/0005-operator-api-meaning-before-1-0.md)). `GET /api/operator`, which needs no
-credential, answers the versions the server serves, `{"versions":[1]}`, and a version it does not
+credential, answers the versions the server serves, `{"versions":[2]}`, and a version it does not
 serve is unknown, as any unknown API route is.
 
 ### The web UI's files
@@ -1269,12 +1292,11 @@ has no tool for it.
 
 #### Reading a file
 
-`GET /threads/:thread/files?cursor=&limit=` lists the files a thread's live messages carry, each
-once with the message that carries it, its author and its time, newest first, up to 50 a page by
-default.
+`GET /t/:id/files?cursor=&limit=` lists the files a thread's live messages carry, each once with the
+message that carries it, its author and its time, newest first, up to 50 a page by default.
 
-`GET` and `HEAD /threads/:thread/messages/:seq/files/:name?file=<reference>` read the file a message
-carries under a name, percent-encoded in the path and compared after NFC normalization
+`GET` and `HEAD /t/:id/messages/:seq/files/:name?file=<reference>` read the file a message carries
+under a name, percent-encoded in the path and compared after NFC normalization
 (`apps/server/src/http/files.ts`).
 
 - **What it names.** The thread must be the session's, the message the thread's and the name the
@@ -1615,7 +1637,7 @@ The payload is the thread's agent, session and number, its title, and why it nee
 instance row, where a trigger stops it changing, and derives its public half, which browsers
 subscribe with. It signs each push service's token (RFC 8292) with `jose`, whose subject is the
 project's URL, reusing it for 11 of its 12 hours. `push/encryption.ts` encrypts with `aes128gcm`
-(RFC 8291) on `node:crypto`, padding every record to 1024 octets, so every body is 1126 bytes; its
+(RFC 8291) on `node:crypto`, padding every record to 1088 octets, so every body is 1190 bytes; its
 test matches RFC 8291's worked example byte for byte, and an independent implementation, `http_ece`,
 decrypts what it makes.
 
@@ -1655,16 +1677,25 @@ The web UI's service worker (`apps/web/src/service-worker/service-worker.ts`), b
 its own to `/service-worker.js` and registered at every start, is push-only: no `fetch` handler and
 no cache. Its script keeps one name in every release, since a browser keeps one registration per
 script address, and browsers fetch it whole as the web UI starts, to look for a new release, so it
-loads no schema library and stays a few kilobytes: it checks a push's payload by hand, its thread by
-the route the web UI has for it. It shows each push with the thread's title, why in words ("Blocking
-ask", "Urgent ask", "Open ask", "New message"), and a tag of the thread, so a later one replaces it;
-one it cannot read shows a generic notification. A click focuses a window on a route of the web UI,
-the focused one first, and posts it the thread to open, which `apps/web/src/push/open-thread.ts`
-navigates to; with none, it opens a window at the thread's route. The route is built from the
-identifiers with the router's own `threadHref`, and windows are judged by its `matchRoute`
-(`apps/web/src/routes.ts`), so another page of the origin, such as the API's documentation, is never
-chosen. The web UI keeps whether the operator turned this device on in the browser's storage, and
-refreshes only while it is set.
+loads no schema library and stays a few kilobytes: it checks a push's payload, and the thread's
+identifiers in it, by hand. It shows each push with the thread's number and title, as in "#123
+Release checklist", why in words ("Blocking ask", "Urgent ask", "Open ask", "New message"), and a
+tag of the thread, so a later one replaces it; one it cannot read shows a generic notification. A
+click focuses a window on a route of the web UI, the focused one first, and posts it the thread to
+open, which `apps/web/src/push/open-thread.ts` navigates to; with none, it opens a window at the
+thread's route. The route is built from the thread's number with the router's own `threadHref`, and
+windows are judged by its `matchRoute` (`apps/web/src/routes.ts`), so another page of the origin,
+such as the API's documentation, is never chosen. A payload naming the thread by its session and its
+number within it alone, as a server before threads were numbered across the system sent, and a
+notification an older worker showed, whose data names it so, still show and open: the worker opens
+the old route, and posts the old message shape (`sessionOpenThreadMessage`), which the page accepts
+as well and opens at the old route; the web UI resolves that route through the web mount's lookup
+(`GET /s/:agent/:session/threads/:number/id`) and replaces the address with the thread's own, all in
+`apps/web/src/old-format/`. Older workers live on beside a new page until every window closes, since
+the web UI never calls `skipWaiting`, so the payload keeps the per-session fields they read until
+the first release more than 30 days after the one that numbered threads across the system. The web
+UI keeps whether the operator turned this device on in the browser's storage, and refreshes only
+while it is set.
 
 ## Rate budgets
 
@@ -2109,6 +2140,7 @@ that file does and why.
 | `src/diagram-frame/`  | The diagram frame's script, which only the frame runs, and the messages it exchanges with the page                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | `src/service-worker/` | The service worker's script, push-only, which shows a notification and opens its thread, and its hand checks of what it reads                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | `src/push/`           | This device's push subscription, turned on, refreshed and stopped, and the page's side of opening a notification's thread                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| `src/old-format/`     | The old format, a thread by its session and its number within it: old addresses, drafts kept under old keys, and older service workers' notifications, removed whole with the old format (agention#218)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | `src/views/`          | One view per route, but for the thread list and a thread, which share the Threads tab's (`Threads.tsx`), and the sessions' rows and a session, which share the Sessions tab's (`Sessions.tsx`), each over the two panes of `side-by-side.tsx`; `views/list/` holds the thread list's head, search, sheet, chips, rows, groups, and selection, `views/thread/` the thread page and its writes, with `views/thread/files/` its attachments, `views/sessions/` the sessions view's arrangement, folds, rows, log, registrations, groups and tags, and new-thread sheet, `views/settings/` the Settings sections, declared in `sections.ts`, with passkeys, API keys, groups and tags, saved views, voice, storage, keyboard, signing out and the recent sign-in they share |
 | `src/icons.tsx`       | The icons, Material Symbols copied as path data, as its header describes; filled in the text's color, they follow forced colors as text does                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | `src/styles.css`      | The design tokens and styles                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
@@ -2225,13 +2257,13 @@ describes them for the operator.
   stands when the operator asks: the list its history entry names, or the list with no filters for a
   thread opened from a link. Side by side it is the list on screen, and a phone, showing no list,
   gets the same answer.
-- **The server answers it** (`GET /s/:agent/:session/threads/:thread/neighbors`,
-  `findThreadNeighbors` in `src/store/thread-lists.ts`), ranking the list once, as the list's pages
-  rank it, grouping included, with the thread kept at its own place though the filters would leave
-  it out, as they do a thread just archived or read out of a list kept to the unread, and answering
-  the rows on either side. A kept thread stands within its own group, and the groups stay where the
-  list shows them, so it never moves one; only a group it alone would hold takes its place from it.
-  The request costs about what one page of the list does.
+- **The server answers it** (`GET /t/:id/neighbors`, `findThreadNeighbors` in
+  `src/store/thread-lists.ts`), ranking the list once, as the list's pages rank it, grouping
+  included, with the thread kept at its own place though the filters would leave it out, as they do
+  a thread just archived or read out of a list kept to the unread, and answering the rows on either
+  side. A kept thread stands within its own group, and the groups stay where the list shows them, so
+  it never moves one; only a group it alone would hold takes its place from it. The request costs
+  about what one page of the list does.
 - **Asking.** The page asks on each press, and Archive all asks once the archive has landed, so
   archiving never waits on the list. Should the operator change the list while the server answers,
   the page asks again in the list as it then stands; should the list change three times running, it
@@ -2488,14 +2520,22 @@ the origin separating servers.
   the group's id and the agent's name, and by its name alone otherwise. Every part of a page that
   folds under one key shares one set of names (`useFolds`), so the folds of one group never
   overwrite another's.
-- **Drafts:** a thread's draft (`src/views/thread/kept-draft.ts`), under the thread's agent, session
-  and number: its text and details, and the message the draft was started from, which the
-  stale-write check counts from. The thread list marks a thread with a kept draft from the same
-  storage. A draft is kept for 30 days, and the latest 50, which caps the storage drafts take.
-  Signing out, from Settings or by removing the passkey this browser signed in with, forgets every
-  draft, then writes a fresh random mark, which a page reads as it opens: a page whose mark has
-  changed since keeps none again. [A thread](web-ui.md#a-thread) says what the operator sees of a
-  draft, and the comments of the two files give each case.
+- **Drafts:** a thread's draft (`src/views/thread/kept-draft.ts`), under the thread's number: its
+  text and details, and the message the draft was started from, which the stale-write check counts
+  from. A draft kept under its thread's agent, session and number within the session, as pages from
+  before threads were numbered across the system keep them, moves to the thread's number at each
+  start of the web UI, at most 50 in a pass, through the web mount's lookup (`moveDrafts` in
+  `src/old-format/drafts.ts`), until the old format's removal: a lookup that answers `not_found`
+  forgets the draft, and any other failure keeps it for the next start, since a page left open
+  across the upgrade keeps writing such drafts until it is reloaded. The pass looks its drafts'
+  threads up together, and while it moves them a thread's page waits to show, for at most 3 seconds,
+  so it opens with its moved draft rather than without it; past the wait the page shows and the pass
+  goes on, a draft typed since staying as the later one. The thread list marks a thread with a kept
+  draft from the same storage. A draft is kept for 30 days, and the latest 50, which caps the
+  storage drafts take. Signing out, from Settings or by removing the passkey this browser signed in
+  with, forgets every draft, then writes a fresh random mark, which a page reads as it opens: a page
+  whose mark has changed since keeps none again. [A thread](web-ui.md#a-thread) says what the
+  operator sees of a draft, and the comments of the two files give each case.
 
 ### Settings
 

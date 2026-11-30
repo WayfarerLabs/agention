@@ -1,6 +1,8 @@
 // An HTTP application over a fresh store, with an operator signed in on one
 // browser and helpers to sign agent requests, for the HTTP tests.
 import {
+  agentApi,
+  agentApiHeader,
   type ApiKeyCreated,
   type ApiKeyExpiry,
   type ErrorBody,
@@ -65,6 +67,10 @@ export interface Response {
   body: unknown;
 }
 
+// The header a request on the agent mount states the agent API version this
+// release speaks in, for a test calling the mount without agent().
+export const agentHeaders = { [agentApiHeader]: String(agentApi.version) };
+
 export class Harness {
   readonly origin = origin;
   readonly fixture: Fixture;
@@ -85,9 +91,14 @@ export class Harness {
       voiceEnvironment?: VoiceEnvironment;
       transcription?: TranscriptionProvider;
       apiDocs?: boolean;
+      // How many threads another session holds first (Fixture).
+      otherThreads?: number;
     } = {},
   ) {
-    this.fixture = new Fixture({ name: options.name ?? "Agention" });
+    this.fixture = new Fixture({
+      name: options.name ?? "Agention",
+      ...(options.otherThreads === undefined ? {} : { otherThreads: options.otherThreads }),
+    });
     try {
       this.pushKey = settlePushKey(this.fixture.db);
       this.app = createApp({
@@ -195,7 +206,9 @@ export class Harness {
     return { status: response.status, headers: response.headers, body: parsed };
   }
 
-  // agent makes a request on the agent mount with a freshly minted token.
+  // agent makes a request on the agent mount with a freshly minted token,
+  // stating the agent API version this release speaks unless the headers
+  // given state another.
   async agent(
     key: AgentKey,
     method: string,
@@ -206,7 +219,7 @@ export class Harness {
     const authorization = `Bearer ${await this.token(key, options)}`;
     return this.request(method, `/api/agent${path}`, {
       body,
-      headers: { authorization, ...options.headers },
+      headers: { authorization, [agentApiHeader]: String(agentApi.version), ...options.headers },
       ...(options.signal === undefined ? {} : { signal: options.signal }),
     });
   }
@@ -249,7 +262,7 @@ export class Harness {
     body?: unknown,
     headers: Record<string, string> = {},
   ): Promise<Response> {
-    return this.request(method, `/api/operator/v1${path}`, {
+    return this.request(method, `/api/operator/v2${path}`, {
       body,
       headers: { authorization: `Bearer ${secret}`, ...headers },
     });
@@ -276,6 +289,13 @@ export class Harness {
       throw new Error(`registration failed: ${JSON.stringify(response.body)}`);
     }
     return response.body as RegistrationState;
+  }
+
+  // threadId finds a session's thread by its number within the session, the
+  // nth thread the session holds, and answers its id, the number the API
+  // names it by, or an id no thread has when there is no such thread.
+  threadId(agent: string, session: string, number: number): number {
+    return this.fixture.threadTarget({ target: { agent, session } }, number).id;
   }
 
   // registrationId finds the registration of a key, given as an agent key or

@@ -34,7 +34,13 @@ import { findOperator, resolveSession, sessionActorId } from "./directory.ts";
 import { writeDigest } from "./digest.ts";
 import { statusOnWrite } from "./sessions.ts";
 import type { AgentMessage, Store } from "./store.ts";
-import { marksOf, partyCursors, readMessages, readThread } from "./thread-reads.ts";
+import {
+  marksOf,
+  partyCursors,
+  readMessages,
+  readThread,
+  type StoredReference,
+} from "./thread-reads.ts";
 
 // Store operations take inputs their schema has already parsed, so bounds and
 // shape are checked before any transaction opens. Each write reads the clock
@@ -50,8 +56,9 @@ export interface SessionTarget {
   session: string;
 }
 
-export interface ThreadTarget extends SessionTarget {
-  thread: number;
+// A thread, by its number across the system, its id.
+export interface ThreadTarget {
+  id: number;
 }
 
 // The messages a stale write returns, at most a default page; a writer that
@@ -73,6 +80,13 @@ export function authorizeSession(
   return authorize(db, identity, scope, sessionId, now, field);
 }
 
+// A thread as the store reads it to act on it, with its session's names.
+// number is the thread's number within its session, which counts from 1 in
+// each session. Nothing either API answers or accepts carries it: a thread is
+// named by its id. The store keeps it for what has always recorded it, a
+// message's stored references to threads of its session (storedReferences,
+// answeredReferences) and a write's digest (writeDigest).
+// Old format (agention#218): store/old-format.ts reads it too.
 export interface StoredThread {
   id: number;
   session_id: number;
@@ -80,40 +94,41 @@ export interface StoredThread {
   requester_actor_id: number;
   audience_actor_id: number;
   last_seq: number;
+  agent: string;
+  session: string;
 }
 
-export function findThread(
+// authorizeThread reads a thread by its id with its session, and authorizes
+// the identity for that session with the scope the operation requires, before
+// anything reads the thread's content. An unknown id and another session's
+// thread both fail as not_found, naming field when the thread is one of
+// several, so trying numbers tells a caller nothing about other sessions.
+export function authorizeThread(
   db: Database,
-  sessionId: number,
-  number: number,
-): StoredThread | undefined {
-  return db
-    .prepare(
-      `SELECT id, session_id, number, requester_actor_id, audience_actor_id, last_seq
-       FROM threads WHERE session_id = ? AND number = ?`,
-    )
-    .get(sessionId, number) as unknown as StoredThread | undefined;
-}
-
-// requireThread finds a thread of an authorized session, or fails as
-// not_found, naming field when the thread is one of several.
-export function requireThread(
-  db: Database,
-  sessionId: number,
-  number: number,
+  identity: Identity,
+  scope: Scope,
+  id: number,
+  now: number,
   field?: string,
 ): StoredThread {
-  const thread = findThread(db, sessionId, number);
+  const thread = db
+    .prepare(
+      `SELECT t.id, t.session_id, t.number, t.requester_actor_id, t.audience_actor_id,
+         t.last_seq, a.name AS agent, s.name AS session
+       FROM threads t JOIN sessions s ON s.id = t.session_id JOIN agents a ON a.id = s.agent_id
+       WHERE t.id = ?`,
+    )
+    .get(id) as unknown as StoredThread | undefined;
+  authorize(db, identity, scope, thread?.session_id, now, field);
   if (thread === undefined) {
     throw notFound(field);
   }
   return thread;
 }
 
-// threadRef names a stored thread of an authorized session target, for an
-// audit event.
-export function threadRef(thread: StoredThread, target: SessionTarget): ThreadRef {
-  return { id: thread.id, agent: target.agent, session: target.session, number: thread.number };
+// threadRef names a stored thread for an audit event.
+export function threadRef(thread: StoredThread): ThreadRef {
+  return { id: thread.id, agent: thread.agent, session: thread.session };
 }
 
 function credentialOf(identity: Identity): number | null {
@@ -131,11 +146,10 @@ function replayed(
 ): WriteResult | undefined {
   const prior = db
     .prepare(
-      `SELECT m.seq, m.digest, t.number
-       FROM messages m JOIN threads t ON t.id = m.thread_id
-       WHERE m.actor_id = ? AND m.request_id = ?`,
+      `SELECT m.seq, m.digest, m.thread_id
+       FROM messages m WHERE m.actor_id = ? AND m.request_id = ?`,
     )
-    .get(actor, requestId) as { seq: number; digest: Uint8Array; number: number } | undefined;
+    .get(actor, requestId) as { seq: number; digest: Uint8Array; thread_id: number } | undefined;
   if (prior === undefined) {
     return undefined;
   }
@@ -146,14 +160,14 @@ function replayed(
       { field: "request_id" },
     );
   }
-  return { number: prior.number, seq: prior.seq };
+  return { thread_id: prior.thread_id, seq: prior.seq };
 }
 
-// The parts a message carries.
+// The parts a message carries, its references as it stores them.
 interface Parts extends MessageLinks {
   text?: string | undefined;
   detail?: string | undefined;
-  references?: Reference[] | undefined;
+  references?: StoredReference[] | undefined;
   attachments?: Attachment[] | undefined;
   asks?: Ask[] | undefined;
   answers?: Answer[] | undefined;
@@ -343,17 +357,27 @@ export function messageEntry(
   };
 }
 
-// checkReferences refuses a reference to a thread that is not in the session.
-function checkReferences(db: Database, sessionId: number, references: Reference[] | undefined) {
-  references?.forEach((reference, index) => {
-    if (
-      reference.thread !== undefined &&
-      db
-        .prepare("SELECT 1 FROM threads WHERE session_id = ? AND number = ?")
-        .get(sessionId, reference.thread) === undefined
-    ) {
-      throw invalidInput(`references.${index}.thread`, "names no thread in this session");
+// storedReferences turns a write's references into the form its message
+// stores and its digest hashes, refusing a reference to a thread that is not
+// in the session, unknown or another session's alike. A stored reference
+// names a thread by its number within the session, under thread, as every
+// message has stored one, so one stored form serves old and new messages
+// alike, and a write retried with its request id hashes as it first did.
+function storedReferences(
+  db: Database,
+  sessionId: number,
+  references: Reference[] | undefined,
+): StoredReference[] | undefined {
+  const find = db.prepare("SELECT number FROM threads WHERE id = ? AND session_id = ?");
+  return references?.map(({ thread_id: id, ...reference }, index) => {
+    if (id === undefined) {
+      return reference;
     }
+    const row = find.get(id, sessionId) as { number: number } | undefined;
+    if (row === undefined) {
+      throw invalidInput(`references.${index}.thread_id`, "names no thread in this session");
+    }
+    return { ...reference, thread: row.number };
   });
 }
 
@@ -507,7 +531,6 @@ function checkParts(db: Database, thread: StoredThread, actor: number, parts: Pa
             "or withdrawing it",
     );
   }
-  checkReferences(db, thread.session_id, parts.references);
 }
 
 // checkNothingWaiting refuses a settling message that leaves an ask of the
@@ -581,15 +604,25 @@ function addThread(
   identity: Identity,
   target: SessionTarget,
   operation: { digest: string; action: "createThread" | "startThread" },
-  input: Parts & WriteStatus & { request_id: string; title: string },
+  input: Omit<Parts, "references"> &
+    WriteStatus & { request_id: string; title: string; references?: Reference[] | undefined },
   roles: (db: Database, sessionId: number) => Roles,
 ): WriteResult {
   const { db } = store;
-  const { request_id: requestId, title, state, outcome: stoppedWith, note, ...parts } = input;
+  const {
+    request_id: requestId,
+    title,
+    state,
+    outcome: stoppedWith,
+    note,
+    references,
+    ...given
+  } = input;
   const report = { state, outcome: stoppedWith, note };
   const outcome = db.transaction((): Written => {
     const now = store.clock();
     const sessionId = authorizeSession(db, identity, "threads:write", target, now);
+    const parts: Parts = { ...given, references: storedReferences(db, sessionId, references) };
     const digest = writeDigest(
       operation.digest,
       { session: sessionId },
@@ -600,7 +633,6 @@ function addThread(
       return { sessionId, appended: false, result: prior };
     }
     const { requester, audience } = roles(db, sessionId);
-    checkReferences(db, sessionId, parts.references);
     const attachments = checkAttachments(
       db,
       { sessionId, replaced: undefined, actor: identity.actor, now },
@@ -625,13 +657,13 @@ function addThread(
     });
     const status = statusOnWrite(db, identity, sessionId, report, now);
     const session = { id: sessionId, agent: target.agent, session: target.session };
-    const thread = { ...session, id, number };
+    const thread = { ...session, id };
     recordAudit(store, now, { kind: "identity", identity }, operation.action, {
       session,
       thread,
       message: messageEntry(thread, 1, parts, asked, attachments, status),
     });
-    return { sessionId, threadId: id, appended: true, result: { number, seq: 1 } };
+    return { sessionId, threadId: id, appended: true, result: { thread_id: id, seq: 1 } };
   });
   if (outcome.appended) {
     afterWrite(store, identity, outcome.sessionId, { threadId: outcome.threadId, seq: 1 });
@@ -696,16 +728,18 @@ export function sendMessage(
     state,
     outcome: stoppedWith,
     note,
-    ...parts
+    references,
+    ...given
   } = input;
   const report = { state, outcome: stoppedWith, note };
   const outcome = db.transaction((): Written => {
     const now = store.clock();
-    const sessionId = authorizeSession(db, identity, "threads:write", target, now);
-    const thread = requireThread(db, sessionId, target.thread);
+    const thread = authorizeThread(db, identity, "threads:write", target.id, now);
+    const sessionId = thread.session_id;
+    const parts: Parts = { ...given, references: storedReferences(db, sessionId, references) };
     const digest = writeDigest(
       "message_send",
-      { session: sessionId, thread: target.thread },
+      { session: sessionId, thread: thread.number },
       { ...parts, ...report },
     );
     const prior = replayed(db, identity.actor, requestId, digest);
@@ -767,7 +801,7 @@ export function sendMessage(
       checkNothingWaiting(db, thread.id, requester);
     }
     const status = statusOnWrite(db, identity, sessionId, report, now);
-    const ref = threadRef(thread, target);
+    const ref = threadRef(thread);
     recordAudit(store, now, { kind: "identity", identity }, "sendMessage", {
       thread: ref,
       message: messageEntry(ref, seq, parts, asked, attachments, status),
@@ -776,7 +810,7 @@ export function sendMessage(
       sessionId,
       threadId: thread.id,
       appended: true,
-      result: { number: thread.number, seq },
+      result: { thread_id: thread.id, seq },
     };
   });
   if (outcome.appended) {
@@ -844,8 +878,7 @@ export function getThread(
   const { db } = store;
   return db.transaction(() => {
     const now = store.clock();
-    const sessionId = authorizeSession(db, identity, "threads:read", target, now);
-    const stored = requireThread(db, sessionId, target.thread);
+    const stored = authorizeThread(db, identity, "threads:read", target.id, now);
     return {
       thread: readThread(store, stored.id, identity.actor, now),
       messages: readMessages(db, stored.id, query.after, query.limit),

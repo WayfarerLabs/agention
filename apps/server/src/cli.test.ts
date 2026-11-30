@@ -12,7 +12,7 @@ import { Database } from "./database/database.ts";
 import { openBrowserSession } from "./auth/browser-sessions.ts";
 import { issuePasskeyLink } from "./auth/passkey-links.ts";
 import { hashOfSecret } from "./auth/secrets.ts";
-import { type AgentKey, newAgentKey } from "./http/test-harness.ts";
+import { agentHeaders, type AgentKey, newAgentKey } from "./http/test-harness.ts";
 import { identityForBrowserSession } from "./identity.ts";
 import { insertTestPasskey, testOrigin } from "./store/test-fixture.ts";
 import { testDirectory } from "./test-directory.ts";
@@ -533,7 +533,7 @@ describe("agention serve and passkey-link", () => {
       const poll = getJson(
         port,
         "/api/agent/s/builder/main/wait?wait=25",
-        { authorization: token },
+        { ...agentHeaders, authorization: token },
         agent,
       );
       await new Promise((resolve) => setTimeout(resolve, 200));

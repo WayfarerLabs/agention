@@ -16,7 +16,7 @@ import { autoAdvanceChoice, type Direction } from "./neighbor-thread.ts";
 import { path, shownMessages, ThreadPageTest } from "./thread-test-support.tsx";
 
 // Thread above and Thread below, and where Archive all goes, on a thread's
-// page: the thread open is builder/main #1, and the server answers which
+// page: the thread open is builder/main #41, and the server answers which
 // threads are above and below it in the list.
 
 let page: ThreadPageTest;
@@ -30,8 +30,8 @@ afterEach(() => {
   expect(page.api.unhandled).toEqual([]);
 });
 
-const threadPath = (number: number) => `/s/builder/main/threads/${number}`;
-const thread = (number: number) => threadSummary({ number, title: `Thread ${number}`, unread: 0 });
+const threadPath = (id: number) => `/t/${id}`;
+const thread = (id: number) => threadSummary({ id, title: `Thread ${id}`, unread: 0 });
 const neighborsPath = `${path}/neighbors`;
 
 // answerOf is the server's answer naming the threads above and below, by
@@ -75,7 +75,7 @@ function holdNeighbors(numbers: { above?: number; below?: number }) {
 // The questions the page asked, each its address.
 const asked = () => page.api.callsTo("GET", neighborsPath).map((call: Call) => call.url);
 
-// openThread opens builder/main #1, returning to the list given, or opened
+// openThread opens builder/main #41, returning to the list given, or opened
 // from a link with no list behind it.
 function openThread(
   overrides: Partial<ThreadSummary> = {},
@@ -214,7 +214,7 @@ describe("Thread above and Thread below", () => {
     press("]");
     await headFailed();
     expect(changes).toBe(3);
-    expect(window.location.pathname).toBe(threadPath(1));
+    expect(window.location.pathname).toBe(path);
     expect(window.history.length).toBe(length);
   });
 

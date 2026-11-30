@@ -15,7 +15,7 @@ import {
   turnOnDevice,
 } from "../store/notifications.ts";
 import type { AgentMessage } from "../store/store.ts";
-import { type Agent, Fixture, threadTarget } from "../store/test-fixture.ts";
+import { type Agent, Fixture } from "../store/test-fixture.ts";
 import { PushSender, retryWaits, type Transport } from "./sender.ts";
 import { settlePushKey } from "./vapid.ts";
 
@@ -144,7 +144,7 @@ function notification(thread?: number): Notification {
   if (thread === undefined) {
     fixture.createThread(builder, { asks: [{ question: "Ship it?", impact: "blocking" }] });
   } else {
-    fixture.write(builder.identity, threadTarget(builder, thread), {
+    fixture.write(builder.identity, fixture.threadTarget(builder, thread), {
       asks: [{ question: "And this?", impact: "blocking" }],
     });
   }
@@ -156,10 +156,12 @@ function notification(thread?: number): Notification {
   return decided;
 }
 
+// The mark of the builder's thread 1.
 const mark = () =>
   (
-    fixture.db.prepare("SELECT notified_seq FROM thread_marks WHERE actor_id = 1").get() as
-      { notified_seq: number | null } | undefined
+    fixture.db
+      .prepare("SELECT notified_seq FROM thread_marks WHERE actor_id = 1 AND thread_id = ?")
+      .get(fixture.threadTarget(builder, 1).id) as { notified_seq: number | null } | undefined
   )?.notified_seq ?? null;
 
 const accepted = () =>
@@ -181,7 +183,8 @@ describe("a send", () => {
       Urgency: "high",
       Authorization: expect.stringMatching(/^vapid t=[\w-]+\.[\w-]+\.[\w-]+, k=[\w-]{87}$/),
     });
-    expect(request?.body).toHaveLength(1126);
+    // Old format (agention#218): the larger record.
+    expect(request?.body).toHaveLength(1190);
     const payload = JSON.parse(
       ece
         .decrypt(request?.body as Buffer, {
@@ -192,11 +195,13 @@ describe("a send", () => {
         .toString(),
     ) as PushPayload;
     expect(payload).toEqual({
+      thread_id: fixture.threadTarget(builder, 1).id,
+      title: "A question",
+      why: "blocking",
+      // Old format (agention#218): the fields older service workers read.
       agent: "builder",
       session: "main",
       thread: 1,
-      title: "A question",
-      why: "blocking",
     });
     expect(accepted()).toEqual([{ id, accepted_at: fixture.now }]);
     expect(mark()).toBe(1);
@@ -213,7 +218,8 @@ describe("a send", () => {
     });
     const long = checkNotification(fixture.store, heard.splice(-1)[0] as AgentMessage);
     await send.send(long as Notification);
-    expect(service.received.map((request) => request.body.length)).toEqual([1126, 1126]);
+    // Old format (agention#218): the larger record.
+    expect(service.received.map((request) => request.body.length)).toEqual([1190, 1190]);
   });
 
   it("follows no redirect, failing on one and clearing the mark", async () => {
@@ -357,7 +363,7 @@ describe("a retry", () => {
           markRead(
             fixture.store,
             fixture.operator,
-            threadTarget(builder, 1),
+            fixture.threadTarget(builder, 1),
             markInput.parse({
               through: 1,
             }),

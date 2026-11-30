@@ -1,5 +1,7 @@
 // An agent for the browser tests: it holds a session key and calls the agent
-// API the way the agent bridge does, with a token it signs for every request.
+// API the way the agent bridge does, with a token it signs for every request,
+// stating the agent API version the bridge of this release speaks.
+import { agentApi, agentApiHeader } from "@wayfarerlabs/agention-api";
 import { generateKeyPairSync, type KeyObject, sign } from "node:crypto";
 import { request as httpsRequest } from "node:https";
 
@@ -50,28 +52,39 @@ export class Agent {
       body === undefined
         ? undefined
         : { type: "application/json", bytes: Buffer.from(JSON.stringify(body)) },
+      agentVersion,
     );
   }
 
   // upload sends bytes as the body of a POST, declared as type, as the
   // bridge uploads a file.
   upload<T>(path: string, bytes: Buffer, type: string): Promise<Answer<T>> {
-    return callServer(this.#server, "POST", `/api/agent${path}`, `Bearer ${this.token()}`, {
-      type,
-      bytes,
-    });
+    return callServer(
+      this.#server,
+      "POST",
+      `/api/agent${path}`,
+      `Bearer ${this.token()}`,
+      { type, bytes },
+      agentVersion,
+    );
   }
 }
 
+// The header stating the agent API version, which every request to the agent
+// API carries.
+const agentVersion = { [agentApiHeader]: String(agentApi.version) };
+
 // callServer sends one request to the server over TLS, trusting its test
-// certificate, with an Authorization header and no cookie, as a program
-// outside the browser does: the agent bridge, or a client holding an API key.
+// certificate, with an Authorization header, any other headers given, and no
+// cookie, as a program outside the browser does: the agent bridge, or a
+// client holding an API key.
 export function callServer<T>(
   server: AgentServer,
   method: "GET" | "POST",
   path: string,
   authorization: string,
   payload?: { type: string; bytes: Buffer },
+  headers: Record<string, string> = {},
 ): Promise<Answer<T>> {
   const { origin, port, certificate } = server;
   const url = new URL(origin);
@@ -87,6 +100,7 @@ export function callServer<T>(
         headers: {
           host: url.host,
           authorization,
+          ...headers,
           ...(payload === undefined
             ? {}
             : { "content-type": payload.type, "content-length": payload.bytes.length }),

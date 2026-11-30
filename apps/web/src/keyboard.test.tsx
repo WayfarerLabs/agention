@@ -47,13 +47,14 @@ function press(key: string, init: KeyboardEventInit = {}): boolean {
 
 const heading = () => screen.getByRole("heading", { level: 1 });
 
-// The list's rows: one read, one unread and one blocked on the operator.
+// The list's rows, threads 41 to 44, as though other sessions' threads came
+// first: one read, one unread and one blocked on the operator.
 const rows = [
-  threadSummary({ number: 1, title: "Read one", unread: 0, last_seq: 1 }),
-  threadSummary({ number: 2, title: "Unread one", unread: 1, last_seq: 1 }),
-  threadSummary({ number: 3, title: "Read two", unread: 0, last_seq: 1 }),
+  threadSummary({ id: 41, title: "Read one", unread: 0, last_seq: 1 }),
+  threadSummary({ id: 42, title: "Unread one", unread: 1, last_seq: 1 }),
+  threadSummary({ id: 43, title: "Read two", unread: 0, last_seq: 1 }),
   threadSummary({
-    number: 4,
+    id: 44,
     title: "Blocked one",
     unread: 0,
     last_seq: 1,
@@ -112,7 +113,7 @@ describe("on the thread list", () => {
     page.serve({ thread: rows[0] ?? threadSummary(), messages: [message(1)] });
     press("j");
     press("o");
-    await waitFor(() => expect(heading().textContent).toBe("#1 Read one"));
+    await waitFor(() => expect(heading().textContent).toBe("#41 Read one"));
   });
 
   it("puts focus in the list's search box with /, without typing it or opening the sheet", async () => {
@@ -217,7 +218,7 @@ describe("on a thread's page", () => {
     press("u");
     await waitFor(() => expect(heading().textContent).toBe("Threads"));
     window.history.back();
-    await waitFor(() => expect(heading().textContent).toMatch(/^#1 /));
+    await waitFor(() => expect(heading().textContent).toMatch(/^#41 /));
     press("Escape");
     await waitFor(() => expect(heading().textContent).toBe("Threads"));
   });
@@ -232,7 +233,7 @@ describe("on a thread's page", () => {
     expect(press("u")).toBe(true);
     press("Escape");
     expect(document.activeElement).toBe(screen.getByRole("heading", { level: 2, name: "Reply" }));
-    expect(heading().textContent).toMatch(/^#1 /);
+    expect(heading().textContent).toMatch(/^#41 /);
   });
 
   it.each([
@@ -268,7 +269,7 @@ describe("on a thread's page", () => {
     expect(options.getAttribute("aria-expanded")).toBe("true");
     press("Escape");
     expect(options.getAttribute("aria-expanded")).toBe("false");
-    expect(heading().textContent).toMatch(/^#1 /);
+    expect(heading().textContent).toMatch(/^#41 /);
     expect(window.location.pathname).toBe(path);
   });
 
@@ -295,7 +296,7 @@ describe("on a thread's page", () => {
     await screen.findByRole("heading", { level: 2, name: /Choose a database/ });
     press("j");
     press("o");
-    await waitFor(() => expect(heading().textContent).toMatch(/^#1 /));
+    await waitFor(() => expect(heading().textContent).toMatch(/^#41 /));
     expect(textBox().value).toBe("Half a reply");
   });
 
@@ -313,7 +314,7 @@ describe("on a thread's page", () => {
     });
     press("e");
     expect(page.api.callsTo("POST", `${path}/archive`)).toEqual([]);
-    expect(heading().textContent).toMatch(/^#1 /);
+    expect(heading().textContent).toMatch(/^#41 /);
   });
 
   it("chooses the first open ask's suggestions by number, then the ask that has focus", async () => {
@@ -460,7 +461,7 @@ describe("on a thread's page", () => {
       fireEvent.focus(window);
       await waitFor(() => expect(page.reads()).toEqual([3, 4]));
       expect(marked()).toEqual([]);
-      expect(heading().textContent).toMatch(/^#1 /);
+      expect(heading().textContent).toMatch(/^#41 /);
     });
 
     it("from the message that has focus", async () => {
@@ -718,7 +719,7 @@ describe("keys the page keeps", () => {
     fireEvent.click(screen.getByRole("button", { name: "Options for message 1" }));
     press("u");
     press("r");
-    expect(heading().textContent).toMatch(/^#1 /);
+    expect(heading().textContent).toMatch(/^#41 /);
     expect(document.activeElement).not.toBe(textBox());
     cleanup();
     await openList();
@@ -754,7 +755,7 @@ describe("keys the page keeps", () => {
     expect(document.activeElement).toBe(textBox());
     textBox().blur();
     expect(press("u")).toBe(true);
-    expect(heading().textContent).toMatch(/^#1 /);
+    expect(heading().textContent).toMatch(/^#41 /);
     textBox().focus();
     expect(press("Enter", { ctrlKey: true })).toBe(false);
     await waitFor(() => expect(page.bodies().map((body) => body.text)).toEqual(["On it."]));
