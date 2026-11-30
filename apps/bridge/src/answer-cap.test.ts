@@ -65,6 +65,17 @@ function numbersOf(threads: unknown): number[] {
   return (threads as { id: number }[]).map((thread) => harness.server.fixture.numberOf(thread.id));
 }
 
+// A thread's participants as the general API answers them: the session that
+// started it, and the operator.
+const participants = [
+  {
+    actor: { kind: "session", agent: "builder", session: "main" },
+    role: "requester",
+    read_through: 1,
+  },
+  { actor: { kind: "person", name: "operator" }, role: "audience", read_through: 0 },
+];
+
 describe("a result over the cap", () => {
   it("is asked for again in smaller pages of messages", async () => {
     await startThread("r1");
@@ -168,7 +179,7 @@ describe("a result over the cap", () => {
 
   it("stops asking again from a server that ignores the page size", async () => {
     await startThread("r1");
-    const path = `/api/agent/t/${String(harness.threadId("builder", "main", 1))}`;
+    const path = `/api/t/${String(harness.threadId("builder", "main", 1))}`;
     let asked = 0;
     harness.beforeRequest = (request) => {
       if (request.method !== "GET" || new URL(request.url).pathname !== path) {
@@ -180,7 +191,7 @@ describe("a result over the cap", () => {
         text: "Notes.",
         detail: "m".repeat(20_000),
       }));
-      return serverJson({ thread: { id: 1, last_seq: 3 }, messages, cursors: {} });
+      return serverJson({ thread: { id: 1, last_seq: 3 }, messages, participants });
     };
     const answer = await bridge.call("thread_get", {
       thread_id: harness.threadId("builder", "main", 1),
@@ -192,7 +203,7 @@ describe("a result over the cap", () => {
 
   it("leaves out the questions threads lead with, when a server ignores the page size", async () => {
     await startThread("r1");
-    const path = "/api/agent/s/builder/main/threads";
+    const path = "/api/s/builder/main/threads";
     harness.beforeRequest = (request) => {
       if (request.method !== "GET" || new URL(request.url).pathname !== path) {
         return undefined;
@@ -223,7 +234,7 @@ describe("a result over the cap", () => {
 
   it("leaves out the one entry threads name, when a server ignores the page size", async () => {
     await startThread("r1");
-    const path = "/api/agent/s/builder/main/threads";
+    const path = "/api/s/builder/main/threads";
     harness.beforeRequest = (request) => {
       if (request.method !== "GET" || new URL(request.url).pathname !== path) {
         return undefined;
@@ -288,7 +299,7 @@ describe("a result over the cap", () => {
 
   it("leaves out a message's files when they alone are too long", async () => {
     await startThread("r1");
-    const path = `/api/agent/t/${String(harness.threadId("builder", "main", 1))}`;
+    const path = `/api/t/${String(harness.threadId("builder", "main", 1))}`;
     harness.beforeRequest = (request) => {
       if (request.method !== "GET" || new URL(request.url).pathname !== path) {
         return undefined;
@@ -304,7 +315,7 @@ describe("a result over the cap", () => {
       return serverJson({
         thread: { id: 1, last_seq: 1 },
         messages: [{ seq: 1, text: "Files.", attachments }],
-        cursors: {},
+        participants,
       });
     };
     const answer = await bridge.call("thread_get", {
@@ -408,13 +419,25 @@ describe("a result over the cap", () => {
       seen_through: 1,
       withdrawals,
     });
-    const answer = await bridge.call("thread_get", {
+    // The two messages, each with its method and authority, are over the cap
+    // together, so the first page holds the asks alone, and the next the
+    // withdrawals whole.
+    const first = await bridge.call("thread_get", {
       thread_id: harness.threadId("builder", "main", 1),
     });
-    withinCap(answer);
-    const result = answer.json as { messages: object[]; omitted?: string[] };
-    expect(result.messages).toHaveLength(2);
-    expect(result.messages[1]).toMatchObject({ withdrawals });
+    withinCap(first);
+    const page = first.json as { messages: { seq: number }[]; omitted?: string[] };
+    expect(page.messages.map((message) => message.seq)).toEqual([1]);
+    expect(page.omitted).toBeUndefined();
+    const next = await bridge.call("thread_get", {
+      thread_id: harness.threadId("builder", "main", 1),
+      after: 1,
+    });
+    withinCap(next);
+    const result = next.json as { messages: object[]; omitted?: string[] };
+    expect(result.messages).toHaveLength(1);
+    expect(result.messages[0]).toMatchObject({ seq: 2, withdrawals });
+    expect(result.omitted).toBeUndefined();
   });
 
   it("leaves out the largest fields of a message's asks, each named by its place", async () => {
@@ -463,7 +486,7 @@ describe("a result over the cap", () => {
     ["messages.0.withdrawals.0.reason", { message: { withdrawals: [{ ask: 1, reason: over }] } }],
   ])("leaves out %s, as every other text", async (path, { thread = {}, message = {} }) => {
     await startThread("r1");
-    const threadPath = `/api/agent/t/${String(harness.threadId("builder", "main", 1))}`;
+    const threadPath = `/api/t/${String(harness.threadId("builder", "main", 1))}`;
     harness.beforeRequest = (request) => {
       if (request.method !== "GET" || new URL(request.url).pathname !== threadPath) {
         return undefined;
@@ -471,7 +494,7 @@ describe("a result over the cap", () => {
       return serverJson({
         thread: { id: 1, last_seq: 2, ...thread },
         messages: [{ seq: 2, ...message }],
-        cursors: {},
+        participants,
       });
     };
     const answer = await bridge.call("thread_get", {

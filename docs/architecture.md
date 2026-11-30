@@ -6,15 +6,16 @@ considered, are recorded in [ADR 0001](adrs/0001-agention-v1-architecture.md).
 ## Overview
 
 Agention is one server process over one SQLite file. Three kinds of client reach it, each with a
-credential of its own: the agent bridge on the agent API at `/api/agent/`, the operator's programs
-on the general API at `/api/`, which serves a session's signed requests too, and the web UI on the
-web mount at `/api/web/`. Every mount is an adapter over the same store operations, which enforce
-authorization themselves, and one authorization policy decides what each credential reaches.
+credential of its own: the agent bridge, with requests the session's key signs, and the operator's
+programs, with API keys, on the general API at `/api/`, and the web UI on the web mount at
+`/api/web/`. The agent API at `/api/agent/` serves the bridges of earlier releases. Every mount is
+an adapter over the same store operations, which enforce authorization themselves, and one
+authorization policy decides what each credential reaches.
 
 ```mermaid
 flowchart LR
   agent["Agent session"] -- "MCP tools, over stdio" --> bridge["Agent bridge<br>agention-mcp"]
-  bridge -- "/api/agent/<br>token signed with the session's key" --> http
+  bridge -- "/api/<br>token signed with the session's key" --> http
   browser["Web UI<br>in the operator's browser"] -- "/api/web/<br>passkey sign-in, session cookie" --> http
   program["The operator's programs"] -- "/api/<br>API key" --> http
   subgraph server["agention serve"]
@@ -24,8 +25,9 @@ flowchart LR
 
 An ask travels like this:
 
-1. The agent calls a bridge tool, such as `thread_create`. The bridge signs a short-lived token with
-   the session's key and sends the request to the agent mount ([Agent bridge](#agent-bridge)).
+1. The agent calls a bridge tool, such as `thread_create`. The bridge signs a short-lived token for
+   the request with the session's key and sends it to the general API
+   ([Agent bridge](#agent-bridge)).
 2. The mount turns the token into an identity ([Authentication](#authentication)), then reads the
    request through its schema in `packages/api` ([API contract](#api-contract)), and a
    [store](#store) operation appends the message in one transaction. A message is never edited or
@@ -179,7 +181,7 @@ its parameter, once for each, and a parameter repeated where one value is taken 
 dotted path.
 
 Request schemas ignore fields they do not know, so a server still reads what an older bridge sends.
-A newer bridge never relies on that ([Agent API version](#agent-api-version)).
+A newer bridge never relies on that ([General API version](#general-api-version)).
 
 ### Entry points of their own
 
@@ -2005,10 +2007,10 @@ tracked). It checks every request whose body is still arriving once a second.
   its wait.
 
 A request cut off before its answer started is answered 408 `invalid_input` with
-`Connection: close`, carrying the security headers and, on agent paths, the agent API version,
+`Connection: close`, carrying the security headers and the version of the API its path is on,
 without which a bridge would take the answer for an older server's
-([Agent API version](#agent-api-version)). An upload cut off removes what arrived. A request cut off
-after its answer started, or after it finished, has its connection destroyed.
+([General API version](#general-api-version)). An upload cut off removes what arrived. A request cut
+off after its answer started, or after it finished, has its connection destroyed.
 
 ### Stopping
 
@@ -2076,7 +2078,10 @@ on disk still pending, and the operator revokes the stray registration.
 
 ### Tokens and bodies
 
-`jose` mints a token for each request, signed with the session's key.
+`jose` mints a token for each request, signed with the session's key and made for the general API at
+the server's origin and for that request alone: its method and its URL without the query, the path
+exactly as the bridge sends it ([Agent tokens](#agent-tokens)). `AGENTION_CONNECT` changes where a
+connection opens, never the URL, so a token through a tunnel names the origin.
 
 A JSON body is sent whole, as a string, so it declares its length. A file's bytes stream from the
 open file with its `Content-Length`, the size the file had when it was opened, so Node never sends
@@ -2085,19 +2090,18 @@ upload, saying the file changed. A download streams into its file, and an answer
 a length of at most 100 MiB is refused before any of it is written; Node then holds the body to that
 length.
 
-### Agent API version
+### General API version
 
-Every request states the version the bridge speaks in the `Agention-Agent-API` header
-([Versions of the APIs](#versions-of-the-apis)). An answer in Agention's JSON that states an older
-version, or none, as every server before the header does, is refused before anything uses it, as a
-problem only the operator can fix: they upgrade the server to the bridge's release or pin the plugin
-to the server's. Such a server ignores what it does not know of a request, so a field the bridge
-sent could otherwise go missing without a word.
+Every request goes below `/api/` and states the version the bridge speaks in the `Agention-API`
+header ([Versions of the APIs](#versions-of-the-apis)). An answer in Agention's JSON that states an
+older version, or none, is refused before anything uses it, as a problem only the operator can fix:
+they upgrade the server to the bridge's release or pin the plugin to the server's. Every server from
+before the general API answers a path under `/api/` that it does not serve with `not_found` and no
+`Agention-API`, so the bridge tells such a server by that answer.
 
-Every session calls `register` first, so a bridge meets an older server there: for a key the server
-knows, on a call that changes nothing; for a new key, the server records a pending registration
-before the bridge refuses its answer, so the agent never relays its code, and the registration
-expires unapproved.
+Every session calls `register` first, so a bridge meets an older server there. No server from before
+the general API serves `/api/registrations` or a session's paths under `/api/`, so the bridge's call
+records nothing on it.
 
 A newer server's answers are used: it serves the bridge's version, or refuses it in words of its
 own. An answer that is not Agention's JSON, such as a proxy's, keeps its own problem.
@@ -2131,18 +2135,17 @@ a bridge whose host has gone exits even while a call waits.
 
 ### Registration and granted names
 
-`register` submits the key to `POST /api/agent/registrations`, which for a key the server knows
-creates nothing and reports its state. It answers with that state, keeping its `expires_at` only
-while the registration is pending, so an agent never reads it as the credential's; `replaced` when
-it replaced the key; and a `message` saying what to do next: the code to relay, to carry on
-meanwhile with work that does not need Agention, and the names to pass when the agent calls again.
-Once the server has pruned a key's expired pending registration, the same key is registered afresh
-and keeps its code.
+`register` submits the key to `POST /api/registrations`, which for a key the server knows creates
+nothing and reports its state. It answers with that state, keeping its `expires_at` only while the
+registration is pending, so an agent never reads it as the credential's; `replaced` when it replaced
+the key; and a `message` saying what to do next: the code to relay, to carry on meanwhile with work
+that does not need Agention, and the names to pass when the agent calls again. Once the server has
+pruned a key's expired pending registration, the same key is registered afresh and keeps its code.
 
 The bridge keeps the names the operator granted, with the key they were granted to. A thread tool
 that does not know them for the key on disk first makes the request `register` makes, and answers
 `unauthenticated` with what the operator still has to do unless the key is approved. Thread requests
-go to `/api/agent/s/<agent>/<session>/` under the granted names.
+go to `/api/s/<agent>/<session>/` under the granted names, and to `/api/t/<id>` for one thread.
 
 ### Tools
 
@@ -2170,10 +2173,12 @@ the session's status; and the two file tools, `file_upload` and `file_get`
   the bridge parses the arguments itself, so input outside a bound is `invalid_input` naming the
   field, as the server would answer it. A tool also refuses a field it does not know, at any depth,
   as `invalid_input` naming it, so a misspelled field never drops silently, while the server's
-  request schemas ignore unknown fields ([Agent API version](#agent-api-version) keeps a newer
+  request schemas ignore unknown fields ([General API version](#general-api-version) keeps a newer
   bridge from relying on that against an older server).
 - **Answers.** An answer is the API's JSON as text, followed by the status reminder when one is due,
-  and a call the server refuses is an error result holding the API's error JSON.
+  and a call the server refuses is an error result holding the API's error JSON. Each is the general
+  API's shape as it is: `thread_get` and `thread_read` answer the thread's participants, and each
+  message, a stale refusal's missed ones included, carries its `method` and `authority`.
 - **The bridge's own problems.** A problem the bridge finds itself, such as its configuration, an
   unreachable server, missing names or a cancelled call, is an error result in plain text, worded
   for the agent: what to do, or, for what only the operator can fix, to tell them at the terminal
@@ -2202,10 +2207,10 @@ sends the calls that carry a status one at a time.
   bridge knew, or its first. A write's answer carries no status, so for a write the bridge applies
   the server's rule to the status it last knew, and the two must agree: a write that reports neither
   a state nor a note restarts the count only when it ends an idle status.
-- **Its limits.** The bridge knows only its own updates, since the agent API offers no reading of
-  the status: a bridge started anew counts from its own first answer, one sharing a session with
-  another bridge does not see that bridge's updates, and a key revoked and approved again keeps the
-  count it had.
+- **Its limits.** The bridge knows only its own updates, since the general API gives a session no
+  reading of its status: a bridge started anew counts from its own first answer, one sharing a
+  session with another bridge does not see that bridge's updates, and a key revoked and approved
+  again keeps the count it had.
 
 ### File tools
 

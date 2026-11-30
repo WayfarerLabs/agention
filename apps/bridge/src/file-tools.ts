@@ -30,7 +30,7 @@ import {
 import { type FileHandle, open } from "node:fs/promises";
 import path from "node:path";
 import { z } from "zod";
-import type { Downloaded } from "./agent-api.ts";
+import type { Downloaded } from "./general-api.ts";
 import { ApiFailure, BridgeError, detailOf, settingProblem } from "./errors.ts";
 import { keyDirectory } from "./key-file.ts";
 import { type Connected, type DefineTool, type InSession, WithContent } from "./tools.ts";

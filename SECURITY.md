@@ -257,8 +257,9 @@ operator runs can act for them ([ADR 0003](docs/adrs/0003-operator-api-keys.md))
   notifications shipped in one release, so no key issued before gained this. Renaming a tag with
   `sessions:write` renames it in the saved views naming it too, as it renames it everywhere else. A
   message written with a key is the operator's, and records that a key wrote it, though not which,
-  which the web UI and the general API's readers of the thread see; the agent API, which agents'
-  bridges call, does not answer it. The [audit log](#audit-log) records which key wrote it.
+  which the web UI, the general API's readers of the thread and agents see; agents take it as the
+  operator's words, written by their program, as they take what the operator types. The
+  [audit log](#audit-log) records which key wrote it.
 - **Its life.** A key expires when the operator chose, at most a year after it was created, unless
   they chose no expiry, which Settings warn against. Revocation and expiry take effect at once:
   every operation confirms the key inside its own transaction, and a wait the key holds ends with
@@ -422,8 +423,8 @@ sends only what its tools are given.
   replaces a key only after the server says its registration was rejected, revoked or expired, so it
   never discards an approved key.
 - **Tokens.** Each request carries a token made for it: signed with the session's key, naming that
-  key, bound to the server's origin, and valid for two minutes. The bridge writes no token or key to
-  any log or answer.
+  key, for the general API's audience, `<origin>/api/`, bound to that one request's method and path,
+  and valid for at most two minutes. The bridge writes no token or key to any log or answer.
 - **Where requests go.** Only to the HTTPS origin in `AGENTION_URL`, which must name a domain. A
   redirect is refused, never followed, and the bridge refuses to work at all while
   `NODE_TLS_REJECT_UNAUTHORIZED=0` turns off certificate checks, so tokens and message text never

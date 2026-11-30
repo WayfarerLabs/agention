@@ -1,6 +1,6 @@
 import {
-  agentApi,
-  agentApiHeader,
+  generalApi,
+  generalApiHeader,
   maxFileBytes,
   maxPendingFiles,
 } from "@wayfarerlabs/agention-api";
@@ -348,6 +348,25 @@ describe("file_get", () => {
     expect(path.basename(fetched.path as string)).toMatch(/^[A-Za-z0-9_-]{22}\.bin$/);
   });
 
+  it("signs a file read for its path as sent, the name percent-encoded", async () => {
+    const name = "a plan #1 é.txt";
+    const seq = await operatorAttaches(Buffer.from("x"), name, "text/plain");
+    const sent: { url: URL; htu: unknown }[] = [];
+    harness.beforeRequest = (request) => {
+      const token = /^Bearer (.+)$/.exec(request.headers.get("authorization") ?? "")?.[1] ?? "";
+      const claims = JSON.parse(Buffer.from(token.split(".")[1] ?? "", "base64url").toString()) as {
+        htu?: unknown;
+      };
+      sent.push({ url: new URL(request.url), htu: claims.htu });
+    };
+    expect(
+      await bridge.ok("file_get", { thread_id: harness.threadId("builder", "main", 1), seq, name }),
+    ).toMatchObject({ name });
+    const read = sent.find(({ url }) => url.pathname.includes("/files/"));
+    expect(read?.url.pathname.endsWith(`/files/${encodeURIComponent(name)}`)).toBe(true);
+    expect(read?.htu).toBe(`${read?.url.origin}${read?.url.pathname}`);
+  });
+
   it("finds a file by its name as names are compared", async () => {
     // The name written decomposed, and asked for composed.
     const seq = await operatorAttaches(Buffer.from("x"), "café.txt", "text/plain");
@@ -547,7 +566,7 @@ describe("file_get", () => {
     // A server that names the file with a path, and serves bytes for it.
     harness.beforeRequest = (request) => {
       const { pathname } = new URL(request.url);
-      if (pathname === `/api/agent/t/${String(harness.threadId("builder", "main", 1))}`) {
+      if (pathname === `/api/t/${String(harness.threadId("builder", "main", 1))}`) {
         return serverJson({
           messages: [
             {
@@ -563,7 +582,7 @@ describe("file_get", () => {
         return new Response("planted", {
           headers: {
             "content-type": "text/plain; charset=utf-8",
-            [agentApiHeader]: String(agentApi.version),
+            [generalApiHeader]: String(generalApi.version),
           },
         });
       }
