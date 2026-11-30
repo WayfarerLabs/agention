@@ -190,12 +190,17 @@ contract nor its OpenAPI document has any notion of "passkey only".
   recency it allows. An operation the policy does not name is refused to every caller, so a new
   operation reaches nothing until the policy says so.
 - **Where it runs.** Every mount asks it before reading any input, and the store's scope check
-  confirms the scope inside the transaction, as today.
+  confirms the scope inside the transaction, as today. For an entry that needs a recent sign-in, the
+  store asks the same policy again inside the protected operation's transaction, with the time then,
+  as `auth/api-keys.ts:128-130` checks recency today: a request admitted just inside ten minutes
+  whose body finishes after them is refused, as today. One definition, asked at both points; no
+  second rule set.
 - **Swappable.** Changing who may call an operation, such as letting a key manage Settings, is one
   change to the policy's rules; replacing the policy, for thread grants or more than one person, is
   one change to that module. No operation, schema or route changes either way.
-- **Held by tests** over the policy's rules: every operation in the list is named, and each starting
-  entry below holds.
+- **Held by tests** over the policy's rules: every operation in the list is named, each starting
+  entry below holds, and a request admitted inside the recent-sign-in window whose protected work
+  runs after it is refused.
 
 The policy's starting rules, which keep today's protections (FRD A4) and open what waits on the
 operator to keys (ruling 6):

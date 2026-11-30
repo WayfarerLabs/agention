@@ -32,9 +32,12 @@ the migration its own commit).
 - [ ] The identity carrying `method` and `signedInAt`, built by one verifier per method, with the
       recent-sign-in check reading `signedInAt` in place of `signedInSession`, every protection of
       FRD A4 kept and tested as before.
-- [ ] One authorization policy deciding every operation's callers before input is read, its rules
-      reproducing exactly what each mount allows today, with tests pinning every operation's entry
-      and refusing an operation it does not name; no declaration gaining a field for it.
+- [ ] One authorization policy deciding every operation's callers before input is read, and asked
+      again with the time then inside the protected work of every entry needing a recent sign-in,
+      its rules reproducing exactly what each mount allows today, with tests pinning every
+      operation's entry, refusing an operation it does not name, and refusing a request admitted
+      inside the recent-sign-in window whose protected work runs after it; no declaration gaining a
+      field for it.
 - [ ] An append-only migration adding `messages.method`, written for every new message and `NULL`
       for older ones, not yet answered.
 - [ ] Permanent docs: `docs/architecture.md` "Authentication", "Authorization", "Operations" and
@@ -55,9 +58,10 @@ existing test passes unchanged in intent, and `scripts/check.sh` passes.
       older version with its fix.
 - [ ] The agent API left served as system-wide thread numbers leaves it, until delivery 4.
 - [ ] The web mount attaching the same list with the browser session, a test holding its own routes
-      to the named browser mechanics (FRD G2), and the web UI moved to `participants`, the merged
-      operations and provenance, showing a key-written message as written by the operator's program,
-      in the browser tests.
+      to the named browser mechanics plus, until delivery 3, the web-only feature routes it names
+      (what waits on the operator, key and passkey management, Settings, transcription and
+      notifications), and the web UI moved to `participants`, the merged operations and provenance,
+      showing a key-written message as written by the operator's program, in the browser tests.
 - [ ] The operator API no longer served, with a `BREAKING CHANGE` and the operator API guide's
       mapping from each of its operations to the general API's (FRD C2).
 - [ ] The OpenAPI document generated for the general API, with no notion of which methods may call
@@ -72,8 +76,8 @@ existing test passes unchanged in intent, and `scripts/check.sh` passes.
       another URL; the web UI on the general API's list.
 
 Done when the general API serves every operation of the agent and operator APIs, the operator API is
-gone, the web mount serves nothing outside the list but the browser mechanics, and the live run
-passes.
+gone, the web mount serves nothing outside the list but the browser mechanics and the web-only
+feature routes delivery 3 moves, and the live run passes.
 
 ## Delivery 3: the web-only features
 
@@ -82,7 +86,8 @@ passes.
 - [ ] What waits on the operator, open to keys under `threads:read` (ruling 6), and key and passkey
       management, Settings, transcription and which views notify as operations of the list, the
       policy allowing only a passkey sign-in on the latter, recent where today.
-- [ ] The web mount's own routes reduced to the browser mechanics.
+- [ ] The web mount's own routes reduced to the browser mechanics, the parity test's temporary list
+      of web-only feature routes emptied, so FRD G2 holds in full.
 - [ ] Live run: an API key reading what waits on the operator and refused each operation the policy
       keeps to a passkey sign-in, through the general API, and the web UI doing each through its
       mount.
