@@ -71,11 +71,18 @@ flowchart LR
 
 Two mounts, one operation list, one authorization policy and one version:
 
-- **The general API** at `/api/`, beside the reserved first segment `web`. It serves the operation
-  list to API keys and signed requests (FRD G1), at version 10.
+- **The general API** at `/api/`, beside the reserved first segment `web` (and `agent` while the
+  agent API is served). It serves the operation list to API keys and signed requests (FRD G1), at
+  version 10.
 - **The web mount** stays at `/api/web/`, in process (FRD G2). It attaches the same list with the
   browser session, plus the browser mechanics. Parity holds by construction, and a test holds the
   web mount's own routes to the named mechanics.
+- **One more web route, from system-wide thread numbers.** Its lookup from an old per-session web
+  address to a thread (`GET /s/:agent/:session/threads/:number/id`, web mount only) serves old
+  browser addresses, old service workers' notifications and draft moves, and its E1 keeps the
+  per-session number out of both APIs. This design treats it as a browser mechanic, kept on the web
+  mount and named in the parity test's list, which needs FRD G2's list amended; that is put to the
+  operator.
 - **The agent API and the operator API are no longer served** once the bridge has moved (FRD C1,
   C2): no frozen mount and no downgrade remain. A plugin speaking an older version is refused with
   its fix, and the operator API guide maps each operator API version 2 operation to the general
@@ -137,13 +144,15 @@ brings its own table and verifier (FRD A2).
 
 ### Enrollment
 
-Each method's enrollment is where FRD A3 and A6 are checked:
+Each method's enrollment checks only FRD A3's actor-type pairing and A6's who enrolls for whom. With
+which method and how recent a sign-in it may be done is the policy's entry for the enrolling
+operation (Who may call what), so swapping the policy alone changes it:
 
-| Method         | Who enrolls it, for whom                                                                   |
-| -------------- | ------------------------------------------------------------------------------------------ |
-| passkey        | the person, for their own account, from a recent passkey sign-in or the CLI's passkey link |
-| API key        | the person, for their own account, from a recent passkey sign-in                           |
-| signed request | the session submits its key (pending); the operator approves it, with `sessions:approve`   |
+| Method         | Who enrolls it, for whom                                                                 |
+| -------------- | ---------------------------------------------------------------------------------------- |
+| passkey        | the person, for their own account, or the CLI's passkey link for the first one           |
+| API key        | the person, for their own account                                                        |
+| signed request | the session submits its key (pending); the operator approves it, with `sessions:approve` |
 
 ### Signed requests bound to the request
 
@@ -200,9 +209,13 @@ operator to keys (ruling 6):
 | the thread list with its filters, counts and neighbors, the wait across sessions, sessions, a session's log, groups and tags, registrations and their approval, saved views, what waits on the operator | person                                             | passkey, API key                 | no               |
 | create, list and revoke API keys; add, rename and remove passkeys; change Settings; transcribe                                                                                                          | person                                             | passkey                          | yes, where today |
 | read Settings                                                                                                                                                                                           | person                                             | passkey                          | no               |
-| which saved views notify, and the devices Settings lists                                                                                                                                                | person                                             | passkey                          | yes, where today |
+| which saved views notify; the devices Settings lists, and removing one                                                                                                                                  | person                                             | passkey                          | yes, where today |
 
-Registration stays a route of its own, authenticated by the key it submits, as today.
+Registration stays a route of its own, authenticated by the key it submits, as today. Turning this
+browser's own notifications on or off stays a browser mechanic on the web mount (FRD G2), with the
+recent sign-in turning on needs today; removing a device through the general API always needs a
+recent sign-in, since the policy cannot see which device a request names, where today removing this
+browser's own needs none (`store/notifications.ts:342-343`).
 
 What `SECURITY.md` "Isolation" and checklist A3 keep from agents stays the operator's: presence,
 stranded and ignored, groups, tags, saved views and the thread list's filters on them. They are
@@ -219,10 +232,16 @@ tests, is what remains (Risks).
 
 ### Scopes
 
-Scopes stay as today, with what waits on the operator under `threads:read`. The operations only a
-passkey sign-in may call need no new scope: the policy decides them, and a browser session holds
-every scope. A key keeps its reach of today plus what waits on the operator, which reverses the
-operator API's ruling 11 ("`/attention` stays web-only") as the operator ruled (ruling 6).
+Scopes stay as today, with what waits on the operator under `threads:read`, and the operations that
+leave the web mount get scopes of their own: `keys:read` and `keys:write`, `passkeys:write`,
+`settings:read` and `settings:write`, `transcriptions:create` and `notifications:write`. A browser
+session holds every scope, as today, so the web UI is unchanged. The scopes and the policy are
+independent: the policy decides which methods may call an operation, and the scope which
+credentials. Opening one of these operations to keys is then a change to the policy, after which
+only a key holding its scope reaches it, never every key. Settings offers a new key only the scopes
+whose operations the policy opens to keys, read from the policy rather than kept beside it. A key
+reaches what it reaches today plus what waits on the operator, which reverses the operator API's
+ruling 11 ("`/attention` stays web-only") as the operator ruled (ruling 6).
 
 ## Provenance
 
@@ -285,7 +304,9 @@ signed requests bound as above. Its tools keep their names and their answers' me
 skill changes only for provenance. It tells an older server by an answer without `Agention-API`,
 which every server before this effort gives on `/api/`, and reports it with the operator's fix, as
 the separate-releases effort's C3 asks. The agent API stays served until this bridge ships, then
-goes (Plan, Delivery 4).
+goes (Plan, Delivery 4). After that, `/api/agent/` still answers every request with the version
+refusal and its fix, never a generic `not_found` (`http/app.ts:196`), so an older plugin's agent can
+relay what to do (FRD C1).
 
 ## Sequencing against other efforts
 
@@ -305,8 +326,9 @@ goes (Plan, Delivery 4).
   operator-only operations. A wrong rule in the policy would expose one. Tests over the policy pin
   each operation's callers, and checklist A4 changes to review the policy.
 - **A cutover touching every client.** Delivery 1 changes no contract. The agent API stays served
-  until the bridge that speaks the general API ships, so no release strands a session; then a plugin
-  speaking the agent API is refused with its fix, as system-wide thread numbers already do once.
+  until the bridge that speaks the general API ships, so a plugin release that works with the
+  operator's current server always exists; then a plugin speaking the agent API is refused with its
+  fix, as system-wide thread numbers already do once.
 - **Provenance changes what agents read.** The trust rule keeps today's meaning (FRD P2), reviewed
   against `SECURITY.md` and checklist A1 to A21; `authority` is answered but not read yet.
 - **Body replay of a captured signed request**, within its lifetime and under TLS, accepted above.

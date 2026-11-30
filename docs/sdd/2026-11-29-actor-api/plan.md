@@ -15,9 +15,9 @@
 - [x] FRD, HLA, plan and prior-art research drafted, reviewed (project review, complexity pass) and
       opened as a draft pull request (agention#213).
 - [x] The operator's acceptance of the FRD and rulings on its open choices, recorded verbatim
-      (rulings 2 to 6).
-- [ ] The amendment of the separate-releases requirements (FRD C4) put to the operator against that
-      effort's FRD, with what it would change, once its lead or the operator takes it up.
+      (rulings 2 to 6, agention#213).
+- [ ] The amendment of the separate-releases requirements (FRD C4) put to the operator in Agention,
+      with what it would change in that effort's FRD, and their answer recorded here.
 
 Done when the operator has accepted the FRD and the SDD has merged.
 
@@ -100,8 +100,9 @@ every protection of FRD A4 holds in tests from both mounts.
       the agent API's removal.
 - [ ] The bridge calling the general API, its tools' names and meaning unchanged, failing clearly
       against an older server.
-- [ ] The agent API no longer served, a plugin speaking it refused before anything it sent is
-      recorded, with the fix to update the plugin and restart the session (FRD C1).
+- [ ] The agent API no longer served, `/api/agent/` answering every request with the version refusal
+      before anything it sent is recorded, with the fix to update the plugin and restart the session
+      (FRD C1).
 - [ ] The usage skill's rule (FRD P2), keyed on the author with the method said, without "from their
       passkey sign-in", regenerated into both plugins.
 - [ ] Permanent docs: `docs/architecture.md` "Agent bridge"; the operator guide where it states what

@@ -103,8 +103,9 @@ passkey sign-in may do today: creating, listing and revoking API keys, adding an
 reading and changing Settings, transcribing, seeing or setting which views notify, and turning a
 device's notifications on; and it keeps the recent sign-in (within ten minutes) where today needs
 one. No API key or signed request can do any of them, so a leaked key cannot mint keys, redirect
-dictation audio, spend the transcription provider, or reach notifications. Each of these is an entry
-in the policy (G3), not a property of the operation.
+dictation audio, spend the transcription provider, or reach notifications. Turning this browser's
+own notifications on stays a browser mechanic (G2); each of the others is an entry in the policy
+(G3), not a property of the operation.
 
 **A5. Credentials belong to actors.** Every credential belongs to one actor and keeps what its
 method needs: when it was created and last used, when it expires and whether it was revoked, where
@@ -200,19 +201,20 @@ with its fix.
 The operator answered in Agention on 2026-11-30 (thread 8 of `wf-agention-dev/wf-agention-apimcp`,
 message 6), to the asks of message 4:
 
-1. "Accept the actor API requirements (#213), revised to your answers below?": "Accept", adding:
-   "Just please don't assume too much as far as "what requires a passkey". That should be a single,
-   swappable decision that gates an otherwise completely general API surface."
-2. "Land #211 (system-wide thread numbers) first, then the actor API on top of it?": "#211 first".
-3. "Released bridges: cut over hard as #211 does (no frozen agent mount), or keep a frozen mount for
-   them?": "Cut over hard".
-4. "Let the general API replace the operator API (whatever version #211 leaves), with a BREAKING
-   CHANGE and a mapping table?": "Replace it".
-5. "Let API keys read the attention counts (what waits on you), reversing operator API ruling 11?":
-   "Open to keys", adding: "Again, "passkey-only" is just an authz decision. It should not have any
-   structural representation in the API."
+**2.** "Accept the actor API requirements (#213), revised to your answers below?": "Accept", adding:
+"Just please don't assume too much as far as "what requires a passkey". That should be a single,
+swappable decision that gates an otherwise completely general API surface." **3.** "Land #211
+(system-wide thread numbers) first, then the actor API on top of it?": "#211 first". **4.**
+"Released bridges: cut over hard as #211 does (no frozen agent mount), or keep a frozen mount for
+them?": "Cut over hard". **5.** "Let the general API replace the operator API (whatever version #211
+leaves), with a BREAKING CHANGE and a mapping table?": "Replace it". **6.** "Let API keys read the
+attention counts (what waits on you), reversing operator API ruling 11?": "Open to keys", adding:
+"Again, "passkey-only" is just an authz decision. It should not have any structural representation
+in the API."
 
-The same message's replacement kept, as recommended and accepted with ruling 2: the shape only in
-this effort (delegation, more than one person and agents writing to agents later), and the
-separate-releases requirements amended to the general API's version, with that effort's first
-delivery after this effort's general API delivery (C4).
+Message 4's detail listed two things as unchanged from the draft's recommendations, which accepting
+the FRD (ruling 2) accepted: the shape only in this effort (delegation, more than one person and
+agents writing to agents later), and C4's request that the separate-releases requirements be amended
+to the general API's version, with that effort's first delivery after this effort's general API
+delivery. The amendment itself is that effort's FRD, the operator's to make; this effort has only
+asked for it.
