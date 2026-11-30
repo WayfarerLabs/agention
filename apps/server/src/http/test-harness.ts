@@ -46,6 +46,8 @@ export function newAgentKey(): AgentKey {
 export interface Claims {
   aud?: unknown;
   exp?: unknown;
+  htm?: unknown;
+  htu?: unknown;
 }
 
 export interface TokenOptions {

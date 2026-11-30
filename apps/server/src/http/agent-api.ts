@@ -65,7 +65,7 @@ export function agentApi(options: AgentApiOptions): Hono<IdentityEnv> {
   // seen.
   api.on(registration.method, registration.path, async (c) => {
     const key = await budgets.spendOnFailure("failedAgentAuth", () =>
-      verifyRegistrationToken(c.req.header("authorization"), origin, store.clock()),
+      verifyRegistrationToken(c.req.header("authorization"), { audience: origin }, store.clock()),
     );
     const known = findRegistrationByKey(store.db, key);
     if (known === undefined) {
@@ -86,7 +86,7 @@ export function agentApi(options: AgentApiOptions): Hono<IdentityEnv> {
 
   // Every call on a session or a thread authenticates first, even one no
   // operation answers.
-  const verify = signedRequestVerifier({ store, origin, budgets, seen });
+  const verify = signedRequestVerifier({ store, origin, service: "agent", budgets, seen });
   const authenticate: MiddlewareHandler<IdentityEnv> = async (c, next) => {
     c.set("identity", await verify(c));
     await next();
