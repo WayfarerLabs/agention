@@ -1,6 +1,6 @@
 # Actor API: Functional Requirements
 
-- Status: Accepted by the operator on 2026-11-30 (ruling 2), with rulings 3 to 9; C4 amended by
+- Status: Accepted by the operator on 2026-11-30 (ruling 2), with rulings 3 to 10; C4 amended by
   ruling 7, C1 by ruling 8, G2 by ruling 9
 - Date: 2026-11-29
 - Repository: `WayfarerLabs/agention`, which holds this SDD; paths below are relative to its root
@@ -255,3 +255,10 @@ browser drafts move to the server. Message 15 corrected this and put the lookup'
 operator again. That lifetime is system-wide thread numbers' requirement N8 and its draft move,
 whatever the answer, so it is that effort's to record; this effort names the lookup in G2 for as
 long as it is served.
+
+The operator answered in Agention on 2026-11-30 (thread 8, message 16), to the ask of message 15:
+
+**10.** "Knowing #211 keeps the old-address lookup with no end date (it also moves unsent drafts),
+what should happen to it?": "Remove after 30 days, I comment on #211". This effort's lead posted the
+answer on agention#211 for that effort's lead to confirm with the operator and record; G2 is
+unchanged, since it names the lookup for as long as it is served.
