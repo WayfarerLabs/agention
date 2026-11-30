@@ -12,8 +12,9 @@ index of those docs.
   branch links (`docs/sdd/2026-11-25-pr-and-branch-links/`), accepted 2026-11-25, saved views
   (`docs/sdd/2026-11-25-saved-views/`), accepted 2026-11-25, the audit log
   (`docs/sdd/2026-11-24-audit-log/`), accepted 2026-11-25, notifications
-  (`docs/sdd/2026-11-23-notifications/`), accepted 2026-11-25, and settled threads
-  (`docs/sdd/2026-11-27-settled-threads/`), accepted 2026-11-27; SDD check: `scripts/check-sdd.sh`,
+  (`docs/sdd/2026-11-23-notifications/`), accepted 2026-11-25, settled threads
+  (`docs/sdd/2026-11-27-settled-threads/`), accepted 2026-11-27, and thread numbers
+  (`docs/sdd/2026-11-29-thread-numbers/`), accepted 2026-11-29; SDD check: `scripts/check-sdd.sh`,
   in the "SDD records" gate of `scripts/check.sh`
 
 ## Identity and design
