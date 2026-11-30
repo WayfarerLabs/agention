@@ -27,9 +27,7 @@ import {
   type SignedIn,
 } from "../auth/passkeys.ts";
 import { challengeLifetime } from "../auth/sealed-challenges.ts";
-import { sameSecret } from "../auth/secrets.ts";
 import { unauthenticated } from "../errors.ts";
-import type { Identity } from "../identity.ts";
 import {
   clearVoiceSettings,
   countAttention,
@@ -55,6 +53,7 @@ import { addOperations, type IdentityEnv } from "./operations.ts";
 import { requestOrigin } from "./origin.ts";
 import type { RateBudgets } from "./rates.ts";
 import { transcribe } from "./transcription-route.ts";
+import { isMutation, passkeyVerifier } from "./verifiers.ts";
 
 // The cookies a server sets: its browser session and a passkey ceremony's
 // sealed challenge. A browser keeps one set of cookies for a host whatever its
@@ -93,8 +92,6 @@ export interface WebApiOptions {
   shutdown: AbortSignal;
 }
 
-const isMutation = (c: Context) => !["GET", "HEAD", "OPTIONS"].includes(c.req.method);
-
 function signedIn(operatorName: string, csrfToken: string): SessionState {
   return { signed_in: true, operator: { name: operatorName }, csrf_token: csrfToken };
 }
@@ -131,22 +128,9 @@ export function webApi(options: WebApiOptions): Hono<IdentityEnv> {
 
   // The operator's routes need a live browser session, and changes need its
   // CSRF token too.
-  const sessionIdentity = (c: Context): Identity => {
-    const session = resumeBrowserSession(
-      store,
-      getCookie(c, sessionCookie),
-      requestOrigin(c, "web", origin),
-    );
-    if (session === undefined) {
-      throw unauthenticated("sign in first");
-    }
-    if (isMutation(c) && !sameSecret(c.req.header("x-csrf-token") ?? "", session.csrfToken)) {
-      throw unauthenticated("the CSRF token is missing or does not match the session");
-    }
-    return session.identity;
-  };
+  const sessionIdentity = passkeyVerifier({ store, origin, cookie: sessionCookie });
   const requireSession: MiddlewareHandler<IdentityEnv> = async (c, next) => {
-    c.set("identity", sessionIdentity(c));
+    c.set("identity", await sessionIdentity(c));
     await next();
   };
 

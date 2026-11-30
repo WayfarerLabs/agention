@@ -1,13 +1,12 @@
 import { type OperatorApiVersions, operatorApiVersions } from "@wayfarerlabs/agention-api";
 import { Hono } from "hono";
 import type { FailureRecorder } from "../audit/record.ts";
-import { authenticateApiKey } from "../auth/api-keys.ts";
 import { unauthenticated } from "../errors.ts";
 import type { Store } from "../store/index.ts";
 import { operatorOperations } from "./operator-operations.ts";
 import { addOperations, type Declaration, type IdentityEnv } from "./operations.ts";
-import { requestOrigin } from "./origin.ts";
 import type { RateBudgets } from "./rates.ts";
+import { apiKeyVerifier } from "./verifiers.ts";
 
 // The version of the operator API this mount serves, and where. A version
 // changes only additively, with new operations, new optional request fields
@@ -61,33 +60,18 @@ export function operatorApi(options: OperatorApiOptions): Hono<IdentityEnv> {
     }
     await next();
   });
-  // A failed authentication spends the shared failed-key budget; a live key
-  // spends only its own. A key the server found but refused, as revoked or
-  // expired, is recorded once it has spent its token; any other failure names
-  // no key, and is not.
   addOperations(api, operatorOperations, {
     store,
     shutdown,
     log,
     recordFailure,
-    authenticate: async (c) => {
-      const origin = requestOrigin(c, service, serverOrigin);
-      const { identity, keyId } = await budgets.spendOnFailure(
-        "failedKeyAuth",
-        async () => authenticateApiKey(store, c.req.header("authorization"), origin),
-        (error) => {
-          const { refusal } = error;
-          if (refusal !== undefined && refusal.code !== "scope") {
-            recordFailure(
-              { kind: "refused_key", keyId: refusal.key, origin },
-              { action: "authenticateApiKey", code: refusal.code },
-            );
-          }
-        },
-      );
-      budgets.spendForApiKey(keyId);
-      return identity;
-    },
+    authenticate: apiKeyVerifier({
+      store,
+      origin: serverOrigin,
+      service,
+      budgets,
+      recordFailure,
+    }),
   });
   return api;
 }

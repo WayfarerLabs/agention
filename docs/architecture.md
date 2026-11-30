@@ -1415,6 +1415,13 @@ request it arrived as. Only a passkey has a sign-in, so only its identity carrie
 opened the browser session, which is what a recent sign-in is measured from. One builder per method
 makes each identity, so the method, the credential and the sign-in time always agree.
 
+A mount authenticates through one verifier (`http/verifiers.ts`) per method: the passkey verifier on
+the web mount, the API key verifier on the operator mount, and the signed-request verifier on the
+agent mount. A verifier knows its method alone and spends its method's rate budgets
+([Rate budgets](#rate-budgets)). What a mount checks of every request, those that act before any
+identity exists included, stays the mount's: the refusal of a cookie or of `Authorization`, the web
+mount's `Origin`, and the agent API's version.
+
 ### Agent tokens
 
 Each request carries a compact JWS signed with the session's Ed25519 key. Its header names the key
