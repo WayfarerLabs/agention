@@ -62,8 +62,8 @@ existing test passes unchanged in intent, and `scripts/check.sh` passes.
 - [ ] `general-api-lld.md`: the mount at `/api/` and its verifiers; the merged operations (HLA
       "Reads that answer for the caller") on system-wide thread addresses; `participants`; `method`
       and `authority` in the message answer; `Agention-API`, required, at version 10 and oldest 10,
-      and its refusal worded for any caller; the signed request's `aud`, `htm`, `htu` and `iat`; the
-      web mount attaching the list; the operator API's replacement and its mapping.
+      and its refusal worded for any caller; the signed request's `aud`, `htm` and `htu`; the web
+      mount attaching the list; the operator API's replacement and its mapping.
 - [ ] The general API mount at version 10, serving the operation list to API keys and signed
       requests, with signed requests bound to their request (FRD A7), and refusing a missing version
       or one outside its range, 10 to its own, with its fix (FRD C1).
