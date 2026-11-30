@@ -1,5 +1,6 @@
 import {
   isEmptyNewThreadDraft,
+  namesAny,
   type NewThreadDraft,
   type SessionSummary,
   type ThreadCreateInput,
@@ -37,14 +38,17 @@ import { type Absence, AbsenceReason, absenceOf } from "../../format.tsx";
 import { navigate } from "../../router.tsx";
 import { threadHref } from "../../routes.ts";
 import { useDictationInto, useVoiceOn } from "../../voice/Dictation.tsx";
+import { CodeLinksButton, CodeLinksField, useCodeLinksControl } from "../thread/CodeLinksField.tsx";
 import { blank, draftProblems, failureAt } from "../thread/writer.ts";
 
 // The new-thread sheet: the operator starts a thread on a session with a
-// title and a first message, its text, optional detail and the files it
-// carries, in a modal dialog that rises from the bottom on a phone as the
+// title and a first message, its text, optional detail, the files it carries,
+// and the pull requests and branches it names, any of which the message
+// needs, in a modal dialog that rises from the bottom on a phone as the
 // filter sheet does. Its message and Details boxes work as the composer's
 // do: Attach and a paste of images add files, each uploaded to the session
-// as it is added, which Send waits for, and while voice is on, dictation
+// as it is added, which Send waits for, the git control adds pull requests
+// and branches as the composer's does, and while voice is on, dictation
 // puts its text in the box that last had focus; Send waits for a recording
 // too, until its text is in or it is discarded. The session stays the
 // thread's requester, so the sheet has no asks. When the session is not
@@ -93,7 +97,10 @@ export function NewThreadSheet({
   const { holder } = draft;
   const target = useMemo(() => ({ agent, session: session.session }), [agent, session.session]);
   const { files } = useFilesInDraft(holder, target);
-  const { title, text, detail } = draft.draft;
+  const { title, text, detail, pull_requests: pullRequests, branches } = draft.draft;
+  const codeLinks = useCodeLinksControl({ pull_requests: pullRequests, branches }, (update) =>
+    holder.change(update),
+  );
   const setPart = (part: "title" | "text" | "detail") => (value: string) =>
     holder.change((current) => (current[part] === value ? current : { ...current, [part]: value }));
   const setTitle = setPart("title");
@@ -131,7 +138,7 @@ export function NewThreadSheet({
   const ready =
     waiting === undefined &&
     !blank(title) &&
-    !blank(text) &&
+    (!blank(text) || attachments.length > 0 || namesAny(draft.draft)) &&
     drafted.title === undefined &&
     drafted.text === undefined &&
     drafted.detail === undefined;
@@ -164,9 +171,11 @@ export function NewThreadSheet({
     const submitted = draft.draft;
     const content: Omit<ThreadCreateInput, "request_id"> = {
       title,
-      text,
+      ...(blank(text) ? {} : { text }),
       ...(blank(detail) ? {} : { detail }),
       ...(attachments.length === 0 ? {} : { attachments }),
+      ...(pullRequests.length === 0 ? {} : { pull_requests: pullRequests }),
+      ...(branches.length === 0 ? {} : { branches }),
     };
     const written = JSON.stringify(content);
     if (attempt.current?.content !== written) {
@@ -268,6 +277,7 @@ export function NewThreadSheet({
         <>
           <div className="sheet-tools">
             <AttachButton draft={files} attach={attach} disabled={send.pending} />
+            <CodeLinksButton control={codeLinks} disabled={send.pending} />
             {voiceOn && dictation.controls}
           </div>
           {/* A recording has its own Discard, so this one waits until the
@@ -363,6 +373,7 @@ export function NewThreadSheet({
         )}
       />
       <AttachList draft={files} attach={attach} disabled={send.pending} />
+      <CodeLinksField control={codeLinks} disabled={send.pending} />
       <DraftStatusLine state={draft} holder={holder} hasDraft={holding} />
       {waiting !== undefined && (
         <p id={`${id}-hold`} className="hint">
@@ -427,4 +438,11 @@ function Field({
 }
 
 // An empty new thread's draft.
-const emptyStart = (): NewThreadDraft => ({ title: "", text: "", detail: "", files: [] });
+const emptyStart = (): NewThreadDraft => ({
+  title: "",
+  text: "",
+  detail: "",
+  files: [],
+  pull_requests: [],
+  branches: [],
+});

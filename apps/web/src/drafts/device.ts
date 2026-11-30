@@ -247,10 +247,17 @@ export function copyKeys(): DraftKey[] {
 
 // leftAfterSend gives what a send left of a draft: each part the send took
 // as it now stands goes, as the composer clears only what was sent, and each
-// part changed since stays, a new draft of its own.
+// part changed since stays, a new draft of its own. Files, pull requests and
+// branches go one by one, so one added since stays.
 export function leftAfterSend<D extends AnyDraft>(draft: D, sent: D): D {
   const same = (a: unknown, b: unknown) => canonical(a) === canonical(b);
-  const files = draft.files.filter((file) => !sent.files.some((each) => same(each, file)));
+  const unsent = <T>(now: readonly T[], took: readonly T[]) =>
+    now.filter((each) => !took.some((other) => same(other, each)));
+  const files = unsent<(typeof draft.files)[number]>(draft.files, sent.files);
+  const links = {
+    pull_requests: unsent(draft.pull_requests, sent.pull_requests),
+    branches: unsent(draft.branches, sent.branches),
+  };
   if ("title" in draft && "title" in sent) {
     return {
       ...draft,
@@ -258,6 +265,7 @@ export function leftAfterSend<D extends AnyDraft>(draft: D, sent: D): D {
       text: draft.text === sent.text ? "" : draft.text,
       detail: draft.detail === sent.detail ? "" : draft.detail,
       files,
+      ...links,
     };
   }
   const reply = draft as ThreadDraft;
@@ -269,6 +277,7 @@ export function leftAfterSend<D extends AnyDraft>(draft: D, sent: D): D {
     detail: reply.detail === took.detail ? "" : reply.detail,
     settles: took.settles ? false : reply.settles,
     files: files as ThreadDraft["files"],
+    ...links,
     ...(staged === undefined || same(staged, took.staged) ? {} : { staged }),
   };
   return left as D;

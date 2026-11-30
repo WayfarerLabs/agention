@@ -505,14 +505,17 @@ The web UI has four views:
   mark or archive together. The page's address keeps what you chose, so a bookmark reopens it. On a
   desktop's screen the list stays beside the thread you open.
 - **A thread** reads like an email. Each ask is a card you answer on, by picking its suggested
-  answers, writing your own words or declining. You can edit what you sent, attach files, and
-  archive what you are done with; a thread you archived comes back when its agent writes again. The
-  server keeps your draft of a reply as you write, answers, files and all, so you can start it on
-  one device and finish it on another; the list marks threads with a draft, and its **Draft** filter
-  finds them, archived ones included.
+  answers, writing your own words or declining. You can edit what you sent, attach files, name the
+  GitHub pull requests and branches a message is about by pasting their URLs, and archive what you
+  are done with; a thread you archived comes back when its agent writes again. The server keeps your
+  draft of a reply as you write, answers, files and all, so you can start it on one device and
+  finish it on another; the list marks threads with a draft, and its **Draft** filter finds them,
+  archived ones included.
 - **Sessions** shows every agent and session with what it reports, holds the registrations
   [waiting for your approval](#approving-agents), and is where you sort sessions into groups and
-  give them tags. On a desktop's screen the sessions' rows stay beside the session you open.
+  give them tags, and where you start a thread with a session, its first message holding text,
+  files, pull requests, or branches. On a desktop's screen the sessions' rows stay beside the
+  session you open.
 - **Settings** holds your passkeys, [API keys](#api-keys), your
   [groups and tags](web-ui.md#groups-and-tags), your [saved views](web-ui.md#saved-views),
   [notifications](#notifications), [voice](#voice), storage and the

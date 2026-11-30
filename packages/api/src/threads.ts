@@ -302,8 +302,9 @@ export function needsText(
 // A start of a thread on a session: a title, a first message of any parts, and
 // what the session reports of its status with them (writeStatusFields). The
 // session starting one is its requester; the operator starting one on a
-// session is its audience, so their first message needs text, and the
-// requester's parts, asks and a topic, and a status are refused to them.
+// session is its audience, so their first message needs a part, as a reply
+// does, and the requester's parts, asks and a topic, and a status are refused
+// to them (the store's startThread).
 export const threadCreateFields = z.object({
   request_id: requestId,
   title: threadTitle,

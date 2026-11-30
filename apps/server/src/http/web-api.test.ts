@@ -553,9 +553,10 @@ describe("the sessions view", () => {
       request_id: "o-2",
       text: undefined,
     });
+    // A first message carrying nothing is refused whole, naming no field.
     expect([codeOf(refused), (refused.body as ErrorBody).error.field]).toEqual([
       "invalid_input",
-      "text",
+      undefined,
     ]);
   });
 

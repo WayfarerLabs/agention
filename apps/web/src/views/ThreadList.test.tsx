@@ -391,6 +391,8 @@ describe("the thread list", () => {
       settles: false,
       basis: 1,
       files: [],
+      pull_requests: [],
+      branches: [],
     };
     api.keepDraft("t.2", draft);
     keepAs(threadKey(3), { base: 0, draft, at: Date.now() }, { open: true });

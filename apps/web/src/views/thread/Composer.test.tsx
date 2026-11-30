@@ -4,7 +4,7 @@ import {
   maxMessageDetail,
   maxMessageText,
 } from "@wayfarerlabs/agention-api";
-import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiFailure, describeFailure } from "../../api.ts";
 import { otherLabel, quoted } from "../../format.tsx";
@@ -1080,6 +1080,40 @@ describe("editing", () => {
     expect(within(card(1)).getByRole("button", { name: "Undo" })).toBeTruthy();
   });
 
+  it("stages nothing over a draft another device saved while the asks it changes load", async () => {
+    const state = await page.openWith(beforeThePage(message(50)), { unread: 59 });
+    const arrive = holdAsks(state, 1);
+    fireEvent.click(option(3, "Change answer"));
+    await waitFor(() => expect(textBox()).toHaveProperty("disabled", true));
+    // Another device saved a draft naming a pull request alone, which the
+    // page takes up as it refreshes.
+    const pull = { repo: "acme/app", number: 7 };
+    page.api.keepDraft("t.41", {
+      text: "",
+      detail: "",
+      details_open: false,
+      settles: false,
+      basis: 60,
+      files: [],
+      pull_requests: [pull],
+      branches: [],
+    });
+    const named = () =>
+      within(screen.getByRole("region", { name: "Reply" })).queryAllByRole("button", {
+        name: "Remove acme/app#7",
+      });
+    act(() => void window.dispatchEvent(new Event("focus")));
+    await waitFor(() => expect(named()).toHaveLength(1));
+    arrive();
+    await waitFor(() => expect(textBox()).toHaveProperty("disabled", false));
+    // Past the second a change waits before it saves.
+    await act(() => new Promise<void>((resolve) => window.setTimeout(resolve, 1500)));
+    expect(stagedLine()).toBeNull();
+    expect(textBox().value).toBe("");
+    expect(named()).toHaveLength(1);
+    expect(page.api.drafts.get("t.41")?.draft).toMatchObject({ pull_requests: [pull] });
+  });
+
   it("stages nothing when the asks it changes fail to load, and says so", async () => {
     const state = await page.openWith(beforeThePage(message(50)), { unread: 59 });
     page.api.on("GET", path, (call) =>
@@ -1730,6 +1764,23 @@ describe("a stale write", () => {
     expect(within(panel).queryByRole("button", { name: /send again/ })).toBeNull();
     expect(stagedLine()).toBeNull();
     expect(textBox().value).toBe("Edited here.");
+  });
+
+  it("keeps the pull requests of a staged edit of a message replaced meanwhile, as its text", async () => {
+    const pull = { repo: "acme/app", number: 1 };
+    const state = await page.openWith([
+      operatorMessage(1, { text: "Draft.", pull_requests: [pull] }),
+    ]);
+    landing(state, [operatorMessage(2, { replaces: 1, text: "Edited elsewhere." })]);
+    fireEvent.click(option(1, "Edit"));
+    const composer = within(screen.getByRole("region", { name: "Reply" }));
+    const remove = () => composer.queryAllByRole("button", { name: /^Remove acme\// });
+    await waitFor(() => expect(remove()).toHaveLength(1));
+    fireEvent.click(sendButton());
+    await staleNotice();
+    expect(stagedLine()).toBeNull();
+    expect(textBox().value).toBe("Draft.");
+    expect(remove()).toHaveLength(1);
   });
 
   // holding holds the first write until the test answers it as stale, the

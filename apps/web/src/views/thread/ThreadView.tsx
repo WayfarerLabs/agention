@@ -10,6 +10,7 @@ import type {
   ThreadsView,
   UnreadInput,
 } from "@wayfarerlabs/agention-api";
+import { namesAny } from "@wayfarerlabs/agention-api";
 import {
   Fragment,
   type SetStateAction,
@@ -445,7 +446,8 @@ function ThreadPage({
   // not, until a write empties it or the change or edit is removed; whether
   // its message settles the thread, which a change or an edit of the settling
   // message that is the thread's latest loads on, so its replacement settles
-  // again unless the operator turns it off; what is staged; and its files.
+  // again unless the operator turns it off; what is staged; its files; and
+  // its pull requests and branches.
   const { holder } = draft;
   const { text, detail, details_open: detailsShown, settles, staged } = draft.draft;
   const setText = useDraftPart(holder, "text");
@@ -754,13 +756,26 @@ function ThreadPage({
     }
   };
   // A change or an edit is a whole message, so it starts only from an empty
-  // composer, with Settle the thread unchecked, loading the text, detail and
-  // files of the message it replaces, before anything is staged, and stages the
-  // parts it carries again unchanged. A change also needs the asks its message
-  // answered, from the page or from the server; a message that fails to load
-  // stages nothing.
-  const drafting =
-    staged !== undefined || !blank(text) || !blank(detail) || files.files.length > 0 || settles;
+  // composer, with Settle the thread unchecked and no pull request or branch
+  // named, loading the text, detail, files, pull requests, and branches of
+  // the message it replaces, before anything is staged, and stages the
+  // references it carries again unchanged. A change also needs the asks its
+  // message answered, from the page or from the server; a message that fails
+  // to load stages nothing, and one that loads after the composer came to
+  // hold something meanwhile, as a draft loaded from another device brings,
+  // stages nothing either, so it never overwrites it. composing judges a
+  // draft, with the uploads the page holds, which join it once they finish.
+  const composing = (current: ThreadDraft, uploads: number) =>
+    current.staged !== undefined ||
+    !blank(current.text) ||
+    !blank(current.detail) ||
+    uploads > 0 ||
+    current.settles ||
+    namesAny(current);
+  const drafting = composing(draft.draft, files.files.length);
+  // The page's uploads as it last rendered, for a judgement after a wait.
+  const uploadsNow = useRef(files.files.length);
+  uploadsNow.current = files.files.length;
   const loading = useAction();
   const messagesAt = async (seqs: number[]): Promise<Message[] | undefined> => {
     const onPage = seqs.flatMap((seq) => find(seq) ?? []);
@@ -796,6 +811,11 @@ function ThreadPage({
     // otherwise settle the thread over a later reply.
     setSettles(message.settles === true && message.seq === thread.last_seq);
     files.keep(message);
+    holder.change((current) => ({
+      ...current,
+      pull_requests: message.pull_requests ?? [],
+      branches: message.branches ?? [],
+    }));
     setStaged(staging);
   };
   // changeAnswers turns the card of every live ask a message answered back
@@ -808,7 +828,7 @@ function ThreadPage({
       .filter((answer) => !answer.ask_live)
       .map((answer) => answer.ask);
     const asking = await messagesAt([...new Set(answers.map((answer) => answer.ask_seq))]);
-    if (asking === undefined) {
+    if (asking === undefined || composing(holder.snapshot().draft, uploadsNow.current)) {
       return;
     }
     const staging = answers.flatMap((answer): StagedAnswer[] => {
@@ -869,14 +889,15 @@ function ThreadPage({
     focusOn({ seq: first.seq, ask: first.ask });
   };
   // unstage drops what is staged; a change or an edit takes the text,
-  // detail, settling and files it loaded with it, and folds the Details box.
-  // Files added meanwhile stay.
+  // detail, settling, pull requests, and branches it loaded with it, as the
+  // files it kept, and folds the Details box. Files added meanwhile stay.
   const unstage = () => {
     if (staged?.replaces !== undefined) {
       setText("");
       setDetail("");
       setDetailsShown(false);
       setSettles(false);
+      holder.change((current) => ({ ...current, pull_requests: [], branches: [] }));
     }
     setStaged(undefined);
   };
@@ -1151,6 +1172,8 @@ const emptyReply = (): ThreadDraft => ({
   settles: false,
   basis: 0,
   files: [],
+  pull_requests: [],
+  branches: [],
 });
 
 // useDraftPart gives a setter of one part of the draft, as a state's setter

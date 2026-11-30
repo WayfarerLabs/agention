@@ -339,7 +339,7 @@ describe("the general API", () => {
     ["asks", { asks: [{ question: "May I?" }] }, "not_allowed"],
     ["topic", { topic: "infra" }, "not_allowed"],
     ["state", { state: "working" }, "not_allowed"],
-    ["text", { text: undefined }, "invalid_input"],
+    ["no part", { text: undefined }, "invalid_input"],
   ])("refuses a person's start carrying %s, starting nothing", async (_, extra, code) => {
     const { secret } = await harness.createKey(["threads:read", "threads:write"]);
     const before = (await harness.web("GET", "/threads")).body;
@@ -634,6 +634,30 @@ describe("the general API", () => {
       messages: [{ seq: 1 }, { seq: 2, branches: [branch] }],
       branches: { links: [branch], truncated: false },
     });
+  });
+
+  it("starts a thread whose first message names only a pull request, and none naming nothing", async () => {
+    const { secret } = await harness.createKey(["threads:read", "threads:write"]);
+    const pull = {
+      repo: "acme/agention",
+      number: 135,
+      url: "https://github.com/acme/agention/pull/135",
+    };
+    const start = { request_id: "o-1", title: "Review this" };
+    const refused = await harness.operator(secret, "POST", "/s/builder/main/threads", start);
+    expect(codeOf(refused)).toBe("invalid_input");
+    const started = await harness.operator(secret, "POST", "/s/builder/main/threads", {
+      ...start,
+      pull_requests: [pull],
+    });
+    expect(codeOf(started)).toBe("ok");
+    const { thread_id: id } = started.body as { thread_id: number };
+    const read = await harness.operator(secret, "GET", `/t/${id}`);
+    expect(read.body).toMatchObject({
+      messages: [{ seq: 1, pull_requests: [pull] }],
+      pull_requests: { links: [pull], truncated: false },
+    });
+    expect((read.body as { messages: object[] }).messages[0]).not.toHaveProperty("text");
   });
 
   it("settles a thread, and lists and counts the threads by it, as the web mount does", async () => {

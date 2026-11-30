@@ -4,6 +4,7 @@ import {
   type DraftStanding,
   type Answer,
   type Attachment,
+  carriesAPart,
   maxAnswers,
   maxListedAsks,
   pageLimit,
@@ -756,11 +757,11 @@ export function createThread(
 }
 
 // startThread starts a thread on a session for the operator, with their first
-// message, which needs text: the session stays the requester and the operator
-// the audience, so the operator writes what the session reads as their words
-// and replies to, and the requester's parts, asks and a topic, never come from
-// them, nor does a status, which only the session reports. The thread starts
-// whether or not the session is there to read it.
+// message, which needs a part, as a reply does: the session stays the
+// requester and the operator the audience, so the operator writes what the
+// session reads as their words and replies to, and the requester's parts, asks
+// and a topic, never come from them, nor does a status, which only the session
+// reports. The thread starts whether or not the session is there to read it.
 export function startThread(
   store: Store,
   identity: Identity,
@@ -789,14 +790,18 @@ function addOperatorThread(
   input: ThreadCreateInput,
   drafted?: Drafted,
 ): Written {
-  if (input.text === undefined) {
-    throw invalidInput("text", "is required");
-  }
   if (input.asks !== undefined) {
     throw notAllowed("asks", "only the requester asks");
   }
   if (input.topic !== undefined) {
     throw notAllowed("topic", "only the requester sets the topic");
+  }
+  // With asks and a topic refused, the parts left are the ones named here.
+  if (!carriesAPart(input)) {
+    throw invalidInput(
+      undefined,
+      "a thread's first message needs text, references, pull requests, branches, or attachments",
+    );
   }
   const operation = { digest: "thread_start", action: "startThread" } as const;
   return addThread(

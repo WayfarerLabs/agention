@@ -284,6 +284,10 @@ export const generalOperationsFor = <SB, SR, TB, TR>(
     summary:
       "Start a thread with its first message: a session starts one with the operator, and the " +
       "operator one with a session, writing neither asks, a topic nor a status",
+    description:
+      "A session's first message may carry nothing, its title speaking for it; the operator's " +
+      "needs text, references, pull requests, branches, or attachments, as a reply needs a " +
+      "part. Detail needs text beside it.",
     scope: "threads:write",
     params: sessionParams,
     body: writes.start.body,

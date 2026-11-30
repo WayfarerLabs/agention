@@ -1,13 +1,16 @@
 import {
   type AnswerDraft,
   type Attachment,
+  type BranchLink,
   codePointLength,
   type DraftStanding,
   type KeptParts,
   type Message,
   maxMessageDetail,
   maxMessageText,
+  namesAny,
   type ParticipantsResult,
+  type PullRequestLink,
   type Staged,
   type StagedAnswer,
   type WebMessageSendRequest,
@@ -37,8 +40,10 @@ export interface ThreadTarget {
 // On an ask with suggested answers, words with nothing chosen keep the answer
 // staged but incomplete until something is chosen or they are cleared.
 // Declining keeps the rest, so undoing it brings the choices back as they
-// were. A replacement is a whole message, so a change or an edit carries the
-// parts the composer has no box for again, unchanged (KeptParts).
+// were. A replacement is a whole message, so a change or an edit loads the
+// message's text, detail, files, pull requests, and branches into the
+// composer, and carries its references, which the composer has no box for,
+// again unchanged (KeptParts).
 export type {
   AnswerDraft,
   KeptParts,
@@ -49,12 +54,8 @@ export type {
 } from "@wayfarerlabs/agention-api";
 
 // keptParts takes them from the message a change or an edit replaces.
-export function keptParts({ references, pull_requests, branches }: Message): KeptParts {
-  return {
-    ...(references === undefined ? {} : { references }),
-    ...(pull_requests === undefined ? {} : { pull_requests }),
-    ...(branches === undefined ? {} : { branches }),
-  };
+export function keptParts({ references }: Message): KeptParts {
+  return references === undefined ? {} : { references };
 }
 
 export const blank = (text: string) => text.trim() === "";
@@ -92,11 +93,18 @@ function complete(staged: StagedAnswer): boolean {
   );
 }
 
-// What the operator writes in the composer's boxes: the message's text, a
-// summary, and its detail, which the thread shows folded under the text; the
-// files it carries, once each is ready to send; and whether it settles the
-// thread.
-export interface Draft {
+// The pull requests and branches a draft's message names, as the draft keeps
+// them.
+export interface CodeLinks {
+  pull_requests: PullRequestLink[];
+  branches: BranchLink[];
+}
+
+// What the operator writes in the composer: the message's text, a summary,
+// and its detail, which the thread shows folded under the text; the files it
+// carries, once each is ready to send; the pull requests and branches it
+// names; and whether it settles the thread.
+export interface Draft extends CodeLinks {
   text: string;
   detail: string;
   attachments: Attachment[];
@@ -151,9 +159,9 @@ export function draftProblems({
 }
 
 // sendable says whether the composer holds something complete to send, each
-// box within its bound: answers, each complete, with text or files or
-// without; or text or files alone. An edit replaces a message, so it needs
-// text or files: the page never sends a bare withdrawal.
+// box within its bound: answers, each complete, with text, files, pull
+// requests or branches or without; or any of those alone. An edit replaces a
+// message, so it needs one of them: the page never sends a bare withdrawal.
 export function sendable(draft: Draft, staged: Staged | undefined): boolean {
   const problems = draftProblems(draft);
   if (
@@ -166,7 +174,7 @@ export function sendable(draft: Draft, staged: Staged | undefined): boolean {
   if (staged?.kind === "answers") {
     return staged.answers.length > 0 && staged.answers.every(complete);
   }
-  return !blank(draft.text) || draft.attachments.length > 0;
+  return !blank(draft.text) || draft.attachments.length > 0 || namesAny(draft);
 }
 
 // withAnswer stages the answer on one ask's card, beside the others staged.
@@ -216,21 +224,23 @@ function answerOf(staged: StagedAnswer): NonNullable<WriteContent["answers"]>[nu
   };
 }
 
-// contentOf builds the message the composer sends: its text, its detail and
-// its files, each when it has any, whether it settles the thread, and what is
-// staged. A replacement is a whole message, so an edit carries the text,
-// detail and files it keeps again, and settles again while the toggle it
-// loaded stays on, and a change of answers its text, detail and files, if
-// any, and every answer; both carry the parts the composer has no box for
-// again.
+// contentOf builds the message the composer sends: its text, its detail, its
+// files, and its pull requests and branches, each when it has any, whether it
+// settles the thread, and what is staged. A replacement is a whole message,
+// so an edit carries the text, detail, files, pull requests, and branches it
+// keeps again, and settles again while the toggle it loaded stays on, and a
+// change of answers the same, if any, and every answer; both carry the
+// references, which the composer has no box for, again.
 export function contentOf(
-  { text, detail, attachments, settles }: Draft,
+  { text, detail, attachments, pull_requests, branches, settles }: Draft,
   staged: Staged | undefined,
 ): WriteContent {
   const written = {
     ...(blank(text) ? {} : { text }),
     ...(blank(detail) ? {} : { detail }),
     ...(attachments.length === 0 ? {} : { attachments }),
+    ...(pull_requests.length === 0 ? {} : { pull_requests }),
+    ...(branches.length === 0 ? {} : { branches }),
     ...(settles ? { settles: true as const } : {}),
   };
   if (staged === undefined) {

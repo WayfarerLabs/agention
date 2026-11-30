@@ -55,6 +55,8 @@ const draftOf = (fields: Partial<ThreadDraft> = {}): ThreadDraft => ({
   settles: false,
   basis: 1,
   files: [],
+  pull_requests: [],
+  branches: [],
   ...fields,
 });
 
@@ -63,6 +65,8 @@ const newThreadOf = (fields: Partial<NewThreadDraft> = {}): NewThreadDraft => ({
   text: "",
   detail: "",
   files: [],
+  pull_requests: [],
+  branches: [],
   ...fields,
 });
 
@@ -98,8 +102,6 @@ describe("a thread's draft", () => {
         replaces: 1,
         kept: {
           references: [{ label: "CI", url: "https://ci.example/run/1" }],
-          pull_requests: [{ repo: "acme/app", number: 7 }],
-          branches: [{ repo: "acme/app", branch: "main" }],
         },
         dropped: [1],
       },
@@ -114,6 +116,8 @@ describe("a thread's draft", () => {
         },
         { kind: "kept", name: "old.txt", size: 3 },
       ],
+      pull_requests: [{ repo: "acme/app", number: 8, url: "https://github.com/acme/app/pull/8" }],
+      branches: [{ repo: "acme/app", branch: "fix/x" }],
     });
     expect(await saved(thread, 0, draft)).toEqual({ revision: 1, live: true });
     expect(await read(thread)).toEqual({ revision: 1, live: true, draft });
@@ -121,6 +125,33 @@ describe("a thread's draft", () => {
     const edit = draftOf({ text: "Fixed.", staged: { kind: "edit", replaces: 1, kept: {} } });
     expect(await saved(thread, 1, edit)).toEqual({ revision: 2, live: true });
     expect((await read(thread)).draft).toEqual(edit);
+  });
+
+  it("reads a draft saved before pull requests and branches joined drafts, an edit's into its lists", async () => {
+    expect((await saved(thread, 0, draftOf({ text: "x" }))).revision).toBe(1);
+    // As stored by the drafts' first part released alone, which kept an
+    // edit's pull requests and branches whole with its references.
+    const store = (content: unknown) =>
+      harness.fixture.db
+        .prepare("UPDATE drafts SET content = ?, revision = revision + 1 WHERE thread_id = ?")
+        .run(JSON.stringify(content), thread);
+    const { pull_requests: _, branches: __, ...before } = draftOf({ text: "Kept before links." });
+    store(before);
+    expect((await read(thread)).draft).toEqual({ ...before, pull_requests: [], branches: [] });
+    const pull = { repo: "acme/app", number: 7, url: "https://github.com/acme/app/pull/7" };
+    const branch = { repo: "acme/app", branch: "main" };
+    const references = [{ label: "CI", url: "https://ci.example/run/1" }];
+    const edit = { kind: "edit", replaces: 1 } as const;
+    store({
+      ...before,
+      staged: { ...edit, kept: { references, pull_requests: [pull], branches: [branch] } },
+    });
+    expect((await read(thread)).draft).toEqual({
+      ...before,
+      staged: { ...edit, kept: { references } },
+      pull_requests: [pull],
+      branches: [branch],
+    });
   });
 
   it("stands at revision 0 until written, and leaves out a draft the reader knows", async () => {

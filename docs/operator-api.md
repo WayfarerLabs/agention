@@ -127,17 +127,17 @@ In order, these:
 A program written for version 2 of the operator API moves to the general API with these changes;
 everything else stays as it was.
 
-| Operator API version 2                                                      | General API                                                                                                  |
-| --------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
-| `https://<origin>/api/operator/v2/<path>`                                   | `https://<origin>/api/<path>`, with `Agention-API: 10`                                                       |
-| `GET /api/operator`, the versions served                                    | the `Agention-API` header every answer states                                                                |
-| every operation but those below                                             | the same name, path, scope and body                                                                          |
-| an operation's `operationId` in the OpenAPI document, `operatorListThreads` | `apiListThreads`: the prefix is `api`                                                                        |
-| `getThread`, `markRead`, `markUnread`, `bulkRead`: `cursors`                | `participants`: each party's actor, its role, `requester` or `audience`, and the message it has read through |
-| a message                                                                   | also answers `method` and `authority`                                                                        |
-| `startThread`: asks, a topic and a status dropped                           | refused; references, pull requests and branches taken                                                        |
-| `sendMessage`: a status dropped                                             | refused, as only the session reports its status                                                              |
-| `/attention`, web only                                                      | `countAttention`, `GET /attention`, under `threads:read`                                                     |
+| Operator API version 2                                                      | General API                                                                                                          |
+| --------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `https://<origin>/api/operator/v2/<path>`                                   | `https://<origin>/api/<path>`, with `Agention-API: 10`                                                               |
+| `GET /api/operator`, the versions served                                    | the `Agention-API` header every answer states                                                                        |
+| every operation but those below                                             | the same name, path, scope and body                                                                                  |
+| an operation's `operationId` in the OpenAPI document, `operatorListThreads` | `apiListThreads`: the prefix is `api`                                                                                |
+| `getThread`, `markRead`, `markUnread`, `bulkRead`: `cursors`                | `participants`: each party's actor, its role, `requester` or `audience`, and the message it has read through         |
+| a message                                                                   | also answers `method` and `authority`                                                                                |
+| `startThread`: text required; asks, a topic and a status dropped            | a part required, text or any other; asks, a topic and a status refused; references, pull requests and branches taken |
+| `sendMessage`: a status dropped                                             | refused, as only the session reports its status                                                                      |
+| `/attention`, web only                                                      | `countAttention`, `GET /attention`, under `threads:read`                                                             |
 
 A request to `/api/operator` or any path under it is refused as `unsupported_version`, naming the
 general API and its header.

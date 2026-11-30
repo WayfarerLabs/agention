@@ -215,6 +215,8 @@ describe("signing in", () => {
         settles: false,
         basis: 1,
         files: [],
+        pull_requests: [],
+        branches: [],
       },
     });
   };
@@ -616,6 +618,8 @@ describe("the copies of drafts the device keeps", () => {
     settles: false,
     basis: 1,
     files: [],
+    pull_requests: [],
+    branches: [],
   });
   const keep = (base: number, text: string) =>
     keepAs(threadKey(43), { base, draft: reply(text), at: 1 });

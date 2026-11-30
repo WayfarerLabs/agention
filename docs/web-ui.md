@@ -388,7 +388,18 @@ first release more than 30 days after the one that numbered them.
   replacement names them again. They are what the writer declared: Agention never contacts GitHub,
   so a link says nothing about whether the pull request is open, merged, or still exists, which the
   message's text says when it matters. Programs using the [general API](operator-api.md) can name
-  them on a message too, and list and count threads by them as the filters do.
+  them on a message, and on the first message of a thread they start, too, and list and count
+  threads by them as the filters do.
+- You name them on your own message with the button beside **Attach** that shows the same icon. It
+  opens a field under the boxes that takes a pull request's or a branch's GitHub URL, such as one
+  you paste from the browser, or its short form, and **Add**, or **Enter** in the field, adds it to
+  the list below, where each shows by its short form with **Remove**. A URL from any of a pull
+  request's tabs names the pull request, and keeps its link; a short form has none. A URL with
+  `/tree/` in it names a branch whose name is the whole rest of the path, so paste the branch's own
+  page, not a folder or a file in it, or write `owner/name:branch`. The field says why when it
+  cannot add one: it is neither, the list holds it already, or the message names 20 of that kind
+  already. **Done**, or **Escape** in the field, closes it, and the list stays. A message may name
+  pull requests and branches alone, with no text.
 - Each ask shows as a card on its message, which may carry several. Asks are numbered within the
   thread as the agent writes them, and the card leads with the number (**Ask 3**), then the
   question, its priority, impact, how long answering takes when the agent said, and answer-by, what
@@ -425,14 +436,17 @@ first release more than 30 days after the one that numbered them.
   archived messages when it is among them, and puts that message's text and details in their boxes.
   An answer to an ask the agent since revised or retracted stays with that message, and the line
   above the box says so. When the asks it changes have to load first, and the page learns meanwhile
-  that the message was replaced, nothing is staged.
+  that the message was replaced, or the composer comes to hold a draft, as one saved on another
+  device, nothing is staged, and the draft stays as it is.
 - **Edit** in the options of your other messages changes their text and details, and drops their
   answers to asks the agent since revised or retracted. **Change answer** and **Edit** replace the
-  whole message, so they need empty boxes with nothing staged and **Settle the thread** unchecked,
-  and keep its references, pull requests and branches as they are. A replaced message folds into one
-  line naming its replacement, and opens to show what it said; one replaced by a message carrying
-  nothing reads **retracted in** that message, which says **Retracted** and the message it
-  retracted, such as **#123.2**.
+  whole message, so they need empty boxes with nothing staged, no pull request or branch named, and
+  **Settle the thread** unchecked. They keep its references as they are, and load its pull requests
+  and branches into the list, where you can remove one or add another; removing the change or the
+  edit empties the list with the boxes. A replaced message folds into one line naming its
+  replacement, and opens to show what it said; one replaced by a message carrying nothing reads
+  **retracted in** that message, which says **Retracted** and the message it retracted, such as
+  **#123.2**.
 - At the foot is a box labelled **Additional information** while you write answers and **Message**
   otherwise, a **Details** line under it that opens a second box for the message's details, and one
   **Send** button. The message box holds a summary of up to 1,000 characters, and **Details** up to
@@ -446,7 +460,8 @@ first release more than 30 days after the one that numbered them.
   without words is not, and its field says so once you leave it. Once ten cards hold answers, the
   other asks' choices are unavailable until you send or remove one. While a change or an edit is
   staged, nothing else can be started until you send or remove it, and removing it empties both
-  boxes, turning **Settle the thread** off. An edit needs text.
+  boxes and the list of pull requests and branches, turning **Settle the thread** off. An edit needs
+  text, a file, a pull request, or a branch.
 - **Settle the thread**, a checkbox under the boxes, makes the message settle the thread, as
   [Settling a thread](#settling-a-thread) describes. It needs text in the message box, saying why,
   and **Send** waits until there is some. When an ask is still open, the server refuses the message,
@@ -460,7 +475,9 @@ first release more than 30 days after the one that numbered them.
   from where the draft started, so a message the agent wrote while you were away makes sending
   stale, as below. A draft holds everything the composer holds: the text and details, whether
   **Details** is open, **Settle the thread**, what you staged, a change or an edit with the text it
-  loads, and the files you attached once they have uploaded. A recording is not kept.
+  loads, the files you attached once they have uploaded, and the pull requests and branches you
+  named. A recording is not kept. Once a message is sent, only what it carried leaves the draft: a
+  pull request you added while it was on its way stays, for the next.
 - It saves about a second after you stop, as you put the browser in the background, and as you leave
   the page. Under the boxes the composer says **Saving draft**, **Draft saved**, or **Not saved
   yet** while the server has not answered, such as offline: this device then keeps a copy, which
@@ -672,27 +689,29 @@ From the top:
 
   A row's **⋯** button opens its options: **New thread**; **Group** and **Tags**, each naming what
   the session has now; and **Revoke** for each of the session's credentials, which asks once more.
-  **New thread** opens a sheet for a title, the message, its details and its files, as a thread's
-  composer takes them: **Attach** at the sheet's foot, or a pasted image, adds files, and while
-  [voice](operator-guide.md#voice) is on, **Dictate** beside it puts what you say in the box you
-  were last in. **Send** waits for the files to upload, and for a recording until its text is in or
-  you discard it, then starts the thread and opens it; while it is on its way the sheet stays as it
-  is. The server keeps what the sheet holds as the session's new thread draft, one for each session,
-  saved as a thread's draft is and saying so the same way, so **Close**, or leaving the sheet any
-  other way, keeps it, files included, and the session's row shows a pencil while it waits; the
-  sheet opens with it on any device. **Discard draft**, while no recording is there, asks once, then
-  empties the sheet, ends the draft, and removes its files, keeping anything you write meanwhile as
-  the draft; starting the thread ends it, and what you change while it starts stays as the next
-  draft. A start this device sent as you left the sheet, as Back took you elsewhere, or whose answer
-  was lost, is never sent twice from this device, and one still being prepared as you leave is not
-  sent at all, its words staying as the draft: sending again first settles it, and if it went
-  through, the sheet closes, the thread already in the list, or, if you changed the words since,
-  stays open with what you changed and says the earlier start went through. The session's agent
-  reads it as your words at its terminal and replies in it; the thread asks you nothing, since only
-  agents ask. When the session has stopped, is quiet or has no active credential, the sheet says it
-  is not likely to see the thread, and why: a stopped session not until it is started again, a quiet
-  one not soon, and one without a credential not until you approve a registration for it. The thread
-  is stranded until the session reads it.
+  **New thread** opens a sheet for a title, the message, its details, its files, and the pull
+  requests and branches it is about, as a thread's composer takes them: **Attach** at the sheet's
+  foot, or a pasted image, adds files, the button beside it adds pull requests and branches as the
+  composer's does, and while [voice](operator-guide.md#voice) is on, **Dictate** puts what you say
+  in the box you were last in. The first message needs text, a file, a pull request, or a branch.
+  **Send** waits for the files to upload, and for a recording until its text is in or you discard
+  it, then starts the thread and opens it; while it is on its way the sheet stays as it is. The
+  server keeps what the sheet holds as the session's new thread draft, one for each session, saved
+  as a thread's draft is and saying so the same way, so **Close**, or leaving the sheet any other
+  way, keeps it, files, pull requests, and branches included, and the session's row shows a pencil
+  while it waits; the sheet opens with it on any device. **Discard draft**, while no recording is
+  there, asks once, then empties the sheet, ends the draft, and removes its files, keeping anything
+  you write meanwhile as the draft; starting the thread ends it, and what you change while it starts
+  stays as the next draft. A start this device sent as you left the sheet, as Back took you
+  elsewhere, or whose answer was lost, is never sent twice from this device, and one still being
+  prepared as you leave is not sent at all, its words staying as the draft: sending again first
+  settles it, and if it went through, the sheet closes, the thread already in the list, or, if you
+  changed the words since, stays open with what you changed and says the earlier start went through.
+  The session's agent reads it as your words at its terminal and replies in it; the thread asks you
+  nothing, since only agents ask. When the session has stopped, is quiet, or has no active
+  credential, the sheet says it is not likely to see the thread, and why: a stopped session not
+  until it is started again, a quiet one not soon, and one without a credential not until you
+  approve a registration for it. The thread is stranded until the session reads it.
 
 - Above the agents, as on the thread list, **Sort** and **Group** choose how they show, and the
   page's address keeps your choice, so going back to the view or a link to it shows it the same.
