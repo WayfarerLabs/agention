@@ -81,11 +81,11 @@ describe("a signed request on the general API", () => {
     expect(await outcome(await bound({ iat: now - 86_400 }))).toBe("ok");
   });
 
-  it("is never one for the agent API, nor the agent API's one for it", async () => {
-    const forAgentApi = await harness.token(key, { claims: { aud: origin } });
-    expect(await outcome(forAgentApi)).toBe("unauthenticated");
-    expect(await outcome(await bound(), { audience: origin })).toBe("unauthenticated");
-    expect(await outcome(forAgentApi, { audience: origin })).toBe("ok");
+  it("is never one made for the server's origin, as the agent API took", async () => {
+    expect(await outcome(await bound({ aud: origin }))).toBe("unauthenticated");
+    expect(await outcome(await harness.token(key, { claims: { aud: origin } }))).toBe(
+      "unauthenticated",
+    );
   });
 
   it("registers a key with a token bound the same way", async () => {

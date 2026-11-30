@@ -149,9 +149,6 @@ export interface MountOptions<E extends IdentityEnv = IdentityEnv> {
   store: Store;
   // The server's configuration, which some operations read.
   services: Services;
-  // The list the operations belong to, which the authorization policy names
-  // them under.
-  group: "general";
   // Aborts when the server shuts down, ending the operations that wait.
   shutdown: AbortSignal;
   // Where a failure an operation carries on past is written.
@@ -231,7 +228,7 @@ async function answer<E extends IdentityEnv>(
   options: MountOptions<E>,
 ): Promise<Response> {
   const { store, shutdown, log } = options;
-  admitCall(identity, { group: options.group, name: each.name }, store.clock());
+  admitCall(identity, { group: "general", name: each.name }, store.clock());
   if (each.scope !== undefined && !holds(identity, each.scope)) {
     throw scopeRefused(identity);
   }

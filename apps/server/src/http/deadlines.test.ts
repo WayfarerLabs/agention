@@ -175,11 +175,11 @@ describe("the listener's deadlines, on a fake clock", () => {
     expect(deadlines.tracking).toBe(0);
   });
 
-  // The head of an upload of size bytes, on the agent API or, with an API
-  // key, the general API.
-  const uploadHead = async (mount: "agent" | "general", size: number) => {
+  // The head of an upload of size bytes on the general API, signed by a
+  // session's key or with an API key.
+  const uploadHead = async (caller: "session" | "key", size: number) => {
     const path = "/s/builder/main/uploads?name=slow.txt";
-    if (mount === "agent") {
+    if (caller === "session") {
       return agentHead(path, size, "text/plain");
     }
     const { secret } = await harness.createKey(["threads:write"]);
@@ -191,11 +191,11 @@ describe("the listener's deadlines, on a fake clock", () => {
     });
   };
 
-  it.each(["agent", "general"] as const)(
-    "let an upload on the %s API trickling a byte a second finish long past 30 seconds",
-    async (mount) => {
+  it.each(["session", "key"] as const)(
+    "let an upload by a %s trickling a byte a second finish long past 30 seconds",
+    async (caller) => {
       const size = 45;
-      const connection = open(port, await uploadHead(mount, size));
+      const connection = open(port, await uploadHead(caller, size));
       for (let sent = 0; sent < size; sent++) {
         const before = connection.socket.bytesWritten;
         connection.socket.write("x");

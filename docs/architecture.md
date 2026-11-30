@@ -138,7 +138,6 @@ inferred types the server, the bridge and the web UI share:
 - the operator's saved views (`packages/api/src/saved-views.ts`): a view's id and name, the bound on
   how many an instance holds, a view as read, with its whole thread list, the list of them, and
   saving, renaming and replacing one;
-- the agent API's version, the header that carries it and the oldest version the server serves;
 - the browser session's state, the passkey ceremonies' inputs and the operator's passkey list;
 - the operator's settings: voice's settings and their bounds, the base URL rule (`checkBaseUrl`),
   the hosted presets, the types a recording is sent as, a transcription's answer, and the space
@@ -158,9 +157,8 @@ inferred types the server, the bridge and the web UI share:
 - the scopes, `<resource>:<access>`, and which each includes (`holdsScope`); an API key's secret,
   name, scopes and expiry, the key list, a new key with its secret, a revoked key, and the bound on
   the keys the operator holds ([API keys](#api-keys));
-- the general API's version and the header that carries it, a thread's participants, and what the
-  agent API answers at version 9 in their place (`packages/api/src/agent-api-9.ts`);
-- the claims of an agent's token, and of a token bound to its request, and the error shape.
+- the general API's version and the header that carries it, and a thread's participants;
+- the claims of an agent's token, bound to its request, and the error shape.
 
 ### Bounds
 

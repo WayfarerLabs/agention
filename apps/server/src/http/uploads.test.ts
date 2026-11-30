@@ -204,7 +204,7 @@ describe("the body bounds", () => {
   });
 
   it.each([
-    ["POST", "/api/agent/s/builder/main/uploads", true],
+    ["POST", "/api/agent/s/builder/main/uploads", false],
     ["POST", "/api/web/s/builder/main/uploads?name=a.txt", true],
     ["POST", "/api/s/builder/main/uploads?name=a.txt", true],
     ["POST", "/api/s/builder/main/uploads", true],

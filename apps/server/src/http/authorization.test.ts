@@ -31,8 +31,8 @@ afterEach(() => {
 });
 
 // Every agent route on a session, with a valid body, for the session given:
-// first those only the agent mount has, then the routes on a thread, which
-// both mounts share.
+// first the session's own, then the routes on a thread, which both mounts
+// share.
 // agentRoutes gives every agent route on a session, its thread routes on
 // the session's first thread, or on id when the session has none.
 function agentRoutes(session: string, id?: number): [string, string, unknown][] {
@@ -183,7 +183,7 @@ describe("authorization over HTTP", () => {
 });
 
 describe("the operator's own routes", () => {
-  it("are none of the agent mount's", async () => {
+  it("are none of a session's", async () => {
     for (const [method, path, body] of [
       ["GET", "/sessions", undefined],
       ["GET", "/attention", undefined],

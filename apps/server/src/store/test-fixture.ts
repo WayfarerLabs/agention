@@ -313,7 +313,7 @@ export class Fixture {
   }
 
   // write sends a message, by default having seen the thread's latest message,
-  // with the agent mount's schema, which also takes a report of the status.
+  // with a session's schema, which also takes a report of the status.
   write(
     identity: Identity,
     target: ThreadTarget,

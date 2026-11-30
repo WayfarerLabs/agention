@@ -114,9 +114,7 @@ import { threadOperations } from "./thread-operations.ts";
 const operatorWaitRetry = 1000;
 
 // The session's own operations, which only the session reaches: reporting
-// its status, its own list of threads, and its own wait. The general API
-// serves them as they are; the agent API, while it is served, with the wait
-// under its old name.
+// its status, its own list of threads, and its own wait.
 export const updateSessionOperation = operation({
   name: "updateSession",
   method: "POST",
@@ -625,9 +623,8 @@ export const generalOperations: readonly GeneralOperation[] = [
 export const grantable: readonly Scope[] = grantableScopes(generalOperations, rules.general);
 
 // Registration is the one route a key the operator has not approved may call,
-// on the general API and the agent API alike, so it authenticates in its own
-// way, against the key its token carries, and its route is built by hand from
-// this declaration (registration.ts).
+// so it authenticates in its own way, against the key its token carries, and
+// its route is built by hand from this declaration (registration.ts).
 export const registration = {
   name: "register",
   method: "POST",

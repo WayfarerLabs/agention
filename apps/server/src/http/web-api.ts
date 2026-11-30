@@ -224,14 +224,15 @@ export function webApi(options: WebApiOptions): Hono<IdentityEnv> {
 
   addOldThreadLookup(api, store, admitBrowser("findThreadId")); // Old format (agention#218): old addresses.
 
-  // The general API's operations, for the browser session, which holds every
-  // scope. Those the authorization policy keeps to a passkey's sign-in, as
-  // managing keys and passkeys, Settings and notifications are, are served
-  // here alone in practice, since no key or signed request has one.
+  // The general API's operations, all of them, for the browser session, which
+  // holds every scope; the authorization policy decides which it may call.
+  // Those it keeps to a passkey's sign-in, as managing keys and passkeys,
+  // Settings and notifications are, are served here alone in practice, since
+  // no key or signed request has one; a session's own, its status, thread
+  // list and wait, it refuses to the browser as not_found.
   addOperations(api, generalOperations, {
     store,
     services: options.services,
-    group: "general",
     shutdown: options.shutdown,
     log: options.log,
     recordFailure,

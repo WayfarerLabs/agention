@@ -9,8 +9,8 @@ import { requestOrigin } from "./origin.ts";
 import type { RateBudgets } from "./rates.ts";
 import { bindingOf } from "./verifiers.ts";
 
-// The registration route, which the general API and the agent API both serve,
-// and marking a session seen, which its calls and every signed request do.
+// The registration route, which the general API serves, and marking a
+// session seen, which its calls and every signed request do.
 
 // The least time between two logged failures to mark a session seen.
 export const seenFailureLogInterval = 60_000;
@@ -40,26 +40,21 @@ export function seenMarker(
 
 // addRegistration adds the registration route, the one route a key the
 // operator has not approved may call: the token must be signed by the key it
-// registers, and made as the service binds it. It is the first call of every
+// registers, and made for that request. It is the first call of every
 // conversation, so an approved key's call marks its session seen.
 export function addRegistration(
   api: Hono<IdentityEnv>,
   options: {
     store: Store;
     origin: string;
-    service: "agent" | "api";
     budgets: RateBudgets;
     seen: (registrationId: number) => void;
   },
 ): void {
-  const { store, origin, service, budgets, seen } = options;
+  const { store, origin, budgets, seen } = options;
   api.on(registration.method, registration.path, async (c) => {
     const key = await budgets.spendOnFailure("failedAgentAuth", () =>
-      verifyRegistrationToken(
-        c.req.header("authorization"),
-        bindingOf(c, service, origin),
-        store.clock(),
-      ),
+      verifyRegistrationToken(c.req.header("authorization"), bindingOf(c, origin), store.clock()),
     );
     const known = findRegistrationByKey(store.db, key);
     if (known === undefined) {
@@ -73,7 +68,7 @@ export function addRegistration(
       store,
       key,
       input,
-      requestOrigin(c, service, origin),
+      requestOrigin(c, "api", origin),
     );
     return c.json(state);
   });
