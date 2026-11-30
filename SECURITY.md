@@ -13,8 +13,9 @@ system cannot provide on its own, so that what was reported, by whom, stays on t
 Agention enforces these invariants, each with tests at its boundary. The server's HTTP API enforces
 the server's part of them on every request, and the web UI renders content inert.
 
-- **Identity and provenance.** Every message records who wrote it. The actor always comes from
-  authentication, never from request content.
+- **Identity and provenance.** Every message records who wrote it, and every message written since
+  the record began, how: through a passkey's sign-in, an API key, or an agent's signed request. The
+  actor and the method always come from authentication, never from request content.
 - **Isolation.** An agent session sees and changes only what its credential authorizes. A target the
   caller may not access produces the same response as one that does not exist: a thread is named by
   one number across the system, and another session's number answers exactly as a number never given
@@ -233,7 +234,8 @@ operator runs can act for them ([ADR 0003](docs/adrs/0003-operator-api-keys.md))
   [Notifications](#notifications)); saved views and notifications shipped in one release, so no key
   issued before gained this. Renaming a tag with `sessions:write` renames it in the saved views
   naming it too, as it renames it everywhere else. A message written with a key is the operator's,
-  and records no key; the [audit log](#audit-log) records which key wrote it.
+  and records that a key wrote it, though not which; the [audit log](#audit-log) records which key
+  wrote it.
 - **Its life.** A key expires when the operator chose, at most a year after it was created, unless
   they chose no expiry, which Settings warn against. Revocation and expiry take effect at once:
   every operation confirms the key inside its own transaction, and a wait the key holds ends with

@@ -249,6 +249,13 @@ A message may also settle its thread, a column of its own: a check holds that a 
 text and is never a thread's first, and the store holds that it leaves no ask open
 ([Writing a message](#writing-a-message)).
 
+A message records the method of the credential it was written with, `method`: `passkey` for the
+operator's browser session, `api_key` for one of the operator's API keys, or `signed_request` for an
+agent's registration. The identity supplies it, never the request. A trigger refuses a message
+written without one, or with any other value, so a later method replaces the trigger rather than
+rebuilding the table; messages written before the column was added keep `NULL`, which says it was
+not recorded. No answer carries it yet.
+
 Two views define once, for every query, which messages are live (`live_messages`: no later message
 replaces them) and which asks are open (`open_asks`: on a live message, and no live message answers
 or withdraws them).

@@ -369,7 +369,8 @@ would still meet it.
 
 ### The migration
 
-Appended after the last (`S/database/migrations.ts:892-900`), in its own commit with its hash in
+Appended after the last (`S/database/migrations.ts:892-900`), the one migration of its commit, which
+also writes the method (see [Commit sequence](#commit-sequence)), with its hash in
 `S/database/migrations.test.ts`:
 
 ```sql
@@ -482,12 +483,13 @@ Each commit passes `scripts/lint-files.sh`, the typecheck and the tests on its o
    "Operations", `SECURITY.md` **Separate authentication**.
 5. `refactor(server): ask the policy again inside protected work`: `signedInSession` retired,
    `ownPerson` and `requirePerson`, the recent sign-in's store test.
-6. `refactor(server): add messages.method`: the migration and its hash alone.
-7. `refactor(server): record the method every message is written with`: `appendMessage`, the hand
-   inserts in tests, its tests, `docs/architecture.md` "Database", `SECURITY.md` "API keys".
-8. `docs: list the actor API among the active SDD efforts`.
-
-Checking the plan's boxes is the lead's, in the delivery's pull request.
+6. `refactor(server): record the method every message is written with`: the migration and its hash,
+   `appendMessage`, the hand inserts in tests, its tests, `docs/architecture.md` "Database",
+   `SECURITY.md` "API keys". The migration cannot stand alone as planned: its trigger refuses every
+   message written without a method, so the commit adding it must also write one, and it is the only
+   migration in the commit.
+7. `docs: list the actor API among the active SDD efforts`.
+8. `docs(sdd): check delivery 1's boxes`.
 
 ## Out of delivery 1
 

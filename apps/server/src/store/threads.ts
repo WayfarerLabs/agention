@@ -249,11 +249,11 @@ function appendMessage(
     .get(thread.session_id) as { last_pos: number };
   db.prepare(
     `INSERT INTO messages (thread_id, seq, session_id, session_pos, actor_id, registration_id,
-       created_at, request_id, digest, text, detail, message_references, replaces_seq, topic,
-       settles)
+       method, created_at, request_id, digest, text, detail, message_references, replaces_seq,
+       topic, settles)
      VALUES (:thread_id, :seq, :session_id, :session_pos, :actor_id, :registration_id,
-       :created_at, :request_id, :digest, :text, :detail, :message_references, :replaces_seq,
-       :topic, :settles)`,
+       :method, :created_at, :request_id, :digest, :text, :detail, :message_references,
+       :replaces_seq, :topic, :settles)`,
   ).run({
     thread_id: thread.id,
     seq,
@@ -261,6 +261,7 @@ function appendMessage(
     session_pos: position,
     actor_id: identity.actor,
     registration_id: credentialOf(identity),
+    method: identity.method,
     created_at: write.now,
     request_id: write.requestId,
     digest: write.digest,
