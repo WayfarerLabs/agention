@@ -52,8 +52,7 @@ gets the policy's refusal first (`identity-lld.md`, decision Q2).
 - [x] An append-only migration adding `messages.method`, written for every new message and `NULL`
       for older ones, not yet answered (agention#222).
 - [x] Permanent docs: `docs/architecture.md` "Authentication", "Authorization", "Operations" and
-      "Database"; `SECURITY.md` where it describes credentials and who may call what (delivery 1
-      pull request).
+      "Database"; `SECURITY.md` where it describes credentials and who may call what (agention#222).
 
 Done when `docs/api/openapi.json` is unchanged byte for byte, audit events are unchanged, every
 existing test passes unchanged in intent, and `scripts/check.sh` passes.
