@@ -15,7 +15,12 @@ import { createECDH } from "node:crypto";
 import { recordAudit } from "../audit/record.ts";
 import type { Database } from "../database/database.ts";
 import { invalidInput, notFound } from "../errors.ts";
-import { type BrowserSessionCredential, browserSessionOf, type Identity } from "../identity.ts";
+import {
+  type BrowserSessionCredential,
+  browserSessionOf,
+  checkCredential,
+  type Identity,
+} from "../identity.ts";
 import { authorizeCall, notRecentlySignedIn, signedInRecently } from "../policy.ts";
 import { endpointProblem } from "../push/endpoint.ts";
 import { findOperator } from "./directory.ts";
@@ -55,7 +60,7 @@ export function readNotifications(
   const { db } = store;
   return db.transaction(() => {
     const now = store.clock();
-    authorizeCall(db, identity, { group: "web", name: "readNotifications" }, now);
+    checkCredential(db, identity, now);
     const current = browserSessionOf(identity)?.id;
     const devices = (
       db
@@ -86,7 +91,7 @@ export function notifyView(store: Store, identity: Identity, id: number): void {
   const { db } = store;
   db.transaction(() => {
     const now = store.clock();
-    authorizeCall(db, identity, { group: "web", name: "notifyView" }, now);
+    checkCredential(db, identity, now);
     const row = db.prepare("SELECT name, view, notifies FROM saved_views WHERE id = ?").get(id) as
       { name: string; view: string; notifies: number } | undefined;
     if (row === undefined) {
@@ -113,7 +118,7 @@ export function stopNotifying(store: Store, identity: Identity, id: number): voi
   const { db } = store;
   db.transaction(() => {
     const now = store.clock();
-    authorizeCall(db, identity, { group: "web", name: "stopNotifying" }, now);
+    checkCredential(db, identity, now);
     const row = db.prepare("SELECT name, notifies FROM saved_views WHERE id = ?").get(id) as
       { name: string; notifies: number } | undefined;
     if (row === undefined) {
@@ -330,7 +335,7 @@ export function refreshDevice(
   const { db } = store;
   return db.transaction(() => {
     const now = store.clock();
-    authorizeCall(db, identity, { group: "web", name: "refreshDevice" }, now);
+    checkCredential(db, identity, now);
     const session = thisBrowser(identity);
     const subscription = checkedSubscription(input);
     const held = heldRow(db, subscription.endpoint);
@@ -350,7 +355,7 @@ export function removeDevice(store: Store, identity: Identity, id: number): void
   const { db } = store;
   db.transaction(() => {
     const now = store.clock();
-    authorizeCall(db, identity, { group: "web", name: "removeDevice" }, now);
+    checkCredential(db, identity, now);
     const row = db
       .prepare("SELECT label, session_id FROM push_subscriptions WHERE id = ?")
       .get(id) as { label: string; session_id: string } | undefined;

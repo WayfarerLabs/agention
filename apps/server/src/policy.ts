@@ -8,10 +8,12 @@ import { type ActorType, checkCredential, type Identity, type Method } from "./i
 // no notion of it, so changing who may call an operation changes these rules
 // alone. An operation the rules do not name is refused to every caller.
 //
-// Every mount asks it before reading any input. The store asks it again,
-// with the time then, inside the transaction of the work behind each of the
-// web mount's own routes that it protects, so a request admitted just inside
-// the recent sign-in's window whose work starts after it is refused.
+// Every mount asks it before reading any input. The work behind each route
+// whose rule needs a recent sign-in asks it again, inside its transaction
+// with the time then, so a request admitted just inside the window whose
+// work starts after it is refused. Removing another device's subscription
+// needs a recent sign-in too, which the store checks itself, since which
+// device a request names is its input.
 
 // A rule: the actor types and methods that may call an operation, and whether
 // a sign-in within recentSignInWindow must stand behind the call.

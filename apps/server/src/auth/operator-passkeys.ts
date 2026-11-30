@@ -2,7 +2,7 @@ import { formatTimestamp, type PasskeyList, type PasskeyRemoved } from "@wayfare
 import { recordAudit } from "../audit/record.ts";
 import type { Database } from "../database/database.ts";
 import { invalidInput, notFound } from "../errors.ts";
-import { browserSessionOf, type Identity, ownPerson } from "../identity.ts";
+import { browserSessionOf, checkCredential, type Identity, ownPerson } from "../identity.ts";
 import { authorizeCall, signedInRecently } from "../policy.ts";
 import { everySession, type Store } from "../store/index.ts";
 import { liveSessionsOf } from "./browser-sessions.ts";
@@ -40,7 +40,7 @@ export function listPasskeys(store: Store, identity: Identity): PasskeyList {
   const { db } = store;
   return db.transaction(() => {
     const now = store.clock();
-    authorizeCall(db, identity, { group: "web", name: "listPasskeys" }, now);
+    checkCredential(db, identity, now);
     return listOf(db, identity, now);
   });
 }
@@ -50,7 +50,7 @@ export function renamePasskey(store: Store, identity: Identity, id: number, name
   const { db } = store;
   return db.transaction(() => {
     const now = store.clock();
-    authorizeCall(db, identity, { group: "web", name: "renamePasskey" }, now);
+    checkCredential(db, identity, now);
     const previous = db
       .prepare("SELECT name FROM passkeys WHERE id = ? AND person_id = ?")
       .get(id, ownPerson(db, identity)) as { name: string } | undefined;

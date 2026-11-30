@@ -203,28 +203,28 @@ time, and a test holds that every one is named.
 
 For every entry needing a recent sign-in the store asks the policy again inside the protected work's
 transaction, with the time then, as `S/auth/api-keys.ts:128-130` checks recency today: a request
-admitted just inside the window whose transaction starts after it is refused. The store also asks it
-in every other function that calls `signedInSession` today, where `signedInSession` is the only
-check that the caller signed in with a passkey
-([question 6](#q6-the-store-asking-for-every-entry-it-guards-today)). Each call replaces
-`signedInSession` at the same point in its transaction:
+admitted just inside the window whose transaction starts after it is refused. The other functions
+calling `signedInSession` today confirm only that the credential is live, with `checkCredential`
+(`S/identity.ts:117-153`), since asking a rule with no recent sign-in again could refuse nothing the
+mount did not ([question 6](#q6-the-store-asking-for-every-entry-it-guards-today)). Each call
+replaces `signedInSession` at the same point in its transaction:
 
 | Store function       | `signedInSession` today                 | Asks `web.`           | Recent | Reads besides                                    |
 | -------------------- | --------------------------------------- | --------------------- | ------ | ------------------------------------------------ |
-| `listApiKeys`        | `S/auth/api-keys.ts:111`                | `listApiKeys`         | no     | `ownPerson`; `signedInRecently` for `recent`     |
+| `listApiKeys`        | `S/auth/api-keys.ts:111`                | none, live only       | no     | `ownPerson`; `signedInRecently` for `recent`     |
 | `createApiKey`       | `S/auth/api-keys.ts:129-130`            | `createApiKey`        | yes    | `ownPerson`                                      |
 | `revokeApiKey`       | `S/auth/api-keys.ts:174-175`            | `revokeApiKey`        | yes    | `ownPerson`                                      |
-| `listPasskeys`       | `S/auth/operator-passkeys.ts:45`        | `listPasskeys`        | no     | `ownPerson`; the credential's passkey; `recent`  |
-| `renamePasskey`      | `S/auth/operator-passkeys.ts:53`        | `renamePasskey`       | no     | `ownPerson`                                      |
+| `listPasskeys`       | `S/auth/operator-passkeys.ts:45`        | none, live only       | no     | `ownPerson`; the credential's passkey; `recent`  |
+| `renamePasskey`      | `S/auth/operator-passkeys.ts:53`        | none, live only       | no     | `ownPerson`                                      |
 | `removePasskey`      | `S/auth/operator-passkeys.ts:78, 86`    | `removePasskey`       | yes    | `ownPerson`; the credential's passkey            |
 | `beginAdding`        | `S/auth/passkeys.ts:519-520`            | `beginAddingPasskey`  | yes    | `ownPerson`                                      |
 | `finishAdding`       | `S/auth/passkeys.ts:557-558`            | `finishAddingPasskey` | yes    | `ownPerson`                                      |
-| `readNotifications`  | `S/store/notifications.ts:50`           | `readNotifications`   | no     | the credential's session id; `recent`            |
-| `notifyView`         | `S/store/notifications.ts:75`           | `notifyView`          | no     |                                                  |
-| `stopNotifying`      | `S/store/notifications.ts:102`          | `stopNotifying`       | no     |                                                  |
+| `readNotifications`  | `S/store/notifications.ts:50`           | none, live only       | no     | the credential's session id; `recent`            |
+| `notifyView`         | `S/store/notifications.ts:75`           | none, live only       | no     |                                                  |
+| `stopNotifying`      | `S/store/notifications.ts:102`          | none, live only       | no     |                                                  |
 | `turnOnDevice`       | `S/store/notifications.ts:263-264`      | `turnOnDevice`        | yes    | the browser session, required                    |
-| `refreshDevice`      | `S/store/notifications.ts:319`          | `refreshDevice`       | no     | the browser session, required                    |
-| `removeDevice`       | `S/store/notifications.ts:336, 343-345` | `removeDevice`        | no     | the credential's session id; its own-device rule |
+| `refreshDevice`      | `S/store/notifications.ts:319`          | none, live only       | no     | the browser session, required                    |
+| `removeDevice`       | `S/store/notifications.ts:336, 343-345` | none, live only       | no     | the credential's session id; its own-device rule |
 | `saveVoiceSettings`  | `S/store/voice-settings.ts:155`         | `saveVoiceSettings`   | yes    |                                                  |
 | `clearVoiceSettings` | `S/store/voice-settings.ts:218`         | `clearVoiceSettings`  | yes    |                                                  |
 
@@ -235,12 +235,13 @@ orders the mount's check changes.
 
 ### What the store keeps of its own
 
-Besides the live check and the method check, which `authorizeCall` now makes, `signedInSession`
-answered the person and the browser session's own facts, which the store reads without it:
+Besides the live check, which `authorizeCall` or `checkCredential` now makes, and the method check,
+which the policy makes, `signedInSession` answered the person and the browser session's own facts,
+which the store reads without it:
 
 - **The person** a key or passkey belongs to comes from the actor: `ownPerson(db, identity)` in
-  `S/identity.ts` answers the person an identity acts as, from `actors.person_id`, and refuses a
-  session's identity as `not_found`. It is enrollment's check too ([Enrollment](#enrollment)).
+  `S/identity.ts` answers the person an identity acts as, from `actors.person_id`, which a
+  session's actor lacks, so it refuses a session's identity as `not_found`. It is enrollment's check too ([Enrollment](#enrollment)).
 - **The browser session's own facts** (its id, which device is this browser's, and its passkey,
   which passkey is current and whether removing one signs this browser out) are read from the
   credential when the method is `passkey`, and are absent otherwise: no device is a key's own, no
@@ -504,22 +505,11 @@ Each commit passes `scripts/lint-files.sh`, the typecheck and the tests on its o
   reachable while each mount runs one verifier, so delivery 2 decides it.
 - The effort's ADR, `docs/review-checklist.md`, the usage skill and the generated plugins.
 
-## HLA facts at HEAD
-
-The HLA cites `57e4670`. At 94905a6 what this design relies on holds, at moved lines: the operator
-and web mounts attach the operator list at `S/http/operator-api.ts:68` and `S/http/web-api.ts:322`
-(the HLA's `:64` and `:319-325`), a message's insert is `S/store/threads.ts:251` and its
-registration column `credentialOf` at `:134-136` (the HLA's `:119-121, 248`), and this browser's own
-device needs no recent sign-in at `S/store/notifications.ts:343-345` (the HLA's `:342-343`). Its
-"Where we start" table predates system-wide thread numbers: the agent API is at version 9 alone and
-the operator API at `/api/operator/v2/`, as its header says. Its "Enrollment" table has a passkey
-enrolled by "the CLI's passkey link for the first one", but a link also replaces every passkey after
-the first (`S/auth/passkeys.ts:427-506`).
-
 ## Decisions
 
-The effort lead took the recommended option of each question below (2026-11-30); the design above
-already describes those options.
+The effort lead took the recommended option of each question below (2026-11-30), but for Q6, which
+the lead reopened after the review's complexity pass and settled as "only the eight"; the design
+above describes the options taken.
 
 ### Q1. Keying entries by group
 
@@ -592,7 +582,15 @@ as browser mechanics, which the policy need not decide.
 The plan asks the store to ask again for every entry needing a recent sign-in, eight of the sixteen
 functions calling `signedInSession`.
 
-- **All sixteen (recommended)**: each keeps an in-transaction check that its caller signed in with a
-  passkey, now the policy's, so no defense moves; the other eight gain nothing time-dependent.
-- **Only the eight**: the other eight keep no method check of their own, leaving the mount's check
-  alone between a key and them, until delivery 3's scopes.
+- **All sixteen (recommended first)**: each keeps an in-transaction check that its caller signed in
+  with a passkey, now the policy's, so no defense moves; the other eight gain nothing
+  time-dependent.
+- **Only the eight (taken)**: the other eight keep no method check of their own, leaving the mount's
+  check alone between a key and them, until delivery 3's scopes.
+
+Taken after the complexity pass: with the actor-type and method part of all sixteen asks removed,
+every test still passed, since each function's only caller is a web route that has already asked
+the policy under the same name, so a second ask of a rule needing no recent sign-in cannot refuse
+anything the first did not. And a store function naming its route's rule is a pattern deliveries 2
+and 3 should not copy: the eight that ask again do so only for the time, which the first ask cannot
+see. The other eight confirm only that the credential is live, with `checkCredential`.

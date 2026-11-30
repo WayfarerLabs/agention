@@ -18,6 +18,7 @@ import { recordAudit } from "../audit/record.ts";
 import type { Database } from "../database/database.ts";
 import { apiKeyUnauthenticated, invalidInput, notFound } from "../errors.ts";
 import {
+  checkCredential,
   type Identity,
   identityForApiKey,
   keyRefusalCode,
@@ -114,7 +115,7 @@ export function listApiKeys(store: Store, identity: Identity): ApiKeyList {
   const { db } = store;
   return db.transaction(() => {
     const now = store.clock();
-    authorizeCall(db, identity, { group: "web", name: "listApiKeys" }, now);
+    checkCredential(db, identity, now);
     const rows = db
       .prepare(`${selectKeys} WHERE person_id = ? ORDER BY id DESC`)
       .all(ownPerson(db, identity)) as unknown as KeyRow[];
