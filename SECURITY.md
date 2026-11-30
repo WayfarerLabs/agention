@@ -64,9 +64,9 @@ the server's part of them on every request, and the web UI renders content inert
   store's checks. The policy, held by its tests, replaces the boundary separate mounts once drew
   between an agent and the operator's operations
   ([ADR 0011](docs/adrs/0011-actors-and-the-general-api.md)), so a change to its rules is a change
-  to who may do what. Removing another device's subscription needs a recent sign-in that the policy
-  cannot see, since it depends on which device the request names, so the store checks that one
-  itself.
+  to who may do what. Removing a device's subscription by its id always needs a recent sign-in,
+  which the policy states and the store checks again at the time it removes; turning this browser's
+  own notifications off is a separate browser mechanic that needs none.
 - **Inert content.** A message's text, its detail, its references and the pull requests and branches
   it names are displayed, never executed, fetched or followed by the server: Agention never contacts
   GitHub or any other forge about them, and they say only what their writer declared. Markdown
