@@ -15,13 +15,14 @@ import type { IdentityEnv } from "./operations.ts";
 // session and its number within it, GET /s/:agent/:session/threads/:number/id,
 // for the web UI's old addresses, notifications an older service worker
 // shows, and drafts kept under their old keys. It is the web UI's own, which
-// no API key reaches.
+// no API key reaches: admitBrowser authenticates the browser session and
+// admits it to the route before it reads its input.
 export function addOldThreadLookup(
   api: Hono<IdentityEnv>,
   store: Store,
-  requireSession: MiddlewareHandler<IdentityEnv>,
+  admitBrowser: MiddlewareHandler<IdentityEnv>,
 ): void {
-  api.get("/s/:agent/:session/threads/:number/id", requireSession, (c) =>
+  api.get("/s/:agent/:session/threads/:number/id", admitBrowser, (c) =>
     c.json(findThreadId(store, c.var.identity, parse(sessionThreadParams, c.req.param()))),
   );
 }

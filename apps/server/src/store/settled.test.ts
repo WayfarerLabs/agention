@@ -141,9 +141,9 @@ describe("a settling message", () => {
     const insert = (seq: number, text: string | null) =>
       fixture.db
         .prepare(
-          `INSERT INTO messages (thread_id, seq, session_id, session_pos, actor_id, created_at,
-             request_id, digest, text, settles)
-           VALUES (1, ?, 1, 100 + ?, 1, 1, 'raw-' || ?, zeroblob(32), ?, 1)`,
+          `INSERT INTO messages (thread_id, seq, session_id, session_pos, actor_id, method,
+             created_at, request_id, digest, text, settles)
+           VALUES (1, ?, 1, 100 + ?, 1, 'passkey', 1, 'raw-' || ?, zeroblob(32), ?, 1)`,
         )
         .run(seq, seq, seq, text);
     expect(() => insert(1, "Done.")).toThrow(/CHECK/);

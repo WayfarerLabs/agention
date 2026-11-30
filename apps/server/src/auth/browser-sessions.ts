@@ -1,13 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { recordAudit } from "../audit/record.ts";
 import type { Database } from "../database/database.ts";
-import { notAllowed, notFound } from "../errors.ts";
-import {
-  checkCredential,
-  type Identity,
-  identityForBrowserSession,
-  type RequestOrigin,
-} from "../identity.ts";
+import { type Identity, identityForBrowserSession, type RequestOrigin } from "../identity.ts";
 import { everySession, findOperator, type Store } from "../store/index.ts";
 import { hashOfSecret, newSecret } from "./secrets.ts";
 
@@ -186,52 +180,4 @@ export function resumeBrowserSession(
     });
   }
   return { identity, csrfToken: row.csrf_token, operatorName: operator.name };
-}
-
-// A sign-in stays recent for ten minutes after it opened the session: adding
-// a passkey and removing one need one, so a browser left signed in cannot
-// change the operator's passkeys. Sessions are opened only by
-// a user-verifying passkey ceremony, so a recent session means a recent
-// verification.
-export const recentSignIn = 10 * 60 * 1000;
-
-export interface SignedInSession {
-  // The session's id, which names it without its secret.
-  id: string;
-  personId: number;
-  passkeyId: number;
-  recent: boolean;
-}
-
-// signedInSession reads the browser session an identity was authenticated
-// with, inside the caller's transaction, once its credential is confirmed live.
-export function signedInSession(db: Database, identity: Identity, now: number): SignedInSession {
-  checkCredential(db, identity, now);
-  const { credential } = identity;
-  if (credential.kind !== "browser_session") {
-    throw notFound();
-  }
-  const row = db
-    .prepare("SELECT person_id, passkey_id, created_at FROM browser_sessions WHERE hash = ?")
-    .get(credential.hash) as
-    { person_id: number; passkey_id: number; created_at: number } | undefined;
-  if (row === undefined) {
-    throw notFound();
-  }
-  return {
-    id: credential.id,
-    personId: row.person_id,
-    passkeyId: row.passkey_id,
-    recent: now - row.created_at < recentSignIn,
-  };
-}
-
-// requireRecentSignIn refuses a change a sign-in this old cannot make.
-export function requireRecentSignIn(session: SignedInSession): void {
-  if (!session.recent) {
-    throw notAllowed(
-      undefined,
-      "this needs a sign-in within the last 10 minutes; sign in again first",
-    );
-  }
 }

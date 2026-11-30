@@ -31,25 +31,28 @@ Done when the operator has accepted the FRD and the SDD has merged.
 
 ## Delivery 1: the identity and the authorization policy
 
-A refactor that changes no route, schema or answer, and no audit event (`refactor:` commits, with
-the migration its own commit).
+A refactor that changes no route, schema or successful answer, and no audit event (`refactor:`
+commits; the migration shares its commit with writing the method, since its trigger refuses a
+message written without one). Asking the policy before input means a request refused for two reasons
+gets the policy's refusal first (`identity-lld.md`, decision Q2).
 
-- [ ] `identity-lld.md`: the identity's `method` and `signedInAt`; the verifiers as one function per
+- [x] `identity-lld.md`: the identity's `method` and `signedInAt`; the verifiers as one function per
       method and the bearer's form choosing between them; the authorization policy's module, its
-      rules as data and where every mount asks it; enrollment's actor-type rule; `messages.method`.
-- [ ] The identity carrying `method` and `signedInAt`, built by one verifier per method, with the
+      rules as data and where every mount asks it; enrollment's actor-type rule; `messages.method`
+      (agention#222).
+- [x] The identity carrying `method` and `signedInAt`, built by one verifier per method, with the
       recent-sign-in check reading `signedInAt` in place of `signedInSession`, every protection of
-      FRD A4 kept and tested as before.
-- [ ] One authorization policy deciding every operation's callers before input is read, and asked
+      FRD A4 kept and tested as before (agention#222).
+- [x] One authorization policy deciding every operation's callers before input is read, and asked
       again with the time then inside the protected work of every entry needing a recent sign-in,
       its rules reproducing exactly what each mount allows today, with tests pinning every
       operation's entry, refusing an operation it does not name, and refusing a request admitted
       inside the recent-sign-in window whose protected work runs after it; no declaration gaining a
-      field for it.
-- [ ] An append-only migration adding `messages.method`, written for every new message and `NULL`
-      for older ones, not yet answered.
-- [ ] Permanent docs: `docs/architecture.md` "Authentication", "Authorization", "Operations" and
-      "Database"; `SECURITY.md` where it describes credentials and who may call what.
+      field for it (agention#222).
+- [x] An append-only migration adding `messages.method`, written for every new message and `NULL`
+      for older ones, not yet answered (agention#222).
+- [x] Permanent docs: `docs/architecture.md` "Authentication", "Authorization", "Operations" and
+      "Database"; `SECURITY.md` where it describes credentials and who may call what (agention#222).
 
 Done when `docs/api/openapi.json` is unchanged byte for byte, audit events are unchanged, every
 existing test passes unchanged in intent, and `scripts/check.sh` passes.

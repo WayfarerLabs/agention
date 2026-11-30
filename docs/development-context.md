@@ -14,9 +14,10 @@ index of those docs.
   (`docs/sdd/2026-11-24-audit-log/`), accepted 2026-11-25, notifications
   (`docs/sdd/2026-11-23-notifications/`), accepted 2026-11-25, settled threads
   (`docs/sdd/2026-11-27-settled-threads/`), accepted 2026-11-27, thread numbers
-  (`docs/sdd/2026-11-29-thread-numbers/`), accepted 2026-11-29, and drafts and live threads
-  (`docs/sdd/2026-11-29-drafts-and-live-threads/`), accepted 2026-11-30; SDD check:
-  `scripts/check-sdd.sh`, in the "SDD records" gate of `scripts/check.sh`
+  (`docs/sdd/2026-11-29-thread-numbers/`), accepted 2026-11-29, drafts and live threads
+  (`docs/sdd/2026-11-29-drafts-and-live-threads/`), accepted 2026-11-30, and the actor API
+  (`docs/sdd/2026-11-29-actor-api/`), accepted 2026-11-30; SDD check: `scripts/check-sdd.sh`, in the
+  "SDD records" gate of `scripts/check.sh`
 
 ## Identity and design
 

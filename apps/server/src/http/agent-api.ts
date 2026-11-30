@@ -1,7 +1,7 @@
 import type { RegistrationState } from "@wayfarerlabs/agention-api";
 import { Hono, type MiddlewareHandler } from "hono";
 import type { FailureRecorder } from "../audit/record.ts";
-import { authenticateAgent, verifyRegistrationToken } from "../auth/agent-tokens.ts";
+import { verifyRegistrationToken } from "../auth/agent-tokens.ts";
 import { unauthenticated } from "../errors.ts";
 import { findRegistrationByKey, markSeen, type Store, submitRegistration } from "../store/index.ts";
 import { agentOperations, registration } from "./agent-operations.ts";
@@ -10,6 +10,7 @@ import { parseBody } from "./input.ts";
 import { addOperations, type IdentityEnv } from "./operations.ts";
 import { requestOrigin } from "./origin.ts";
 import type { RateBudgets } from "./rates.ts";
+import { signedRequestVerifier } from "./verifiers.ts";
 
 export interface AgentApiOptions {
   store: Store;
@@ -83,30 +84,18 @@ export function agentApi(options: AgentApiOptions): Hono<IdentityEnv> {
     return c.json(state);
   });
 
-  // A failed authentication spends the shared failed-authentication budget;
-  // a key that verifies spends only its own. Every authenticated call marks
-  // its session seen before its own work, so one refused later counts too.
+  // Every call on a session or a thread authenticates first, even one no
+  // operation answers.
+  const verify = signedRequestVerifier({ store, origin, budgets, seen });
   const authenticate: MiddlewareHandler<IdentityEnv> = async (c, next) => {
-    const { identity, publicKey } = await budgets.spendOnFailure("failedAgentAuth", () =>
-      authenticateAgent(
-        store.db,
-        c.req.header("authorization"),
-        origin,
-        store.clock(),
-        requestOrigin(c, "agent", origin),
-      ),
-    );
-    budgets.spendForKey(publicKey);
-    if (identity.credential.kind === "registration") {
-      seen(identity.credential.registrationId);
-    }
-    c.set("identity", identity);
+    c.set("identity", await verify(c));
     await next();
   };
   api.use("/s/*", authenticate);
   api.use("/t/*", authenticate);
   addOperations(api, agentOperations, {
     store,
+    group: "agent",
     shutdown: options.shutdown,
     log,
     recordFailure: options.recordFailure,
