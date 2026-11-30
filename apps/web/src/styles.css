@@ -1536,7 +1536,10 @@ a.bar-button {
    for it, the bar rests in its place at the end of its pane instead of
    floating; so does the thread's on a screen too short to spare the room
    for it and the composer's Send row together. The list's keeps floating
-   there, since its actions are reachable only from it. */
+   there, since its actions are reachable only from it. A press on a control
+   in the pane keeps focus in the field until its click lands
+   (held-presses.ts, whose barRestingField names these fields too), so the
+   bar does not float in under the pointer. */
 .list-pane:has(:is(textarea, input:not([type="checkbox"], [type="radio"])):focus) .action-bar,
 article:has(:is(textarea, input:not([type="checkbox"], [type="radio"])):focus) > .action-bar {
   position: static;

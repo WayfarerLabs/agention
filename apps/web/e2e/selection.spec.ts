@@ -6,7 +6,9 @@
 // selecting another in place of opening it, and the bar fitting the
 // screen as it archives them; and the focus ring around a whole row, beside
 // its checkbox and its pull request, which j and k bring into view whole,
-// below the header a grouped list keeps at its top.
+// below the header a grouped list keeps at its top; the bars at the foot of
+// the list and of a thread's page; and, while typing, a press in the Send row
+// landing on the first try.
 import type { BrowserContext, CDPSession, Locator, Page } from "@playwright/test";
 import type { ThreadGetResult } from "@wayfarerlabs/agention-api";
 import type { Agent } from "./agent.ts";
@@ -540,6 +542,122 @@ test("grouped, j, k, and Shift+Tab keep what they reach clear of the header stuc
       expect(reached).toBeGreaterThanOrEqual(controls * count - 1);
       expect(stuck).toBeGreaterThan(0);
     }
+  } finally {
+    await resize(page, wide);
+  }
+});
+
+test("on a desktop, pressing Send while typing sends at the first press, the Send row holding still under the pointer", async () => {
+  const long = Array.from(
+    { length: 12 },
+    (_, index) => `Line ${index + 1} of what the agent found, long enough to fill the screen.`,
+  ).join("\n\n");
+  const started = await agent.send<{ number: number }>("POST", threads, {
+    request_id: "press-1",
+    title: "Press once",
+    text: long,
+  });
+  expect(started.status, JSON.stringify(started.body)).toBe(200);
+  const wide = page.viewportSize() ?? { width: 1280, height: 800 };
+  try {
+    await resize(page, { width: 1280, height: 500 });
+    await page.goto("/");
+    await rowOf("Press once").getByRole("link").click();
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(/Press once/);
+    const box = page.getByLabel("Message", { exact: true });
+    // typeAtFoot types in the message box, focused at the foot of the screen,
+    // where the bar rests after the composer and the Send row holds the foot.
+    const typeAtFoot = async (words: string) => {
+      await box.focus();
+      await box.evaluate((element) => element.scrollIntoView({ block: "end" }));
+      await page.keyboard.type(words);
+      await expect(threadBar()).toHaveCSS("position", "static");
+    };
+    // pressCenter presses an element in the middle with the mouse, saying
+    // whether it held still through the press.
+    const pressCenter = async (element: Locator) => {
+      const at = await boxOf(element);
+      await page.mouse.move(at.x + at.width / 2, at.y + at.height / 2);
+      await page.mouse.down();
+      const still = (await boxOf(element)).y === at.y;
+      await page.mouse.up();
+      return still;
+    };
+    await typeAtFoot("On its way");
+    // A checkbox in the row takes the first press and the focus a press gives.
+    const archive = page.getByRole("checkbox", { name: "Archive after sending" });
+    expect(await pressCenter(archive)).toBe(true);
+    await expect(archive).toBeChecked();
+    await expect(archive).toBeFocused();
+    // A pick list takes focus at the press, as it needs to open.
+    await typeAtFoot(".");
+    const after = page.getByRole("combobox", { name: "After sending" });
+    await pressCenter(after);
+    await expect(after).toBeFocused();
+    await page.keyboard.press("Escape");
+    await box.focus();
+    await box.evaluate((element) => element.scrollIntoView({ block: "end" }));
+    await expect(threadBar()).toHaveCSS("position", "static");
+    const send = page.getByRole("button", { name: "Send", exact: true });
+    const before = await boxOf(send);
+    const row = await boxOf(sendRow());
+    expect(row.y + row.height).toBeGreaterThan(500 - 2);
+    await page.mouse.move(before.x + before.width / 2, before.y + before.height / 2);
+    await page.mouse.down();
+    // Pressing leaves the row where it was, so the release lands on Send too.
+    expect((await boxOf(send)).y).toBe(before.y);
+    await page.mouse.up();
+    await expect
+      .poll(async () => {
+        const read = await agent.send<ThreadGetResult>("GET", `${threads}/${started.body.number}`);
+        return read.body.messages.at(-1)?.text;
+      })
+      .toBe("On its way.");
+  } finally {
+    await resize(page, wide);
+  }
+});
+
+test("pressing Send while typing in an ask's box sends the answer at the first press", async () => {
+  const started = await agent.send<{ number: number }>("POST", threads, {
+    request_id: "press-ask",
+    title: "Press an answer",
+    text: Array.from(
+      { length: 12 },
+      (_, index) => `Line ${index + 1} of what the agent found.`,
+    ).join("\n\n"),
+    asks: [{ question: "Which port?" }],
+  });
+  expect(started.status, JSON.stringify(started.body)).toBe(200);
+  const wide = page.viewportSize() ?? { width: 1280, height: 800 };
+  try {
+    await resize(page, { width: 1280, height: 500 });
+    await page.goto(`${threads}/${started.body.number}`);
+    const answer = page.locator(".message textarea").first();
+    await answer.focus();
+    await answer.evaluate((element) => element.scrollIntoView({ block: "end" }));
+    await page.keyboard.type("8443");
+    // With the composer's top in view and focus still in the ask's box, the
+    // bar rests and the Send row holds the foot of the screen.
+    await page
+      .getByRole("heading", { name: "Reply" })
+      .evaluate((element) => element.scrollIntoView({ block: "center" }));
+    await expect(answer).toBeFocused();
+    await expect(threadBar()).toHaveCSS("position", "static");
+    const send = page.getByRole("button", { name: "Send", exact: true });
+    const before = await boxOf(send);
+    expect(before.y + before.height).toBeGreaterThan(500 - 20);
+    expect(before.y + before.height).toBeLessThanOrEqual(500);
+    await page.mouse.move(before.x + before.width / 2, before.y + before.height / 2);
+    await page.mouse.down();
+    expect((await boxOf(send)).y).toBe(before.y);
+    await page.mouse.up();
+    await expect
+      .poll(async () => {
+        const read = await agent.send<ThreadGetResult>("GET", `${threads}/${started.body.number}`);
+        return read.body.messages.at(-1)?.answers?.[0]?.text;
+      })
+      .toBe("8443");
   } finally {
     await resize(page, wide);
   }

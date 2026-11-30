@@ -2210,9 +2210,11 @@ Both bars at the foot of a pane, the list's and the thread page's
 (`src/views/thread/ThreadBar.tsx`), are one component (`src/action-bar.tsx`, whose header comment
 describes it). Each gives the root its height (`useScrollClearOf`, as the composer's Send row does),
 which the page's and the list pane's `scroll-padding-bottom` keep clear, and where a bar rests
-instead of floating is the stylesheet's to decide (`:has(:focus)`), with no script. A button that
-waits on something the operator must do first, as Archive all does while an ask is open to the
-operator, is `aria-disabled` rather than disabled, so it keeps focus and a press, or `e`, shows why.
+instead of floating is the stylesheet's to decide (`:has(:focus)`). A press on a control in a pane
+whose bar rests keeps focus in the text field until its click lands (`src/held-presses.ts`), since
+moving focus at the press would float the bar in under the pointer. A button that waits on something
+the operator must do first, as Archive all does while an ask is open to the operator, is
+`aria-disabled` rather than disabled, so it keeps focus and a press, or `e`, shows why.
 
 ### Leaving a thread
 
