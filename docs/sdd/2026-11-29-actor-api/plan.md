@@ -59,32 +59,34 @@ existing test passes unchanged in intent, and `scripts/check.sh` passes.
 
 ## Delivery 2: the general API
 
-- [ ] `general-api-lld.md`: the mount at `/api/` and its verifiers; the merged operations (HLA
+- [x] `general-api-lld.md`: the mount at `/api/` and its verifiers; the merged operations (HLA
       "Reads that answer for the caller") on system-wide thread addresses; `participants`; `method`
       and `authority` in the message answer; `Agention-API`, required, at version 10 and oldest 10,
       and its refusal worded for any caller; the signed request's `aud`, `htm` and `htu`; the web
-      mount attaching the list; the operator API's replacement and its mapping.
-- [ ] The general API mount at version 10, serving the operation list to API keys and signed
+      mount attaching the list; the operator API's replacement and its mapping (agention#224).
+- [x] The general API mount at version 10, serving the operation list to API keys and signed
       requests, with signed requests bound to their request (FRD A7), and refusing a missing version
-      or one outside its range, 10 to its own, with its fix (FRD C1).
-- [ ] The agent API left served as system-wide thread numbers leaves it, until delivery 4.
-- [ ] The web mount attaching the same list with the browser session, a test holding its own routes
+      or one outside its range, 10 to its own, with its fix (FRD C1) (agention#224).
+- [x] The agent API left served as system-wide thread numbers leaves it, until delivery 4
+      (agention#224).
+- [x] The web mount attaching the same list with the browser session, a test holding its own routes
       to the named browser mechanics plus, until delivery 3, the web-only feature routes it names
       (what waits on the operator, key and passkey management, Settings, transcription and
       notifications), and the web UI moved to `participants`, the merged operations and provenance,
-      showing a key-written message as written by the operator's program, in the browser tests.
-- [ ] The operator API no longer served, with a `BREAKING CHANGE` and the operator API guide's
-      mapping from each of its operations to the general API's (FRD C2).
-- [ ] The OpenAPI document generated for the general API, with no notion of which methods may call
-      an operation.
-- [ ] The effort's ADR (FRD E1); permanent docs: `docs/architecture.md` "HTTP API", "Operations",
+      showing a key-written message as written by the operator's program, in the browser tests
+      (agention#224).
+- [x] The operator API no longer served, with a `BREAKING CHANGE` and the operator API guide's
+      mapping from each of its operations to the general API's (FRD C2) (agention#224).
+- [x] The OpenAPI document generated for the general API, with no notion of which methods may call
+      an operation (agention#224).
+- [x] The effort's ADR (FRD E1); permanent docs: `docs/architecture.md` "HTTP API", "Operations",
       "Versions of the APIs", "API documentation" and "An external issuer"; `SECURITY.md` "Security
       model" (the policy that replaces the mount boundary) and "API keys";
       `docs/review-checklist.md` A4 and A18; the operator API guide; `docs/web-ui.md`; CONTRIBUTING
-      "The agent API" and "Generated API document"; README where it names the APIs.
-- [ ] Live run: an API key reading and writing threads through the general API with `curl`, and
+      "The agent API" and "Generated API document"; README where it names the APIs (agention#224).
+- [x] Live run: an API key reading and writing threads through the general API with `curl`, and
       refused without `Agention-API` and on the old operator API; a signed request refused on
-      another URL; the web UI on the general API's list.
+      another URL; the web UI on the general API's list (agention#224).
 
 Done when the general API serves every operation of the agent and operator APIs, the operator API is
 gone, the web mount serves nothing outside the list but the browser mechanics and the web-only
