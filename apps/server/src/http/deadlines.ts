@@ -1,11 +1,26 @@
 import {
   agentApi,
   agentApiHeader,
+  generalApi,
+  generalApiHeader,
   type ErrorBody,
   timedOutBodyStatus,
 } from "@wayfarerlabs/agention-api";
 import type { IncomingMessage, ServerResponse } from "node:http";
+import { isGeneralApiPath } from "./general-api-version.ts";
 import { isUploadRequest } from "./uploads.ts";
+
+// versionHeaderOf is the version header an answer cut off at a path states,
+// as every answer on the agent API and the general API states its version.
+function versionHeaderOf(url: string): Record<string, string> {
+  const path = url.split("?")[0] ?? "";
+  if (path.startsWith("/api/agent/")) {
+    return { [agentApiHeader.toLowerCase()]: String(agentApi.version) };
+  }
+  return isGeneralApiPath(path)
+    ? { [generalApiHeader.toLowerCase()]: String(generalApi.version) }
+    : {};
+}
 
 // The listener's own deadlines on request bodies, in place of Node's
 // whole-request timeout, which is server-wide, cannot be lifted for one
@@ -140,9 +155,7 @@ export class Deadlines {
     const text = JSON.stringify(body);
     const headers: Record<string, string> = {
       ...Object.fromEntries(this.#securityHeaders()),
-      ...((request.url ?? "").startsWith("/api/agent/")
-        ? { [agentApiHeader.toLowerCase()]: String(agentApi.version) }
-        : {}),
+      ...versionHeaderOf(request.url ?? ""),
       "content-type": "application/json",
       "content-length": String(Buffer.byteLength(text)),
       connection: "close",

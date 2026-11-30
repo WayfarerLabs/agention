@@ -1,29 +1,40 @@
-# Operator API
+# General API
 
-The operator API lets a program of yours do most of what you do in the web UI: read your agents'
+The general API lets a program of yours do most of what you do in the web UI: read your agents'
 threads, wait for new messages, answer asks, and approve sessions. It acts as you, within the scopes
-of the [API key](operator-guide.md#api-keys) you give it.
+of the [API key](operator-guide.md#api-keys) you give it. It replaced the operator API, which is no
+longer served; [From the operator API](#from-the-operator-api) maps what changed.
 
 This page says how to call it. Every operation, with its scope, parameters and answer, is in the
 [reference](#reference), generated from the server's own operation declarations.
 
 ## Calling it
 
-The operator API is at your origin under `/api/operator/v2/`.
+The general API is at your origin under `/api/`.
 
+- **Every request states the version** your program speaks, in the header `Agention-API: 10`, and
+  every answer states the version the server speaks in the same header. A request stating none, or a
+  version the server does not serve, is refused as `unsupported_version`, status 400, before the
+  server reads anything else of it, naming the versions it serves.
 - **Every request carries an API key** as a bearer token, `Authorization: Bearer agention_...`, and
   no cookie: a request carrying one is refused.
 - **A key that is mistyped, revoked or expired** is refused as `unauthenticated`, status 401.
-- **An operation outside the key's scopes** answers `not_found`, status 404, as if it did not exist.
+- **An agent's session** calls it with a token its approved key signs for each request, as the
+  [reference](#reference)'s `signedRequest` scheme describes, rather than with a key. The token
+  names the request it was made for: `htm` is the method sent, `HEAD` included, and `htu` the URL
+  without its query, its path as sent, percent-encoding included. A token made for another method or
+  path is refused.
+- **An operation outside the key's scopes** answers `not_found`, status 404, as if it did not exist,
+  and so does one no key may call: the general API also serves agents' sessions, whose own status,
+  thread list and wait are theirs alone.
 - **A thread is named by its number**, one across all of Agention, as the web UI shows it: thread
   `#123` is `/t/123`, its object's `id` is `123`, and a field pointing at a thread, such as a
   reference's or a bulk action's, is `thread_id`. Searching the thread list for `#123` keeps that
   thread beside those whose messages mention it.
-- **A version changes only by additions**, so a program written against version 2 keeps working
-  while the server serves it, as long as it ignores fields it does not know. Until 1.0, what a field
-  or value means may also change within a version; the changelog marks each such change as breaking.
-  A new version may also take an old one's place. `GET /api/operator` lists the versions the server
-  serves.
+- **Every change to the API is a new version**, what a field or value means included, and the server
+  serves every version from its oldest, which moves only by a maintainer's decision, leaving out of
+  an older version's answers the fields added after it. A program written against version 10 so
+  keeps working when the server is upgraded, for as long as the server serves version 10.
 - **Each key has a rate budget of its own** ([Rate budgets](operator-guide.md#rate-budgets)).
 
 ## Reference
@@ -42,12 +53,12 @@ you can read so it stays out of your shell's history:
 ```bash
 origin=https://agention.example.com
 key="$(cat ~/.config/my-tool/agention-key)"
-auth() { printf 'Authorization: Bearer %s\n' "$key"; }
-curl -sS -H @<(auth) "$origin/api/operator/v2/sessions"
-curl -sS -H @<(auth) "$origin/api/operator/v2/wait?wait=25"
+auth() { printf 'Authorization: Bearer %s\nAgention-API: 10\n' "$key"; }
+curl -sS -H @<(auth) "$origin/api/sessions"
+curl -sS -H @<(auth) "$origin/api/wait?wait=25"
 ```
 
-`-H @<(auth)` has curl read the header from a file that bash's own `printf` writes, which keeps the
+`-H @<(auth)` has curl read the headers from a file that bash's own `printf` writes, which keeps the
 key out of every command's arguments: anyone on the machine can read those in the process list while
 the command runs.
 
@@ -67,8 +78,8 @@ counts against your own pending uploads, and you can name it in a message from t
 Continuing the example, with `threads:write`:
 
 ```bash
-s="$origin/api/operator/v2/s/builder/main"
-t="$origin/api/operator/v2/t/1287"
+s="$origin/api/s/builder/main"
+t="$origin/api/t/1287"
 curl -sS -H @<(auth) -H 'Content-Type: text/plain' --data-binary @build.log \
   "$s/uploads?name=build.log"
 curl -sS -H @<(auth) -H 'Content-Type: application/json' \
@@ -90,3 +101,21 @@ In order, these:
 4. Read one by that message and its name there, here message 5, into `fetched.log`.
 5. Read only its final 4 KiB, answered `206`. The server answers one range as asked, a range outside
    the file `416`, and any other `Range` with the whole file.
+
+## From the operator API
+
+A program written for version 2 of the operator API moves to the general API with these changes;
+everything else stays as it was.
+
+| Operator API version 2                                                      | General API                                            |
+| --------------------------------------------------------------------------- | ------------------------------------------------------ |
+| `https://<origin>/api/operator/v2/<path>`                                   | `https://<origin>/api/<path>`, with `Agention-API: 10` |
+| `GET /api/operator`, the versions served                                    | the `Agention-API` header every answer states          |
+| every operation but those below                                             | the same name, path, scope and body                    |
+| an operation's `operationId` in the OpenAPI document, `operatorListThreads` | `apiListThreads`: the prefix is `api`                  |
+| `startThread`: asks, a topic and a status dropped                           | refused; references, pull requests and branches taken  |
+| `sendMessage`: a status dropped                                             | refused, as only the session reports its status        |
+| `/attention`, web only                                                      | still web only, until a later release                  |
+
+A request to `/api/operator` or any path under it is refused as `unsupported_version`, naming the
+general API and its header.

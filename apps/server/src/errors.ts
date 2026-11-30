@@ -1,10 +1,11 @@
 import type { ErrorBody, ErrorCode, Message } from "@wayfarerlabs/agention-api";
 
 // A refusal of an API key the server found, which the audit log records under
-// the key and a fixed code: revoked, expired, or lacking a scope.
+// the key and a fixed code: revoked, expired, lacking a scope, or refused by
+// the authorization policy.
 export interface KeyRefusal {
   key: number;
-  code: "key_revoked" | "key_expired" | "scope";
+  code: "key_revoked" | "key_expired" | "scope" | "policy";
 }
 
 // ApiError is a failure the API reports to its caller in the shared error
@@ -74,10 +75,12 @@ export function unapprovedKey(status: string | undefined): string {
     : `the key's registration is ${status}, not approved`;
 }
 
-// apiKeyUnauthenticated refuses an API key, whatever is wrong with it: missing,
-// malformed, unknown, revoked or expired. It never says which, so the refusal
-// tells no one whether a key ever existed; a revoked or expired key the server
-// found carries its refusal for the audit log alone.
+// apiKeyUnauthenticated refuses a bearer of an API key's form, whatever is
+// wrong with it: unknown, revoked or expired. It never says which, so the
+// refusal tells no one whether a key ever existed; a revoked or expired key
+// the server found carries its refusal for the audit log alone. A bearer of
+// neither a key's form nor a signed request's is refused before, by the
+// general API's bearerVerifier.
 export function apiKeyUnauthenticated(
   refusal?: KeyRefusal & { code: "key_revoked" | "key_expired" },
 ): ApiError {

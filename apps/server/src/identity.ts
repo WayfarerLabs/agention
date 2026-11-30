@@ -42,7 +42,7 @@ export interface RequestOrigin {
   method: "GET" | "HEAD" | "POST";
   path: string;
   route: string;
-  service: "web" | "operator/v2" | "agent" | "api";
+  service: "web" | "agent" | "api";
   serverOrigin: string;
 }
 
@@ -291,6 +291,18 @@ export function scopeRefused(identity: Identity, field?: string): ApiError {
   return notFound(
     field,
     credential.kind === "api_key" ? { key: credential.id, code: "scope" } : undefined,
+  );
+}
+
+// policyRefused refuses an identity an operation the authorization policy
+// does not let it call, as not_found, as if the operation did not exist. A
+// refusal of an API key names the key, for the audit log, which no answer
+// shows.
+export function policyRefused(identity: Identity): ApiError {
+  const { credential } = identity;
+  return notFound(
+    undefined,
+    credential.kind === "api_key" ? { key: credential.id, code: "policy" } : undefined,
   );
 }
 

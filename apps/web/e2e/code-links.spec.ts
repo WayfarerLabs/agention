@@ -8,12 +8,12 @@
 // narrowed from a message to every session's threads naming it; and its rows
 // at a phone's width, one entry shown, without a forge link, and several
 // counted. An edit in the web UI of a message a program wrote through the
-// operator API keeps its references, pull requests and branches, and the
+// general API keeps its references, pull requests and branches, and the
 // thread's roll-up with them.
 import type { BrowserContext, Page } from "@playwright/test";
 import type { PublicKey, ThreadGetResult, WriteResult } from "@wayfarerlabs/agention-api";
 import { registrationCode } from "@wayfarerlabs/agention-api/registration-code";
-import { Agent, callServer } from "./agent.ts";
+import { Agent, callWithKey } from "./agent.ts";
 import { signIn, threads } from "./files.ts";
 import { type Agention, approve, expect, resize, test } from "./fixtures.ts";
 
@@ -52,18 +52,10 @@ test.afterAll(async () => {
   await context.close();
 });
 
-// operatorApi calls the operator API with a key, as a program outside the
-// browser does.
-const operatorApi = <T>(secret: string, method: "GET" | "POST", path: string, body?: unknown) =>
-  callServer<T>(
-    server,
-    method,
-    `/api/operator/v2${path}`,
-    `Bearer ${secret}`,
-    body === undefined
-      ? undefined
-      : { type: "application/json", bytes: Buffer.from(JSON.stringify(body)) },
-  );
+// keyApi calls the general API with a key, as a program outside the browser
+// does.
+const keyApi = <T>(secret: string, method: "GET" | "POST", path: string, body?: unknown) =>
+  callWithKey<T>(server, secret, method, path, body);
 
 // createKey creates an API key in Settings that writes threads, and returns
 // its secret.
@@ -236,7 +228,7 @@ test("an edit in the web UI keeps the references, pull requests and branches a p
     pull_requests: [pull],
     branches: [{ repo: "acme/agention", branch: "feat/links" }],
   };
-  const sent = await operatorApi<WriteResult>(secret, "POST", `${thread}/messages`, {
+  const sent = await keyApi<WriteResult>(secret, "POST", `${thread}/messages`, {
     request_id: "edits-2",
     seen_through: 1,
     text: "Watch this one.",
@@ -257,7 +249,7 @@ test("an edit in the web UI keeps the references, pull requests and branches a p
   await expect(message(3).getByRole("button", { name: "1 pull request, 1 branch" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Pull requests and branches (2)" })).toBeVisible();
 
-  const read = await operatorApi<ThreadGetResult>(secret, "GET", thread);
+  const read = await keyApi<ThreadGetResult>(secret, "GET", thread);
   expect(read.status, JSON.stringify(read.body)).toBe(200);
   const replacement = read.body.messages.find((each) => each.seq === 3);
   expect(replacement).toMatchObject({ replaces: 2, text: "Watch this one, please." });

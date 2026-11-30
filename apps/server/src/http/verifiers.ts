@@ -68,7 +68,7 @@ export function apiKeyVerifier(options: {
       async () => authenticateApiKey(store, c.req.header("authorization"), origin),
       (error) => {
         const { refusal } = error;
-        if (refusal !== undefined && refusal.code !== "scope") {
+        if (refusal?.code === "key_revoked" || refusal?.code === "key_expired") {
           recordFailure(
             { kind: "refused_key", keyId: refusal.key, origin },
             { action: "authenticateApiKey", code: refusal.code },

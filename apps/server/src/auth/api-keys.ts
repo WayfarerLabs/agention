@@ -6,7 +6,6 @@ import {
   apiKeyPrefix,
   type ApiKeyRevoked,
   apiKeyScopes,
-  apiKeySecret,
   type ApiKeySummary,
   formatTimestamp,
   maxApiKeyLifetimeDays,
@@ -217,14 +216,13 @@ export function authenticateApiKey(
   origin: RequestOrigin,
 ): { identity: Identity; keyId: number } {
   const { db } = store;
-  const presented = apiKeySecret.safeParse(/^Bearer (\S+)$/i.exec(authorization ?? "")?.[1]);
-  if (!presented.success) {
-    throw apiKeyUnauthenticated();
-  }
+  // The general API reaches here only with a bearer of a key's form
+  // (bearerForm); anything else finds no key, and is refused as one unknown.
+  const presented = /^Bearer (\S+)$/i.exec(authorization ?? "")?.[1];
   const now = store.clock();
   const row = db
     .prepare(`${selectKeys} WHERE hash = ?`)
-    .get(hashOfSecret(presented.data) ?? null) as unknown as KeyRow | undefined;
+    .get(hashOfSecret(presented) ?? null) as unknown as KeyRow | undefined;
   const actor =
     row === undefined
       ? undefined

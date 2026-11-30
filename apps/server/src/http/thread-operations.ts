@@ -1,5 +1,5 @@
 import {
-  type AgentMessageSendInput,
+  agentMessageSendInput,
   cursorsResult,
   done,
   fileParams,
@@ -28,16 +28,16 @@ import {
   sendMessage,
 } from "../store/index.ts";
 import { fileBytes, serveFile } from "./files.ts";
-import { type DescribedSchema, operation } from "./operations.ts";
+import { operation } from "./operations.ts";
 import { receiveUpload, uploadBytes } from "./uploads.ts";
 
 // The operations on one thread, by its number across the system, and on a
 // session's uploads, which every mount shares, so the role, message and file
 // checks have one handler each. An agent's registration holds threads:write
 // over its own session, so the scopes these require check the same way on
-// every mount. Each mount gives the schema a message is sent with, since only
-// the agent mount's carries the session's status.
-export const threadOperations = (messageInput: DescribedSchema<AgentMessageSendInput>) => [
+// every mount. A message may carry its session's status, which the store takes
+// only from the session itself.
+export const threadOperations = [
   operation({
     name: "getThread",
     method: "GET",
@@ -56,7 +56,7 @@ export const threadOperations = (messageInput: DescribedSchema<AgentMessageSendI
     summary: "Write a message in a thread: asks, answers, withdrawals, text and references",
     scope: "threads:write",
     params: threadIdParams,
-    body: messageInput,
+    body: agentMessageSendInput,
     response: writeResult,
     handler: ({ store, identity, params, body }) => sendMessage(store, identity, params, body),
   }),

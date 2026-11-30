@@ -54,15 +54,15 @@ index of those docs.
   and one SQLite database"; `docs/architecture.md` "Database" and "Store"); user and machine
   interfaces and their clients: the `agention` CLI (`docs/operator-guide.md` "Commands"), the agent
   bridge's MCP tools, which agent hosts run (`docs/architecture.md` "Agent bridge"), the HTTP API's
-  agent and web mounts and the operator API, its versioned operator mount, whose clients are
-  programs the operator runs with API keys (`docs/architecture.md` "HTTP API";
-  `docs/operator-api.md`), and the web UI in the operator's browsers (`docs/web-ui.md`); supported
-  environment matrix: a Linux server with Node.js 24 or later (`docs/operator-guide.md`, its opening
-  and "Linux: a systemd user unit"; the macOS launchd setup is documented as untested in "macOS: a
-  launchd agent"), mobile and desktop browsers with WebAuthn's JSON helpers
-  (`docs/operator-guide.md` "Signing in"; `docs/web-ui.md`), and Claude Code and Codex as agent
-  hosts, with Node.js 24 or later for the bridge (`docs/operator-guide.md` "Agents" and "Installing
-  the plugins")
+  web mount, the agent API at version 9, and the versioned general API, whose clients are programs
+  the operator runs with API keys and agents' sessions with signed requests (`docs/architecture.md`
+  "HTTP API"; `docs/operator-api.md`; ADR 0011), and the web UI in the operator's browsers
+  (`docs/web-ui.md`); supported environment matrix: a Linux server with Node.js 24 or later
+  (`docs/operator-guide.md`, its opening and "Linux: a systemd user unit"; the macOS launchd setup
+  is documented as untested in "macOS: a launchd agent"), mobile and desktop browsers with
+  WebAuthn's JSON helpers (`docs/operator-guide.md` "Signing in"; `docs/web-ui.md`), and Claude Code
+  and Codex as agent hosts, with Node.js 24 or later for the bridge (`docs/operator-guide.md`
+  "Agents" and "Installing the plugins")
 
 ## Contribution and gates
 
@@ -127,7 +127,7 @@ index of those docs.
   `docs/operator-guide.md` "Commands" and "Running the server"; `agention-mcp --help`; the API's
   request and response schemas in `packages/api` (`docs/architecture.md` "API contract") and the
   bridge's tool schemas, generated from them (`docs/architecture.md` "Agent bridge"); the OpenAPI
-  document of the operator and agent APIs, `docs/api/openapi.json`, and the page rendered from it,
+  document of the general and agent APIs, `docs/api/openapi.json`, and the page rendered from it,
   which `agention serve --api-docs` serves at `/docs/api/` (`docs/architecture.md` "API
   documentation"; `docs/operator-api.md` "Reference")
 
@@ -140,13 +140,13 @@ index of those docs.
   (`docs/live-testing.md`), with the evidence kinds of `docs/review-checklist.md` A16
 - Maintained test harnesses: the Vitest suites beside the sources in every workspace; the server's
   in-process HTTP harness, `apps/server/src/http/test-harness.ts`, which also creates API keys and
-  calls the operator mount with them, with `apps/server/src/auth/test-authenticator.ts`, a software
-  passkey authenticator; the bridge's harness, `apps/bridge/src/test-harness.ts`, which runs the
-  server in process over TLS and bridges in process or as processes, released bundles among them
-  (`docs/architecture.md` "Agent bridge"); the browser tests in `apps/web/e2e/`, which drive the
-  built server in Chromium with virtual authenticators and Chromium's fake microphone
-  (`docs/architecture.md` "Web UI"; `CONTRIBUTING.md` "Working on one component", which says how
-  they reach it); the local stub transcription provider,
+  calls the general API with them and with signed requests, with
+  `apps/server/src/auth/test-authenticator.ts`, a software passkey authenticator; the bridge's
+  harness, `apps/bridge/src/test-harness.ts`, which runs the server in process over TLS and bridges
+  in process or as processes, released bundles among them (`docs/architecture.md` "Agent bridge");
+  the browser tests in `apps/web/e2e/`, which drive the built server in Chromium with virtual
+  authenticators and Chromium's fake microphone (`docs/architecture.md` "Web UI"; `CONTRIBUTING.md`
+  "Working on one component", which says how they reach it); the local stub transcription provider,
   `apps/server/src/transcription/test-provider.ts`, which the server's and the browser tests share;
   and `scripts/check-sdd.test.sh`
 - Test environment setup and snapshot commands: disposable state only (temporary data directories,

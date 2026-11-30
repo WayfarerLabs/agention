@@ -525,23 +525,33 @@ describe("the sessions view", () => {
     ]);
   });
 
-  it("starts the operator's thread with no asks, topic or references, whatever its body carries", async () => {
+  it("starts the operator's thread with its references, refusing the requester's asks and topic", async () => {
+    const start = { request_id: "o-parts", title: "Look at this", text: "Please look." };
+    for (const [field, value] of [
+      ["asks", [{ question: "Ship it?" }]],
+      ["topic", "release"],
+    ] as const) {
+      const refused = await harness.web("POST", "/s/builder/main/threads", {
+        ...start,
+        [field]: value,
+      });
+      expect([field, codeOf(refused)]).toEqual([field, "not_allowed"]);
+    }
+    const reference = { label: "The pull request", url: "https://example.com/pull/1" };
     const started = await harness.web("POST", "/s/builder/main/threads", {
-      request_id: "o-parts",
-      title: "Look at this",
-      text: "Please look.",
-      asks: [{ question: "Ship it?" }],
-      topic: "release",
-      references: [{ label: "The pull request", url: "https://example.com/pull/1" }],
+      ...start,
+      references: [reference],
     });
     expect(codeOf(started)).toBe("ok");
     const { thread_id: id } = started.body as WriteResult;
     const read = (await harness.web("GET", `/t/${id}`)).body as ThreadGetResult;
     expect(read.thread).not.toHaveProperty("topic");
     expect(read.thread.open_asks.count).toBe(0);
-    expect(read.messages[0]).toMatchObject({ seq: 1, text: "Please look." });
-    expect(read.messages[0]).not.toHaveProperty("asks");
-    expect(read.messages[0]).not.toHaveProperty("references");
+    expect(read.messages[0]).toMatchObject({
+      seq: 1,
+      text: "Please look.",
+      references: [reference],
+    });
   });
 });
 

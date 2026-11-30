@@ -299,8 +299,11 @@ export function needsText(
   }
 }
 
-// A session's start of a thread: a title, a first message of any parts, and
-// what it reports of its status with them (writeStatusFields).
+// A start of a thread on a session: a title, a first message of any parts, and
+// what the session reports of its status with them (writeStatusFields). The
+// session starting one is its requester; the operator starting one on a
+// session is its audience, so their first message needs text, and the
+// requester's parts, asks and a topic, and a status are refused to them.
 export const threadCreateInput = z
   .object({
     request_id: requestId,
@@ -312,23 +315,7 @@ export const threadCreateInput = z
   .superRefine(outcomeGoesWithStopped);
 export type ThreadCreateInput = z.infer<typeof threadCreateInput>;
 
-// The operator's start of a thread on a session: a title and a first message
-// of text, with its detail and the files it carries, uploads of theirs to the
-// session. The session stays the thread's requester and the operator its
-// audience, so the requester's parts, asks and a topic, have no field here,
-// and neither do references, which the web UI's sheet does not offer. Like
-// every schema here it drops what it does not know, so a start carrying any
-// of them starts a thread without them.
-export const threadStartInput = z.object({
-  request_id: requestId,
-  title: threadTitle,
-  text: messageText,
-  detail: messageDetail.optional(),
-  attachments: attachmentList.optional(),
-});
-export type ThreadStartInput = z.infer<typeof threadStartInput>;
-
-// The fields of a message as both mounts take them: the parts any message may
+// The fields of a message as both APIs take them: the parts any message may
 // carry, the audience's answers and the requester's withdrawals, whether it
 // settles the thread, which a thread's first message never does, and what it
 // replaces. message_send's tool takes them without the answers, and
@@ -409,9 +396,10 @@ export type MessageSendInput = z.infer<typeof messageSendInput>;
 // A message as a client writes it, before the schema applies its defaults.
 export type MessageSendRequest = z.input<typeof messageSendInput>;
 
-// A message as the agent mount takes it: what messageSendInput takes, and
-// what the session reports of its status with it (writeStatusFields), which
-// only a session reports, so the operator's mounts have no such fields.
+// A message as the general API and the agent API take it: what
+// messageSendInput takes, and what the session reports of its status with it
+// (writeStatusFields), which only a session reports, so the operator's
+// message carrying a status is refused.
 export const agentMessageSendInput = messageFields
   .extend(writeStatusFields)
   .superRefine(needsText)

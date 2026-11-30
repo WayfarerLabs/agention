@@ -2,51 +2,202 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Agention API",
-    "version": "operator v2, agent v9",
-    "description": "The operator API, for a client acting as the operator, and the agent API, for the Agention bridge. Every body is JSON but a file's bytes, which an upload sends and a file read answers, and every refusal is the shared error shape. GET /api/operator lists the operator API versions the server serves; the agent API serves version 9."
+    "version": "general v10, agent v9",
+    "description": "The general API, for every client but the web UI, and the agent API, for released Agention bridges until they move to the general API. Every body is JSON but a file's bytes, which an upload sends and a file read answers, and every refusal is the shared error shape. The general API serves version 10; the agent API serves version 9."
   },
   "externalDocs": {
-    "description": "How to call the operator API: keys, reading, waiting and files",
+    "description": "How to call the general API: keys, reading, waiting and files",
     "url": "https://github.com/WayfarerLabs/agention/blob/main/docs/operator-api.md"
   },
   "tags": [
     {
-      "name": "operator",
-      "description": "Version 2 of the operator API, which a client calls as the operator with an API key the operator created in Settings. Each operation requires one scope, which the key must hold; an operation whose scope the key lacks answers not_found. A version changes only additively, with new operations, new optional request fields and new response fields, so a client ignores response fields it does not know. Until 1.0, what a field or value means may also change within a version, marked breaking in the changelog."
+      "name": "api",
+      "description": "The general API, which every client but the web UI calls: a program the operator runs, with an API key the operator created in Settings, and an agent's session, with requests its key signs. Each operation requires one scope, which the credential must hold, and the server decides which callers may call each; one a caller may not call, or whose scope it lacks, answers not_found. Every request states in Agention-API the version its client speaks, and every answer the version the server speaks; every change to the contract is a new version, and an answer leaves out the fields added after the version the request states."
     },
     {
       "name": "agent",
-      "description": "The agent API, which the Agention bridge calls for an agent's session. Every request and every answer states in Agention-Agent-API the version its sender speaks. An answer leaves out the fields added after the version the request states, a missing header meaning 1."
+      "description": "The agent API, at version 9, which released Agention bridges call for an agent's session until they move to the general API. Every request and every answer states in Agention-Agent-API the version its sender speaks."
     }
   ],
   "paths": {
-    "/api/operator": {
-      "get": {
-        "operationId": "operatorListVersions",
-        "summary": "List the versions of the operator API this server serves",
+    "/api/registrations": {
+      "post": {
+        "operationId": "apiRegister",
+        "summary": "Submit the session key's registration, or read its state once submitted",
         "tags": [
-          "operator"
+          "api"
         ],
-        "security": [],
+        "security": [
+          {
+            "signedRequest": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/generalApiVersion"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "agent": {
+                    "type": "string",
+                    "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$"
+                  },
+                  "session": {
+                    "type": "string",
+                    "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$"
+                  }
+                },
+                "required": [
+                  "agent",
+                  "session"
+                ]
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "Done",
+            "headers": {
+              "Agention-API": {
+                "$ref": "#/components/headers/generalApiVersion"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
                   "type": "object",
                   "properties": {
-                    "versions": {
-                      "type": "array",
-                      "items": {
-                        "type": "integer",
-                        "minimum": 1,
-                        "maximum": 9007199254740991
-                      }
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "pending",
+                        "expired",
+                        "approved",
+                        "rejected",
+                        "revoked"
+                      ]
+                    },
+                    "code": {
+                      "type": "string",
+                      "pattern": "^[0-9A-HJKMNP-TV-Z]{5}-[0-9A-HJKMNP-TV-Z]{5}$"
+                    },
+                    "expires_at": {
+                      "type": "string"
+                    },
+                    "agent": {
+                      "type": "string",
+                      "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$"
+                    },
+                    "session": {
+                      "type": "string",
+                      "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$"
                     }
                   },
                   "required": [
-                    "versions"
+                    "status",
+                    "code",
+                    "expires_at"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/error"
+          }
+        }
+      },
+      "get": {
+        "operationId": "apiListRegistrations",
+        "summary": "List agents' registrations, newest first, in pages",
+        "tags": [
+          "api"
+        ],
+        "security": [
+          {
+            "apiKey": [
+              "sessions:read"
+            ]
+          },
+          {
+            "signedRequest": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/generalApiVersion"
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "pending",
+                "expired",
+                "approved",
+                "rejected",
+                "revoked"
+              ]
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1024
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done",
+            "headers": {
+              "Agention-API": {
+                "$ref": "#/components/headers/generalApiVersion"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "registrations": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Registration"
+                      }
+                    },
+                    "next": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 1024
+                    }
+                  },
+                  "required": [
+                    "registrations"
                   ]
                 }
               }
@@ -58,21 +209,27 @@
         }
       }
     },
-    "/api/operator/v2/threads": {
+    "/api/threads": {
       "get": {
-        "operationId": "operatorListThreads",
+        "operationId": "apiListThreads",
         "summary": "List the threads of every session, filtered, sorted, grouped and in pages",
         "tags": [
-          "operator"
+          "api"
         ],
         "security": [
           {
             "apiKey": [
               "threads:read"
             ]
+          },
+          {
+            "signedRequest": []
           }
         ],
         "parameters": [
+          {
+            "$ref": "#/components/parameters/generalApiVersion"
+          },
           {
             "name": "search",
             "in": "query",
@@ -388,6 +545,11 @@
         "responses": {
           "200": {
             "description": "Done",
+            "headers": {
+              "Agention-API": {
+                "$ref": "#/components/headers/generalApiVersion"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -692,21 +854,27 @@
         }
       }
     },
-    "/api/operator/v2/threads/counts": {
+    "/api/threads/counts": {
       "get": {
-        "operationId": "operatorCountThreads",
+        "operationId": "apiCountThreads",
         "summary": "Count the threads each filter of the thread list would keep",
         "tags": [
-          "operator"
+          "api"
         ],
         "security": [
           {
             "apiKey": [
               "threads:read"
             ]
+          },
+          {
+            "signedRequest": []
           }
         ],
         "parameters": [
+          {
+            "$ref": "#/components/parameters/generalApiVersion"
+          },
           {
             "name": "search",
             "in": "query",
@@ -960,6 +1128,11 @@
         "responses": {
           "200": {
             "description": "Done",
+            "headers": {
+              "Agention-API": {
+                "$ref": "#/components/headers/generalApiVersion"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -1513,21 +1686,27 @@
         }
       }
     },
-    "/api/operator/v2/t/{id}/neighbors": {
+    "/api/t/{id}/neighbors": {
       "get": {
-        "operationId": "operatorFindThreadNeighbors",
+        "operationId": "apiFindThreadNeighbors",
         "summary": "Find the threads just above and below a thread in the thread list, filtered, sorted and grouped, with the thread at its own place though the filters would leave it out",
         "tags": [
-          "operator"
+          "api"
         ],
         "security": [
           {
             "apiKey": [
               "threads:read"
             ]
+          },
+          {
+            "signedRequest": []
           }
         ],
         "parameters": [
+          {
+            "$ref": "#/components/parameters/generalApiVersion"
+          },
           {
             "name": "id",
             "in": "path",
@@ -1832,6 +2011,11 @@
         "responses": {
           "200": {
             "description": "Done",
+            "headers": {
+              "Agention-API": {
+                "$ref": "#/components/headers/generalApiVersion"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -2142,22 +2326,28 @@
         }
       }
     },
-    "/api/operator/v2/wait": {
+    "/api/wait": {
       "get": {
-        "operationId": "operatorWaitForThreads",
+        "operationId": "apiWaitForThreads",
         "summary": "Wait for messages you have not read, in any session, since a cursor",
         "description": "One credential, an API key or a browser session, holds at most 4 of these waits at once. Another is refused at once as rate_limited (429), with Retry-After; the waits already held go on. A wait of 0 answers at once and counts toward none.",
         "tags": [
-          "operator"
+          "api"
         ],
         "security": [
           {
             "apiKey": [
               "threads:read"
             ]
+          },
+          {
+            "signedRequest": []
           }
         ],
         "parameters": [
+          {
+            "$ref": "#/components/parameters/generalApiVersion"
+          },
           {
             "name": "since",
             "in": "query",
@@ -2197,6 +2387,11 @@
         "responses": {
           "200": {
             "description": "Done",
+            "headers": {
+              "Agention-API": {
+                "$ref": "#/components/headers/generalApiVersion"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -2230,21 +2425,27 @@
         }
       }
     },
-    "/api/operator/v2/t/{id}": {
+    "/api/t/{id}": {
       "get": {
-        "operationId": "operatorGetThread",
+        "operationId": "apiGetThread",
         "summary": "Read a thread with a page of its messages",
         "tags": [
-          "operator"
+          "api"
         ],
         "security": [
           {
             "apiKey": [
               "threads:read"
             ]
+          },
+          {
+            "signedRequest": []
           }
         ],
         "parameters": [
+          {
+            "$ref": "#/components/parameters/generalApiVersion"
+          },
           {
             "name": "id",
             "in": "path",
@@ -2281,6 +2482,11 @@
         "responses": {
           "200": {
             "description": "Done",
+            "headers": {
+              "Agention-API": {
+                "$ref": "#/components/headers/generalApiVersion"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -2380,21 +2586,27 @@
         }
       }
     },
-    "/api/operator/v2/t/{id}/messages": {
+    "/api/t/{id}/messages": {
       "post": {
-        "operationId": "operatorSendMessage",
+        "operationId": "apiSendMessage",
         "summary": "Write a message in a thread: asks, answers, withdrawals, text and references",
         "tags": [
-          "operator"
+          "api"
         ],
         "security": [
           {
             "apiKey": [
               "threads:write"
             ]
+          },
+          {
+            "signedRequest": []
           }
         ],
         "parameters": [
+          {
+            "$ref": "#/components/parameters/generalApiVersion"
+          },
           {
             "name": "id",
             "in": "path",
@@ -2530,6 +2742,19 @@
                     "minimum": 0,
                     "maximum": 9007199254740991,
                     "description": "An earlier message of your own that this one replaces, which is ignored from then on."
+                  },
+                  "state": {
+                    "$ref": "#/components/schemas/WorkState",
+                    "description": "Your session's state from this write on, as session_update reports it, such as idle on the last message before you wait. A write that reports no status at all marks an idle session working and leaves any other state as it was."
+                  },
+                  "outcome": {
+                    "$ref": "#/components/schemas/WorkOutcome"
+                  },
+                  "note": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 300,
+                    "description": "One line on what just happened, kept with this update alone."
                   }
                 },
                 "required": [
@@ -2543,6 +2768,11 @@
         "responses": {
           "200": {
             "description": "Done",
+            "headers": {
+              "Agention-API": {
+                "$ref": "#/components/headers/generalApiVersion"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -2557,21 +2787,27 @@
         }
       }
     },
-    "/api/operator/v2/t/{id}/read": {
+    "/api/t/{id}/read": {
       "post": {
-        "operationId": "operatorMarkRead",
+        "operationId": "apiMarkRead",
         "summary": "Mark a thread read through a message",
         "tags": [
-          "operator"
+          "api"
         ],
         "security": [
           {
             "apiKey": [
               "threads:write"
             ]
+          },
+          {
+            "signedRequest": []
           }
         ],
         "parameters": [
+          {
+            "$ref": "#/components/parameters/generalApiVersion"
+          },
           {
             "name": "id",
             "in": "path",
@@ -2607,6 +2843,11 @@
         "responses": {
           "200": {
             "description": "Done",
+            "headers": {
+              "Agention-API": {
+                "$ref": "#/components/headers/generalApiVersion"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -2629,21 +2870,27 @@
         }
       }
     },
-    "/api/operator/v2/t/{id}/unread": {
+    "/api/t/{id}/unread": {
       "post": {
-        "operationId": "operatorMarkUnread",
+        "operationId": "apiMarkUnread",
         "summary": "Mark a thread unread from a message on",
         "tags": [
-          "operator"
+          "api"
         ],
         "security": [
           {
             "apiKey": [
               "threads:write"
             ]
+          },
+          {
+            "signedRequest": []
           }
         ],
         "parameters": [
+          {
+            "$ref": "#/components/parameters/generalApiVersion"
+          },
           {
             "name": "id",
             "in": "path",
@@ -2679,6 +2926,11 @@
         "responses": {
           "200": {
             "description": "Done",
+            "headers": {
+              "Agention-API": {
+                "$ref": "#/components/headers/generalApiVersion"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -2701,21 +2953,27 @@
         }
       }
     },
-    "/api/operator/v2/t/{id}/archive": {
+    "/api/t/{id}/archive": {
       "post": {
-        "operationId": "operatorArchiveThread",
+        "operationId": "apiArchiveThread",
         "summary": "Archive a thread through a message",
         "tags": [
-          "operator"
+          "api"
         ],
         "security": [
           {
             "apiKey": [
               "threads:write"
             ]
+          },
+          {
+            "signedRequest": []
           }
         ],
         "parameters": [
+          {
+            "$ref": "#/components/parameters/generalApiVersion"
+          },
           {
             "name": "id",
             "in": "path",
@@ -2751,6 +3009,11 @@
         "responses": {
           "200": {
             "description": "Done",
+            "headers": {
+              "Agention-API": {
+                "$ref": "#/components/headers/generalApiVersion"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -2773,21 +3036,27 @@
         }
       }
     },
-    "/api/operator/v2/s/{agent}/{session}/uploads": {
+    "/api/s/{agent}/{session}/uploads": {
       "post": {
-        "operationId": "operatorUploadFile",
+        "operationId": "apiUploadFile",
         "summary": "Upload a file to attach to a message in the session, which stays pending, yours alone, until a message names it",
         "tags": [
-          "operator"
+          "api"
         ],
         "security": [
           {
             "apiKey": [
               "threads:write"
             ]
+          },
+          {
+            "signedRequest": []
           }
         ],
         "parameters": [
+          {
+            "$ref": "#/components/parameters/generalApiVersion"
+          },
           {
             "name": "agent",
             "in": "path",
@@ -2827,6 +3096,11 @@
         "responses": {
           "200": {
             "description": "Done",
+            "headers": {
+              "Agention-API": {
+                "$ref": "#/components/headers/generalApiVersion"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -2895,21 +3169,27 @@
         }
       }
     },
-    "/api/operator/v2/s/{agent}/{session}/uploads/{upload}/remove": {
+    "/api/s/{agent}/{session}/uploads/{upload}/remove": {
       "post": {
-        "operationId": "operatorRemoveUpload",
+        "operationId": "apiRemoveUpload",
         "summary": "Remove one of your pending uploads, which no message has named yet",
         "tags": [
-          "operator"
+          "api"
         ],
         "security": [
           {
             "apiKey": [
               "threads:write"
             ]
+          },
+          {
+            "signedRequest": []
           }
         ],
         "parameters": [
+          {
+            "$ref": "#/components/parameters/generalApiVersion"
+          },
           {
             "name": "agent",
             "in": "path",
@@ -2941,6 +3221,11 @@
         "responses": {
           "200": {
             "description": "Done",
+            "headers": {
+              "Agention-API": {
+                "$ref": "#/components/headers/generalApiVersion"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -2956,21 +3241,27 @@
         }
       }
     },
-    "/api/operator/v2/t/{id}/files": {
+    "/api/t/{id}/files": {
       "get": {
-        "operationId": "operatorListThreadFiles",
+        "operationId": "apiListThreadFiles",
         "summary": "List the files a thread's live messages carry, each with its message, in pages",
         "tags": [
-          "operator"
+          "api"
         ],
         "security": [
           {
             "apiKey": [
               "threads:read"
             ]
+          },
+          {
+            "signedRequest": []
           }
         ],
         "parameters": [
+          {
+            "$ref": "#/components/parameters/generalApiVersion"
+          },
           {
             "name": "id",
             "in": "path",
@@ -3006,6 +3297,11 @@
         "responses": {
           "200": {
             "description": "Done",
+            "headers": {
+              "Agention-API": {
+                "$ref": "#/components/headers/generalApiVersion"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -3077,21 +3373,27 @@
         }
       }
     },
-    "/api/operator/v2/t/{id}/messages/{seq}/files/{name}": {
+    "/api/t/{id}/messages/{seq}/files/{name}": {
       "get": {
-        "operationId": "operatorReadFile",
+        "operationId": "apiReadFile",
         "summary": "Read a file a message carries, by the name it carries it under, whole or a range; HEAD answers as GET does, without the bytes",
         "tags": [
-          "operator"
+          "api"
         ],
         "security": [
           {
             "apiKey": [
               "threads:read"
             ]
+          },
+          {
+            "signedRequest": []
           }
         ],
         "parameters": [
+          {
+            "$ref": "#/components/parameters/generalApiVersion"
+          },
           {
             "name": "id",
             "in": "path",
@@ -3142,6 +3444,11 @@
         "responses": {
           "200": {
             "description": "The file's bytes, as the type it is served as, which follows from its declared type and is never a script or style. Content-Disposition names the file, inline or as an attachment to download. A file is served inert: its Content-Security-Policy sandboxes it and loads nothing, Cross-Origin-Resource-Policy is same-origin, and it may be cached privately for good, since the bytes at an address never change; ETag is the hex SHA-256 of its bytes. HEAD answers the same headers without the bytes.",
+            "headers": {
+              "Agention-API": {
+                "$ref": "#/components/headers/generalApiVersion"
+              }
+            },
             "content": {
               "image/png": {},
               "image/jpeg": {},
@@ -3165,6 +3472,9 @@
           "206": {
             "description": "The range asked for, of the same bytes, with the same headers.",
             "headers": {
+              "Agention-API": {
+                "$ref": "#/components/headers/generalApiVersion"
+              },
               "Content-Range": {
                 "description": "bytes first-last/length",
                 "schema": {
@@ -3195,6 +3505,9 @@
           "416": {
             "description": "The range lies outside the bytes, or the bytes are empty; invalid_input.",
             "headers": {
+              "Agention-API": {
+                "$ref": "#/components/headers/generalApiVersion"
+              },
               "Content-Range": {
                 "description": "bytes */length",
                 "schema": {
@@ -3216,21 +3529,27 @@
         }
       }
     },
-    "/api/operator/v2/s/{agent}/{session}/threads": {
+    "/api/s/{agent}/{session}/threads": {
       "post": {
-        "operationId": "operatorStartThread",
-        "summary": "Start a thread with a session, with its first message",
+        "operationId": "apiStartThread",
+        "summary": "Start a thread with its first message: a session starts one with the operator, and the operator one with a session, writing neither asks, a topic nor a status",
         "tags": [
-          "operator"
+          "api"
         ],
         "security": [
           {
             "apiKey": [
               "threads:write"
             ]
+          },
+          {
+            "signedRequest": []
           }
         ],
         "parameters": [
+          {
+            "$ref": "#/components/parameters/generalApiVersion"
+          },
           {
             "name": "agent",
             "in": "path",
@@ -3278,6 +3597,32 @@
                     "maxLength": 20000,
                     "description": "Markdown, shown folded under the text, which it needs beside it: everything else the reader needs to decide on or understand the message without looking elsewhere, such as what was found, the options and their tradeoffs, evidence, and excerpts of diffs, logs or errors. A fenced code block marked mermaid shows as the diagram it describes. Never point at what only your own conversation shows. Messages are never deleted, so take keys, tokens and passwords out of any excerpt."
                   },
+                  "references": {
+                    "minItems": 1,
+                    "maxItems": 20,
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/Reference"
+                    }
+                  },
+                  "pull_requests": {
+                    "minItems": 1,
+                    "maxItems": 20,
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/PullRequestLink"
+                    },
+                    "description": "Up to 20 GitHub pull requests the message is about, each once, with its URL whenever you have it."
+                  },
+                  "branches": {
+                    "minItems": 1,
+                    "maxItems": 20,
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/BranchLink"
+                    },
+                    "description": "Up to 20 git branches of GitHub repositories the message is about, each once, with its URL whenever you have it."
+                  },
                   "attachments": {
                     "minItems": 1,
                     "maxItems": 10,
@@ -3305,12 +3650,38 @@
                       }
                     },
                     "description": "Up to 10 files this message carries, in order, each under a name unique within it. Upload a file first, then name its upload here; a replacement carries a file of the message it replaces only by keeping it."
+                  },
+                  "asks": {
+                    "minItems": 1,
+                    "maxItems": 10,
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/Ask"
+                    },
+                    "description": "Up to ten asks, each numbered within the thread as it is written, in the order given. Put asks that belong together in one message; the audience may answer them together or apart."
+                  },
+                  "topic": {
+                    "type": "string",
+                    "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$",
+                    "description": "The area of work the thread is in, as a short lowercase name such as auth or billing-api, shared by the session's threads in that area; the operator finds a session's threads by it. The latest live message that sets one stands; only the requester sets it."
+                  },
+                  "state": {
+                    "$ref": "#/components/schemas/WorkState",
+                    "description": "Your session's state from this write on, as session_update reports it, such as idle on the last message before you wait. A write that reports no status at all marks an idle session working and leaves any other state as it was."
+                  },
+                  "outcome": {
+                    "$ref": "#/components/schemas/WorkOutcome"
+                  },
+                  "note": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 300,
+                    "description": "One line on what just happened, kept with this update alone."
                   }
                 },
                 "required": [
                   "request_id",
-                  "title",
-                  "text"
+                  "title"
                 ]
               }
             }
@@ -3319,6 +3690,11 @@
         "responses": {
           "200": {
             "description": "Done",
+            "headers": {
+              "Agention-API": {
+                "$ref": "#/components/headers/generalApiVersion"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -3331,20 +3707,410 @@
             "$ref": "#/components/responses/error"
           }
         }
+      },
+      "get": {
+        "operationId": "apiListSessionThreads",
+        "summary": "List the session's threads, filtered and in pages",
+        "tags": [
+          "api"
+        ],
+        "security": [
+          {
+            "apiKey": [
+              "threads:read"
+            ]
+          },
+          {
+            "signedRequest": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/generalApiVersion"
+          },
+          {
+            "name": "agent",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$"
+            }
+          },
+          {
+            "name": "session",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$"
+            }
+          },
+          {
+            "name": "include_archived",
+            "in": "query",
+            "required": false,
+            "description": "Also list threads you archived that nothing new has brought back.",
+            "schema": {
+              "default": false,
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "required": false,
+            "description": "Only threads whose title holds every word of this text, each as the start of a word, ignoring case and accents.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "description": "Only threads of this status, which rolls up the asks on their live messages and those a live message withdraws: open while any is open; otherwise withdrawn when every one was withdrawn, and answered when there are any; none when there are none.",
+            "schema": {
+              "$ref": "#/components/schemas/ThreadStatus"
+            }
+          },
+          {
+            "name": "unread",
+            "in": "query",
+            "required": false,
+            "description": "Only threads with messages from the other party that you have neither read nor archived.",
+            "schema": {
+              "default": false,
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "topic",
+            "in": "query",
+            "required": false,
+            "description": "The area of work the thread is in, as a short lowercase name such as auth or billing-api, shared by the session's threads in that area; the operator finds a session's threads by it. The latest live message that sets one stands; only the requester sets it.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$"
+            }
+          },
+          {
+            "name": "pull_request",
+            "in": "query",
+            "required": false,
+            "description": "Only threads whose live messages name this pull request, as owner/name#number.",
+            "schema": {
+              "type": "string",
+              "maxLength": 157
+            }
+          },
+          {
+            "name": "branch",
+            "in": "query",
+            "required": false,
+            "description": "Only threads whose live messages name this branch, as owner/name:branch.",
+            "schema": {
+              "type": "string",
+              "maxLength": 396
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1024
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done",
+            "headers": {
+              "Agention-API": {
+                "$ref": "#/components/headers/generalApiVersion"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "threads": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/ThreadSummary"
+                      }
+                    },
+                    "next": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 1024
+                    }
+                  },
+                  "required": [
+                    "threads"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/error"
+          }
+        }
       }
     },
-    "/api/operator/v2/reads": {
+    "/api/s/{agent}/{session}/status": {
       "post": {
-        "operationId": "operatorBulkRead",
-        "summary": "Mark several threads read, each through a message",
+        "operationId": "apiUpdateSession",
+        "summary": "Report the session's status: its state, title, goal, progress and a note",
         "tags": [
-          "operator"
+          "api"
         ],
         "security": [
           {
             "apiKey": [
               "threads:write"
             ]
+          },
+          {
+            "signedRequest": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/generalApiVersion"
+          },
+          {
+            "name": "agent",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$"
+            }
+          },
+          {
+            "name": "session",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "state": {
+                    "$ref": "#/components/schemas/WorkState"
+                  },
+                  "outcome": {
+                    "$ref": "#/components/schemas/WorkOutcome"
+                  },
+                  "title": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200,
+                    "description": "A short title for this line of work, which the operator sees beside the session's name."
+                  },
+                  "goal": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 300,
+                    "description": "The goal you were given for this session, in one line: the operator's, or your instructions'. Never one you infer."
+                  },
+                  "percent": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 100,
+                    "description": "Roughly how far toward the goal you are, 0 to 100, updated at natural points, never on every step. A new goal clears it unless the same update gives one."
+                  },
+                  "note": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 300,
+                    "description": "One line on what just happened, kept with this update alone."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done",
+            "headers": {
+              "Agention-API": {
+                "$ref": "#/components/headers/generalApiVersion"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionStatus"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/error"
+          }
+        }
+      }
+    },
+    "/api/s/{agent}/{session}/wait": {
+      "get": {
+        "operationId": "apiWaitForSessionThreads",
+        "summary": "Wait for messages from others on the session's threads since a cursor",
+        "tags": [
+          "api"
+        ],
+        "security": [
+          {
+            "apiKey": [
+              "threads:read"
+            ]
+          },
+          {
+            "signedRequest": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/generalApiVersion"
+          },
+          {
+            "name": "agent",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$"
+            }
+          },
+          {
+            "name": "session",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$"
+            }
+          },
+          {
+            "name": "since",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1024
+            }
+          },
+          {
+            "name": "wait",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 25
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done",
+            "headers": {
+              "Agention-API": {
+                "$ref": "#/components/headers/generalApiVersion"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "threads": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/ThreadSummary"
+                      }
+                    },
+                    "since": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 1024
+                    }
+                  },
+                  "required": [
+                    "threads",
+                    "since"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/error"
+          }
+        }
+      }
+    },
+    "/api/reads": {
+      "post": {
+        "operationId": "apiBulkRead",
+        "summary": "Mark several threads read, each through a message",
+        "tags": [
+          "api"
+        ],
+        "security": [
+          {
+            "apiKey": [
+              "threads:write"
+            ]
+          },
+          {
+            "signedRequest": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/generalApiVersion"
           }
         ],
         "requestBody": {
@@ -3389,6 +4155,11 @@
         "responses": {
           "200": {
             "description": "Done",
+            "headers": {
+              "Agention-API": {
+                "$ref": "#/components/headers/generalApiVersion"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -3428,18 +4199,26 @@
         }
       }
     },
-    "/api/operator/v2/archives": {
+    "/api/archives": {
       "post": {
-        "operationId": "operatorBulkArchive",
+        "operationId": "apiBulkArchive",
         "summary": "Archive several threads, each through a message",
         "tags": [
-          "operator"
+          "api"
         ],
         "security": [
           {
             "apiKey": [
               "threads:write"
             ]
+          },
+          {
+            "signedRequest": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/generalApiVersion"
           }
         ],
         "requestBody": {
@@ -3484,6 +4263,11 @@
         "responses": {
           "200": {
             "description": "Done",
+            "headers": {
+              "Agention-API": {
+                "$ref": "#/components/headers/generalApiVersion"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -3549,18 +4333,26 @@
         }
       }
     },
-    "/api/operator/v2/threads/actions": {
+    "/api/threads/actions": {
       "post": {
-        "operationId": "operatorActOnThreads",
+        "operationId": "apiActOnThreads",
         "summary": "Mark several threads read or unread, or archive them, declining their open asks first if asked, each through a message",
         "tags": [
-          "operator"
+          "api"
         ],
         "security": [
           {
             "apiKey": [
               "threads:write"
             ]
+          },
+          {
+            "signedRequest": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/generalApiVersion"
           }
         ],
         "requestBody": {
@@ -3617,6 +4409,11 @@
         "responses": {
           "200": {
             "description": "Done",
+            "headers": {
+              "Agention-API": {
+                "$ref": "#/components/headers/generalApiVersion"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -3707,18 +4504,26 @@
         }
       }
     },
-    "/api/operator/v2/threads/actions/matching": {
+    "/api/threads/actions/matching": {
       "post": {
-        "operationId": "operatorActOnMatchingThreads",
+        "operationId": "apiActOnMatchingThreads",
         "summary": "Mark every thread the thread list's filters keep read or unread, or archive them, declining their open asks first if asked",
         "tags": [
-          "operator"
+          "api"
         ],
         "security": [
           {
             "apiKey": [
               "threads:write"
             ]
+          },
+          {
+            "signedRequest": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/generalApiVersion"
           }
         ],
         "requestBody": {
@@ -3918,6 +4723,11 @@
         "responses": {
           "200": {
             "description": "Done",
+            "headers": {
+              "Agention-API": {
+                "$ref": "#/components/headers/generalApiVersion"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -4008,21 +4818,27 @@
         }
       }
     },
-    "/api/operator/v2/sessions": {
+    "/api/sessions": {
       "get": {
-        "operationId": "operatorListSessions",
+        "operationId": "apiListSessions",
         "summary": "List the agents with their sessions, statuses, groups and tags, in pages",
         "tags": [
-          "operator"
+          "api"
         ],
         "security": [
           {
             "apiKey": [
               "sessions:read"
             ]
+          },
+          {
+            "signedRequest": []
           }
         ],
         "parameters": [
+          {
+            "$ref": "#/components/parameters/generalApiVersion"
+          },
           {
             "name": "cursor",
             "in": "query",
@@ -4048,6 +4864,11 @@
         "responses": {
           "200": {
             "description": "Done",
+            "headers": {
+              "Agention-API": {
+                "$ref": "#/components/headers/generalApiVersion"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -4108,21 +4929,27 @@
         }
       }
     },
-    "/api/operator/v2/s/{agent}/{session}/updates": {
+    "/api/s/{agent}/{session}/updates": {
       "get": {
-        "operationId": "operatorReadSessionLog",
+        "operationId": "apiReadSessionLog",
         "summary": "Read a page of a session's log, newest first, with how far it has been read",
         "tags": [
-          "operator"
+          "api"
         ],
         "security": [
           {
             "apiKey": [
               "sessions:read"
             ]
+          },
+          {
+            "signedRequest": []
           }
         ],
         "parameters": [
+          {
+            "$ref": "#/components/parameters/generalApiVersion"
+          },
           {
             "name": "agent",
             "in": "path",
@@ -4166,6 +4993,11 @@
         "responses": {
           "200": {
             "description": "Done",
+            "headers": {
+              "Agention-API": {
+                "$ref": "#/components/headers/generalApiVersion"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -4197,21 +5029,27 @@
         }
       }
     },
-    "/api/operator/v2/s/{agent}/{session}/updates/read": {
+    "/api/s/{agent}/{session}/updates/read": {
       "post": {
-        "operationId": "operatorMarkSessionLogRead",
+        "operationId": "apiMarkSessionLogRead",
         "summary": "Mark a session's log read through an update",
         "tags": [
-          "operator"
+          "api"
         ],
         "security": [
           {
             "apiKey": [
               "sessions:write"
             ]
+          },
+          {
+            "signedRequest": []
           }
         ],
         "parameters": [
+          {
+            "$ref": "#/components/parameters/generalApiVersion"
+          },
           {
             "name": "agent",
             "in": "path",
@@ -4254,6 +5092,11 @@
         "responses": {
           "200": {
             "description": "Done",
+            "headers": {
+              "Agention-API": {
+                "$ref": "#/components/headers/generalApiVersion"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -4278,23 +5121,36 @@
         }
       }
     },
-    "/api/operator/v2/groups-and-tags": {
+    "/api/groups-and-tags": {
       "get": {
-        "operationId": "operatorListGroupsAndTags",
+        "operationId": "apiListGroupsAndTags",
         "summary": "List the session groups, in the operator's order, and the tags, with their colors",
         "tags": [
-          "operator"
+          "api"
         ],
         "security": [
           {
             "apiKey": [
               "sessions:read"
             ]
+          },
+          {
+            "signedRequest": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/generalApiVersion"
           }
         ],
         "responses": {
           "200": {
             "description": "Done",
+            "headers": {
+              "Agention-API": {
+                "$ref": "#/components/headers/generalApiVersion"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -4404,18 +5260,26 @@
         }
       }
     },
-    "/api/operator/v2/groups": {
+    "/api/groups": {
       "post": {
-        "operationId": "operatorCreateGroup",
+        "operationId": "apiCreateGroup",
         "summary": "Create an empty session group, last in the order, with a color",
         "tags": [
-          "operator"
+          "api"
         ],
         "security": [
           {
             "apiKey": [
               "sessions:write"
             ]
+          },
+          {
+            "signedRequest": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/generalApiVersion"
           }
         ],
         "requestBody": {
@@ -4455,6 +5319,11 @@
         "responses": {
           "200": {
             "description": "Done",
+            "headers": {
+              "Agention-API": {
+                "$ref": "#/components/headers/generalApiVersion"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -4498,18 +5367,26 @@
         }
       }
     },
-    "/api/operator/v2/groups/order": {
+    "/api/groups/order": {
       "post": {
-        "operationId": "operatorOrderGroups",
+        "operationId": "apiOrderGroups",
         "summary": "Put the session groups in an order, naming every group once",
         "tags": [
-          "operator"
+          "api"
         ],
         "security": [
           {
             "apiKey": [
               "sessions:write"
             ]
+          },
+          {
+            "signedRequest": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/generalApiVersion"
           }
         ],
         "requestBody": {
@@ -4540,6 +5417,11 @@
         "responses": {
           "200": {
             "description": "Done",
+            "headers": {
+              "Agention-API": {
+                "$ref": "#/components/headers/generalApiVersion"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -4555,21 +5437,27 @@
         }
       }
     },
-    "/api/operator/v2/groups/{id}/name": {
+    "/api/groups/{id}/name": {
       "post": {
-        "operationId": "operatorRenameGroup",
+        "operationId": "apiRenameGroup",
         "summary": "Rename a session group",
         "tags": [
-          "operator"
+          "api"
         ],
         "security": [
           {
             "apiKey": [
               "sessions:write"
             ]
+          },
+          {
+            "signedRequest": []
           }
         ],
         "parameters": [
+          {
+            "$ref": "#/components/parameters/generalApiVersion"
+          },
           {
             "name": "id",
             "in": "path",
@@ -4604,6 +5492,11 @@
         "responses": {
           "200": {
             "description": "Done",
+            "headers": {
+              "Agention-API": {
+                "$ref": "#/components/headers/generalApiVersion"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -4647,21 +5540,27 @@
         }
       }
     },
-    "/api/operator/v2/groups/{id}/color": {
+    "/api/groups/{id}/color": {
       "post": {
-        "operationId": "operatorRecolorGroup",
+        "operationId": "apiRecolorGroup",
         "summary": "Give a session group another color",
         "tags": [
-          "operator"
+          "api"
         ],
         "security": [
           {
             "apiKey": [
               "sessions:write"
             ]
+          },
+          {
+            "signedRequest": []
           }
         ],
         "parameters": [
+          {
+            "$ref": "#/components/parameters/generalApiVersion"
+          },
           {
             "name": "id",
             "in": "path",
@@ -4705,6 +5604,11 @@
         "responses": {
           "200": {
             "description": "Done",
+            "headers": {
+              "Agention-API": {
+                "$ref": "#/components/headers/generalApiVersion"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -4748,21 +5652,27 @@
         }
       }
     },
-    "/api/operator/v2/groups/{id}/remove": {
+    "/api/groups/{id}/remove": {
       "post": {
-        "operationId": "operatorRemoveGroup",
+        "operationId": "apiRemoveGroup",
         "summary": "Remove a session group, leaving its sessions in none",
         "tags": [
-          "operator"
+          "api"
         ],
         "security": [
           {
             "apiKey": [
               "sessions:write"
             ]
+          },
+          {
+            "signedRequest": []
           }
         ],
         "parameters": [
+          {
+            "$ref": "#/components/parameters/generalApiVersion"
+          },
           {
             "name": "id",
             "in": "path",
@@ -4777,6 +5687,11 @@
         "responses": {
           "200": {
             "description": "Done",
+            "headers": {
+              "Agention-API": {
+                "$ref": "#/components/headers/generalApiVersion"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -4792,18 +5707,26 @@
         }
       }
     },
-    "/api/operator/v2/tags": {
+    "/api/tags": {
       "post": {
-        "operationId": "operatorCreateTag",
+        "operationId": "apiCreateTag",
         "summary": "Create a tag that nothing carries yet, with a color",
         "tags": [
-          "operator"
+          "api"
         ],
         "security": [
           {
             "apiKey": [
               "sessions:write"
             ]
+          },
+          {
+            "signedRequest": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/generalApiVersion"
           }
         ],
         "requestBody": {
@@ -4842,6 +5765,11 @@
         "responses": {
           "200": {
             "description": "Done",
+            "headers": {
+              "Agention-API": {
+                "$ref": "#/components/headers/generalApiVersion"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -4880,21 +5808,27 @@
         }
       }
     },
-    "/api/operator/v2/tags/{tag}/name": {
+    "/api/tags/{tag}/name": {
       "post": {
-        "operationId": "operatorRenameTag",
+        "operationId": "apiRenameTag",
         "summary": "Rename a tag, and so on every agent and session carrying it and in every saved view",
         "tags": [
-          "operator"
+          "api"
         ],
         "security": [
           {
             "apiKey": [
               "sessions:write"
             ]
+          },
+          {
+            "signedRequest": []
           }
         ],
         "parameters": [
+          {
+            "$ref": "#/components/parameters/generalApiVersion"
+          },
           {
             "name": "tag",
             "in": "path",
@@ -4927,6 +5861,11 @@
         "responses": {
           "200": {
             "description": "Done",
+            "headers": {
+              "Agention-API": {
+                "$ref": "#/components/headers/generalApiVersion"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -4942,21 +5881,27 @@
         }
       }
     },
-    "/api/operator/v2/tags/{tag}/color": {
+    "/api/tags/{tag}/color": {
       "post": {
-        "operationId": "operatorRecolorTag",
+        "operationId": "apiRecolorTag",
         "summary": "Give a tag another color",
         "tags": [
-          "operator"
+          "api"
         ],
         "security": [
           {
             "apiKey": [
               "sessions:write"
             ]
+          },
+          {
+            "signedRequest": []
           }
         ],
         "parameters": [
+          {
+            "$ref": "#/components/parameters/generalApiVersion"
+          },
           {
             "name": "tag",
             "in": "path",
@@ -4999,6 +5944,11 @@
         "responses": {
           "200": {
             "description": "Done",
+            "headers": {
+              "Agention-API": {
+                "$ref": "#/components/headers/generalApiVersion"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -5037,21 +5987,27 @@
         }
       }
     },
-    "/api/operator/v2/tags/{tag}/remove": {
+    "/api/tags/{tag}/remove": {
       "post": {
-        "operationId": "operatorRemoveTag",
+        "operationId": "apiRemoveTag",
         "summary": "Remove a tag, taking it off every agent and session carrying it",
         "tags": [
-          "operator"
+          "api"
         ],
         "security": [
           {
             "apiKey": [
               "sessions:write"
             ]
+          },
+          {
+            "signedRequest": []
           }
         ],
         "parameters": [
+          {
+            "$ref": "#/components/parameters/generalApiVersion"
+          },
           {
             "name": "tag",
             "in": "path",
@@ -5065,6 +6021,11 @@
         "responses": {
           "200": {
             "description": "Done",
+            "headers": {
+              "Agention-API": {
+                "$ref": "#/components/headers/generalApiVersion"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -5080,21 +6041,27 @@
         }
       }
     },
-    "/api/operator/v2/s/{agent}/{session}/group": {
+    "/api/s/{agent}/{session}/group": {
       "post": {
-        "operationId": "operatorSetSessionGroup",
+        "operationId": "apiSetSessionGroup",
         "summary": "Put a session in a group, or in none",
         "tags": [
-          "operator"
+          "api"
         ],
         "security": [
           {
             "apiKey": [
               "sessions:write"
             ]
+          },
+          {
+            "signedRequest": []
           }
         ],
         "parameters": [
+          {
+            "$ref": "#/components/parameters/generalApiVersion"
+          },
           {
             "name": "agent",
             "in": "path",
@@ -5144,6 +6111,11 @@
         "responses": {
           "200": {
             "description": "Done",
+            "headers": {
+              "Agention-API": {
+                "$ref": "#/components/headers/generalApiVersion"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -5159,21 +6131,27 @@
         }
       }
     },
-    "/api/operator/v2/s/{agent}/{session}/tags": {
+    "/api/s/{agent}/{session}/tags": {
       "post": {
-        "operationId": "operatorSetSessionTags",
+        "operationId": "apiSetSessionTags",
         "summary": "Set a session's tags",
         "tags": [
-          "operator"
+          "api"
         ],
         "security": [
           {
             "apiKey": [
               "sessions:write"
             ]
+          },
+          {
+            "signedRequest": []
           }
         ],
         "parameters": [
+          {
+            "$ref": "#/components/parameters/generalApiVersion"
+          },
           {
             "name": "agent",
             "in": "path",
@@ -5219,6 +6197,11 @@
         "responses": {
           "200": {
             "description": "Done",
+            "headers": {
+              "Agention-API": {
+                "$ref": "#/components/headers/generalApiVersion"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -5234,21 +6217,27 @@
         }
       }
     },
-    "/api/operator/v2/agents/{agent}/tags": {
+    "/api/agents/{agent}/tags": {
       "post": {
-        "operationId": "operatorSetAgentTags",
+        "operationId": "apiSetAgentTags",
         "summary": "Set an agent's tags",
         "tags": [
-          "operator"
+          "api"
         ],
         "security": [
           {
             "apiKey": [
               "sessions:write"
             ]
+          },
+          {
+            "signedRequest": []
           }
         ],
         "parameters": [
+          {
+            "$ref": "#/components/parameters/generalApiVersion"
+          },
           {
             "name": "agent",
             "in": "path",
@@ -5285,6 +6274,11 @@
         "responses": {
           "200": {
             "description": "Done",
+            "headers": {
+              "Agention-API": {
+                "$ref": "#/components/headers/generalApiVersion"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -5300,23 +6294,36 @@
         }
       }
     },
-    "/api/operator/v2/saved-views": {
+    "/api/saved-views": {
       "get": {
-        "operationId": "operatorListSavedViews",
+        "operationId": "apiListSavedViews",
         "summary": "List the saved views, by name, each with its thread list",
         "tags": [
-          "operator"
+          "api"
         ],
         "security": [
           {
             "apiKey": [
               "saved-views:read"
             ]
+          },
+          {
+            "signedRequest": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/generalApiVersion"
           }
         ],
         "responses": {
           "200": {
             "description": "Done",
+            "headers": {
+              "Agention-API": {
+                "$ref": "#/components/headers/generalApiVersion"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -5343,16 +6350,24 @@
         }
       },
       "post": {
-        "operationId": "operatorCreateSavedView",
+        "operationId": "apiCreateSavedView",
         "summary": "Save a thread list as a view, under a name no view has",
         "tags": [
-          "operator"
+          "api"
         ],
         "security": [
           {
             "apiKey": [
               "saved-views:write"
             ]
+          },
+          {
+            "signedRequest": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/generalApiVersion"
           }
         ],
         "requestBody": {
@@ -5382,6 +6397,11 @@
         "responses": {
           "200": {
             "description": "Done",
+            "headers": {
+              "Agention-API": {
+                "$ref": "#/components/headers/generalApiVersion"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -5396,21 +6416,27 @@
         }
       }
     },
-    "/api/operator/v2/saved-views/{id}/name": {
+    "/api/saved-views/{id}/name": {
       "post": {
-        "operationId": "operatorRenameSavedView",
+        "operationId": "apiRenameSavedView",
         "summary": "Rename a saved view",
         "tags": [
-          "operator"
+          "api"
         ],
         "security": [
           {
             "apiKey": [
               "saved-views:write"
             ]
+          },
+          {
+            "signedRequest": []
           }
         ],
         "parameters": [
+          {
+            "$ref": "#/components/parameters/generalApiVersion"
+          },
           {
             "name": "id",
             "in": "path",
@@ -5445,6 +6471,11 @@
         "responses": {
           "200": {
             "description": "Done",
+            "headers": {
+              "Agention-API": {
+                "$ref": "#/components/headers/generalApiVersion"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -5459,21 +6490,27 @@
         }
       }
     },
-    "/api/operator/v2/saved-views/{id}/view": {
+    "/api/saved-views/{id}/view": {
       "post": {
-        "operationId": "operatorReplaceSavedView",
+        "operationId": "apiReplaceSavedView",
         "summary": "Put another thread list in place of a saved view's",
         "tags": [
-          "operator"
+          "api"
         ],
         "security": [
           {
             "apiKey": [
               "saved-views:write"
             ]
+          },
+          {
+            "signedRequest": []
           }
         ],
         "parameters": [
+          {
+            "$ref": "#/components/parameters/generalApiVersion"
+          },
           {
             "name": "id",
             "in": "path",
@@ -5506,6 +6543,11 @@
         "responses": {
           "200": {
             "description": "Done",
+            "headers": {
+              "Agention-API": {
+                "$ref": "#/components/headers/generalApiVersion"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -5520,21 +6562,27 @@
         }
       }
     },
-    "/api/operator/v2/saved-views/{id}/remove": {
+    "/api/saved-views/{id}/remove": {
       "post": {
-        "operationId": "operatorRemoveSavedView",
+        "operationId": "apiRemoveSavedView",
         "summary": "Remove a saved view, leaving every list and thread as it was",
         "tags": [
-          "operator"
+          "api"
         ],
         "security": [
           {
             "apiKey": [
               "saved-views:write"
             ]
+          },
+          {
+            "signedRequest": []
           }
         ],
         "parameters": [
+          {
+            "$ref": "#/components/parameters/generalApiVersion"
+          },
           {
             "name": "id",
             "in": "path",
@@ -5549,6 +6597,11 @@
         "responses": {
           "200": {
             "description": "Done",
+            "headers": {
+              "Agention-API": {
+                "$ref": "#/components/headers/generalApiVersion"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -5564,106 +6617,27 @@
         }
       }
     },
-    "/api/operator/v2/registrations": {
-      "get": {
-        "operationId": "operatorListRegistrations",
-        "summary": "List agents' registrations, newest first, in pages",
-        "tags": [
-          "operator"
-        ],
-        "security": [
-          {
-            "apiKey": [
-              "sessions:read"
-            ]
-          }
-        ],
-        "parameters": [
-          {
-            "name": "status",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "enum": [
-                "pending",
-                "expired",
-                "approved",
-                "rejected",
-                "revoked"
-              ]
-            }
-          },
-          {
-            "name": "cursor",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 1024
-            }
-          },
-          {
-            "name": "limit",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "default": 50,
-              "type": "integer",
-              "minimum": 1,
-              "maximum": 100
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Done",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "registrations": {
-                      "type": "array",
-                      "items": {
-                        "$ref": "#/components/schemas/Registration"
-                      }
-                    },
-                    "next": {
-                      "type": "string",
-                      "minLength": 1,
-                      "maxLength": 1024
-                    }
-                  },
-                  "required": [
-                    "registrations"
-                  ]
-                }
-              }
-            }
-          },
-          "default": {
-            "$ref": "#/components/responses/error"
-          }
-        }
-      }
-    },
-    "/api/operator/v2/registrations/{id}/approve": {
+    "/api/registrations/{id}/approve": {
       "post": {
-        "operationId": "operatorApproveRegistration",
+        "operationId": "apiApproveRegistration",
         "summary": "Approve a pending registration for a new or existing session, which its key then acts for, with the session's group and tags if given; approving onto an existing session grants the key that session's whole history",
         "tags": [
-          "operator"
+          "api"
         ],
         "security": [
           {
             "apiKey": [
               "sessions:approve"
             ]
+          },
+          {
+            "signedRequest": []
           }
         ],
         "parameters": [
+          {
+            "$ref": "#/components/parameters/generalApiVersion"
+          },
           {
             "name": "id",
             "in": "path",
@@ -5750,6 +6724,11 @@
         "responses": {
           "200": {
             "description": "Done",
+            "headers": {
+              "Agention-API": {
+                "$ref": "#/components/headers/generalApiVersion"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -5772,21 +6751,27 @@
         }
       }
     },
-    "/api/operator/v2/registrations/{id}/reject": {
+    "/api/registrations/{id}/reject": {
       "post": {
-        "operationId": "operatorRejectRegistration",
+        "operationId": "apiRejectRegistration",
         "summary": "Reject a pending registration",
         "tags": [
-          "operator"
+          "api"
         ],
         "security": [
           {
             "apiKey": [
               "sessions:approve"
             ]
+          },
+          {
+            "signedRequest": []
           }
         ],
         "parameters": [
+          {
+            "$ref": "#/components/parameters/generalApiVersion"
+          },
           {
             "name": "id",
             "in": "path",
@@ -5801,6 +6786,11 @@
         "responses": {
           "200": {
             "description": "Done",
+            "headers": {
+              "Agention-API": {
+                "$ref": "#/components/headers/generalApiVersion"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -5823,21 +6813,27 @@
         }
       }
     },
-    "/api/operator/v2/registrations/{id}/revoke": {
+    "/api/registrations/{id}/revoke": {
       "post": {
-        "operationId": "operatorRevokeRegistration",
+        "operationId": "apiRevokeRegistration",
         "summary": "Revoke an approved registration, whose key then acts for no session",
         "tags": [
-          "operator"
+          "api"
         ],
         "security": [
           {
             "apiKey": [
               "sessions:approve"
             ]
+          },
+          {
+            "signedRequest": []
           }
         ],
         "parameters": [
+          {
+            "$ref": "#/components/parameters/generalApiVersion"
+          },
           {
             "name": "id",
             "in": "path",
@@ -5852,6 +6848,11 @@
         "responses": {
           "200": {
             "description": "Done",
+            "headers": {
+              "Agention-API": {
+                "$ref": "#/components/headers/generalApiVersion"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -7578,6 +8579,12 @@
         "scheme": "bearer",
         "description": "An API key the operator created in Agention's Settings, as Authorization: Bearer with the secret Settings showed once. A request carrying a cookie is refused. The scope an operation lists is the one it requires. What each scope grants: threads:read: Read the thread list and its counts, any thread with its messages and files, and wait for new messages. threads:write: Also start threads, write in them, answer asks, upload files to attach and remove those not yet sent, and mark threads read, unread, or archived. Includes threads:read. sessions:read: Read the sessions view with its agents, groups, and tags, each session's log, and agents' registrations. sessions:write: Also mark a session's log read, and manage groups and tags, a tag's rename reaching the saved views that name it. Includes sessions:read. sessions:approve: Also approve, reject, and revoke agents' registrations, and, with sessions:write too, set the group and tags of a session it approves: whoever holds the key can let any agent it chooses in. Includes sessions:read. saved-views:read: Read the saved views, each with its thread list. saved-views:write: Also save, rename, replace, and remove saved views, which changes what notifies when a view notifies. Includes saved-views:read."
       },
+      "signedRequest": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "description": "A compact JWS a session's client mints for each request, signed with EdDSA by the session's Ed25519 key, whose kid is that key's base64url public key, whose aud is the general API at the server's origin, as https://host/api/, whose htm is the request's method as sent, HEAD included, and htu its URL without the query, its path as sent, percent-encoding included, and whose exp is at most 300 seconds away. A request carrying a cookie is refused."
+      },
       "agentToken": {
         "type": "http",
         "scheme": "bearer",
@@ -7586,6 +8593,16 @@
       }
     },
     "parameters": {
+      "generalApiVersion": {
+        "name": "Agention-API",
+        "in": "header",
+        "required": true,
+        "description": "The general API version the client speaks; a request without it, or with a version the server does not serve, is refused as unsupported_version.",
+        "schema": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]*$"
+        }
+      },
       "agentApiVersion": {
         "name": "Agention-Agent-API",
         "in": "header",
@@ -7598,6 +8615,13 @@
       }
     },
     "headers": {
+      "generalApiVersion": {
+        "description": "The general API version the server speaks.",
+        "schema": {
+          "type": "string",
+          "const": "10"
+        }
+      },
       "agentApiVersion": {
         "description": "The agent API version the server speaks.",
         "schema": {

@@ -9,7 +9,10 @@ Accepted. Its "The version is in the path" is superseded in part, until 1.0, by
 [ADR 0001](0001-agention-v1-architecture.md) "Not doing", the clause of "One person, who never asks"
 that allows "no way to ... let people or integrations act for them": integrations may now act for
 the operator, within the scopes of a key the operator creates. The rest of that line stands: there
-is one operator, nobody shares their account, and the operator makes no asks.
+is one operator, nobody shares their account, and the operator makes no asks. Its "A third mount,
+the same operations", "The version is in the path" and the operator API's part of "Documentation
+generated from the declarations" are superseded by [ADR 0011](0011-actors-and-the-general-api.md):
+the operator API is no longer served, and a key calls the general API, versioned in a header.
 
 ## Context
 

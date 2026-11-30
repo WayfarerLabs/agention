@@ -6,6 +6,8 @@ import {
   type ApiKeyCreated,
   type ApiKeyExpiry,
   type ErrorBody,
+  generalApi,
+  generalApiHeader,
   type PublicKey,
   publicKey,
   type RegistrationState,
@@ -72,6 +74,9 @@ export interface Response {
 // The header a request on the agent mount states the agent API version this
 // release speaks in, for a test calling the mount without agent().
 export const agentHeaders = { [agentApiHeader]: String(agentApi.version) };
+
+// The header stating the general API version this release speaks.
+export const generalHeaders = { [generalApiHeader]: String(generalApi.version) };
 
 export class Harness {
   readonly origin = origin;
@@ -255,8 +260,9 @@ export class Harness {
     });
   }
 
-  // operator makes a request on the operator mount with an API key's secret
-  // as its bearer token.
+  // operator makes a request on the general API as the operator's program,
+  // with an API key's secret as its bearer token, stating the general API
+  // version this release speaks unless the headers given state another.
   async operator(
     secret: string,
     method: string,
@@ -264,9 +270,43 @@ export class Harness {
     body?: unknown,
     headers: Record<string, string> = {},
   ): Promise<Response> {
-    return this.request(method, `/api/operator/v2${path}`, {
+    return this.request(method, `/api${path}`, {
       body,
-      headers: { authorization: `Bearer ${secret}`, ...headers },
+      headers: {
+        authorization: `Bearer ${secret}`,
+        ...generalHeaders,
+        ...headers,
+      },
+    });
+  }
+
+  // signed makes a request on the general API as an agent's session, with a
+  // token its key signed for that request, stating the general API version
+  // this release speaks unless the headers given state another.
+  async signed(
+    key: AgentKey,
+    method: string,
+    path: string,
+    body?: unknown,
+    options: TokenOptions & { headers?: Record<string, string>; signal?: AbortSignal } = {},
+  ): Promise<Response> {
+    const now = Math.floor(this.fixture.now / 1000);
+    const claims = {
+      aud: `${origin}/api/`,
+      exp: now + 120,
+      htm: method,
+      htu: `${origin}${new URL(`/api${path}`, origin).pathname}`,
+      ...options.claims,
+    };
+    const authorization = `Bearer ${await this.token(key, { ...options, claims })}`;
+    return this.request(method, `/api${path}`, {
+      body,
+      headers: {
+        authorization,
+        ...generalHeaders,
+        ...options.headers,
+      },
+      ...(options.signal === undefined ? {} : { signal: options.signal }),
     });
   }
 

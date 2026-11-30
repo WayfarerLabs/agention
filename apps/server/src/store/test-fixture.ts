@@ -10,8 +10,6 @@ import {
   type ThreadCreateInput,
   threadCreateInput,
   threadGetQuery,
-  type ThreadStartInput,
-  threadStartInput,
 } from "@wayfarerlabs/agention-api";
 import { generateKeyPairSync, randomBytes } from "node:crypto";
 import { mkdtempSync, realpathSync, rmSync } from "node:fs";
@@ -239,8 +237,8 @@ export class Fixture {
 
   // startThread starts a thread on the agent's session as the operator, from
   // fields the schema parses, by default with a title and text alone.
-  startThread(agent: Agent, fields: Partial<Record<keyof ThreadStartInput, unknown>> = {}) {
-    const input = threadStartInput.parse({
+  startThread(agent: Agent, fields: Partial<Record<keyof ThreadCreateInput, unknown>> = {}) {
+    const input = threadCreateInput.parse({
       request_id: requestId(),
       title: "Over to you",
       text: "Please look.",

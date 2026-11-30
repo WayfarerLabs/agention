@@ -11,7 +11,7 @@ import { registrationCode } from "@wayfarerlabs/agention-api/registration-code";
 import { SignJWT } from "jose";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { hour, unusedThreadId } from "../store/test-fixture.ts";
-import { seenFailureLogInterval } from "./agent-api.ts";
+import { seenFailureLogInterval } from "./registration.ts";
 import {
   agentHeaders,
   type AgentKey,
@@ -758,7 +758,7 @@ describe("a write's status", () => {
     return page.agents[0]?.sessions[0]?.status;
   };
 
-  it("is reported beside a message, on the agent mount alone", async () => {
+  it("is reported beside a message by the session alone", async () => {
     await harness.agent(approved, "POST", "/s/builder/main/threads", newThread("r-1"));
     const sent = await harness.agent(
       approved,
@@ -774,8 +774,8 @@ describe("a write's status", () => {
     );
     expect(sent.body).toEqual({ thread_id: harness.threadId("builder", "main", 1), seq: 2 });
     expect(await viewed()).toMatchObject({ state: "idle", note: "Asked." });
-    // The operator's mount takes no status, so it drops one sent beside a
-    // message, as any field it does not know.
+    // Only the session reports its status, so the operator's message carrying
+    // one is refused, writing nothing.
     const written = await harness.web(
       "POST",
       `/t/${harness.threadId("builder", "main", 1)}/messages`,
@@ -787,7 +787,7 @@ describe("a write's status", () => {
         outcome: "completed",
       },
     );
-    expect(codeOf(written)).toBe("ok");
+    expect(codeOf(written)).toBe("not_allowed");
     expect(await viewed()).toMatchObject({ state: "idle", note: "Asked." });
   });
 

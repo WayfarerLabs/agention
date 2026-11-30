@@ -15,7 +15,7 @@ import type {
   WriteResult,
 } from "@wayfarerlabs/agention-api";
 import { registrationCode } from "@wayfarerlabs/agention-api/registration-code";
-import { Agent, callServer } from "./agent.ts";
+import { Agent, callWithKey } from "./agent.ts";
 import { signIn, threads } from "./files.ts";
 import { type Agention, approve, expect, resize, test, withinTheScreen } from "./fixtures.ts";
 
@@ -33,18 +33,10 @@ const problems: string[] = [];
 const wide = { width: 1280, height: 800 };
 const phone = { width: 390, height: 844 };
 
-// operatorApi calls the operator API with a key, as a program outside the
-// browser does.
-const operatorApi = <T>(secret: string, method: "GET" | "POST", path: string, body?: unknown) =>
-  callServer<T>(
-    server,
-    method,
-    `/api/operator/v2${path}`,
-    `Bearer ${secret}`,
-    body === undefined
-      ? undefined
-      : { type: "application/json", bytes: Buffer.from(JSON.stringify(body)) },
-  );
+// keyApi calls the general API with a key, as a program outside the browser
+// does.
+const keyApi = <T>(secret: string, method: "GET" | "POST", path: string, body?: unknown) =>
+  callWithKey<T>(server, secret, method, path, body);
 
 // createKey creates an API key in Settings holding the scopes given, and
 // returns its secret.
@@ -104,7 +96,7 @@ async function saveAs(name: string): Promise<void> {
 
 // The views as a program reads them.
 async function stored(): Promise<SavedView[]> {
-  const answer = await operatorApi<SavedViewList>(organizer, "GET", "/saved-views");
+  const answer = await keyApi<SavedViewList>(organizer, "GET", "/saved-views");
   return answer.body.views;
 }
 
@@ -129,13 +121,13 @@ test.beforeAll(async ({ browser, savedViewsServer }) => {
   await write(reviewer, "/s/reviewer/side/threads", "Review notes");
   // builder/main in group Work, tagged billing.
   organizer = await createKey("Organizer", ["threads:read", "sessions:write", "saved-views:read"]);
-  const group = await operatorApi<{ id: number }>(organizer, "POST", "/groups", { name: "Work" });
+  const group = await keyApi<{ id: number }>(organizer, "POST", "/groups", { name: "Work" });
   expect(group.status).toBe(200);
   for (const [path, body] of [
     ["/s/builder/main/group", { group: group.body.id }],
     ["/s/builder/main/tags", { tags: ["billing"] }],
   ] as const) {
-    expect((await operatorApi(organizer, "POST", path, body)).status).toBe(200);
+    expect((await keyApi(organizer, "POST", path, body)).status).toBe(200);
   }
 });
 
@@ -273,17 +265,16 @@ test("a view naming a renamed tag keeps its threads, and one naming a removed gr
   await page.goto("/?tag=billing");
   await expect(rowTitles()).toHaveCount(2);
   await saveAs("Billing");
-  const groupId = (
-    await operatorApi<{ groups: { id: number }[] }>(organizer, "GET", "/groups-and-tags")
-  ).body.groups[0]?.id;
+  const groupId = (await keyApi<{ groups: { id: number }[] }>(organizer, "GET", "/groups-and-tags"))
+    .body.groups[0]?.id;
   await page.goto(`/?session_group=${groupId}`);
   await expect(rowTitles()).toHaveCount(2);
   await saveAs("Work");
 
   // Renamed, the tag is renamed in the view, which keeps its threads.
-  expect(
-    (await operatorApi(organizer, "POST", "/tags/billing/name", { name: "payments" })).status,
-  ).toBe(200);
+  expect((await keyApi(organizer, "POST", "/tags/billing/name", { name: "payments" })).status).toBe(
+    200,
+  );
   await page.goto("/");
   await savedViews().click();
   await expect(viewLink("Billing")).toHaveAttribute("href", "/?tag=payments");
@@ -293,7 +284,7 @@ test("a view naming a renamed tag keeps its threads, and one naming a removed gr
 
   // Removed, the group and the tag keep the views narrow, their chips saying so.
   for (const path of [`/groups/${groupId}/remove`, "/tags/payments/remove"]) {
-    expect((await operatorApi(organizer, "POST", path)).status).toBe(200);
+    expect((await keyApi(organizer, "POST", path)).status).toBe(200);
   }
   for (const [name, chip] of [
     ["Work", "Removed group, keeping nothing"],

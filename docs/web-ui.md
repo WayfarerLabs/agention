@@ -374,8 +374,8 @@ first release more than 30 days after the one that numbered them.
   site's name. A replaced message keeps its own, but they leave the thread's list unless its
   replacement names them again. They are what the writer declared: Agention never contacts GitHub,
   so a link says nothing about whether the pull request is open, merged, or still exists, which the
-  message's text says when it matters. Programs using the operator API can name them on a message
-  too, and list and count threads by them as the filters do.
+  message's text says when it matters. Programs using the [general API](operator-api.md) can name
+  them on a message too, and list and count threads by them as the filters do.
 - Each ask shows as a card on its message, which may carry several. Asks are numbered within the
   thread as the agent writes them, and the card leads with the number (**Ask 3**), then the
   question, its priority, impact, how long answering takes when the agent said, and answer-by, what

@@ -3,7 +3,6 @@ import {
   messageSendInput,
   threadCreateInput,
   threadGetQuery,
-  threadStartInput,
   threadsQuery,
 } from "@wayfarerlabs/agention-api";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -301,7 +300,7 @@ describe("startThread", () => {
   });
 
   it("is the operator's alone, on a session they name", () => {
-    const input = threadStartInput.parse({ request_id: requestId(), title: "t", text: "m" });
+    const input = threadCreateInput.parse({ request_id: requestId(), title: "t", text: "m" });
     expect(failure(() => startThread(fixture.store, agent.identity, agent.target, input))).toEqual({
       code: "not_allowed",
       field: undefined,

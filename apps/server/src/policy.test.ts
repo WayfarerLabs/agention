@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { agentOperations } from "./http/agent-operations.ts";
-import { operatorOperations } from "./http/operator-operations.ts";
+import { generalOperations } from "./http/general-operations.ts";
 import {
   agent,
   browser,
@@ -8,6 +8,7 @@ import {
   decideCall,
   type Group,
   operator,
+  participant,
   recentBrowser,
   recentSignInWindow,
   rules,
@@ -30,27 +31,52 @@ const recent = [
 ];
 
 describe("the rules", () => {
-  it("name exactly the agent mount's and the shared operator operations", () => {
+  it("name exactly the agent API's and the general API's operations", () => {
     expect(namesOf("agent")).toEqual(agentOperations.map((each) => each.name).sort());
-    expect(namesOf("operator")).toEqual(operatorOperations.map((each) => each.name).sort());
+    expect(namesOf("general")).toEqual(generalOperations.map((each) => each.name).sort());
   });
 
-  it("name today's four kinds of caller", () => {
-    expect([agent, operator, browser, recentBrowser]).toEqual([
+  it("name five kinds of caller", () => {
+    expect([agent, operator, browser, recentBrowser, participant]).toEqual([
       { actors: ["session"], methods: ["signed_request"], recentSignIn: false },
       { actors: ["person"], methods: ["passkey", "api_key"], recentSignIn: false },
       { actors: ["person"], methods: ["passkey"], recentSignIn: false },
       { actors: ["person"], methods: ["passkey"], recentSignIn: true },
+      {
+        actors: ["person", "session"],
+        methods: ["passkey", "api_key", "signed_request"],
+        recentSignIn: false,
+      },
     ]);
   });
 
-  it("give each operation the callers its mounts take today", () => {
+  it("give each operation its callers", () => {
     for (const rule of Object.values(rules.agent)) {
       expect(rule).toBe(agent);
     }
-    for (const rule of Object.values(rules.operator)) {
-      expect(rule).toBe(operator);
+    // A thread's parties, of either kind, reach the thread and start one; the
+    // session alone reports its status and reads its own list and wait; the
+    // operator alone the rest.
+    const threads = new Set([
+      "getThread",
+      "sendMessage",
+      "markRead",
+      "markUnread",
+      "archiveThread",
+      "uploadFile",
+      "removeUpload",
+      "listThreadFiles",
+      "readFile",
+      "startThread",
+    ]);
+    const session = new Set(["updateSession", "listSessionThreads", "waitForSessionThreads"]);
+    for (const [name, rule] of Object.entries(rules.general)) {
+      expect([name, rule]).toEqual([
+        name,
+        threads.has(name) ? participant : session.has(name) ? agent : operator,
+      ]);
     }
+    expect(Object.keys(rules.general)).toHaveLength(46);
     for (const [name, rule] of Object.entries(rules.web)) {
       expect([name, rule]).toEqual([name, recent.includes(name) ? recentBrowser : browser]);
     }
@@ -70,7 +96,7 @@ describe("deciding a call", () => {
 
   it("refuses an operation the rules do not name to every caller", () => {
     for (const caller of [signedIn(now), key, session]) {
-      for (const group of ["agent", "operator", "web"] as const) {
+      for (const group of ["agent", "general", "web"] as const) {
         for (const name of ["noSuchOperation", "toString", "constructor", "__proto__"]) {
           const call = group === "web" ? { group, name: name as WebRouteName } : { group, name };
           expect([group, name, decideCall(caller, call, now)]).toEqual([group, name, "refused"]);
@@ -80,11 +106,13 @@ describe("deciding a call", () => {
   });
 
   it("refuses an actor type or a method its rule leaves out", () => {
-    expect(decideCall(session, { group: "operator", name: "listThreads" }, now)).toBe("refused");
+    expect(decideCall(session, { group: "general", name: "listThreads" }, now)).toBe("refused");
+    expect(decideCall(key, { group: "general", name: "updateSession" }, now)).toBe("refused");
+    expect(decideCall(session, { group: "general", name: "getThread" }, now)).toBe("allowed");
     expect(decideCall(key, { group: "agent", name: "getThread" }, now)).toBe("refused");
     expect(decideCall(signedIn(now), { group: "agent", name: "getThread" }, now)).toBe("refused");
     expect(decideCall(key, { group: "web", name: "listApiKeys" }, now)).toBe("refused");
-    expect(decideCall(key, { group: "operator", name: "listThreads" }, now)).toBe("allowed");
+    expect(decideCall(key, { group: "general", name: "listThreads" }, now)).toBe("allowed");
     expect(decideCall(session, { group: "agent", name: "getThread" }, now)).toBe("allowed");
   });
 

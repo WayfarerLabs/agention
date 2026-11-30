@@ -1,11 +1,11 @@
 // API keys in Chromium against the real server, on a server of these tests'
 // own: a key created in Settings shows its secret once, which copies, and
-// the secret calls the operator API from outside the browser within the
+// the secret calls the general API from outside the browser within the
 // key's scopes until the key is revoked; and the section, its form and a new
 // secret fit a phone's width.
 import type { BrowserContext, Page } from "@playwright/test";
 import { apiKeySecret, scopes } from "@wayfarerlabs/agention-api";
-import { type Answer, callServer } from "./agent.ts";
+import { type Answer, callWithKey } from "./agent.ts";
 import { type Agention, expect, reportPolicyRefusals, resize, test } from "./fixtures.ts";
 
 test.describe.configure({ mode: "serial" });
@@ -55,10 +55,10 @@ test.afterAll(async () => {
 
 const section = () => page.getByRole("region", { name: "API keys" });
 
-// operatorApi calls the operator API with a key, as a client outside the
+// readWithKey reads the general API with a key, as a client outside the
 // browser does.
-const operatorApi = (secret: string, path: string): Promise<Answer> =>
-  callServer(server, "GET", `/api/operator/v2${path}`, `Bearer ${secret}`);
+const readWithKey = (secret: string, path: string): Promise<Answer> =>
+  callWithKey(server, secret, "GET", path);
 
 // expectNoOverflow says nothing runs off the side of the page.
 async function expectNoOverflow() {
@@ -96,10 +96,10 @@ test("a key created in Settings shows its secret once, reads within its scope, a
   ]);
 
   // The key reads the sessions, and nothing its scope does not grant.
-  const sessions = await operatorApi(secret, "/sessions");
+  const sessions = await readWithKey(secret, "/sessions");
   expect(sessions.status).toBe(200);
   expect(sessions.body).toHaveProperty("agents");
-  expect((await operatorApi(secret, "/threads")).status).toBe(404);
+  expect((await readWithKey(secret, "/threads")).status).toBe(404);
   // The list shows when it was last used: a third time beside created and
   // expires.
   await page.reload();
@@ -109,7 +109,7 @@ test("a key created in Settings shows its secret once, reads within its scope, a
   await key.getByRole("button", { name: "Revoke this key" }).click();
   await expect(key.getByRole("button", { name: "Revoke" })).toHaveCount(0);
   await expect(key.getByRole("heading")).toBeFocused();
-  const refused = await operatorApi(secret, "/sessions");
+  const refused = await readWithKey(secret, "/sessions");
   expect([refused.status, refused.body]).toEqual([
     401,
     { error: expect.objectContaining({ code: "unauthenticated" }) },
@@ -144,7 +144,7 @@ test("the keys, the form and a new secret fit a phone's width", async () => {
     await expect(section().getByRole("button", { name: "Done" })).toBeInViewport();
     await expectNoOverflow();
     const secret = await field.inputValue();
-    expect((await operatorApi(secret, "/threads")).status).toBe(200);
+    expect((await readWithKey(secret, "/threads")).status).toBe(200);
     await section().getByRole("button", { name: "Done" }).click();
     await expect(
       section().getByRole("article", { name: "API key Phone" }).getByRole("heading"),

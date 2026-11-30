@@ -12,7 +12,6 @@ import {
   type ThreadCreateInput,
   type ThreadGetQuery,
   type ThreadGetResult,
-  type ThreadStartInput,
   type Withdrawal,
   type WriteResult,
   type WriteStatus,
@@ -695,16 +694,26 @@ export function createThread(
 }
 
 // startThread starts a thread on a session for the operator, with their first
-// message: the session stays the requester and the operator the audience, so
-// the operator writes what the session reads as their words and replies to,
-// and the requester's parts, asks and a topic, never come from them. The
-// thread starts whether or not the session is there to read it.
+// message, which needs text: the session stays the requester and the operator
+// the audience, so the operator writes what the session reads as their words
+// and replies to, and the requester's parts, asks and a topic, never come from
+// them, nor does a status, which only the session reports. The thread starts
+// whether or not the session is there to read it.
 export function startThread(
   store: Store,
   identity: Identity,
   target: SessionTarget,
-  input: ThreadStartInput,
+  input: ThreadCreateInput,
 ): WriteResult {
+  if (input.text === undefined) {
+    throw invalidInput("text", "is required");
+  }
+  if (input.asks !== undefined) {
+    throw notAllowed("asks", "only the requester asks");
+  }
+  if (input.topic !== undefined) {
+    throw notAllowed("topic", "only the requester sets the topic");
+  }
   const operation = { digest: "thread_start", action: "startThread" } as const;
   return addThread(store, identity, target, operation, input, (db, sessionId) => {
     if (identity.actor !== findOperator(db)?.actorId) {

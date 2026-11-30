@@ -7,7 +7,7 @@ import { codeOf, Harness } from "./test-harness.ts";
 
 // Notifications on the web mount, which alone reaches them, and what an API
 // key holding saved-views:write does to a view's notifying through the
-// operator mount.
+// general API.
 
 let harness: Harness;
 
@@ -107,7 +107,7 @@ describe("the web mount", () => {
   });
 });
 
-describe("the operator mount", () => {
+describe("the general API", () => {
   it("has no notification route", async () => {
     const { secret } = await harness.createKey(["saved-views:write", "threads:write"]);
     for (const [method, path] of [

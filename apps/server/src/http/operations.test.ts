@@ -20,10 +20,10 @@ import {
 } from "../store/index.ts";
 import { type Agent, Fixture, newPublicKey, testOrigin } from "../store/test-fixture.ts";
 import { asOf, listThreads } from "../store/thread-lists.ts";
-import { agentOperations, registration } from "./agent-operations.ts";
+import { agentOperations } from "./agent-operations.ts";
 import { parse } from "./input.ts";
 import { isBytes, type Operation } from "./operations.ts";
-import { operatorOperations } from "./operator-operations.ts";
+import { generalOperations, registration, sessionOperations } from "./general-operations.ts";
 
 // Its subject is every registration and its id, so it starts with no other session's threads
 // (otherThreads).
@@ -85,7 +85,7 @@ const pathValues: Record<string, string> = {
 // runs: an operation on a thread names the agent's thread 1, and a file read
 // thread 2, whose first message carries a file.
 const threadOperationNames = new Set(
-  operatorOperations.filter((each) => each.path.startsWith("/t/")).map((each) => each.name),
+  generalOperations.filter((each) => each.path.startsWith("/t/")).map((each) => each.name),
 );
 function pathOf(name: string): Record<string, string> {
   const thread = (number: number) => ({ id: String(fixture.threadTarget(agent, number).id) });
@@ -108,7 +108,7 @@ const requestFor = (operation: Operation): Request =>
 
 const log = () => undefined;
 
-const reads = operatorOperations.filter((each) => each.scope.endsWith(":read"));
+const reads = generalOperations.filter((each) => each.scope.endsWith(":read"));
 
 describe("an operation a read scope grants", () => {
   it.each(reads.map((each) => [each.name, each] as const))(
@@ -137,7 +137,7 @@ describe("an operation a read scope grants", () => {
 
 describe("the declarations", () => {
   it.each([
-    ["operator", operatorOperations],
+    ["general", generalOperations],
     ["agent", [registration, ...agentOperations]],
   ] as const)("name each %s operation once, and each method and path once", (_, list) => {
     const names = list.map((each) => each.name);
@@ -147,7 +147,7 @@ describe("the declarations", () => {
   });
 
   it("declare each path parameter in the path's schema", () => {
-    for (const each of [...operatorOperations, ...agentOperations]) {
+    for (const each of [...generalOperations, ...agentOperations]) {
       const inPath = [...each.path.matchAll(/:([a-z]+)/g)].map((match) => match[1]);
       const declared =
         each.params === undefined ? [] : Object.keys(parse(each.params, pathValues) as object);
@@ -282,11 +282,16 @@ describe("the store work of an operation", () => {
   });
 
   it.each([
-    ...operatorOperations.map((each) => ["operator", each.name, each] as const),
+    ...generalOperations.map((each) => ["general", each.name, each] as const),
     ...agentOperations.map((each) => ["agent", each.name, each] as const),
-  ])("on the %s mount, %s, refuses an identity without its scope", async (mount, _, operation) => {
+  ])("on the %s API, %s, refuses an identity without its scope", async (list, _, operation) => {
     const { scope } = operation;
-    const identity = mount === "operator" ? fixture.operator : agent.identity;
+    // The session's own operations are the session's to call; the rest of
+    // the general API's, the operator's.
+    const identity =
+      list === "general" && !sessionOperations.some((each) => each.name === operation.name)
+        ? fixture.operator
+        : agent.identity;
     const before = changes();
     const lacking = scopes.filter((each) => !holdsScope([each], scope));
     expect(await run(operation, holding(identity, lacking))).toBe("not_found");
