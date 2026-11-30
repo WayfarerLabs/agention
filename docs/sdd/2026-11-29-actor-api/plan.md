@@ -125,9 +125,11 @@ every protection of FRD A4 holds in tests from both mounts.
       (FRD C1).
 - [ ] The usage skill's rule (FRD P2), keyed on the author with the method said, without "from their
       passkey sign-in", regenerated into both plugins.
-- [ ] Permanent docs: `docs/architecture.md` "Agent bridge"; the operator guide where it states what
-      agents trust and how to update the plugin; CONTRIBUTING "The agent API";
-      `apps/bridge/README.md`.
+- [ ] Permanent docs: `docs/architecture.md` "Agent bridge", "HTTP API", "Agent operations",
+      "Versions of the APIs" and "Agent tokens"; the operator guide where it states what agents
+      trust and how to update the plugin; CONTRIBUTING "The agent API"; `apps/bridge/README.md`;
+      `SECURITY.md`; `docs/review-checklist.md`; `docs/live-testing.md`;
+      `docs/development-context.md`; `docs/tunnel.md`; `docs/api/openapi.json`.
 - [ ] Live run on Claude Code and Codex: register, approve, threads, files, the wait, a message
       written with an API key read by the agent as the operator's, written by their program, and a
       plugin from before this delivery refused with its fix.
