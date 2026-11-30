@@ -59,25 +59,27 @@ Done when: every box above is checked, the named tests pass, and gates and CI pa
 
 - [x] The operator confirms ruling 3's read rule (thread 43), or the rule is changed to their answer
       before the reading work starts (ruling 5, #220).
-- [ ] `threadAt(messages, point)`, with unit tests over replacements, changed answers, and
+- [x] `threadAt(messages, point)`, with unit tests over replacements, changed answers, and
       withdrawals after the point, and the loaded span extended through the point while a draft
-      holds one.
-- [ ] The thread page renders the view at the draft's point, offers what arrived, warns before
+      holds one (#223).
+- [x] The thread page renders the view at the draft's point, offers what arrived, warns before
       clearing or moving anything of the operator's, and keeps words for changed asks and messages,
-      with Send waiting on them; archiving takes the point.
-- [ ] The stale refusal offers what arrived in place of the inline missed messages (H4).
-- [ ] The seen observer, the input record, and the read rule; `useReading` takes the seen mark.
-- [ ] Mark read on the thread page (R4).
-- [ ] The general API's version for what the audience's `read_through` means (ruling 6), the usage
+      with Send waiting on them; archiving takes the point (#223).
+- [x] The stale refusal offers what arrived in place of the inline missed messages (H4, #223).
+- [x] The seen observer, the input record, and the read rule; `useReading` takes the seen mark
+      (#223).
+- [x] Mark read on the thread page (R4, #223).
+- [x] The general API's version for what the audience's `read_through` means (ruling 6), the usage
       skill, the `participant` schema's `read_through` description, and the bridge descriptions of
       how far the operator has read, with the plugins regenerated and the compatibility gate passing
-      (R5, E1).
-- [ ] Tests at the levels E2 names for H1 to H4 and R1 to R5, including browser tests that opening
+      (R5, E1, #223).
+- [x] Tests at the levels E2 names for H1 to H4 and R1 to R5, including browser tests that opening
       and waiting reads nothing, that a jump made by the page and then waiting reads nothing, that a
       scroll which never brings a new message on screen leaves it unread (ruling 5, #220), and that
-      scrolling to a message and pausing reads it.
-- [ ] Collateral: the web UI guide, architecture, live testing, the phone-thread screenshots, and
-      the agents' usage skill.
+      scrolling to a message and pausing reads it (#223).
+- [x] Collateral: the web UI guide, the general API guide, architecture, live testing, the
+      phone-thread screenshots, and the agents' usage skill; the phone-thread screenshots regenerate
+      unchanged and the inbox ones changed (#223).
 
 Done when: every box above is checked, the named tests pass, and gates and CI pass.
 

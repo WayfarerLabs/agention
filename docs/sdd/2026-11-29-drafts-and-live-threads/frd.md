@@ -134,8 +134,8 @@ read the thread through what the operator acted on, as today.
 list, by archiving, and from the thread itself. Marking unread works as today.
 
 **R5. Honest to agents.** Agents keep seeing how far the operator has read, and the guidance shipped
-to them says what it means under the new rule. Since that changes what an agent API field means, the
-agent API's version says so, as the contributing guide requires.
+to them says what it means under the new rule. Since that changes what the operator's read mark
+means, it ships inside the general API's version 10, unreleased (ruling 6).
 
 Since reading takes a real look, the unread counts and the Threads tab's badge can stay up longer
 than today, and a thread whose notification the operator tapped but did not read notifies again only
@@ -143,7 +143,8 @@ once it is read, as today's rule for notified threads already works.
 
 ### Engineering
 
-**E1. Compatibility.** Released bridges keep working under the agent API's versions.
+**E1. Compatibility.** Bridges on the general API keep working: the change adds no field and no
+version.
 
 **E2. Tests** cover D1's parts round-tripping through the server, D3's privacy from agents, D4's
 unconfirmed copy and sign-out, D5's conflict, D6's filter, D7's expired file, D9's move (including
@@ -203,9 +204,12 @@ Given in Agention, thread 43 of `agention-claude/agention-claude`, 2026-11-30.
 6. **Drafts' agent API change waits for the actor API.** Asked "Which effort gets agent API version
    10: drafts part 2 (#223) or the actor API's one-time cutover?", the operator picked "Drafts waits
    for the actor API", which the ask described as "Part 2 ships its change inside the actor API's
-   version 10." (2026-11-30) R5's version change therefore ships with the actor API's cutover, and
-   P2 merges no earlier.
+   version 10." (2026-11-30) R5's change in meaning therefore ships inside the actor API's version
+   10, and P2 merges no earlier than its cutover.
 7. **Two tabs, two copies.** Asked "Two tabs on one device share a draft's saved copy, so a crashed
    tab can lose its words: record the limit with a follow-up issue, or fix it in #220?", the
    operator picked "Fix it in #220" (2026-11-30). D4 and D5 hold between tabs on one device as they
    do between devices: each tab's unconfirmed words are kept apart and met through the choice.
+8. **The requirements follow the general API's version 10.** Asked "Should I reword R5, E1, and
+   ruling 6's note in the drafts requirements as suggested?", the operator picked "Yes, as suggested
+   (Recommended)". Answered in Agention, thread 43 (message 44), on 2026-12-01.
