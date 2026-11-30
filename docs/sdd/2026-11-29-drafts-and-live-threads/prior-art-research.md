@@ -17,12 +17,12 @@
   refused stale save reported as a conflict, rather than silent last-write-wins. Informs D5.
 - **Autosave without a leave prompt** is what Apple's HIG and NN/g recommend, with visible saved
   state and a deliberate discard; `beforeunload` prompts are unreliable on phones. Informs D4.
-- **Expiry** ranges from 30 days (Google Chat) to 180 (Discourse). Informs D8 and open question 2.
+- **Expiry** ranges from 30 days (Google Chat) to 180 (Discourse). Informs D8 and ruling 2.
 - **Holding new content behind a bar** has precedent (X's counter bar, Discourse not auto-scrolling)
   and accessibility support (WCAG 2.2.4 and 3.2.5 against unrequested changes). Informs H1 and H2.
 - **Read tracking** that is honest to the other party uses time on screen with focus (Discourse,
-  Teams), or says plainly that a receipt means "marked as read" (Zulip). Informs R1 to R5 and open
-  question 1.
+  Teams), or says plainly that a receipt means "marked as read" (Zulip). Informs R1 to R5 and
+  ruling 3.
 - **A changed question** keeps the answer's words and clears only picks whose option changed (Google
   Forms), while discarding answers outright is a known anti-pattern (SurveyMonkey). Informs H3,
   which keeps the words and clears every pick visibly rather than matching options.

@@ -1,6 +1,6 @@
 # Drafts and live threads: Functional Requirements
 
-- Status: Draft, for the operator's acceptance. Nothing is built until the operator accepts it.
+- Status: Accepted by the operator on 2026-11-30 (ruling 1).
 - Date: 2026-11-29
 - Repository: `WayfarerLabs/agention`, which holds this SDD; paths below are relative to its root
 - Ownership: the operator owns these requirements. The effort lead owns the HLA, plan, and LLDs and
@@ -79,7 +79,8 @@ drafting. The filter finds drafts on archived threads too.
 uploaded, within today's limits. A draft whose file has expired says so, and the operator attaches
 it again. Leaving the page keeps a draft's files.
 
-**D8. How long drafts last**, by open question 2.
+**D8. Drafts last until sent or discarded** (ruling 2). A forgotten draft is a little text on the
+server, its files keep their own lifetime (D7), and D6's filter finds old drafts to discard.
 
 **D9. Nothing lost in the move.** A draft this browser kept before the change moves to the server
 the first time the web UI opens after it. When the server already has a different draft for that
@@ -114,9 +115,11 @@ messages after the draft's point.
 ### Reading
 
 **R1. Read means seen.** The operator's read mark on a thread advances only through messages the
-operator has had a real chance to see, by the rule open question 1 settles; a message taller than
-the screen can be read too. Loading a message onto the page is not enough by itself; neither is a
-notification, a list row, or a page in the background.
+operator has had a real chance to see (ruling 3): a message counts once its end has been on screen
+for about a second while the page is visible and focused, and the operator scrolled, tapped,
+clicked, or typed on the page while it was on screen. A message taller than the screen counts once
+its end has been on screen. A message merely sitting on screen is not enough, and neither is loading
+it onto the page, a notification, a list row, or a page in the background.
 
 **R2. Acting on a thread reads it.** Sending a reply or answers, archiving, and marking read each
 read the thread through what the operator acted on, as today.
@@ -167,22 +170,16 @@ operator's words, and reading by the chosen rule.
   server.
 - Gates and CI pass, and the effort ships in a release.
 
-## Open questions
-
-Asked in Agention, each with a recommended answer; the answers become rulings below.
-
-1. **When does a message count as read?** Recommended: the read mark advances through the last
-   message whose end has been on screen for about a second while the page is in front of the
-   operator (visible and focused), plus R2's actions. One rule for every message, short or tall, and
-   honest to agents, close to Discourse and Teams. The alternatives: through whatever is on screen
-   at all while the page is visible (today's rule, minus scrolled-off and held messages), which is
-   quick but counts a glance; or only by an explicit action (reply, answer, archive, mark read),
-   which is the most honest but leaves most threads unread unless the operator acts.
-2. **How long do drafts last?** Recommended: until sent or discarded. On the server a forgotten
-   draft is a little text, files keep their own one-day lifetime (D7), and the filter finds old
-   drafts to discard. The alternative removes a draft left untouched for 30 days, as the browser's
-   drafts are today, which bounds clutter but can lose work.
-
 ## Operator rulings
 
-None yet.
+Given in Agention, thread 43 of `agention-claude/agention-claude`, 2026-11-30.
+
+1. **Accepted.** Asked to accept these requirements with the answers to the open questions, the
+   operator picked "Accept".
+2. **Drafts last until sent or discarded.** Asked how long drafts last, the operator picked "Until
+   sent or discarded (Recommended)" over removing a draft left untouched for 30 days.
+3. **Read takes interaction, not just time on screen.** Asked when a message counts as read, with
+   about a second on screen recommended, the operator answered: "Can we tell when the user scrolls?
+   Simply sitting on screen can't be a enough." R1's rule, about a second on screen plus scrolling,
+   tapping, clicking, or typing while the message is there, follows from that answer and was offered
+   for confirmation in the same thread.

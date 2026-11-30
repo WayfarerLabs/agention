@@ -1,8 +1,7 @@
 # Drafts and live threads: Plan
 
 - Requirements: [FRD](frd.md); research: [prior art](prior-art-research.md)
-- Nothing is built until the operator accepts the FRD. The HLA and the build phases follow
-  acceptance.
+- The operator accepted the FRD on 2026-11-30. Nothing is built until the HLA and plan are reviewed.
 - Vehicle: this SDD's own pull request, then the feature's. The development contract lists no `sdd:`
   label, so the pull requests cite this directory by path.
 
@@ -13,6 +12,6 @@
       #215).
 - [x] Requirements reviewed in the private review loop (project review and complexity pass, two
       rounds), findings disposed (#215).
-- [ ] The operator accepts the FRD; rulings recorded verbatim in it.
+- [x] The operator accepts the FRD; rulings recorded verbatim in it (rulings 1 to 3, #215).
 - [ ] HLA and plan drafted and reviewed, findings disposed.
-- [ ] On acceptance, the development contract names this effort as active.
+- [x] On acceptance, the development contract names this effort as active (#215).
