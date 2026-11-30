@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { queryNumber, sequence, threadNumber } from "./bounds.ts";
+import { queryNumber, sequence, threadId } from "./bounds.ts";
 import { fileRef } from "./files.ts";
 import { groupId, tagName } from "./groups-and-tags.ts";
 import { name } from "./names.ts";
@@ -12,15 +12,16 @@ import { savedViewId } from "./saved-views.ts";
 export const sessionParams = z.object({ agent: name, session: name });
 export type SessionParams = z.infer<typeof sessionParams>;
 
-export const threadParams = sessionParams.extend({ thread: queryNumber(threadNumber) });
-export type ThreadParams = z.infer<typeof threadParams>;
+// A thread, by its number across the system.
+export const threadIdParams = z.object({ id: queryNumber(threadId) });
+export type ThreadIdParams = z.infer<typeof threadIdParams>;
 
 // An upload of a session, by its reference.
 export const uploadParams = sessionParams.extend({ upload: fileRef });
 
 // A file a thread's message carries, by the name it carries the file under,
 // compared as names are.
-export const fileParams = threadParams.extend({
+export const fileParams = threadIdParams.extend({
   seq: queryNumber(sequence),
   name: z.string(),
 });

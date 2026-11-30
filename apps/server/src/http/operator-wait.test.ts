@@ -26,7 +26,7 @@ const wait = (query = "", key = secret) => harness.operator(key, "GET", `/wait?$
 function threadsOf(response: Response): string[] {
   expect(response.status).toBe(200);
   return (response.body as OperatorWaitResult).threads.map(
-    (thread) => `${thread.agent}/${thread.session}/${thread.number}`,
+    (thread) => `${thread.agent}/${thread.session}/${harness.fixture.numberOf(thread.id)}`,
   );
 }
 
@@ -116,7 +116,7 @@ describe("the operator's wait", () => {
   it("does not report threads the operator has read", async () => {
     await started(builder, "/s/builder/main", "b-1");
     await started(reviewer, "/s/reviewer/other", "r-1");
-    await harness.web("POST", "/s/builder/main/threads/1/read", { through: 1 });
+    await harness.web("POST", `/t/${harness.threadId("builder", "main", 1)}/read`, { through: 1 });
     expect(threadsOf(await wait())).toEqual(["reviewer/other/1"]);
   });
 
@@ -200,7 +200,7 @@ describe("the waits one credential holds", () => {
     const leaving = new AbortController();
     const pending = await holdAll((index) =>
       harness
-        .request("GET", `/api/operator/v1/wait?wait=${index === 0 ? 1 : 25}`, {
+        .request("GET", `/api/operator/v2/wait?wait=${index === 0 ? 1 : 25}`, {
           headers: { authorization: `Bearer ${held}` },
           ...(index === 1 ? { signal: leaving.signal } : {}),
         })

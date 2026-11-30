@@ -58,7 +58,7 @@ const section = () => page.getByRole("region", { name: "API keys" });
 // operatorApi calls the operator API with a key, as a client outside the
 // browser does.
 const operatorApi = (secret: string, path: string): Promise<Answer> =>
-  callServer(server, "GET", `/api/operator/v1${path}`, `Bearer ${secret}`);
+  callServer(server, "GET", `/api/operator/v2${path}`, `Bearer ${secret}`);
 
 // expectNoOverflow says nothing runs off the side of the page.
 async function expectNoOverflow() {

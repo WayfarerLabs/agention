@@ -46,48 +46,50 @@ disagreement is the finding.
   `apps/server/src/http/agent-api.test.ts`). Each credential on the other mount, a `Host` other than
   the origin's host, an oversized body (413), and a body without a declared length (411)
   (`docs/architecture.md` "HTTP API"). The agent API version on every agent answer, those refusals
-  included: a request without the `Agention-Agent-API` header served as version 1, one stating a
-  version above the server's, however many digits it has, refused as `unsupported_version` before
-  authentication, and a header that is not a positive integer written without leading zeros refused
-  as `invalid_input`. The settings and transcription routes on the web mount only, each unknown on
-  the agent mount; every voice change refused without a recent sign-in; a base URL the rule refuses
-  in any spelling of a refused address; a changed base URL clearing the key; no answer or log
-  carrying a key or a provider's body; and each provider failure, against a local stub provider
-  (`docs/architecture.md` "Voice"). The operator mount (`/api/operator/v1`) with keys created in
-  Settings, driven with `curl` from the served documentation alone: a key of each scope reading and
-  writing what its scope grants, a write or an approval refused to a read key as `not_found`, a
-  cookie on the operator mount and a key on the web mount refused, a mistyped, revoked or expired
-  key refused with one and the same answer, the key, passkey, settings and transcription routes
-  unknown there, `GET /api/operator` listing the versions and an unknown version `not_found`, and
-  the API key budget; the operator's wait across sessions, answering at once, woken by a message in
-  another session, never woken twice for one message when its `since` is passed back, continuing a
-  full page, and ending at once with its refusal when its key is revoked or expires and when the
-  browser session holding it on the web mount signs out or loses its passkey; and `--api-docs`: the
-  page at `/docs/api/` and `/docs/api/openapi.json` without sign-in, `/docs/api` leading to the
-  page, the page running no script, the document equal to `docs/api/openapi.json` at the head, and
-  without the flag every path under `/docs/api` the JSON `not_found` (`docs/architecture.md` "HTTP
-  API", "API documentation" and "Authentication"; `docs/operator-api.md`). The operator mount's
-  `saved-views` operations with a key of each scope: `saved-views:read` listing the views,
-  `saved-views:write` saving, renaming, replacing and removing them, a name another view has refused
-  as `conflict`, a list the thread list refuses as `invalid_input` naming the part, and each refused
-  as `not_found` to a key without its scope; a tag renamed with `sessions:write` renaming it in the
-  views naming it (`docs/architecture.md` "Saved views"); and a `saved-views:write` key's replace of
-  Blocking asks, which notifies, with a list that has search on ending its notifying, which
-  Settings' Notify switch then shows off, a replace with a list that has none keeping it, and its
-  removal of a notifying view ending it, the listed views carrying no sign of which notify
-  (`docs/architecture.md` "Notifications"). The file routes on every mount, the operator mount with
-  a key of each threads scope among them: an upload's answer, each of its refusals by its code and
-  status (chunked, over 100 MiB, the pending limits by count and bytes, `storage_full` with the disk
-  filled, a length that does not match), a message naming another writer's, another session's, an
-  expired or an attached upload refused alike, `keep` on a replacement; a file read with each single
-  range, several ranges answered whole, a range outside the file answered 416 with `Content-Range`,
-  `HEAD`, and a `file` reference that is not the file's, and another session's thread, `not_found`;
-  on the operator mount, an upload or its removal refused to a key without `threads:write` and a
-  list or read refused to one without `threads:read`, as `not_found`, removing an attached file
-  refused, and the file still reading, and a revoked key's transfer stopped within a chunk; and the
-  listener's deadlines, an idle body cut at 30 seconds with a 408 carrying the security headers and,
-  on the agent mount, the version, a request body cut at 30 seconds whole, and an upload trickling
-  past that finishing (`docs/architecture.md` "HTTP API" and "Serving").
+  included: a request without the `Agention-Agent-API` header read as version 1, and one stating a
+  version below the oldest served, refused as `unsupported_version` with the answer to update the
+  plugin, one stating a version above the server's, however many digits it has, refused as
+  `unsupported_version` before authentication, and a header that is not a positive integer written
+  without leading zeros refused as `invalid_input`. The settings and transcription routes on the web
+  mount only, each unknown on the agent mount; every voice change refused without a recent sign-in;
+  a base URL the rule refuses in any spelling of a refused address; a changed base URL clearing the
+  key; no answer or log carrying a key or a provider's body; and each provider failure, against a
+  local stub provider (`docs/architecture.md` "Voice"). The operator mount (`/api/operator/v2`) with
+  keys created in Settings, driven with `curl` from the served documentation alone: a key of each
+  scope reading and writing what its scope grants, a write or an approval refused to a read key as
+  `not_found`, a cookie on the operator mount and a key on the web mount refused, a mistyped,
+  revoked or expired key refused with one and the same answer, the key, passkey, settings and
+  transcription routes unknown there, `GET /api/operator` listing the versions and an unknown
+  version `not_found`, and the API key budget; the operator's wait across sessions, answering at
+  once, woken by a message in another session, never woken twice for one message when its `since` is
+  passed back, continuing a full page, and ending at once with its refusal when its key is revoked
+  or expires and when the browser session holding it on the web mount signs out or loses its
+  passkey; and `--api-docs`: the page at `/docs/api/` and `/docs/api/openapi.json` without sign-in,
+  `/docs/api` leading to the page, the page running no script, the document equal to
+  `docs/api/openapi.json` at the head, and without the flag every path under `/docs/api` the JSON
+  `not_found` (`docs/architecture.md` "HTTP API", "API documentation" and "Authentication";
+  `docs/operator-api.md`). The operator mount's `saved-views` operations with a key of each scope:
+  `saved-views:read` listing the views, `saved-views:write` saving, renaming, replacing and removing
+  them, a name another view has refused as `conflict`, a list the thread list refuses as
+  `invalid_input` naming the part, and each refused as `not_found` to a key without its scope; a tag
+  renamed with `sessions:write` renaming it in the views naming it (`docs/architecture.md` "Saved
+  views"); and a `saved-views:write` key's replace of Blocking asks, which notifies, with a list
+  that has search on ending its notifying, which Settings' Notify switch then shows off, a replace
+  with a list that has none keeping it, and its removal of a notifying view ending it, the listed
+  views carrying no sign of which notify (`docs/architecture.md` "Notifications"). The file routes
+  on every mount, the operator mount with a key of each threads scope among them: an upload's
+  answer, each of its refusals by its code and status (chunked, over 100 MiB, the pending limits by
+  count and bytes, `storage_full` with the disk filled, a length that does not match), a message
+  naming another writer's, another session's, an expired or an attached upload refused alike, `keep`
+  on a replacement; a file read with each single range, several ranges answered whole, a range
+  outside the file answered 416 with `Content-Range`, `HEAD`, and a `file` reference that is not the
+  file's, and another session's thread, `not_found`; on the operator mount, an upload or its removal
+  refused to a key without `threads:write` and a list or read refused to one without `threads:read`,
+  as `not_found`, removing an attached file refused, and the file still reading, and a revoked key's
+  transfer stopped within a chunk; and the listener's deadlines, an idle body cut at 30 seconds with
+  a 408 carrying the security headers and, on the agent mount, the version, a request body cut at 30
+  seconds whole, and an upload trickling past that finishing (`docs/architecture.md` "HTTP API" and
+  "Serving").
 - **Agent bridge**, started the way the plugin declares it: for the head under test, the plugins
   rendered against its packed bridge (`CONTRIBUTING.md` "Generated plugins"), whose entry is
   `npx -y --package=<tarball> agention-mcp`; the published bridge from npm only when the charter
@@ -105,8 +107,12 @@ disagreement is the finding.
   mode, and its image block; attachments on `thread_create` and `message_send`, and a replacement
   keeping a file. The bridge at the head against a server of an earlier release, which it refuses
   with what the operator upgrades, and a bridge an earlier release published against the server at
-  the head, which it still serves, where the charter names those releases; the agent compatibility
-  gate covers the latter on every change (`CONTRIBUTING.md` "The agent API").
+  the head, which it serves at or above the oldest version and otherwise refuses with the answer to
+  update the plugin, where the charter names those releases; the agent compatibility gate covers the
+  latter on every change (`CONTRIBUTING.md` "The agent API"). Threads named by their numbers across
+  the system on every surface: another session's number answering as a number never given, an old
+  web address and an older service worker's notification opening their threads, and the operator's
+  search for `#123`.
 - **Generated plugins** on Claude Code and Codex, and the usage skill as an agent actually follows
   it. Codex runs only basic plugin-integration prompts, an operator bound.
 - **The web UI's files**, served by the packed server: each script and style sheet sent as Brotli to

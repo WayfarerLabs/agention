@@ -1,15 +1,17 @@
 import { namePattern } from "@wayfarerlabs/agention-api/name-pattern";
+import { matchSessionThread, type SessionThreadRoute } from "./old-format/session-thread.ts";
 
 // The UI's routes. The server answers every path that is not an API route, a
 // file of the build, or under assets/ with the UI's page, so each route is
 // also a URL that can be opened directly. This module holds no React, no DOM
-// and no schema, so the service worker shares it: it checks a notification's
-// thread by its route, and opens it only in a window showing a route of the
-// UI.
+// and no schema, so the service worker shares it: it builds a notification's
+// route with it, and opens it only in a window showing a route of the UI.
 
 export type Route =
   | { name: "threads" }
-  | { name: "thread"; agent: string; session: string; thread: number }
+  // A thread by its number, opened at a message when one is named.
+  | { name: "thread"; id: number; seq?: number }
+  | SessionThreadRoute // Old format (agention#218): an old address.
   | { name: "sessions" }
   | { name: "session"; agent: string; session: string }
   | { name: "registration"; id: number }
@@ -21,7 +23,8 @@ export type Route =
   | { name: "moved"; to: string }
   | { name: "not-found" };
 
-const threadRoute = /^\/s\/([^/]+)\/([^/]+)\/threads\/([1-9]\d{0,15})$/;
+// A thread, /t/123, or a message of it, /t/123.4.
+const threadRoute = /^\/t\/([1-9]\d{0,15})(?:\.([1-9]\d{0,15}))?$/;
 // A session, on the Sessions tab: /s/<agent>/<session> is the API's.
 const sessionRoute = /^\/sessions\/([^/]+)\/([^/]+)$/;
 // A registration waiting for approval, on the Sessions tab, by its number.
@@ -60,14 +63,17 @@ export function matchRoute(pathname: string): Route {
   if (namePattern.test(ofAgent) && namePattern.test(named)) {
     return { name: "session", agent: ofAgent, session: named };
   }
-  const [, agent = "", session = "", thread = ""] = threadRoute.exec(pathname) ?? [];
-  const number = Number(thread);
-  return namePattern.test(agent) && namePattern.test(session) && Number.isSafeInteger(number)
-    ? { name: "thread", agent, session, thread: number }
-    : { name: "not-found" };
+  const [, id, seq] = threadRoute.exec(pathname) ?? [];
+  if (id !== undefined && Number.isSafeInteger(Number(id))) {
+    return seq !== undefined && Number.isSafeInteger(Number(seq))
+      ? { name: "thread", id: Number(id), seq: Number(seq) }
+      : { name: "thread", id: Number(id) };
+  }
+  return matchSessionThread(pathname) ?? { name: "not-found" }; // Old format (agention#218).
 }
 
-// threadHref is a thread's route, built from its identifiers alone.
-export function threadHref(agent: string, session: string, thread: number): string {
-  return `/s/${agent}/${session}/threads/${thread}`;
+// threadHref is a thread's route, by its number, or a message's, by its
+// thread's number and its own: /t/123, or /t/123.4.
+export function threadHref(id: number, seq?: number): string {
+  return seq === undefined ? `/t/${id}` : `/t/${id}.${seq}`;
 }

@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ApiError } from "../errors.ts";
 import { findCarriedFile, listThreadFiles, readFileChunk } from "./file-reads.ts";
 import { beginUpload, chunkBytes, completeUpload, writeChunk } from "./files.ts";
-import { type Agent, Fixture, requestId, threadTarget } from "./test-fixture.ts";
+import { type Agent, Fixture, requestId } from "./test-fixture.ts";
 import type { Identity } from "../identity.ts";
 
 let fixture: Fixture;
@@ -55,7 +55,7 @@ function upload(
   ).upload;
 }
 
-const target = (number = 1) => threadTarget(agent, number);
+const target = (number = 1) => fixture.threadTarget(agent, number);
 const messageAt = (seq: number) =>
   fixture.thread(fixture.operator, target()).messages.find((message) => message.seq === seq);
 
@@ -100,7 +100,7 @@ describe("a message's attachments", () => {
     expect(
       failure(() => fixture.startThread(agent, { attachments: [{ keep: "plan.txt" }] })),
     ).toEqual({ code: "invalid_input", field: "attachments.0.keep" });
-    expect(fixture.startThread(agent).number).toBe(2);
+    expect(fixture.numberOf(fixture.startThread(agent).thread_id)).toBe(2);
   });
 
   it("refuse alike another writer's, another session's, an unknown, an expired and an attached upload", () => {
@@ -132,7 +132,7 @@ describe("a message's attachments", () => {
     // thread.
     expect(
       failure(() =>
-        fixture.write(fixture.operator, threadTarget(nightly, 1), {
+        fixture.write(fixture.operator, fixture.threadTarget(nightly, 1), {
           attachments: [{ upload: operators }],
         }),
       ),
@@ -140,7 +140,7 @@ describe("a message's attachments", () => {
     // Each writer may still attach its own, where it was uploaded.
     fixture.write(fixture.operator, target(), { attachments: [{ upload: operators }] });
     fixture.write(agent.identity, target(), { attachments: [{ upload: agents }] });
-    fixture.write(nightly.identity, threadTarget(nightly, 1), {
+    fixture.write(nightly.identity, fixture.threadTarget(nightly, 1), {
       attachments: [{ upload: otherSession }],
     });
   });
@@ -370,7 +370,7 @@ describe("the thread's file list", () => {
         listThreadFiles(
           fixture.store,
           agent.identity,
-          threadTarget(nightly, 1),
+          fixture.threadTarget(nightly, 1),
           threadFilesQuery.parse({}),
         ),
       ).code,

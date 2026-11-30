@@ -69,7 +69,7 @@ test.afterAll(async () => {
 });
 
 test("a message shows its image, video, audio and text in place, opens its PDF in a tab, and marks a missing file", async () => {
-  await page.goto(`${threads}/1`);
+  await page.goto("/t/1");
   await expect(filesOf(1).getByRole("listitem")).toHaveCount(files.length);
 
   // The image is drawn from its own URL.
@@ -116,7 +116,7 @@ test("a message shows its image, video, audio and text in place, opens its PDF i
   const tab = await opened;
   const request = await navigated;
   expect(request.frame().page()).toBe(tab);
-  expect(new URL(request.url()).pathname).toBe(`/api/web${threads}/1/messages/1/files/spec.pdf`);
+  expect(new URL(request.url()).pathname).toBe(`/api/web/t/1/messages/1/files/spec.pdf`);
   await tab.close();
 
   // The missing file is marked, with nothing to open or download.
@@ -137,7 +137,7 @@ test("every file present downloads under its name", async () => {
 });
 
 test("the operator attaches a file and pastes an image, which arrive with the message and in the thread's files", async () => {
-  await page.goto(`${threads}/1`);
+  await page.goto("/t/1");
   const composer = page.getByRole("region", { name: "Reply" });
   // The picker shows only as Attach.
   await expect(composer.locator('input[type="file"]')).toBeHidden();
@@ -184,7 +184,7 @@ test("the operator attaches a file and pastes an image, which arrive with the me
     .poll(() => image.evaluate((element: HTMLImageElement) => element.naturalWidth))
     .toBe(200);
   // The agent reads both.
-  const read = await agent.send<ThreadGetResult>("GET", `${threads}/1`);
+  const read = await agent.send<ThreadGetResult>("GET", "/t/1");
   const names = read.body.messages
     .find((each) => each.seq === 2)
     ?.attachments?.map((each) => each.name);
@@ -206,7 +206,7 @@ test("the operator attaches a file and pastes an image, which arrive with the me
 });
 
 test("leaving the thread for another page removes the upload it never sent from the server", async () => {
-  await page.goto(`${threads}/1`);
+  await page.goto("/t/1");
   const composer = page.getByRole("region", { name: "Reply" });
   const chooser = page.waitForEvent("filechooser");
   await composer.getByRole("button", { name: "Attach files" }).click();
@@ -243,7 +243,7 @@ test("on a phone, Attach opens a menu of where files come from, each its own pic
       }
     });
     tab.on("pageerror", (error) => problems.push(`page error: ${error.message}`));
-    await tab.goto(`${threads}/1`);
+    await tab.goto("/t/1");
     const composer = tab.getByRole("region", { name: "Reply" });
     const attach = composer.getByRole("button", { name: "Attach files" });
     const items = composer.locator(".options-menu").getByRole("button");
@@ -337,7 +337,7 @@ test("bytes of HTML and script, declared as each type, run nothing in the page o
     attachments: refs.map((ref) => ({ upload: ref })),
   });
   expect(created.status, JSON.stringify(created.body)).toBe(200);
-  const thread = created.body.number;
+  const thread = created.body.thread_id;
 
   const ran: string[] = [];
   context.on("request", (request) => {
@@ -347,7 +347,7 @@ test("bytes of HTML and script, declared as each type, run nothing in the page o
   });
 
   // In the page: shown as it is served, text as text.
-  await page.goto(`${threads}/${thread}`);
+  await page.goto(`/t/${thread}`);
   await expect(filesOf(1).getByRole("listitem")).toHaveCount(cases.length);
   await entry(1, "page.html").getByRole("button", { name: "Show text" }).click();
   await expect(entry(1, "page.html").locator("pre")).toHaveText(html.toString());
@@ -356,7 +356,7 @@ test("bytes of HTML and script, declared as each type, run nothing in the page o
   expect(await page.title()).not.toBe("ran");
 
   for (const [index, each] of cases.entries()) {
-    const url = `/api/web${threads}/${thread}/messages/1/files/${encodeURIComponent(each.name)}?file=${refs[index]}`;
+    const url = `/api/web/t/${thread}/messages/1/files/${encodeURIComponent(each.name)}?file=${refs[index]}`;
     // The headers every file response carries, read by the page, which
     // shares the browser's resolution of the server's name and its sign-in.
     const { status, headers } = await page.evaluate(async (target) => {

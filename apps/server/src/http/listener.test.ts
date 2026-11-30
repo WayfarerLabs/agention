@@ -14,7 +14,10 @@ import {
 } from "./listener.ts";
 import { testCertificate } from "./test-certificate.ts";
 import { maxBodyBytes } from "./app.ts";
-import { Harness, host, newAgentKey } from "./test-harness.ts";
+import { agentHeaders, Harness, host, newAgentKey } from "./test-harness.ts";
+
+// Its subject is every registration, so it starts with no other session's threads
+// (otherThreads).
 
 const flags = (listen: string, changes: Partial<ListenerFlags> = {}): ListenerFlags => ({
   listen,
@@ -80,7 +83,7 @@ describe("a real listener", () => {
   let listening: Listening | undefined;
 
   beforeEach(() => {
-    harness = new Harness();
+    harness = new Harness({ otherThreads: 0 });
   });
 
   afterEach(async () => {
@@ -215,6 +218,7 @@ describe("a real listener", () => {
     expect(await send(port, "/api/web/auth/signin/begin", browser)).toBe(200);
     const key = newAgentKey();
     const agent = {
+      ...agentHeaders,
       authorization: `Bearer ${await harness.token(key)}`,
       "content-type": "application/json",
     };
@@ -229,6 +233,7 @@ describe("a real listener", () => {
     const { port } = listening.address;
     const registration = JSON.stringify({ agent: "builder", session: "main" });
     const signed = {
+      ...agentHeaders,
       authorization: `Bearer ${await harness.token(newAgentKey())}`,
       "content-type": "application/json",
     };
@@ -259,7 +264,7 @@ describe("a real listener", () => {
       path: "/api/agent/s/builder/main/wait?wait=25",
       ca: certificate.cert,
       servername: "localhost",
-      headers: { host, authorization: `Bearer ${await harness.token(agent)}` },
+      headers: { host, ...agentHeaders, authorization: `Bearer ${await harness.token(agent)}` },
     });
     poll.on("error", () => undefined);
     poll.end();
@@ -286,7 +291,7 @@ describe("a real listener", () => {
       host: "127.0.0.1",
       port: listening.address.port,
       path: "/api/agent/s/builder/main/wait?wait=25",
-      headers: { host, authorization: `Bearer ${token}` },
+      headers: { host, ...agentHeaders, authorization: `Bearer ${token}` },
     });
     request.on("error", () => undefined);
     request.end();

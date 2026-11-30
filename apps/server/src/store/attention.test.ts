@@ -9,14 +9,7 @@ import {
   rejectRegistration,
   submitRegistration,
 } from "./registrations.ts";
-import {
-  type Agent,
-  Fixture,
-  hour,
-  newPublicKey,
-  threadTarget,
-  testOrigin,
-} from "./test-fixture.ts";
+import { type Agent, Fixture, hour, newPublicKey, testOrigin } from "./test-fixture.ts";
 import { listThreads } from "./thread-lists.ts";
 
 let fixture: Fixture;
@@ -47,8 +40,8 @@ function submit(session = "side"): number {
 
 describe("the operator's attention counts", () => {
   it("count the unread threads as the thread list does with only Unread on", () => {
-    const read = threadTarget(agent, fixture.createThread(agent).number);
-    const archived = threadTarget(agent, fixture.createThread(agent).number);
+    const read = { id: fixture.createThread(agent).thread_id };
+    const archived = { id: fixture.createThread(agent).thread_id };
     fixture.createThread(agent);
     const both = () => [counts().unread_threads, unreadListed()];
     expect(both()).toEqual([3, 3]);

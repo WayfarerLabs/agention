@@ -49,6 +49,7 @@ import {
 } from "../store/notifications.ts";
 import type { TranscriptionProvider } from "../transcription/provider.ts";
 import { apiKeyOf, parseBody, passkeyOf, pushDeviceOf, savedViewOf } from "./input.ts";
+import { addOldThreadLookup } from "./old-format.ts";
 import { operatorOperations } from "./operator-operations.ts";
 import { addOperations, type IdentityEnv } from "./operations.ts";
 import { requestOrigin } from "./origin.ts";
@@ -313,6 +314,8 @@ export function webApi(options: WebApiOptions): Hono<IdentityEnv> {
   // What waits on the operator, which the navigation's tabs count: the web
   // UI's own summary, which no API key reaches.
   api.get("/attention", requireSession, (c) => c.json(countAttention(store, c.var.identity)));
+
+  addOldThreadLookup(api, store, requireSession); // Old format (agention#218): old addresses.
 
   // Every operation an API key may call, for the browser session, which
   // holds every scope.

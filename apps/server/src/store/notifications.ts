@@ -23,6 +23,7 @@ import { invalidInput, notFound } from "../errors.ts";
 import type { Identity } from "../identity.ts";
 import { endpointProblem } from "../push/endpoint.ts";
 import { findOperator } from "./directory.ts";
+import { sessionThreadOf } from "./old-format.ts";
 import { readView } from "./saved-views.ts";
 import type { Store } from "./store.ts";
 import { threadKept } from "./thread-lists.ts";
@@ -435,11 +436,10 @@ export function checkNotification(
       seq: message.seq,
       operator,
       payload: {
-        agent: thread.agent,
-        session: thread.session,
-        thread: thread.number,
+        thread_id: thread.id,
         title: thread.title,
         why: reasonOf(thread),
+        ...sessionThreadOf(store, thread.id), // Old format (agention#218): for older service workers.
       },
       targets,
     };

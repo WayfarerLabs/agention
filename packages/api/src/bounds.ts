@@ -4,8 +4,10 @@ import { z } from "zod";
 // represents exactly.
 export const sequence = z.number().int().min(0).max(Number.MAX_SAFE_INTEGER);
 
-// Thread numbers count from 1 within a session and share the sequences' bound.
-export const threadNumber = sequence.min(1);
+// A thread's number, the one thing that names it across the whole system:
+// its id, given from 1 in the order threads are created, never changed and
+// never given to another thread. It is written #123.
+export const threadId = sequence.min(1);
 
 // Ask numbers count from 1 within a thread and share the sequences' bound.
 export const askNumber = sequence.min(1);

@@ -23,7 +23,7 @@ import {
   sessionUpdateInput,
   statusFilter,
   threadCreateInput,
-  threadNumber,
+  threadId,
   titleSearchFilter,
   topic,
   unreadFilter,
@@ -98,7 +98,13 @@ export const toolMeta = {
 };
 
 // Inputs several tools share, in the API's own bounds.
-const thread = threadNumber.describe("The thread's number in this session.");
+// A thread of the session, by its number, which names it across every
+// session; the tool's input calls it thread_id.
+const threadInput = threadId.describe(
+  "One of this session's threads, by its number: thread #123 is 123.",
+);
+// The path of a thread's operations.
+const threadPath = (id: number) => `/t/${id}`;
 const limit = pageLimit.describe("The most elements to return, 1 to 100; by default 50.");
 
 const registerInput = z.object({
@@ -277,7 +283,7 @@ export function registerTools(server: McpServer, connection: Connection): void {
       "ask without suggested answers, their own words alone. They may also decline it. The title, " +
       "questions, suggested answers, fallbacks and references are plain text. " +
       `${linkingText} ${attachingText} ${priorityText} ${writeStatusText} ${requestIdText} ` +
-      "Answers with the thread's number and its first message's sequence.",
+      "Answers with the thread's number, thread_id, and its first message's sequence.",
     threadCreateInput,
     (input, signal) =>
       writeInSession(signal, input, (path) => ({
@@ -313,14 +319,14 @@ export function registerTools(server: McpServer, connection: Connection): void {
       "Answers with the new message's sequence.",
     messageFields
       .omit({ answers: true })
-      .extend({ thread, ...writeStatusFields })
+      .extend({ thread_id: threadInput, ...writeStatusFields })
       .superRefine(needsText)
       .superRefine(needsAPart)
       .superRefine(outcomeGoesWithStopped),
-    ({ thread: number, ...body }, signal) =>
-      writeInSession(signal, body, (path) => ({
+    ({ thread_id: id, ...body }, signal) =>
+      writeInSession(signal, body, () => ({
         method: "POST",
-        path: `${path}/threads/${number}/messages`,
+        path: `${threadPath(id)}/messages`,
         body,
       })),
   );
@@ -346,7 +352,7 @@ export function registerTools(server: McpServer, connection: Connection): void {
       "lists still name its entries), and then comes back with fewer messages; " +
       tooLongText,
     z.object({
-      thread,
+      thread_id: threadInput,
       after: sequence
         .default(0)
         .describe("Return the messages after this sequence; 0, the default, starts at the first."),
@@ -354,9 +360,9 @@ export function registerTools(server: McpServer, connection: Connection): void {
     }),
     (input, signal) =>
       answerThatFits(input.limit, "messages", (pageSize) =>
-        onSession(signal, (path) => ({
+        onSession(signal, () => ({
           method: "GET",
-          path: `${path}/threads/${input.thread}`,
+          path: threadPath(input.thread_id),
           query: { after: input.after, limit: pageSize },
         })),
       ),
@@ -416,11 +422,11 @@ export function registerTools(server: McpServer, connection: Connection): void {
     "Mark one of this session's threads read through a message, without sending one, so the " +
       "operator sees how far you have read. A message of your own reads through itself. " +
       `${marksWorkingText} Answers with both parties' read cursors.`,
-    markInput.extend({ thread }),
-    ({ thread: number, ...body }, signal) =>
-      writeInSession(signal, {}, (path) => ({
+    markInput.extend({ thread_id: threadInput }),
+    ({ thread_id: id, ...body }, signal) =>
+      writeInSession(signal, {}, () => ({
         method: "POST",
-        path: `${path}/threads/${number}/read`,
+        path: `${threadPath(id)}/read`,
         body,
       })),
   );
@@ -432,11 +438,11 @@ export function registerTools(server: McpServer, connection: Connection): void {
       "messages no longer count as unread or wake message_wait, read or not, and your own later " +
       "messages keep the thread archived. Only you see your archive mark. " +
       `${marksWorkingText} Answers with your marks.`,
-    markInput.extend({ thread }),
-    ({ thread: number, ...body }, signal) =>
-      writeInSession(signal, {}, (path) => ({
+    markInput.extend({ thread_id: threadInput }),
+    ({ thread_id: id, ...body }, signal) =>
+      writeInSession(signal, {}, () => ({
         method: "POST",
-        path: `${path}/threads/${number}/archive`,
+        path: `${threadPath(id)}/archive`,
         body,
       })),
   );

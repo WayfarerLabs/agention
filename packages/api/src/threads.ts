@@ -6,7 +6,7 @@ import {
   queryNumber,
   requestId,
   sequence,
-  threadNumber,
+  threadId,
 } from "./bounds.ts";
 import {
   branchLink,
@@ -579,7 +579,9 @@ export type ThreadStatus = z.infer<typeof threadStatus>;
 export const threadSummary = z.object({
   agent: name,
   session: name,
-  number: threadNumber,
+  id: threadId.describe(
+    "The thread's number, which names it across every session: thread #123 is 123.",
+  ),
   title: z.string(),
   created_at: z.string(),
   updated_at: z.string(),
@@ -614,9 +616,10 @@ export type Cursors = z.infer<typeof cursors>;
 export const marks = z.object({ read_through: sequence, archived_through: sequence });
 export type Marks = z.infer<typeof marks>;
 
-// What a write produced: the thread's number and the new message's sequence.
-// A retry of the same request id returns exactly this, and nothing later.
-export const writeResult = z.object({ number: threadNumber, seq: sequence });
+// What a write produced: the new message, by its thread's number and its own
+// sequence, written #123.4. A retry of the same request id returns exactly
+// this, and nothing later.
+export const writeResult = z.object({ thread_id: threadId, seq: sequence });
 export type WriteResult = z.infer<typeof writeResult>;
 
 export const cursorsResult = z.object({ cursors });

@@ -39,7 +39,7 @@ const operatorApi = <T>(secret: string, method: "GET" | "POST", path: string, bo
   callServer<T>(
     server,
     method,
-    `/api/operator/v1${path}`,
+    `/api/operator/v2${path}`,
     `Bearer ${secret}`,
     body === undefined
       ? undefined
@@ -70,7 +70,7 @@ async function write(as: Agent, path: string, title: string): Promise<number> {
     text: title,
   });
   expect(created.status, JSON.stringify(created.body)).toBe(200);
-  return created.body.number;
+  return created.body.thread_id;
 }
 
 const savedViews = (on: Page = page) => on.getByRole("button", { name: /^Saved views/ });
@@ -230,19 +230,19 @@ test("a view is current with its values chosen in another order, and changes onl
 
 test("g v opens the sheet from a thread, beside the list and on a phone, where saving and replacing fit the screen", async () => {
   await resize(page, wide);
-  await page.goto(`${threads}/1`);
+  await page.goto("/t/1");
   await expect(page.getByRole("region", { name: "Thread", exact: true })).toBeVisible();
   await page.keyboard.press("g");
   await page.keyboard.press("v");
   await expect(viewLink("Both agents")).toBeVisible();
   await withinTheScreen(sheet());
   // Beside the list, the thread stays open.
-  expect(here()).toBe(`${threads}/1`);
+  expect(here()).toBe("/t/1");
   await page.keyboard.press("Escape");
   await expect(sheet()).toHaveCount(0);
 
   await resize(page, phone);
-  await page.goto(`${threads}/1`);
+  await page.goto("/t/1");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("#1 Billing totals");
   await page.keyboard.press("g");
   await page.keyboard.press("v");

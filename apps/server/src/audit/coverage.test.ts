@@ -67,8 +67,11 @@ afterEach(() => {
 let requestCounter = 0;
 const requestId = () => `audit-${(requestCounter += 1)}`;
 
-const thread2 = (harness: Harness) =>
-  harness.fixture.lastSeq({ agent: "builder", session: "main", thread: 2 });
+// builder/main's thread, by its number within the session, as its id.
+const threadId = (harness: Harness, number: number) =>
+  harness.fixture.threadTarget({ target: { agent: "builder", session: "main" } }, number).id;
+
+const thread2 = (harness: Harness) => harness.fixture.lastSeq({ id: threadId(harness, 2) });
 
 // A server with an approved agent, builder/main, whose thread 1 asks the
 // operator a question and whose thread 2, "Plain", asks nothing, and a tag.
@@ -138,10 +141,8 @@ async function savedView(context: Context): Promise<number> {
   return (created.body as { id: number }).id;
 }
 
-const target = (thread: number, through: number) => ({
-  agent: "builder",
-  session: "main",
-  thread,
+const target = (harness: Harness, thread: number, through: number) => ({
+  thread_id: threadId(harness, thread),
   through,
 });
 
@@ -152,21 +153,27 @@ const declarations: Record<string, Driver[]> = {
     async ({ harness }) => ({
       call: [
         "POST",
-        "/s/builder/main/threads/2/messages",
+        `/t/${threadId(harness, 2)}/messages`,
         { request_id: requestId(), seen_through: thread2(harness), text: "m" },
       ],
       events: ["sendMessage"],
     }),
   ],
   markRead: [
-    async () => ({ call: ["POST", "/s/builder/main/threads/2/read", { through: 1 }], events: [] }),
+    async ({ harness }) => ({
+      call: ["POST", `/t/${threadId(harness, 2)}/read`, { through: 1 }],
+      events: [],
+    }),
   ],
   markUnread: [
-    async () => ({ call: ["POST", "/s/builder/main/threads/2/unread", { from: 1 }], events: [] }),
+    async ({ harness }) => ({
+      call: ["POST", `/t/${threadId(harness, 2)}/unread`, { from: 1 }],
+      events: [],
+    }),
   ],
   archiveThread: [
     async ({ harness }) => ({
-      call: ["POST", "/s/builder/main/threads/2/archive", { through: thread2(harness) }],
+      call: ["POST", `/t/${threadId(harness, 2)}/archive`, { through: thread2(harness) }],
       events: ["archiveThread"],
     }),
   ],
@@ -204,37 +211,45 @@ const declarations: Record<string, Driver[]> = {
       return { call: ["POST", "/s/builder/main/status", { state: "idle" }], events: [] };
     },
   ],
-  bulkRead: [async () => ({ call: ["POST", "/reads", { threads: [target(2, 1)] }], events: [] })],
+  bulkRead: [
+    async ({ harness }) => ({
+      call: ["POST", "/reads", { threads: [target(harness, 2, 1)] }],
+      events: [],
+    }),
+  ],
   bulkArchive: [
     async ({ harness }) => ({
-      call: ["POST", "/archives", { threads: [target(2, thread2(harness))] }],
+      call: ["POST", "/archives", { threads: [target(harness, 2, thread2(harness))] }],
       events: ["bulkArchive"],
     }),
     // A bulk archive that archives no thread records nothing.
-    async () => ({ call: ["POST", "/archives", { threads: [target(1, 1)] }], events: [] }),
-  ],
-  actOnThreads: [
-    async () => ({
-      call: ["POST", "/threads/actions", { action: "read", threads: [target(2, 1)] }],
+    async ({ harness }) => ({
+      call: ["POST", "/archives", { threads: [target(harness, 1, 1)] }],
       events: [],
     }),
-    async () => ({
-      call: ["POST", "/threads/actions", { action: "unread", threads: [target(2, 1)] }],
+  ],
+  actOnThreads: [
+    async ({ harness }) => ({
+      call: ["POST", "/threads/actions", { action: "read", threads: [target(harness, 2, 1)] }],
+      events: [],
+    }),
+    async ({ harness }) => ({
+      call: ["POST", "/threads/actions", { action: "unread", threads: [target(harness, 2, 1)] }],
       events: [],
     }),
     async ({ harness }) => ({
       call: [
         "POST",
         "/threads/actions",
-        { action: "read_and_archive", threads: [target(2, thread2(harness))] },
+        { action: "read_and_archive", threads: [target(harness, 2, thread2(harness))] },
       ],
       events: ["actOnThreads"],
     }),
-    async () => ({
+    async ({ harness }) => ({
       call: [
         "POST",
         "/threads/actions",
-        { action: "decline_read_and_archive", threads: [target(1, 1)] },
+        { action: "decline_read_and_archive", threads: [target(harness, 1, 1)] },
       ],
       events: ["actOnThreads"],
     }),
@@ -474,7 +489,7 @@ describe("every write", () => {
       } = await drive("api_key", async ({ harness }) => ({
         call: [
           "POST",
-          "/s/builder/main/threads/2/messages",
+          `/t/${threadId(harness, 2)}/messages`,
           { request_id: requestId(), seen_through: thread2(harness), text: "Done.", settles },
         ],
         events: ["sendMessage"],
@@ -487,21 +502,26 @@ describe("every write", () => {
   });
 
   it("names the message of declines among what an archiving action wrote", async () => {
+    let id = 0;
     const {
       recorded: [event],
-    } = await drive("api_key", async () => ({
-      call: [
-        "POST",
-        "/threads/actions",
-        { action: "decline_read_and_archive", threads: [target(1, 1)] },
-      ],
-      events: [],
-    }));
+    } = await drive("api_key", async ({ harness }) => {
+      id = threadId(harness, 1);
+      return {
+        call: [
+          "POST",
+          "/threads/actions",
+          { action: "decline_read_and_archive", threads: [target(harness, 1, 1)] },
+        ],
+        events: [],
+      };
+    });
+    // Each names its thread by its number, and the message by its own after it.
     expect((parsed(event as StoredEvent).resources as unknown[]).map((each) => each)).toEqual([
-      expect.objectContaining({ type: "thread", name: "builder/main/1", data: { through: 2 } }),
+      expect.objectContaining({ type: "thread", name: `#${id}`, data: { through: 2 } }),
       expect.objectContaining({
         type: "message",
-        name: "builder/main/1/2",
+        name: `#${id}.2`,
         data: expect.objectContaining({ declined: [1], answers: [] }),
       }),
     ]);

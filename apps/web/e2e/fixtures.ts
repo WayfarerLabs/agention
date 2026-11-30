@@ -66,6 +66,9 @@ export const notificationsServerName = "Notifications";
 // The name of the server the settled threads tests start for themselves.
 export const settledServerName = "Settled";
 
+// The name of the server the thread number tests start for themselves.
+export const threadNumbersServerName = "Thread numbers";
+
 // The name of the server the README's screenshots are taken of.
 export const screenshotsServerName = "Agention";
 
@@ -234,6 +237,7 @@ export const test = base.extend<
     savedViewsServer: Agention;
     notificationsServer: Agention;
     settledServer: Agention;
+    threadNumbersServer: Agention;
     screenshotsServer: Agention;
   }
 >({
@@ -255,6 +259,7 @@ export const test = base.extend<
   savedViewsServer: [serving(savedViewsServerName), { scope: "worker" }],
   notificationsServer: [serving(notificationsServerName, ["--api-docs"]), { scope: "worker" }],
   settledServer: [serving(settledServerName), { scope: "worker" }],
+  threadNumbersServer: [serving(threadNumbersServerName), { scope: "worker" }],
   screenshotsServer: [serving(screenshotsServerName), { scope: "worker" }],
   launchOptions: [
     async ({ certificate }, use) => {

@@ -12,7 +12,15 @@ import { chunkBytes, revokeRegistration } from "../store/index.ts";
 import { contentSecurityPolicy } from "./app.ts";
 import { codeOf, type Mount, readFile, uploaded } from "./file-test-support.ts";
 import { contentDisposition, fileCaching, filePolicy, wantedOf } from "./files.ts";
-import { type AgentKey, Harness, host, newThread, origin, sessionCookie } from "./test-harness.ts";
+import {
+  agentHeaders,
+  type AgentKey,
+  Harness,
+  host,
+  newThread,
+  origin,
+  sessionCookie,
+} from "./test-harness.ts";
 
 let harness: Harness;
 let agent: AgentKey;
@@ -87,8 +95,8 @@ describe("a file read", () => {
   it("stops within a chunk once its credential is revoked", async () => {
     await attach([{ bytes: Buffer.alloc(chunkBytes * 3), name: "big.bin" }]);
     const response = await harness.app.request(
-      "/api/agent/s/builder/main/threads/1/messages/1/files/big.bin",
-      { headers: { host, authorization: `Bearer ${await harness.token(agent)}` } },
+      `/api/agent/t/${harness.threadId("builder", "main", 1)}/messages/1/files/big.bin`,
+      { headers: { host, ...agentHeaders, authorization: `Bearer ${await harness.token(agent)}` } },
     );
     expect(response.status).toBe(200);
     const reader = response.body?.getReader();
@@ -119,8 +127,8 @@ describe("a file read", () => {
         const request = httpRequest({
           host: "127.0.0.1",
           port: listening.address.port,
-          path: "/api/agent/s/builder/main/threads/1/messages/1/files/big.bin",
-          headers: { host, authorization },
+          path: `/api/agent/t/${harness.threadId("builder", "main", 1)}/messages/1/files/big.bin`,
+          headers: { host, ...agentHeaders, authorization },
         });
         request
           .on("response", (answer) => {
@@ -180,7 +188,7 @@ describe("a file read", () => {
         const request = httpRequest({
           host: "127.0.0.1",
           port: listening.address.port,
-          path: "/api/web/s/builder/main/threads/1/messages/1/files/big.bin",
+          path: `/api/web/t/${harness.threadId("builder", "main", 1)}/messages/1/files/big.bin`,
           headers: { host, cookie: `${sessionCookie}=${harness.cookie}` },
         });
         request.on("response", resolve).on("error", reject).end();
@@ -350,11 +358,15 @@ describe("serving headers", () => {
         const name = `page-${servedTypes.indexOf(type)}.html`;
         refs.push((await uploaded(harness, "web", agent, hostile, { name, type })).upload);
       }
-      const sent = await harness.web("POST", "/s/builder/main/threads/1/messages", {
-        request_id: `r-${message}`,
-        seen_through: message + 1,
-        attachments: refs.map((upload) => ({ upload })),
-      });
+      const sent = await harness.web(
+        "POST",
+        `/t/${harness.threadId("builder", "main", 1)}/messages`,
+        {
+          request_id: `r-${message}`,
+          seen_through: message + 1,
+          attachments: refs.map((upload) => ({ upload })),
+        },
+      );
       expect(sent.status).toBe(200);
     }
     for (const [i, type] of servedTypes.entries()) {
@@ -399,7 +411,7 @@ describe("serving headers", () => {
     await attach([{ bytes: Buffer.from("x"), name: "x.txt" }]);
     const file = await readFile(harness, "web", agent, 1, "x.txt");
     expect(file.headers.get("content-security-policy")).toBe(filePolicy);
-    const thread = await harness.web("GET", "/s/builder/main/threads/1");
+    const thread = await harness.web("GET", `/t/${harness.threadId("builder", "main", 1)}`);
     expect(thread.headers.get("content-security-policy")).toBe(contentSecurityPolicy(origin));
     expect(thread.headers.get("cache-control")).toBe("no-store");
   });
@@ -413,17 +425,17 @@ describe("a thread's files", () => {
         { bytes: Buffer.from("aa"), name: "a.txt" },
         { bytes: Buffer.from("bbb"), name: "b.txt" },
       ]);
+      const id = harness.threadId("builder", "main", 1);
       const read = (path: string) =>
         mount === "agent"
-          ? harness.agent(agent, "GET", `/s/builder/main${path}`)
-          : harness.web("GET", `/s/builder/main${path}`);
-      const thread = (await read("/threads/1")).body as ThreadGetResult;
+          ? harness.agent(agent, "GET", `/t/${id}${path}`)
+          : harness.web("GET", `/t/${id}${path}`);
+      const thread = (await read("")).body as ThreadGetResult;
       expect(thread.files).toEqual({ count: 2, bytes: 5 });
       expect(thread.messages[0]?.attachments?.map((each) => each.name)).toEqual(["a.txt", "b.txt"]);
-      const first = (await read("/threads/1/files?limit=1")).body as ThreadFilesPage;
+      const first = (await read("/files?limit=1")).body as ThreadFilesPage;
       expect(first.files.map((each) => [each.seq, each.name])).toEqual([[1, "a.txt"]]);
-      const second = (await read(`/threads/1/files?limit=1&cursor=${first.next}`))
-        .body as ThreadFilesPage;
+      const second = (await read(`/files?limit=1&cursor=${first.next}`)).body as ThreadFilesPage;
       expect(second.files.map((each) => each.name)).toEqual(["b.txt"]);
       expect(second.next).toBeUndefined();
     },

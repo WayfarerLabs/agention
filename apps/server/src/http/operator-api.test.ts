@@ -68,38 +68,46 @@ async function requests(): Promise<Record<string, Call>> {
       { "content-type": "text/plain", "content-length": "5" },
     ],
     removeUpload: ["POST", `/s/builder/main/uploads/${staged.upload}/remove`, undefined],
-    listThreadFiles: ["GET", "/s/builder/main/threads/2/files", undefined],
-    readFile: ["GET", "/s/builder/main/threads/2/messages/1/files/notes.txt", undefined],
+    listThreadFiles: ["GET", `/t/${harness.threadId("builder", "main", 2)}/files`, undefined],
+    readFile: [
+      "GET",
+      `/t/${harness.threadId("builder", "main", 2)}/messages/1/files/notes.txt`,
+      undefined,
+    ],
     listThreads: ["GET", "/threads", undefined],
     countThreads: ["GET", "/threads/counts", undefined],
-    findThreadNeighbors: ["GET", "/s/builder/main/threads/1/neighbors", undefined],
+    findThreadNeighbors: [
+      "GET",
+      `/t/${harness.threadId("builder", "main", 1)}/neighbors`,
+      undefined,
+    ],
     waitForThreads: ["GET", "/wait", undefined],
-    getThread: ["GET", "/s/builder/main/threads/1", undefined],
+    getThread: ["GET", `/t/${harness.threadId("builder", "main", 1)}`, undefined],
     sendMessage: [
       "POST",
-      "/s/builder/main/threads/1/messages",
+      `/t/${harness.threadId("builder", "main", 1)}/messages`,
       { request_id: "o-1", seen_through: 1, text: "m" },
     ],
-    markRead: ["POST", "/s/builder/main/threads/1/read", { through: 1 }],
-    markUnread: ["POST", "/s/builder/main/threads/1/unread", { from: 1 }],
-    archiveThread: ["POST", "/s/builder/main/threads/1/archive", { through: 1 }],
+    markRead: ["POST", `/t/${harness.threadId("builder", "main", 1)}/read`, { through: 1 }],
+    markUnread: ["POST", `/t/${harness.threadId("builder", "main", 1)}/unread`, { from: 1 }],
+    archiveThread: ["POST", `/t/${harness.threadId("builder", "main", 1)}/archive`, { through: 1 }],
     startThread: ["POST", "/s/builder/main/threads", { request_id: "o-2", title: "t", text: "x" }],
     bulkRead: [
       "POST",
       "/reads",
-      { threads: [{ agent: "builder", session: "main", thread: 1, through: 1 }] },
+      { threads: [{ thread_id: harness.threadId("builder", "main", 1), through: 1 }] },
     ],
     bulkArchive: [
       "POST",
       "/archives",
-      { threads: [{ agent: "builder", session: "main", thread: 1, through: 1 }] },
+      { threads: [{ thread_id: harness.threadId("builder", "main", 1), through: 1 }] },
     ],
     actOnThreads: [
       "POST",
       "/threads/actions",
       {
         action: "read",
-        threads: [{ agent: "builder", session: "main", thread: 1, through: 1 }],
+        threads: [{ thread_id: harness.threadId("builder", "main", 1), through: 1 }],
       },
     ],
     actOnMatchingThreads: [
@@ -172,15 +180,19 @@ const granting: Record<Scope, Scope[]> = {
 describe("the operator mount", () => {
   it("lists the versions it serves, and knows no other", async () => {
     const versions = await harness.request("GET", "/api/operator");
-    expect(versions.body).toEqual({ versions: [1] });
+    expect(versions.body).toEqual({ versions: [2] });
     const { secret } = await harness.createKey(["threads:read"]);
-    expect(
-      codeOf(
-        await harness.request("GET", "/api/operator/v2/threads", {
-          headers: { authorization: `Bearer ${secret}` },
-        }),
-      ),
-    ).toBe("not_found");
+    // Version 1, which named threads by their numbers within their sessions,
+    // is no longer served, so a program written for it fails loudly.
+    for (const version of ["v1", "v3"]) {
+      expect(
+        codeOf(
+          await harness.request("GET", `/api/operator/${version}/threads`, {
+            headers: { authorization: `Bearer ${secret}` },
+          }),
+        ),
+      ).toBe("not_found");
+    }
     expect(codeOf(await harness.operator(secret, "GET", "/threads"))).toBe("ok");
   });
 
@@ -208,14 +220,14 @@ describe("the operator mount", () => {
 
   it("refuses a missing scope before reading the input", async () => {
     const { secret } = await harness.createKey(["threads:read"]);
-    const response = await harness.operator(secret, "POST", "/s/BAD!/main/threads/1/read", "{");
+    const response = await harness.operator(secret, "POST", "/t/BAD!/read", "{");
     expect(codeOf(response)).toBe("not_found");
   });
 
   it("leaves a read key's targets as they were", async () => {
     const { secret } = await harness.createKey(["threads:read", "sessions:read"]);
     const before = (await harness.web("GET", "/threads")).body;
-    for (const path of ["/threads", "/s/builder/main/threads/1", "/sessions"]) {
+    for (const path of ["/threads", `/t/${harness.threadId("builder", "main", 1)}`, "/sessions"]) {
       expect(codeOf(await harness.operator(secret, "GET", path))).toBe("ok");
     }
     expect((await harness.web("GET", "/threads")).body).toEqual(before);
@@ -223,7 +235,12 @@ describe("the operator mount", () => {
 
   it("answers what the web mount answers", async () => {
     const { secret } = await harness.createKey(["threads:read", "sessions:read"]);
-    for (const path of ["/threads", "/s/builder/main/threads/1", "/sessions", "/registrations"]) {
+    for (const path of [
+      "/threads",
+      `/t/${harness.threadId("builder", "main", 1)}`,
+      "/sessions",
+      "/registrations",
+    ]) {
       expect((await harness.operator(secret, "GET", path)).body).toEqual(
         (await harness.web("GET", path)).body,
       );
@@ -232,13 +249,19 @@ describe("the operator mount", () => {
 
   it("acts as the operator", async () => {
     const { secret } = await harness.createKey(["threads:write"]);
-    const sent = await harness.operator(secret, "POST", "/s/builder/main/threads/1/messages", {
-      request_id: "o-1",
-      seen_through: 1,
-      text: "From a client",
-    });
+    const sent = await harness.operator(
+      secret,
+      "POST",
+      `/t/${harness.threadId("builder", "main", 1)}/messages`,
+      {
+        request_id: "o-1",
+        seen_through: 1,
+        text: "From a client",
+      },
+    );
     expect(codeOf(sent)).toBe("ok");
-    const thread = (await harness.web("GET", "/s/builder/main/threads/1")).body as {
+    const thread = (await harness.web("GET", `/t/${harness.threadId("builder", "main", 1)}`))
+      .body as {
       messages: { author: unknown }[];
     };
     expect(thread.messages.at(-1)?.author).toEqual({ kind: "person", name: "operator" });
@@ -247,13 +270,22 @@ describe("the operator mount", () => {
   it("writes and reads a message's branches", async () => {
     const { secret } = await harness.createKey(["threads:write"]);
     const branch = { repo: "acme/agention", branch: "fix/links", url: "https://example.com/b" };
-    const sent = await harness.operator(secret, "POST", "/s/builder/main/threads/1/messages", {
-      request_id: "o-1",
-      seen_through: 1,
-      branches: [branch],
-    });
+    const sent = await harness.operator(
+      secret,
+      "POST",
+      `/t/${harness.threadId("builder", "main", 1)}/messages`,
+      {
+        request_id: "o-1",
+        seen_through: 1,
+        branches: [branch],
+      },
+    );
     expect(codeOf(sent)).toBe("ok");
-    const read = await harness.operator(secret, "GET", "/s/builder/main/threads/1");
+    const read = await harness.operator(
+      secret,
+      "GET",
+      `/t/${harness.threadId("builder", "main", 1)}`,
+    );
     expect(read.body).toMatchObject({
       messages: [{ seq: 1 }, { seq: 2, branches: [branch] }],
       branches: { links: [branch], truncated: false },
@@ -262,21 +294,34 @@ describe("the operator mount", () => {
 
   it("settles a thread, and lists and counts the threads by it, as the web mount does", async () => {
     const { secret } = await harness.createKey(["threads:read", "threads:write"]);
-    const sent = await harness.operator(secret, "POST", "/s/builder/main/threads/1/messages", {
-      request_id: "o-1",
-      seen_through: 1,
-      text: "Merged, so done.",
-      settles: true,
-    });
+    const sent = await harness.operator(
+      secret,
+      "POST",
+      `/t/${harness.threadId("builder", "main", 1)}/messages`,
+      {
+        request_id: "o-1",
+        seen_through: 1,
+        text: "Merged, so done.",
+        settles: true,
+      },
+    );
     expect(codeOf(sent)).toBe("ok");
     await harness.agent(agent, "POST", "/s/builder/main/threads", newThread("r-2"));
     const only = await harness.operator(secret, "GET", "/threads?settled=only");
     expect(only.body).toMatchObject({
-      threads: [{ number: 1, settled_by: { kind: "person", name: "operator" } }],
+      threads: [
+        {
+          id: harness.threadId("builder", "main", 1),
+          settled_by: { kind: "person", name: "operator" },
+        },
+      ],
       total: 1,
     });
     const hidden = await harness.operator(secret, "GET", "/threads?settled=hide");
-    expect(hidden.body).toMatchObject({ threads: [{ number: 2 }], total: 1 });
+    expect(hidden.body).toMatchObject({
+      threads: [{ id: harness.threadId("builder", "main", 2) }],
+      total: 1,
+    });
     expect((hidden.body as { threads: object[] }).threads[0]).not.toHaveProperty("settled_by");
     const counts = await harness.operator(secret, "GET", "/threads/counts");
     expect(counts.body).toMatchObject({ settled: { any: 2, only: 1, hide: 1 } });
@@ -295,16 +340,26 @@ describe("the operator mount", () => {
   it("lists and counts the threads by pull request and branch, as the web mount does", async () => {
     const { secret } = await harness.createKey(["threads:read", "threads:write"]);
     const pull = { repo: "acme/agention", number: 135 };
-    const sent = await harness.operator(secret, "POST", "/s/builder/main/threads/1/messages", {
-      request_id: "o-1",
-      seen_through: 1,
-      pull_requests: [pull],
-    });
+    const sent = await harness.operator(
+      secret,
+      "POST",
+      `/t/${harness.threadId("builder", "main", 1)}/messages`,
+      {
+        request_id: "o-1",
+        seen_through: 1,
+        pull_requests: [pull],
+      },
+    );
     expect(codeOf(sent)).toBe("ok");
     const narrowed = `pull_request=${encodeURIComponent("Acme/Agention#135")}`;
     const listed = await harness.operator(secret, "GET", `/threads?${narrowed}`);
     expect(listed.body).toMatchObject({
-      threads: [{ number: 1, links: { pull_requests: 1, branches: 0, pull_request: pull } }],
+      threads: [
+        {
+          id: harness.threadId("builder", "main", 1),
+          links: { pull_requests: 1, branches: 0, pull_request: pull },
+        },
+      ],
       total: 1,
     });
     const none = await harness.operator(secret, "GET", "/threads?branch=acme/agention:main");
@@ -322,10 +377,42 @@ describe("the operator mount", () => {
   });
 });
 
+describe("searching by a thread's number", () => {
+  it("finds the thread beside those that mention it, alone or with other words, as the web mount does", async () => {
+    const { secret } = await harness.createKey(["threads:read"]);
+    const first = harness.threadId("builder", "main", 1);
+    await harness.agent(
+      agent,
+      "POST",
+      "/s/builder/main/threads",
+      newThread("r-2", { title: "Release checklist", text: `Follows #${first}.` }),
+    );
+    await harness.agent(agent, "POST", "/s/builder/main/threads", newThread("r-3"));
+    const mentioning = harness.threadId("builder", "main", 2);
+    const ids = async (search: string) => {
+      const path = `/threads?search=${encodeURIComponent(search)}`;
+      const listed = await harness.operator(secret, "GET", path);
+      expect(listed.body).toEqual((await harness.web("GET", path)).body);
+      return (listed.body as { threads: { id: number }[] }).threads.map(({ id }) => id).sort();
+    };
+    expect(await ids(`#${first}`)).toEqual([first, mentioning].sort());
+    expect(await ids(`#${first}.1`)).toContain(first);
+    // With other words, the thread stays only while they match it too.
+    expect(await ids(`#${first} follows`)).toEqual([mentioning]);
+    expect(await ids(`#${first} question`)).toEqual([first]);
+    const counts = await harness.operator(
+      secret,
+      "GET",
+      `/threads/counts?search=${encodeURIComponent(`#${first}`)}`,
+    );
+    expect(counts.body).toMatchObject({ unread: { any: 2 } });
+  });
+});
+
 describe("a key's credential", () => {
   // The refusal every bad key gets, whatever is wrong with it.
   async function refusalOf(authorization?: string): Promise<ErrorBody> {
-    const response = await harness.request("GET", "/api/operator/v1/threads", {
+    const response = await harness.request("GET", "/api/operator/v2/threads", {
       headers: authorization === undefined ? {} : { authorization },
     });
     expect(response.status).toBe(401);
@@ -382,7 +469,7 @@ describe("a key's credential", () => {
       cookie: `${sessionCookie}=${harness.cookie}`,
     });
     expect(codeOf(response)).toBe("unauthenticated");
-    const cookieAlone = await harness.request("GET", "/api/operator/v1/threads", {
+    const cookieAlone = await harness.request("GET", "/api/operator/v2/threads", {
       headers: { cookie: `${sessionCookie}=${harness.cookie}` },
     });
     expect(codeOf(cookieAlone)).toBe("unauthenticated");

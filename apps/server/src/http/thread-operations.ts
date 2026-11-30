@@ -11,7 +11,7 @@ import {
   threadFilesPage,
   threadFilesQuery,
   threadGetResult,
-  threadParams,
+  threadIdParams,
   unreadInput,
   uploadParams,
   uploadQuery,
@@ -31,20 +31,20 @@ import { fileBytes, serveFile } from "./files.ts";
 import { type DescribedSchema, operation } from "./operations.ts";
 import { receiveUpload, uploadBytes } from "./uploads.ts";
 
-// The operations on one thread and on its session's uploads, which every
-// mount shares, so the role, message and file checks have one handler each.
-// An agent's registration holds threads:write over its own session, so the
-// scopes these require check the same way on every mount. Each mount gives the
-// schema a message is sent with, since only the agent mount's carries the
-// session's status.
+// The operations on one thread, by its number across the system, and on a
+// session's uploads, which every mount shares, so the role, message and file
+// checks have one handler each. An agent's registration holds threads:write
+// over its own session, so the scopes these require check the same way on
+// every mount. Each mount gives the schema a message is sent with, since only
+// the agent mount's carries the session's status.
 export const threadOperations = (messageInput: DescribedSchema<AgentMessageSendInput>) => [
   operation({
     name: "getThread",
     method: "GET",
-    path: "/s/:agent/:session/threads/:thread",
+    path: "/t/:id",
     summary: "Read a thread with a page of its messages",
     scope: "threads:read",
-    params: threadParams,
+    params: threadIdParams,
     query: threadGetQuery,
     response: threadGetResult,
     handler: ({ store, identity, params, query }) => getThread(store, identity, params, query),
@@ -52,10 +52,10 @@ export const threadOperations = (messageInput: DescribedSchema<AgentMessageSendI
   operation({
     name: "sendMessage",
     method: "POST",
-    path: "/s/:agent/:session/threads/:thread/messages",
+    path: "/t/:id/messages",
     summary: "Write a message in a thread: asks, answers, withdrawals, text and references",
     scope: "threads:write",
-    params: threadParams,
+    params: threadIdParams,
     body: messageInput,
     response: writeResult,
     handler: ({ store, identity, params, body }) => sendMessage(store, identity, params, body),
@@ -63,10 +63,10 @@ export const threadOperations = (messageInput: DescribedSchema<AgentMessageSendI
   operation({
     name: "markRead",
     method: "POST",
-    path: "/s/:agent/:session/threads/:thread/read",
+    path: "/t/:id/read",
     summary: "Mark a thread read through a message",
     scope: "threads:write",
-    params: threadParams,
+    params: threadIdParams,
     body: markInput,
     response: cursorsResult,
     handler: ({ store, identity, params, body }) => markRead(store, identity, params, body),
@@ -74,10 +74,10 @@ export const threadOperations = (messageInput: DescribedSchema<AgentMessageSendI
   operation({
     name: "markUnread",
     method: "POST",
-    path: "/s/:agent/:session/threads/:thread/unread",
+    path: "/t/:id/unread",
     summary: "Mark a thread unread from a message on",
     scope: "threads:write",
-    params: threadParams,
+    params: threadIdParams,
     body: unreadInput,
     response: cursorsResult,
     handler: ({ store, identity, params, body }) => markUnread(store, identity, params, body),
@@ -85,10 +85,10 @@ export const threadOperations = (messageInput: DescribedSchema<AgentMessageSendI
   operation({
     name: "archiveThread",
     method: "POST",
-    path: "/s/:agent/:session/threads/:thread/archive",
+    path: "/t/:id/archive",
     summary: "Archive a thread through a message",
     scope: "threads:write",
-    params: threadParams,
+    params: threadIdParams,
     body: markInput,
     response: marksResult,
     handler: ({ store, identity, params, body }) => archiveThread(store, identity, params, body),
@@ -124,10 +124,10 @@ export const threadOperations = (messageInput: DescribedSchema<AgentMessageSendI
   operation({
     name: "listThreadFiles",
     method: "GET",
-    path: "/s/:agent/:session/threads/:thread/files",
+    path: "/t/:id/files",
     summary: "List the files a thread's live messages carry, each with its message, in pages",
     scope: "threads:read",
-    params: threadParams,
+    params: threadIdParams,
     query: threadFilesQuery,
     response: threadFilesPage,
     handler: ({ store, identity, params, query }) =>
@@ -136,7 +136,7 @@ export const threadOperations = (messageInput: DescribedSchema<AgentMessageSendI
   operation({
     name: "readFile",
     method: "GET",
-    path: "/s/:agent/:session/threads/:thread/messages/:seq/files/:name",
+    path: "/t/:id/messages/:seq/files/:name",
     summary:
       "Read a file a message carries, by the name it carries it under, whole or a range; " +
       "HEAD answers as GET does, without the bytes",

@@ -107,8 +107,10 @@ export class TestBridge {
 }
 
 export class BridgeHarness {
-  // The operator's side: the server's store, with a signed-in browser.
-  readonly server = new Harness();
+  // The operator's side: the server's store, with a signed-in browser, which
+  // starts with another session's threads unless options.otherThreads says
+  // otherwise (the server's Fixture).
+  readonly server: Harness;
   readonly home = realpathSync(mkdtempSync(path.join(tmpdir(), "agention-bridge-")));
   readonly bridges: TestBridge[] = [];
   readonly logged: string[] = [];
@@ -120,6 +122,20 @@ export class BridgeHarness {
   afterAnswer: ((request: Request) => void | Promise<void>) | undefined;
   #listening: Listening | undefined;
   #origin = "";
+
+  constructor(options: { otherThreads?: number } = {}) {
+    this.server = new Harness(
+      options.otherThreads === undefined ? {} : { otherThreads: options.otherThreads },
+    );
+  }
+
+  // threadId finds a session's thread by its number within the session, the
+  // nth thread the session holds, and answers its id, the number its tools
+  // name it by, as the server's Harness.threadId does. It throws when there
+  // is no such thread.
+  threadId(agent: string, session: string, number: number): number {
+    return this.server.threadId(agent, session, number);
+  }
 
   // start runs the server on 127.0.0.1 with the certificate for localhost, at
   // https://localhost and the port it listens on, unless options give another
@@ -319,14 +335,15 @@ export class BridgeHarness {
     return response.body as UploadResult;
   }
 
-  // operatorWrites sends a message to a thread as the operator, through the
-  // web API, and returns the message's sequence.
+  // operatorWrites sends a message to a session's thread, by its number within
+  // the session, as the operator, through the web API, and returns the
+  // message's sequence.
   async operatorWrites(
     thread: number,
     message: Record<string, unknown>,
     names: { agent: string; session: string } = { agent, session },
   ): Promise<number> {
-    const path = `/s/${names.agent}/${names.session}/threads/${thread}`;
+    const path = `/t/${this.threadId(names.agent, names.session, thread)}`;
     const read = await this.server.web("GET", path);
     const seenThrough = (read.body as { thread: { last_seq: number } }).thread.last_seq;
     const response = await this.server.web("POST", `${path}/messages`, {

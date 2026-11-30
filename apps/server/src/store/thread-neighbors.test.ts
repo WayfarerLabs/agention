@@ -10,8 +10,9 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ApiError } from "../errors.ts";
 import { createGroup, setSessionGroup } from "./groups-and-tags.ts";
 import { archiveThread, markRead } from "./marks.ts";
-import { type Agent, Fixture, hour, threadTarget } from "./test-fixture.ts";
+import { type Agent, Fixture, hour, unusedThreadId } from "./test-fixture.ts";
 import { findThreadNeighbors, listThreads } from "./thread-lists.ts";
+import type { ThreadTarget } from "./threads.ts";
 
 // The threads just above and below one in the operator's list.
 
@@ -30,10 +31,10 @@ afterEach(() => {
 type Query = Record<string, string>;
 
 // start begins a thread titled title, a millisecond after the last, so the
-// latest order is the order of creation reversed.
+// latest order is the order of creation reversed, and answers its id.
 function start(title: string, from: Agent = agent, fields: Record<string, unknown> = {}): number {
   fixture.advance(1);
-  return fixture.createThread(from, { title, ...fields }).number;
+  return fixture.createThread(from, { title, ...fields }).thread_id;
 }
 
 // around names the threads above and below a thread, by their titles.
@@ -41,7 +42,7 @@ function around(number: number, query: Query = {}, from: Agent = agent) {
   const found: ThreadNeighbors = findThreadNeighbors(
     fixture.store,
     fixture.operator,
-    threadTarget(from, number),
+    fixture.threadTarget(from, number),
     threadsView.parse(query),
   );
   return [found.above?.title, found.below?.title];
@@ -52,9 +53,8 @@ const listed = (query: Query) =>
     .threads;
 const titles = (query: Query) => listed(query).map((thread) => thread.title);
 
-// keyOf names a thread by where it is.
-const keyOf = (thread: { agent: string; session: string; number: number } | undefined) =>
-  thread === undefined ? undefined : `${thread.agent}/${thread.session}/${thread.number}`;
+// keyOf names a thread by its number.
+const keyOf = (thread: { id: number } | undefined) => thread?.id;
 
 describe("the threads above and below", () => {
   it("are the rows around each thread in the list, under every order, direction and grouping", () => {
@@ -88,7 +88,7 @@ describe("the threads above and below", () => {
     }
     start("m4", agent, { topic: "auth" });
     start("s4", side, { asks: [{ question: "q", answer_by: at(1), priority: "low" }] });
-    markRead(fixture.store, fixture.operator, threadTarget(side, 1), { through: 1 });
+    markRead(fixture.store, fixture.operator, fixture.threadTarget(side, 1), { through: 1 });
     const groupings: (ThreadGrouping | undefined)[] = [undefined, ...threadGrouping.options];
     for (const sort of threadSort.options) {
       for (const reverse of ["false", "true"]) {
@@ -100,7 +100,7 @@ describe("the threads above and below", () => {
             const found = findThreadNeighbors(
               fixture.store,
               fixture.operator,
-              { agent: thread.agent, session: thread.session, thread: thread.number },
+              { id: thread.id },
               threadsView.parse(query),
             );
             expect([query, keyOf(thread), keyOf(found.above), keyOf(found.below)]).toEqual([
@@ -120,7 +120,7 @@ describe("the threads above and below", () => {
       start(title);
     }
     fixture.advance(1);
-    fixture.write(agent.identity, threadTarget(agent, 1), { text: "Later." });
+    fixture.write(agent.identity, fixture.threadTarget(agent, 1), { text: "Later." });
     expect(titles({ sort: "latest" })).toEqual(["one", "three", "two"]);
     expect(around(1, { sort: "latest" })).toEqual([undefined, "three"]);
   });
@@ -129,7 +129,7 @@ describe("the threads above and below", () => {
     for (const title of ["one", "two", "three"]) {
       start(title);
     }
-    markRead(fixture.store, fixture.operator, threadTarget(agent, 2), { through: 1 });
+    markRead(fixture.store, fixture.operator, fixture.threadTarget(agent, 2), { through: 1 });
     expect(titles({ sort: "latest", unread: "true" })).toEqual(["three", "one"]);
     expect(around(2, { sort: "latest", unread: "true" })).toEqual(["three", "one"]);
   });
@@ -138,7 +138,7 @@ describe("the threads above and below", () => {
     for (const title of ["one", "two", "three"]) {
       start(title);
     }
-    archiveThread(fixture.store, fixture.operator, threadTarget(agent, 2), { through: 1 });
+    archiveThread(fixture.store, fixture.operator, fixture.threadTarget(agent, 2), { through: 1 });
     expect(titles({ sort: "latest" })).toEqual(["three", "one"]);
     expect(around(2, { sort: "latest" })).toEqual(["three", "one"]);
   });
@@ -158,7 +158,7 @@ describe("the threads above and below", () => {
 
     it("leave its group where the list shows it, once the unread filter leaves it out", () => {
       start("s2", side);
-      markRead(fixture.store, fixture.operator, threadTarget(side, 2), { through: 1 });
+      markRead(fixture.store, fixture.operator, fixture.threadTarget(side, 2), { through: 1 });
       const unread = { ...grouped, unread: "true" };
       expect(titles(unread)).toEqual(["m2", "m1", "s1"]);
       expect(around(2, unread, side)).toEqual(["m1", "s1"]);
@@ -166,7 +166,7 @@ describe("the threads above and below", () => {
 
     it("leave its group where the list shows it, once archived", () => {
       start("s2", side);
-      archiveThread(fixture.store, fixture.operator, threadTarget(side, 2), { through: 1 });
+      archiveThread(fixture.store, fixture.operator, fixture.threadTarget(side, 2), { through: 1 });
       expect(titles(grouped)).toEqual(["m2", "m1", "s1"]);
       expect(around(2, grouped, side)).toEqual(["m1", "s1"]);
     });
@@ -174,7 +174,7 @@ describe("the threads above and below", () => {
     it("place a group holding no other thread of the list by that thread", () => {
       const other = fixture.registerAgent("builder", "other");
       start("o1", other);
-      markRead(fixture.store, fixture.operator, threadTarget(other, 1), { through: 1 });
+      markRead(fixture.store, fixture.operator, fixture.threadTarget(other, 1), { through: 1 });
       const unread = { ...grouped, unread: "true" };
       expect(titles(unread)).toEqual(["m2", "m1", "s1"]);
       expect(around(1, unread, other)).toEqual([undefined, "m2"]);
@@ -193,20 +193,15 @@ describe("the threads above and below", () => {
   it("refuse an unknown thread, and a thread of a session the identity does not reach, as not_found", () => {
     start("one");
     const other = fixture.registerAgent("reviewer", "main");
-    const refused = (from: Agent, number: number) => {
+    const refused = (thread: ThreadTarget) => {
       try {
-        findThreadNeighbors(
-          fixture.store,
-          other.identity,
-          threadTarget(from, number),
-          threadsView.parse({}),
-        );
+        findThreadNeighbors(fixture.store, other.identity, thread, threadsView.parse({}));
       } catch (error) {
         return error instanceof ApiError ? error.code : error;
       }
       return "answered";
     };
-    expect(refused(agent, 1)).toBe("not_found");
-    expect(refused(other, 9)).toBe("not_found");
+    expect(refused(fixture.threadTarget(agent, 1))).toBe("not_found");
+    expect(refused({ id: unusedThreadId })).toBe("not_found");
   });
 });

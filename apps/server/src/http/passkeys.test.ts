@@ -337,7 +337,7 @@ describe("a later passkey link", () => {
     expect(codeOf(created)).toBe("ok");
     const { secret } = created.body as { secret: string };
     const withKey = () =>
-      server.app.request("/api/operator/v1/threads", {
+      server.app.request("/api/operator/v2/threads", {
         headers: { host: new URL(server.origin).host, authorization: `Bearer ${secret}` },
       });
     expect((await withKey()).status).toBe(200);

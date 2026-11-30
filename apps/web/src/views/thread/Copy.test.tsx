@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ask, message } from "../../test-support.tsx";
-import { detailOf, ThreadPageTest } from "./thread-test-support.tsx";
+import { detailOf, option, ThreadPageTest } from "./thread-test-support.tsx";
 
 const text = "**Ship** it today.";
 const detail = "## Plan\n\n- Tag the release";
@@ -142,5 +142,40 @@ describe("copying a message", () => {
     expect(screen.queryByRole("button", { name: "Copy message 2" })).toBeNull();
     fireEvent.click(document.querySelector("#message-1 summary") as Element);
     await waitFor(() => copyButton(1));
+  });
+});
+
+describe("copying a message's address", () => {
+  let page: ThreadPageTest;
+
+  beforeEach(() => {
+    page = new ThreadPageTest();
+  });
+
+  afterEach(() => {
+    cleanup();
+    Reflect.deleteProperty(navigator, "clipboard");
+    expect(page.api.unhandled).toEqual([]);
+  });
+
+  // What the message says after its head, of how copying went.
+  const said = (seq: number) =>
+    article(seq).querySelector('.message-head ~ [role="status"]')?.textContent ?? "";
+
+  it("copies the whole address that opens the thread at the message, and says it did", async () => {
+    const writeText = clipboard();
+    await page.openWith([message(1, { text }), message(2, { text })]);
+    fireEvent.click(option(2, "Copy address"));
+    await waitFor(() => expect(writeText).toHaveBeenCalledTimes(1));
+    expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/t/41.2`);
+    await waitFor(() => expect(said(2)).not.toBe(""));
+    expect(said(1)).toBe("");
+  });
+
+  it("shows the address where the clipboard refuses, to copy by hand", async () => {
+    clipboard(true);
+    await page.openWith([message(1, { text })]);
+    fireEvent.click(option(1, "Copy address"));
+    await waitFor(() => expect(said(1)).toContain(`${window.location.origin}/t/41.1`));
   });
 });

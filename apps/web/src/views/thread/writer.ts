@@ -13,10 +13,12 @@ import { ApiFailure, describeFailure, request, threadPath } from "../../api.ts";
 import { newRequestId, useUnauthenticatedCheck } from "../../data.ts";
 import { useSession } from "../../session.tsx";
 
+// A thread, by its number, with its session's names, which its uploads go
+// to.
 export interface ThreadTarget {
+  id: number;
   agent: string;
   session: string;
-  number: number;
 }
 
 // An answer as the operator writes it on an ask's card: the suggested answers
@@ -420,7 +422,7 @@ export function useWriter(target: ThreadTarget, onWritten: (reached?: number) =>
     setMissedState(value);
   }, []);
   const attempt = useRef<{ content: string; requestId: string; seenThrough: number }>(undefined);
-  const { agent, session, number } = target;
+  const { id } = target;
 
   // run runs one request, keeping why it failed: the missed messages when it
   // was stale, the failure otherwise.
@@ -453,12 +455,12 @@ export function useWriter(target: ThreadTarget, onWritten: (reached?: number) =>
   const markRead = useCallback(
     (through: number) =>
       run(() =>
-        request<CursorsResult>("POST", threadPath(agent, session, number, "/read"), {
+        request<CursorsResult>("POST", threadPath(id, "/read"), {
           csrf,
           body: { through },
         }),
       ),
-    [agent, session, number, csrf, run],
+    [id, csrf, run],
   );
 
   const send = useCallback(
@@ -478,7 +480,7 @@ export function useWriter(target: ThreadTarget, onWritten: (reached?: number) =>
         return undefined;
       }
       const result = await run(() =>
-        request<WriteResult>("POST", threadPath(agent, session, number, "/messages"), {
+        request<WriteResult>("POST", threadPath(id, "/messages"), {
           csrf,
           body: { ...content, request_id: requestId, seen_through: seenThrough },
         }),
@@ -494,7 +496,7 @@ export function useWriter(target: ThreadTarget, onWritten: (reached?: number) =>
       onWritten(result.done.seq);
       return { written: result.done.seq };
     },
-    [agent, session, number, csrf, run, markRead, onWritten],
+    [id, csrf, run, markRead, onWritten],
   );
 
   const write = useCallback(

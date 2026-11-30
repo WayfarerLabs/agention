@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ApiError } from "../errors.ts";
 import type { Identity } from "../identity.ts";
 import { archiveThread, bulkArchive, bulkRead, markRead, markUnread } from "./marks.ts";
-import { type Agent, Fixture, threadTarget } from "./test-fixture.ts";
+import { type Agent, Fixture, unusedThreadId } from "./test-fixture.ts";
 import { listSessionThreads, listThreads } from "./thread-lists.ts";
 
 let fixture: Fixture;
@@ -18,7 +18,7 @@ afterEach(() => {
   fixture.close();
 });
 
-const target = (number = 1) => threadTarget(agent, number);
+const target = (number = 1) => fixture.threadTarget(agent, number);
 
 function failure(fn: () => unknown): { code: string; field: string | undefined } {
   try {
@@ -43,17 +43,21 @@ const archive = (through: number, identity: Identity = fixture.operator, number 
 // query as its route reads it.
 type ListQuery = Record<string, string>;
 function operatorList(query: ListQuery = {}): number[] {
-  return listThreads(fixture.store, fixture.operator, threadsQuery.parse(query)).threads.map(
-    (thread) => thread.number,
+  return fixture.numbersIn(
+    agent,
+    listThreads(fixture.store, fixture.operator, threadsQuery.parse(query)).threads,
   );
 }
 function agentList(query: ListQuery = {}): number[] {
-  return listSessionThreads(
-    fixture.store,
-    agent.identity,
-    agent.target,
-    sessionThreadsQuery.parse(query),
-  ).threads.map((thread) => thread.number);
+  return fixture.numbersIn(
+    agent,
+    listSessionThreads(
+      fixture.store,
+      agent.identity,
+      agent.target,
+      sessionThreadsQuery.parse(query),
+    ).threads,
+  );
 }
 
 const unreadCount = (identity: Identity = fixture.operator) =>
@@ -187,9 +191,14 @@ describe("archived threads", () => {
   // The operator's list, archived threads included, with each archived one
   // marked.
   const archivedForOperator = () =>
-    listThreads(fixture.store, fixture.operator, threadsQuery.parse({ include_archived: "true" }))
-      .threads.filter((thread) => thread.archived)
-      .map((thread) => thread.number);
+    fixture.numbersIn(
+      agent,
+      listThreads(
+        fixture.store,
+        fixture.operator,
+        threadsQuery.parse({ include_archived: "true" }),
+      ).threads.filter((thread) => thread.archived),
+    );
 
   it("stays archived until another party's live message follows the caller's archive mark", () => {
     fixture.createThread(agent);
@@ -270,11 +279,8 @@ describe("archived threads", () => {
 });
 
 describe("bulk marks", () => {
-  const shown = (number: number, through: number) => ({
-    ...agent.target,
-    thread: number,
-    through,
-  });
+  const shown = (number: number, through: number) => ({ thread_id: target(number).id, through });
+  const named = (number: number) => ({ thread_id: target(number).id });
 
   it("read each thread through the message the list showed, so a later one stays unread", () => {
     fixture.createThread(agent);
@@ -284,8 +290,8 @@ describe("bulk marks", () => {
       threads: [shown(1, 1), shown(2, 1)],
     });
     expect(result.threads).toEqual([
-      { ...agent.target, thread: 1, cursors: { requester: 1, audience: 1 } },
-      { ...agent.target, thread: 2, cursors: { requester: 2, audience: 1 } },
+      { ...named(1), cursors: { requester: 1, audience: 1 } },
+      { ...named(2), cursors: { requester: 2, audience: 1 } },
     ]);
     expect(operatorList({ include_archived: "true", unread: "true" })).toEqual([2]);
   });
@@ -299,10 +305,10 @@ describe("bulk marks", () => {
       code: "invalid_input",
       field: "threads.1.through",
     });
-    expect(attempt([shown(1, 1), shown(3, 1)])).toEqual({ code: "not_found", field: "threads.1" });
-    expect(
-      attempt([shown(1, 1), { agent: "nobody", session: "main", thread: 1, through: 1 }]),
-    ).toEqual({ code: "not_found", field: "threads.1" });
+    expect(attempt([shown(1, 1), { thread_id: unusedThreadId, through: 1 }])).toEqual({
+      code: "not_found",
+      field: "threads.1",
+    });
     expect(operatorList({ include_archived: "true", unread: "true" })).toEqual([2, 1]);
   });
 
@@ -320,10 +326,10 @@ describe("bulk marks", () => {
     // A skipped thread names its open asks by number.
     expect(result).toEqual({
       archived: [
-        { ...agent.target, thread: 1, marks: { read_through: 0, archived_through: 1 } },
-        { ...agent.target, thread: 3, marks: { read_through: 0, archived_through: 1 } },
+        { ...named(1), marks: { read_through: 0, archived_through: 1 } },
+        { ...named(3), marks: { read_through: 0, archived_through: 1 } },
       ],
-      skipped: [{ ...agent.target, thread: 2, open_asks: [1, 2] }],
+      skipped: [{ ...named(2), open_asks: [1, 2] }],
     });
     expect(operatorList()).toEqual([2, 3]);
   });

@@ -180,16 +180,16 @@ describe("a row's pull requests and branches", () => {
       .map((link) => link.getAttribute("href"));
 
   const one = threadSummary({
-    number: 1,
+    id: 1,
     title: "About one",
     links: { pull_requests: 1, branches: 0, pull_request: pull },
   });
   const several = threadSummary({
-    number: 2,
+    id: 2,
     title: "About several",
     links: { pull_requests: 2, branches: 1 },
   });
-  const none = threadSummary({ number: 3, title: "About none" });
+  const none = threadSummary({ id: 3, title: "About none" });
 
   it("show its one entry beside the row's link, adding its filter to the list on screen", async () => {
     serve([one, several, none]);

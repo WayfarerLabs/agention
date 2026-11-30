@@ -13,13 +13,13 @@ import {
   type SetStateAction,
   useCallback,
   useEffect,
-  useLayoutEffect,
   useId,
+  useLayoutEffect,
   useRef,
   useState,
 } from "react";
 import { describeFailure } from "../../api.ts";
-import { MenuItem, OptionsMenu, Status } from "../../components.tsx";
+import { MenuItem, OptionsMenu, Status, ThreadTitle } from "../../components.tsx";
 import { CopyButton, useCopy } from "../../copy.tsx";
 import { Icon, Mark } from "../../icons.tsx";
 import { useFieldShortcuts } from "../../keyboard.tsx";
@@ -28,6 +28,7 @@ import {
   authorName,
   effortLabel,
   impactLabel,
+  messageName,
   otherLabel,
   priorityLabel,
   quoted,
@@ -36,6 +37,7 @@ import {
 } from "../../format.tsx";
 import { ExternalLink, type FileLinks, liveUrl, Markdown } from "../../markdown/Markdown.tsx";
 import { ThreadLink } from "../../router.tsx";
+import { threadHref } from "../../routes.ts";
 import { useDictationInto } from "../../voice/Dictation.tsx";
 import {
   speak,
@@ -131,6 +133,8 @@ export interface MessageContext {
   actions?: MessageActions | undefined;
   // The latest message the agent has read, when known.
   agentRead?: number | undefined;
+  // The message the page's address names, which is marked as its target.
+  addressed?: number | undefined;
 }
 
 // MessageDetail is a message's detail, folded into one Details line under
@@ -174,14 +178,9 @@ function MessageDetail({
 }
 
 // References lists links to things outside Agention and to other threads of
-// the session. Only a URL that passes the link rule is live.
-export function References({
-  references,
-  target,
-}: {
-  references: Reference[];
-  target: ThreadTarget;
-}) {
+// the session, each led by its number, as in "#123 Release checklist". Only a
+// URL that passes the link rule is live.
+export function References({ references }: { references: Reference[] }) {
   return (
     <ul className="references">
       {references.map((reference, index) => {
@@ -192,9 +191,9 @@ export function References({
               <ExternalLink url={url} text={reference.label}>
                 {reference.label}
               </ExternalLink>
-            ) : reference.thread !== undefined ? (
-              <ThreadLink agent={target.agent} session={target.session} thread={reference.thread}>
-                {reference.label}
+            ) : reference.thread_id !== undefined ? (
+              <ThreadLink id={reference.thread_id}>
+                <ThreadTitle thread={{ id: reference.thread_id, title: reference.label }} />
               </ThreadLink>
             ) : (
               reference.label
@@ -205,12 +204,10 @@ export function References({
                 <code>{reference.identifier}</code>
               </>
             )}
-            {url !== undefined && reference.thread !== undefined && (
+            {url !== undefined && reference.thread_id !== undefined && (
               <>
                 {" "}
-                <ThreadLink agent={target.agent} session={target.session} thread={reference.thread}>
-                  #{reference.thread}
-                </ThreadLink>
+                <ThreadLink id={reference.thread_id}>#{reference.thread_id}</ThreadLink>
               </>
             )}
             {url === undefined && reference.url !== undefined && <> {reference.url}</>}
@@ -446,22 +443,25 @@ function AskCard({
   // A withdrawn ask says where and why first, whatever became of its message
   // since; then one whose message was replaced says whether the replacement
   // revised it, retracted the message, or replaced it otherwise.
+  const name = (seq: number) => messageName(context.target.id, seq);
+  const replacedBy =
+    message.live || message.replaced_by === undefined ? undefined : name(message.replaced_by);
   const state =
     ask.withdrawal !== undefined
-      ? `Withdrawn in #${ask.withdrawal.seq}: ${ask.withdrawal.reason}`
-      : !message.live
+      ? `Withdrawn in ${name(ask.withdrawal.seq)}: ${ask.withdrawal.reason}`
+      : replacedBy !== undefined
         ? replacement?.asks !== undefined
-          ? `Revised in #${message.replaced_by}.`
+          ? `Revised in ${replacedBy}.`
           : replacement !== undefined && !carriesAPart(replacement)
-            ? `Retracted in #${message.replaced_by}.`
-            : `Replaced by #${message.replaced_by}.`
+            ? `Retracted in ${replacedBy}.`
+            : `Replaced by ${replacedBy}.`
         : ask.open
           ? "Open."
           : ask.answer === undefined
             ? "Answered."
             : ask.answer.declined
-              ? `Declined in #${ask.answer.seq}.`
-              : `Answered in #${ask.answer.seq}.`;
+              ? `Declined in ${name(ask.answer.seq)}.`
+              : `Answered in ${name(ask.answer.seq)}.`;
   const facts = (
     <>
       <p className="ask-state">{state}</p>
@@ -795,24 +795,18 @@ function AnswerEvent({
 
 // What a message does besides its text: replace or retract another, answer
 // asks, withdraw asks, set the topic, settle the thread.
-function Events({
-  message,
-  find,
-}: {
-  message: Message;
-  find: (seq: number) => Message | undefined;
-}) {
+function Events({ message, context }: { message: Message; context: MessageContext }) {
+  const replaces =
+    message.replaces === undefined ? undefined : messageName(context.target.id, message.replaces);
   return (
     <>
-      {message.replaces !== undefined && (
+      {replaces !== undefined && (
         <p className="event">
-          {!carriesAPart(message)
-            ? `Retracted #${message.replaces}.`
-            : `Replaces #${message.replaces}.`}
+          {!carriesAPart(message) ? `Retracted ${replaces}.` : `Replaces ${replaces}.`}
         </p>
       )}
       {message.answers?.map((answer) => (
-        <AnswerEvent key={answer.ask} answer={answer} find={find} />
+        <AnswerEvent key={answer.ask} answer={answer} find={context.find} />
       ))}
       {message.withdrawals?.map((withdrawal) => (
         <p key={withdrawal.ask} className="event">
@@ -905,7 +899,7 @@ function useReadAloud(
   if (!speechSupported()) {
     return { options: [], failed: false };
   }
-  const key = `${target.agent}/${target.session}/${target.number}#${message.seq}`;
+  const key = messageName(target.id, message.seq);
   const options: Option[] = [
     speaking === key
       ? { label: "Stop", disabled: false, replaces: false, choose: stopSpeaking }
@@ -1037,10 +1031,20 @@ function MessageBody({
   // open.
   const [detailOpen, setDetailOpen] = useState(false);
   const copying = useCopy();
+  const copyingLink = useCopy();
+  const name = messageName(context.target.id, message.seq);
+  // The message's address, which opens its thread at it.
+  const link = new URL(threadHref(context.target.id, message.seq), window.location.origin).href;
   const markdown = markdownOf(message, detailOpen);
-  const options = [
+  const options: Option[] = [
     ...(actions !== undefined && message.live ? optionsOf(message, actions) : []),
     ...readAloud.options,
+    {
+      label: "Copy address",
+      disabled: false,
+      replaces: false,
+      choose: () => copyingLink.copy(link),
+    },
   ];
   return (
     <>
@@ -1048,7 +1052,7 @@ function MessageBody({
         <p>
           <MessageReadMark message={message} unread={unread} />{" "}
           <span className="author">{authorName(message.author)}</span> ·{" "}
-          <Time value={message.created_at} /> · #{message.seq}
+          <Time value={message.created_at} /> · {name}
           {actions !== undefined && message.seq <= actions.archivedThrough && (
             <>
               {" "}
@@ -1083,8 +1087,14 @@ function MessageBody({
       {copying.outcome === "refused" && (
         <Status>This browser refused to copy this message: select it to copy it by hand.</Status>
       )}
+      {copyingLink.outcome === "copied" && <Status>Copied the address of {name}.</Status>}
+      {copyingLink.outcome === "refused" && (
+        <Status>
+          This browser refused to copy the address of {name}: it is {link}
+        </Status>
+      )}
       {message.seq === 1 && <p className="event">Started this thread.</p>}
-      <Events message={message} find={context.find} />
+      <Events message={message} context={context} />
       {message.text !== undefined && <Markdown text={message.text} files={files.links} />}
       {message.detail !== undefined && (
         <MessageDetail
@@ -1095,9 +1105,7 @@ function MessageBody({
           setOpen={setDetailOpen}
         />
       )}
-      {message.references !== undefined && (
-        <References references={message.references} target={context.target} />
-      )}
+      {message.references !== undefined && <References references={message.references} />}
       <MessageCodeLinks
         pullRequests={message.pull_requests}
         branches={message.branches}
@@ -1125,6 +1133,11 @@ export function MessageView({
   menu?: OpenMenu | undefined;
 }) {
   const label = `Message ${message.seq} by ${authorName(message.author)}`;
+  const name = (seq: number) => messageName(context.target.id, seq);
+  // The message the page's address names is marked as its target, and takes
+  // focus from script as the page opens at it, replaced or not.
+  const addressed = context.addressed === message.seq;
+  const current = addressed ? "location" : undefined;
   if (!message.live) {
     // A replacement carrying nothing retracts the message.
     const replacement =
@@ -1134,13 +1147,19 @@ export function MessageView({
       <article
         id={`message-${message.seq}`}
         data-seq={message.seq}
+        tabIndex={addressed ? -1 : undefined}
         className="message replaced"
         aria-label={label}
+        aria-current={current}
       >
         <details>
           <summary>
-            #{message.seq} by {authorName(message.author)},{" "}
-            {retracted ? "retracted in" : "replaced by"} #{message.replaced_by}
+            {name(message.seq)} by {authorName(message.author)}
+            {message.replaced_by !== undefined && (
+              <>
+                , {retracted ? "retracted in" : "replaced by"} {name(message.replaced_by)}
+              </>
+            )}
             {context.actions !== undefined && message.seq <= context.actions.archivedThrough && (
               <>
                 {" "}
@@ -1161,6 +1180,7 @@ export function MessageView({
       tabIndex={-1}
       className={unread ? "message unread" : "message"}
       aria-label={label}
+      aria-current={current}
     >
       <MessageBody message={message} context={context} unread={unread} menu={menu} />
     </article>

@@ -9,16 +9,21 @@ This page says how to call it. Every operation, with its scope, parameters and a
 
 ## Calling it
 
-The operator API is at your origin under `/api/operator/v1/`.
+The operator API is at your origin under `/api/operator/v2/`.
 
 - **Every request carries an API key** as a bearer token, `Authorization: Bearer agention_...`, and
   no cookie: a request carrying one is refused.
 - **A key that is mistyped, revoked or expired** is refused as `unauthenticated`, status 401.
 - **An operation outside the key's scopes** answers `not_found`, status 404, as if it did not exist.
-- **A version changes only by additions**, so a program written against version 1 keeps working
+- **A thread is named by its number**, one across all of Agention, as the web UI shows it: thread
+  `#123` is `/t/123`, its object's `id` is `123`, and a field pointing at a thread, such as a
+  reference's or a bulk action's, is `thread_id`. Searching the thread list for `#123` keeps that
+  thread beside those whose messages mention it.
+- **A version changes only by additions**, so a program written against version 2 keeps working
   while the server serves it, as long as it ignores fields it does not know. Until 1.0, what a field
   or value means may also change within a version; the changelog marks each such change as breaking.
-  `GET /api/operator` lists the versions the server serves.
+  A new version may also take an old one's place. `GET /api/operator` lists the versions the server
+  serves.
 - **Each key has a rate budget of its own** ([Rate budgets](operator-guide.md#rate-budgets)).
 
 ## Reference
@@ -38,8 +43,8 @@ you can read so it stays out of your shell's history:
 origin=https://agention.example.com
 key="$(cat ~/.config/my-tool/agention-key)"
 auth() { printf 'Authorization: Bearer %s\n' "$key"; }
-curl -sS -H @<(auth) "$origin/api/operator/v1/sessions"
-curl -sS -H @<(auth) "$origin/api/operator/v1/wait?wait=25"
+curl -sS -H @<(auth) "$origin/api/operator/v2/sessions"
+curl -sS -H @<(auth) "$origin/api/operator/v2/wait?wait=25"
 ```
 
 `-H @<(auth)` has curl read the header from a file that bash's own `printf` writes, which keeps the
@@ -62,24 +67,25 @@ counts against your own pending uploads, and you can name it in a message from t
 Continuing the example, with `threads:write`:
 
 ```bash
-s="$origin/api/operator/v1/s/builder/main"
+s="$origin/api/operator/v2/s/builder/main"
+t="$origin/api/operator/v2/t/1287"
 curl -sS -H @<(auth) -H 'Content-Type: text/plain' --data-binary @build.log \
   "$s/uploads?name=build.log"
 curl -sS -H @<(auth) -H 'Content-Type: application/json' \
   -d '{"request_id":"log-1","seen_through":4,"attachments":[{"upload":"<upload>"}]}' \
-  "$s/threads/12/messages"
-curl -sS -H @<(auth) "$s/threads/12/files"
-curl -sS -H @<(auth) -o fetched.log "$s/threads/12/messages/5/files/build.log"
-curl -sS -H @<(auth) -H 'Range: bytes=-4096' "$s/threads/12/messages/5/files/build.log"
+  "$t/messages"
+curl -sS -H @<(auth) "$t/files"
+curl -sS -H @<(auth) -o fetched.log "$t/messages/5/files/build.log"
+curl -sS -H @<(auth) -H 'Range: bytes=-4096' "$t/messages/5/files/build.log"
 ```
 
 In order, these:
 
 1. Upload `build.log`, its bytes as they are, declaring its type in `Content-Type`. The answer holds
    its reference, `upload`. Until a message names it, `POST $s/uploads/<upload>/remove` removes it.
-2. Name the upload in a message to thread 12 of `builder/main`, with `seen_through` the latest
-   message you have seen there. Once a message carries a file it stays with that message for good,
-   and removing it is refused.
+2. Name the upload in a message to thread `#1287`, one of `builder/main`'s, with `seen_through` the
+   latest message you have seen there. Once a message carries a file it stays with that message for
+   good, and removing it is refused.
 3. List the thread's files, each with the message that carries it.
 4. Read one by that message and its name there, here message 5, into `fetched.log`.
 5. Read only its final 4 KiB, answered `206`. The server answers one range as asked, a range outside

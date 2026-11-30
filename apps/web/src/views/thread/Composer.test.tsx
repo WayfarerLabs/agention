@@ -1859,14 +1859,14 @@ describe("where sending goes", () => {
   }
 
   // The thread the server finds beside this one, and where it asks.
-  const next = threadSummary({ number: 2, title: "The next one", unread: 0 });
+  const next = threadSummary({ id: 2, title: "The next one", unread: 0 });
   const neighbors = `${path}/neighbors`;
 
   // serveNext answers that thread 2 is beside this one, below it unless said
   // otherwise, and serves thread 2.
   function serveNext(side: "above" | "below" = "below"): void {
     page.api.on("GET", neighbors, { body: { [side]: next } });
-    page.api.on("GET", "/s/builder/main/threads/2", { body: threadAnswer(next, [message(1)]) });
+    page.api.on("GET", "/t/2", { body: threadAnswer(next, [message(1)]) });
   }
 
   afterEach(() => {
@@ -1936,7 +1936,7 @@ describe("where sending goes", () => {
       const entries = window.history.length;
       fireEvent.change(textBox(), { target: { value: "Noted." } });
       fireEvent.click(sendButton());
-      await waitFor(() => expect(where()).toBe("/s/builder/main/threads/2"));
+      await waitFor(() => expect(where()).toBe("/t/2"));
       expect(window.history.length).toBe(entries + 1);
       expect(window.history.state).toMatchObject({ from: list });
       expect(page.api.callsTo("POST", `${path}/archive`)).toEqual([]);
@@ -1979,7 +1979,7 @@ describe("where sending goes", () => {
     const entries = window.history.length;
     fireEvent.click(choice(/^SQLite/));
     fireEvent.click(sendButton());
-    await waitFor(() => expect(where()).toBe("/s/builder/main/threads/2"));
+    await waitFor(() => expect(where()).toBe("/t/2"));
     expect(window.history.length).toBe(entries);
     // The archive went after the answer landed.
     expect(posted()).toEqual([`${path}/messages`, `${path}/archive`]);
@@ -2069,7 +2069,7 @@ describe("where sending goes", () => {
     await waitFor(() => expect(page.api.callsTo("GET", neighbors)).toHaveLength(1));
     expect(sendButton().disabled).toBe(true);
     release();
-    await waitFor(() => expect(where()).toBe("/s/builder/main/threads/2"));
+    await waitFor(() => expect(where()).toBe("/t/2"));
     expect(page.api.callsTo("POST", `${path}/archive`)).toHaveLength(1);
   });
 
@@ -2111,7 +2111,7 @@ describe("where sending goes", () => {
     fireEvent.click(sendButton());
     await waitFor(() => expect(page.writes()).toHaveLength(1));
     pressBelow();
-    await waitFor(() => expect(where()).toBe("/s/builder/main/threads/2"));
+    await waitFor(() => expect(where()).toBe("/t/2"));
   });
 
   it("holds After sending while the page moves on, so a send on its way keeps the choice it went with", async () => {
@@ -2129,7 +2129,7 @@ describe("where sending goes", () => {
     await waitFor(() => expect(composerSays()).not.toBe(""));
     expect(after().value).toBe("stay");
     release();
-    await waitFor(() => expect(where()).toBe("/s/builder/main/threads/2"));
+    await waitFor(() => expect(where()).toBe("/t/2"));
     expect(page.api.callsTo("POST", `${path}/archive`)).toEqual([]);
   });
 
@@ -2147,7 +2147,7 @@ describe("where sending goes", () => {
     await waitFor(() => expect(composerSays()).not.toBe(""));
     expect(composerSays()).not.toContain(described);
     release();
-    await waitFor(() => expect(where()).toBe("/s/builder/main/threads/2"));
+    await waitFor(() => expect(where()).toBe("/t/2"));
   });
 
   it("says beside Send why a send's way on failed, after what was sent", async () => {
@@ -2179,7 +2179,7 @@ describe("where sending goes", () => {
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(page.writes()).toEqual([]);
     release();
-    await waitFor(() => expect(where()).toBe("/s/builder/main/threads/2"));
+    await waitFor(() => expect(where()).toBe("/t/2"));
   });
 
   it("holds Thread above and Thread below back while a message that will archive is on its way", async () => {
@@ -2202,7 +2202,7 @@ describe("where sending goes", () => {
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(where()).toBe(path);
     release();
-    await waitFor(() => expect(where()).toBe("/s/builder/main/threads/2"));
+    await waitFor(() => expect(where()).toBe("/t/2"));
     expect(page.api.callsTo("POST", `${path}/archive`)).toHaveLength(1);
   });
 
@@ -2246,7 +2246,7 @@ describe("where sending goes", () => {
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(page.api.callsTo("POST", `${path}/archive`)).toEqual([]);
     release();
-    await waitFor(() => expect(where()).toBe("/s/builder/main/threads/2"));
+    await waitFor(() => expect(where()).toBe("/t/2"));
     expect(page.seenThrough()).toEqual([1, 2]);
     expect(page.api.callsTo("POST", `${path}/archive`).map((call) => call.body)).toEqual([
       { through: 4 },
@@ -2271,7 +2271,7 @@ describe("where sending goes", () => {
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(page.api.callsTo("POST", `${path}/archive`)).toEqual([]);
     release();
-    await waitFor(() => expect(where()).toBe("/s/builder/main/threads/2"));
+    await waitFor(() => expect(where()).toBe("/t/2"));
     expect(page.api.callsTo("POST", `${path}/archive`)).toHaveLength(1);
   });
 

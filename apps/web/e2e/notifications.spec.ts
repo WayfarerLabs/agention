@@ -16,7 +16,7 @@
 import type { BrowserContext, Page, Worker } from "@playwright/test";
 import type { NotificationsState, WriteResult } from "@wayfarerlabs/agention-api";
 import { Agent } from "./agent.ts";
-import { signIn, threads } from "./files.ts";
+import { signIn, startOtherThread, threads } from "./files.ts";
 import { type Agention, expect, test } from "./fixtures.ts";
 
 test.describe.configure({ mode: "serial" });
@@ -26,6 +26,10 @@ let page: Page;
 let agent: Agent;
 let server: Agention;
 const problems: string[] = [];
+// The numbers of builder/main's two threads, Deploy approval and Release
+// notes, its threads 1 and 2.
+let deploy: number;
+let release: number;
 
 // The stubbed pushManager keeps the browser's one subscription in the
 // page's storage, so each page of the context holds the same.
@@ -113,7 +117,7 @@ async function write(title: string): Promise<number> {
     text: title,
   });
   expect(created.status, JSON.stringify(created.body)).toBe(200);
-  return created.body.number;
+  return created.body.thread_id;
 }
 
 // worker gives the context's service worker, once it runs.
@@ -242,9 +246,12 @@ test.beforeAll(async ({ browser, notificationsServer }) => {
   page.on("pageerror", (error) => problems.push(`page error: ${error.message}`));
   await context.grantPermissions(["notifications"], { origin: server.origin });
   await stubPushManager(context);
-  // The threads exist before any device is on, as write requires.
-  await write("Deploy approval");
-  await write("Release notes");
+  // The threads exist before any device is on, as write requires, after
+  // another session's, so their numbers differ from their numbers within
+  // their session.
+  await startOtherThread(page, server);
+  deploy = await write("Deploy approval");
+  release = await write("Release notes");
 });
 
 test.afterAll(async () => {
@@ -299,30 +306,40 @@ test("a device removed from another browser shows as stopped once this one start
   await expect(settings().getByRole("article", { name: /^Device Chrome on Linux$/ })).toBeVisible();
 });
 
-test("a push shows the thread's title and why, tagged with the thread", async () => {
+// A push of builder/main's thread as the server sends it.
+const pushOf = (id: number, thread: number, title: string, why: string) => ({
+  thread_id: id,
+  title,
+  why,
+  // Old format (agention#218): the fields older service workers read.
+  agent: "builder",
+  session: "main",
+  thread,
+});
+
+test("a push shows the thread's number and title and why, tagged with the thread", async () => {
   await page.goto("/settings/notifications");
   await expect(thisDevice()).toBeChecked();
-  const thread = { agent: "builder", session: "main", thread: 1 };
-  await deliverPush(page, { ...thread, title: "Deploy approval", why: "open" });
+  await deliverPush(page, pushOf(deploy, 1, "Deploy approval", "open"));
   await expect
     .poll(() => shown())
     .toEqual([
       {
-        title: "Deploy approval",
+        title: `#${deploy} Deploy approval`,
         body: "Open ask",
-        tag: "builder/main/1",
+        tag: `#${deploy}`,
         renotify: true,
-        data: thread,
+        data: { thread_id: deploy },
         icon: "/icons/192.png",
       },
     ]);
   // A later one of the thread takes the same tag, so it replaces the first.
-  await deliverPush(page, { ...thread, title: "Deploy approval", why: "blocking" });
+  await deliverPush(page, pushOf(deploy, 1, "Deploy approval", "blocking"));
   await expect
     .poll(async () => (await shown()).map((each) => [each.tag, each.body]))
     .toEqual([
-      ["builder/main/1", "Open ask"],
-      ["builder/main/1", "Blocking ask"],
+      [`#${deploy}`, "Open ask"],
+      [`#${deploy}`, "Blocking ask"],
     ]);
   // What the worker cannot read shows something all the same.
   await deliverPush(page, { title: "no thread" });
@@ -335,35 +352,62 @@ test("a click opens its thread in a web UI window, passing over the API's docume
   // The documentation page, opened after, is the focused one.
   const docs = await context.newPage();
   await docs.goto("/docs/api/");
-  const thread = { agent: "builder", session: "main", thread: 1 };
-  await deliverPush(page, { ...thread, title: "Deploy approval", why: "blocking" });
+  await deliverPush(page, pushOf(deploy, 1, "Deploy approval", "blocking"));
   await expect.poll(async () => (await shown()).length).toBeGreaterThan(0);
-  const done = await click("builder/main/1");
+  const done = await click(`#${deploy}`);
   expect(done).toEqual({ focused: true });
-  await expect(page).toHaveURL(`${threads}/1`);
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("#1 Deploy approval");
+  await expect(page).toHaveURL(`/t/${deploy}`);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(`#${deploy} Deploy approval`);
   expect(new URL(docs.url()).pathname).toBe("/docs/api/");
 
   // With only the documentation page open, the click opens a window at the
   // thread, which shows it.
   await page.close();
-  await deliverPush(docs, {
-    agent: "builder",
-    session: "main",
-    thread: 2,
-    title: "Release notes",
-    why: "message",
-  });
-  await expect
-    .poll(async () => (await shown()).map((each) => each.tag))
-    .toContain("builder/main/2");
-  const alone = await click("builder/main/2");
-  expect(alone).toEqual({ focused: false, opened: `${server.origin}${threads}/2` });
+  await deliverPush(docs, pushOf(release, 2, "Release notes", "message"));
+  await expect.poll(async () => (await shown()).map((each) => each.tag)).toContain(`#${release}`);
+  const alone = await click(`#${release}`);
+  expect(alone).toEqual({ focused: false, opened: `${server.origin}/t/${release}` });
   page = await context.newPage();
   page.on("pageerror", (error) => problems.push(`page error: ${error.message}`));
   await page.goto(alone.opened ?? "/");
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("#2 Release notes");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(`#${release} Release notes`);
   await docs.close();
+});
+
+// Old format (agention#218): a thread named by its session and its number within it alone.
+test("a notification naming its thread by its session and its number within it opens the thread at its own address", async () => {
+  // As a server before threads were numbered across the system pushed it,
+  // and as a service worker from before then showed it: with its title
+  // alone, tagged and kept by its session and its number.
+  await page.goto("/");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Threads");
+  const old = { agent: "builder", session: "main", thread: 2 };
+  await deliverPush(page, { ...old, title: "Release notes", why: "message" });
+  await expect
+    .poll(async () => (await shown()).at(-1))
+    .toMatchObject({ title: "Release notes", tag: "builder/main/2", data: old });
+  // The window open hears the thread by its session and its number within
+  // it, and goes to its own address.
+  expect(await click("builder/main/2")).toEqual({ focused: true });
+  await expect(page).toHaveURL(`/t/${release}`);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(`#${release} Release notes`);
+
+  // With no window open, the click opens one at the old address, which the
+  // page replaces with the thread's own.
+  const other = await context.newPage();
+  await other.goto("/docs/api/");
+  await page.close();
+  const alone = await click("builder/main/2");
+  expect(alone).toEqual({
+    focused: false,
+    opened: `${server.origin}/s/builder/main/threads/2`,
+  });
+  page = await context.newPage();
+  page.on("pageerror", (error) => problems.push(`page error: ${error.message}`));
+  await page.goto(alone.opened ?? "/");
+  await expect(page).toHaveURL(`/t/${release}`);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(`#${release} Release notes`);
+  await other.close();
 });
 
 test("a click with only the sign-in page open, signed out, signs in to the thread", async ({
@@ -377,12 +421,11 @@ test("a click with only the sign-in page open, signed out, signs in to the threa
     await expect(signIn.getByRole("button", { name: /Sign in/ })).toBeVisible();
     // The worker registers as the page starts.
     await worker(signedOut);
-    const thread = { agent: "builder", session: "main", thread: 1 };
-    await deliverPush(signIn, { ...thread, title: "Deploy approval", why: "blocking" });
+    await deliverPush(signIn, pushOf(deploy, 1, "Deploy approval", "blocking"));
     await expect.poll(async () => (await shown(signedOut)).length).toBe(1);
-    const done = await click("builder/main/1", signedOut);
+    const done = await click(`#${deploy}`, signedOut);
     expect(done).toEqual({ focused: true });
-    await expect(signIn).toHaveURL(`/sign-in?next=${encodeURIComponent(`${threads}/1`)}`);
+    await expect(signIn).toHaveURL(`/sign-in?next=${encodeURIComponent(`/t/${deploy}`)}`);
   } finally {
     await signedOut.close();
   }

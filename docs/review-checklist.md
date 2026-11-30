@@ -52,8 +52,10 @@ thread reference names a thread of the same session. Quiet and stranded reach on
 the operator's session groups, tags, and saved views are operator-only and grant nothing. Look for
 distinguishable errors, counts, timing paths, identifiers, or list positions that reveal another
 session's threads; references or topics that cross sessions; an archive mark visible to the other
-party; authorization not rechecked on each `message_wait` wake; and presence signals, groups, tags,
-or saved views reachable from the agent surface, read or written.
+party; authorization not rechecked on each `message_wait` wake; a route taking a thread's number
+that reads any of the thread's content before authorizing its session, or answers another session's
+number otherwise than a number never given; and presence signals, groups, tags, or saved views
+reachable from the agent surface, read or written.
 
 ## A4. People and agents authenticate separately
 
@@ -203,16 +205,16 @@ Refines the shared **Service-layer authority and typed errors** and **Consistent
 checks. The store owns thread, session, and registration rules for every adapter: the CLI, the HTTP
 API's agent, web and operator mounts, and, through the agent mount, the bridge's tools
 (`docs/architecture.md` "Store" and "HTTP API"). Request and response shapes come from one shared
-schema package, `packages/api`. Once a bridge is released, agent routes only grow: each release's
-agent routes accept what earlier released bridges send and answer what they read, leaving out of an
-answer to an older bridge the fields added after its version, because agents run whatever bridge
-version their plugin pins; the agent compatibility gate holds this, and every agent contract change
-bumps the agent API version (`CONTRIBUTING.md` "The agent API"). The typed error set (at least
-invalid input, not found, stale, request-id conflict, rate limited, unauthenticated;
-`packages/api/src/errors.ts`) is the same on every mount and in the bridge's tool errors. Tool names
-use lowercase letters, digits, and underscores; tool annotations are true of the tools;
-`message_wait` stays well below the 60-second Codex tool timeout, worst case included; tool schemas
-are the payload reference (`docs/architecture.md` "Agent bridge").
+schema package, `packages/api`. Agents run whatever bridge version their plugin pins, so the agent
+routes accept what every released bridge at or above the agent API's `oldest` sends and answer what
+it reads, leaving out of an answer to an older one the fields added after its version, and refuse an
+older bridge with the answer to update its plugin; the agent compatibility gate checks both, and
+every agent contract change bumps the agent API version (`CONTRIBUTING.md` "The agent API"). The
+typed error set (at least invalid input, not found, stale, request-id conflict, rate limited,
+unauthenticated; `packages/api/src/errors.ts`) is the same on every mount and in the bridge's tool
+errors. Tool names use lowercase letters, digits, and underscores; tool annotations are true of the
+tools; `message_wait` stays well below the 60-second Codex tool timeout, worst case included; tool
+schemas are the payload reference (`docs/architecture.md` "Agent bridge").
 
 ## A13. SQLite persistence and backup
 
@@ -342,26 +344,27 @@ that manages credentials or Settings, a scope whose meaning changes, and a grant
 
 The operator API's version is in its path, and a version changes only additively: a new operation, a
 new optional request field, a new response field. A change that would break a client, such as a
-field removed, renamed, narrowed or made required, is a new version beside the old, by a
-maintainer's decision (`docs/architecture.md` "HTTP API"). Until 1.0, a change in what an existing
-field or value means may land in place (`docs/architecture.md` "HTTP API"); look for one without a
-maintainer's decision or a `BREAKING CHANGE:` footer. The OpenAPI document, `docs/api/openapi.json`,
-is generated from the declarations and never edited by hand: a change to an operator or agent
-operation, or to a schema one uses, regenerates it with `scripts/generate-api-docs.sh` in the same
-change, and its diff is reviewed as the contract change it is; the server's suite fails while the
-committed document differs from the code's (`CONTRIBUTING.md` "Generated API document";
-`docs/architecture.md` "API documentation"). A saved view stores the list's view schema
-(`threadsView`) whole and reads it back strictly, so a change to that schema that would refuse a
-stored view, or change what one keeps, ships with a migration rewriting the stored views
-(`docs/architecture.md` "Saved views"). Such a migration also turns notifying off for a view its
-rewrite gives a filter on that a notifying view refuses (`refusedFiltersOn` in `packages/api`),
-since only turning notifying on and a replace keep that none has one (ADR 0008). Look for a contract
-change whose document was not regenerated, a change to the list's view schema without that
-migration, a migration rewriting stored views that leaves a notifying view with a refused filter on,
-a regenerated document whose diff removes or narrows anything a served version or the agent API
-(A12) carries, a document that describes more than the server checks (it may describe less: a rule
-enforced only in code answers `invalid_input`, naming the field when the rule concerns one), and
-documentation served with anything beyond the contract or without `--api-docs`.
+field removed, renamed, narrowed or made required, is a new version beside the old, or in place of
+it, by a maintainer's decision (`docs/architecture.md` "HTTP API"). Until 1.0, a change in what an
+existing field or value means may land in place (`docs/architecture.md` "HTTP API"); look for one
+without a maintainer's decision or a `BREAKING CHANGE:` footer. The OpenAPI document,
+`docs/api/openapi.json`, is generated from the declarations and never edited by hand: a change to an
+operator or agent operation, or to a schema one uses, regenerates it with
+`scripts/generate-api-docs.sh` in the same change, and its diff is reviewed as the contract change
+it is; the server's suite fails while the committed document differs from the code's
+(`CONTRIBUTING.md` "Generated API document"; `docs/architecture.md` "API documentation"). A saved
+view stores the list's view schema (`threadsView`) whole and reads it back strictly, so a change to
+that schema that would refuse a stored view, or change what one keeps, ships with a migration
+rewriting the stored views (`docs/architecture.md` "Saved views"). Such a migration also turns
+notifying off for a view its rewrite gives a filter on that a notifying view refuses
+(`refusedFiltersOn` in `packages/api`), since only turning notifying on and a replace keep that none
+has one (ADR 0008). Look for a contract change whose document was not regenerated, a change to the
+list's view schema without that migration, a migration rewriting stored views that leaves a
+notifying view with a refused filter on, a regenerated document whose diff removes or narrows
+anything a served version or the agent API (A12) carries, a document that describes more than the
+server checks (it may describe less: a rule enforced only in code answers `invalid_input`, naming
+the field when the rule concerns one), and documentation served with anything beyond the contract or
+without `--api-docs`.
 
 ## A20. The audit log
 
@@ -396,15 +399,16 @@ the default port, following no redirect, within a timeout, checking the endpoint
 registers and again before each send (`apps/server/src/push/endpoint.ts`). Every payload is padded
 to one size, no `Topic` header is sent, the token's subject is the project's URL, and nothing a push
 service sees in clear names a thread or links one notification to another. A payload holds a
-thread's agent, session, number, title, and why it needs the operator, never a message's text, and
-what notifies is a saved view's filters with search, overdue, and the agent's reading refused, so
-nothing notifies on what messages say or on time passing. The push key and the subscriptions are
-secrets the server holds: never logged, never answered but the public key, and a log line names a
-device by its id and its push service's host, never its endpoint's path. The service worker has no
-fetch handler and caches nothing, builds a thread's route from the payload's identifiers, never a
-URL, and posts the thread to open only to a window on a route of the web UI. Only the web mount
-manages devices and which views notify. Look for a send to a host outside the list or one resolved
-first, a redirect followed, a payload whose size follows its content, a field of message text or a
-per-thread value in clear, a key or an endpoint's path in a log line or an answer, a rule matching
-on message text or set off by a timer, a notification route on the operator or agent mount, and a
-worker that navigates to or fetches a URL from a payload.
+thread's number, its title, and why it needs the operator, never a message's text, and, for service
+workers older than threads numbered across the system, its agent, session, and number within the
+session, and what notifies is a saved view's filters with search, overdue, and the agent's reading
+refused, so nothing notifies on what messages say or on time passing. The push key and the
+subscriptions are secrets the server holds: never logged, never answered but the public key, and a
+log line names a device by its id and its push service's host, never its endpoint's path. The
+service worker has no fetch handler and caches nothing, builds a thread's route from the payload's
+identifiers, never a URL, and posts the thread to open only to a window on a route of the web UI.
+Only the web mount manages devices and which views notify. Look for a send to a host outside the
+list or one resolved first, a redirect followed, a payload whose size follows its content, a field
+of message text or a per-thread value in clear, a key or an endpoint's path in a log line or an
+answer, a rule matching on message text or set off by a timer, a notification route on the operator
+or agent mount, and a worker that navigates to or fetches a URL from a payload.

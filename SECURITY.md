@@ -16,9 +16,14 @@ the server's part of them on every request, and the web UI renders content inert
 - **Identity and provenance.** Every message records who wrote it. The actor always comes from
   authentication, never from request content.
 - **Isolation.** An agent session sees and changes only what its credential authorizes. A target the
-  caller may not access produces the same response as one that does not exist. Session groups and
-  tags, saved views, and the presence signals (quiet and stranded), are the operator's alone: no
-  agent sees or changes them, and groups, tags, and saved views grant nothing.
+  caller may not access produces the same response as one that does not exist: a thread is named by
+  one number across the system, and another session's number answers exactly as a number never given
+  does, the store authorizing the thread's session before reading any of it. The numbers are given
+  in the order threads are created, so an agent seeing `#880` and then `#900` learns that twenty
+  threads were created in between, across all sessions, though nothing about them; naming a thread
+  by one number is the point, and the count is all it shows. Session groups and tags, saved views,
+  and the presence signals (quiet and stranded), are the operator's alone: no agent sees or changes
+  them, and groups, tags, and saved views grant nothing.
 - **Append-only, attributed history.** Nothing is edited or erased: a replacement is a new message,
   and the one it replaces stays on the record. A false report remains on the record, attributed to
   its author.
@@ -198,7 +203,7 @@ operator runs can act for them ([ADR 0003](docs/adrs/0003-operator-api-keys.md))
   holds no usable key; it never logs a key, and never sends one back after creating it. Settings
   show the secret once, held only in the page's memory, never in storage, the address or a log,
   until the operator dismisses it.
-- **Where it works.** Only on the operator mount, `/api/operator/v1/`, as `Authorization: Bearer`.
+- **Where it works.** Only on the operator mount, `/api/operator/v2/`, as `Authorization: Bearer`.
   The operator mount refuses any request carrying a cookie, and the web mount any carrying an
   `Authorization` header, so neither credential can borrow the other's authority. A browser never
   attaches a bearer key on its own, so CSRF does not arise on the operator mount, and it needs no

@@ -21,6 +21,7 @@ import {
 } from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { unusedThreadId } from "@wayfarerlabs/agention/src/store/test-fixture.ts";
 import { fetchedFileLifetime, fetchedFilesDirectory, maxImageBlockBytes } from "./file-tools.ts";
 import { BridgeHarness, serverJson, type TestBridge } from "./test-harness.ts";
 
@@ -80,10 +81,12 @@ async function attach(filePath: string, name?: string): Promise<number> {
     path: filePath,
     ...(name === undefined ? {} : { name }),
   });
-  const thread = await bridge.ok("thread_get", { thread: 1 });
+  const thread = await bridge.ok("thread_get", {
+    thread_id: harness.threadId("builder", "main", 1),
+  });
   const seen = (thread.thread as { last_seq: number }).last_seq;
   const sent = await bridge.ok("message_send", {
-    thread: 1,
+    thread_id: harness.threadId("builder", "main", 1),
     request_id: `attach-${seen}`,
     seen_through: seen,
     attachments: [{ upload: uploaded.upload }],
@@ -101,7 +104,7 @@ async function operatorAttaches(bytes: Uint8Array, name: string, type: string): 
 // The operator's read of a file a message carries, through the web API.
 async function operatorReads(seq: number, name: string): Promise<Buffer> {
   const response = await harness.server.app.request(
-    `/api/web/s/builder/main/threads/1/messages/${seq}/files/${encodeURIComponent(name)}`,
+    `/api/web/t/${String(harness.threadId("builder", "main", 1))}/messages/${seq}/files/${encodeURIComponent(name)}`,
     { headers: { host, cookie: `${sessionCookie}=${harness.server.cookie}` } },
   );
   expect(response.status).toBe(200);
@@ -122,13 +125,16 @@ describe("file_upload", () => {
       message: expect.any(String),
     });
     const sent = await bridge.ok("message_send", {
-      thread: 1,
+      thread_id: harness.threadId("builder", "main", 1),
       request_id: "r2",
       seen_through: 1,
       text: "The notes, as [notes](attachment:notes.md).",
       attachments: [{ upload: uploaded.upload, name: "meeting notes.md" }],
     });
-    const read = await bridge.ok("thread_get", { thread: 1, after: 1 });
+    const read = await bridge.ok("thread_get", {
+      thread_id: harness.threadId("builder", "main", 1),
+      after: 1,
+    });
     expect(read).toMatchObject({
       files: { count: 1, bytes: bytes.length },
       messages: [
@@ -276,7 +282,11 @@ describe("file_upload", () => {
 
   it("sends on a file it fetched", async () => {
     const seq = await operatorAttaches(Buffer.from("the operator's log\n"), "op.log", "text/plain");
-    const fetched = await bridge.ok("file_get", { thread: 1, seq, name: "op.log" });
+    const fetched = await bridge.ok("file_get", {
+      thread_id: harness.threadId("builder", "main", 1),
+      seq,
+      name: "op.log",
+    });
     const sent = await attach(fetched.path as string, "forwarded.log");
     expect((await operatorReads(sent, "forwarded.log")).toString()).toBe("the operator's log\n");
   });
@@ -292,12 +302,22 @@ describe("file_get", () => {
   it("fetches a file into the bridge's private directory, named by its reference", async () => {
     const bytes = Buffer.from("build output\n");
     const seq = await operatorAttaches(bytes, "build.log", "text/x-log");
-    const answer = await bridge.call("file_get", { thread: 1, seq, name: "build.log" });
+    const answer = await bridge.call("file_get", {
+      thread_id: harness.threadId("builder", "main", 1),
+      seq,
+      name: "build.log",
+    });
     expect(answer.content).toHaveLength(1);
     const fetched = answer.json as Record<string, unknown>;
     const directory = fetchedFilesDirectory(harness.home);
     const file = (
-      (await bridge.ok("thread_get", { thread: 1, after: seq - 1, limit: 1 })).messages as {
+      (
+        await bridge.ok("thread_get", {
+          thread_id: harness.threadId("builder", "main", 1),
+          after: seq - 1,
+          limit: 1,
+        })
+      ).messages as {
         attachments: { file: string }[];
       }[]
     )[0]?.attachments[0]?.file;
@@ -320,14 +340,24 @@ describe("file_get", () => {
       "setup.exe",
       "application/vnd.microsoft.portable-executable",
     );
-    const fetched = await bridge.ok("file_get", { thread: 1, seq, name: "setup.exe" });
+    const fetched = await bridge.ok("file_get", {
+      thread_id: harness.threadId("builder", "main", 1),
+      seq,
+      name: "setup.exe",
+    });
     expect(path.basename(fetched.path as string)).toMatch(/^[A-Za-z0-9_-]{22}\.bin$/);
   });
 
   it("finds a file by its name as names are compared", async () => {
     // The name written decomposed, and asked for composed.
     const seq = await operatorAttaches(Buffer.from("x"), "café.txt", "text/plain");
-    expect(await bridge.ok("file_get", { thread: 1, seq, name: "café.txt" })).toMatchObject({
+    expect(
+      await bridge.ok("file_get", {
+        thread_id: harness.threadId("builder", "main", 1),
+        seq,
+        name: "café.txt",
+      }),
+    ).toMatchObject({
       name: "café.txt",
     });
   });
@@ -341,9 +371,17 @@ describe("file_get", () => {
         seen.push(readdirSync(directory));
       }
     };
-    const first = await bridge.ok("file_get", { thread: 1, seq, name: "notes.txt" });
+    const first = await bridge.ok("file_get", {
+      thread_id: harness.threadId("builder", "main", 1),
+      seq,
+      name: "notes.txt",
+    });
     expect(seen).toEqual([[expect.stringMatching(/^\.[0-9a-f]{16}\.part$/)]]);
-    const again = await bridge.ok("file_get", { thread: 1, seq, name: "notes.txt" });
+    const again = await bridge.ok("file_get", {
+      thread_id: harness.threadId("builder", "main", 1),
+      seq,
+      name: "notes.txt",
+    });
     expect(again.path).toBe(first.path);
     expect(readdirSync(directory)).toEqual([path.basename(first.path as string)]);
   });
@@ -362,7 +400,11 @@ describe("file_get", () => {
       utimesSync(path.join(directory, name), time, time);
     }
     const seq = await operatorAttaches(Buffer.from("new"), "new.txt", "text/plain");
-    const fetched = await bridge.ok("file_get", { thread: 1, seq, name: "new.txt" });
+    const fetched = await bridge.ok("file_get", {
+      thread_id: harness.threadId("builder", "main", 1),
+      seq,
+      name: "new.txt",
+    });
     expect(readdirSync(directory).sort()).toEqual(
       ["BBBBBBBBBBBBBBBBBBBBBB.txt", path.basename(fetched.path as string)].sort(),
     );
@@ -375,7 +417,11 @@ describe("file_get", () => {
     ["image/webp", webp],
   ])("answers a %s image with an image block of its bytes", async (type, bytes) => {
     const seq = await operatorAttaches(bytes, "picture", type);
-    const answer = await bridge.call("file_get", { thread: 1, seq, name: "picture" });
+    const answer = await bridge.call("file_get", {
+      thread_id: harness.threadId("builder", "main", 1),
+      seq,
+      name: "picture",
+    });
     expect(answer.isError).toBe(false);
     expect(answer.content).toEqual([
       { type: "text", text: answer.text },
@@ -386,7 +432,11 @@ describe("file_get", () => {
   it("adds no image block for an image over the limit, saying to read the file", async () => {
     const bytes = Buffer.concat([png, Buffer.alloc(maxImageBlockBytes + 1 - png.length)]);
     const seq = await operatorAttaches(bytes, "large.png", "image/png");
-    const answer = await bridge.call("file_get", { thread: 1, seq, name: "large.png" });
+    const answer = await bridge.call("file_get", {
+      thread_id: harness.threadId("builder", "main", 1),
+      seq,
+      name: "large.png",
+    });
     expect(answer.content).toHaveLength(1);
     expect(answer.json).toMatchObject({ size: bytes.length, message: expect.any(String) });
   });
@@ -394,7 +444,11 @@ describe("file_get", () => {
   it("takes an image at the limit whole", async () => {
     const bytes = Buffer.concat([jpeg, Buffer.alloc(maxImageBlockBytes - jpeg.length)]);
     const seq = await operatorAttaches(bytes, "at-limit.jpg", "image/jpeg");
-    const answer = await bridge.call("file_get", { thread: 1, seq, name: "at-limit.jpg" });
+    const answer = await bridge.call("file_get", {
+      thread_id: harness.threadId("builder", "main", 1),
+      seq,
+      name: "at-limit.jpg",
+    });
     expect(answer.content[1]).toMatchObject({ type: "image", mimeType: "image/jpeg" });
   });
 
@@ -411,20 +465,34 @@ describe("file_get", () => {
       [svg, "drawing.svg"],
       [wrongType, "gif.png"],
     ] as const) {
-      const answer = await bridge.call("file_get", { thread: 1, seq, name });
+      const answer = await bridge.call("file_get", {
+        thread_id: harness.threadId("builder", "main", 1),
+        seq,
+        name,
+      });
       expect([name, answer.isError, answer.content.length]).toEqual([name, false, 1]);
     }
   });
 
   it("answers a name or message that carries no file as not found", async () => {
     const seq = await operatorAttaches(Buffer.from("x"), "here.txt", "text/plain");
-    expect(await bridge.error("file_get", { thread: 1, seq, name: "elsewhere.txt" })).toMatchObject(
-      { code: "not_found" },
-    );
     expect(
-      await bridge.error("file_get", { thread: 1, seq: seq + 5, name: "here.txt" }),
+      await bridge.error("file_get", {
+        thread_id: harness.threadId("builder", "main", 1),
+        seq,
+        name: "elsewhere.txt",
+      }),
     ).toMatchObject({ code: "not_found" });
-    expect(await bridge.error("file_get", { thread: 9, seq, name: "here.txt" })).toMatchObject({
+    expect(
+      await bridge.error("file_get", {
+        thread_id: harness.threadId("builder", "main", 1),
+        seq: seq + 5,
+        name: "here.txt",
+      }),
+    ).toMatchObject({ code: "not_found" });
+    expect(
+      await bridge.error("file_get", { thread_id: unusedThreadId, seq, name: "here.txt" }),
+    ).toMatchObject({
       code: "not_found",
     });
     const directory = fetchedFilesDirectory(harness.home);
@@ -437,7 +505,13 @@ describe("file_get", () => {
       new URL(request.url).pathname.includes("/files/")
         ? serverJson({ error: { code: "not_found", message: "not found" } }, 404)
         : undefined;
-    expect(await bridge.error("file_get", { thread: 1, seq, name: "gone.txt" })).toMatchObject({
+    expect(
+      await bridge.error("file_get", {
+        thread_id: harness.threadId("builder", "main", 1),
+        seq,
+        name: "gone.txt",
+      }),
+    ).toMatchObject({
       code: "not_found",
     });
     expect(readdirSync(fetchedFilesDirectory(harness.home))).toEqual([]);
@@ -445,14 +519,22 @@ describe("file_get", () => {
 
   it("removes its partial file when it cannot put the file in place, answering in its own words", async () => {
     const seq = await operatorAttaches(Buffer.from("x"), "blocked.txt", "text/plain");
-    const read = await bridge.ok("thread_get", { thread: 1, after: seq - 1, limit: 1 });
+    const read = await bridge.ok("thread_get", {
+      thread_id: harness.threadId("builder", "main", 1),
+      after: seq - 1,
+      limit: 1,
+    });
     const { file } = (read.messages as { attachments: { file: string }[] }[])[0]
       ?.attachments[0] ?? { file: "" };
     // A directory where the fetched file goes, which no file can be renamed over.
     const directory = fetchedFilesDirectory(harness.home);
     mkdirSync(path.join(directory, `${file}.txt`), { recursive: true });
     chmodSync(directory, 0o700);
-    const answer = await bridge.call("file_get", { thread: 1, seq, name: "blocked.txt" });
+    const answer = await bridge.call("file_get", {
+      thread_id: harness.threadId("builder", "main", 1),
+      seq,
+      name: "blocked.txt",
+    });
     expect([answer.isError, answer.json]).toEqual([true, undefined]);
     // It names the directory to fix, and never the partial file it removed.
     expect(answer.text).toContain(directory);
@@ -465,7 +547,7 @@ describe("file_get", () => {
     // A server that names the file with a path, and serves bytes for it.
     harness.beforeRequest = (request) => {
       const { pathname } = new URL(request.url);
-      if (pathname.endsWith("/threads/1")) {
+      if (pathname === `/api/agent/t/${String(harness.threadId("builder", "main", 1))}`) {
         return serverJson({
           messages: [
             {
@@ -487,7 +569,11 @@ describe("file_get", () => {
       }
       return undefined;
     };
-    const answer = await bridge.call("file_get", { thread: 1, seq, name: "a.txt" });
+    const answer = await bridge.call("file_get", {
+      thread_id: harness.threadId("builder", "main", 1),
+      seq,
+      name: "a.txt",
+    });
     expect([answer.isError, answer.json]).toEqual([true, undefined]);
     expect(readdirSync(harness.home)).not.toContain("planted.txt");
   });
@@ -496,7 +582,11 @@ describe("file_get", () => {
     const directory = fetchedFilesDirectory(harness.home);
     mkdirSync(directory, { recursive: true, mode: 0o755 });
     const seq = await operatorAttaches(Buffer.from("x"), "a.txt", "text/plain");
-    const answer = await bridge.call("file_get", { thread: 1, seq, name: "a.txt" });
+    const answer = await bridge.call("file_get", {
+      thread_id: harness.threadId("builder", "main", 1),
+      seq,
+      name: "a.txt",
+    });
     expect([answer.isError, answer.json]).toEqual([true, undefined]);
     expect(answer.text).toContain(directory);
   });

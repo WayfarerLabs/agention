@@ -126,14 +126,14 @@ describe("a refused API key", () => {
     for (const each of recorded) {
       expect(problemsOf(each.event)).toEqual([]);
       expect(fields(each).service?.name).toBe("Work");
-      expect(fields(each).http_request.url.path).toBe("/api/operator/v1/threads");
+      expect(fields(each).http_request.url.path).toBe("/api/operator/v2/threads");
     }
   });
 
   it("unknown or malformed records nothing", async () => {
     const before = lastSeq(harness.fixture.db);
     for (const authorization of ["Bearer agk_unknown", "Bearer", "Basic x"]) {
-      const response = await harness.request("GET", "/api/operator/v1/threads", {
+      const response = await harness.request("GET", "/api/operator/v2/threads", {
         headers: { authorization },
       });
       expect(codeOf(response)).toBe("unauthenticated");
@@ -161,11 +161,16 @@ describe("a refused API key", () => {
       title: "A question",
     });
     const before = lastSeq(harness.fixture.db);
-    const refused = await harness.operator(secret, "POST", "/s/builder/main/threads/1/messages", {
-      request_id: "o-1",
-      seen_through: 1,
-      text: "m",
-    });
+    const refused = await harness.operator(
+      secret,
+      "POST",
+      `/t/${harness.threadId("builder", "main", 1)}/messages`,
+      {
+        request_id: "o-1",
+        seen_through: 1,
+        text: "m",
+      },
+    );
     expect(codeOf(refused)).toBe("not_found");
     expect(refused.body).toEqual({ error: { code: "not_found", message: "not found" } });
     const [event, ...rest] = failures(before);
@@ -178,9 +183,7 @@ describe("a refused API key", () => {
       "sendMessage",
       1,
     ]);
-    expect(ocsf.http_request.url.path).toBe(
-      "/api/operator/v1/s/:agent/:session/threads/:thread/messages",
-    );
+    expect(ocsf.http_request.url.path).toBe("/api/operator/v2/t/:id/messages");
     // A read refused is a Read.
     const { secret: sessionsOnly } = await harness.createKey(["sessions:read"]);
     await harness.operator(sessionsOnly, "GET", "/threads");

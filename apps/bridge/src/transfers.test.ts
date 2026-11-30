@@ -266,7 +266,7 @@ describe("a download", () => {
   }
 
   const download = (api: AgentApi, into: Writable) =>
-    api.download(key, { path: "/s/builder/main/threads/1/messages/1/files/a.txt" }, into);
+    api.download(key, { path: "/t/1/messages/1/files/a.txt" }, into);
 
   it("is abandoned once its bytes stop arriving for the idle limit", async () => {
     const { api, send } = await answerSlowly(10);

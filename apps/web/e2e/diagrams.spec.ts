@@ -98,9 +98,9 @@ async function openThread(text: string, detail?: string): Promise<void> {
     ...(detail === undefined ? {} : { detail }),
   });
   expect(created.status).toBe(200);
-  await page.goto(`${threads}/${created.body.number}`);
+  await page.goto(`/t/${created.body.thread_id}`);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(
-    `#${created.body.number} Diagrams ${threadCount}`,
+    `#${created.body.thread_id} Diagrams ${threadCount}`,
   );
 }
 
@@ -254,7 +254,7 @@ test("a hostile source reaches neither the page, the network nor anywhere else",
   });
   await page.waitForTimeout(500);
 
-  expect(new URL(page.url()).pathname).toMatch(/^\/s\/builder\/main\/threads\/\d+$/);
+  expect(new URL(page.url()).pathname).toMatch(/^\/t\/\d+$/);
   expect(await page.title()).toBe(title);
   expect(dialogs).toEqual([]);
   // Every request went to the server, but for the images the page made.

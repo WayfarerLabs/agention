@@ -256,14 +256,9 @@ export function uploadFile(
 // fileUrl is the URL of a file a message carries, by the message's sequence,
 // the name it carries the file under and the file's reference, which makes
 // the URL name the same bytes for good, so the browser's cache can keep them.
-export function fileUrl(
-  target: { agent: string; session: string; number: number },
-  seq: number,
-  name: string,
-  file: string,
-): string {
+export function fileUrl(target: { id: number }, seq: number, name: string, file: string): string {
   const rest = `/messages/${seq}/files/${encodeURIComponent(name)}${query({ file })}`;
-  return `/api/web${threadPath(target.agent, target.session, target.number, rest)}`;
+  return `/api/web${threadPath(target.id, rest)}`;
 }
 
 // readTextStart reads up to the first bytes of a file at url, by a range
@@ -345,9 +340,10 @@ export function sessionPath(agent: string, session: string, rest: string): strin
   return `/s/${agent}/${session}${rest}`;
 }
 
-// threadPath is the API path of a thread, or of one of its routes.
-export function threadPath(agent: string, session: string, thread: number, rest = ""): string {
-  return sessionPath(agent, session, `/threads/${thread}${rest}`);
+// threadPath is the API path of a thread, by its number, or of one of its
+// routes.
+export function threadPath(id: number, rest = ""): string {
+  return `/t/${id}${rest}`;
 }
 
 // Every agent with its sessions, each agent saying whether it left any of its

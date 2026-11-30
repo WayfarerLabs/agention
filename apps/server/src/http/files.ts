@@ -18,7 +18,7 @@ import {
 import type { BytesAnswer } from "./operations.ts";
 import { ownHeaders } from "./own-headers.ts";
 
-// Reading a file: GET and HEAD /threads/:thread/messages/:seq/files/:name,
+// Reading a file: GET and HEAD /t/:id/messages/:seq/files/:name,
 // on every mount. A file is served inert whatever its bytes are: as one of the
 // allowlisted types, under a sandbox policy that lets it load and run
 // nothing, readable only by the server's own pages, and cached privately for

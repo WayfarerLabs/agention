@@ -9,7 +9,7 @@ import {
   threadsView,
 } from "@wayfarerlabs/agention-api";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { type Agent, Fixture, threadTarget } from "./test-fixture.ts";
+import { type Agent, Fixture } from "./test-fixture.ts";
 import {
   countThreads,
   findThreadNeighbors,
@@ -31,7 +31,7 @@ afterEach(() => {
   fixture.close();
 });
 
-const target = (number = 1) => threadTarget(agent, number);
+const target = (number = 1) => fixture.threadTarget(agent, number);
 const read = (number = 1) => fixture.thread(fixture.operator, target(number));
 const rollup = (number = 1) => {
   const { pull_requests: pulls, branches } = read(number);
@@ -54,7 +54,7 @@ function listed(filters: Record<string, string>): number[] {
     agent.target,
     sessionThreadsQuery.parse(filters),
   )
-    .threads.map((thread) => thread.number)
+    .threads.map((thread) => fixture.numberOf(thread.id))
     .sort();
 }
 
@@ -89,8 +89,8 @@ describe("a message's pull requests and branches", () => {
         target(),
         agentMessageSendInput.parse(input(pulls)),
       );
-    expect(write([pr135])).toEqual({ number: 1, seq: 2 });
-    expect(write([pr135])).toEqual({ number: 1, seq: 2 });
+    expect(write([pr135])).toEqual({ thread_id: target().id, seq: 2 });
+    expect(write([pr135])).toEqual({ thread_id: target().id, seq: 2 });
     expect(() => write([pr136])).toThrow(/different write/);
   });
 
@@ -261,8 +261,8 @@ describe("a thread's summary", () => {
       target(2),
       threadsView.parse({ sort: "created" }),
     );
-    expect(neighbors.below?.number).toBe(1);
-    const first = (threads: ThreadSummary[]) => threads.find((each) => each.number === 1);
+    expect(neighbors.below?.id).toBe(target(1).id);
+    const first = (threads: ThreadSummary[]) => threads.find((each) => each.id === target(1).id);
     const summaries = [
       first(session.threads),
       first(operatorList({}).threads),
@@ -284,7 +284,7 @@ function operatorList(query: Record<string, string | string[]>) {
 
 const numbers = (query: Record<string, string | string[]>) =>
   operatorList(query)
-    .threads.map((thread) => `${thread.session}/${thread.number}`)
+    .threads.map((thread) => `${thread.session}/${fixture.numberOf(thread.id)}`)
     .sort();
 
 describe("the operator's list by pull request and branch", () => {

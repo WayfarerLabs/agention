@@ -17,12 +17,15 @@ import { pruneAuditEvents } from "./retention.ts";
 import { eventsAfter, lastSeq } from "./test-events.ts";
 import type { AuditRecord } from "./cursors.ts";
 
+// Its subject is every event the server records, so it starts with no other session's threads
+// (otherThreads).
+
 let fixture: Fixture;
 let logged: string[];
 const dispatchers: AuditDispatcher[] = [];
 
 beforeEach(() => {
-  fixture = new Fixture();
+  fixture = new Fixture({ otherThreads: 0 });
   logged = [];
 });
 

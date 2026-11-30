@@ -10,8 +10,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { beginUpload } from "../store/index.ts";
 import { maxBodyBytes } from "./app.ts";
 import { codeOf, json, type Mount, mountHeaders, send, upload } from "./file-test-support.ts";
-import { type AgentKey, Harness, host, newThread } from "./test-harness.ts";
+import { agentHeaders, type AgentKey, Harness, host, newThread } from "./test-harness.ts";
 import { freeSpaceFloor, isUploadRequest } from "./uploads.ts";
+import { unusedThreadId } from "../store/test-fixture.ts";
 
 // The bytes the stubbed file system says are free, in blocks of one byte.
 const disk = vi.hoisted(() => ({ free: 0 }));
@@ -71,11 +72,16 @@ describe("an upload", () => {
   it("is its writer's alone: the agent cannot name the operator's, though it is of this session", async () => {
     await harness.agent(agent, "POST", "/s/builder/main/threads", newThread("r-1"));
     const operators = json(await upload(harness, "web", agent, Buffer.from("x"))) as UploadResult;
-    const named = await harness.agent(agent, "POST", "/s/builder/main/threads/1/messages", {
-      request_id: "r-2",
-      seen_through: 1,
-      attachments: [{ upload: operators.upload }],
-    });
+    const named = await harness.agent(
+      agent,
+      "POST",
+      `/t/${harness.threadId("builder", "main", 1)}/messages`,
+      {
+        request_id: "r-2",
+        seen_through: 1,
+        attachments: [{ upload: operators.upload }],
+      },
+    );
     expect([named.status, (named.body as ErrorBody).error.field]).toEqual([
       400,
       "attachments.0.upload",
@@ -180,7 +186,7 @@ describe("the body bounds", () => {
     const sent = await send(
       harness,
       "POST",
-      "/api/web/s/builder/main/threads/1/read",
+      `/api/web/t/${unusedThreadId}/read`,
       {
         ...(await mountHeaders(harness, "web", agent, "POST")),
         "content-type": "application/json",
@@ -194,7 +200,7 @@ describe("the body bounds", () => {
   it.each([
     ["POST", "/api/agent/s/builder/main/uploads", true],
     ["POST", "/api/web/s/builder/main/uploads?name=a.txt", true],
-    ["POST", "/api/operator/v1/s/builder/main/uploads?name=a.txt", true],
+    ["POST", "/api/operator/v2/s/builder/main/uploads?name=a.txt", true],
     ["POST", "/api/operator/v2/s/builder/main/uploads", true],
     ["POST", "/api/operator/s/builder/main/uploads", false],
     ["POST", "/api/web/s/b%20x/m/uploads", true],
@@ -202,7 +208,7 @@ describe("the body bounds", () => {
     ["POST", "/api/web/s/builder/%2e%2e/uploads", false],
     ["GET", "/api/web/s/builder/main/uploads", false],
     ["POST", "/api/web/s/builder/main/uploads/x", false],
-    ["POST", "/api/web/s/builder/main/threads/1/uploads", false],
+    ["POST", "/api/web/t/1/uploads", false],
     ["POST", "/api/other/s/builder/main/uploads", false],
     ["POST", "/api/web/s//main/uploads", false],
   ])("call %s %s an upload: %s", (method, target, expected) => {
@@ -253,12 +259,13 @@ describe("a refused upload over a real connection", () => {
     try {
       const { port } = listening.address;
       const token = `Bearer ${await harness.token(agent)}`;
-      const unauthenticated = await refusedAfter(port, {});
+      const unauthenticated = await refusedAfter(port, agentHeaders);
       const unversioned = await refusedAfter(port, {
         authorization: token,
         [agentApiHeader]: "999",
       });
       const oversized = await refusedAfter(port, {
+        ...agentHeaders,
         authorization: token,
         "content-length": String(maxFileBytes + 1),
       });

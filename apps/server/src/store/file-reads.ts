@@ -10,7 +10,7 @@ import { attachmentOfRow, missingFile } from "./attachments.ts";
 import { authorOf } from "./directory.ts";
 import { decodeCursor, encodeCursor } from "./opaque-cursors.ts";
 import type { Store } from "./store.ts";
-import { authorizeSession, requireThread, type ThreadTarget } from "./threads.ts";
+import { authorizeThread, type ThreadTarget } from "./threads.ts";
 import { pageOf } from "./thread-reads.ts";
 
 // Reads of a thread's files: its list, and a file's bytes by its message and
@@ -29,8 +29,7 @@ export function listThreadFiles(
 ): ThreadFilesPage {
   const { db } = store;
   return db.transaction(() => {
-    const sessionId = authorizeSession(db, identity, "threads:read", target, store.clock());
-    const thread = requireThread(db, sessionId, target.thread);
+    const thread = authorizeThread(db, identity, "threads:read", target.id, store.clock());
     const [seq, position] =
       query.cursor === undefined
         ? [Number.MAX_SAFE_INTEGER, -1]
@@ -97,8 +96,7 @@ export function findCarriedFile(
 ): CarriedFile {
   const { db } = store;
   return db.transaction(() => {
-    const sessionId = authorizeSession(db, identity, "threads:read", target, store.clock());
-    const thread = requireThread(db, sessionId, target.thread);
+    const thread = authorizeThread(db, identity, "threads:read", target.id, store.clock());
     const carried = (
       db
         .prepare(
