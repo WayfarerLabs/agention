@@ -203,14 +203,20 @@ message 6), to the asks of message 4:
 
 **2.** "Accept the actor API requirements (#213), revised to your answers below?": "Accept", adding:
 "Just please don't assume too much as far as "what requires a passkey". That should be a single,
-swappable decision that gates an otherwise completely general API surface." **3.** "Land #211
-(system-wide thread numbers) first, then the actor API on top of it?": "#211 first". **4.**
-"Released bridges: cut over hard as #211 does (no frozen agent mount), or keep a frozen mount for
-them?": "Cut over hard". **5.** "Let the general API replace the operator API (whatever version #211
-leaves), with a BREAKING CHANGE and a mapping table?": "Replace it". **6.** "Let API keys read the
-attention counts (what waits on you), reversing operator API ruling 11?": "Open to keys", adding:
-"Again, "passkey-only" is just an authz decision. It should not have any structural representation
-in the API."
+swappable decision that gates an otherwise completely general API surface."
+
+**3.** "Land #211 (system-wide thread numbers) first, then the actor API on top of it?": "#211
+first".
+
+**4.** "Released bridges: cut over hard as #211 does (no frozen agent mount), or keep a frozen mount
+for them?": "Cut over hard".
+
+**5.** "Let the general API replace the operator API (whatever version #211 leaves), with a BREAKING
+CHANGE and a mapping table?": "Replace it".
+
+**6.** "Let API keys read the attention counts (what waits on you), reversing operator API ruling
+11?": "Open to keys", adding: "Again, "passkey-only" is just an authz decision. It should not have
+any structural representation in the API."
 
 Message 4's detail listed two things as unchanged from the draft's recommendations, which accepting
 the FRD (ruling 2) accepted: the shape only in this effort (delegation, more than one person and
