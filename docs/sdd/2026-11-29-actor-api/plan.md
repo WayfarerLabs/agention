@@ -32,8 +32,9 @@ Done when the operator has accepted the FRD and the SDD has merged.
 ## Delivery 1: the identity and the authorization policy
 
 A refactor that changes no route, schema or successful answer, and no audit event (`refactor:`
-commits, with the migration its own commit). Asking the policy before input means a request refused
-for two reasons gets the policy's refusal first (`identity-lld.md`, decision Q2).
+commits; the migration shares its commit with writing the method, since its trigger refuses a
+message written without one). Asking the policy before input means a request refused for two reasons
+gets the policy's refusal first (`identity-lld.md`, decision Q2).
 
 - [x] `identity-lld.md`: the identity's `method` and `signedInAt`; the verifiers as one function per
       method and the bearer's form choosing between them; the authorization policy's module, its
