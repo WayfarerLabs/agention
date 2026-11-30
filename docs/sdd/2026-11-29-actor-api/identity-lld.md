@@ -1,7 +1,7 @@
 # Actor API: Identity and Policy Low-Level Design
 
-- Status: Draft for the lead's review; its [open questions](#open-questions-for-the-lead) are
-  unanswered.
+- Status: Reviewed by the effort lead, who took each recommended option (see
+  [decisions](#decisions)).
 - Date: 2026-11-30
 - Requirements: [FRD](frd.md) G3, A1 to A7, P1 and rulings 2 to 10; architecture: [HLA](hla.md)
   "Where we start", "Authentication", "Who may call what", "Provenance"; plan item: the first box of
@@ -514,7 +514,10 @@ the operator API at `/api/operator/v2/`, as its header says. Its "Enrollment" ta
 enrolled by "the CLI's passkey link for the first one", but a link also replaces every passkey after
 the first (`S/auth/passkeys.ts:427-506`).
 
-## Open questions for the lead
+## Decisions
+
+The effort lead took the recommended option of each question below (2026-11-30); the design above
+already describes those options.
 
 ### Q1. Keying entries by group
 

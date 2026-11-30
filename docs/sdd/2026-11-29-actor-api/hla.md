@@ -1,17 +1,18 @@
 # Actor API: High-Level Architecture
 
 - Requirements: [FRD](frd.md); research: [prior art](prior-art-research.md); plan: [plan](plan.md)
-- Owner: the effort lead. Facts about the current code cite `origin/main` at `57e4670` (0.8.0). This
-  effort lands after system-wide thread numbers (agention#211 and #217, FRD ruling 3), which cuts
-  the agent API over to version 9 alone, moves threads to `/t/:id`, and serves operator API version
-  2 alone; where this design names a thread's path or a version, it builds on that.
+- Owner: the effort lead. Facts about the current code cite `origin/main` at `57e4670` (0.8.0), with
+  those system-wide thread numbers moved re-cited at `94905a6`. This effort lands after system-wide
+  thread numbers (agention#211 and #217, FRD ruling 3), which cuts the agent API over to version 9
+  alone, moves threads to `/t/:id`, and serves operator API version 2 alone; where this design names
+  a thread's path or a version, it builds on that.
 
 ## Where we start
 
 | Surface             | Credential                                    | Versioning                                     | Operations                                                         |
 | ------------------- | --------------------------------------------- | ---------------------------------------------- | ------------------------------------------------------------------ |
-| `/api/agent/`       | signed request: an Ed25519 JWS per request    | `Agention-Agent-API` header, range 1 to 8      | the thread operations, plus registration, status, the session wait |
-| `/api/operator/v1/` | API key, `Authorization: Bearer agention_...` | the path; additive, meaning may change (ADR 5) | the thread operations, plus the operator operations                |
+| `/api/agent/`       | signed request: an Ed25519 JWS per request    | `Agention-Agent-API` header, version 9 alone   | the thread operations, plus registration, status, the session wait |
+| `/api/operator/v2/` | API key, `Authorization: Bearer agention_...` | the path; additive, meaning may change (ADR 5) | the thread operations, plus the operator operations                |
 | `/api/web/`         | browser session cookie from a passkey sign-in | none                                           | the operator operations, plus web-only routes                      |
 
 - **Identity.** Every authenticated request resolves to an `Identity` of actor, credential, grants
@@ -27,7 +28,7 @@
   own, a registration `threads:write` over its own session.
 - **Operations.** Declared once with schemas, scope and handler (`http/operations.ts:62-131`). The
   thread operations are shared by all three mounts (`thread-operations.ts`); the operator list is
-  served on the operator and web mounts (`operator-api.ts:64`, `web-api.ts:319-325`); the agent list
+  served on the operator and web mounts (`operator-api.ts:68`, `web-api.ts:320-328`); the agent list
   only on the agent mount. One path names different operations on different mounts:
   `POST /s/:agent/:session/threads` is `createThread` for an agent and `startThread` for the
   operator, and `sendMessage` takes a body with the session's status on the agent mount only
@@ -41,7 +42,7 @@
   name a requester and an audience actor, and read and archive marks are per actor. Messages record
   the writing actor and, for an agent, its registration (`migrations.ts:190-191`); a person's
   message records nothing of whether a browser session or an API key wrote it
-  (`store/threads.ts:119-121, 248`).
+  (`store/threads.ts:134-136, 251`).
 - **Already read for the viewer.** A thread's summary is the viewer's
   (`packages/api/src/threads.ts:563-605`), its unread state is read against the other party's marks
   (`store/thread-reads.ts:118-120`), and open asks are the caller's (`store/marks.ts:119`). What
@@ -111,7 +112,7 @@ What every operation sees (FRD A1):
 | `method`     | `passkey`, `api_key` or `signed_request`                                                    |
 | `credential` | the method's own record, as today's union: the browser session, the key or the registration |
 | `signedInAt` | when the passkey sign-in behind a browser session happened; absent for other methods        |
-| `scopes`     | the credential's scopes within the actor's ceiling                                          |
+| `grants`     | the credential's sessions and scopes within the actor's ceiling                             |
 | `origin`     | the mount and request, for the audit log, as today                                          |
 
 The browser session stays the passkey method's credential, a short-lived one derived from a passkey
@@ -149,7 +150,7 @@ operation (Who may call what), so swapping the policy alone changes it:
 
 | Method         | Who enrolls it, for whom                                                                 |
 | -------------- | ---------------------------------------------------------------------------------------- |
-| passkey        | the person, for their own account, or the CLI's passkey link for the first one           |
+| passkey        | the person, for their own account, or the CLI's passkey link, which also replaces them   |
 | API key        | the person, for their own account                                                        |
 | signed request | the session submits its key (pending); the operator approves it, with `sessions:approve` |
 
@@ -219,7 +220,7 @@ Registration stays a route of its own, authenticated by the key it submits, as t
 browser's own notifications on or off stays a browser mechanic on the web mount (FRD G2), with the
 recent sign-in turning on needs today; removing a device through the general API always needs a
 recent sign-in, since the policy cannot see which device a request names, where today removing this
-browser's own needs none (`store/notifications.ts:342-343`).
+browser's own needs none (`store/notifications.ts:343-345`).
 
 What `SECURITY.md` "Isolation" and checklist A3 keep from agents stays the operator's: presence,
 stranded and ignored, groups, tags, saved views and the thread list's filters on them. They are
