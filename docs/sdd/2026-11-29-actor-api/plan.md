@@ -39,18 +39,18 @@ gets the policy's refusal first (`identity-lld.md`, decision Q2).
 - [x] `identity-lld.md`: the identity's `method` and `signedInAt`; the verifiers as one function per
       method and the bearer's form choosing between them; the authorization policy's module, its
       rules as data and where every mount asks it; enrollment's actor-type rule; `messages.method`
-      (delivery 1 pull request).
+      (agention#222).
 - [x] The identity carrying `method` and `signedInAt`, built by one verifier per method, with the
       recent-sign-in check reading `signedInAt` in place of `signedInSession`, every protection of
-      FRD A4 kept and tested as before (delivery 1 pull request).
+      FRD A4 kept and tested as before (agention#222).
 - [x] One authorization policy deciding every operation's callers before input is read, and asked
       again with the time then inside the protected work of every entry needing a recent sign-in,
       its rules reproducing exactly what each mount allows today, with tests pinning every
       operation's entry, refusing an operation it does not name, and refusing a request admitted
       inside the recent-sign-in window whose protected work runs after it; no declaration gaining a
-      field for it (delivery 1 pull request).
+      field for it (agention#222).
 - [x] An append-only migration adding `messages.method`, written for every new message and `NULL`
-      for older ones, not yet answered (delivery 1 pull request).
+      for older ones, not yet answered (agention#222).
 - [x] Permanent docs: `docs/architecture.md` "Authentication", "Authorization", "Operations" and
       "Database"; `SECURITY.md` where it describes credentials and who may call what (delivery 1
       pull request).
