@@ -67,6 +67,10 @@ edit to any moved module, and `scripts/check.sh` passes.
       "Upgrading"; `docs/live-testing.md` where it lists surfaces; `docs/review-checklist.md`;
       CONTRIBUTING "The agent API" and the agent compatibility gate; ADR 0012, superseding ADR
       0011's clause on refused requests (agention#241).
+- [x] The general API's version kept at 10 with the signal's fields added in place (FRD ruling 8),
+      and ADR 0013 recording that a general API version changes only until it is released, with
+      CONTRIBUTING, the architecture, the review checklist and the API document following it
+      (agention#241).
 - [x] Reviewed (project review, complexity pass, correctness lane) and CI green (agention#241).
 - [x] Live run on loopback from packed builds, the bridges driven over MCP standard input and output
       and the operator in Chromium: server 0.8.0 upgraded in place under two 0.8.0-plugin sessions,

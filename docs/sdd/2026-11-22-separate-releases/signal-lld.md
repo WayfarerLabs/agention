@@ -2,7 +2,7 @@
 
 - Status: Built in delivery 2
 - Date: 2026-11-30
-- Requirements: [FRD](frd.md) U2 and U3 as amended by rulings 5 to 7; [HLA](hla.md) "The bridge
+- Requirements: [FRD](frd.md) U2 and U3 as amended by rulings 5 to 8; [HLA](hla.md) "The bridge
   version signal"; [plan](plan.md) delivery 2
 - Code cited at the delivery's base, `main` at 325588a, unless a path is the delivery's own
 
@@ -33,14 +33,13 @@ server:
 Behind and refused differ in impact as much as anything the sessions view shows, so they are marked
 differently (ruling 7).
 
-## The version this delivery moves
+## The version
 
 The sessions read's new field and the attention count's are a change to the general API's contract,
-so `generalApi` moves from 10 to 11 (CONTRIBUTING "The general API"). No release speaks 10: v0.8.0's
-bridge speaks agent API 8, and the general API is unreleased. So `oldest` moves to 11 with it, a
-maintainer's decision the operator is asked for, and the server needs no answer that leaves the
-fields out for an older version. A build from before this delivery is refused with the update
-message, and marked too old, as any client below `oldest` is.
+made to version 10 in place: no release has the general API yet (v0.8.0's bridge speaks agent API
+8), and the contract changes in place between releases, a released version never changing (ruling
+8). `generalApi` stays `{ version: 10, oldest: 10 }`, so the server needs no answer that leaves the
+fields out for an older version.
 
 Until a released bridge speaks a version below a newer server's, nothing is marked behind on a real
 installation. Too old is real at once: every plugin through 0.8.0, against a server from this
@@ -245,7 +244,7 @@ At their boundaries, asserting fields, statuses, counts and the notices' presenc
 
 - `docs/architecture.md`: "Presence, quiet and stranded" (the recorded version, when it is written,
   how a session stands), "The sessions view's page" and the attention counts, "Versions of the APIs"
-  and "Versions" (11), the HTTP API's refusals and retired agent API and "Rate budgets" (the refused
+  and "Versions", the HTTP API's refusals and retired agent API and "Rate budgets" (the refused
   calls' budget), "Agent bridge" (the register sentence) and "Web UI" (the notices and the badge).
 - `docs/web-ui.md` "The sessions view": what each notice means and what to do, and the badge.
 - `docs/operator-api.md`: the version.

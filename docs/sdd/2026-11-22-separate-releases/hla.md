@@ -246,9 +246,8 @@ works; too old and too new are refused on every call, so they are marked differe
   plugin, or the bridge where it runs on its own, and restart the session; or, for a bridge newer
   than the server, upgrade the server. A current session shows nothing. The Sessions tab's badge
   counts refused sessions beside the registrations waiting.
-- **General API**: the sessions read gains the status and the attention read the refused count. New
-  fields move the general API's version (CONTRIBUTING "The general API"); the version it leaves was
-  never released, so the oldest served version moves with it and no answer needs to leave them out.
+- **General API**: the sessions read gains the status and the attention read the refused count. They
+  join the general API's version 10 in place, since no release has it yet (FRD ruling 8).
 - **Register answer**: every answer already states the server's general API version, so a bridge
   from this effort on that sees a newer server than itself adds a sentence to its register answer
   asking the agent to tell the operator, without failing the call (U3).

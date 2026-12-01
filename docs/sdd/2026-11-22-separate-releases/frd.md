@@ -1,7 +1,7 @@
 # Separate releases: Functional Requirements
 
 - Status: Accepted by the operator, 2026-11-22 (ruling 2); C3 and R4 amended by ruling 3, C5 by
-  ruling 4, U2, U3 and the definition of done by rulings 5 to 7
+  ruling 4, U2, U3 and the definition of done by rulings 5 to 8
 - Date: 2026-11-22
 - Repository: `WayfarerLabs/agention`, which holds this SDD; paths below are relative to its root
 - Ownership: the operator owns these requirements. The effort lead owns the HLA, plan and LLDs and
@@ -199,6 +199,18 @@ gate work with each line's tags, and a release refuses a tag that does not match
    impact is drastically different. And then this should be evident in the session tab with an
    appropriate visual indication." Taken: U2's mark for a session whose bridge speaks a version the
    server does not serve, distinct from one that is behind.
+
+8. (2026-12-01) Asked "Accept the FRD amendment for delivery 2: U2 reworded to a bridge on an older
+   general API version, and the live run done against a dev server at version 11?", the operator
+   chose "Accept (Recommended)". Asked "bridge_behind bumps the general API to 11. Should oldest
+   move to 11 too, since no release ever spoke 10?", they chose "Change 10 in place": "Yeah, we've
+   been modifying in place between releases. Let's stay that course." Asked "Build the four-way
+   bridge status, with refused calls authenticated and recorded (including retired agent API
+   bridges), in this same PR?", they chose "Yes, as proposed (Recommended)": amber for behind; red
+   plus a Sessions tab badge count for too old or too new; refused calls recorded, including those
+   to the retired agent API. Taken: U2, U3 and the definition of done as amended; the signal's
+   fields added to the general API's unreleased version 10 in place, a released version never
+   changing; and the four-way status with refused calls recorded, which ADR 0012 records.
 
 ## Definition of done
 
