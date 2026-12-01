@@ -44,29 +44,35 @@ edit to any moved module, and `scripts/check.sh` passes.
 
 ## Delivery 2: the bridge version signal
 
-- [ ] [`signal-lld.md`](signal-lld.md): the session column and its migration, when it is written on
+- [x] [`signal-lld.md`](signal-lld.md): the session column and its migration, when it is written on
       served and refused calls, the general API's version move, the sessions read's and the
       attention read's new fields and their names, the web UI's notices and badge, and the bridge's
-      register sentence.
-- [ ] The store: an append-only migration adding the recorded API version, written on the seen path
+      register sentence (agention#241).
+- [x] The store: an append-only migration adding the recorded API version, written on the seen path
       and on a refused call tied to an approved registration, only when it changes, with tests
-      across every status (U2).
-- [ ] The server recording refused calls on the general API and the retired agent API, the refusals
-      unchanged, with tests of what is and is not recorded (U2, ruling 7).
-- [ ] The sessions read carrying the status and the attention read the refused count, for live
-      sessions, the general API's version moved for them, and the regenerated OpenAPI document (U2).
-- [ ] The web UI: the warning on a behind session and the alarm on a refused one, in its row and
+      across every status (U2) (agention#241).
+- [x] The server recording refused calls on the general API and the retired agent API, the refusals
+      unchanged, with tests of what is and is not recorded (U2, ruling 7) (agention#241).
+- [x] The sessions read carrying the status and the attention read the refused count, for live
+      sessions, the general API's version moved for them, and the regenerated OpenAPI document (U2)
+      (agention#241).
+- [x] The web UI: the warning on a behind session and the alarm on a refused one, in its row and
       open session, with their fixes, nothing on a current one, and the Sessions tab's badge
-      counting refused sessions, in the component and browser tests (U2, ruling 7).
-- [ ] The bridge: a register answer from a newer server carrying the sentence for the operator,
-      without failing (U3).
-- [ ] Permanent docs: `docs/architecture.md` "Presence, quiet and stranded", "The sessions view's
+      counting refused sessions, in the component and browser tests (U2, ruling 7) (agention#241).
+- [x] The bridge: a register answer from a newer server carrying the sentence for the operator,
+      without failing (U3) (agention#241).
+- [x] Permanent docs: `docs/architecture.md` "Presence, quiet and stranded", "The sessions view's
       page", "Versions of the APIs", the retired agent API, "Rate budgets", "Agent bridge" and "Web
       UI"; `docs/web-ui.md` "The sessions view"; `docs/operator-api.md`; the operator guide's
       "Upgrading"; `docs/live-testing.md` where it lists surfaces; `docs/review-checklist.md`;
       CONTRIBUTING "The agent API" and the agent compatibility gate; ADR 0012, superseding ADR
-      0011's clause on refused requests.
+      0011's clause on refused requests (agention#241).
 - [ ] Reviewed (project review, complexity pass, correctness lane) and CI green.
+- [x] Live run on loopback from packed builds, the bridges driven over MCP standard input and output
+      and the operator in Chromium: server 0.8.0 upgraded in place under two 0.8.0-plugin sessions,
+      one stopped, both marked too old and counted in the badge, and cleared by the head bridge's
+      register; a server one general API version ahead marking the head bridge behind and telling it
+      at register; a bridge newer than the server marked too new (agention#241).
 - [ ] Live run on Claude Code: against a dev server one general API version ahead of the bridge, the
       session marked behind in the sessions view and told at register, and the mark gone once its
       bridge speaks the server's version; and a session on a released plugin from before the general
