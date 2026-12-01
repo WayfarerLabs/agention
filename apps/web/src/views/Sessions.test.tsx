@@ -321,12 +321,15 @@ describe("the sessions view", () => {
         sessionSummary({ session: "review", status: { state: "idle", updated_at: time } }),
         sessionSummary({
           session: "docs",
-          presence: { last_seen_at: time, quiet: true },
+          presence: { last_seen_at: time, quiet: true, connected: true },
           registrations: [],
           status: { state: "stopped", outcome: "completed", updated_at: time },
         }),
-        sessionSummary({ session: "nightly", presence: { last_seen_at: time, quiet: true } }),
-        sessionSummary({ session: "spare", presence: { quiet: true } }),
+        sessionSummary({
+          session: "nightly",
+          presence: { last_seen_at: time, quiet: true, connected: true },
+        }),
+        sessionSummary({ session: "spare", presence: { quiet: true, connected: true } }),
       ]),
     ]);
     const main = row("main");
@@ -995,10 +998,15 @@ describe("the new-thread sheet", () => {
     ],
     [
       "is quiet, saying when it was last seen",
-      sessionSummary({ presence: { last_seen_at: time, quiet: true } }),
+      sessionSummary({ presence: { last_seen_at: time, quiet: true, connected: true } }),
       undefined,
     ],
     ["has no credential", sessionSummary({ registrations: [] }), undefined],
+    [
+      "is not connected",
+      sessionSummary({ presence: { last_seen_at: time, quiet: false, connected: false } }),
+      undefined,
+    ],
   ])("warns that a session that %s is not likely to see the thread", async (_, session, word) => {
     const dialog = await openSheet(session);
     const warning = dialog.querySelector(".notice.warning");

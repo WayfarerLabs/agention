@@ -2,11 +2,13 @@ import { z } from "zod";
 import { branchLink, pullRequestLink } from "./code-links.ts";
 import { errorBody } from "./errors.ts";
 import { groupRef } from "./groups-and-tags.ts";
+import { monitorCondition, monitorProfile, monitorReport, monitorState } from "./monitoring.ts";
 import { reference } from "./references.ts";
 import { registration } from "./registrations.ts";
 import { savedView, viewWritten } from "./saved-views.ts";
 import {
   presence,
+  sessionPresence,
   sessionStatus,
   sessionSummary,
   sessionUpdate,
@@ -64,6 +66,10 @@ const named: Record<string, ApiSchema> = {
   impact,
   marks,
   message,
+  monitorCondition,
+  monitorProfile,
+  monitorReport,
+  monitorState,
   openAsks,
   participant,
   presence,
@@ -72,6 +78,7 @@ const named: Record<string, ApiSchema> = {
   reference,
   registration,
   savedView,
+  sessionPresence,
   sessionStatus,
   sessionSummary,
   sessionUpdate,

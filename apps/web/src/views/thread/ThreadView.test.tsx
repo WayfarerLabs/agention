@@ -743,13 +743,21 @@ describe("the head", () => {
   it.each([
     [
       "is quiet, saying when its agent was last seen",
-      { presence: { last_seen_at: "2026-10-27T09:00:00.000Z", quiet: true } },
+      { presence: { last_seen_at: "2026-10-27T09:00:00.000Z", quiet: true, connected: true } },
       (line: Element | null) => expect(line?.querySelector("time")).not.toBeNull(),
     ],
     [
       "is quiet, its agent never seen",
-      { presence: { quiet: true } },
+      { presence: { quiet: true, connected: true } },
       (line: Element | null) => expect(line?.querySelector("time")).toBeNull(),
+    ],
+    [
+      "is not connected",
+      { presence: { last_seen_at: "2026-10-27T09:00:00.000Z", quiet: false, connected: false } },
+      (line: Element | null) => {
+        expect(line).not.toBeNull();
+        expect(line?.querySelector("time")).toBeNull();
+      },
     ],
     [
       "has stopped, saying how",
@@ -757,6 +765,7 @@ describe("the head", () => {
         presence: {
           last_seen_at: "2026-10-27T09:00:00.000Z",
           quiet: true,
+          connected: true,
           state: "stopped" as const,
           outcome: "withdrawn" as const,
         },
@@ -795,7 +804,7 @@ describe("the head", () => {
         unread: 0,
         stranded: true,
         credential_active: false,
-        presence: { last_seen_at: "2026-10-27T09:00:00.000Z", quiet: true },
+        presence: { last_seen_at: "2026-10-27T09:00:00.000Z", quiet: true, connected: true },
       }),
       messages: [message(1), operatorMessage(2)],
     });
@@ -804,7 +813,7 @@ describe("the head", () => {
   });
 
   it("says nothing of a thread that is not stranded", async () => {
-    await page.openWith([message(1)], { presence: { quiet: true } });
+    await page.openWith([message(1)], { presence: { quiet: true, connected: true } });
     expect(threadHeader().querySelector(".stranded")).toBeNull();
   });
 

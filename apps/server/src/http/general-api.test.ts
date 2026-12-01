@@ -82,6 +82,12 @@ async function requests(): Promise<Record<string, Call>> {
     updateSession: ["POST", "/s/builder/main/status", { state: "working" }],
     listSessionThreads: ["GET", "/s/builder/main/threads", undefined],
     waitForSessionThreads: ["GET", "/s/builder/main/wait?wait=0", undefined],
+    pollMonitor: ["GET", "/s/builder/main/monitor?bridge=bridge-0123456789&wait=0", undefined],
+    reportMonitor: [
+      "POST",
+      "/s/builder/main/monitor?bridge=bridge-0123456789&seq=1",
+      { monitored: false },
+    ],
     listThreads: ["GET", "/threads", undefined],
     countAttention: ["GET", "/attention", undefined],
     countThreads: ["GET", "/threads/counts", undefined],

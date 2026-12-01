@@ -20,7 +20,9 @@
     "environment": [
       "AGENTION_AGENT",
       "AGENTION_CONNECT",
+      "AGENTION_HARNESS_PROFILE",
       "AGENTION_SESSION",
+      "AGENTION_TMUX_SOCKET",
       "AGENTION_URL",
       "AGENTWORKS_AGENT",
       "AGENTWORKS_SESSION",

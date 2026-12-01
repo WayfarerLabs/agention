@@ -26,9 +26,9 @@ import {
   type RequestOrigin,
 } from "../identity.ts";
 import { insertOperator } from "./directory.ts";
-import { storeName } from "./server-name.ts";
 import { archiveThread, markRead } from "./marks.ts";
-import { markSeen } from "./presence.ts";
+import { markBackground, markCheckedIn } from "./presence.ts";
+import { storeName } from "./server-name.ts";
 import { approveRegistration, submitRegistration } from "./registrations.ts";
 import { updateSession } from "./sessions.ts";
 import { type AgentMessage, createStore, type Store } from "./store.ts";
@@ -222,9 +222,15 @@ export class Fixture {
     };
   }
 
-  // seen marks the agent's session seen now, as each of its calls does.
+  // seen marks the agent checked in now, as each of its calls does.
   seen(agent: Agent): void {
-    markSeen(this.store, agent.registrationId);
+    markCheckedIn(this.store, agent.registrationId);
+  }
+
+  // connect marks the agent's session connected now, as each of its bridge's
+  // background requests does.
+  connect(agent: Agent): void {
+    markBackground(this.store, agent.registrationId);
   }
 
   // createThread creates a thread from fields the schema parses, by default

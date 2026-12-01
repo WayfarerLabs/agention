@@ -99,16 +99,13 @@ export function bindingOf(c: Context, origin: string): TokenBinding {
 // signedRequestVerifier authenticates a request on the general API signed by
 // a session's key, which must belong to an approved registration, its token
 // made for that request. A failed authentication spends the shared
-// failed-authentication budget; a key that verifies spends only its own, and
-// marks its session seen, through seen, before the call's own work, so a call
-// refused later counts too.
+// failed-authentication budget; a key that verifies spends only its own.
 export function signedRequestVerifier(options: {
   store: Store;
   origin: string;
   budgets: RateBudgets;
-  seen: (registrationId: number) => void;
 }): Verifier {
-  const { store, origin, budgets, seen } = options;
+  const { store, origin, budgets } = options;
   return async (c) => {
     const { identity, publicKey } = await budgets.spendOnFailure("failedAgentAuth", () =>
       authenticateAgent(
@@ -120,9 +117,6 @@ export function signedRequestVerifier(options: {
       ),
     );
     budgets.spendForKey(publicKey);
-    if (identity.credential.kind === "registration") {
-      seen(identity.credential.registrationId);
-    }
     return identity;
   };
 }

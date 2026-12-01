@@ -14,7 +14,7 @@ import { registrationCode } from "@wayfarerlabs/agention-api/registration-code";
 import type { AuditInput, RegistrationRef } from "../audit/actions.ts";
 import { recordAudit } from "../audit/record.ts";
 import type { Database } from "../database/database.ts";
-import { invalidInput, notFound } from "../errors.ts";
+import { ApiError, invalidInput, notFound } from "../errors.ts";
 import {
   authorizeScope,
   holds,
@@ -141,6 +141,11 @@ export function findRegistrationByKey(
 // anything, so a retry is harmless and the same call reports progress. The
 // caller has verified that the request was signed by the key.
 //
+// A bridge's background read only reads: for a key no registration has, as
+// when its pending registration expired and was pruned, it records nothing
+// and answers not_found, so a key only its agent's register submits is never
+// registered unasked.
+//
 // A new key whose code equals another pending registration's is refused: the
 // genuine registration holds its code while it is pending, so a key found to
 // match a code an agent relayed cannot even be submitted.
@@ -156,6 +161,12 @@ export function submitRegistration(
     const known = findRegistrationByKey(db, publicKey);
     if (known !== undefined) {
       return toState(readRegistration(db, known.id, now) as RegistrationRow);
+    }
+    if (input.background === true) {
+      throw new ApiError(
+        "not_found",
+        "no registration has this key, and a background read registers none; call register",
+      );
     }
     deleteExpiredPending(db, now);
     const code = registrationCode(publicKey);
@@ -357,8 +368,9 @@ export function rejectRegistration(
 }
 
 // revokeRegistration ends an approved credential at once. The session, its
-// threads and its other credentials stay, and the session's long polls wake
-// so a poll on the revoked credential ends now.
+// threads and its other credentials stay, the session's long polls wake so a
+// poll on the revoked credential ends now, and the session's bridge holder is
+// forgotten, so the next bridge to call for it takes it.
 export function revokeRegistration(
   store: Store,
   identity: Identity,
@@ -373,6 +385,7 @@ export function revokeRegistration(
     return {};
   });
   if (row.session_id !== null) {
+    store.bridges.forget(row.session_id);
     store.notifier.notify(row.session_id);
   }
   return { registration: toRegistration(row) };

@@ -6,6 +6,7 @@ export * from "./errors.ts";
 export * from "./files.ts";
 export * from "./general-api.ts";
 export * from "./groups-and-tags.ts";
+export * from "./monitoring.ts";
 export * from "./names.ts";
 export * from "./notifications.ts";
 // Old format (agention#218): what older addresses, drafts, and service workers name.

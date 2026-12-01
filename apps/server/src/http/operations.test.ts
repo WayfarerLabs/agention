@@ -128,6 +128,11 @@ const log = () => undefined;
 
 const reads = generalOperations.filter((each) => each.scope.endsWith(":read"));
 
+// The identity a read runs as: the session for its own operations, and the
+// operator for the rest.
+const readerOf = (name: string): Identity =>
+  sessionOperations.some((each) => each.name === name) ? agent.identity : fixture.operator;
+
 describe("an operation a read scope grants", () => {
   it.each(reads.map((each) => [each.name, each] as const))(
     "%s is a GET whose store work writes nothing",
@@ -139,9 +144,12 @@ describe("an operation a read scope grants", () => {
       await operation.handler({
         store: fixture.store,
         services: testServices,
-        identity: fixture.operator,
+        identity: readerOf(operation.name),
         params: operation.params === undefined ? undefined : parse(operation.params, path),
-        query: operation.query === undefined ? undefined : parse(operation.query, {}),
+        query:
+          operation.query === undefined
+            ? undefined
+            : parse(operation.query, queries[operation.name] ?? {}),
         body: undefined,
         signal: new AbortController().signal,
         request: requestFor(operation),
@@ -176,6 +184,7 @@ describe("the declarations", () => {
 // A valid body for each operation taking one, against what the fixture holds.
 const bodies: Record<string, unknown> = {
   updateSession: { state: "working" },
+  reportMonitor: { monitored: false },
   createThread: { request_id: "a-1", title: "t" },
   startThread: { request_id: "o-1", title: "t", text: "m" },
   sendMessage: { request_id: "m-1", seen_through: 1, text: "m" },
@@ -231,6 +240,8 @@ const bodies: Record<string, unknown> = {
 // A valid query for each operation that requires one.
 const queries: Record<string, unknown> = {
   uploadFile: { name: "notes.txt" },
+  pollMonitor: { bridge: "bridge-0123456789", wait: "0" },
+  reportMonitor: { bridge: "bridge-0123456789", seq: "1" },
 };
 
 // The fixture's pending registration, which approving and rejecting decide.

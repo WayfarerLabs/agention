@@ -48,14 +48,14 @@ A target the caller may not access gets the same response as one that does not e
 operation, including reading, archiving, list filters, references to threads, and long-poll wakes
 (the **Isolation** invariant in `SECURITY.md` "Security model"; `docs/architecture.md` "Store").
 Agents set and filter topics on their own session's threads, and topics never span sessions; a
-thread reference names a thread of the same session. Quiet and stranded reach only the operator, and
-the operator's session groups, tags, and saved views are operator-only and grant nothing. Look for
-distinguishable errors, counts, timing paths, identifiers, or list positions that reveal another
-session's threads; references or topics that cross sessions; an archive mark visible to the other
-party; authorization not rechecked on each `message_wait` wake; a route taking a thread's number
-that reads any of the thread's content before authorizing its session, or answers another session's
-number otherwise than a number never given; and presence signals, groups, tags, or saved views
-reachable from the agent surface, read or written.
+thread reference names a thread of the same session. Quiet, connected, stranded and what monitoring
+reports reach only the operator, and the operator's session groups, tags, and saved views are
+operator-only and grant nothing. Look for distinguishable errors, counts, timing paths, identifiers,
+or list positions that reveal another session's threads; references or topics that cross sessions;
+an archive mark visible to the other party; authorization not rechecked on each `message_wait` wake;
+a route taking a thread's number that reads any of the thread's content before authorizing its
+session, or answers another session's number otherwise than a number never given; and presence
+signals, groups, tags, or saved views reachable from the agent surface, read or written.
 
 ## A4. People and agents authenticate separately
 
@@ -114,17 +114,18 @@ gaining stored state, refusing a write, or surviving a later message.
 
 As material as A5: the server never acts on a deadline, whose consequence is entirely the
 requester's choice; goals are set explicitly and never inferred (ADR 0001 "Not doing"); derived
-signals, such as overdue, quiet and stranded, inform and never trigger actions or block writes; and
-accuracy of impact, priority, effort, progress, and session state is the honor system's, not
-something to police with enforcement ladders. The server infers one thing a session did not report:
-its own write to a thread while idle, reporting no status, makes it working, logged as inferred, and
-a stopped session stays stopped (ADR 0001 "Sessions report what they are doing"). Notifications
-inform the operator and never act on an agent's work: a saved view that notifies may match on open
-asks, a derived signal, because a notification only tells the operator, and only an agent's message
-sets one off, never time passing (ADR 0008). Look for timers or jobs that change threads or a
-session's status, inferred goals, progress or any other state, automatic withdrawals, archives, or
-escalations, a notification that changes a thread or a session or is sent on a timer, and validation
-that second-guesses what the agent reports.
+signals, such as overdue, quiet, connected and stranded, and what monitoring reports, inform and
+never trigger actions or block writes; and accuracy of impact, priority, effort, progress, and
+session state is the honor system's, not something to police with enforcement ladders. The server
+infers one thing a session did not report: its own write to a thread while idle, reporting no
+status, makes it working, logged as inferred, and a stopped session stays stopped (ADR 0001
+"Sessions report what they are doing"). Notifications inform the operator and never act on an
+agent's work: a saved view that notifies may match on open asks, a derived signal, because a
+notification only tells the operator, and only an agent's message sets one off, never time passing
+(ADR 0008). Look for timers or jobs that change threads or a session's status, inferred goals,
+progress or any other state, automatic withdrawals, archives, or escalations, a notification that
+changes a thread or a session or is sent on a timer, and validation that second-guesses what the
+agent reports.
 
 ## A7. Stale writes, request ids, and read cursors
 
@@ -137,7 +138,12 @@ original result, and with different content is rejected (ADR 0001 "Read and arch
 optimistic concurrency"). Marks move only the caller's own cursors, never change the thread or
 conflict with a write, and never answer an ask; how they move, and what counts as unread and as
 archived, is in `docs/architecture.md` "Store". A session's presence is stamped in a transaction of
-its own before the call's work, so a call refused later still counts. A session's status changes
+its own before the call's work, so a call refused later still counts: the bridge's background
+requests stamp its connection and never a check-in, and every other call by an approved key is the
+agent checking in. A registration's stamp follows its body's parse, since the body says whether it
+is a background request, so a registration whose body fails to parse stamps nothing. A background
+registration only reads: it never registers a key the server does not know, which only the agent's
+own requests, `register` and a tool call's lookup of its credential, can. A session's status changes
 only through its own reports, with its status tool or beside a thread it starts or a message it
 sends, and the one inference A6 names: an update merges into the current status and appends the
 result to the session log, appending nothing when it changes nothing and carries no note, so it
@@ -202,11 +208,12 @@ API".
 
 Registrations move through pending, approved, rejected, expired, and revoked. Approval chooses the
 agent and an existing or new session; approving a new registration for an existing session grants
-its full history, and the approval screen says so. Unapproved registrations expire. Revocation
-leaves the session and its threads visible and workable for the operator, marked as having no active
-credential, and takes effect during long polls (`docs/operator-guide.md` "Agents" and "Approving
-agents"; `docs/architecture.md` "Authentication"). Look for lifecycle transitions without tests,
-re-grants that hide their consequence, and revocation that deletes or orphans data.
+its full history, and the approval screen says so. Unapproved registrations expire, and a background
+registration read never registers a key the server does not know (A7). Revocation leaves the session
+and its threads visible and workable for the operator, marked as having no active credential, and
+takes effect during long polls (`docs/operator-guide.md` "Agents" and "Approving agents";
+`docs/architecture.md` "Authentication"). Look for lifecycle transitions without tests, re-grants
+that hide their consequence, and revocation that deletes or orphans data.
 
 ## A12. Adapters and the agent tool surface
 
@@ -396,15 +403,15 @@ free-form client text is only the user agent, cut to 256 units, and a notificati
 one line of at most 60 characters; a failure names its route's pattern, never the path the client
 sent. A new write joins the coverage test, `apps/server/src/audit/coverage.test.ts`, which fails on
 a `POST` declaration or a web route without a driver, and its event validates against the pinned
-OCSF schemas; an action that records nothing joins its one list of read marks only by a maintainer's
-decision. The log stays append-only: its triggers allow only an open failure's count to change and
-only the oldest event, once every sink's cursor has passed it, to be removed. Sinks are configured
-only by `serve` options, none of which takes a secret, and no API key, agent or browser can change
-one; a sink's stderr lines name it by its kind, never its destination. Reads record nothing, the
-log's own included (A18). Look for a write without its `recordAudit`, an event recorded outside its
-change's transaction, an input field that could carry text a client chose or a secret, a failure
-recorded before its budget is spent or twice, a sink that can block a write, and a delivery that can
-skip or reorder events.
+OCSF schemas; a driver that expects no event, as for the read marks and a bridge's monitor reports
+(ADR 0013), stands only by a maintainer's decision. The log stays append-only: its triggers allow
+only an open failure's count to change and only the oldest event, once every sink's cursor has
+passed it, to be removed. Sinks are configured only by `serve` options, none of which takes a
+secret, and no API key, agent or browser can change one; a sink's stderr lines name it by its kind,
+never its destination. Reads record nothing, the log's own included (A18). Look for a write without
+its `recordAudit`, an event recorded outside its change's transaction, an input field that could
+carry text a client chose or a secret, a failure recorded before its budget is spent or twice, a
+sink that can block a write, and a delivery that can skip or reorder events.
 
 ## A21. Web Push to the operator
 

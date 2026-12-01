@@ -79,7 +79,13 @@ describe("the rules", () => {
       "readFile",
       "startThread",
     ]);
-    const session = new Set(["updateSession", "listSessionThreads", "waitForSessionThreads"]);
+    const session = new Set([
+      "updateSession",
+      "listSessionThreads",
+      "waitForSessionThreads",
+      "pollMonitor",
+      "reportMonitor",
+    ]);
     for (const [name, rule] of Object.entries(rules.general)) {
       expect([name, rule]).toEqual([
         name,
@@ -94,7 +100,7 @@ describe("the rules", () => {
                 : operator,
       ]);
     }
-    expect(Object.keys(rules.general)).toHaveLength(61);
+    expect(Object.keys(rules.general)).toHaveLength(63);
     for (const [name, rule] of Object.entries(rules.web)) {
       expect([name, rule]).toEqual([name, recent.includes(name) ? recentBrowser : browser]);
     }

@@ -7,7 +7,9 @@ Date: 2026-11-26
 Accepted. Narrows two statements of [ADR 0001](0001-agention-v1-architecture.md), each for the audit
 log alone: "history is retained" in its Consequences, since the log's oldest events are removed
 after their retention, and "No push" in "Not doing", since the server delivers the log to the sinks
-the operator configures.
+the operator configures. Its "Read marks are the one kind of write a credential makes that is not
+recorded" is amended by [ADR 0013](0013-session-monitoring.md): a session's bridge's reports of its
+terminal, which are presence, are not recorded either.
 
 ## Context
 
@@ -25,7 +27,9 @@ cloud platform or in a homelab, in a form that tooling can query.
   change. Read marks are the one kind of write a credential makes that is not recorded: they are the
   most frequent, and say nothing of what a credential did to the operator's work. Reads, the log's
   own included, are not recorded, so every read stays free of writes, and neither is the
-  housekeeping the server does on its own, such as removing what has expired.
+  housekeeping the server does on its own, such as removing what has expired. (Amended by
+  [ADR 0013](0013-session-monitoring.md): a session's bridge's reports of its terminal, which are
+  presence, are not recorded either.)
 - **Refusals of a known API key, and failed sign-ins and links**, are recorded as failures, once
   they have spent their rate budget, coalesced to one event per kind, and per key, each minute with
   a count, since anyone who can reach the server can cause them. The answer stays the same.

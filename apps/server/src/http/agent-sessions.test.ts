@@ -9,7 +9,7 @@ import { registrationCode } from "@wayfarerlabs/agention-api/registration-code";
 import { SignJWT } from "jose";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { hour, unusedThreadId } from "../store/test-fixture.ts";
-import { seenFailureLogInterval } from "./registration.ts";
+import { presenceFailureLogInterval } from "./registration.ts";
 import {
   type AgentKey,
   codeOf,
@@ -405,7 +405,7 @@ describe("presence", () => {
     expect((await list(approved)).status).toBe(200);
     expect(lastSeen()).toBeNull();
     expect(harness.logged).toHaveLength(1);
-    harness.fixture.advance(seenFailureLogInterval - 1);
+    harness.fixture.advance(presenceFailureLogInterval - 1);
     expect((await list(approved)).status).toBe(200);
     expect(harness.logged).toHaveLength(1);
     harness.fixture.advance(1);
@@ -427,13 +427,19 @@ describe("presence", () => {
       seen_through: 1,
       text: "Over to you.",
     });
+    // The session's bridge holds its background connection.
+    await harness.signed(
+      approved,
+      "GET",
+      "/s/builder/main/monitor?bridge=bridge-0123456789&wait=0",
+    );
     const seen = { last_seen_at: formatTimestamp(harness.fixture.now), quiet: false };
     expect((await harness.web("GET", "/threads")).body).toMatchObject({
-      threads: [{ presence: seen, stranded: false }],
+      threads: [{ presence: { ...seen, connected: true }, stranded: false }],
     });
     harness.fixture.advance(hour);
     expect((await harness.web("GET", "/threads?agent_read=stranded")).body).toMatchObject({
-      threads: [{ presence: { ...seen, quiet: true }, stranded: true }],
+      threads: [{ presence: { ...seen, quiet: true, connected: false }, stranded: true }],
     });
     const own = (await list(approved)).body as ThreadPage;
     expect(own.threads[0]).not.toHaveProperty("presence");

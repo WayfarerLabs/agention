@@ -40,6 +40,8 @@ const frozen = [
   "d185ca9425557a32af92c492a90b51a4bd7ca93d7abd2718b7861f8acc460994",
   // 15, the method each message was written with.
   "e04c76c16d9d8a0f9dec71a55e7472f55a5a7b6df3fc264dec68f26afb32667c",
+  // 16, monitoring: background requests and monitor reports.
+  "6a546e552f5fc0fea4695a52d457df1fa0f27b92c55bad3b258d5ee3806a091c",
 ];
 
 const sha256 = (text: string) => createHash("sha256").update(text).digest("hex");

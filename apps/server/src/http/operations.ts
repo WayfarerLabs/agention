@@ -63,7 +63,9 @@ export function isBytes(
 // parameter, one-line summary, any longer description, such as a limit it
 // keeps, the scope it requires, and its schemas, or,
 // for a body or an answer that is a file's bytes, their description. The
-// path parameters' schema names each parameter as the path does.
+// path parameters' schema names each parameter as the path does. background
+// marks one of a session's bridge's background requests, which keep the
+// session connected and never mark its agent checked in.
 export interface Declaration {
   name: string;
   method: "GET" | "POST";
@@ -71,6 +73,7 @@ export interface Declaration {
   summary: string;
   description?: string | undefined;
   scope?: Scope | undefined;
+  background?: true | undefined;
   params?: DescribedSchema<unknown>;
   query?: DescribedSchema<unknown>;
   body?: DescribedSchema<unknown> | BytesBody;
@@ -123,6 +126,7 @@ interface Definition<P, Q, B, R> {
   path: string;
   summary: string;
   description?: string;
+  background?: true;
   params?: DescribedSchema<P>;
   query?: DescribedSchema<Q>;
   body?: DescribedSchema<B> | BytesBody;
@@ -153,9 +157,9 @@ export interface MountOptions<E extends IdentityEnv = IdentityEnv> {
   shutdown: AbortSignal;
   // Where a failure an operation carries on past is written.
   log: (message: string) => void;
-  // authenticate establishes who is calling, before anything else the route
-  // does, or throws.
-  authenticate: (c: Context<E>) => Identity | Promise<Identity>;
+  // authenticate establishes who is calling the operation, before anything
+  // else the route does, or throws.
+  authenticate: (c: Context<E>, operation: Operation) => Identity | Promise<Identity>;
   // Where a refusal of a known API key is recorded.
   recordFailure: FailureRecorder;
 }
@@ -178,7 +182,7 @@ export function addOperations<E extends IdentityEnv>(
 ): void {
   for (const each of operations) {
     api.on(each.method, each.path, async (c) => {
-      const identity = await options.authenticate(c);
+      const identity = await options.authenticate(c, each);
       try {
         return await answer(c, each, identity, options);
       } catch (error) {
