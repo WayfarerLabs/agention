@@ -9,6 +9,11 @@
   delivery's docs describe only what is true once it merges: the signal, which holds under one
   version too, lands before the split, and the split's own consequences (the tags, the refusals'
   wording, U1's rule, which the signal makes true) land with it.
+- The release split is on hold (FRD ruling 6): delivery 2 lands on its own from `main`, and
+  deliveries 1, 3 and 4 wait for the operator. The actor API effort's two messages in this directory
+  ask for the rest of the requirements to follow the general API's version; the parts delivery 2
+  needs are in the FRD (ruling 6), and the rest is for the operator to decide when the split
+  resumes.
 - Releases go on as usual until delivery 3's operator steps begin; from then until it merges, no
   release pull request merges, and both lines start from the last combined release (R4, FRD ruling
   3, HLA Migration).
@@ -37,28 +42,30 @@ split release.
 Done when `docs/api/openapi.json` is unchanged byte for byte, the bridge's bundle is unchanged by an
 edit to any moved module, and `scripts/check.sh` passes.
 
-## Delivery 2: the plugin-is-behind signal
+## Delivery 2: the bridge-is-behind signal
 
-- [ ] `signal-lld.md`: the session column and its migration, when it is written, the sessions read's
-      new field and its name, the web UI's notice, and the bridge's register sentence.
-- [ ] The store: an append-only migration adding the recorded agent API version, written on the seen
-      path only when it changes, with tests across a missing header, an older and the current
-      version (U2).
-- [ ] The sessions read on the web and operator mounts carrying the behind status, and the
-      regenerated OpenAPI document (U2).
-- [ ] The web UI: the notice on a behind session's row, with its fix, and nothing on a current one,
-      in the browser tests (U2).
+- [ ] [`signal-lld.md`](signal-lld.md): the session column and its migration, when it is written,
+      the general API's version move, the sessions read's new field and its name, the web UI's
+      notice, and the bridge's register sentence.
+- [ ] The store: an append-only migration adding the recorded general API version, written on the
+      seen path only when it changes, with tests across an older and the current version (U2).
+- [ ] The sessions read carrying the behind status for live sessions, the general API's version
+      moved for its new field, and the regenerated OpenAPI document (U2).
+- [ ] The web UI: the notice on a behind session's row and open session, with its fix, and nothing
+      on a current one, in the browser tests (U2).
 - [ ] The bridge: a register answer from a newer server carrying the sentence for the operator,
       without failing (U3).
-- [ ] Permanent docs: `docs/architecture.md` "Store", "HTTP API", "Web UI" and "Agent bridge"; the
-      operator guide's sessions view; `docs/live-testing.md` where it lists surfaces.
+- [ ] Permanent docs: `docs/architecture.md` "Presence, quiet and stranded", "The sessions view's
+      page", "Versions of the APIs", "Agent bridge" and "Web UI"; `docs/web-ui.md` "The sessions
+      view"; `docs/operator-api.md`; the operator guide's "Upgrading"; `docs/live-testing.md` where
+      it lists surfaces.
 - [ ] Reviewed (project review, complexity pass, correctness lane) and CI green.
-- [ ] Live run on Claude Code: a session on a plugin speaking an older agent API version (0.4.0's)
-      marked in the sessions view, and the notice gone once the plugin is updated and the session
-      restarted.
+- [ ] Live run on Claude Code against a dev server one general API version ahead of the bridge: the
+      session marked in the sessions view and told at register, and the notice gone once the
+      session's bridge speaks the server's version.
 
 Done when the browser tests show the notice for a behind session and none for a current one, the
-operator API's sessions read carries the status, and the live run passes.
+general API's sessions read carries the status, and the live run passes.
 
 ## Delivery 3: release lines
 

@@ -16,10 +16,11 @@ Three changes, each complete on its own:
 2. **A newer bridge against an older server.** Both sides word a version mismatch in terms that hold
    when the lines' versions differ (C3), and a new gate runs the bridge at HEAD against the newest
    released server of each older agent API version (C5).
-3. **The plugin-is-behind signal.** The server records the agent API version each session's bridge
-   states and marks a session whose bridge is behind in the sessions view and the operator API (U2);
-   a bridge from this effort on sees from the server's own answers that it is behind and says so in
-   its register answer (U3). Neither needs a change to the agent contract.
+3. **The bridge-is-behind signal.** The server records the general API version each session's bridge
+   states and marks a session whose bridge is behind in the sessions view and the general API's
+   sessions read (U2); a bridge from this effort on sees from the server's own answers that it is
+   behind and says so in its register answer (U3). It lands on its own, before the split (FRD ruling
+   6).
 
 ```mermaid
 flowchart LR
@@ -218,32 +219,36 @@ is also why one server per older version suffices (FRD ruling 4). The gate drive
 sessions, since released servers approve only through a passkey; the low-level design measures its
 run time against CI's limit for the `check` job.
 
-## 3. The plugin-is-behind signal
+## 3. The bridge-is-behind signal
 
 ### What the server records
 
-The session row gains the agent API version stated on its last approved call (1 when the header is
-missing), written on the path that already marks the session seen, and only when it changes. A
-column rather than a value in memory, so the mark appears right after a server upgrade, before the
-session calls again. The store adds it with an append-only migration.
+The session row gains the general API version stated on its last approved call, written on the path
+that already marks the session seen, and only when it changes. Every request states a version the
+server serves, or is refused before it reaches that path. A column rather than a value in memory, so
+the mark appears right after a server upgrade, before the session calls again. The store adds it
+with an append-only migration.
 
 ### When a session is behind
 
-A session is behind when its recorded version is below the server's own. A session with no recorded
-call yet is not marked. Every released bridge states its version or, before 0.3.0, none, which reads
-as 1, so this covers them all (U2).
+A session is behind when it is live, having not reported `stopped` and holding an active credential,
+and its recorded version is below the newest the server serves (FRD rulings 5 and 6): a finished or
+revoked session's fix no longer applies, so it is not marked. A session with no recorded call yet is
+not marked either. Bridges from before the general API call the agent API, which the server refuses
+with its own fix, so they are never marked.
 
 ### Where it shows
 
-- **Sessions view**: the session's row carries a notice saying the server offers features its plugin
-  cannot use, and the fix: update the Agention plugin on that agent's host to its newest release and
-  restart the session. A current session shows nothing.
-- **Operator API**: the sessions read gains a field carrying the same status, which is additive and
-  stays in operator API v1, and the generated OpenAPI document shows it.
-- **Register answer**: every answer already states the server's agent API version, so a bridge from
-  this effort on that sees a newer server than itself adds a sentence to its register answer asking
-  the agent to tell the operator, without failing the call (U3). The agent contract does not change,
-  so the agent API version does not move.
+- **Sessions view**: the session's row, and the session opened beside the rows, carry a notice that
+  its bridge is older than the server, and the fix: update the Agention plugin, or the bridge where
+  it runs on its own, on that agent's host to its newest release and restart the session. A current
+  session shows nothing.
+- **General API**: the sessions read gains a field carrying the same status. A new field moves the
+  general API's version (CONTRIBUTING "The general API"); the version it leaves was never released,
+  so the oldest served version moves with it and no answer needs to leave the field out.
+- **Register answer**: every answer already states the server's general API version, so a bridge
+  from this effort on that sees a newer server than itself adds a sentence to its register answer
+  asking the agent to tell the operator, without failing the call (U3).
 
 ## Alternatives considered
 
