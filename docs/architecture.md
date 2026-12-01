@@ -319,11 +319,11 @@ on a thread.
 
 A session row keeps what its calls leave: `last_seen_at`, when an approved credential of it last
 called, and `api_version`, the API version its bridge last stated on a call by an approved key,
-served or refused, null until its first one, and `refused_at`, when such a call was last refused for
-its version, kept to the minute ([Presence, quiet and stranded](#presence-quiet-and-stranded)). The
-agent API's versions, 1 to 9, and the general API's, from 10, are one line, so one integer holds
-either. A partial index on the approved registrations by session serves every read that asks whether
-a session holds one.
+served or refused, null until its first one, and `refused_at_seq`, the sequence of the session's
+latest status entry, 0 with none, when such a call was last recorded as refused for its version
+([Presence, quiet and stranded](#presence-quiet-and-stranded)). The agent API's versions, 1 to 9,
+and the general API's, from 10, are one line, so one integer holds either. A partial index on the
+approved registrations by session serves every read that asks whether a session holds one.
 
 The operator's session groups are rows of their own, `session_groups`, each with a name unique
 ignoring the case of ASCII letters, since a group can be empty and renamed, a color, and a position
@@ -615,10 +615,12 @@ ones served, and every call to the agent API's place
   origin exactly and `exp` within the token lifetime.
 - **What it records.** The stated version, for the agent API the `Agention-Agent-API` header, a
   missing one read as 1, as those bridges meant it, and only a version that API had; a version too
-  large for an integer is recorded as the largest the column holds. It stamps `refused_at` with it,
-  writing when the version differs, the minute's stamp is due, or the session's latest status entry
-  is not before the stamp, so a refused call after a stop always counts, and records nothing else:
-  no last seen, no audit event and no failure. A failure to record is logged at most once a minute.
+  large for an integer is recorded as the largest the column holds. With it goes `refused_at_seq`,
+  the sequence of the session's latest status entry then, so the status log, never the clock, orders
+  a refusal against a stop. It writes when the version differs or a status entry has arrived since,
+  so no more often than the served calls that log status or change the version, and records nothing
+  else: no last seen, no audit event and no failure. A served call clears `refused_at_seq`. A
+  failure to record is logged at most once a minute.
 - **Its budget.** No shared budget is spent: the failed-authentication budget is shared, so bridges
   of an old release calling with keys the server does not know could spend it for every agent. An
   approved key's token spends a token of that key's budget for refused calls, at the key's own rate
@@ -634,12 +636,12 @@ its own, and `current` otherwise. A session with no recorded version has none, n
 revoked one, which restarting the session does not fix; one started again reports a state other than
 `stopped`, and one approved afresh holds an approved registration, either of which gives it one
 again. A bridge the server refuses can report no state, so a stopped session whose recorded version
-is refused stands again once a refused call came after its latest status entry (`refused_at`),
-strictly, a refusal in the entry's own millisecond counting only once the next one is stamped; one
-the server's upgrade alone made refused while it is stopped stays without one until its bridge
-calls. The server's versions are read where the reads are built, never stored, so once an upgrade
-moves them, every live session stands as its recorded version now does, before it calls again. A
-session two bridges share records whichever called last.
+is refused stands again once a refused call was recorded with the stop already its latest entry
+(`refused_at_seq` at or above the stop's sequence), however close in time; one the server's upgrade
+alone made refused while it is stopped stays without one until its bridge calls. The server's
+versions are read where the reads are built, never stored, so once an upgrade moves them, every live
+session stands as its recorded version now does, before it calls again. A session two bridges share
+records whichever called last.
 
 A session is quiet when it has not been seen within `agention serve --quiet-minutes`, 15 by default,
 and the minute a stamp may lag, so a session that keeps calling never is, or when it was never seen.

@@ -37,9 +37,9 @@ whose bridge it was.
   nothing.
 - **It records the stated version on that session, and nothing else.** The general API's stated
   version, or the agent API's `Agention-Agent-API`, a missing header read as 1, as those bridges
-  meant it; the two APIs' versions are one line. It records when that happened, to the minute, so a
-  stopped session whose refused bridge calls again is marked, but no last seen, no audit event and
-  no failure, since the call did nothing on the session.
+  meant it; the two APIs' versions are one line. It records where in the session's status log that
+  happened, so a stopped session whose refused bridge calls again is marked, but no last seen, no
+  audit event and no failure, since the call did nothing on the session.
 - **It spends no shared budget.** Bridges of an old release calling with keys the server does not
   know must not lock out other agents, so the lookup is the only cost of an unknown key. An approved
   key's refused calls spend a budget of their own, at the key's own rate and kept apart from it, so
