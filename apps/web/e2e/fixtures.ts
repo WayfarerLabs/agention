@@ -349,6 +349,52 @@ export async function withinTheScreen(shown: Locator): Promise<void> {
     .toBe(true);
 }
 
+// totalAtRight checks that how many threads the filters keep shows at the
+// right end of a row, level with what else it holds, given anything.
+export async function totalAtRight(row: Locator, level?: Locator): Promise<void> {
+  const total = row.locator(".list-total");
+  await base.expect(total).toBeVisible();
+  await base.expect(total).not.toBeEmpty();
+  const [shown, around, beside] = await Promise.all([
+    total.boundingBox(),
+    row.boundingBox(),
+    level?.boundingBox(),
+  ]);
+  base
+    .expect(
+      Math.abs((shown?.x ?? 0) + (shown?.width ?? 0) - (around?.x ?? 0) - (around?.width ?? 0)),
+    )
+    .toBeLessThanOrEqual(1);
+  if (beside !== undefined) {
+    const middle = (shown?.y ?? 0) + (shown?.height ?? 0) / 2;
+    base.expect(middle).toBeGreaterThan(beside?.y ?? 0);
+    base.expect(middle).toBeLessThan((beside?.y ?? 0) + (beside?.height ?? 0));
+  }
+}
+
+// rowHoldsStill opens the list at an address with its answers held, so how
+// many threads the filters keep is not yet known, and checks that the row
+// ending in that count stands where it does, as tall, once the count shows.
+export async function rowHoldsStill(page: Page, address: string, row: Locator): Promise<void> {
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  const lists = (url: URL) => url.pathname === "/api/web/threads";
+  await page.route(lists, async (route) => {
+    await held;
+    await route.fallback();
+  });
+  await page.goto(address);
+  const total = row.locator(".list-total");
+  await base.expect(total).toBeAttached();
+  await base.expect(total).toBeEmpty();
+  const blank = await row.boundingBox();
+  release();
+  await page.unroute(lists);
+  await base.expect(total).not.toBeEmpty();
+  const shown = await row.boundingBox();
+  base.expect([shown?.y, shown?.height]).toEqual([blank?.y, blank?.height]);
+}
+
 // approve approves as proposed the registration waiting with a code: from
 // its row on the Sessions tab, on its page, which then goes on to the
 // session it granted.

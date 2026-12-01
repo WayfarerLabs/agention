@@ -17,7 +17,7 @@ import { useMedia } from "../../media.ts";
 // pages loaded later, and it drops a thread that leaves the list.
 
 // A device whose primary pointer is a finger, as AttachButton tells them.
-const touch = "(pointer: coarse)";
+export const touch = "(pointer: coarse)";
 
 // How long a finger rests on a row to select it, in milliseconds.
 export const longPress = 500;

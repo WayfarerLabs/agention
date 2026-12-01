@@ -13,7 +13,7 @@ import type { BrowserContext, CDPSession, Locator, Page } from "@playwright/test
 import type { ThreadGetResult, WriteResult } from "@wayfarerlabs/agention-api";
 import type { Agent } from "./agent.ts";
 import { signIn, threads } from "./files.ts";
-import { expect, resize, test } from "./fixtures.ts";
+import { expect, resize, rowHoldsStill, test, totalAtRight } from "./fixtures.ts";
 
 test.describe.configure({ mode: "serial" });
 
@@ -88,7 +88,9 @@ async function touch(element: Locator, hold: number): Promise<void> {
 }
 
 test("with a mouse, checkboxes select threads, beside a thread too, and the bar marks them read and declines their asks first", async () => {
-  await page.goto("/");
+  // The row holding Select all holds how many threads the filters keep at
+  // its end, standing still as the list loads.
+  await rowHoldsStill(page, "/", page.locator(".select-head"));
   await expect(page.locator("input.row-select")).toHaveCount(3);
   // Each checkbox stands at the start of its row, beside its link.
   const [box, link] = await Promise.all([
@@ -115,6 +117,38 @@ test("with a mouse, checkboxes select threads, beside a thread too, and the bar 
   await page.keyboard.press("Escape");
   await expect(selected()).toBeHidden();
   await expect(checkboxOf(2, "Ports")).not.toBeChecked();
+
+  // With every thread shown selected while more match, as the list's
+  // answers are made to say until the page next loads, the offer to select
+  // them all takes the line beneath, and the count stays level with Select
+  // all.
+  await page.goto("/");
+  await page.evaluate(() => {
+    const original = window.fetch.bind(window);
+    window.fetch = async (input, init) => {
+      const response = await original(input, init);
+      const url = new URL(input instanceof Request ? input.url : String(input), location.href);
+      if (url.pathname !== "/api/web/threads") {
+        return response;
+      }
+      const answer = (await response.json()) as { total: number };
+      return new Response(JSON.stringify({ ...answer, total: answer.total + 40 }), {
+        status: response.status,
+        headers: response.headers,
+      });
+    };
+  });
+  await page.getByRole("combobox", { name: "Sort" }).selectOption("Created");
+  await expect(page).toHaveURL(/sort=created/);
+  await page.getByRole("checkbox", { name: "Select all" }).check();
+  const offer = page.locator(".select-banner p");
+  await expect(offer).toBeVisible();
+  await totalAtRight(page.locator(".select-head"), page.locator(".select-all"));
+  const [all, below] = await Promise.all([
+    page.locator(".select-all").boundingBox(),
+    offer.boundingBox(),
+  ]);
+  expect(below?.y ?? 0).toBeGreaterThanOrEqual((all?.y ?? 0) + (all?.height ?? 0));
 
   // The header checkbox selects every thread; declining asks first.
   await page.goto("/");

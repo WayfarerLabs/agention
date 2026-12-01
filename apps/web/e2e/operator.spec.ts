@@ -61,9 +61,11 @@ import {
   hostName,
   reportPolicyRefusals,
   resize,
+  rowHoldsStill,
   secondServerName,
   serverName,
   test,
+  totalAtRight,
 } from "./fixtures.ts";
 
 test.describe.configure({ mode: "serial" });
@@ -792,28 +794,7 @@ async function onOneRow(head: Locator): Promise<void> {
   expect(new Set(tops).size).toBe(1);
 }
 
-// totalAtRight checks that how many threads the filters keep shows at the
-// right end of a list's head: on the controls' row, or on a line beneath
-// them, or, given neither, wherever the row's room puts it.
-async function totalAtRight(head: Locator, onRow?: boolean): Promise<void> {
-  const total = head.locator(".list-total");
-  await expect(total).toBeVisible();
-  await expect(total).not.toBeEmpty();
-  const [shown, around, control] = await Promise.all([
-    total.boundingBox(),
-    head.boundingBox(),
-    head.locator(".icon-control").first().boundingBox(),
-  ]);
-  expect(
-    Math.abs((shown?.x ?? 0) + (shown?.width ?? 0) - (around?.x ?? 0) - (around?.width ?? 0)),
-  ).toBeLessThanOrEqual(1);
-  const below = (shown?.y ?? 0) >= (control?.y ?? 0) + (control?.height ?? 0);
-  if (onRow !== undefined) {
-    expect(below).toBe(!onRow);
-  }
-}
-
-test("at a phone's width, down to the narrowest, the list's head holds its icons on one row, with nothing to scroll sideways, as the search field does, the count of threads at the right beneath them, and the bar at the list's foot clears its last row", async () => {
+test("at a phone's width, down to the narrowest, the list's head holds its icons on one row, with nothing to scroll sideways, as the search field does, the count of threads at the right of the chips' row, and the bar at the list's foot clears its last row", async () => {
   const wide = page.viewportSize();
   // Every control set, so each shows its mark, and Filters its count.
   await page.goto("/?search=deep&unread=true&sort=latest&reverse=true&group=session");
@@ -821,7 +802,8 @@ test("at a phone's width, down to the narrowest, the list's head holds its icons
   for (const width of [390, 320]) {
     await resize(page, { width, height: 844 });
     await expect(page.getByRole("button", { name: /^Filters, 2 on$/ })).toBeVisible();
-    await totalAtRight(head, false);
+    // By touch, the count stands at the right end of the chips' row.
+    await totalAtRight(page.locator(".filter-row"), page.locator("button.chip").first());
     await fitsAcross(head, page.locator("main"));
     await onOneRow(head);
     await expect(head.locator(".set-mark")).toHaveCount(3);
@@ -851,35 +833,24 @@ test("at a phone's width, down to the narrowest, the list's head holds its icons
     );
     await page.getByRole("button", { name: "Close search" }).click();
   }
-  // The count blanks while a list with other filters loads, and the chips
-  // beneath the head stay where they were, blank or shown, on the narrowest
-  // phone, where it takes a line of its own.
+  // The count holds its place while it loads, blank, so the chips' row it
+  // ends, and the list after it, stand still as it arrives, with chips and
+  // with none.
+  await rowHoldsStill(page, "/?search=deep&unread=true", page.locator(".filter-row"));
+  await rowHoldsStill(page, "/", page.locator(".filter-row"));
+  // With no filter on, the chips' row holds the count alone, at its right
+  // end, just above the first thread.
   const total = page.locator(".list-total");
-  const firstChip = page.locator("button.chip").first();
-  const chipAt = async () => {
-    const box = await firstChip.boundingBox();
-    return [box?.x, box?.y];
-  };
-  await expect(total).not.toBeEmpty();
-  const shownAt = await chipAt();
-  let release = () => {};
-  const held = new Promise<void>((resolve) => (release = resolve));
-  const lists = (url: URL) => url.pathname === "/api/web/threads";
-  await page.route(lists, async (route) => {
-    await held;
-    await route.fallback();
-  });
-  await page.getByRole("button", { name: /^Remove filter: Unread/ }).click();
-  await expect(total).toBeEmpty();
-  expect(await chipAt()).toEqual(shownAt);
-  release();
-  await page.unroute(lists);
-  await expect(total).not.toBeEmpty();
-  expect(await chipAt()).toEqual(shownAt);
+  await expect(page.locator(".filter-row button.chip")).toHaveCount(0);
+  await totalAtRight(page.locator(".filter-row"));
+  const [count, first] = await Promise.all([
+    total.boundingBox(),
+    page.locator("ul.threads > li").first().boundingBox(),
+  ]);
+  expect((count?.y ?? 0) + (count?.height ?? 0)).toBeLessThanOrEqual(first?.y ?? 0);
   // With threads listed, the bar at the list's foot acting on them follows
   // the last row, which it never covers once scrolled to, on the narrowest
   // phone and in the list beside a thread, with nothing to scroll sideways.
-  await page.goto("/");
   await clearOfTheBar(page.locator("main"));
   await fitsAcross(head, page.locator("main"));
   await onOneRow(head);
@@ -1057,9 +1028,9 @@ test("at a desktop's width the list stands beside the thread open, kept as chose
   for (const width of [1024, sideBySide?.width ?? 1280]) {
     await resize(page, { width, height: sideBySide?.height ?? 720 });
     await expect(pane).toBeVisible();
-    // At 1024 pixels the list's pane is as narrow as a phone, so the row's
-    // room alone says where the count goes.
-    await totalAtRight(head, width === 1024 ? undefined : true);
+    // With a pointer, the count stands at the right end of the row holding
+    // Select all.
+    await totalAtRight(list.locator(".select-head"), list.locator(".select-all"));
     await fitsAcross(head, list);
     await onOneRow(head);
   }
