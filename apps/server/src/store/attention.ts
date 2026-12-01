@@ -9,8 +9,10 @@ import { countUnreadThreads } from "./thread-lists.ts";
 // the sessions view each define it, in one transaction: the threads the
 // list's Unread filter holds, under threads:read; and, counted only for a
 // caller holding sessions:read, which reads them, the registrations waiting
-// for approval and the live sessions whose bridge the server refuses for the
-// API version it speaks. Only the operator has anything waiting on them.
+// for approval, the live sessions whose bridge the server refuses for the
+// API version it speaks, and the sessions with an error among their problems
+// (problemsOf), which are those same sessions while a refused bridge is the
+// only error a session has. Only the operator has anything waiting on them.
 export function countAttention(store: Store, identity: Identity): AttentionCounts {
   const { db } = store;
   return db.transaction(() => {
@@ -31,6 +33,7 @@ export function countAttention(store: Store, identity: Identity): AttentionCount
       unread_threads: unread,
       pending_registrations: countPendingRegistrations(db, now),
       refused_bridges: refused,
+      session_errors: refused,
     };
   });
 }

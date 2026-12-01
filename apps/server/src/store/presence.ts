@@ -1,4 +1,10 @@
-import { generalApi } from "@wayfarerlabs/agention-api";
+import {
+  type BridgeVersion,
+  generalApi,
+  type SessionProblem,
+  type SessionProblemKind,
+  severityOfProblem,
+} from "@wayfarerlabs/agention-api";
 import type { Store } from "./store.ts";
 
 // A session's presence: when an approved credential of it last called, kept to
@@ -110,4 +116,19 @@ export function bridgeVersionOf(sessions: string): string {
     WHEN ${s}.api_version < ${generalApi.version} THEN 'behind'
     ELSE 'current'
   END`;
+}
+
+// The problem each standing of a bridge is, a current bridge being none.
+const bridgeProblems: Record<BridgeVersion, SessionProblemKind | undefined> = {
+  current: undefined,
+  behind: "bridge_behind",
+  too_old: "bridge_too_old",
+  too_new: "bridge_too_new",
+};
+
+// problemsOf is a session's problems, errors first, from how its bridge
+// stands (bridgeVersionOf), undefined while it does not stand at all.
+export function problemsOf(bridge: BridgeVersion | undefined): SessionProblem[] {
+  const kind = bridge === undefined ? undefined : bridgeProblems[bridge];
+  return kind === undefined ? [] : [{ kind, severity: severityOfProblem[kind] }];
 }

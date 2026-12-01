@@ -54,27 +54,43 @@ const standing = () =>
 // How many live sessions the attention counts say the server refuses.
 const refused = () => countAttention(fixture.store, fixture.operator).refused_bridges;
 
+// The session's problems as the sessions read gives them, and how many
+// sessions with an error the attention counts say there are.
+const problems = () => [
+  listSessions(fixture.store, fixture.operator, sessionsQuery.parse({})).agents[0]?.sessions[0]
+    ?.problems,
+  countAttention(fixture.store, fixture.operator).session_errors,
+];
+
 // How many rows the last statement on the connection wrote.
 const written = () => (fixture.db.prepare("SELECT changes() AS n").get() as { n: number }).n;
 
 describe("a session's bridge version", () => {
   it("is absent, and counts as nothing, for a session whose bridge has stated none", () => {
     expect([row().api_version, standing(), refused()]).toEqual([null, undefined, 0]);
+    expect(problems()).toEqual([[], 0]);
   });
 
   it.each([
-    ["a served version below the server's", "seen", oldest, "behind", 0],
-    ["the server's own", "seen", version, "current", 0],
-    ["a refused version below the oldest served", "refused", oldest - 1, "too_old", 1],
-    ["a refused version above the server's", "refused", version + 1, "too_new", 1],
-  ] as const)("stands, for %s, as the read and the counts say", (_, how, stated, as, counted) => {
-    if (how === "seen") {
-      fixture.seen(agent, stated);
-    } else {
-      recordRefusedVersion(fixture.store, agent.registrationId, stated);
-    }
-    expect([row().api_version, standing(), refused()]).toEqual([stated, as, counted]);
-  });
+    ["a served version below the server's", "seen", oldest, "behind", 0, "warning"],
+    ["the server's own", "seen", version, "current", 0, undefined],
+    ["a refused version below the oldest served", "refused", oldest - 1, "too_old", 1, "error"],
+    ["a refused version above the server's", "refused", version + 1, "too_new", 1, "error"],
+  ] as const)(
+    "stands, for %s, as the read, its problems and the counts say",
+    (_, how, stated, as, counted, severity) => {
+      if (how === "seen") {
+        fixture.seen(agent, stated);
+      } else {
+        recordRefusedVersion(fixture.store, agent.registrationId, stated);
+      }
+      expect([row().api_version, standing(), refused()]).toEqual([stated, as, counted]);
+      expect(problems()).toEqual([
+        severity === undefined ? [] : [{ kind: `bridge_${as}`, severity }],
+        counted,
+      ]);
+    },
+  );
 
   it("is recorded on a served call whenever it changes, within the minute that holds last seen", () => {
     fixture.seen(agent, oldest);
