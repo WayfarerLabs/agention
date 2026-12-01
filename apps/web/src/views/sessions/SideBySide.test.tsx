@@ -208,23 +208,37 @@ describe("side by side, at a desktop's width", () => {
     expect(rowLink("deployer/main").getAttribute("aria-current")).toBe("page");
   });
 
-  it("warns in the open pane of a session whose bridge is behind the server, and in no other", async () => {
-    const behind = (session: string) =>
+  it("says in the open pane what each of a session's problems costs, and nothing for one without", async () => {
+    const withProblems = (session: string) =>
       sessionSummary({
         session,
         status,
-        bridge_version: session === "side" ? "behind" : "current",
+        problems:
+          session === "side"
+            ? [
+                { kind: "bridge_too_old", severity: "error" },
+                { kind: "bridge_behind", severity: "warning" },
+              ]
+            : [],
       });
     serve([
-      { agent: "builder", tags: [], truncated: false, sessions: ["main", "side"].map(behind) },
+      {
+        agent: "builder",
+        tags: [],
+        truncated: false,
+        sessions: ["main", "side"].map(withProblems),
+      },
     ]);
     renderAt(address("builder/side"));
     await screen.findByRole("button", { name: /^Agent builder/ });
     await within(sessionPane()).findByRole("list", { name: "Updates" });
-    const notice = () => sessionPane().querySelector(".session-open > .notice.warning");
-    expect(notice()).not.toBeNull();
+    const notices = () =>
+      Array.from(sessionPane().querySelectorAll(".session-open > .notice")).map(
+        (notice) => notice.className,
+      );
+    expect(notices()).toEqual(["notice danger", "notice warning"]);
     await openFromRows("builder/main");
-    expect(notice()).toBeNull();
+    expect(notices()).toEqual([]);
   });
 
   it("holds the pane, with its way back alone, at the address of a session the view does not list", async () => {

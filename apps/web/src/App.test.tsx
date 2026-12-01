@@ -511,7 +511,12 @@ describe("the shell", () => {
   });
 
   it("counts on each tab what waits in its view, showing no count of none", async () => {
-    const attention = { unread_threads: 3, pending_registrations: 0, refused_bridges: 0 };
+    const attention = {
+      unread_threads: 3,
+      pending_registrations: 0,
+      refused_bridges: 0,
+      session_errors: 0,
+    };
     api.on("GET", "/attention", () => ({ body: { ...attention } }));
     renderAt("/");
     await screen.findByRole("heading", { name: "Threads" });
@@ -525,13 +530,13 @@ describe("the shell", () => {
     await within(views).findByRole("link", { name: /^Sessions\s*2\b/ });
     expect(within(views).getByRole("link", { name: "Threads" }).textContent).toBe("Threads");
     expect(within(views).getByRole("link", { name: "Settings" }).textContent).toBe("Settings");
-    // Sessions also counts the live sessions whose bridge the server refuses,
-    // its badge showing the sum.
+    // Sessions also counts the sessions with an error, its badge showing the
+    // sum.
     const shown = () =>
       within(views)
         .getByRole("link", { name: /^Sessions/ })
         .querySelector('.badge [aria-hidden="true"]')?.textContent;
-    attention.refused_bridges = 1;
+    attention.session_errors = 1;
     window.dispatchEvent(new Event("focus"));
     await waitFor(() => expect(shown()).toBe("3"));
     attention.pending_registrations = 0;

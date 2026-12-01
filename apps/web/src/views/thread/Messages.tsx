@@ -982,7 +982,11 @@ function MessageReadMark({ message, unread }: { message: Message; unread: boolea
   if (!message.live || mine(message) || unread === undefined) {
     return null;
   }
-  return unread ? <Mark icon="unread" label="Unread" accent /> : <Mark icon="read" label="Read" />;
+  return unread ? (
+    <Mark icon="unread" label="Unread" tone="accent" />
+  ) : (
+    <Mark icon="read" label="Read" />
+  );
 }
 
 // AgentReadMark says, at the foot of a live message of the operator's,

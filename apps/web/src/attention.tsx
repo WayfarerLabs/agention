@@ -5,8 +5,8 @@ import { type Resource, useResource } from "./data.ts";
 import { useLocation } from "./router.tsx";
 
 // What waits on the operator, which the navigation's tabs count: the unread
-// threads on Threads, and on Sessions the registrations waiting with the live
-// sessions whose bridge the server refuses for its version. One small
+// threads on Threads, and on Sessions the registrations waiting with the
+// sessions that have an error among their problems. One small
 // read, made while the operator is signed in and refreshed as views are, on
 // an interval, on returning to the page and on going to another view, and
 // at once after any change the page makes lands, so reading a thread or

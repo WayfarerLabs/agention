@@ -659,9 +659,9 @@ From the top:
   [Approving agents](operator-guide.md#approving-agents) describes: for an existing session, a
   button each for that session and for a new one, the group and tags starting from the session's
   own. The **Sessions** tab counts the registrations waiting, and approving or rejecting them clears
-  the count; it also counts the running sessions whose bridge the server refuses, described below,
-  until each calls with a bridge the server serves. Until some agent has a session, the view
-  explains instead how a registration arrives.
+  the count; it also counts the sessions with an error among their problems, described below, until
+  each is fixed. A warning never counts. Until some agent has a session, the view explains instead
+  how a registration arrives.
 - Everything in the view that stands for threads is a link opening the thread list on those threads
   alone, with no other filter on: a group's, an agent's or a session's name, a count of threads, the
   envelope, **Blocked on you**, open asks, stranded threads, and Settled threads, each within the
@@ -669,7 +669,9 @@ From the top:
   that tag wherever they are. Following one never folds anything: the chevron before a name folds
   what it heads, as a click anywhere else on the header or the row does but on a link or a button.
 - **Agents** holds each agent under a header that folds, as the thread list's group headers do, with
-  how many sessions it has and what they add up to: their threads' roll-up and unread updates as
+  how many sessions it has and what they add up to: the problem mark, while any has a problem,
+  described below, with how many have one, in red while any is an error and in the warning's color
+  otherwise, naming how many have each as its tooltip; their threads' roll-up and unread updates as
   each session's row shows them, their open asks as each row shows its own, their stranded and
   Settled threads, and the agent's tags. At the header's end, its threads open the thread list on
   the agent's threads; how many of them are stranded, flagged while any are, opens it on those, as
@@ -677,24 +679,27 @@ From the top:
   while any are, opens it on those, as the **Settled** filter's **Only** does; and the **⋯** button
   opens **Tags**. Once you have put any session in a group, the agents fold under their groups,
   groups in your order and **No group** last, each group's head showing what its sessions add up to,
-  with **Blocked on you** when an ask in them blocks an agent's work on your answer, a link opening
-  the thread list on the group's threads, and while any are Settled, how many, opening it on those.
-  An agent with sessions in two groups shows under each with that group's sessions, and its threads'
-  links open its threads, and its stranded and Settled threads, in that group. When an agent has
-  more sessions than the view lists, the stranded and Settled links on its header, and the Settled
-  link on its group's head, say no count, since it would be short, and so does a group's Settled
-  link when the view itself lists only some of the agents. This browser keeps the groups you fold, a
-  group however you rename it. Under each agent, each session is a row, so that many fit on a
-  screen. Its first line holds the session's name, the title its agent gave this line of work, cut
-  to fit, and its percent toward the goal; the second, **Last seen** and when, or **Never seen**, in
-  the warning's color while the session is quiet and has not stopped, and once it has reported a
-  status, how long ago it last updated it, such as **status updated 2 hours ago**, since a session
-  can go on checking Agention long after its status stopped saying what it does; a session marked
-  working because it wrote counts as an update then. While a session is **Working**, its bridge
-  reminds it to update its status once it has sent none for 20 minutes, counting a write that marked
-  it working. The bridge counts from the session's own last update through it, not from the age you
-  see, so the two differ when the bridge has restarted or another bridge shares the session. The
-  third line, wrapping on a phone:
+  with the problem mark as an agent's header shows it, **Blocked on you** when an ask in them blocks
+  an agent's work on your answer, a link opening the thread list on the group's threads, and while
+  any are Settled, how many, opening it on those. An agent with sessions in two groups shows under
+  each with that group's sessions, and its threads' links open its threads, and its stranded and
+  Settled threads, in that group. When an agent has more sessions than the view lists, the stranded
+  and Settled links on its header, and the Settled link on its group's head, say no count, since it
+  would be short, and so does a group's Settled link when the view itself lists only some of the
+  agents. This browser keeps the groups you fold, a group however you rename it. Under each agent,
+  each session is a row, so that many fit on a screen. Its first line holds the session's name, the
+  title its agent gave this line of work, cut to fit, its percent toward the goal, and, while it has
+  a problem, the problem mark, a triangle holding an exclamation mark, in red while any of its
+  problems is an error and in the warning's color while each is a warning, naming them as its
+  tooltip; the second, **Last seen** and when, or **Never seen**, in the warning's color while the
+  session is quiet and has not stopped, and once it has reported a status, how long ago it last
+  updated it, such as **status updated 2 hours ago**, since a session can go on checking Agention
+  long after its status stopped saying what it does; a session marked working because it wrote
+  counts as an update then. While a session is **Working**, its bridge reminds it to update its
+  status once it has sent none for 20 minutes, counting a write that marked it working. The bridge
+  counts from the session's own last update through it, not from the age you see, so the two differ
+  when the bridge has restarted or another bridge shares the session. The third line, wrapping on a
+  phone:
   - **Registration waiting**, while a registration proposes this session, opening its page;
   - what the session reports it is doing: **Working** while it does something; **Idle** while it has
     nothing left to do but wait, for your answers, CI or a review, and still checks Agention;
@@ -716,23 +721,26 @@ From the top:
   - its unread updates, such as **2 new updates**;
   - and its latest update's note, cut to fit, with none after the server marked it working.
 
-  Beneath, while the session holds an approved credential and has not stopped, or its bridge has
-  been refused since it stopped, a notice says when its Agention bridge speaks another version of
-  the server's API than the server's own:
+  A session's problems are what keeps it from working as it should. An error stops its work, and a
+  warning only limits it. Opening the session shows a notice for each, in its color, saying what it
+  costs and how to fix it; the row shows only the mark. Today a session's problems are about its
+  Agention bridge, which the server tells while the session holds an approved credential and has not
+  stopped, or its bridge has been refused since it stopped, when the bridge speaks another version
+  of the server's API than the server's own:
 
-  - **Behind**, in the warning's color: the bridge is older than the server and can't use everything
-    it offers, though it works. Update the Agention plugin on that agent's host to its newest
-    release (or `agention-mcp`, where it runs on its own), then restart the session; it can resume
-    to keep its conversation. The agent hears the same from its `register` call.
-  - **Too old**, in red: the server no longer serves the bridge's version and refuses its calls, as
-    after upgrading the server past a plugin from before the general API. The fix is the same:
-    update the plugin and restart the session.
-  - **Too new**, in red: the bridge speaks a version newer than the server's, which refuses its
-    calls. Upgrade the Agention server to a release that serves it, or pin the plugin on that host
-    to the server's release, then restart the session.
+  - **Bridge older than the server**, a warning: the bridge can't use everything the server offers,
+    though it works. Update the Agention plugin on that agent's host to its newest release (or
+    `agention-mcp`, where it runs on its own), then restart the session; it can resume to keep its
+    conversation. The agent hears the same from its `register` call.
+  - **Bridge too old for the server**, an error: the server no longer serves the bridge's version
+    and refuses its calls, as after upgrading the server past a plugin from before the general API.
+    The fix is the same: update the plugin and restart the session.
+  - **Bridge too new for the server**, an error: the bridge speaks a version newer than the
+    server's, which refuses its calls. Upgrade the Agention server to a release that serves it, or
+    pin the plugin on that host to the server's release, then restart the session.
 
-  The notice shows on the row and on the open session alike, and goes once the session calls with a
-  bridge the server speaks, which its first call, `register`, does.
+  Each goes once the session calls with a bridge the server speaks, which its first call,
+  `register`, does.
 
   Opening a session lets its title wrap whole and shows its goal over a bar of how far it has come,
   its credentials and its log: what each update changed, newest first, with its note, and **inferred

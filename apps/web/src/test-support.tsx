@@ -127,6 +127,7 @@ export const noAttention: AttentionCounts = {
   unread_threads: 0,
   pending_registrations: 0,
   refused_bridges: 0,
+  session_errors: 0,
 };
 
 export const noGroupsOrTags: GroupsAndTags = { groups: [], tags: [], truncated: false };
@@ -677,6 +678,7 @@ export function sessionSummary(overrides: Partial<SessionSummary> = {}): Session
     unread_updates: 0,
     threads: { total: 0, unread: 0, stranded: 0, settled: 0 },
     open_asks: { count: 0, blocking_count: 0 },
+    problems: [],
     ...overrides,
   };
 }

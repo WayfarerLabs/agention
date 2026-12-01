@@ -100,7 +100,7 @@ function MessageCount({ unread, total }: { unread: number; total: number }) {
       icon="unread"
       label={`${unread} of ${plural(total, "message")} unread`}
       shown={`${unread}/${total}`}
-      accent
+      tone="accent"
     />
   ) : (
     <Mark icon="read" label={`${plural(total, "message")} read`} shown={total} />

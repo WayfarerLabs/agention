@@ -1,10 +1,10 @@
-// Sessions whose Agention bridge speaks an API version the server refuses, in
-// Chromium against the real server, on a server of these tests' own: a bridge
-// too old and one too new, each refused on a call, the danger notice on its
-// row and in the session open beside the rows, the Sessions tab counting
-// them, and none of it once each calls at the server's version. The built
-// server serves one version of the general API, so no bridge is behind it
-// here; the component tests show that warning.
+// Sessions whose Agention bridge speaks an API version other than the
+// server's, in Chromium against the real server, on a server of these tests'
+// own: a bridge behind the server, served, one too old and one too new, each
+// refused on a call. Each row is marked with the problem in its tone, its
+// agent's header counts them in the worst one's, the open session alone
+// says what each costs and how to fix it, and the Sessions tab counts the
+// errors alone; none of it once each calls at the server's version.
 import type { BrowserContext, Locator, Page } from "@playwright/test";
 import { generalApi, generalApiHeader, type PublicKey } from "@wayfarerlabs/agention-api";
 import { registrationCode } from "@wayfarerlabs/agention-api/registration-code";
@@ -66,7 +66,18 @@ const badge = () =>
     .getByRole("link", { name: /^Sessions/ })
     .locator('.badge [aria-hidden="true"]');
 
-test("a session whose bridge the server refuses says so on its row and open beside it, counted on its tab, until it calls at the server's version", async ({
+// The problem mark on a session's row, in either tone.
+const problemMark = (session: string): Locator =>
+  row(session).locator(".session-head .mark:is(.warning, .danger)");
+
+// The problem mark on builder's header, in either tone.
+const rolledUp = (): Locator =>
+  page
+    .locator(".group-head, .subgroup-head")
+    .filter({ has: page.getByRole("button", { name: /^Agent builder/ }) })
+    .locator(".mark:is(.warning, .danger)");
+
+test("a session's bridge problem is marked on its row and its agent, said open, and its errors counted on the tab, until it calls at the server's version", async ({
   bridgeVersionsServer: server,
 }) => {
   const open = page.locator(".session-open");
@@ -78,20 +89,32 @@ test("a session whose bridge the server refuses says so on its row and open besi
   }
   await page.goto("/sessions");
   await expect(row("side")).toBeVisible();
-  await expect(page.locator(".notice")).toHaveCount(0);
+  await expect(page.locator(".session-head .mark:is(.warning, .danger)")).toHaveCount(0);
   await expect(badge()).toHaveCount(0);
 
-  // builder/main's bridge is too old for the server, builder/side's too new.
+  // builder/main's bridge is too old for the server, and builder/side's
+  // behind it, which the server still serves.
+  expect(generalApi.oldest).toBeLessThan(generalApi.version);
   expect(await list(server, main, "main", generalApi.oldest - 1)).toBe(400);
-  expect(await list(server, side, "side", generalApi.version + 1)).toBe(400);
+  expect(await list(server, side, "side", generalApi.oldest)).toBe(200);
   await page.goto("/sessions");
-  for (const session of ["main", "side"]) {
-    await expect(row(session).locator(":scope > .notice.danger")).toBeVisible();
-  }
-  await expect(badge()).toHaveText("2");
-  // Open beside the rows, the session says it too.
+  await expect(problemMark("main")).toHaveClass(/\bdanger\b/);
+  await expect(problemMark("side")).toHaveClass(/\bwarning\b/);
+  await expect(rolledUp()).toHaveClass(/\bdanger\b/);
+  await expect(rolledUp().locator(':scope > span[aria-hidden="true"]')).toHaveText("2");
+  await expect(page.locator(".session-row .notice")).toHaveCount(0);
+  await expect(badge()).toHaveText("1");
+  // Open beside the rows, each says what its problem costs.
   await page.goto("/sessions/builder/main");
   await expect(open.locator(":scope > .notice.danger")).toBeVisible();
+  await page.goto("/sessions/builder/side");
+  await expect(open.locator(":scope > .notice.warning")).toBeVisible();
+
+  // builder/side's bridge is too new for the server: two errors.
+  expect(await list(server, side, "side", generalApi.version + 1)).toBe(400);
+  await page.goto("/sessions");
+  await expect(problemMark("side")).toHaveClass(/\bdanger\b/);
+  await expect(badge()).toHaveText("2");
 
   // Its bridge fixed, each calls at the server's version again.
   for (const [agent, session] of [
@@ -103,5 +126,6 @@ test("a session whose bridge the server refuses says so on its row and open besi
   await page.goto("/sessions/builder/main");
   await expect(open.locator(".session-summary")).toBeVisible();
   await expect(page.locator(".notice")).toHaveCount(0);
+  await expect(page.locator(".mark:is(.warning, .danger)")).toHaveCount(0);
   await expect(badge()).toHaveCount(0);
 });
