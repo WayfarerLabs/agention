@@ -289,7 +289,7 @@ with its own fix, so they are never marked.
   the contract packages), and `docs/review-checklist.md` or `docs/live-testing.md` where they name
   releases, the one version or a moved contract module.
 - The comments in `.github/workflows/release-please.yml` and `release.yml` that name `v*`.
-- The generated OpenAPI document, for the operator API's new field.
+- The generated OpenAPI document, for the general API's new field.
 
 ## Risks
 

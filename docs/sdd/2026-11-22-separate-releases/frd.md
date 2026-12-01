@@ -1,7 +1,7 @@
 # Separate releases: Functional Requirements
 
 - Status: Accepted by the operator, 2026-11-22 (ruling 2); C3 and R4 amended by ruling 3, C5 by
-  ruling 4, U2, U3 and the definition of done by rulings 5 and 6
+  ruling 4, U2, U3 and the definition of done by rulings 5 to 7
 - Date: 2026-11-22
 - Repository: `WayfarerLabs/agention`, which holds this SDD; paths below are relative to its root
 - Ownership: the operator owns these requirements. The effort lead owns the HLA, plan and LLDs and
@@ -68,8 +68,13 @@ to do: update the Agention plugin, or the bridge where it runs on its own, on th
 its newest release and restart the session. A session whose bridge is current shows nothing, and so
 does a stopped or revoked one, which is marked again once it resumes if still behind (ruling 5). The
 general API's read of the sessions view carries the same information. This covers every bridge from
-the first on the general API; earlier bridges call the agent API, which the server refuses with its
-own fix.
+the first on the general API.
+
+The sessions view also marks a live session whose bridge's calls the server refuses because it does
+not serve the version the bridge speaks, older than the oldest it serves or newer than its own,
+distinctly from a bridge that is behind, since such a session cannot work at all, with a visual
+indication that makes it evident (ruling 7). This covers bridges from before the general API too,
+whose agent API calls the server refuses.
 
 **U3. The agent hears it at registration.** When a session registers, or checks its registration,
 with a bridge that is behind in the sense of U2, the answer tells the agent so, in words it can
@@ -183,10 +188,17 @@ gate work with each line's tags, and a release refuses a tag that does not match
    that it's not really the "plugin" version that we're measuring. Technically you don't need plugin
    as you can just run the mcp bridge directly. It's really comparing bridge to server version. More
    specifically, it's comparing the api version spoken by the bridge to the max api version
-   supported by the server, right? Or is that a different check?" It is that check. Taken: U2 and U3
-   in terms of the bridge and the general API version, and the definition of done's live run against
-   a server one version ahead; delivery 2 lands on its own from `main`, and the release split
+   supported by the server, right? Or is that a different check?" It is that check. Taken: U2, U3
+   and the definition of done in terms of the bridge and the general API version it speaks against
+   the newest the server serves; delivery 2 lands on its own from `main`, and the release split
    (deliveries 1, 3 and 4) waits for the operator.
+
+7. (2026-11-30) On the rebuilt signal, the operator added: "And ideally this api check should
+   register if a bridge tries to connect with an unsupported version. In other words, it's not just
+   "connected with an older version". That said, it's probably worth differentiating the two as the
+   impact is drastically different. And then this should be evident in the session tab with an
+   appropriate visual indication." Taken: U2's mark for a session whose bridge speaks a version the
+   server does not serve, distinct from one that is behind.
 
 ## Definition of done
 
@@ -194,6 +206,6 @@ gate work with each line's tags, and a release refuses a tag that does not match
 - After the switch, at least one release ships on a line alone, and its tag, changelog and npm
   packages are that line's alone.
 - Live on Claude Code: a session whose bridge speaks an older general API version than the server is
-  marked in the sessions view, and told at register that it is behind, against a server one general
-  API version ahead of the bridge until a release makes one real (ruling 6).
+  marked in the sessions view, and a session on a bridge released by this effort is told at register
+  when it is behind (ruling 6).
 - The repository passes its documented checks in CI.

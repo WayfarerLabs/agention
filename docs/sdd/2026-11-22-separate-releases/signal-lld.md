@@ -25,9 +25,10 @@ that range; the signal covers only the case inside it.
 
 The sessions read's new field is a change to the general API's contract, so `generalApi` moves from
 10 to 11 (CONTRIBUTING "The general API"). No release speaks 10: v0.8.0's bridge speaks agent API 8,
-and the general API is unreleased. So `oldest` moves to 11 with it (ruling 6), and the server needs
-no answer that leaves the field out for an older version. A build from before this delivery is
-refused with the update message, as any client below `oldest` is.
+and the general API is unreleased. So `oldest` moves to 11 with it, a maintainer's decision the
+operator is asked for, and the server needs no answer that leaves the field out for an older
+version. A build from before this delivery is refused with the update message, as any client below
+`oldest` is.
 
 Until a released bridge speaks a version below a newer server's, nothing is marked on a real
 installation. The tests and the live run prove the signal against a server one version ahead.
