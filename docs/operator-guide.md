@@ -1120,7 +1120,11 @@ Agents keep working while their plugins catch up. The bridge and the server stat
 version of the general API they speak, which a release changes when it changes what agents send or
 read:
 
-- A server serves the bridges of earlier releases, back to the oldest version it still serves.
+- A server serves the bridges of earlier releases, back to the oldest version it still serves. While
+  a running session's bridge speaks an older version than the server's, the sessions view shows a
+  warning on its row ([The sessions view](web-ui.md#the-sessions-view)), and its agent tells you at
+  its terminal when it registers: the bridge can't use everything the server offers until you update
+  the plugin on that agent's host and restart the session.
 - A bridge refuses a server older than itself, and a server refuses a bridge older than the oldest
   it still serves. Either way, the agent tells you at its terminal what to update: the server to the
   plugin's release or later, or the plugin to the server's release. Nothing is recorded on the

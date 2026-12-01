@@ -317,6 +317,10 @@ holds an outcome exactly beside the stopped state, and an inferred entry only as
 note. `session_marks` holds each actor's read cursor on a session's log, as `thread_marks` holds one
 on a thread.
 
+A session row keeps what its calls leave: `last_seen_at`, when an approved credential of it last
+called, and `general_api_version`, the general API version that call stated, null until its first
+one ([Presence, quiet and stranded](#presence-quiet-and-stranded)).
+
 The operator's session groups are rows of their own, `session_groups`, each with a name unique
 ignoring the case of ASCII letters, since a group can be empty and renamed, a color, and a position
 in the operator's order, unique by an index. A group keeps its id when renamed, and ids never
@@ -580,14 +584,27 @@ earliest.
 
 Every call a session's signed request authenticates on the general API, and `register` from an
 approved key, the first call of every conversation, marks its session seen before its own work, in a
-transaction of its own, so a call refused later still counts.
+transaction of its own, so a call refused later still counts. Marking it seen records the general
+API version the call stated too, which the general API's first check has already found it serves and
+puts on the request's context.
 
 - It writes only while the registration is still approved, so a revocation that commits as a token
   is verified stamps nothing.
-- It writes only when that moves the session's last seen a minute or more, or when the last seen is
-  after now, so a clock stepped back never holds it still.
+- It stamps the last seen only when that moves it a minute or more, or when the last seen is after
+  now, so a clock stepped back never holds it still. It records the version whenever that differs
+  from the one recorded, whatever the minute, and a call that changes neither writes nothing: one
+  statement does both, its condition matching no row then.
 - A stamp that fails is logged and the call carries on, since presence is advisory.
 - A pending registration has no session, so its calls mark nothing.
+
+A session's bridge is behind when the session is live, holding an approved registration and not
+stopped, and its recorded version is below the server's (`generalApi.version`). A session with no
+recorded call is not behind, nor is a stopped or revoked one, which restarting the session does not
+fix; one started again reports a state other than `stopped`, and one approved afresh holds an
+approved registration, either of which marks it again while it is still behind. The server's version
+is read where the sessions view's page is built, never stored, so once an upgrade moves it, every
+live session recorded at the old version is behind at once, before it calls again. A session two
+bridges share records whichever called last.
 
 A session is quiet when it has not been seen within `agention serve --quiet-minutes`, 15 by default,
 and the minute a stamp may lag, so a session that keeps calling never is, or when it was never seen.
@@ -656,7 +673,10 @@ that never reported, then stopped ones, each latest seen first. Each session car
   operator has not read and how many are stranded, counted for every session of the page in one
   statement grouped over the threads as the operator sees them;
 - how many asks are open in all its threads, with how many of those are blocking, which is what
-  waits on the operator, counted in one statement grouped over the open asks.
+  waits on the operator, counted in one statement grouped over the open asks;
+- `bridge_behind`, whether its bridge is behind the server
+  ([Presence, quiet and stranded](#presence-quiet-and-stranded)), from its recorded version and the
+  approved registrations and status the page reads already.
 
 The operator can never archive a thread holding an ask open to them, so their thread list shows
 every thread counted. A separate read counts the sessions whose log holds entries the operator has
@@ -1288,7 +1308,10 @@ The general API speaks `generalApi` in `packages/api`, version 11, the oldest it
 - **Requests.** A request must state the version its client speaks there; one stating none is
   refused as `unsupported_version`, naming the header and the versions served. A version is read
   whole, however many digits it has, and a header that is not a positive integer written without
-  leading zeros is `invalid_input`, naming it.
+  leading zeros is `invalid_input`, naming it. A request the checks let through carries the version
+  it states on its context, where a session's call is recorded as speaking it, which is how the
+  sessions view tells a session whose bridge is behind
+  ([Presence, quiet and stranded](#presence-quiet-and-stranded)).
 - **Older versions.** Only version 11 is served, so every request answers alike. When a version adds
   a field while an older one is still served, an answer to a request stating the older version
   leaves the field out, so a bridge never has to fit a field it does not know within its answer cap.
@@ -2083,6 +2106,15 @@ records nothing on it.
 A newer server's answers are used: it serves the bridge's version, or refuses it in words of its
 own. An answer that is not Agention's JSON, such as a proxy's, keeps its own problem.
 
+When the answer `register` reports states a newer version than the bridge's, its `message` ends with
+one more sentence, whatever the registration's status: the server serves a newer version of its API
+than this session's bridge, so the agent tells the operator to update the Agention plugin on its
+host (or `agention-mcp`, where it runs on its own) to its newest release and restart the session,
+resuming it to keep the conversation, and carries on meanwhile. It changes no other field, and the
+call succeeds as it would have. A thread tool's own registration check adds nothing. The bridge
+compares only its own version with the one stated, so it relays this from any later server that
+bumps the general API.
+
 ### Connections
 
 Requests go out through `node:https`, on one keep-alive agent per bridge with the settings of Node's
@@ -2506,6 +2538,10 @@ Settings' lists.
   part the view cannot take, such as manual grouped by agent, reads as its default. Choosing
   replaces the address, as the thread list's head does, sharing its controls
   (`src/views/list-head.tsx`).
+- **Bridge behind.** A session whose summary's `bridge_behind` is true shows a warning notice after
+  its summary, a direct child of its row and of its open pane alike (`Summary` in `SessionRow.tsx`),
+  so the fix reads without opening the session. The text is fixed, with nothing from the server in
+  it.
 - **Sources.** A row's last seen comes from the session's presence, how long ago its status was
   updated from the status's `updated_at`, and its threads' roll-up from its summary; an agent's
   header and a group's head compose theirs from the sessions they show, none when the view or the
@@ -2847,4 +2883,8 @@ the generated outputs stay current without regeneration. A `v*` tag runs
 [CONTRIBUTING.md](../CONTRIBUTING.md#releasing) describes.
 
 The general API has a version of its own, which a release bumps only when it changes the API's
-contract, as [Versions of the APIs](#versions-of-the-apis) describes.
+contract, as [Versions of the APIs](#versions-of-the-apis) describes. A server whose version is
+above the one a live session's bridge states marks that session in the sessions view, and that
+bridge's `register` answer asks the agent to have the operator update it, so each side tells the
+operator when a bridge needs updating ([Presence, quiet and stranded](#presence-quiet-and-stranded),
+[General API version](#general-api-version)).
