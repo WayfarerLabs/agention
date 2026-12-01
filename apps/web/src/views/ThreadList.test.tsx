@@ -596,6 +596,24 @@ describe("the thread list", () => {
     held.release();
     await waitFor(() => expect(show()).toBe(`Show ${total} threads`));
   });
+
+  it("says how many threads the filters keep in the head, keeping it as another order loads and clearing it while other filters' list loads", async () => {
+    const held = holdLists((url) => (url.searchParams.has("unread") ? { total: 3 } : {}));
+    const kept = () => document.querySelector(".list-total");
+    renderAt("/");
+    await waitFor(() => expect(kept()?.textContent).toContain(String(total)));
+    held.holding = true;
+    fireEvent.change(sortSelect(), { target: { value: "due" } });
+    await waitFor(() => expect(lastQuery()?.get("sort")).toBe("due"));
+    expect(kept()?.textContent).toContain(String(total));
+    held.release();
+    await openSheet();
+    fireEvent.click(segment("Read", "Unread"));
+    await waitFor(() => expect(lastQuery()?.get("unread")).toBe("true"));
+    expect(kept()?.textContent).toBe("");
+    held.release();
+    await waitFor(() => expect(kept()?.textContent).toContain("3"));
+  });
 });
 
 // local writes a time on the browser's own clock, given as Date's
