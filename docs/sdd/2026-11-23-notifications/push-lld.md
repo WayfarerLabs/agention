@@ -988,6 +988,46 @@ navigator.serviceWorker?.startMessages();
 - **Settings, Notifications** keeps this device's switch and the device list, and says that which
   views notify is set in Saved views, linking there.
 
+### Closing notifications on the device
+
+Added for agention#234, at `main` dc37c34. A push cannot close a notification, since every push must
+show one (research 1.5), so the web UI closes this device's notifications itself while it is open,
+as the research recommends (`registration.getNotifications()`, then `close()`). Other devices keep
+theirs until opened; a push that replaces one with a quiet one is agention#234's separate part.
+
+- **When a thread no longer needs the operator** (`needsOperator`, `apps/web/src/push/clearing.ts`):
+  its `unread` is 0, which covers reading and archiving, since unread counts no archived message, or
+  it is Settled (`settled_by` present), even while still unread. A push names no message, so the
+  page cannot tell a notification the settling raised from an earlier one, and closes them all at
+  its next look; the thread stays unread in the list for the operator to check. The operator ruled
+  so (FRD ruling 14): a Settled thread's notifications close as soon as the page looks, the thread
+  staying unread. The page knows no more than the thread's summary, so a thread that left every
+  notifying view's filters, as when its agent withdrew its blocking ask, is not judged: the page
+  would have to run each notifying view's list unbounded, or the server say whether `threadKept`
+  still holds for any, which is a route of its own.
+- **Sweep**: the page lists the notifications shown, reads each one's thread number from its data
+  (`notifiedThreadId` in `push-data.ts`), and asks each thread's state once with
+  `GET /t/:id?limit=1` (the web mount's thread read), closing those no longer needed; a failure
+  leaves its notification, since threads are never deleted. With none shown it asks nothing. The
+  shell runs it while signed in: at once, on the data hooks' `refreshInterval` while the page is
+  visible, which catches a thread read on another device, on the window's `focus`, on
+  `visibilitychange` to visible, and on `changeLanded`, which every change the page makes
+  dispatches, so reading, archiving, and replying each look again. A trigger while one runs, however
+  many, runs one more look after it, so a change landing mid-look is not left for the interval, and
+  two never run at once.
+- **Shown before asked**: the worker keeps `shown_at`, its clock's time, in a notification's data,
+  and the page closes only a notification shown before it asked for the state it judges by, since
+  one shown since may be of a message that state does not count, such as a push arriving while a
+  look was under way; the next look closes it if it is still not needed. A notification an older
+  worker showed keeps no time, and an unknown time stays unknown: the page leaves it, as it leaves
+  one naming its thread by its session alone (agention#218), and asks nothing for its thread. An
+  older worker still active beside a new page may show a new message's push while a look waits on
+  its answer, and closing that one against the earlier state would lose its alert, since the thread
+  notifies once until read. So such a notification stays until opened, dismissed, or replaced by one
+  from the current worker. A browser may close by tag, so `close()` on a listed notification may
+  close a push that replaced it under the same tag; the page lists the notifications again after the
+  requests, which leaves only the millisecond between that listing and the close.
+
 ## Tests
 
 As the HLA's Testing section lists them, with the shape this design gives them:

@@ -220,3 +220,9 @@ answer its own thread too." The operator picked "Saved views (#170)", "Notificat
     "Failed to create push channel manager: 13021"), after Edge had read the server's key. So
     notifications are accepted on Android and on Chrome on Windows, with Edge on that machine named
     as a Windows-side gap.
+14. Settled threads' notifications (agention#234): answered in Agention on 2026-12-01 (thread 50,
+    message 3), to the question: "When an agent settles a thread, should its push notification close
+    as soon as Agention looks, or stay until you read the thread?" The operator picked "Close as
+    soon as it looks (Recommended)". So a Settled thread no longer needs the operator for
+    notifications even while it is still unread: the web UI closes its notifications at its next
+    look, and the thread stays unread in the list.

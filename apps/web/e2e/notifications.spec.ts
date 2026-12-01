@@ -8,13 +8,15 @@
 // and a click is dispatched in the worker with the notification it showed,
 // its focus() and openWindow(), which a click from script may not run, being
 // recorded too. The message the worker posts to a window, and the page's
-// handling of it, are real. Settings' switch and device list, the Notify
+// handling of it, are real. The notifications the page lists to close are
+// stubbed in its storage, and the threads' state it closes them by is the
+// server's. Settings' switch and device list, the Notify
 // switch in Saved views, and the questions of Replace and Remove for a view
 // that notifies run as they are.
 // cspell:ignore serviceworker
 
 import type { BrowserContext, Page, Worker } from "@playwright/test";
-import type { NotificationsState, WriteResult } from "@wayfarerlabs/agention-api";
+import type { NotificationsState, ThreadGetResult, WriteResult } from "@wayfarerlabs/agention-api";
 import { Agent } from "./agent.ts";
 import { signIn, startOtherThread, threads } from "./files.ts";
 import { type Agention, expect, test } from "./fixtures.ts";
@@ -118,6 +120,47 @@ async function write(title: string): Promise<number> {
   });
   expect(created.status, JSON.stringify(created.body)).toBe(200);
   return created.body.thread_id;
+}
+
+// The notifications the stubbed registrations list, kept in the page's
+// storage, so each page of the context lists the same.
+const notificationsKey = "e2e.notifications";
+
+// stubNotifications has every page of a context list the notifications in
+// its storage as the ones the worker showed, since the headless shell shows
+// none for the page to list; closing one removes it.
+async function stubNotifications(on: BrowserContext): Promise<void> {
+  await on.addInitScript((store) => {
+    interface Held {
+      tag: string;
+      data: unknown;
+    }
+    const held = () => JSON.parse(localStorage.getItem(store) ?? "[]") as Held[];
+    ServiceWorkerRegistration.prototype.getNotifications = function () {
+      const close = (tag: string) => {
+        localStorage.setItem(store, JSON.stringify(held().filter((each) => each.tag !== tag)));
+      };
+      return Promise.resolve(
+        held().map((each) => ({
+          ...each,
+          close: () => close(each.tag),
+        })) as unknown as Notification[],
+      );
+    };
+  }, notificationsKey);
+}
+
+// settle settles a thread as the agent, having read it to its latest
+// message.
+async function settle(id: number): Promise<void> {
+  const read = await agent.send<ThreadGetResult>("GET", `/t/${id}`);
+  const answer = await agent.send("POST", `/t/${id}/messages`, {
+    request_id: `settle-${id}`,
+    seen_through: read.body.thread.last_seq,
+    text: "Done.",
+    settles: true,
+  });
+  expect(answer.status, JSON.stringify(answer.body)).toBe(200);
 }
 
 // worker gives the context's service worker, once it runs.
@@ -329,7 +372,7 @@ test("a push shows the thread's number and title and why, tagged with the thread
         body: "Open ask",
         tag: `#${deploy}`,
         renotify: true,
-        data: { thread_id: deploy },
+        data: { thread_id: deploy, shown_at: expect.any(Number) },
         icon: "/icons/192.png",
       },
     ]);
@@ -461,6 +504,54 @@ test("Saved views' Notify switch, and the questions of Replace and Remove for a 
   await page.goto("/settings/saved-views");
   const deploys = row("Deploys").getByRole("checkbox", { name: "Notify" });
   await expect(deploys).toBeDisabled();
+});
+
+test("the web UI closes a notification once its thread no longer needs the operator", async () => {
+  // Agents write only while no device receives notifications (write).
+  await page.goto("/settings/notifications");
+  await thisDevice().click();
+  await expect(settings().getByText("No device receives notifications.")).toBeVisible();
+  const read = await write("Rollout plan");
+  const settled = await write("Changelog");
+  const open = await write("Cleanup");
+  await stubNotifications(context);
+  // Shown, as the worker keeps them, before the page asks anything below.
+  const shownAt = Date.now() - 60_000;
+  await page.evaluate(([key, held]) => localStorage.setItem(key, JSON.stringify(held)), [
+    notificationsKey,
+    [read, settled, open].map((id) => ({
+      tag: `#${id}`,
+      data: { thread_id: id, shown_at: shownAt },
+    })),
+  ] as const);
+  const showing = () =>
+    page.evaluate(
+      (key) =>
+        (JSON.parse(localStorage.getItem(key) ?? "[]") as { tag: string }[]).map(
+          (each) => each.tag,
+        ),
+      notificationsKey,
+    );
+
+  // Reading a thread, here with Mark read, closes its notification.
+  await page.goto(`/t/${read}`);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(`#${read} Rollout plan`);
+  await page.getByRole("button", { name: "Mark read", exact: true }).click();
+  await expect.poll(showing).toEqual([`#${settled}`, `#${open}`]);
+
+  // As the page starts, it asks for the state of each thread still
+  // notified: one its agent settled, unread, whose notification closes, and
+  // one unread, whose notification stays.
+  await settle(settled);
+  const asked = (id: number) =>
+    page.waitForResponse((response) => response.url().endsWith(`/api/web/t/${id}?limit=1`));
+  const answered = [asked(settled), asked(open)];
+  await page.reload();
+  for (const response of await Promise.all(answered)) {
+    expect(response.ok()).toBe(true);
+  }
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(`#${read} Rollout plan`);
+  await expect.poll(showing).toEqual([`#${open}`]);
 });
 
 test("the pages ran without a console error or a page error", () => {

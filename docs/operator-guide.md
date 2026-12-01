@@ -605,6 +605,16 @@ says. Opening it opens the thread in Agention, in a window already showing it if
 signing in first if the browser is signed out. A later notification of the same thread replaces the
 earlier one.
 
+While Agention is open on a device, it closes that device's notifications of threads you have read
+or archived, on that device or another. It looks as it starts, every 10 seconds while it is on
+screen, when you come back to it, and after each change you make. A device where Agention is not
+open keeps its notifications until you open Agention there or open them. A thread an agent settled
+has its notification closed too, though the thread stays unread in the list for you to check. A
+notification an earlier version of Agention showed, which it may still do after an update until
+every Agention window on the device closes, stays until you open or dismiss it or a later one of its
+thread replaces it. A thread that only stopped matching the view that notified, as when its agent
+withdrew its blocking ask, keeps its notification until you read it.
+
 There are no quiet hours in Agention: use your phone's **Do Not Disturb**. On Android, find **Do Not
 Disturb** in the phone's settings (under **Notifications** on most phones, **Sounds** on some), set
 a schedule for the hours you want quiet, and add Chrome, or the installed Agention app, to its

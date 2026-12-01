@@ -809,7 +809,9 @@ signed in. On a wide screen the sections are listed beside the one open; on a ph
 on the list, and each section has a link back to it. `/passkeys` leads to Passkeys. While your
 sign-in is too old for a change to passkeys, API keys or voice, or to turn this device's
 notifications on or remove another device, those sections offer **Sign in again** first. Signing out
-also ends this browser's notifications.
+also ends this browser's notifications. While you are signed in, the page closes this device's
+notifications of threads you have read or archived, or that an agent settled, as
+[What a notification shows](operator-guide.md#what-a-notification-shows) describes.
 
 ## Markdown and diagrams
 
