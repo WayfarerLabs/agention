@@ -169,16 +169,18 @@ export async function authenticateAgent(
 // approvedSigner answers the approved registration whose key signed a token
 // made as the binding says, or undefined for any other request: no token, one
 // it cannot read, an unknown key or one whose registration is not approved,
-// or a token that does not verify. It never throws on the request's account.
-// It looks the key up before it verifies the signature, so a token naming a
-// key no approved registration holds costs one indexed lookup.
+// a key admit turns away, or a token that does not verify. It never throws
+// on the request's account. It looks the key up before it verifies the
+// signature, so a token naming a key no approved registration holds costs one
+// indexed lookup, and asks admit, with the key, before verifying too.
 export async function approvedSigner(
   db: Database,
   authorization: string | undefined,
   binding: TokenBinding,
   now: number,
+  admit: (key: PublicKey) => boolean,
 ): Promise<number | undefined> {
-  return approvedSignerOf(db, authorization, (token, key) =>
+  return approvedSignerOf(db, authorization, admit, (token, key) =>
     verifySignedBy(token, key, binding, now).then(
       () => true,
       () => false,
@@ -195,8 +197,9 @@ export async function approvedRetiredSigner(
   authorization: string | undefined,
   origin: string,
   now: number,
+  admit: (key: PublicKey) => boolean,
 ): Promise<number | undefined> {
-  return approvedSignerOf(db, authorization, async (token, key) => {
+  return approvedSignerOf(db, authorization, admit, async (token, key) => {
     try {
       const claims = JSON.parse(await signedPayload(token, key)) as {
         aud?: unknown;
@@ -210,10 +213,12 @@ export async function approvedRetiredSigner(
 }
 
 // approvedSignerOf reads the key a token names, finds its approved
-// registration, and only then asks verify whether the token holds.
+// registration, asks admit, and only then asks verify whether the token
+// holds.
 async function approvedSignerOf(
   db: Database,
   authorization: string | undefined,
+  admit: (key: PublicKey) => boolean,
   verify: (token: string, key: PublicKey) => Promise<boolean>,
 ): Promise<number | undefined> {
   let named: { token: string; kid: PublicKey };
@@ -223,7 +228,7 @@ async function approvedSignerOf(
     return undefined;
   }
   const registration = findRegistrationByKey(db, named.kid);
-  if (registration?.status !== "approved") {
+  if (registration?.status !== "approved" || !admit(named.kid)) {
     return undefined;
   }
   return (await verify(named.token, named.kid)) ? registration.id : undefined;

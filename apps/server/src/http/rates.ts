@@ -114,6 +114,20 @@ export class KeyedBudgets<K> {
 
   // spend takes a token from the key's bucket, or throws rate_limited.
   spend(key: K, now: number): void {
+    const wait = this.#take(key, now);
+    if (wait > 0) {
+      throw new RateLimitedError(wait);
+    }
+  }
+
+  // trySpend takes a token from the key's bucket and says whether it could.
+  trySpend(key: K, now: number): boolean {
+    return this.#take(key, now) === 0;
+  }
+
+  // take takes a token from the key's bucket and returns 0, or, when it is
+  // empty, the milliseconds until it holds one.
+  #take(key: K, now: number): number {
     let bucket = this.#buckets.get(key);
     if (bucket === undefined) {
       for (const [each, held] of this.#buckets) {
@@ -124,10 +138,7 @@ export class KeyedBudgets<K> {
       bucket = new TokenBucket(this.#rate, now);
       this.#buckets.set(key, bucket);
     }
-    const wait = bucket.take(now);
-    if (wait > 0) {
-      throw new RateLimitedError(wait);
-    }
+    return bucket.take(now);
   }
 }
 
@@ -135,11 +146,13 @@ export class RateBudgets {
   readonly #clock: () => number;
   readonly #shared: Record<SharedBudget, TokenBucket>;
   readonly #keys: KeyedBudgets<string>;
+  readonly #refusedKeys: KeyedBudgets<string>;
   readonly #apiKeys: KeyedBudgets<number>;
 
   constructor(rates: Rates, clock: () => number) {
     this.#clock = clock;
     this.#keys = new KeyedBudgets(rates.key);
+    this.#refusedKeys = new KeyedBudgets(rates.key);
     this.#apiKeys = new KeyedBudgets(rates.apiKey);
     const now = clock();
     this.#shared = {
@@ -185,6 +198,16 @@ export class RateBudgets {
   // budget.
   spendForKey(publicKey: string): void {
     this.#keys.spend(publicKey, this.#clock());
+  }
+
+  // trySpendForRefusedKey takes a token from a registered key's budget for
+  // recording its calls refused for their version, at the key's own rate,
+  // and says whether it could, rather than throwing: once it is spent, the
+  // recording is skipped and the refusal stands. The budget is apart from the
+  // key's own, since it is spent before the token's signature is checked, so
+  // a token forged to name the key spends this one and never the agent's.
+  trySpendForRefusedKey(publicKey: string): boolean {
+    return this.#refusedKeys.trySpend(publicKey, this.#clock());
   }
 
   // spendForApiKey takes a token from a live API key's own budget, or throws

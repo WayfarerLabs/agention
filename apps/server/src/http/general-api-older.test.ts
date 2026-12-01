@@ -5,10 +5,17 @@ import {
   type RegistrationState,
   type SessionsPage,
 } from "@wayfarerlabs/agention-api";
-import { generateKeyPairSync } from "node:crypto";
+import { createHmac, generateKeyPairSync } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { highestRecordedVersion } from "./refused-versions.ts";
-import { type AgentKey, codeOf, Harness, newAgentKey, type Response } from "./test-harness.ts";
+import {
+  type AgentKey,
+  codeOf,
+  Harness,
+  newAgentKey,
+  origin,
+  type Response,
+} from "./test-harness.ts";
 
 // A server serving an older version of the general API beside its own, as
 // once a version moves while oldest stays, so a call can state a version
@@ -93,6 +100,26 @@ it("records the version an approved key's registration states, the call that cle
   }
 });
 
+// The path of builder/main's thread list.
+const path = "/api/s/builder/main/threads";
+
+// forged is a token for builder/main's thread list naming the approved key,
+// whose signature that key never made: none at all, or an HMAC keyed by the
+// public key, as a verifier confusing algorithms would take.
+function forged(alg: "none" | "HS256"): string {
+  const part = (value: object) => Buffer.from(JSON.stringify(value)).toString("base64url");
+  const claims = {
+    aud: `${origin}/api/`,
+    htm: "GET",
+    htu: `${origin}${path}`,
+    exp: Math.floor(harness.fixture.now / 1000) + 120,
+  };
+  const signed = `${part({ alg, kid: agent.publicKey })}.${part(claims)}`;
+  return alg === "none"
+    ? `${signed}.`
+    : `${signed}.${createHmac("sha256", agent.publicKey).update(signed).digest("base64url")}`;
+}
+
 describe("a call stating a version the server does not serve", () => {
   // The refusal an unauthenticated request stating the version gets, which
   // every refusal of that version matches.
@@ -137,7 +164,7 @@ describe("a call stating a version the server does not serve", () => {
   });
 
   it("records a version too large for the column as the highest it holds", async () => {
-    const huge = "99999999999999999999";
+    const huge = "9".repeat(400);
     await expectRefused(await list(agent, huge), huge);
     expect([recorded().api_version, await standing()]).toEqual([highestRecordedVersion, "too_new"]);
   });
@@ -158,6 +185,16 @@ describe("a call stating a version the server does not serve", () => {
       await list(agent, tooNew, { signWith: other }),
       // The approved key's token, made for another request.
       await list(agent, tooNew, { claims: { htu: "https://elsewhere.test/api/x" } }),
+      // The approved key's token, expiring more than five minutes ahead.
+      await list(agent, tooNew, { claims: { exp: Math.floor(harness.fixture.now / 1000) + 3600 } }),
+      // Tokens naming the approved key that it never signed.
+      ...(await Promise.all(
+        (["none", "HS256"] as const).map((alg) =>
+          harness.request("GET", path, {
+            headers: { authorization: `Bearer ${forged(alg)}`, [generalApiHeader]: tooNew },
+          }),
+        ),
+      )),
       // An API key, which is no session's.
       await harness.operator(
         (await harness.createKey(["sessions:read"])).secret,

@@ -119,7 +119,7 @@ export function createApp(options: AppOptions): Hono {
   const shutdown = options.shutdown ?? new AbortController().signal;
   const log = options.log ?? ((message: string) => process.stderr.write(`agention: ${message}\n`));
   const recordFailure = failureRecorder(store, log);
-  const refused = refusedVersions({ store, origin, log });
+  const refused = refusedVersions({ store, origin, budgets, log });
   const app = new Hono();
 
   app.use(securityHeaders(origin));
