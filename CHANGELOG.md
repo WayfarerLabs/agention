@@ -1,5 +1,57 @@
 # Changelog
 
+## [0.9.0](https://github.com/WayfarerLabs/agention/compare/v0.8.0...v0.9.0) (2026-12-01)
+
+
+### ⚠ BREAKING CHANGES
+
+* **server:** the agent API, which every bridge released before this one calls, is no longer served. A session on such a plugin is refused on its first call; update the Agention plugin on every agent host to this release and restart the session, resuming it to keep its conversation.
+* **server:** the operator API is no longer served: /api/operator/ and every path under it answer unsupported_version. A program moves to /api/ and sends Agention-API: 10 on every request. Among the changes for it: a thread is named by its id, one number across every session, and a pointer to one by thread_id; OpenAPI operationIds change prefix from operator to api, such as apiListThreads; getThread, markRead, markUnread and bulkRead answer a thread's participants in place of cursors, and every message also answers method and authority; and a start or a message from the operator carrying asks, a topic or a status is refused rather than dropped. The general API guide's table, in docs/operator-api.md, maps every change from operator API version 2; a program written for version 1, the last released, also needs the new names for threads.
+* threads are numbered across the system, so their numbers change; an old web UI address still opens its thread. Reload any web UI page left open across the upgrade.
+
+### Features
+
+* **agent-plugin:** take an author's method as the skill's rule says ([507b9f2](https://github.com/WayfarerLabs/agention/commit/507b9f205379ef376d70be4a3ae3b12e18292f3c))
+* answer a thread's participants and a message's method and authority ([db63088](https://github.com/WayfarerLabs/agention/commit/db63088e028764d7440809789611b779e9df3b98))
+* **api:** count each session's Settled threads ([ce50c70](https://github.com/WayfarerLabs/agention/commit/ce50c70f4e7b96a6680699f57fdfbbfb4e175d86))
+* **bridge:** ask for an update when the server's general API is newer ([6c3829f](https://github.com/WayfarerLabs/agention/commit/6c3829fc464ca001dda2b41d8e756ee33cc5598f))
+* **bridge:** call the general API ([868a034](https://github.com/WayfarerLabs/agention/commit/868a034c648b67024552b4fae7772074f757d96f))
+* hold threads still while writing, and read what was seen ([a2e7ec8](https://github.com/WayfarerLabs/agention/commit/a2e7ec852cc1a62a829cfac60cb194daad29dd25))
+* keep the operator's drafts on the server ([1e75619](https://github.com/WayfarerLabs/agention/commit/1e75619d03957c3d18455daf191c4f482bec16b1))
+* name pull requests and branches from the composer and the New Thread sheet ([4304122](https://github.com/WayfarerLabs/agention/commit/4304122672d0227a4f661b6ce0086a672ae0347c))
+* number threads across the system ([edd45d1](https://github.com/WayfarerLabs/agention/commit/edd45d1cfb9d95c9a1c6a88e78128f5f36d440e1))
+* **server:** bound refused-version recording by a per-key budget ([a4b6308](https://github.com/WayfarerLabs/agention/commit/a4b63088f6b36a6a355a9135e4958f24b08f2984))
+* **server:** count what waits on the operator for API keys ([aeb862a](https://github.com/WayfarerLabs/agention/commit/aeb862a58b35284dade32a1fd61f658809e9f2ca))
+* **server:** mark a session whose bridge is behind the server ([bc19d57](https://github.com/WayfarerLabs/agention/commit/bc19d57e9c204aeef9aa831e7e196741b27248bc))
+* **server:** serve key and passkey management, Settings, transcription and notifications as operations ([cd0e0a8](https://github.com/WayfarerLabs/agention/commit/cd0e0a8ce07e3ddf19fa59e71116ac6a1d811ccb))
+* **server:** serve the general API at /api/ in place of the operator API ([25de61e](https://github.com/WayfarerLabs/agention/commit/25de61eea4e7cb4773c74d26b46e3d0521c0a06b))
+* **server:** serve the web-only features as operations of the general API ([42dc729](https://github.com/WayfarerLabs/agention/commit/42dc72945783bd656ed1d95e8ee30f57a7cb70c7))
+* **server:** stop serving the agent API ([54a01ab](https://github.com/WayfarerLabs/agention/commit/54a01abfcb79789049fbb334da35b29866c1e78d))
+* show each session's bridge version against the server's ([dc37c34](https://github.com/WayfarerLabs/agention/commit/dc37c347b097387e8ec96bcead97ab6d98406deb))
+* tell a bridge the server refuses for its version from one behind ([18e4fb7](https://github.com/WayfarerLabs/agention/commit/18e4fb78469f65fda34b66edca50f0ac6add3f50))
+* **web:** flag Settled threads in the list and count them on a session ([c247dd8](https://github.com/WayfarerLabs/agention/commit/c247dd855deb585ec45b6f364853adfdc5f52d9e))
+* **web:** put the thread total just above the first thread ([411737a](https://github.com/WayfarerLabs/agention/commit/411737a27b57c4dffbd04b584866198f012dddd1)), closes [#232](https://github.com/WayfarerLabs/agention/issues/232)
+* **web:** say how many threads the list's filters keep ([ce48a64](https://github.com/WayfarerLabs/agention/commit/ce48a6445498e51d430f870cdf5257e1a99b00e7)), closes [#232](https://github.com/WayfarerLabs/agention/issues/232)
+* **web:** send from an ask's answer with Ctrl+Enter, and retire Enter sends ([e6ec7c0](https://github.com/WayfarerLabs/agention/commit/e6ec7c0e80c4814536198e6203da2d67e25b55f3))
+* **web:** warn on a session whose bridge is behind the server ([7896d8f](https://github.com/WayfarerLabs/agention/commit/7896d8f952191cc25fe522c31640dc2b0d14884b))
+
+
+### Bug Fixes
+
+* **api:** keep the general API at version 10, its new fields in place ([2eaa9e3](https://github.com/WayfarerLabs/agention/commit/2eaa9e3c054e11e276d63f24a44d8ef68e48b843))
+* **deps:** take cross-spawn 7.1.1 for GHSA-ghv9-86vm-4v8m ([2666a03](https://github.com/WayfarerLabs/agention/commit/2666a03b67528eb69681912d656ebec6faac96ac))
+* **server:** clear a refused call's stamp on a served call, and describe a stopped session's mark ([10f34d3](https://github.com/WayfarerLabs/agention/commit/10f34d3f34b9841ea3fa6755ff1b42ad7e1f77c4))
+* **server:** count a refused call after a stop even within the minute ([d882848](https://github.com/WayfarerLabs/agention/commit/d882848d2f4ccce7daccbc075a60b8562870d2fa))
+* **server:** mark a stopped session once its refused bridge calls again ([aca9153](https://github.com/WayfarerLabs/agention/commit/aca9153ae11f20e4bfc04bde0cc9aa028321c884))
+* **server:** order a refusal against a stop by the status log, not the clock ([eace93c](https://github.com/WayfarerLabs/agention/commit/eace93cc80cd884a12c38e5cac6b573be2052ff7))
+* **web:** give a session page's title room beside a long name on a phone ([e986e5b](https://github.com/WayfarerLabs/agention/commit/e986e5b768bc9aea5bd33784ace56ecf0d640f90))
+* **web:** take the first press beside a resting bar ([a0469f1](https://github.com/WayfarerLabs/agention/commit/a0469f175408f832a8657ebace7ed54a7c36fa4f))
+
+
+### Performance Improvements
+
+* **server:** index each session's approved registrations ([4866c42](https://github.com/WayfarerLabs/agention/commit/4866c42cb050ce80e720b23364de20465c2654dc))
+
 ## [0.8.0](https://github.com/WayfarerLabs/agention/compare/v0.7.0...v0.8.0) (2026-11-28)
 
 
