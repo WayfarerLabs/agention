@@ -233,32 +233,32 @@ operator runs can act for them ([ADR 0003](docs/adrs/0003-operator-api-keys.md))
   reads, which change nothing. A key holding `threads:read` also reads what waits on the operator:
   the count of unread threads, which the thread list already answers it, and the registrations
   waiting for approval only to a key holding `sessions:read` too. No key can create, list or revoke
-  keys, add or remove passkeys, read or change Settings, transcribe, or reach notifications; those
-  stay behind a passkey, so a leaked key can neither make itself another key nor outlive its
-  revocation. Nor can a key hold the scopes those operations require: a key holds only scopes some
-  operation a key may call requires, so no key holds a scope that grants it nothing today. A key
-  holding `threads:write` writes as the operator, files it uploads and attaches included, and agents
-  take what it writes as the operator's direction. A key holding `threads:read` reads every file
-  every thread holds, as the operator can. A key's uploads are the operator's, under the operator's
-  pending limits, which the browser and every key share, so one key's uploads left unsent can hold
-  the operator's whole quota, by count and bytes, until they expire a day later; a message attaches
-  only its writer's own, so a key can remove a pending upload of the operator's but never a file a
-  message carries. A leaked key holding `sessions:approve` can approve an agent's registration,
-  letting an agent of its holder's choosing into the operator's sessions, so Settings and the
-  operator guide say what that scope grants. Approving that also sets the session's group or tags
-  needs `sessions:write` too, which the store checks with the approval. The operator's saved views,
-  each a name and a thread list, have scopes of their own: `saved-views:read` reads them, and a key
-  holding `saved-views:write` can change which lists the operator's views open, since a view grants
-  nothing and opening one only shows a list, and so what notifies the operator: replacing a view
-  that notifies changes what it matches, and ends its notifying when the new list has a filter on
-  that cannot notify, and removing it ends its notifying. The key can neither see nor set which
-  views notify, nor reach a device (see [Notifications](#notifications)); saved views and
-  notifications shipped in one release, so no key issued before gained this. Renaming a tag with
-  `sessions:write` renames it in the saved views naming it too, as it renames it everywhere else. A
-  message written with a key is the operator's, and records that a key wrote it, though not which,
-  which the web UI, the general API's readers of the thread and agents see; agents take it as the
-  operator's words, written by their program, as they take what the operator types. The
-  [audit log](#audit-log) records which key wrote it.
+  keys, add or remove passkeys, read or change Settings, transcribe, or reach notifications or the
+  operator's drafts; those stay behind a passkey, so a leaked key can neither make itself another
+  key nor outlive its revocation. Nor can a key hold the scopes those operations require: a key
+  holds only scopes some operation a key may call requires, so no key holds a scope that grants it
+  nothing today. A key holding `threads:write` writes as the operator, files it uploads and attaches
+  included, and agents take what it writes as the operator's direction. A key holding `threads:read`
+  reads every file every thread holds, as the operator can. A key's uploads are the operator's,
+  under the operator's pending limits, which the browser and every key share, so one key's uploads
+  left unsent can hold the operator's whole quota, by count and bytes, until they expire a day
+  later; a message attaches only its writer's own, so a key can remove a pending upload of the
+  operator's but never a file a message carries. A leaked key holding `sessions:approve` can approve
+  an agent's registration, letting an agent of its holder's choosing into the operator's sessions,
+  so Settings and the operator guide say what that scope grants. Approving that also sets the
+  session's group or tags needs `sessions:write` too, which the store checks with the approval. The
+  operator's saved views, each a name and a thread list, have scopes of their own:
+  `saved-views:read` reads them, and a key holding `saved-views:write` can change which lists the
+  operator's views open, since a view grants nothing and opening one only shows a list, and so what
+  notifies the operator: replacing a view that notifies changes what it matches, and ends its
+  notifying when the new list has a filter on that cannot notify, and removing it ends its
+  notifying. The key can neither see nor set which views notify, nor reach a device (see
+  [Notifications](#notifications)); saved views and notifications shipped in one release, so no key
+  issued before gained this. Renaming a tag with `sessions:write` renames it in the saved views
+  naming it too, as it renames it everywhere else. A message written with a key is the operator's,
+  and records that a key wrote it, though not which, which the web UI, the general API's readers of
+  the thread and agents see; agents take it as the operator's words, written by their program, as
+  they take what the operator types. The [audit log](#audit-log) records which key wrote it.
 - **Its life.** A key expires when the operator chose, at most a year after it was created, unless
   they chose no expiry, which Settings warn against. Revocation and expiry take effect at once:
   every operation confirms the key inside its own transaction, and a wait the key holds ends with
@@ -274,9 +274,9 @@ operator runs can act for them ([ADR 0003](docs/adrs/0003-operator-api-keys.md))
 
 ### Audit log
 
-The server records every write, sign-in and credential change in an audit log, in the same
-transaction as the change, so a change is never saved without its event, and an event that cannot be
-saved fails the change. The operator guide's "Audit log" lists what it records.
+The server records every write but a draft's, every sign-in and every credential change in an audit
+log, in the same transaction as the change, so a change is never saved without its event, and an
+event that cannot be saved fails the change. The operator guide's "Audit log" lists what it records.
 
 - **Metadata only.** An event names who acted, by credential, what they acted on, by id, with the
   names the operator and agents chose for agents, sessions, groups, tags, saved views, keys, and
@@ -309,6 +309,9 @@ saved fails the change. The operator guide's "Audit log" lists what it records.
   header is read, so none can fool it.
 - **Reads are not recorded**, the audit log's own included, and neither is reading a thread. OWASP
   advises recording access to logs; Agention does not, so that every read stays free of writes.
+- **Drafts are not recorded.** Saving or discarding a draft changes nothing anyone else sees, and
+  saves come every few seconds as the operator types, so they record nothing; the message a draft
+  becomes is recorded as any message is.
 - **Files.** `--audit-dir` follows the [private-file rule](#private-files): the directory 0700 and
   its files 0600, readable by the server's user alone. `--audit-group` shares them with one group,
   for a collector that runs as its own user: the directory 0750 and its files 0640, in that group,
@@ -376,11 +379,19 @@ files in its database, so they are in every backup.
   file's address never change, so seeking a video or reopening a photo does not fetch it again on a
   phone's data plan. The price is deliberate: a file stays in that browser's cache after signing
   out, so on a shared device clear the browser's data for the server's site.
-- **Drafts stay in the browser's storage.** The composer keeps a draft's text and details in that
-  browser's local storage past the session that typed them. Signing out there, from Settings or by
-  removing the passkey it signed in with, forgets its drafts; a session that expires, or one ended
-  elsewhere, as a passkey link ends every browser's, does not, so on a shared device clear the
-  browser's data for the server's site.
+- **Drafts live on the server.** The operator's drafts, everything a reply or a new thread holds
+  before it is sent, files named included, are kept in the database, so they are in every backup,
+  and stay after a draft ends only as an empty row holding its revision. Only the browser session
+  reaches them: their operations are under scopes no key may hold, which the authorization policy
+  keeps to a passkey's sign-in, so no API key or agent can read or write one, and an agent learns
+  nothing of a draft until it is sent. A key's thread list can narrow to the threads with a draft,
+  which says that a draft exists and nothing of what it holds
+  ([ADR 0012](docs/adrs/0012-drafts-on-the-server.md)).
+- **Unsaved copies stay in the browser's storage.** A draft the server has not yet confirmed, such
+  as one written offline, is kept in that browser's local storage until it saves. Signing out there,
+  from Settings or by removing the passkey it signed in with, forgets those copies; a session that
+  expires, or one ended elsewhere, as a passkey link ends every browser's, does not, so on a shared
+  device clear the browser's data for the server's site.
 
 ### Private files
 

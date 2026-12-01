@@ -1,14 +1,18 @@
 import {
+  isEmptyNewThreadDraft,
+  type NewThreadDraft,
   type SessionSummary,
   type ThreadCreateInput,
   threadTitle,
-  type WriteResult,
+  type WebThreadStartInput,
+  type WebWriteResult,
 } from "@wayfarerlabs/agention-api";
 import {
   type ClipboardEvent,
   type FormEvent,
   type ReactNode,
   useId,
+  useMemo,
   useRef,
   useState,
 } from "react";
@@ -18,12 +22,17 @@ import {
   attachPasted,
   expireRefused,
   sendWait,
-  useDraftFiles,
+  useFilesInDraft,
 } from "../../attach/attach.ts";
 import { AttachButton } from "../../attach/AttachButton.tsx";
 import { AttachList } from "../../attach/AttachList.tsx";
-import { Failure, PathParts, Sheet } from "../../components.tsx";
+import { ConfirmButton, Failure, PathParts, Sheet } from "../../components.tsx";
 import { newRequestId, useAction, useStillOpen } from "../../data.ts";
+import { newThreadKey } from "../../drafts/device.ts";
+import { SentBefore } from "../../drafts/saves-in-doubt.ts";
+import { spentRefusal } from "../../drafts/sync.ts";
+import { DraftStatusLine } from "../../drafts/DraftStatus.tsx";
+import { useDraft } from "../../drafts/use-draft.ts";
 import { type Absence, AbsenceReason, absenceOf } from "../../format.tsx";
 import { navigate } from "../../router.tsx";
 import { threadHref } from "../../routes.ts";
@@ -40,9 +49,11 @@ import { blank, draftProblems, failureAt } from "../thread/writer.ts";
 // too, until its text is in or it is discarded. The session stays the
 // thread's requester, so the sheet has no asks. When the session is not
 // likely to see the thread soon, the sheet says so, what it waits on and
-// why, following the session as the view refreshes. Send opens the new
-// thread; leaving the sheet without sending, by closing it or any other way
-// it goes, removes its uploads, except those of a start on its way. While a
+// why, following the session as the view refreshes. What it holds is the
+// session's new thread's draft, which the server keeps, one for each
+// session: closing the sheet, by Close or any other way it goes, keeps it,
+// files and all, for the next time it opens, on any device, and Discard
+// draft drops it. Send opens the new thread, which ends the draft. While a
 // start is on its way the sheet holds still: it neither closes nor takes
 // files or dictation, so nothing added is left behind.
 
@@ -65,7 +76,8 @@ function titleProblem(title: string): string | undefined {
 
 // NewThreadSheet opens as it mounts, with focus on its heading, so a phone's
 // keyboard does not rise over the warning; onClose runs once it closes
-// without sending, by Cancel or Escape.
+// without sending, by Close or Escape. What is typed before the draft is
+// read meets it as any copy does (useDraft).
 export function NewThreadSheet({
   agent,
   session,
@@ -77,10 +89,16 @@ export function NewThreadSheet({
 }) {
   const id = useId();
   const sheet = useRef<HTMLDialogElement>(null);
-  const [title, setTitle] = useState("");
-  const [text, setText] = useState("");
-  const [detail, setDetail] = useState("");
-  const files = useDraftFiles({ agent, session: session.session });
+  const draft = useDraft<NewThreadDraft>(newThreadKey(agent, session.session), emptyStart);
+  const { holder } = draft;
+  const target = useMemo(() => ({ agent, session: session.session }), [agent, session.session]);
+  const { files } = useFilesInDraft(holder, target);
+  const { title, text, detail } = draft.draft;
+  const setPart = (part: "title" | "text" | "detail") => (value: string) =>
+    holder.change((current) => (current[part] === value ? current : { ...current, [part]: value }));
+  const setTitle = setPart("title");
+  const setText = setPart("text");
+  const setDetail = setPart("detail");
   const attach = useRef<HTMLButtonElement>(null);
   const textBox = useRef<HTMLTextAreaElement>(null);
   const detailBox = useRef<HTMLTextAreaElement>(null);
@@ -105,8 +123,11 @@ export function NewThreadSheet({
   // Whether dictation is under way: opening the microphone, recording,
   // transcribing or awaiting Retry.
   const [dictating, setDictating] = useState(false);
-  // What keeps Send waiting, beside what each field says.
-  const waiting = sendWait(files.files, dictating);
+  // What keeps Send waiting, beside what each field says: the files,
+  // dictation, or a discard on its way.
+  const waiting =
+    sendWait(files.files, dictating) ??
+    (draft.operation === "discard" ? "Waiting for the discard to finish." : undefined);
   const ready =
     waiting === undefined &&
     !blank(title) &&
@@ -134,9 +155,13 @@ export function NewThreadSheet({
   });
   const submit = async (event: FormEvent) => {
     event.preventDefault();
-    if (!ready) {
+    // A discard on its way holds Send, as the draft's holder takes one at a
+    // time.
+    if (!ready || draft.operation !== undefined) {
       return;
     }
+    // The draft as started, which alone leaves it once the start lands.
+    const submitted = draft.draft;
     const content: Omit<ThreadCreateInput, "request_id"> = {
       title,
       text,
@@ -147,29 +172,90 @@ export function NewThreadSheet({
     if (attempt.current?.content !== written) {
       attempt.current = { content: written, requestId: newRequestId() };
     }
-    const body: ThreadCreateInput = { ...content, request_id: attempt.current.requestId };
-    // Leaving the sheet keeps the files the start carries.
-    const result = await files.carry(
-      fileIds,
-      () =>
-        send.run(async (csrf) => {
-          try {
-            return await request<WriteResult>(
-              "POST",
-              sessionPath(agent, session.session, "/threads"),
-              { csrf, body },
-            );
-          } catch (failure) {
-            expireRefused(files, failure, fileIds);
-            throw failure;
-          }
-        }),
-      (result) => result !== undefined,
-    );
-    if (result !== undefined && stillOpen()) {
-      navigate(threadHref(result.thread_id));
+    const { requestId } = attempt.current;
+    // The start states the draft's revision, which it ends, keeping the
+    // start's request id.
+    let spent = false;
+    // The start's operation ends only by sent or resumed (answered), so
+    // whatever happens after the wait, the sheet is never left holding a
+    // start that is over.
+    let answered = false;
+    // Whether a start the sheet's page left on its way, as browser Back took
+    // it elsewhere, proved to have landed before this one went (SentBefore).
+    let sentBefore = false;
+    try {
+      const result = await files.carry(
+        fileIds,
+        () =>
+          send.run(async (csrf) => {
+            let revision: number;
+            try {
+              revision = await holder.forSend(requestId);
+            } catch (failure) {
+              // An earlier start of these words landed, and the draft holds
+              // what it did not take: nothing left, the sheet closes; words
+              // changed since stay, with the refusal saying why.
+              if (failure instanceof SentBefore && isEmptyNewThreadDraft(holder.snapshot().draft)) {
+                sentBefore = true;
+                return undefined;
+              }
+              throw failure;
+            }
+            const body: WebThreadStartInput = {
+              ...content,
+              request_id: requestId,
+              draft_revision: revision,
+            };
+            try {
+              return await request<WebWriteResult>(
+                "POST",
+                sessionPath(agent, session.session, "/threads"),
+                { csrf, body },
+              );
+            } catch (failure) {
+              expireRefused(files, failure, fileIds);
+              // A request id a save spent lands no more as the sheet states it
+              // (spentRefusal): the sheet reads its draft again, and the start
+              // goes as a new write.
+              if (spentRefusal(failure)) {
+                attempt.current = undefined;
+                spent = true;
+              }
+              throw failure;
+            }
+          }),
+        (result) => result !== undefined,
+      );
+      if (result === undefined) {
+        answered = true;
+        holder.resumed({ spent });
+        if (spent) {
+          holder.readAgain();
+        }
+        // That start's thread is the one these words started, so the sheet
+        // closes, its draft settled as sent with nothing left, and sends
+        // nothing more.
+        if (sentBefore) {
+          attempt.current = undefined;
+          sheet.current?.close();
+        }
+        return;
+      }
+      // What the start took leaves the draft; what was written while it was on
+      // its way stays, a draft of its own on the revision the start left.
+      holder.keepUnsent(submitted);
+      answered = true;
+      holder.sent(result.draft);
+      if (stillOpen()) {
+        navigate(threadHref(result.thread_id));
+      }
+    } finally {
+      if (!answered) {
+        holder.resumed();
+      }
     }
   };
+  const holding = !isEmptyNewThreadDraft(draft.draft);
 
   return (
     <Sheet
@@ -184,17 +270,28 @@ export function NewThreadSheet({
             <AttachButton draft={files} attach={attach} disabled={send.pending} />
             {voiceOn && dictation.controls}
           </div>
+          {/* A recording has its own Discard, so this one waits until the
+              recording is done with. */}
+          {holding && !dictation.busy && (
+            <ConfirmButton
+              label="Discard draft"
+              confirmLabel="Discard"
+              question="Discard this draft, with its files?"
+              disabled={send.pending || draft.operation !== undefined}
+              onConfirm={() => void holder.discard()}
+            />
+          )}
           <button
             type="button"
             className="secondary"
             disabled={send.pending}
             onClick={() => sheet.current?.close()}
           >
-            Cancel
+            Close
           </button>
           <button
             type="submit"
-            disabled={send.pending || !ready}
+            disabled={send.pending || !ready || draft.operation !== undefined}
             aria-describedby={waiting === undefined ? undefined : `${id}-hold`}
           >
             Send
@@ -266,6 +363,7 @@ export function NewThreadSheet({
         )}
       />
       <AttachList draft={files} attach={attach} disabled={send.pending} />
+      <DraftStatusLine state={draft} holder={holder} hasDraft={holding} />
       {waiting !== undefined && (
         <p id={`${id}-hold`} className="hint">
           {waiting}
@@ -327,3 +425,6 @@ function Field({
     </>
   );
 }
+
+// An empty new thread's draft.
+const emptyStart = (): NewThreadDraft => ({ title: "", text: "", detail: "", files: [] });

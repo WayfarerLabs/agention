@@ -29,6 +29,13 @@ const passkeyOnly = [
   "readNotifications",
   "notifyView",
   "stopNotifying",
+  "listDrafts",
+  "readThreadDraft",
+  "saveThreadDraft",
+  "discardThreadDraft",
+  "readNewThreadDraft",
+  "saveNewThreadDraft",
+  "discardNewThreadDraft",
 ];
 const recent = [
   "beginAddingPasskey",
@@ -66,7 +73,8 @@ describe("the rules", () => {
     // A thread's parties, of either kind, reach the thread and start one; the
     // session alone reports its status and reads its own list and wait; the
     // operator's browser alone manages keys, passkeys, Settings and
-    // notifications and transcribes; the operator alone the rest.
+    // notifications, transcribes, and reads and writes the drafts; the
+    // operator alone the rest.
     const threads = new Set([
       "getThread",
       "sendMessage",
@@ -94,7 +102,7 @@ describe("the rules", () => {
                 : operator,
       ]);
     }
-    expect(Object.keys(rules.general)).toHaveLength(61);
+    expect(Object.keys(rules.general)).toHaveLength(68);
     for (const [name, rule] of Object.entries(rules.web)) {
       expect([name, rule]).toEqual([name, recent.includes(name) ? recentBrowser : browser]);
     }

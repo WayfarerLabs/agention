@@ -257,15 +257,23 @@ disagreement is the finding.
   change of answers of a settling message; the message's **Settled the thread**; the thread's head
   saying who settled it and when; a row's words naming who settled it at 320 pixels across; the
   filter sheet's **Settled** segment with its counts and chips; and a reply from either party ending
-  Settled (`docs/operator-guide.md` "Signing in", "Adding it to a phone or a desktop", "Voice",
-  "Attachments" and "Approving agents"; `docs/web-ui.md`). Real-phone passkeys, the web UI added to
-  a phone's home screen and opening standalone, Send above a phone's keyboard while writing,
-  dictation with a real provider, diagrams and their viewer in iOS Safari, what each item of
-  Attach's menu opens on a real phone, holding a row down to select it in Android Chrome, After
-  sending's pick list told at a glance from the thread bar's arrow buttons just below it, its
-  choices read in the phone's own picker, and a photo from the phone read by an agent, with an
-  image, a PDF, a video and a text file an agent attached opened in Android Chrome and Windows Edge
-  or Chrome, are the operator's acceptance, not the tester's.
+  Settled; and drafts: a reply with an answer picked, notes, details, **Settle the thread** and a
+  file, written in one browser and finished in another, which then shows it ended; **Saving draft**,
+  **Draft saved** and **Not saved yet** offline and back online; two tabs of one thread, the older
+  offering **Load it** and **Keep mine** and keeping its words until chosen; a new thread's draft
+  kept by **Close** and its session row's pencil; **Discard draft** removing the draft's files; the
+  list's pencil and the filter sheet's **Draft** segment, **Only** finding an archived thread with
+  **Archived** shown and unavailable; drafts a browser kept before the server kept them moved from
+  two browsers; and the copies left unsaved gone after signing out (`docs/operator-guide.md`
+  "Signing in", "Adding it to a phone or a desktop", "Voice", "Attachments" and "Approving agents";
+  `docs/web-ui.md`). Real-phone passkeys, the web UI added to a phone's home screen and opening
+  standalone, Send above a phone's keyboard while writing, dictation with a real provider, diagrams
+  and their viewer in iOS Safari, what each item of Attach's menu opens on a real phone, holding a
+  row down to select it in Android Chrome, After sending's pick list told at a glance from the
+  thread bar's arrow buttons just below it, its choices read in the phone's own picker, and a photo
+  from the phone read by an agent, with an image, a PDF, a video and a text file an agent attached
+  opened in Android Chrome and Windows Edge or Chrome, are the operator's acceptance, not the
+  tester's.
 - **The Sessions tab side by side**, in the same browser: at a desktop's width, a row opening its
   session beside the rows at its own address, the open session's row marked, Back from session to
   session and onto the rows, focus back on the row left, and the arrangement kept through it; below
@@ -334,7 +342,15 @@ On top of the method's failure classes, look for:
   restart over the same data directory.
 - **Concurrency**: a write from the bridge racing one from the web UI, where the loser gets `stale`
   with the missed messages and a losing UI keeps its draft; bridges for one session starting
-  together, which share the first key written.
+  together, which share the first key written; two devices saving one draft, where neither
+  overwrites the other unasked; a draft sent on one device while another types, whose words never
+  come back once sent; a save sent as a tab closes landing after the next page's retry, or before
+  it.
+- **Drafts across devices**: a draft that reaches an API key, an agent, the audit log, or another
+  operator's list, beyond whether it exists; a sent or discarded draft that reappears on any device;
+  an upload a draft holds removed while the draft still names it, or left after the draft that held
+  it was discarded; a draft over 1 MiB or a keepalive save over 64 KiB lost rather than kept on the
+  device; and a page left open from before drafts moved to the server writing under its old key.
 - **Isolation**: one session's threads, positions, or wake-ups reachable with another session's key,
   probed with keys from different homes, since sessions under one home are not isolated by design
   (`SECURITY.md` "The agent bridge"); the operator's groups and tags, or a thread's group, reachable

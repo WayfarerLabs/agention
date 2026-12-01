@@ -323,6 +323,19 @@
             }
           },
           {
+            "name": "draft",
+            "in": "query",
+            "required": false,
+            "description": "Threads you have a draft of in the web UI, written and not yet sent: only keeps them alone, archived ones included, and hide leaves them out; absent shows them among the rest. Nothing says what a draft holds.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "only",
+                "hide"
+              ]
+            }
+          },
+          {
             "name": "agent_read",
             "in": "query",
             "required": false,
@@ -968,6 +981,19 @@
             }
           },
           {
+            "name": "draft",
+            "in": "query",
+            "required": false,
+            "description": "Threads you have a draft of in the web UI, written and not yet sent: only keeps them alone, archived ones included, and hide leaves them out; absent shows them among the rest. Nothing says what a draft holds.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "only",
+                "hide"
+              ]
+            }
+          },
+          {
             "name": "agent_read",
             "in": "query",
             "required": false,
@@ -1327,6 +1353,31 @@
                         "unread"
                       ]
                     },
+                    "draft": {
+                      "type": "object",
+                      "properties": {
+                        "any": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "only": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "hide": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        }
+                      },
+                      "required": [
+                        "any",
+                        "only",
+                        "hide"
+                      ]
+                    },
                     "agent_read": {
                       "type": "object",
                       "properties": {
@@ -1661,6 +1712,7 @@
                     "overdue",
                     "effort",
                     "unread",
+                    "draft",
                     "agent_read",
                     "include_archived",
                     "agent",
@@ -1807,6 +1859,19 @@
             "schema": {
               "default": false,
               "type": "boolean"
+            }
+          },
+          {
+            "name": "draft",
+            "in": "query",
+            "required": false,
+            "description": "Threads you have a draft of in the web UI, written and not yet sent: only keeps them alone, archived ones included, and hide leaves them out; absent shows them among the rest. Nothing says what a draft holds.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "only",
+                "hide"
+              ]
             }
           },
           {
@@ -4674,6 +4739,14 @@
                         "type": "boolean",
                         "description": "Only threads with messages from the other party that you have neither read nor archived."
                       },
+                      "draft": {
+                        "type": "string",
+                        "enum": [
+                          "only",
+                          "hide"
+                        ],
+                        "description": "Threads you have a draft of in the web UI, written and not yet sent: only keeps them alone, archived ones included, and hide leaves them out; absent shows them among the rest. Nothing says what a draft holds."
+                      },
                       "agent_read": {
                         "type": "string",
                         "enum": [
@@ -7017,7 +7090,9 @@
                                 "settings:write",
                                 "transcriptions:create",
                                 "notifications:read",
-                                "notifications:write"
+                                "notifications:write",
+                                "drafts:read",
+                                "drafts:write"
                               ]
                             }
                           },
@@ -7075,7 +7150,9 @@
                           "settings:write",
                           "transcriptions:create",
                           "notifications:read",
-                          "notifications:write"
+                          "notifications:write",
+                          "drafts:read",
+                          "drafts:write"
                         ]
                       },
                       "description": "The scopes a new key may hold, as the server lets an API key call operations."
@@ -7130,7 +7207,7 @@
                   },
                   "scopes": {
                     "minItems": 1,
-                    "maxItems": 16,
+                    "maxItems": 18,
                     "type": "array",
                     "items": {
                       "type": "string",
@@ -7150,7 +7227,9 @@
                         "settings:write",
                         "transcriptions:create",
                         "notifications:read",
-                        "notifications:write"
+                        "notifications:write",
+                        "drafts:read",
+                        "drafts:write"
                       ]
                     },
                     "description": "the scopes the key holds, each once, only among the key list's grantable_scopes"
@@ -7277,7 +7356,9 @@
                               "settings:write",
                               "transcriptions:create",
                               "notifications:read",
-                              "notifications:write"
+                              "notifications:write",
+                              "drafts:read",
+                              "drafts:write"
                             ]
                           }
                         },
@@ -7406,7 +7487,9 @@
                               "settings:write",
                               "transcriptions:create",
                               "notifications:read",
-                              "notifications:write"
+                              "notifications:write",
+                              "drafts:read",
+                              "drafts:write"
                             ]
                           }
                         },
@@ -8471,6 +8554,1372 @@
           }
         }
       }
+    },
+    "/api/drafts": {
+      "get": {
+        "operationId": "apiListDrafts",
+        "summary": "List the threads and sessions you have a live draft of, latest first",
+        "description": "At most 500 of each, saying when it left any out. Naming threads or sessions, it answers which of those, at most 100 of each, have a live draft, all of them, in no particular order.",
+        "tags": [
+          "api"
+        ],
+        "security": [
+          {
+            "apiKey": [
+              "drafts:read"
+            ]
+          },
+          {
+            "signedRequest": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/generalApiVersion"
+          },
+          {
+            "name": "thread",
+            "in": "query",
+            "required": false,
+            "description": "Only these threads, by number.",
+            "schema": {
+              "minItems": 1,
+              "maxItems": 100,
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 9007199254740991
+              }
+            },
+            "style": "form",
+            "explode": true
+          },
+          {
+            "name": "session",
+            "in": "query",
+            "required": false,
+            "description": "Only these sessions' new threads, each written agent/session.",
+            "schema": {
+              "minItems": 1,
+              "maxItems": 100,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^[a-z0-9][a-z0-9_-]{0,62}\\/[a-z0-9][a-z0-9_-]{0,62}$"
+              }
+            },
+            "style": "form",
+            "explode": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done",
+            "headers": {
+              "Agention-API": {
+                "$ref": "#/components/headers/generalApiVersion"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "threads": {
+                      "maxItems": 500,
+                      "type": "array",
+                      "items": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 9007199254740991
+                      }
+                    },
+                    "sessions": {
+                      "maxItems": 500,
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "agent": {
+                            "type": "string",
+                            "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$"
+                          },
+                          "session": {
+                            "type": "string",
+                            "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$"
+                          }
+                        },
+                        "required": [
+                          "agent",
+                          "session"
+                        ]
+                      }
+                    },
+                    "truncated": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "threads",
+                    "sessions",
+                    "truncated"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/error"
+          }
+        }
+      }
+    },
+    "/api/t/{id}/draft": {
+      "get": {
+        "operationId": "apiReadThreadDraft",
+        "summary": "Read your draft of a reply to a thread, with its revision",
+        "tags": [
+          "api"
+        ],
+        "security": [
+          {
+            "apiKey": [
+              "drafts:read"
+            ]
+          },
+          {
+            "signedRequest": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/generalApiVersion"
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            }
+          },
+          {
+            "name": "known",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done",
+            "headers": {
+              "Agention-API": {
+                "$ref": "#/components/headers/generalApiVersion"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "revision": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "live": {
+                      "type": "boolean"
+                    },
+                    "ended_by": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z0-9._:-]{1,64}$",
+                      "description": "The request id of the write that sent and ended the draft, while it stays ended."
+                    },
+                    "draft": {
+                      "type": "object",
+                      "properties": {
+                        "text": {
+                          "type": "string",
+                          "minLength": 0,
+                          "maxLength": 1048576
+                        },
+                        "detail": {
+                          "type": "string",
+                          "minLength": 0,
+                          "maxLength": 1048576
+                        },
+                        "details_open": {
+                          "type": "boolean"
+                        },
+                        "settles": {
+                          "type": "boolean"
+                        },
+                        "basis": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "staged": {
+                          "oneOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "kind": {
+                                  "type": "string",
+                                  "const": "answers"
+                                },
+                                "answers": {
+                                  "minItems": 1,
+                                  "maxItems": 10,
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "ask": {
+                                        "type": "integer",
+                                        "minimum": 1,
+                                        "maximum": 9007199254740991
+                                      },
+                                      "seq": {
+                                        "type": "integer",
+                                        "minimum": 0,
+                                        "maximum": 9007199254740991
+                                      },
+                                      "labels": {
+                                        "maxItems": 10,
+                                        "type": "array",
+                                        "items": {
+                                          "type": "string",
+                                          "minLength": 0,
+                                          "maxLength": 1048576
+                                        }
+                                      },
+                                      "answer": {
+                                        "type": "object",
+                                        "properties": {
+                                          "picks": {
+                                            "maxItems": 10,
+                                            "type": "array",
+                                            "items": {
+                                              "type": "integer",
+                                              "minimum": 0,
+                                              "maximum": 9
+                                            }
+                                          },
+                                          "other": {
+                                            "type": "boolean"
+                                          },
+                                          "words": {
+                                            "type": "string",
+                                            "minLength": 0,
+                                            "maxLength": 1048576
+                                          },
+                                          "declined": {
+                                            "type": "boolean"
+                                          }
+                                        },
+                                        "required": [
+                                          "picks",
+                                          "other",
+                                          "words",
+                                          "declined"
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "ask",
+                                      "seq",
+                                      "labels",
+                                      "answer"
+                                    ]
+                                  }
+                                },
+                                "replaces": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 9007199254740991
+                                },
+                                "kept": {
+                                  "type": "object",
+                                  "properties": {
+                                    "references": {
+                                      "maxItems": 20,
+                                      "type": "array",
+                                      "items": {
+                                        "$ref": "#/components/schemas/Reference"
+                                      }
+                                    },
+                                    "pull_requests": {
+                                      "maxItems": 20,
+                                      "type": "array",
+                                      "items": {
+                                        "$ref": "#/components/schemas/PullRequestLink"
+                                      }
+                                    },
+                                    "branches": {
+                                      "maxItems": 20,
+                                      "type": "array",
+                                      "items": {
+                                        "$ref": "#/components/schemas/BranchLink"
+                                      }
+                                    }
+                                  }
+                                },
+                                "dropped": {
+                                  "maxItems": 10,
+                                  "type": "array",
+                                  "items": {
+                                    "type": "integer",
+                                    "minimum": 1,
+                                    "maximum": 9007199254740991
+                                  }
+                                }
+                              },
+                              "required": [
+                                "kind",
+                                "answers"
+                              ]
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "kind": {
+                                  "type": "string",
+                                  "const": "edit"
+                                },
+                                "replaces": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 9007199254740991
+                                },
+                                "kept": {
+                                  "type": "object",
+                                  "properties": {
+                                    "references": {
+                                      "maxItems": 20,
+                                      "type": "array",
+                                      "items": {
+                                        "$ref": "#/components/schemas/Reference"
+                                      }
+                                    },
+                                    "pull_requests": {
+                                      "maxItems": 20,
+                                      "type": "array",
+                                      "items": {
+                                        "$ref": "#/components/schemas/PullRequestLink"
+                                      }
+                                    },
+                                    "branches": {
+                                      "maxItems": 20,
+                                      "type": "array",
+                                      "items": {
+                                        "$ref": "#/components/schemas/BranchLink"
+                                      }
+                                    }
+                                  }
+                                }
+                              },
+                              "required": [
+                                "kind",
+                                "replaces",
+                                "kept"
+                              ]
+                            }
+                          ]
+                        },
+                        "files": {
+                          "maxItems": 10,
+                          "type": "array",
+                          "items": {
+                            "oneOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "kind": {
+                                    "type": "string",
+                                    "const": "uploaded"
+                                  },
+                                  "upload": {
+                                    "type": "string",
+                                    "pattern": "^[A-Za-z0-9_-]{22}$"
+                                  },
+                                  "name": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 200
+                                  },
+                                  "size": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 9007199254740991
+                                  },
+                                  "type": {
+                                    "type": "string",
+                                    "maxLength": 127
+                                  },
+                                  "expires_at": {
+                                    "type": "string",
+                                    "format": "date-time",
+                                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                                  }
+                                },
+                                "required": [
+                                  "kind",
+                                  "upload",
+                                  "name",
+                                  "size",
+                                  "type",
+                                  "expires_at"
+                                ]
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "kind": {
+                                    "type": "string",
+                                    "const": "kept"
+                                  },
+                                  "name": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 200
+                                  },
+                                  "size": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 9007199254740991
+                                  }
+                                },
+                                "required": [
+                                  "kind",
+                                  "name",
+                                  "size"
+                                ]
+                              }
+                            ]
+                          }
+                        }
+                      },
+                      "required": [
+                        "text",
+                        "detail",
+                        "details_open",
+                        "settles",
+                        "basis",
+                        "files"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "revision",
+                    "live"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/error"
+          }
+        }
+      },
+      "post": {
+        "operationId": "apiSaveThreadDraft",
+        "summary": "Save your draft of a reply to a thread at the revision it builds on",
+        "tags": [
+          "api"
+        ],
+        "security": [
+          {
+            "apiKey": [
+              "drafts:write"
+            ]
+          },
+          {
+            "signedRequest": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/generalApiVersion"
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "revision": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "draft": {
+                    "type": "object",
+                    "properties": {
+                      "text": {
+                        "type": "string",
+                        "minLength": 0,
+                        "maxLength": 1048576
+                      },
+                      "detail": {
+                        "type": "string",
+                        "minLength": 0,
+                        "maxLength": 1048576
+                      },
+                      "details_open": {
+                        "type": "boolean"
+                      },
+                      "settles": {
+                        "type": "boolean"
+                      },
+                      "basis": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "staged": {
+                        "oneOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "kind": {
+                                "type": "string",
+                                "const": "answers"
+                              },
+                              "answers": {
+                                "minItems": 1,
+                                "maxItems": 10,
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "ask": {
+                                      "type": "integer",
+                                      "minimum": 1,
+                                      "maximum": 9007199254740991
+                                    },
+                                    "seq": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    },
+                                    "labels": {
+                                      "maxItems": 10,
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string",
+                                        "minLength": 0,
+                                        "maxLength": 1048576
+                                      }
+                                    },
+                                    "answer": {
+                                      "type": "object",
+                                      "properties": {
+                                        "picks": {
+                                          "maxItems": 10,
+                                          "type": "array",
+                                          "items": {
+                                            "type": "integer",
+                                            "minimum": 0,
+                                            "maximum": 9
+                                          }
+                                        },
+                                        "other": {
+                                          "type": "boolean"
+                                        },
+                                        "words": {
+                                          "type": "string",
+                                          "minLength": 0,
+                                          "maxLength": 1048576
+                                        },
+                                        "declined": {
+                                          "type": "boolean"
+                                        }
+                                      },
+                                      "required": [
+                                        "picks",
+                                        "other",
+                                        "words",
+                                        "declined"
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "ask",
+                                    "seq",
+                                    "labels",
+                                    "answer"
+                                  ]
+                                }
+                              },
+                              "replaces": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991
+                              },
+                              "kept": {
+                                "type": "object",
+                                "properties": {
+                                  "references": {
+                                    "maxItems": 20,
+                                    "type": "array",
+                                    "items": {
+                                      "$ref": "#/components/schemas/Reference"
+                                    }
+                                  },
+                                  "pull_requests": {
+                                    "maxItems": 20,
+                                    "type": "array",
+                                    "items": {
+                                      "$ref": "#/components/schemas/PullRequestLink"
+                                    }
+                                  },
+                                  "branches": {
+                                    "maxItems": 20,
+                                    "type": "array",
+                                    "items": {
+                                      "$ref": "#/components/schemas/BranchLink"
+                                    }
+                                  }
+                                }
+                              },
+                              "dropped": {
+                                "maxItems": 10,
+                                "type": "array",
+                                "items": {
+                                  "type": "integer",
+                                  "minimum": 1,
+                                  "maximum": 9007199254740991
+                                }
+                              }
+                            },
+                            "required": [
+                              "kind",
+                              "answers"
+                            ]
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "kind": {
+                                "type": "string",
+                                "const": "edit"
+                              },
+                              "replaces": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991
+                              },
+                              "kept": {
+                                "type": "object",
+                                "properties": {
+                                  "references": {
+                                    "maxItems": 20,
+                                    "type": "array",
+                                    "items": {
+                                      "$ref": "#/components/schemas/Reference"
+                                    }
+                                  },
+                                  "pull_requests": {
+                                    "maxItems": 20,
+                                    "type": "array",
+                                    "items": {
+                                      "$ref": "#/components/schemas/PullRequestLink"
+                                    }
+                                  },
+                                  "branches": {
+                                    "maxItems": 20,
+                                    "type": "array",
+                                    "items": {
+                                      "$ref": "#/components/schemas/BranchLink"
+                                    }
+                                  }
+                                }
+                              }
+                            },
+                            "required": [
+                              "kind",
+                              "replaces",
+                              "kept"
+                            ]
+                          }
+                        ]
+                      },
+                      "files": {
+                        "maxItems": 10,
+                        "type": "array",
+                        "items": {
+                          "oneOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "kind": {
+                                  "type": "string",
+                                  "const": "uploaded"
+                                },
+                                "upload": {
+                                  "type": "string",
+                                  "pattern": "^[A-Za-z0-9_-]{22}$"
+                                },
+                                "name": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 200
+                                },
+                                "size": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 9007199254740991
+                                },
+                                "type": {
+                                  "type": "string",
+                                  "maxLength": 127
+                                },
+                                "expires_at": {
+                                  "type": "string",
+                                  "format": "date-time",
+                                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                                }
+                              },
+                              "required": [
+                                "kind",
+                                "upload",
+                                "name",
+                                "size",
+                                "type",
+                                "expires_at"
+                              ]
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "kind": {
+                                  "type": "string",
+                                  "const": "kept"
+                                },
+                                "name": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 200
+                                },
+                                "size": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 9007199254740991
+                                }
+                              },
+                              "required": [
+                                "kind",
+                                "name",
+                                "size"
+                              ]
+                            }
+                          ]
+                        }
+                      }
+                    },
+                    "required": [
+                      "text",
+                      "detail",
+                      "details_open",
+                      "settles",
+                      "basis",
+                      "files"
+                    ]
+                  },
+                  "pending_sends": {
+                    "maxItems": 16,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z0-9._:-]{1,64}$"
+                    },
+                    "description": "The request ids of sends of these words that did not land, as far as the page knows."
+                  }
+                },
+                "required": [
+                  "revision",
+                  "draft"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done",
+            "headers": {
+              "Agention-API": {
+                "$ref": "#/components/headers/generalApiVersion"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "revision": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "live": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "revision",
+                    "live"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/error"
+          }
+        }
+      }
+    },
+    "/api/t/{id}/draft/discard": {
+      "post": {
+        "operationId": "apiDiscardThreadDraft",
+        "summary": "Discard your draft of a reply to a thread at the revision you hold",
+        "tags": [
+          "api"
+        ],
+        "security": [
+          {
+            "apiKey": [
+              "drafts:write"
+            ]
+          },
+          {
+            "signedRequest": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/generalApiVersion"
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "revision": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  }
+                },
+                "required": [
+                  "revision"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done",
+            "headers": {
+              "Agention-API": {
+                "$ref": "#/components/headers/generalApiVersion"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "revision": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "live": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "revision",
+                    "live"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/error"
+          }
+        }
+      }
+    },
+    "/api/s/{agent}/{session}/draft": {
+      "get": {
+        "operationId": "apiReadNewThreadDraft",
+        "summary": "Read your draft of a new thread on a session, with its revision",
+        "tags": [
+          "api"
+        ],
+        "security": [
+          {
+            "apiKey": [
+              "drafts:read"
+            ]
+          },
+          {
+            "signedRequest": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/generalApiVersion"
+          },
+          {
+            "name": "agent",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$"
+            }
+          },
+          {
+            "name": "session",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$"
+            }
+          },
+          {
+            "name": "known",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done",
+            "headers": {
+              "Agention-API": {
+                "$ref": "#/components/headers/generalApiVersion"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "revision": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "live": {
+                      "type": "boolean"
+                    },
+                    "ended_by": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z0-9._:-]{1,64}$",
+                      "description": "The request id of the write that sent and ended the draft, while it stays ended."
+                    },
+                    "draft": {
+                      "type": "object",
+                      "properties": {
+                        "title": {
+                          "type": "string",
+                          "minLength": 0,
+                          "maxLength": 1048576
+                        },
+                        "text": {
+                          "type": "string",
+                          "minLength": 0,
+                          "maxLength": 1048576
+                        },
+                        "detail": {
+                          "type": "string",
+                          "minLength": 0,
+                          "maxLength": 1048576
+                        },
+                        "files": {
+                          "maxItems": 10,
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "kind": {
+                                "type": "string",
+                                "const": "uploaded"
+                              },
+                              "upload": {
+                                "type": "string",
+                                "pattern": "^[A-Za-z0-9_-]{22}$"
+                              },
+                              "name": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 200
+                              },
+                              "size": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991
+                              },
+                              "type": {
+                                "type": "string",
+                                "maxLength": 127
+                              },
+                              "expires_at": {
+                                "type": "string",
+                                "format": "date-time",
+                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                              }
+                            },
+                            "required": [
+                              "kind",
+                              "upload",
+                              "name",
+                              "size",
+                              "type",
+                              "expires_at"
+                            ]
+                          }
+                        }
+                      },
+                      "required": [
+                        "title",
+                        "text",
+                        "detail",
+                        "files"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "revision",
+                    "live"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/error"
+          }
+        }
+      },
+      "post": {
+        "operationId": "apiSaveNewThreadDraft",
+        "summary": "Save your draft of a new thread on a session at the revision it builds on",
+        "tags": [
+          "api"
+        ],
+        "security": [
+          {
+            "apiKey": [
+              "drafts:write"
+            ]
+          },
+          {
+            "signedRequest": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/generalApiVersion"
+          },
+          {
+            "name": "agent",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$"
+            }
+          },
+          {
+            "name": "session",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "revision": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "draft": {
+                    "type": "object",
+                    "properties": {
+                      "title": {
+                        "type": "string",
+                        "minLength": 0,
+                        "maxLength": 1048576
+                      },
+                      "text": {
+                        "type": "string",
+                        "minLength": 0,
+                        "maxLength": 1048576
+                      },
+                      "detail": {
+                        "type": "string",
+                        "minLength": 0,
+                        "maxLength": 1048576
+                      },
+                      "files": {
+                        "maxItems": 10,
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "type": "string",
+                              "const": "uploaded"
+                            },
+                            "upload": {
+                              "type": "string",
+                              "pattern": "^[A-Za-z0-9_-]{22}$"
+                            },
+                            "name": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 200
+                            },
+                            "size": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            "type": {
+                              "type": "string",
+                              "maxLength": 127
+                            },
+                            "expires_at": {
+                              "type": "string",
+                              "format": "date-time",
+                              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                            }
+                          },
+                          "required": [
+                            "kind",
+                            "upload",
+                            "name",
+                            "size",
+                            "type",
+                            "expires_at"
+                          ]
+                        }
+                      }
+                    },
+                    "required": [
+                      "title",
+                      "text",
+                      "detail",
+                      "files"
+                    ]
+                  },
+                  "pending_sends": {
+                    "maxItems": 16,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z0-9._:-]{1,64}$"
+                    },
+                    "description": "The request ids of sends of these words that did not land, as far as the page knows."
+                  }
+                },
+                "required": [
+                  "revision",
+                  "draft"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done",
+            "headers": {
+              "Agention-API": {
+                "$ref": "#/components/headers/generalApiVersion"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "revision": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "live": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "revision",
+                    "live"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/error"
+          }
+        }
+      }
+    },
+    "/api/s/{agent}/{session}/draft/discard": {
+      "post": {
+        "operationId": "apiDiscardNewThreadDraft",
+        "summary": "Discard your draft of a new thread on a session at the revision you hold",
+        "tags": [
+          "api"
+        ],
+        "security": [
+          {
+            "apiKey": [
+              "drafts:write"
+            ]
+          },
+          {
+            "signedRequest": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/generalApiVersion"
+          },
+          {
+            "name": "agent",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$"
+            }
+          },
+          {
+            "name": "session",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "revision": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  }
+                },
+                "required": [
+                  "revision"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done",
+            "headers": {
+              "Agention-API": {
+                "$ref": "#/components/headers/generalApiVersion"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "revision": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "live": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "revision",
+                    "live"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/error"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -8478,7 +9927,7 @@
       "apiKey": {
         "type": "http",
         "scheme": "bearer",
-        "description": "An API key the operator created in Agention's Settings, as Authorization: Bearer with the secret Settings showed once. A request carrying a cookie is refused. The scope an operation lists is the one it requires. What each scope grants: threads:read: Read the thread list and its counts, what waits on the operator, any thread with its messages and files, and wait for new messages. threads:write: Also start threads, write in them, answer asks, upload files to attach and remove those not yet sent, and mark threads read, unread, or archived. Includes threads:read. sessions:read: Read the sessions view with its agents, groups, and tags, each session's log, and agents' registrations. sessions:write: Also mark a session's log read, and manage groups and tags, a tag's rename reaching the saved views that name it. Includes sessions:read. sessions:approve: Also approve, reject, and revoke agents' registrations, and, with sessions:write too, set the group and tags of a session it approves: whoever holds the key can let any agent it chooses in. Includes sessions:read. saved-views:read: Read the saved views, each with its thread list. saved-views:write: Also save, rename, replace, and remove saved views, which changes what notifies when a view notifies. Includes saved-views:read. keys:read: Read the API keys. keys:write: Also create and revoke API keys. Includes keys:read. passkeys:read: Read the passkeys. passkeys:write: Also rename and remove passkeys. Includes passkeys:read. settings:read: Read the settings, with the space attachments take. settings:write: Also save and clear the voice settings. Includes settings:read. transcriptions:create: Transcribe a recording with the voice settings in effect. notifications:read: Read the devices that receive notifications, and which views notify. notifications:write: Also remove a device, and turn a saved view's notifying on and off. Includes notifications:read."
+        "description": "An API key the operator created in Agention's Settings, as Authorization: Bearer with the secret Settings showed once. A request carrying a cookie is refused. The scope an operation lists is the one it requires. What each scope grants: threads:read: Read the thread list and its counts, what waits on the operator, any thread with its messages and files, and wait for new messages. threads:write: Also start threads, write in them, answer asks, upload files to attach and remove those not yet sent, and mark threads read, unread, or archived. Includes threads:read. sessions:read: Read the sessions view with its agents, groups, and tags, each session's log, and agents' registrations. sessions:write: Also mark a session's log read, and manage groups and tags, a tag's rename reaching the saved views that name it. Includes sessions:read. sessions:approve: Also approve, reject, and revoke agents' registrations, and, with sessions:write too, set the group and tags of a session it approves: whoever holds the key can let any agent it chooses in. Includes sessions:read. saved-views:read: Read the saved views, each with its thread list. saved-views:write: Also save, rename, replace, and remove saved views, which changes what notifies when a view notifies. Includes saved-views:read. keys:read: Read the API keys. keys:write: Also create and revoke API keys. Includes keys:read. passkeys:read: Read the passkeys. passkeys:write: Also rename and remove passkeys. Includes passkeys:read. settings:read: Read the settings, with the space attachments take. settings:write: Also save and clear the voice settings. Includes settings:read. transcriptions:create: Transcribe a recording with the voice settings in effect. notifications:read: Read the devices that receive notifications, and which views notify. notifications:write: Also remove a device, and turn a saved view's notifying on and off. Includes notifications:read. drafts:read: Read the operator's drafts, what they wrote in the web UI and have not sent. drafts:write: Also save and discard the operator's drafts. Includes drafts:read."
       },
       "signedRequest": {
         "type": "http",
@@ -9430,6 +10879,14 @@
                 "type": "boolean",
                 "description": "Only threads with messages from the other party that you have neither read nor archived."
               },
+              "draft": {
+                "type": "string",
+                "enum": [
+                  "only",
+                  "hide"
+                ],
+                "description": "Threads you have a draft of in the web UI, written and not yet sent: only keeps them alone, archived ones included, and hide leaves them out; absent shows them among the rest. Nothing says what a draft holds."
+              },
               "agent_read": {
                 "type": "string",
                 "enum": [
@@ -10031,6 +11488,14 @@
             "default": false,
             "type": "boolean",
             "description": "Only threads with messages from the other party that you have neither read nor archived."
+          },
+          "draft": {
+            "type": "string",
+            "enum": [
+              "only",
+              "hide"
+            ],
+            "description": "Threads you have a draft of in the web UI, written and not yet sent: only keeps them alone, archived ones included, and hide leaves them out; absent shows them among the rest. Nothing says what a draft holds."
           },
           "agent_read": {
             "type": "string",

@@ -1,5 +1,6 @@
 import {
   type Attachment,
+  type DraftFile as SavedDraftFile,
   fileName,
   fileNameKey,
   maxAttachments,
@@ -7,7 +8,7 @@ import {
   type Message,
   typeOfName,
 } from "@wayfarerlabs/agention-api";
-import { type ClipboardEvent, useCallback, useEffect, useRef, useState } from "react";
+import { type ClipboardEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ApiFailure, query, request, sessionPath, uploadFile } from "../api.ts";
 import { useUnauthenticatedCheck } from "../data.ts";
 import { byteSize } from "../format.tsx";
@@ -16,12 +17,17 @@ import { useSession } from "../session.tsx";
 // The files of a message the operator is writing, in a thread's composer or
 // the sheet that starts a thread: those the operator chose or pasted, each
 // uploaded to the session as soon as it is added, and, on a replacement, the
-// files of the message it replaces, kept unless removed. The draft keeps each File, so
-// a failed or expired upload can be sent again. Nothing is uploaded for good
-// until the message is sent: removing a file removes its upload from the
-// server too, and so does leaving the writer without sending it, so an unsent
-// upload stops counting against the operator's pending uploads. One left
-// behind all the same, as when its removal fails, expires there, which the
+// files of the message it replaces, kept unless removed. A finished upload
+// joins the draft, which the server keeps (draftFilesOf), so leaving the
+// writer keeps it, and another device opening the draft shows it; one still
+// uploading is the page's alone, and leaving stops it. The page keeps each
+// File it was given, so a failed or expired upload can be sent again; a file
+// the draft brought without one, as from another device, is attached again
+// once expired. Nothing is uploaded for good until the message is sent:
+// removing a file removes its upload from the server too, as does discarding
+// the draft that holds it, so it stops counting against the operator's
+// pending uploads. One left behind all the same, as when its removal fails,
+// expires there a day after it finished, which the draft shows and the
 // server says when a write names it.
 //
 // Uploads run one at a time, in the order added. A browser opens only a few
@@ -34,7 +40,7 @@ import { useSession } from "../session.tsx";
 export type UploadState =
   | { kind: "waiting" }
   | { kind: "uploading"; sent: number }
-  | { kind: "uploaded"; upload: string }
+  | { kind: "uploaded"; upload: string; expiresAt: string }
   | { kind: "failed"; failure: unknown }
   | { kind: "expired" };
 
@@ -49,7 +55,8 @@ export type DraftFile =
       name: string;
       size: number;
       type: string;
-      file: File;
+      // The file the operator chose, unless the draft brought the upload.
+      file: File | undefined;
       state: UploadState;
     }
   | { id: number; kind: "refused"; name: string; size: number; why: string };
@@ -149,12 +156,38 @@ export function expireRefused(draft: DraftFiles, failure: unknown, sent: readonl
   }
 }
 
+// draftFilesOf gives the files a draft keeps: the finished uploads and the
+// kept files, in the list's order.
+export function draftFilesOf(files: readonly DraftFile[]): SavedDraftFile[] {
+  return files.flatMap((file): SavedDraftFile[] =>
+    file.kind === "kept"
+      ? [{ kind: "kept", name: file.name, size: file.size }]
+      : file.kind === "added" && file.state.kind === "uploaded"
+        ? [
+            {
+              kind: "uploaded",
+              upload: file.state.upload,
+              name: file.name,
+              size: file.size,
+              type: file.type,
+              expires_at: file.state.expiresAt,
+            },
+          ]
+        : [],
+  );
+}
+
+// uploadsOf gives the uploads a draft's files hold.
+export const uploadsOf = (files: readonly SavedDraftFile[]): string[] =>
+  files.flatMap((file) => (file.kind === "uploaded" ? [file.upload] : []));
+
 // What keeps the draft's files from being sent: a file refused, which the
 // operator removes; one that did not upload, which they retry or remove; or
 // uploads still to finish, the first of those under way counted among them.
 type FilesHold =
   | { kind: "refused" }
   | { kind: "failed" }
+  | { kind: "expired" }
   | { kind: "uploading"; at: number; of: number }
   | undefined;
 
@@ -163,8 +196,11 @@ function filesHold(files: readonly DraftFile[]): FilesHold {
     return { kind: "refused" };
   }
   const added = files.flatMap((file) => (file.kind === "added" ? [file.state.kind] : []));
-  if (added.some((kind) => kind === "failed" || kind === "expired")) {
+  if (added.some((kind) => kind === "failed")) {
     return { kind: "failed" };
+  }
+  if (added.some((kind) => kind === "expired")) {
+    return { kind: "expired" };
   }
   const done = added.filter((kind) => kind === "uploaded").length;
   return done === added.length ? undefined : { kind: "uploading", at: done + 1, of: added.length };
@@ -177,6 +213,8 @@ function holdWords(hold: NonNullable<FilesHold>): string {
       return "A file cannot be attached: remove it.";
     case "failed":
       return "A file did not upload: retry or remove it.";
+    case "expired":
+      return "A file expired: upload it again, or remove it.";
     case "uploading":
       return hold.of === 1 ? "Uploading the file." : `Uploading ${hold.at} of ${hold.of} files.`;
   }
@@ -212,7 +250,10 @@ function refusal(name: string, size: number, count: number): string | undefined 
 }
 
 export interface DraftFiles {
+  // The list, a finished upload whose day has passed shown as expired.
   files: DraftFile[];
+  // What of it the draft keeps (draftFilesOf).
+  saved: SavedDraftFile[];
   // add adds files, each under the name given, made unique in the draft,
   // and uploads them in turn; one that breaks a limit is refused.
   add(added: { file: File; name: string }[]): void;
@@ -221,8 +262,17 @@ export interface DraftFiles {
   // have completed through its remove route, once it answers if it is still
   // under way, so it no longer counts against the operator's pending uploads.
   remove(id: number): void;
-  // retry sends a failed or expired upload again.
+  // retry sends a failed or expired upload again, when the page holds its
+  // file.
   retry(id: number): void;
+  // restore shows the files a draft keeps in place of those the list holds
+  // of the draft it replaces, as when the operator loads a draft written
+  // elsewhere. Files the page added that have not finished uploading stay,
+  // and their uploads go on, unless the operator discarded the draft
+  // (emptying), which stops them.
+  restore(files: readonly SavedDraftFile[], emptying?: boolean): void;
+  // drop removes uploads no draft holds any longer from the server.
+  drop(uploads: readonly string[]): void;
   // keep loads a message's files as kept: the whole list, since a
   // replacement starts only from an empty composer.
   keep(message: Message): void;
@@ -232,12 +282,10 @@ export interface DraftFiles {
   // expire marks an upload the server no longer holds as expired.
   expire(id: number): void;
   // carry runs send, a send of the files with these ids, and resolves to
-  // what it resolves to. Leaving the writer leaves their uploads alone while
-  // the send is on its way, since the server may yet attach them, and for
-  // good once landed says it landed, and remove refuses them while the send
-  // is on its way; a send that did not land frees them, unless another send
-  // on its way carries them too, removing their uploads should the writer be
-  // gone by then.
+  // what it resolves to. Remove refuses them while the send is on its way,
+  // since the server may yet attach them, and for good once landed says it
+  // landed; a send that did not land frees them, unless another send on its
+  // way carries them too.
   carry<T>(
     ids: readonly number[],
     send: () => Promise<T>,
@@ -272,25 +320,62 @@ function stop(running: Running): void {
   }
 }
 
+// listedOf gives the list's entries of the files a draft keeps, numbered on
+// from nextId, which it moves past them.
+function listedOf(files: readonly SavedDraftFile[], nextId: { current: number }): DraftFile[] {
+  return files.map((file) =>
+    file.kind === "kept"
+      ? { id: nextId.current++, kind: "kept", name: file.name, size: file.size }
+      : {
+          id: nextId.current++,
+          kind: "added",
+          name: file.name,
+          size: file.size,
+          type: file.type,
+          file: undefined,
+          state: { kind: "uploaded", upload: file.upload, expiresAt: file.expires_at },
+        },
+  );
+}
+
+// expiredBy shows a finished upload whose day has passed as expired.
+function expiredBy(file: DraftFile, now: number): DraftFile {
+  return file.kind === "added" &&
+    file.state.kind === "uploaded" &&
+    Date.parse(file.state.expiresAt) <= now
+    ? { ...file, state: { kind: "expired" } }
+    : file;
+}
+
 // useDraftFiles holds the draft's files for a message to a session, in one
-// of its threads or starting one, and uploads those added, one at a time, to
-// the session.
-export function useDraftFiles(target: { agent: string; session: string }): DraftFiles {
+// of its threads or starting one, from the files the draft kept, and uploads
+// those added, one at a time, to the session.
+export function useDraftFiles(
+  target: { agent: string; session: string },
+  kept: readonly SavedDraftFile[] = [],
+  removeLater?: (upload: string) => void,
+): DraftFiles {
   const { csrf } = useSession();
   const onFailure = useUnauthenticatedCheck();
-  const [files, setFiles] = useState<DraftFile[]>([]);
   const nextId = useRef(1);
+  const [files, setFiles] = useState<DraftFile[]>(() => listedOf(kept, nextId));
   const running = useRef<Running>(undefined);
   // How many sends carry each file, by its id: while each is on its way, and
   // for good once one landed. The list follows them, for Remove to wait.
   const carried = useRef(new Map<number, number>());
   const [carriedIds, setCarriedIds] = useState<ReadonlySet<number>>(new Set());
   // The upload each file holds on the server once its answer arrives, by the
-  // file's id, before the list shows it, so a Remove or leaving the writer in
-  // between still finds it.
-  const finished = useRef(new Map<number, string>());
-  // Whether the writer has gone: its page left, or its sheet closed.
-  const left = useRef(false);
+  // file's id, before the list shows it, so a Remove in between still finds
+  // it.
+  const finished = useRef(
+    new Map<number, string>(
+      files.flatMap((file) =>
+        file.kind === "added" && file.state.kind === "uploaded"
+          ? [[file.id, file.state.upload]]
+          : [],
+      ),
+    ),
+  );
 
   // A removal that fails leaves the upload to expire, and says nothing: the
   // server refuses one a message attached, or one already gone, as not found.
@@ -302,23 +387,6 @@ export function useDraftFiles(target: { agent: string; session: string }): Draft
     },
     [target.agent, target.session, csrf, onFailure],
   );
-
-  // The removal leaving uses, as the writer last had it, since it runs after.
-  const latestRemove = useRef(removeUpload);
-  useEffect(() => {
-    latestRemove.current = removeUpload;
-  }, [removeUpload]);
-
-  // removeUnsent removes from the server the finished uploads no send
-  // carries, of the files with these ids, or of every file.
-  const removeUnsent = useCallback((ids?: readonly number[]) => {
-    for (const [id, upload] of finished.current) {
-      if (!carried.current.has(id) && (ids === undefined || ids.includes(id))) {
-        finished.current.delete(id);
-        latestRemove.current(upload);
-      }
-    }
-  }, []);
 
   const update = useCallback((id: number, state: UploadState) => {
     setFiles((current) =>
@@ -332,9 +400,10 @@ export function useDraftFiles(target: { agent: string; session: string }): Draft
       return;
     }
     const next = files.find((file) => file.kind === "added" && file.state.kind === "waiting");
-    if (next?.kind !== "added") {
+    if (next?.kind !== "added" || next.file === undefined) {
       return;
     }
+    const chosen = next.file;
     const controller = new AbortController();
     const under: Running = {
       id: next.id,
@@ -351,7 +420,7 @@ export function useDraftFiles(target: { agent: string; session: string }): Draft
     };
     update(next.id, { kind: "uploading", sent: 0 });
     const path = sessionPath(target.agent, target.session, `/uploads${query({ name: next.name })}`);
-    uploadFile(path, next.file, {
+    uploadFile(path, chosen, {
       type: next.type,
       csrf,
       signal: controller.signal,
@@ -369,7 +438,7 @@ export function useDraftFiles(target: { agent: string; session: string }): Draft
           return;
         }
         finished.current.set(next.id, result.upload);
-        update(next.id, { kind: "uploaded", upload: result.upload });
+        update(next.id, { kind: "uploaded", upload: result.upload, expiresAt: result.expires_at });
       },
       (failure: unknown) => {
         done();
@@ -384,25 +453,38 @@ export function useDraftFiles(target: { agent: string; session: string }): Draft
     );
   }, [files, target.agent, target.session, csrf, update, removeUpload, onFailure]);
 
+  // The uploads the list shows, which the draft holds, and the removal as
+  // the writer last had it, for leaving, which runs after.
+  const listedUploads = useRef(new Set<string>());
+  listedUploads.current = new Set(
+    files.flatMap((file) =>
+      file.kind === "added" && file.state.kind === "uploaded" ? [file.state.upload] : [],
+    ),
+  );
+  const latestRemove = useRef(removeUpload);
+  latestRemove.current = removeUpload;
+
   // Leaving the writer, by any way its page or sheet goes, stops the upload
-  // under way and removes the finished uploads no send carries, so a draft
-  // left unsent holds none of the operator's pending uploads. Kept files are
-  // a sent message's, and a kept draft keeps no files. React's StrictMode
-  // unmounts and mounts the writer once more as it first mounts, before any
-  // file is added, so that removes nothing, and mounting again marks the
-  // writer as not gone.
-  useEffect(() => {
-    left.current = false;
-    return () => {
-      left.current = true;
+  // under way, which is removed should it finish, and removes one whose
+  // answer arrived but which the list, and so the draft, does not hold yet;
+  // the uploads the draft holds stay with it. React's StrictMode unmounts and
+  // mounts the writer once more as it first mounts, before any upload starts.
+  useEffect(
+    () => () => {
       const under = running.current;
       if (under !== undefined) {
         stop(under);
         running.current = undefined;
       }
-      removeUnsent();
-    };
-  }, [removeUnsent]);
+      for (const [id, upload] of finished.current) {
+        if (!carried.current.has(id) && !listedUploads.current.has(upload)) {
+          finished.current.delete(id);
+          latestRemove.current(upload);
+        }
+      }
+    },
+    [],
+  );
 
   const add = useCallback((added: { file: File; name: string }[]) => {
     setFiles((current) => {
@@ -451,14 +533,56 @@ export function useDraftFiles(target: { agent: string; session: string }): Draft
         stop(running.current);
         running.current = undefined;
       } else if (upload !== undefined) {
-        removeUpload(upload);
+        (removeLater ?? removeUpload)(upload);
       }
       setFiles((current) => current.filter((each) => each.id !== id));
     },
-    [removeUpload],
+    [removeUpload, removeLater],
   );
 
-  const retry = useCallback((id: number) => update(id, { kind: "waiting" }), [update]);
+  const retry = useCallback(
+    (id: number) =>
+      setFiles((current) =>
+        current.map((file) =>
+          file.id === id && file.kind === "added" && file.file !== undefined
+            ? { ...file, state: { kind: "waiting" } }
+            : file,
+        ),
+      ),
+    [],
+  );
+
+  const restore = useCallback((kept: readonly SavedDraftFile[], emptying = false) => {
+    const under = running.current;
+    if (emptying && under !== undefined) {
+      stop(under);
+      running.current = undefined;
+    }
+    const listed = listedOf(kept, nextId);
+    finished.current.clear();
+    for (const file of listed) {
+      if (file.kind === "added" && file.state.kind === "uploaded") {
+        finished.current.set(file.id, file.state.upload);
+      }
+    }
+    // A file still to upload, or uploading, is the page's own, which no
+    // draft holds yet.
+    const unsaved = (file: DraftFile) =>
+      !emptying &&
+      file.kind === "added" &&
+      file.file !== undefined &&
+      file.state.kind !== "uploaded" &&
+      file.state.kind !== "expired";
+    setFiles((current) => [...listed, ...current.filter(unsaved)]);
+  }, []);
+  const drop = useCallback(
+    (uploads: readonly string[]) => {
+      for (const upload of uploads) {
+        removeUpload(upload);
+      }
+    },
+    [removeUpload],
+  );
   const expire = useCallback(
     (id: number) => {
       finished.current.delete(id);
@@ -505,13 +629,10 @@ export function useDraftFiles(target: { agent: string; session: string }): Draft
             }
           }
           follow();
-          if (left.current) {
-            removeUnsent(ids);
-          }
         }
       }
     },
-    [removeUnsent],
+    [],
   );
 
   const sent = useCallback((ids: readonly number[]) => {
@@ -521,11 +642,16 @@ export function useDraftFiles(target: { agent: string; session: string }): Draft
     setFiles((current) => current.filter((file) => !ids.includes(file.id)));
   }, []);
 
+  const shown = useMemo(() => files.map((file) => expiredBy(file, Date.now())), [files]);
+  const saved = useMemo(() => draftFilesOf(files), [files]);
   return {
-    files,
+    files: shown,
+    saved,
     add,
     remove,
     retry,
+    restore,
+    drop,
     keep,
     dropKept,
     expire,
@@ -534,3 +660,52 @@ export function useDraftFiles(target: { agent: string; session: string }): Draft
     carried: carriedIds,
   };
 }
+
+// The holder of a draft as useFilesInDraft follows it (DraftHolder).
+interface FilesHolder<D extends { files: readonly SavedDraftFile[] }> {
+  snapshot(): { draft: D };
+  change(update: (current: D) => D): void;
+  listen(events: {
+    replaced?(to: D, discarded: boolean): void;
+    dropped?(uploads: readonly string[]): void;
+  }): () => void;
+  removeWhenSaved(upload: string): void;
+}
+
+// useFilesInDraft holds a draft's files for the page writing it, the thread
+// page's composer or the new-thread sheet: the list opens with the draft's
+// files, the draft keeps the list's finished uploads, a draft that replaces
+// the page's brings its own files, and an upload the page removes goes from
+// the server once the server holds the draft without it. replacements counts
+// the drafts that replaced the page's, which the composer opens afresh on.
+export function useFilesInDraft<D extends { files: readonly SavedDraftFile[] }>(
+  holder: FilesHolder<D>,
+  target: { agent: string; session: string },
+): { files: DraftFiles; replacements: number } {
+  const [opened] = useState(() => holder.snapshot().draft.files);
+  const removeLater = useCallback((upload: string) => holder.removeWhenSaved(upload), [holder]);
+  const files = useDraftFiles(target, opened, removeLater);
+  const [replacements, setReplacements] = useState(0);
+  const { restore, drop, saved } = files;
+  useEffect(
+    () =>
+      holder.listen({
+        replaced: (to, discarded) => {
+          restore(to.files, discarded);
+          setReplacements((count) => count + 1);
+        },
+        dropped: drop,
+      }),
+    [holder, restore, drop],
+  );
+  useEffect(() => {
+    holder.change((current) =>
+      sameFiles(current.files, saved) ? current : ({ ...current, files: saved } as D),
+    );
+  }, [holder, saved]);
+  return { files, replacements };
+}
+
+// sameFiles says whether two lists of a draft's files hold the same.
+const sameFiles = (a: readonly SavedDraftFile[], b: readonly SavedDraftFile[]): boolean =>
+  JSON.stringify(a) === JSON.stringify(b);

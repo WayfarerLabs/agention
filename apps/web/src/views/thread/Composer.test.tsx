@@ -144,6 +144,7 @@ describe("Send", () => {
     expect(await send()).toEqual({
       text: "Seen, thanks.",
       request_id: expect.stringMatching(/^web-/),
+      draft_revision: 0,
       seen_through: 1,
     });
     expect(page.writes()[0]?.headers["x-csrf-token"]).toBe(csrf);
@@ -208,6 +209,7 @@ describe("the Details box", () => {
       text: "Go with SQLite.",
       detail: "## Why\n\nOne file, no server.",
       request_id: expect.stringMatching(/^web-/),
+      draft_revision: 0,
       seen_through: 1,
     });
     await screen.findByRole("status");
@@ -304,6 +306,7 @@ describe("answering on the card", () => {
       text: "Room to grow.",
       answers: [{ ask: 1, picks: [1] }],
       request_id: expect.stringMatching(/^web-/),
+      draft_revision: 0,
       seen_through: 1,
     });
     await within(screen.getByRole("region", { name: "Reply" })).findByRole("status");
@@ -647,6 +650,7 @@ describe("answering on the card", () => {
         { ask: 3, text: "Close by." },
       ],
       request_id: expect.stringMatching(/^web-/),
+      draft_revision: 0,
       seen_through: 2,
     });
   });
@@ -1567,7 +1571,8 @@ describe("a stale write", () => {
     expect(page.reads()).toContain(2);
     const [first, second] = page.bodies();
     expect(first).toMatchObject({ text: "Go ahead.", detail: "Ship it on Friday." });
-    // The stale write was recorded nowhere, so its resend keeps its request id.
+    // The stale write was recorded nowhere, so its resend keeps its request
+    // id, which the draft it ends keeps.
     expect(second).toEqual({ ...first, seen_through: 2 });
     expect(screen.queryByRole("alert")).toBeNull();
   });
@@ -1966,11 +1971,13 @@ describe("where sending goes", () => {
     expect(where()).toBe(path);
   });
 
-  // posted lists what the page posted, in order.
+  // posted lists the writes and marks the page posted, in order, but for
+  // reading through its own message, which may go between them.
   const posted = () =>
     page.api.calls
       .filter((call) => call.method === "POST")
-      .map((call) => call.url.pathname.replace(/^\/api\/web/, ""));
+      .map((call) => call.url.pathname.replace(/^\/api\/web/, ""))
+      .filter((each) => !each.endsWith("/read"));
 
   it("archives the thread once the server accepts the message, then opens the thread below in its place, whatever Auto-advance says", async () => {
     serveNext();

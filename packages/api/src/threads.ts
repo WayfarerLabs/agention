@@ -304,13 +304,13 @@ export function needsText(
 // session starting one is its requester; the operator starting one on a
 // session is its audience, so their first message needs text, and the
 // requester's parts, asks and a topic, and a status are refused to them.
-export const threadCreateInput = z
-  .object({
-    request_id: requestId,
-    title: threadTitle,
-    ...messageParts,
-    ...writeStatusFields,
-  })
+export const threadCreateFields = z.object({
+  request_id: requestId,
+  title: threadTitle,
+  ...messageParts,
+  ...writeStatusFields,
+});
+export const threadCreateInput = threadCreateFields
   .superRefine(needsText)
   .superRefine(outcomeGoesWithStopped);
 export type ThreadCreateInput = z.infer<typeof threadCreateInput>;

@@ -222,6 +222,13 @@ const bodies: Record<string, unknown> = {
   renamePasskey: { name: "Laptop" },
   saveVoiceSettings: { base_url: "http://127.0.0.1:8000/v1", model: "whisper" },
   notifyView: { view: 1 },
+  saveThreadDraft: {
+    revision: 0,
+    draft: { text: "d", detail: "", details_open: false, settles: false, basis: 1, files: [] },
+  },
+  discardThreadDraft: { revision: 0 },
+  saveNewThreadDraft: { revision: 0, draft: { title: "d", text: "", detail: "", files: [] } },
+  discardNewThreadDraft: { revision: 0 },
   approveRegistration: {
     agent: { name: "builder", existing: true },
     session: { name: "second", existing: false },

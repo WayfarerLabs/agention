@@ -2,7 +2,8 @@ import type { SessionThread } from "@wayfarerlabs/agention-api";
 import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiFailure } from "../api.ts";
-import { forgetDrafts, keepDraft, maxDrafts, readDraft, signOutMark } from "../device.ts";
+import { forgetDrafts } from "../drafts/device.ts";
+import { draftKey, legacyCopy } from "../drafts/legacy.ts"; // Browser drafts (remove 30 days after P1 ships).
 import {
   FakeApi,
   message,
@@ -11,7 +12,7 @@ import {
   threadAnswer,
   threadSummary,
 } from "../test-support.tsx";
-import { draftMoveWait, moveDrafts } from "./drafts.ts";
+import { draftMoveWait, maxDrafts, moveDrafts } from "./drafts.ts";
 
 // Drafts kept under their old keys, by their thread's session and its number
 // within it, which agention#218 removes with this directory.
@@ -39,13 +40,9 @@ describe("moveDrafts", () => {
   it("moves each draft to its thread's number, leaving drafts kept by number alone", async () => {
     keepOld(1, "First");
     keepOld(2, "Second");
-    keepDraft(
-      { id: 7 },
-      { text: "Seventh", detail: "", basis: 1, leftBehind: false },
-      signOutMark(),
-    );
+    window.localStorage.setItem(draftKey(7), record("Seventh"));
     await moveDrafts(find);
-    expect([41, 42, 7].map((id) => readDraft({ id })?.text)).toEqual([
+    expect([41, 42, 7].map((id) => legacyCopy(id)?.draft.text)).toEqual([
       "First",
       "Second",
       "Seventh",
@@ -72,7 +69,7 @@ describe("moveDrafts", () => {
     expect(window.localStorage.getItem(oldKey(3))).not.toBeNull();
     // The next start moves those it kept.
     await moveDrafts(find);
-    expect([42, 43].map((id) => readDraft({ id })?.text)).toEqual(["Offline", "Signed out"]);
+    expect([42, 43].map((id) => legacyCopy(id)?.draft.text)).toEqual(["Offline", "Signed out"]);
   });
 
   it("keeps the draft kept later where the thread has one by its number already", async () => {
@@ -83,11 +80,11 @@ describe("moveDrafts", () => {
     await moveDrafts(find);
     keepOld(1, "Typed after on the old page", now - 1000);
     await moveDrafts(find);
-    expect(readDraft({ id: 41 })?.text).toBe("Typed after on the old page");
+    expect(legacyCopy(41)?.draft.text).toBe("Typed after on the old page");
     // One kept earlier than the thread's own goes, leaving the thread's.
     keepOld(1, "Older still", now - 3000);
     await moveDrafts(find);
-    expect(readDraft({ id: 41 })?.text).toBe("Typed after on the old page");
+    expect(legacyCopy(41)?.draft.text).toBe("Typed after on the old page");
     expect(window.localStorage.getItem(oldKey(1))).toBeNull();
   });
 
@@ -128,7 +125,7 @@ describe("moveDrafts", () => {
       forgetDrafts();
       return find(thread);
     });
-    expect([41, 42].map((id) => readDraft({ id }))).toEqual([undefined, undefined]);
+    expect([41, 42].map((id) => legacyCopy(id))).toEqual([undefined, undefined]);
   });
 });
 
@@ -156,8 +153,12 @@ describe("the web UI with drafts kept under their old keys", () => {
     api.on("GET", "/s/builder/main/threads/3/id", { body: { id: 43 } });
     renderAt("/");
     await screen.findByRole("heading", { name: "Threads" });
-    await waitFor(() => expect(readDraft({ id: 43 })?.text).toBe("Half a reply"));
+    // From the thread's number, it goes to the server.
+    await waitFor(() =>
+      expect(api.drafts.get("t.43")?.draft).toMatchObject({ text: "Half a reply" }),
+    );
     expect(window.localStorage.getItem('agention.draft.["builder","main",3]')).toBeNull();
+    expect(window.localStorage.getItem(draftKey(43))).toBeNull();
   });
 
   it("opens a thread once it has waited long enough for drafts to move, reading nothing before it shows", async () => {
@@ -196,7 +197,9 @@ describe("the web UI with drafts kept under their old keys", () => {
       await screen.findByRole("region", { name: "Reply" });
       await waitFor(() => expect(api.callsTo("POST", "/t/44/read")).toHaveLength(1));
       release();
-      await waitFor(() => expect(readDraft({ id: 43 })?.text).toBe("Half a reply"));
+      await waitFor(() =>
+        expect(api.drafts.get("t.43")?.draft).toMatchObject({ text: "Half a reply" }),
+      );
     } finally {
       vi.useRealTimers();
     }

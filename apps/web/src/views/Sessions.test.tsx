@@ -140,6 +140,33 @@ function serveLog(entries: SessionUpdate[], readThrough: number, path = "/s/buil
   return state;
 }
 
+describe("the sessions view's draft marks", () => {
+  it("marks the rows shown that the drafts' keys left out, by looking them up", async () => {
+    api.on("GET", "/drafts", (call) => {
+      const asked = call.url.searchParams.getAll("session");
+      return {
+        body:
+          asked.length === 0
+            ? { threads: [], sessions: [], truncated: true }
+            : {
+                threads: [],
+                sessions: asked
+                  .filter((path) => path === "builder/main")
+                  .map(() => ({ agent: "builder", session: "main" })),
+                truncated: false,
+              },
+      };
+    });
+    await open([agent("builder", [sessionSummary(), sessionSummary({ session: "other" })])]);
+    await waitFor(() => expect(screen.getAllByTitle("New thread draft")).toHaveLength(1));
+    const lookup = api.callsTo("GET", "/drafts").find((call) => call.url.search !== "");
+    expect(lookup?.url.searchParams.getAll("session").sort()).toEqual([
+      "builder/main",
+      "builder/other",
+    ]);
+  });
+});
+
 describe("the sessions view", () => {
   it("shows the registrations waiting, each agent's sessions, then the past requests, folded", async () => {
     serveRegistrations([
@@ -1006,6 +1033,7 @@ describe("the new-thread sheet", () => {
       text: "Keep the nightly archive a week longer.",
       detail: "Finance wants one more close.",
       request_id: expect.stringMatching(/^web-/),
+      draft_revision: 0,
     });
     expect(sent.headers["x-csrf-token"]).toBe(csrf);
   });
@@ -1055,7 +1083,7 @@ describe("the new-thread sheet", () => {
   it("closes on Cancel, sending nothing, and returns focus to the row's options", async () => {
     const dialog = await openSheet();
     fireEvent.change(within(dialog).getByLabelText("Title"), { target: { value: "Later" } });
-    fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Close" }));
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(document.activeElement).toBe(options("builder/main"));
     expect(api.callsTo("POST", "/s/builder/main/threads")).toEqual([]);

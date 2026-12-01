@@ -1,7 +1,7 @@
 import type { PasskeyList, PasskeySummary } from "@wayfarerlabs/agention-api";
 import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { keepDraft, readDraft, signOutMark } from "../../device.ts";
+import { threadKey } from "../../drafts/device.ts";
 import {
   csrf,
   FakeApi,
@@ -10,6 +10,8 @@ import {
   renderAt,
   type Reply,
   signedIn,
+  copyNow,
+  keepAs,
 } from "../../test-support.tsx";
 
 let api: FakeApi;
@@ -178,12 +180,21 @@ describe("the passkeys in Settings", () => {
   });
 
   it("removes a passkey once confirmed, signing out when it signed this browser in, which forgets its drafts", async () => {
-    const thread = { id: 41 };
-    keepDraft(
-      thread,
-      { text: "Half a reply", detail: "", basis: 1, leftBehind: false },
-      signOutMark(),
-    );
+    const thread = threadKey(41);
+    // The server takes no save, so the copy stays on the device.
+    api.on("POST", "/t/41/draft", failure("internal", "internal error"));
+    keepAs(thread, {
+      base: 0,
+      at: Date.now(),
+      draft: {
+        text: "Half a reply",
+        detail: "",
+        details_open: false,
+        settles: false,
+        basis: 1,
+        files: [],
+      },
+    });
     await open(both);
     api.on("POST", "/passkeys/1/remove", { body: { signed_out: true } });
     api.on("GET", "/session", { body: { signed_in: false, operator_exists: true } });
@@ -191,7 +202,7 @@ describe("the passkeys in Settings", () => {
     fireEvent.click(within(article("Laptop")).getByRole("button", { name: "Remove this passkey" }));
     await screen.findByRole("heading", { level: 1, name: "Sign in" });
     expect(api.callsTo("POST", "/passkeys/1/remove")[0]?.headers["x-csrf-token"]).toBe(csrf);
-    expect(readDraft(thread)).toBeUndefined();
+    expect(copyNow(thread)).toBeUndefined();
   });
 
   it("asks nothing while removing the passkey that signed this browser in, and again once that fails", async () => {

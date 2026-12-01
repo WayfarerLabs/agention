@@ -1,7 +1,8 @@
 import type { SessionThread } from "@wayfarerlabs/agention-api";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { ApiFailure } from "../api.ts";
-import { draftKey, draftPrefix, maxDrafts, parseDraft, signOutMark } from "../device.ts";
+import { signOutMark } from "../drafts/device.ts";
+import { draftKey, draftPrefix, parseDraft } from "../drafts/legacy.ts"; // Browser drafts (remove 30 days after P1 ships).
 import { forget, keep, keys, read } from "../storage.ts";
 import { findThreadId } from "./addresses.tsx";
 import { sessionThreadOf } from "./session-thread.ts";
@@ -25,6 +26,9 @@ function oldKeyThread(key: string): SessionThread | undefined {
   const [agent, session, thread]: unknown[] = value;
   return sessionThreadOf({ agent, session, thread });
 }
+
+// The most drafts a pass moves, as many as a browser kept.
+export const maxDrafts = 50;
 
 // Whether a pass of moveDrafts is moving drafts, which a thread's page waits
 // for before it first opens with its thread's draft, for at most
@@ -113,9 +117,9 @@ async function movePass(
       if (id !== undefined) {
         const now = Date.now();
         const moved = parseDraft(record, now);
-        const there = parseDraft(read(draftKey({ id })), now);
+        const there = parseDraft(read(draftKey(id)), now);
         const moves = moved !== undefined && (there === undefined || moved.kept > there.kept);
-        if (moves && !keep(draftKey({ id }), record)) {
+        if (moves && !keep(draftKey(id), record)) {
           return;
         }
       }

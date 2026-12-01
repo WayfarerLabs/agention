@@ -83,6 +83,8 @@ function uploaded(index: number, n: number) {
 
 // removals gives the paths of the uploads the page asked the server to
 // remove, in order.
+// A removal waits for the draft's save without the file.
+const slow = { timeout: 4000 };
 const removals = () =>
   page.api.calls
     .filter((call) => /\/uploads\/[^/]+\/remove$/.test(call.url.pathname))
@@ -246,7 +248,7 @@ describe("attaching", () => {
 });
 
 describe("leaving the page", () => {
-  it("removes the uploads never sent and stops the one under way", async () => {
+  it("keeps the uploads the draft holds and stops the one under way", async () => {
     await opened();
     choose(file("a.png"), file("b.png"));
     await waitFor(() => expect(uploads).toHaveLength(1));
@@ -256,7 +258,8 @@ describe("leaving the page", () => {
     await within(entry("b.png")).findByRole("progressbar");
     cleanup();
     expect(uploads[1]?.aborted).toBe(true);
-    await waitFor(() => expect(removals()).toEqual([removal(1)]));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(removals()).toEqual([]);
   });
 
   it("removes an upload whose answer arrives in the same tick as the page is left", async () => {
@@ -324,11 +327,10 @@ describe("leaving the page", () => {
     uploaded(1, 2);
     await within(entry("b.png")).findByText("Uploaded");
     cleanup();
-    await waitFor(() => expect(removals()).toEqual([removal(2)]));
     land?.();
     await waitFor(() => expect(page.writes()).toHaveLength(1));
     await new Promise((resolve) => setTimeout(resolve, 0));
-    expect(removals()).toEqual([removal(2)]);
+    expect(removals()).toEqual([]);
   });
 
   it("holds Remove for a file a write on its way carries, but not for one added since", async () => {
@@ -354,7 +356,7 @@ describe("leaving the page", () => {
     expect(removals()).toEqual([]);
   });
 
-  it("removes a write's uploads once it fails after the page was left", async () => {
+  it("keeps a write's uploads for the draft when it fails after the page was left", async () => {
     await page.openWith([message(1, { text: "Hello" })]);
     let refuse: (() => void) | undefined;
     page.api.on(
@@ -373,7 +375,8 @@ describe("leaving the page", () => {
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(removals()).toEqual([]);
     refuse?.();
-    await waitFor(() => expect(removals()).toEqual([removal(1)]));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(removals()).toEqual([]);
   });
 
   it("leaves an upload whose removal is refused to expire, without troubling the page", async () => {
@@ -384,8 +387,8 @@ describe("leaving the page", () => {
     uploaded(0, 1);
     page.api.on("POST", removal(1), failure("not_found", "no such upload"));
     await within(entry("a.png")).findByText("Uploaded");
-    cleanup();
-    await waitFor(() => expect(removals()).toEqual([removal(1)]));
+    fireEvent.click(control("Remove a.png"));
+    await waitFor(() => expect(removals()).toEqual([removal(1)]), slow);
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(page.api.callsTo("GET", "/session")).toHaveLength(checks);
   });
@@ -409,9 +412,11 @@ describe("Remove", () => {
     await waitFor(() => expect(uploads).toHaveLength(1));
     uploaded(0, 1);
     await waitFor(() => expect(uploads).toHaveLength(2));
-    // Uploaded: dropped, and removed from the server.
+    // Uploaded: dropped, and removed from the server once the draft holds it
+    // no longer.
     fireEvent.click(control("Remove a.png"));
-    await waitFor(() => expect(page.api.callsTo("POST", removal(1))).toHaveLength(1));
+    await waitFor(() => expect(page.api.callsTo("POST", removal(1))).toHaveLength(1), slow);
+
     expect(page.api.callsTo("POST", removal(1))[0]?.headers["x-csrf-token"]).toBe(csrf);
     // Waiting: never sent.
     fireEvent.click(control("Remove c.png"));
@@ -613,7 +618,7 @@ describe("editing", () => {
     });
   });
 
-  it("leaves the kept files alone when the page is left, removing only new uploads", async () => {
+  it("leaves the kept files and the new uploads alone when the page is left", async () => {
     await withFiles();
     fireEvent.click(option(2, "Edit"));
     await waitFor(() => expect(listed()).toEqual(["a.log", "b.png"]));
@@ -622,7 +627,8 @@ describe("editing", () => {
     uploaded(0, 3);
     await within(entry("c.png")).findByText("Uploaded");
     cleanup();
-    await waitFor(() => expect(removals()).toEqual([removal(3)]));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(removals()).toEqual([]);
   });
 
   it("drops the kept files with what is staged, keeping new uploads", async () => {

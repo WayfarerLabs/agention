@@ -4,9 +4,9 @@
 // played and text read, a PDF opened in its tab and a missing file marked;
 // every file downloading under its name; the operator attaching a file and
 // pasting an image, which the agent reads, and the thread's files folded in
-// its head; a file left unsent removed as the page is left; Attach's menu
-// on a phone, each item its own picker; and bytes of HTML and script declared
-// as each type shown, opened on their own, running nothing.
+// its head; a file left unsent kept with the draft as the page is left;
+// Attach's menu on a phone, each item its own picker; and bytes of HTML and
+// script declared as each type shown, opened on their own, running nothing.
 import type { BrowserContext, Page } from "@playwright/test";
 import type { ThreadGetResult, WriteResult } from "@wayfarerlabs/agention-api";
 import type { Agent } from "./agent.ts";
@@ -205,7 +205,7 @@ test("the operator attaches a file and pastes an image, which arrive with the me
   await expect(message(1)).toBeFocused();
 });
 
-test("leaving the thread for another page removes the upload it never sent from the server", async () => {
+test("a file left unsent stays with the draft as the page is left, until removed", async () => {
   await page.goto("/t/1");
   const composer = page.getByRole("region", { name: "Reply" });
   const chooser = page.waitForEvent("filechooser");
@@ -214,12 +214,37 @@ test("leaving the thread for another page removes the upload it never sent from 
     await chooser
   ).setFiles({ name: "draft.txt", mimeType: "text/plain", buffer: Buffer.from("Unsent.\n") });
   await expect(composer.getByText("Uploaded")).toBeVisible();
+  await expect(composer.getByText("Draft saved")).toBeVisible({ timeout: 10_000 });
+  const removals: string[] = [];
+  page.on("request", (request) => {
+    if (request.method() === "POST" && /\/uploads\/[^/]+\/remove$/.test(request.url())) {
+      removals.push(request.url());
+    }
+  });
+  await page.getByRole("link", { name: "Sessions" }).click();
+  await expect(page).toHaveURL(/\/sessions$/);
+  await page.goBack();
+  await expect(composer.getByText("draft.txt")).toBeVisible();
+  expect(removals).toEqual([]);
+  // Removed, it leaves the server and nothing pending for the tests after.
   const removed = page.waitForResponse(
     (response) =>
       response.request().method() === "POST" && /\/uploads\/[^/]+\/remove$/.test(response.url()),
   );
-  await page.getByRole("link", { name: "Sessions" }).click();
+  await composer.getByRole("button", { name: "Remove draft.txt" }).click();
   expect((await removed).status()).toBe(200);
+  await expect(composer.getByText("draft.txt")).toHaveCount(0);
+  // The draft, empty, ends once its save lands.
+  await expect
+    .poll(
+      () =>
+        page.evaluate(async () => {
+          const answer = await fetch("/api/web/t/1/draft");
+          return ((await answer.json()) as { live: boolean }).live;
+        }),
+      { timeout: 10_000 },
+    )
+    .toBe(false);
 });
 
 test("on a phone, Attach opens a menu of where files come from, each its own picker", async ({

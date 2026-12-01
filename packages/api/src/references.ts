@@ -62,5 +62,8 @@ export const reference = z
 
 export type Reference = z.infer<typeof reference>;
 
+// The most references one message carries.
+export const maxReferences = 20;
+
 // A message's references: omitted rather than empty.
-export const referenceList = z.array(reference).min(1).max(20);
+export const referenceList = z.array(reference).min(1).max(maxReferences);

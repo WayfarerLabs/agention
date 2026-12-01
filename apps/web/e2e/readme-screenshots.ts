@@ -1,8 +1,9 @@
 // The screenshots the READMEs show, taken in Chromium of a server of their
-// own that holds four demonstration sessions and their threads: the thread
-// list beside an open thread at a desktop's width, and that thread at a
-// phone's, each in the light and the dark theme. scripts/generate-screenshots.sh runs this file, and the
-// browser tests never do.
+// own that holds four demonstration sessions and their threads, one with a
+// reply's draft: the thread list beside an open thread at a desktop's width,
+// and that thread at a phone's, each in the light and the dark theme.
+// scripts/generate-screenshots.sh runs this file, and the browser tests never
+// do.
 import type { PublicKey } from "@wayfarerlabs/agention-api";
 import { registrationCode } from "@wayfarerlabs/agention-api/registration-code";
 import path from "node:path";
@@ -175,9 +176,16 @@ test("the README's screenshots", async ({ browser, screenshotsServer: server }) 
     }
   };
 
+  // A reply begun on the passkeys thread, saved as a draft, which the list
+  // marks.
+  await view("Threads").click();
+  await page.getByRole("link", { name: /Passkeys: keep password login/ }).click();
+  const reply = page.getByRole("region", { name: "Reply" });
+  await reply.getByLabel("Message", { exact: true }).fill("Keep it for 30 days, then remove it.");
+  await expect(reply.getByText("Draft saved")).toBeVisible({ timeout: 10_000 });
+
   // The list with the most pressing thread open beside it, a suggested
   // answer picked.
-  await view("Threads").click();
   await page.getByRole("link", { name: /Retiring the invoices table/ }).click();
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Retiring");
   await page.getByRole("radio", { name: /After the backfill/ }).check();

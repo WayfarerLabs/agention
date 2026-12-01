@@ -134,6 +134,10 @@ button, which acts when pressed or opens a dialog or a menu of things to do, has
     **Unread** those with a message of yours the agent has not read yet, and **Stranded** those
     among them whose agent is not there to read it, as
     [Running the server](operator-guide.md#running-the-server) says.
+  - **Draft**: **Show**, the default, shows the threads you have a draft of a reply to among the
+    rest; **Only** keeps them alone, archived ones included, so a draft on a thread you archived is
+    still found, and **Archived** shows **Show**, unavailable, while it is on; **Hide** leaves them
+    out. It reads the drafts the server holds, not a copy this device has yet to save.
   - **Agent**, **Session** and **Topic**, each beside its badge, open a list of the agents, the
     sessions or the topics holding a thread, each with its count, which stays as you check and
     uncheck them; a search box above narrows them by what they show. Check up to 50 of each.
@@ -169,18 +173,18 @@ button, which acts when pressed or opens a dialog or a menu of things to do, has
   beneath it moves, and stays while another order or grouping loads. The bar at the foot of the list
   says how many of them are shown.
 - Each filter that is on shows beneath the head as a compact chip, such as **Unread**, **Status:
-  Withdrawn**, **Priority: Urgent, High**, or **Settled only** and **Settled hidden**; an agent,
-  session or topic shows behind its badge, such as **builder**, a topic as `session/topic`, or **2
-  agents** when you chose several. A group or a tag shows by its name now, such as **Group:
-  Billing** or **Tag: infra**, or as **2 groups**. A group you have since removed keeps nothing, and
-  its chip says **Removed group**; so does a tag you have removed, whose chip begins **Removed
-  tag**. A single group's or tag's chip shows its color. A pull request or a branch shows beside an
-  icon of two lines merging into one, by its short form, or as **2 pull requests** or **2
-  branches**. A long label is cut short, at its front for an agent, session, topic, pull request, or
-  branch, so its end stays; holding the pointer over a chip says it whole. Choosing a chip removes
-  its filter. A chip naming one session ends in an arrow of its own, which opens the session's page
-  in the sessions view; the rest of the chip still removes the filter. The grouping, the order and
-  its direction are no filters, so they stay when filters go.
+  Withdrawn**, **Priority: Urgent, High**, **Settled only** and **Settled hidden**, or **Drafts
+  only** and **Drafts hidden**; an agent, session or topic shows behind its badge, such as
+  **builder**, a topic as `session/topic`, or **2 agents** when you chose several. A group or a tag
+  shows by its name now, such as **Group: Billing** or **Tag: infra**, or as **2 groups**. A group
+  you have since removed keeps nothing, and its chip says **Removed group**; so does a tag you have
+  removed, whose chip begins **Removed tag**. A single group's or tag's chip shows its color. A pull
+  request or a branch shows beside an icon of two lines merging into one, by its short form, or as
+  **2 pull requests** or **2 branches**. A long label is cut short, at its front for an agent,
+  session, topic, pull request, or branch, so its end stays; holding the pointer over a chip says it
+  whole. Choosing a chip removes its filter. A chip naming one session ends in an arrow of its own,
+  which opens the session's page in the sessions view; the rest of the chip still removes the
+  filter. The grouping, the order and its direction are no filters, so they stay when filters go.
 - The page's address holds the filters, the order, its direction and the grouping, so a list you
   bookmark or share opens as you left it.
 - A row shows the thread's number and title, such as **#123 Release checklist**. While it holds
@@ -188,27 +192,27 @@ button, which acts when pressed or opens a dialog or a menu of things to do, has
   a dot before its title, set extra bold; while it does, the closed envelope with how many are
   unread over all the messages it holds, yours included and a replaced message counted once, through
   its replacement, such as **2/5**, and once you have read them all, the open envelope with how many
-  it holds, such as **5**; a pencil while this browser keeps your draft of a reply to it; the
-  archive box when you archived it; where it is, its agent, session and topic, and when it last
-  changed; and, when an ask is open to you, the question of the one the list leads with, the first
-  in its order among those the filters keep, with its priority, blocked and assuming marks, how long
-  answering takes when the agent said, and how many more are open; otherwise, muted, **Answered**,
-  or **Withdrawn:** and the agent's latest reason on one line. A Settled thread says so first on
-  that line, in words, with who settled it: **Settled by you**, or by its session's name, such as
-  **Settled by main**; it keeps its place in the list's order. When any of the asks open to you has
-  an answer-by, the row also shows the earliest answer-by among them, whichever ask carries it:
-  **Due** and the time when that falls today, or the date and time on another day, with the year
-  only when it is not this year's; and once the server finds it passed, as the **Overdue** filter
-  does, **Overdue since** then. Holding the pointer over the time shows it in full. A stranded
-  thread shows a **Stranded** tag in the warning's color, as the sessions view flags stranded
-  threads, saying why: its session **stopped**, with how; it is quiet, **last seen** when, or
-  **never seen**; or it has **no active credential**. A session with no active credential also shows
-  its own tag, unless the stranded tag already says so. When the thread's messages name one GitHub
-  pull request or branch, it shows beneath, beside the same icon of two lines merging into one, by
-  its short form, which adds it to the filters on, keeping the others, the order and the grouping;
-  its link to GitHub is on the thread's page. When they name two or more, that icon among the row's
-  marks says how many, which a screen reader says in full, such as **2 pull requests, 1 branch**,
-  and the thread's head lists them.
+  it holds, such as **5**; a pencil while you have a draft of a reply to it, saved on the server or
+  kept on this device until it saves; the archive box when you archived it; where it is, its agent,
+  session and topic, and when it last changed; and, when an ask is open to you, the question of the
+  one the list leads with, the first in its order among those the filters keep, with its priority,
+  blocked and assuming marks, how long answering takes when the agent said, and how many more are
+  open; otherwise, muted, **Answered**, or **Withdrawn:** and the agent's latest reason on one line.
+  A Settled thread says so first on that line, in words, with who settled it: **Settled by you**, or
+  by its session's name, such as **Settled by main**; it keeps its place in the list's order. When
+  any of the asks open to you has an answer-by, the row also shows the earliest answer-by among
+  them, whichever ask carries it: **Due** and the time when that falls today, or the date and time
+  on another day, with the year only when it is not this year's; and once the server finds it
+  passed, as the **Overdue** filter does, **Overdue since** then. Holding the pointer over the time
+  shows it in full. A stranded thread shows a **Stranded** tag in the warning's color, as the
+  sessions view flags stranded threads, saying why: its session **stopped**, with how; it is quiet,
+  **last seen** when, or **never seen**; or it has **no active credential**. A session with no
+  active credential also shows its own tag, unless the stranded tag already says so. When the
+  thread's messages name one GitHub pull request or branch, it shows beneath, beside the same icon
+  of two lines merging into one, by its short form, which adds it to the filters on, keeping the
+  others, the order and the grouping; its link to GitHub is on the thread's page. When they name two
+  or more, that icon among the row's marks says how many, which a screen reader says in full, such
+  as **2 pull requests, 1 branch**, and the thread's head lists them.
 - A bar at the foot of the list, **List actions** to a screen reader, acts on every thread shown,
   leaving out those under a folded header, as **Select all** does. It stays in view as the list
   scrolls, below its last row once you reach it, and a row you move to with the keys scrolls into
@@ -451,21 +455,44 @@ first release more than 30 days after the one that numbered them.
   edit of a settling message that is still the thread's latest loads it checked, so the replacement
   settles too unless you uncheck it; one of an older settling message, with a reply after it, loads
   it unchecked.
-- This browser keeps your draft's text and details as you type, one draft for each thread, so
-  leaving the thread or reloading the page loses nothing: the composer opens with them when you come
-  back, and counts from where the draft started, so a message the agent wrote while you were away
-  makes sending stale, as below. With the thread open in two tabs, the draft typed last is the one
-  kept. What you staged, the files you attached, **Settle the thread** and a recording are not kept:
-  the composer says so when the draft it opens with had them, and sending it then posts its text as
-  a new message. The text a change or an edit loads is kept only once you change it. **Discard
-  draft**, under the boxes while they hold anything, asks once, then empties the composer and
-  forgets the draft; a message that is sent forgets it, and one that fails to send keeps it.
-  Reloading the page while a message is being sent brings its text back as the draft; if the message
-  landed, sending the draft again fails as stale, with your message among those missed, so nothing
-  is sent twice unseen. The browser forgets a draft 30 days after you last opened its thread or
-  typed in it, keeps the latest 50, and forgets them all when you sign out here or remove the
-  passkey it signed in with. A browser that refuses storage, as a private window may, keeps none,
-  and the composer works as before.
+- The server keeps your draft as you write, one for each thread, so you can start a reply on one
+  device and finish it on another: the composer opens with it wherever you are signed in, and counts
+  from where the draft started, so a message the agent wrote while you were away makes sending
+  stale, as below. A draft holds everything the composer holds: the text and details, whether
+  **Details** is open, **Settle the thread**, what you staged, a change or an edit with the text it
+  loads, and the files you attached once they have uploaded. A recording is not kept.
+- It saves about a second after you stop, as you put the browser in the background, and as you leave
+  the page. Under the boxes the composer says **Saving draft**, **Draft saved**, or **Not saved
+  yet** while the server has not answered, such as offline: this device then keeps a copy, which
+  saves once the browser is back online or Agention next opens, whatever page is open. Each tab
+  keeps its own copy, so two tabs of one draft never lose each other's words: reloading a tab, or
+  opening the draft again after a tab closed or crashed, finds what it held, and words two tabs both
+  hold meet as from two devices, below. A draft larger than the server holds, 1 MiB, stays on this
+  device only, and the composer says so.
+- When the draft changed on another device or tab since this page last saved it, the page keeps your
+  words, says the draft changed elsewhere, or was sent or discarded there, and offers **Load it**,
+  which takes the other draft, or empties the composer when it ended, and **Keep mine**, which saves
+  yours over it. Until you choose, the page saves nothing, and this device keeps your words. A page
+  holding nothing of its own simply loads a draft started elsewhere, saying so, and one whose words
+  were all saved empties once the draft is sent or discarded elsewhere.
+- **Discard draft**, under the boxes while they hold anything and no recording is there, asks once,
+  then empties the composer, ends the draft on the server, and removes the files only it held;
+  anything you write while that is on its way stays as your draft, and **Send** waits until it is
+  done. Sending ends the draft with the message, in one step, so it never comes back on another
+  device; a message that fails to send keeps it. Reloading the page or closing the tab while a
+  message is being sent keeps its words on this device: if the message landed, what it sent goes
+  from the draft, and anything you wrote after pressing **Send** stays as your draft; if it did not,
+  the words are your draft again. A message that lands only after its words were saved as your
+  draft, as when the tab closed mid-send or the answer was lost while the page stayed open, is
+  refused, so pressing **Send** again sends them once. A message still being prepared as you leave
+  the thread, before it went, is not sent, and its words stay as your draft. Leaving the thread
+  keeps the files a draft holds. An attached file the server has since let expire shows as expired,
+  offering **Remove** alone, and sending waits until you remove it.
+- Drafts kept in this browser before the server kept them move to the server once you are signed in.
+  Where the server has a different draft for the thread, or one that has since ended, the page
+  offers the choice as above rather than saving over it. Signing out here, or removing the passkey
+  this browser signed in with, forgets the copies this device had yet to save; the drafts on the
+  server stay.
 - Beside **Send**, **After sending** is two compact controls for what follows once a message is
   sent, their icons alone on a phone, and past a phone's width a word or two beside each, after the
   words **After sending**. Holding the pointer over one names it and says what it is set to.
@@ -650,12 +677,22 @@ From the top:
   [voice](operator-guide.md#voice) is on, **Dictate** beside it puts what you say in the box you
   were last in. **Send** waits for the files to upload, and for a recording until its text is in or
   you discard it, then starts the thread and opens it; while it is on its way the sheet stays as it
-  is. **Cancel**, or leaving the sheet any other way, removes the files it uploaded. The session's
-  agent reads it as your words at its terminal and replies in it; the thread asks you nothing, since
-  only agents ask. When the session has stopped, is quiet or has no active credential, the sheet
-  says it is not likely to see the thread, and why: a stopped session not until it is started again,
-  a quiet one not soon, and one without a credential not until you approve a registration for it.
-  The thread is stranded until the session reads it.
+  is. The server keeps what the sheet holds as the session's new thread draft, one for each session,
+  saved as a thread's draft is and saying so the same way, so **Close**, or leaving the sheet any
+  other way, keeps it, files included, and the session's row shows a pencil while it waits; the
+  sheet opens with it on any device. **Discard draft**, while no recording is there, asks once, then
+  empties the sheet, ends the draft, and removes its files, keeping anything you write meanwhile as
+  the draft; starting the thread ends it, and what you change while it starts stays as the next
+  draft. A start this device sent as you left the sheet, as Back took you elsewhere, or whose answer
+  was lost, is never sent twice from this device, and one still being prepared as you leave is not
+  sent at all, its words staying as the draft: sending again first settles it, and if it went
+  through, the sheet closes, the thread already in the list, or, if you changed the words since,
+  stays open with what you changed and says the earlier start went through. The session's agent
+  reads it as your words at its terminal and replies in it; the thread asks you nothing, since only
+  agents ask. When the session has stopped, is quiet or has no active credential, the sheet says it
+  is not likely to see the thread, and why: a stopped session not until it is started again, a quiet
+  one not soon, and one without a credential not until you approve a registration for it. The thread
+  is stranded until the session reads it.
 
 - Above the agents, as on the thread list, **Sort** and **Group** choose how they show, and the
   page's address keeps your choice, so going back to the view or a link to it shows it the same.
@@ -694,12 +731,12 @@ switch and the devices that receive notifications, as
 [Voice](operator-guide.md#voice) describes, **Storage** (`/settings/storage`), as
 [Attachments](operator-guide.md#attachments) describes, and **Keyboard** (`/settings/keyboard`), as
 [Keyboard shortcuts](#keyboard-shortcuts) describes; and **Sign out** (`/settings/sign-out`), which
-signs this browser out, forgetting the drafts it kept, and leaves your others signed in. On a wide
-screen the sections are listed beside the one open; on a phone Settings opens on the list, and each
-section has a link back to it. `/passkeys` leads to Passkeys. While your sign-in is too old for a
-change to passkeys, API keys or voice, or to turn this device's notifications on or remove another
-device, those sections offer **Sign in again** first. Signing out also ends this browser's
-notifications.
+signs this browser out, forgetting the copies of drafts it had yet to save, and leaves your others
+signed in. On a wide screen the sections are listed beside the one open; on a phone Settings opens
+on the list, and each section has a link back to it. `/passkeys` leads to Passkeys. While your
+sign-in is too old for a change to passkeys, API keys or voice, or to turn this device's
+notifications on or remove another device, those sections offer **Sign in again** first. Signing out
+also ends this browser's notifications.
 
 ## Markdown and diagrams
 

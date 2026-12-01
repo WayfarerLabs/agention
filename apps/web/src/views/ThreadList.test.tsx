@@ -8,7 +8,7 @@ import {
 } from "@wayfarerlabs/agention-api";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { keepDraft, signOutMark } from "../device.ts";
+import { threadKey } from "../drafts/device.ts";
 import { absoluteTime, sinceTime } from "../format.tsx";
 import { Icon, type IconName } from "../icons.tsx";
 import { leaveNotice } from "../notice.ts";
@@ -22,6 +22,7 @@ import {
   threadSummary,
   titled,
   titleOf,
+  keepAs,
 } from "../test-support.tsx";
 
 let api: FakeApi;
@@ -382,18 +383,65 @@ describe("the thread list", () => {
     expect(within(row("Read")).queryByTitle("Archived")).toBeNull();
   });
 
-  it("marks the threads this browser keeps a draft of a reply to", async () => {
-    const draft = { text: "Half a reply", detail: "", basis: 1, leftBehind: false };
-    keepDraft({ id: 2 }, draft, signOutMark());
+  it("marks the threads with a draft of a reply, the server's or one this device keeps", async () => {
+    const draft = {
+      text: "Half a reply",
+      detail: "",
+      details_open: false,
+      settles: false,
+      basis: 1,
+      files: [],
+    };
+    api.keepDraft("t.2", draft);
+    keepAs(threadKey(3), { base: 0, draft, at: Date.now() }, { open: true });
+    // A copy left empty, as by a discard made offline, is no draft.
+    keepAs(
+      threadKey(1),
+      { base: 1, draft: { ...draft, text: "" }, at: Date.now() },
+      { open: true },
+    );
     serve([
       threadSummary({ id: 1, title: "Untouched" }),
       threadSummary({ id: 2, title: "Drafted" }),
+      threadSummary({ id: 3, title: "Kept here" }),
     ]);
     renderAt("/");
     await screen.findByRole("heading", { level: 2, name: titled("Drafted") });
     const row = (name: string) => screen.getByRole("link", { name: new RegExp(`^#\\d+ ${name}`) });
-    expect(within(row("Drafted")).getByTitle("Draft").querySelector("svg")).not.toBeNull();
+    await waitFor(() =>
+      expect(within(row("Drafted")).getByTitle("Draft").querySelector("svg")).not.toBeNull(),
+    );
+    expect(within(row("Kept here")).getByTitle("Draft")).toBeDefined();
     expect(within(row("Untouched")).queryByTitle("Draft")).toBeNull();
+  });
+
+  it("marks the rows shown that the drafts' keys left out, by looking them up", async () => {
+    // The keys name the newest drafts only; a lookup names the rows shown.
+    api.on("GET", "/drafts", (call) => {
+      const asked = call.url.searchParams.getAll("thread").map(Number);
+      return {
+        body:
+          asked.length === 0
+            ? { threads: [2], sessions: [], truncated: true }
+            : { threads: asked.filter((id) => id !== 4), sessions: [], truncated: false },
+      };
+    });
+    serve([
+      threadSummary({ id: 1, title: "Older draft" }),
+      threadSummary({ id: 2, title: "Newest draft" }),
+      threadSummary({ id: 4, title: "No draft" }),
+    ]);
+    renderAt("/");
+    await screen.findByRole("heading", { level: 2, name: titled("Older draft") });
+    const row = (name: string) => screen.getByRole("link", { name: new RegExp(`^#\\d+ ${name}`) });
+    await waitFor(() => expect(within(row("Older draft")).getByTitle("Draft")).toBeDefined());
+    expect(within(row("Newest draft")).getByTitle("Draft")).toBeDefined();
+    expect(within(row("No draft")).queryByTitle("Draft")).toBeNull();
+    const lookups = api.callsTo("GET", "/drafts").filter((call) => call.url.search !== "");
+    expect(lookups.map((call) => call.url.searchParams.getAll("thread").sort())).toContainEqual([
+      "1",
+      "4",
+    ]);
   });
 
   it("asks for the threads not archived, in priority order, ungrouped, with no filter on", async () => {
@@ -776,6 +824,7 @@ const counts: ThreadCounts = {
   overdue: { any: 27, overdue: 3 },
   effort: { any: 26, quick: 2, under_15m: 11, under_1h: 12 },
   unread: { any: 25, unread: 13 },
+  draft: { any: 48, only: 49, hide: 50 },
   agent_read: { any: 24, unread: 14, stranded: 37 },
   include_archived: { hide: 23, show: 33 },
   agent: {
@@ -853,6 +902,7 @@ describe("the filter sheet", () => {
       "Effort",
       "Settled",
       "Read",
+      "Draft",
       "Read by agent",
       "Archived",
     ]);
@@ -994,6 +1044,27 @@ describe("the filter sheet", () => {
     expect(chips()).toHaveLength(1);
     expect(chipText(chips()[0] as HTMLElement)).not.toBe(only);
     fireEvent.click(segment("Settled", "Show"));
+    await waitFor(() => expect(address()).toBe(""));
+    expect(chips()).toHaveLength(0);
+  });
+
+  it("takes Only and Hide for Draft, Only showing archived threads too, Archived inactive meanwhile", async () => {
+    serve([]);
+    renderAt("/");
+    await openSheet();
+    expect(checked("Draft")).toContain("Show");
+    fireEvent.click(segment("Draft", "Only"));
+    await waitFor(() => expect(address()).toBe("?draft=only"));
+    expect(lastQuery()?.get("draft")).toBe("only");
+    expect(lastQuery()?.get("include_archived")).toBeNull();
+    expect(checked("Archived")).toContain("Show");
+    expect((group("Archived") as HTMLFieldSetElement).disabled).toBe(true);
+    expect(chips()).toHaveLength(1);
+    fireEvent.click(segment("Draft", "Hide"));
+    await waitFor(() => expect(address()).toBe("?draft=hide"));
+    expect((group("Archived") as HTMLFieldSetElement).disabled).toBe(false);
+    expect(checked("Archived")).toContain("Hide");
+    fireEvent.click(segment("Draft", "Show"));
     await waitFor(() => expect(address()).toBe(""));
     expect(chips()).toHaveLength(0);
   });

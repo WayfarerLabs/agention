@@ -30,6 +30,15 @@ export {
   setSessionGroup,
   setSessionTags,
 } from "./groups-and-tags.ts";
+export {
+  discardNewThreadDraft,
+  discardThreadDraft,
+  listDrafts,
+  readNewThreadDraft,
+  readThreadDraft,
+  saveNewThreadDraft,
+  saveThreadDraft,
+} from "./drafts.ts";
 export { archiveThread, bulkArchive, bulkRead, markRead, markUnread } from "./marks.ts";
 export { type Channel, everySession, SessionNotifier, type WaitOutcome } from "./notifier.ts";
 export { maxOperatorWaits, OperatorWaits } from "./operator-waits.ts";
@@ -64,7 +73,9 @@ export {
   createThread,
   getThread,
   type SessionTarget,
+  sendDraftedMessage,
   sendMessage,
+  startDraftedThread,
   startThread,
   type ThreadTarget,
 } from "./threads.ts";

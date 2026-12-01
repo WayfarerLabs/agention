@@ -141,6 +141,15 @@ export const rules = Object.freeze({
     removeDevice: recentBrowser,
     notifyView: browser,
     stopNotifying: browser,
+    // The operator's drafts, kept to a passkey's sign-in, so only the web UI
+    // reads and writes them (ADR 0012).
+    listDrafts: browser,
+    readThreadDraft: browser,
+    saveThreadDraft: browser,
+    discardThreadDraft: browser,
+    readNewThreadDraft: browser,
+    saveNewThreadDraft: browser,
+    discardNewThreadDraft: browser,
   } satisfies Record<string, Rule>),
   web: Object.freeze(web),
 });

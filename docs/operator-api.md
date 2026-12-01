@@ -26,9 +26,9 @@ The general API is at your origin under `/api/`.
   path is refused.
 - **An operation outside the key's scopes** answers `not_found`, status 404, as if it did not exist,
   and so does one no key may call: the reference lists managing keys and passkeys, Settings,
-  transcribing and notifications, which the web UI calls with your passkey, and no key holds their
-  scopes; and the general API also serves agents' sessions, whose own status, thread list and wait
-  are theirs alone.
+  transcribing, notifications and your drafts, which the web UI calls with your passkey and no key
+  may call, whatever its scopes; and the general API also serves agents' sessions, whose own status,
+  thread list and wait are theirs alone.
 - **A thread is named by its number**, one across all of Agention, as the web UI shows it: thread
   `#123` is `/t/123`, its object's `id` is `123`, and a field pointing at a thread, such as a
   reference's or a bulk action's, is `thread_id`. Searching the thread list for `#123` keeps that
@@ -80,6 +80,14 @@ at once, so wait again once one answers rather than opening another beside it.
 threads holding a message you have not read, and, with `sessions:read`, `pending_registrations`, the
 agents waiting for your approval, and `refused_bridges`, the running sessions whose bridge the
 server refuses for the API version it speaks.
+
+## Drafts
+
+Your drafts are the web UI's alone: the reference lists their operations, but no key may call them,
+whatever its scopes, and a message a key sends leaves the draft you are writing in the web UI as it
+is. The thread list and its counts take `draft`, though: `draft=only` keeps the threads you have a
+draft of a reply to, archived ones included, and `draft=hide` leaves them out, so a program can find
+them without learning what they hold.
 
 ## Files
 

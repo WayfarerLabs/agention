@@ -7,7 +7,9 @@ import { createContext, type ReactNode, useContext, useId, useRef, useState } fr
 import type { Agents } from "../../api.ts";
 import { MenuItem, OptionsMenu, PageHeading } from "../../components.tsx";
 import { plural, Since, Spoken, Time, workStateWords } from "../../format.tsx";
-import { Icon } from "../../icons.tsx";
+import { newThreadKey } from "../../drafts/device.ts";
+import { useDraftMark } from "../../drafts/marks.tsx";
+import { Icon, Mark } from "../../icons.tsx";
 import { Link, registrationHref, sessionHref } from "../../router.tsx";
 import { BlockedLink, FilterLink, UnreadLink } from "../filter-links.tsx";
 import { ListBeside, landFrom } from "../side-by-side.tsx";
@@ -235,11 +237,12 @@ function TitleAndPercent({ status }: { status: SessionSummary["status"] }) {
   );
 }
 
-// Summary is a session's head, the heading given beside its options, over
-// when it was last seen and its facts, and, beneath, a notice while its
-// bridge is behind the server or refused by it (BridgeVersion) and the
-// question its options ask before revoking a credential. The options are
-// named for the session unless the caller names them (optionsLabel).
+// Summary is a session's head, the heading given beside its options and
+// marked while a new thread's draft waits for it, over when it was last seen
+// and its facts, and, beneath, a notice while its bridge is behind the server
+// or refused by it (BridgeVersion) and the question its options ask before
+// revoking a credential. The options are named for the session unless the
+// caller names them (optionsLabel).
 function Summary({
   agent,
   session,
@@ -258,11 +261,14 @@ function Summary({
   const [menu, setMenu] = useState(false);
   const [revoking, setRevoking] = useState<Credential>();
   const path = sessionKey(agent, session.session);
+  // Whether the operator has a new thread's draft for the session.
+  const drafted = useDraftMark(newThreadKey(agent, session.session));
   return (
     <>
       <div className="session-summary">
         <div className="session-head">
           {heading}
+          {drafted && <Mark icon="draft" label="New thread draft" />}
           <OptionsMenu
             label={optionsLabel ?? `Options for ${path}`}
             open={menu}

@@ -2,6 +2,8 @@ import { type ReactNode, useEffect, useLayoutEffect, useRef } from "react";
 import { AttentionProvider, useAttention } from "./attention.tsx";
 import { ErrorBoundary, PageFailed } from "./boundary.tsx";
 import { Failure, focusLanding, PageHeading } from "./components.tsx";
+import { DraftMarksProvider } from "./drafts/marks.tsx";
+import { retryAgain, retryCopies } from "./drafts/sync.ts";
 import { plural, Spoken } from "./format.tsx";
 import { holdFocusThroughPresses } from "./held-presses.ts";
 import { KeyboardProvider } from "./keyboard.tsx";
@@ -73,14 +75,33 @@ function Shell() {
 
   // While this device's notifications are on, its subscription is refreshed
   // with the server once signed in, as the page starts and after each in-app
-  // sign-in, each of which brings a new CSRF token. A refresh that fails is
+  // sign-in, each of which brings a new CSRF token, and the drafts this
+  // device keeps that the server has not confirmed, the copies of pages gone,
+  // are taken care of (retryCopies), as they are again whenever the browser
+  // comes back online. Each of those retries runs once more a few seconds
+  // later, which hands over a copy that a page open here was too busy to take
+  // as it opened. A refresh that fails, or a draft that fails to save, is
   // tried again at the next.
   const { csrf } = session;
   useEffect(() => {
-    if (csrf !== undefined) {
-      refreshDevice(csrf).catch(() => undefined);
-      void moveDrafts(); // Old format (agention#218): drafts under old keys.
+    if (csrf === undefined) {
+      return;
     }
+    refreshDevice(csrf).catch(() => undefined);
+    // Old format (agention#218): drafts under old keys move first.
+    let later: number | undefined;
+    const retry = () => {
+      window.clearTimeout(later);
+      later = window.setTimeout(() => void retryCopies(csrf), retryAgain);
+      return retryCopies(csrf);
+    };
+    void moveDrafts().then(retry);
+    const online = () => void retry();
+    window.addEventListener("online", online);
+    return () => {
+      window.clearTimeout(later);
+      window.removeEventListener("online", online);
+    };
   }, [csrf]);
 
   if (session.status.status === "unreachable") {
@@ -116,11 +137,15 @@ function Shell() {
       ) : route.name === "link" ? (
         <LinkPage operatorExists={operatorExists} />
       ) : threadsTab ? (
-        <Threads open={route.name === "thread" ? route : undefined} />
+        <DraftMarksProvider>
+          <Threads open={route.name === "thread" ? route : undefined} />
+        </DraftMarksProvider>
       ) : sessionsTab ? (
-        <Sessions
-          open={route.name === "session" || route.name === "registration" ? route : undefined}
-        />
+        <DraftMarksProvider>
+          <Sessions
+            open={route.name === "session" || route.name === "registration" ? route : undefined}
+          />
+        </DraftMarksProvider>
       ) : (
         <View route={route} key={view} />
       )}

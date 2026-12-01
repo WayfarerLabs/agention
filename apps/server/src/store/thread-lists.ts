@@ -6,6 +6,7 @@ import {
   type CodeLink,
   composeRollup,
   defaultSort,
+  draftFilter,
   effortFilter,
   formatTimestamp,
   type GroupRef,
@@ -113,13 +114,22 @@ const numberSearch = `EXISTS (
     OR ${titleMatch("n.value ->> 1")} OR ${messageMatch("n.value ->> 1")})
 )`;
 
+// The threads holding the viewer's live drafts, a reply's, which only the
+// operator writes, so an agent viewing holds none.
+const liveDrafts = `SELECT thread_id FROM drafts
+  WHERE actor_id = :viewer AND thread_id IS NOT NULL AND content IS NOT NULL`;
+
 // The parts of the operator's list. A list keeps the threads not archived for
-// the viewer unless it includes archived ones, and each filter that is on
-// adds its own part. While any filter on asks is on, it keeps the threads
-// leading with an open ask, which only an ask meeting every one of them can
-// be, and so only open threads.
+// the viewer unless it includes archived ones, or keeps only those with a
+// draft, which finds every draft. Each filter that is on adds its own part.
+// While any filter on asks is on, it keeps the threads leading with an open
+// ask, which only an ask meeting every one of them can be, and so only open
+// threads.
 const listParts = {
-  not_archived: { keeps: "NOT th.archived", on: (query) => !query.include_archived },
+  not_archived: {
+    keeps: "NOT th.archived",
+    on: (query) => !query.include_archived && query.draft !== "only",
+  },
   search: {
     keeps: `${operatorTitleSearch} OR ${operatorMessageSearch} OR ${numberSearch}`,
     on: searching,
@@ -130,6 +140,10 @@ const listParts = {
     on: (query) => query.settled !== undefined,
   },
   unread: { keeps: "th.unread > 0", on: (query) => query.unread },
+  draft: {
+    keeps: `IIF(:draft = 'only', th.id IN (${liveDrafts}), th.id NOT IN (${liveDrafts}))`,
+    on: (query) => query.draft !== undefined,
+  },
   // A live message by the viewer beyond the other party's read mark, and for
   // stranded, while the session is quiet, has no active credential or has
   // stopped.
@@ -295,6 +309,7 @@ function parametersOf(query: ThreadFilters, viewing: ViewerAndCutoff, now: numbe
     search_numbers: searchNumbers(query.search ?? ""),
     status: query.status ?? null,
     settled: query.settled ?? null,
+    draft: query.draft ?? null,
     agent_read: query.agent_read ?? null,
     priority: JSON.stringify(query.priority ?? []),
     impact: query.impact ?? null,
@@ -946,6 +961,10 @@ export function countThreads(store: Store, identity: Identity, query: ThreadFilt
         ...each(effortFilter.options, (effort) => askChosen({ effort })),
       },
       unread: { any: total({ unread: false }), unread: total({ unread: true }) },
+      draft: {
+        any: total({ draft: undefined }),
+        ...each(draftFilter.options, (draft) => ({ draft })),
+      },
       agent_read: {
         any: total({ agent_read: undefined }),
         ...each(agentReadFilter.options, (agent_read) => ({ agent_read })),

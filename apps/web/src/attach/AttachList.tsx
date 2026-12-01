@@ -6,7 +6,9 @@ import type { DraftFile, DraftFiles } from "./attach.ts";
 
 // A draft's files, under its boxes, above Send: each with its name, size
 // and how it stands, waiting, uploading with its progress, uploaded, failed
-// with why and Retry, expired with Upload again, refused with why, or kept
+// with why and Retry, expired with Upload again, or with Remove alone when the
+// page holds no copy of the file, as for a draft opened on another device,
+// refused with why, or kept
 // from the message a replacement replaces; and each with Remove, which waits
 // while a send on its way carries the file. The list
 // says the limits once. A failure, an expiry and a refusal are announced as
@@ -43,7 +45,9 @@ function FileState({ file }: { file: DraftFile }) {
     case "expired":
       return (
         <span className="field-error" role="alert">
-          Expired: upload it again.
+          {file.file === undefined
+            ? "Expired: remove it and attach it again."
+            : "Expired: upload it again."}
         </span>
       );
   }
@@ -105,17 +109,19 @@ export function AttachList({
               </p>
               <div className="attached-state">
                 <FileState file={file} />
-                {(state === "failed" || state === "expired") && (
-                  <button
-                    type="button"
-                    className="secondary"
-                    aria-label={`${state === "failed" ? "Retry" : "Upload again"} ${file.name}`}
-                    disabled={disabled}
-                    onClick={() => retry(file)}
-                  >
-                    {state === "failed" ? "Retry" : "Upload again"}
-                  </button>
-                )}
+                {(state === "failed" || state === "expired") &&
+                  file.kind === "added" &&
+                  file.file !== undefined && (
+                    <button
+                      type="button"
+                      className="secondary"
+                      aria-label={`${state === "failed" ? "Retry" : "Upload again"} ${file.name}`}
+                      disabled={disabled}
+                      onClick={() => retry(file)}
+                    >
+                      {state === "failed" ? "Retry" : "Upload again"}
+                    </button>
+                  )}
                 <button
                   ref={(element) => {
                     if (element === null) {

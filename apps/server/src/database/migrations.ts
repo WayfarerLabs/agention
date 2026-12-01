@@ -934,4 +934,54 @@ export const migrations: readonly string[] = [
   -- for every session they show: whether it holds an approved credential.
   CREATE INDEX registrations_approved ON registrations (session_id) WHERE status = 'approved';
   `,
+  `
+  -- The operator's drafts: what they write in the web UI and have not sent, one
+  -- for each thread (thread_id) and one for a new thread in each session
+  -- (session_id), exactly one of the two, each the actor's own. content is the
+  -- draft as the web UI wrote it, a JSON object of at most 1 MiB, or null once
+  -- it ended, sent, discarded or emptied. ended_by is the request id of the
+  -- write that sent and ended it, while it stays ended, which tells a page that
+  -- went before the send's answer that its own send ended the draft. The row
+  -- stays, so a draft's revision only ever rises and is never given twice.
+  -- Nothing sweeps a draft: it lasts until it ends.
+  CREATE TABLE drafts (
+    id INTEGER PRIMARY KEY,
+    actor_id INTEGER NOT NULL REFERENCES actors (id),
+    thread_id INTEGER REFERENCES threads (id),
+    session_id INTEGER REFERENCES sessions (id),
+    content TEXT CHECK (content IS NULL OR (json_valid(content) AND json_type(content) = 'object'
+      AND length(CAST(content AS BLOB)) <= 1048576)),
+    ended_by TEXT CHECK (ended_by IS NULL OR (content IS NULL AND length(ended_by) <= 64)),
+    revision INTEGER NOT NULL CHECK (revision >= 1),
+    updated_at INTEGER NOT NULL,
+    CHECK ((thread_id IS NULL) <> (session_id IS NULL))
+  ) STRICT;
+  CREATE UNIQUE INDEX drafts_threads ON drafts (actor_id, thread_id) WHERE thread_id IS NOT NULL;
+  CREATE UNIQUE INDEX drafts_sessions ON drafts (actor_id, session_id) WHERE session_id IS NOT NULL;
+  CREATE INDEX drafts_live ON drafts (actor_id, updated_at) WHERE content IS NOT NULL;
+
+  CREATE TRIGGER drafts_revision_rises BEFORE UPDATE ON drafts
+  WHEN new.revision <= old.revision OR new.id IS NOT old.id OR new.actor_id IS NOT old.actor_id
+    OR new.thread_id IS NOT old.thread_id OR new.session_id IS NOT old.session_id
+  BEGIN
+    SELECT RAISE(ABORT, 'a draft keeps its key, and its revision only rises');
+  END;
+  CREATE TRIGGER drafts_kept BEFORE DELETE ON drafts
+  BEGIN
+    SELECT RAISE(ABORT, 'a draft''s row stays once written');
+  END;
+
+  -- The request ids of sends whose words a save of the web UI kept as a draft
+  -- in their place, the sends not having landed as far as the page knew: one
+  -- whose answer was lost may land yet, and arriving later, stating an older
+  -- revision than its draft's, it is refused, so the words are never both
+  -- sent and a draft. Each actor's own. Nothing removes a row: each is one
+  -- small row for a send that did not land and was followed by a save, and
+  -- messages keep every request id for good already.
+  CREATE TABLE draft_spent_sends (
+    actor_id INTEGER NOT NULL REFERENCES actors (id),
+    request_id TEXT NOT NULL CHECK (length(request_id) <= 64),
+    PRIMARY KEY (actor_id, request_id)
+  ) STRICT, WITHOUT ROWID;
+  `,
 ];

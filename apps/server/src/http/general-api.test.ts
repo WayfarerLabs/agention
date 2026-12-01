@@ -194,6 +194,28 @@ async function requests(): Promise<Record<string, Call>> {
     removeDevice: ["POST", "/notifications/devices/1/remove", undefined],
     notifyView: ["POST", "/notifications/views", { view: 1 }],
     stopNotifying: ["POST", "/notifications/views/1/remove", undefined],
+    listDrafts: ["GET", "/drafts", undefined],
+    readThreadDraft: ["GET", `/t/${harness.threadId("builder", "main", 1)}/draft`, undefined],
+    saveThreadDraft: [
+      "POST",
+      `/t/${harness.threadId("builder", "main", 1)}/draft`,
+      {
+        revision: 0,
+        draft: { text: "d", detail: "", details_open: false, settles: false, basis: 1, files: [] },
+      },
+    ],
+    discardThreadDraft: [
+      "POST",
+      `/t/${harness.threadId("builder", "main", 1)}/draft/discard`,
+      { revision: 0 },
+    ],
+    readNewThreadDraft: ["GET", "/s/builder/main/draft", undefined],
+    saveNewThreadDraft: [
+      "POST",
+      "/s/builder/main/draft",
+      { revision: 0, draft: { title: "d", text: "", detail: "", files: [] } },
+    ],
+    discardNewThreadDraft: ["POST", "/s/builder/main/draft/discard", { revision: 0 }],
   };
 }
 
@@ -215,6 +237,8 @@ const granting: Record<Scope, Scope[]> = {
   "transcriptions:create": ["transcriptions:create"],
   "notifications:read": ["notifications:read", "notifications:write"],
   "notifications:write": ["notifications:write"],
+  "drafts:read": ["drafts:read", "drafts:write"],
+  "drafts:write": ["drafts:write"],
 };
 
 // paced moves the clock on by the time a key's budget, or a session key's

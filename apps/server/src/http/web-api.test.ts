@@ -531,7 +531,11 @@ describe("the sessions view", () => {
   it("starts the operator's thread on a session, which the session's next wait reports", async () => {
     const start = { request_id: "o-1", title: "Rebase onto main", text: "Main moved." };
     const started = await harness.web("POST", "/s/builder/main/threads", start);
-    expect(started.body).toEqual({ thread_id: harness.threadId("builder", "main", 2), seq: 1 });
+    expect(started.body).toEqual({
+      thread_id: harness.threadId("builder", "main", 2),
+      seq: 1,
+      draft: { revision: 0, live: false },
+    });
     expect((await harness.web("POST", "/s/builder/main/threads", start)).body).toEqual(
       started.body,
     );

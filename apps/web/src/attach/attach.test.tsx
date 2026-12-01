@@ -32,7 +32,7 @@ function pendingSend() {
 }
 
 describe("a file two sends carry", () => {
-  it("stays carried until the last of them settles without landing", async () => {
+  it("stays carried until the last of them settles without landing, its upload kept for the draft", async () => {
     api.on("POST", removal, { body: {} });
     const { result, unmount } = renderHook(
       () => useDraftFiles({ agent: "builder", session: "main" }),
@@ -77,9 +77,11 @@ describe("a file two sends carry", () => {
     unmount();
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(api.callsTo("POST", removal)).toEqual([]);
-    // Once the second fails too, nothing carries it, and the writer is gone.
+    // Once the second fails too, nothing carries it, and the writer is gone:
+    // its draft still holds the upload.
     second.settle(false);
     await carrying[1];
-    await waitFor(() => expect(api.callsTo("POST", removal)).toHaveLength(1));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(api.callsTo("POST", removal)).toEqual([]);
   });
 });
