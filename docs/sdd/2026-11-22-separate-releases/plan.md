@@ -9,6 +9,11 @@
   delivery's docs describe only what is true once it merges: the signal, which holds under one
   version too, lands before the split, and the split's own consequences (the tags, the refusals'
   wording, U1's rule, which the signal makes true) land with it.
+- The release split is on hold (FRD ruling 6): delivery 2 lands on its own from `main`, and
+  deliveries 1, 3 and 4 wait for the operator. The actor API effort's two messages in this directory
+  ask for the rest of the requirements to follow the general API's version; the parts delivery 2
+  needs are in the FRD (ruling 6), and the rest is for the operator to decide when the split
+  resumes.
 - Releases go on as usual until delivery 3's operator steps begin; from then until it merges, no
   release pull request merges, and both lines start from the last combined release (R4, FRD ruling
   3, HLA Migration).
@@ -37,28 +42,48 @@ split release.
 Done when `docs/api/openapi.json` is unchanged byte for byte, the bridge's bundle is unchanged by an
 edit to any moved module, and `scripts/check.sh` passes.
 
-## Delivery 2: the plugin-is-behind signal
+## Delivery 2: the bridge version signal
 
-- [ ] `signal-lld.md`: the session column and its migration, when it is written, the sessions read's
-      new field and its name, the web UI's notice, and the bridge's register sentence.
-- [ ] The store: an append-only migration adding the recorded agent API version, written on the seen
-      path only when it changes, with tests across a missing header, an older and the current
-      version (U2).
-- [ ] The sessions read on the web and operator mounts carrying the behind status, and the
-      regenerated OpenAPI document (U2).
-- [ ] The web UI: the notice on a behind session's row, with its fix, and nothing on a current one,
-      in the browser tests (U2).
-- [ ] The bridge: a register answer from a newer server carrying the sentence for the operator,
-      without failing (U3).
-- [ ] Permanent docs: `docs/architecture.md` "Store", "HTTP API", "Web UI" and "Agent bridge"; the
-      operator guide's sessions view; `docs/live-testing.md` where it lists surfaces.
-- [ ] Reviewed (project review, complexity pass, correctness lane) and CI green.
-- [ ] Live run on Claude Code: a session on a plugin speaking an older agent API version (0.4.0's)
-      marked in the sessions view, and the notice gone once the plugin is updated and the session
-      restarted.
+- [x] [`signal-lld.md`](signal-lld.md): the session column and its migration, when it is written on
+      served and refused calls, the general API's version move, the sessions read's and the
+      attention read's new fields and their names, the web UI's notices and badge, and the bridge's
+      register sentence (agention#241).
+- [x] The store: an append-only migration adding the recorded API version, written on the seen path
+      and on a refused call tied to an approved registration, only when it changes, with tests
+      across every status (U2) (agention#241).
+- [x] The server recording refused calls on the general API and the retired agent API, the refusals
+      unchanged, with tests of what is and is not recorded (U2, ruling 7) (agention#241).
+- [x] The sessions read carrying the status and the attention read the refused count, for live
+      sessions, the general API's version moved for them, and the regenerated OpenAPI document (U2)
+      (agention#241).
+- [x] The web UI: the warning on a behind session and the alarm on a refused one, in its row and
+      open session, with their fixes, nothing on a current one, and the Sessions tab's badge
+      counting refused sessions, in the component and browser tests (U2, ruling 7) (agention#241).
+- [x] The bridge: a register answer from a newer server carrying the sentence for the operator,
+      without failing (U3) (agention#241).
+- [x] Permanent docs: `docs/architecture.md` "Presence, quiet and stranded", "The sessions view's
+      page", "Versions of the APIs", the retired agent API, "Rate budgets", "Agent bridge" and "Web
+      UI"; `docs/web-ui.md` "The sessions view"; `docs/operator-api.md`; the operator guide's
+      "Upgrading"; `docs/live-testing.md` where it lists surfaces; `docs/review-checklist.md`;
+      CONTRIBUTING "The agent API" and the agent compatibility gate; ADR 0012, superseding ADR
+      0011's clause on refused requests (agention#241).
+- [x] The general API's version kept at 10 with the signal's fields added in place (FRD ruling 8),
+      and ADR 0013 recording that a general API version changes only until it is released, with
+      CONTRIBUTING, the architecture, the review checklist and the API document following it
+      (agention#241).
+- [x] Reviewed (project review, complexity pass, correctness lane) and CI green (agention#241).
+- [x] Live run on loopback from packed builds, the bridges driven over MCP standard input and output
+      and the operator in Chromium: server 0.8.0 upgraded in place under two 0.8.0-plugin sessions,
+      one stopped, both marked too old and counted in the badge, and cleared by the head bridge's
+      register; a server one general API version ahead marking the head bridge behind and telling it
+      at register; a bridge newer than the server marked too new (agention#241).
+- [ ] Live run on Claude Code: against a dev server one general API version ahead of the bridge, the
+      session marked behind in the sessions view and told at register, and the mark gone once its
+      bridge speaks the server's version; and a session on a released plugin from before the general
+      API marked too old, and counted in the badge.
 
-Done when the browser tests show the notice for a behind session and none for a current one, the
-operator API's sessions read carries the status, and the live run passes.
+Done when the browser and component tests show each mark and none for a current session, the general
+API's reads carry the status and the count, and the live run passes.
 
 ## Delivery 3: release lines
 
@@ -91,16 +116,17 @@ operator API's sessions read carries the status, and the live run passes.
 - [ ] The bridge's refusal of an older server, and the server's `unsupported_version` refusals,
       reworded for two lines (C3), with tests at the bridge's boundary for a server stating an older
       version and one stating none, and of the older-bridge refusal as bridges relay it.
-- [ ] Permanent docs: ADR 0005 and ADR 0001's status; `docs/architecture.md` "Versions", "Generated
-      plugins", "Agent bridge" and "HTTP API"; CONTRIBUTING "Releasing" (two pull requests, the
-      merge order when the agent API changes, U4, merging a release pull request only once it is
-      current), "Checking a release", "Checks", "The agent API", "One-time setup" (both tag rulesets
-      as they exist), "Commits and pull requests" (its one-version paragraph, and the rule for
-      dependency commits); SECURITY.md "Supported versions"; the operator guide's "Installing the
-      plugins" and "Upgrading" (the new tags, the server and the plugin as separate steps, U1's
-      rule, the update steps on each host with the Codex correction, F8, F9) and its version
-      paragraph (the new refusal; servers before 0.3.0, their waiting registration and carried-out
-      calls, C3, C4); README "Status"; `docs/development-context.md`; the workflows' comments.
+- [ ] Permanent docs: the new ADR and ADR 0001's status; `docs/architecture.md` "Versions",
+      "Generated plugins", "Agent bridge" and "HTTP API"; CONTRIBUTING "Releasing" (two pull
+      requests, the merge order when the agent API changes, U4, merging a release pull request only
+      once it is current), "Checking a release", "Checks", "The agent API", "One-time setup" (both
+      tag rulesets as they exist), "Commits and pull requests" (its one-version paragraph, and the
+      rule for dependency commits); SECURITY.md "Supported versions"; the operator guide's
+      "Installing the plugins" and "Upgrading" (the new tags, the server and the plugin as separate
+      steps, U1's rule, the update steps on each host with the Codex correction, F8, F9) and its
+      version paragraph (the new refusal; servers before 0.3.0, their waiting registration and
+      carried-out calls, C3, C4); README "Status"; `docs/development-context.md`; the workflows'
+      comments.
 - [ ] Operator step: `v*` dropped from the npm environment's tag rule after the merge (HLA Migration
       2).
 - [ ] Reviewed (project review, complexity pass, correctness lane) and CI green.

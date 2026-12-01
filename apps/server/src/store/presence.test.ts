@@ -1,4 +1,4 @@
-import { threadFilters, threadsQuery } from "@wayfarerlabs/agention-api";
+import { generalApi, threadFilters, threadsQuery } from "@wayfarerlabs/agention-api";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { markRead } from "./marks.ts";
 import { seenStep } from "./presence.ts";
@@ -31,6 +31,14 @@ const lastSeen = () =>
     }
   ).last_seen_at;
 
+// The API version the session's bridge last stated.
+const recorded = () =>
+  (
+    fixture.db.prepare("SELECT api_version FROM sessions WHERE id = ?").get(agent.sessionId) as {
+      api_version: number | null;
+    }
+  ).api_version;
+
 describe("last seen", () => {
   it("is stamped only when that moves it a minute or more", () => {
     expect(lastSeen()).toBeNull();
@@ -52,10 +60,10 @@ describe("last seen", () => {
     expect(lastSeen()).toBe(fixture.now);
   });
 
-  it("is stamped only while the registration is approved", () => {
+  it("is stamped, with the version, only while the registration is approved", () => {
     revokeRegistration(fixture.store, fixture.operator, agent.registrationId);
-    fixture.seen(agent);
-    expect(lastSeen()).toBeNull();
+    fixture.seen(agent, generalApi.version - 1);
+    expect([lastSeen(), recorded()]).toEqual([null, null]);
   });
 });
 

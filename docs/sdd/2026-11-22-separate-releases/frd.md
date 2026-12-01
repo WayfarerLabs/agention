@@ -1,7 +1,7 @@
 # Separate releases: Functional Requirements
 
 - Status: Accepted by the operator, 2026-11-22 (ruling 2); C3 and R4 amended by ruling 3, C5 by
-  ruling 4
+  ruling 4, U2, U3 and the definition of done by rulings 5 to 8
 - Date: 2026-11-22
 - Repository: `WayfarerLabs/agention`, which holds this SDD; paths below are relative to its root
 - Ownership: the operator owns these requirements. The effort lead owns the HLA, plan and LLDs and
@@ -60,12 +60,21 @@ because of the split. Releases go on as usual until the switch.
 **U1. One rule for the operator.** The operator upgrades the server whenever they choose, and
 updates the plugin when Agention tells them to. The operator guide says so, and says how to do each.
 
-**U2. The sessions view says when a plugin is behind.** A session's plugin is behind when its bridge
-speaks an older agent API version than the server, so the server offers something the bridge cannot
-use. The sessions view marks such a session and says what to do: update the Agention plugin on that
-agent's host to its newest release and restart the session. A session whose bridge is current shows
-nothing. The operator API's read of the sessions view carries the same information. This covers
-every released bridge, from the version each already states or, before the header existed, does not.
+**U2. The sessions view says when a bridge is behind.** A session's bridge is behind when the
+general API version it speaks is older than the newest the server serves, so the server offers
+something the bridge cannot use (ruling 6). The sessions view marks such a session while it is live,
+having not reported that it stopped and holding an approved, unrevoked registration, and says what
+to do: update the Agention plugin, or the bridge where it runs on its own, on that agent's host to
+its newest release and restart the session. A session whose bridge is current shows nothing, and so
+does a stopped or revoked one, which is marked again once it resumes if still behind (ruling 5). The
+general API's read of the sessions view carries the same information. This covers every bridge from
+the first on the general API.
+
+The sessions view also marks a live session whose bridge's calls the server refuses because it does
+not serve the version the bridge speaks, older than the oldest it serves or newer than its own,
+distinctly from a bridge that is behind, since such a session cannot work at all, with a visual
+indication that makes it evident (ruling 7). This covers bridges from before the general API too,
+whose agent API calls the server refuses.
 
 **U3. The agent hears it at registration.** When a session registers, or checks its registration,
 with a bridge that is behind in the sense of U2, the answer tells the agent so, in words it can
@@ -165,12 +174,50 @@ gate work with each line's tags, and a release refuses a tag that does not match
    version, instead of every older server, the operator chose "Newest per version (recommended)".
    Taken: C5 as amended.
 
+5. (2026-11-24) Sessions and their history are kept forever, so the next agent API bump would mark
+   every session ever recorded at the old version, stopped and revoked ones included, with a fix
+   ("restart the session") that does not apply. Asked "Mark only live sessions (not stopped,
+   credential still active) as plugin-behind?", the operator chose "Only live sessions
+   (recommended)": "Stopped or revoked sessions show no notice; a resumed session is marked again if
+   still behind." Taken: U2 as amended, marking only live sessions.
+
+6. (2026-11-30) After the actor API effort replaced the agent API with the general API, the operator
+   wrote: "I'm still not ready for the release split. As it stands, every release has both FE and
+   API changes so it's not really worth anything yet. But I do really want PR 80. Can you unstack
+   that from the release split and get it ready to merge with the new actor/general api? And note
+   that it's not really the "plugin" version that we're measuring. Technically you don't need plugin
+   as you can just run the mcp bridge directly. It's really comparing bridge to server version. More
+   specifically, it's comparing the api version spoken by the bridge to the max api version
+   supported by the server, right? Or is that a different check?" It is that check. Taken: U2, U3
+   and the definition of done in terms of the bridge and the general API version it speaks against
+   the newest the server serves; delivery 2 lands on its own from `main`, and the release split
+   (deliveries 1, 3 and 4) waits for the operator.
+
+7. (2026-11-30) On the rebuilt signal, the operator added: "And ideally this api check should
+   register if a bridge tries to connect with an unsupported version. In other words, it's not just
+   "connected with an older version". That said, it's probably worth differentiating the two as the
+   impact is drastically different. And then this should be evident in the session tab with an
+   appropriate visual indication." Taken: U2's mark for a session whose bridge speaks a version the
+   server does not serve, distinct from one that is behind.
+
+8. (2026-12-01) Asked "Accept the FRD amendment for delivery 2: U2 reworded to a bridge on an older
+   general API version, and the live run done against a dev server at version 11?", the operator
+   chose "Accept (Recommended)". Asked "bridge_behind bumps the general API to 11. Should oldest
+   move to 11 too, since no release ever spoke 10?", they chose "Change 10 in place" and wrote:
+   "Yeah, we've been modifying in place between releases. Let's stay that course." Asked "Build the
+   four-way bridge status, with refused calls authenticated and recorded (including retired agent
+   API bridges), in this same PR?", they chose "Yes, as proposed (Recommended)": amber for behind;
+   red plus a Sessions tab badge count for too old or too new; refused calls recorded, including
+   those to the retired agent API. Taken: U2, U3 and the definition of done as amended; the signal's
+   fields added to the general API's unreleased version 10 in place, a released version never
+   changing; and the four-way status with refused calls recorded, which ADR 0012 records.
+
 ## Definition of done
 
 - Every requirement above is implemented, tested at its boundary, and documented in permanent docs.
 - After the switch, at least one release ships on a line alone, and its tag, changelog and npm
   packages are that line's alone.
-- Live on Claude Code: a session whose plugin speaks an older agent API version than the server is
-  marked in the sessions view, and a session on a plugin released by this effort is told at register
-  when it is behind.
+- Live on Claude Code: a session whose bridge speaks an older general API version than the server is
+  marked in the sessions view, and a session on a bridge released by this effort is told at register
+  when it is behind (ruling 6).
 - The repository passes its documented checks in CI.

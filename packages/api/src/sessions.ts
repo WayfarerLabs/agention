@@ -191,6 +191,23 @@ export const sessionsQuery = z.object({
 });
 export type SessionsQuery = z.infer<typeof sessionsQuery>;
 
+// How the API version a session's Agention bridge last stated stands with the
+// versions the server serves, from the oldest to its own.
+export const bridgeVersion = z
+  .enum(["current", "behind", "too_old", "too_new"])
+  .describe(
+    "How the API version the session's Agention bridge last stated, on a call by its approved " +
+      "key, stands with the server's: current; behind, served but older than the server's own, " +
+      "so the bridge cannot use everything the server offers; too_old, older than any the " +
+      "server serves, so its calls are refused; or too_new, newer than the server's, so its " +
+      "calls are refused. Behind and too old are fixed by updating the Agention plugin, or " +
+      "agention-mcp where it runs on its own, on the agent's host and restarting the session; " +
+      "too new by upgrading the server or pinning the plugin to the server's release. Absent " +
+      "while the session is without an approved registration, or stopped unless its bridge has " +
+      "been refused since it stopped, and before its bridge has stated a version.",
+  );
+export type BridgeVersion = z.infer<typeof bridgeVersion>;
+
 // A session as the operator's sessions view shows it: its presence; its
 // approved registrations, each by its id and code; its status with the latest
 // entry's note and when that entry was written, absent until it first reports;
@@ -200,8 +217,9 @@ export type SessionsQuery = z.infer<typeof sessionsQuery>;
 // in all its threads, and how many of those are blocking, which is what waits
 // on the operator. The operator can never archive a thread holding an ask open
 // to them, so their thread list shows every thread these asks are in. It also
-// carries the operator's group for it, absent when it is in none, and its tags,
-// in name order.
+// carries the operator's group for it, absent when it is in none, its tags, in
+// name order, and how the API version its bridge speaks stands with the
+// server's while it is live.
 export const sessionSummary = z.object({
   session: name,
   created_at: z.string(),
@@ -215,6 +233,7 @@ export const sessionSummary = z.object({
   unread_updates: sequence,
   threads: z.object({ total: sequence, unread: sequence, stranded: sequence }),
   open_asks: z.object({ count: sequence, blocking_count: sequence }),
+  bridge_version: bridgeVersion.optional(),
 });
 export type SessionSummary = z.infer<typeof sessionSummary>;
 

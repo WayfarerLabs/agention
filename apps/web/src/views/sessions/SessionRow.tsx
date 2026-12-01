@@ -1,4 +1,8 @@
-import type { Registration, SessionSummary } from "@wayfarerlabs/agention-api";
+import type {
+  BridgeVersion as BridgeVersionStanding,
+  Registration,
+  SessionSummary,
+} from "@wayfarerlabs/agention-api";
 import { createContext, type ReactNode, useContext, useId, useRef, useState } from "react";
 import type { Agents } from "../../api.ts";
 import { MenuItem, OptionsMenu, PageHeading } from "../../components.tsx";
@@ -232,9 +236,10 @@ function TitleAndPercent({ status }: { status: SessionSummary["status"] }) {
 }
 
 // Summary is a session's head, the heading given beside its options, over
-// when it was last seen and its facts, and, beneath, the question its
-// options ask before revoking a credential. The options are named for the
-// session unless the caller names them (optionsLabel).
+// when it was last seen and its facts, and, beneath, a notice while its
+// bridge is behind the server or refused by it (BridgeVersion) and the
+// question its options ask before revoking a credential. The options are
+// named for the session unless the caller names them (optionsLabel).
 function Summary({
   agent,
   session,
@@ -285,6 +290,7 @@ function Summary({
         <Recency session={session} />
         <SessionFacts agent={agent} session={session} />
       </div>
+      {session.bridge_version !== undefined && <BridgeVersion standing={session.bridge_version} />}
       <Revocation
         asking={revoking}
         stop={() => setRevoking(undefined)}
@@ -293,6 +299,43 @@ function Summary({
       />
     </>
   );
+}
+
+// BridgeVersion says, on a live session whose bridge speaks an API version
+// other than the server's, what that costs and how the operator fixes it: in
+// the warning's tone for a bridge behind the server, which still works, and
+// in the danger's for one the server refuses, which cannot. It shows on the
+// row and in the open session alike, so the fix is read without opening the
+// session; a current bridge shows nothing.
+function BridgeVersion({ standing }: { standing: BridgeVersionStanding }) {
+  switch (standing) {
+    case "current":
+      return null;
+    case "behind":
+      return (
+        <p className="notice warning">
+          This session's Agention bridge is older than the server and can't use everything it
+          offers. Update the Agention plugin (or agention-mcp, where it runs on its own) on this
+          agent's host to its newest release, and restart the session.
+        </p>
+      );
+    case "too_old":
+      return (
+        <p className="notice danger">
+          This session's Agention bridge is too old for this server, which refuses its calls. Update
+          the Agention plugin (or agention-mcp, where it runs on its own) on this agent's host to
+          its newest release, and restart the session.
+        </p>
+      );
+    case "too_new":
+      return (
+        <p className="notice danger">
+          This session's Agention bridge is newer than this server, which refuses its calls. Upgrade
+          the Agention server to a release that serves the bridge's version, or pin the Agention
+          plugin on this agent's host to the server's release, and restart the session.
+        </p>
+      );
+  }
 }
 
 // Recency is the line under a session's head saying when it was last seen,

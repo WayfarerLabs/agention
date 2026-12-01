@@ -243,6 +243,10 @@ export function threadsSeen(scope: string, lead: Lead = mostPressing): string {
           JOIN live_messages lw ON lw.thread_id = w.thread_id AND lw.seq = w.seq
           WHERE w.thread_id = joined.id ORDER BY w.seq DESC, w.ask LIMIT 1
         ), NULL) AS latest_withdrawal,
+        -- Besides quiet, the session is not live: no approved registration,
+        -- or stopped. bridgeVersionOf (presence.ts) reads live the same way,
+        -- but for a stopped session whose refused bridge has called since,
+        -- which can read no thread either, so it stays stranded here.
         joined.unread_by_other AND (
           joined.quiet OR NOT joined.credential_active OR joined.session_state IS 'stopped'
         ) AS stranded

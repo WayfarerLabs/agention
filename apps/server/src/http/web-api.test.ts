@@ -510,13 +510,22 @@ describe("the sessions view", () => {
     expect(await attention()).toEqual({
       unread_threads: 1,
       pending_registrations: 0,
+      refused_bridges: 0,
     } satisfies AttentionCounts);
     const waiting = newAgentKey();
     await harness.register(waiting, "builder", "side");
     await markRead();
-    expect(await attention()).toEqual({ unread_threads: 0, pending_registrations: 1 });
+    expect(await attention()).toEqual({
+      unread_threads: 0,
+      pending_registrations: 1,
+      refused_bridges: 0,
+    });
     await harness.web("POST", `/registrations/${harness.registrationId(waiting)}/reject`);
-    expect(await attention()).toEqual({ unread_threads: 0, pending_registrations: 0 });
+    expect(await attention()).toEqual({
+      unread_threads: 0,
+      pending_registrations: 0,
+      refused_bridges: 0,
+    });
   });
 
   it("starts the operator's thread on a session, which the session's next wait reports", async () => {

@@ -1,4 +1,5 @@
 import {
+  type BridgeVersion,
   formatTimestamp,
   maxListed,
   type PublicKey,
@@ -25,6 +26,7 @@ import { invalidInput, notAllowed } from "../errors.ts";
 import { authorizeScope, type Identity } from "../identity.ts";
 import { findOperator, sessionActorId } from "./directory.ts";
 import { decodeCursor, encodeCursor } from "./opaque-cursors.ts";
+import { bridgeVersionOf } from "./presence.ts";
 import type { Store } from "./store.ts";
 import { pageOf, quietOf, threadsSeen, viewerAndCutoff } from "./thread-reads.ts";
 import { authorizeSession, type SessionTarget } from "./threads.ts";
@@ -325,6 +327,7 @@ interface SessionRow {
   name: string;
   created_at: number;
   last_seen_at: number | null;
+  bridge_version: BridgeVersion | null;
   quiet: number;
   latest_seq: number | null;
   state: WorkState | null;
@@ -350,12 +353,13 @@ const sessionOrder = `
 // registrations; its status, with the latest entry's note and when that entry
 // was written; how many of its log's entries the operator has not read; how
 // many of its threads they have not archived, with how many of those hold
-// messages they have not read and how many are stranded; and how many asks
-// are open in all its threads, with how many of those are blocking. The
-// operator can never archive a thread holding an ask open to them, as
-// archiveThread refuses, so the thread list shows every thread these asks are
-// in. The thread counts and the ask counts each come from one statement for
-// every session of the page.
+// messages they have not read and how many are stranded; how many asks are
+// open in all its threads, with how many of those are blocking; and, while
+// it is live, how the API version its bridge last stated stands with the
+// server's (bridgeVersionOf). The operator can never archive a thread
+// holding an ask open to them, as archiveThread refuses, so the thread list
+// shows every thread these asks are in. The thread counts and the ask counts
+// each come from one statement for every session of the page.
 export function listSessions(store: Store, identity: Identity, query: SessionsQuery): SessionsPage {
   const { db } = store;
   const position =
@@ -380,6 +384,7 @@ export function listSessions(store: Store, identity: Identity, query: SessionsQu
       .prepare(
         `SELECT * FROM (
            SELECT s.id, s.agent_id, s.name, s.created_at, s.last_seen_at,
+             ${bridgeVersionOf("s")} AS bridge_version,
              ${quietOf("s")} AS quiet,
              u.seq AS latest_seq, u.state, u.outcome, u.title, u.goal, u.percent, u.note,
              u.created_at AS updated_at,
@@ -488,6 +493,7 @@ export function listSessions(store: Store, identity: Identity, query: SessionsQu
       unread_updates: (row.latest_seq ?? 0) - row.read_seq,
       threads: threads.get(row.id) ?? { total: 0, unread: 0, stranded: 0 },
       open_asks: asks.get(row.id) ?? { count: 0, blocking_count: 0 },
+      ...(row.bridge_version === null ? {} : { bridge_version: row.bridge_version }),
     });
     const last = page.rows.at(-1);
     return {

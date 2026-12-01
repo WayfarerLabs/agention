@@ -1120,15 +1120,21 @@ Agents keep working while their plugins catch up. The bridge and the server stat
 version of the general API they speak, which a release changes when it changes what agents send or
 read:
 
-- A server serves the bridges of earlier releases, back to the oldest version it still serves.
+- A server serves the bridges of earlier releases, back to the oldest version it still serves. While
+  a running session's bridge speaks an older version than the server's, the sessions view shows a
+  warning on its row ([The sessions view](web-ui.md#the-sessions-view)), and its agent tells you at
+  its terminal when it registers: the bridge can't use everything the server offers until you update
+  the plugin on that agent's host and restart the session.
 - A bridge refuses a server older than itself, and a server refuses a bridge older than the oldest
   it still serves. Either way, the agent tells you at its terminal what to update: the server to the
-  plugin's release or later, or the plugin to the server's release. Nothing is recorded on the
-  server, so no registration is left waiting for approval.
+  plugin's release or later, or the plugin to the server's release. No registration is left waiting
+  for approval; a session already approved is marked in red in the sessions view, too old or too
+  new, and counted on the **Sessions** tab ([The sessions view](web-ui.md#the-sessions-view)).
 - Once, the plugin of every release from before the bridge moved to the general API stops working
   with a server that no longer serves the agent API it calls: each session's first call is refused,
   and its agent tells you to update the Agention plugin and restart the session. Upgrade the server
-  and the plugins together.
+  and the plugins together. After upgrading the server, each running session on such a plugin shows
+  in red as too old in the sessions view once it calls, until you update its plugin and restart it.
 - A session runs the bridge its plugin pinned when it started, so after updating a plugin, restart
   its sessions, resuming each to keep its conversation. `npx` fetches the new bridge as the first of
   them starts.
@@ -1262,6 +1268,7 @@ answered `rate_limited` with a `Retry-After` header.
 | Passkey links that fail, at the link or at the passkey                                     | Shared      | 20    | 1 every 6 seconds  |
 | General API requests with a live API key                                                   | One per key | 60    | 1 per second       |
 | General API requests whose API key fails, or that carry neither a key nor a signed request | Shared      | 60    | 1 per second       |
+| Refused for their API version, naming an approved agent key, recorded while within budget  | One per key | 60    | 1 per second       |
 
 A key's budget counts every request its session makes, each upload, each file fetched and each read
 a tool makes on the way included: a message of ten files is at least eleven requests.
@@ -1270,6 +1277,9 @@ Apart from these rates, an API key or a browser session holds at most 4 of the w
 (`GET /wait`) at once, however fast it starts them: one more is refused as `rate_limited`, with a
 `Retry-After` of a second, and no held wait ends to make room for it. A wait gives its place back as
 it ends, however it ends, and one of `wait=0`, which answers at once, is not counted.
+
+A request refused for the API version it states is answered the same whatever its budget: past it,
+the server only stops recording that version for the sessions view.
 
 The shared budgets other than registrations are spent only by requests that fail, after they have
 been checked, so exhausting one refuses only further failures, never a valid agent key, API key,

@@ -52,8 +52,8 @@ function earlierDatabase(): void {
           created_at, last_seq)
         VALUES (1, 1, 2, 1, 'Ship it?', 1, 1);
       INSERT INTO messages (thread_id, seq, session_id, session_pos, actor_id, created_at,
-          request_id, digest, text)
-        VALUES (1, 1, 1, 1, 2, 1, 'r-1', zeroblob(32), 'Ready.');
+          request_id, digest, text, method)
+        VALUES (1, 1, 1, 1, 2, 1, 'r-1', zeroblob(32), 'Ready.', 'signed_request');
     `);
   });
   chmodSync(file, 0o600);

@@ -12,7 +12,7 @@
   "tags": [
     {
       "name": "api",
-      "description": "The general API, which every client but the web UI calls: a program the operator runs, with an API key the operator created in Settings, and an agent's session, with requests its key signs. Each operation requires one scope, which the credential must hold, and the server decides which callers may call each; one a caller may not call, or whose scope it lacks, answers not_found. Every request states in Agention-API the version its client speaks, and every answer the version the server speaks; every change to the contract is a new version, and an answer leaves out the fields added after the version the request states."
+      "description": "The general API, which every client but the web UI calls: a program the operator runs, with an API key the operator created in Settings, and an agent's session, with requests its key signs. Each operation requires one scope, which the credential must hold, and the server decides which callers may call each; one a caller may not call, or whose scope it lacks, answers not_found. Every request states in Agention-API the version its client speaks, and every answer the version the server speaks; a released version's contract never changes, a later change being a new version, and an answer leaves out the fields added after the version the request states."
     }
   ],
   "paths": {
@@ -2367,6 +2367,12 @@
                       "minimum": 0,
                       "maximum": 9007199254740991,
                       "description": "The registrations waiting for approval; absent for a caller without sessions:read."
+                    },
+                    "refused_bridges": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991,
+                      "description": "The sessions whose bridge_version is too_old or too_new, whose calls the server refuses; absent for a caller without sessions:read."
                     }
                   },
                   "required": [
@@ -9711,6 +9717,16 @@
               "count",
               "blocking_count"
             ]
+          },
+          "bridge_version": {
+            "type": "string",
+            "enum": [
+              "current",
+              "behind",
+              "too_old",
+              "too_new"
+            ],
+            "description": "How the API version the session's Agention bridge last stated, on a call by its approved key, stands with the server's: current; behind, served but older than the server's own, so the bridge cannot use everything the server offers; too_old, older than any the server serves, so its calls are refused; or too_new, newer than the server's, so its calls are refused. Behind and too old are fixed by updating the Agention plugin, or agention-mcp where it runs on its own, on the agent's host and restarting the session; too new by upgrading the server or pinning the plugin to the server's release. Absent while the session is without an approved registration, or stopped unless its bridge has been refused since it stopped, and before its bridge has stated a version."
           }
         },
         "required": [

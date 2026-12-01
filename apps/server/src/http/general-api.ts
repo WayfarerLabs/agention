@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import type { FailureRecorder } from "../audit/record.ts";
 import type { Store } from "../store/index.ts";
+import type { GeneralApiEnv } from "./general-api-version.ts";
 import { generalOperations } from "./general-operations.ts";
 import { addOperations, type IdentityEnv, type Services } from "./operations.ts";
 import type { RateBudgets } from "./rates.ts";
@@ -28,10 +29,11 @@ export interface GeneralApiOptions {
 // request, as Authorization: Bearer, and the bearer's form chooses which
 // verifies it. The version and the cookie refusal are checked before this
 // mount's routes, on its paths alone (requireGeneralApi), since a check
-// added here would reach the paths of every other mount under /api.
-export function generalApi(options: GeneralApiOptions): Hono<IdentityEnv> {
+// added here would reach the paths of every other mount under /api; the
+// version a request states reaches the routes from there.
+export function generalApi(options: GeneralApiOptions): Hono<IdentityEnv & GeneralApiEnv> {
   const { store, origin, budgets, recordFailure, shutdown, log } = options;
-  const api = new Hono<IdentityEnv>();
+  const api = new Hono<IdentityEnv & GeneralApiEnv>();
   const seen = seenMarker(store, log);
   addRegistration(api, { store, origin, budgets, seen });
   addOperations(api, generalOperations, {

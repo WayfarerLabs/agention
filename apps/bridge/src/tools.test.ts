@@ -332,6 +332,32 @@ describe("the general API version", () => {
     }
   });
 
+  it.each([
+    ["a pending", pending],
+    ["an approved", { ...pending, status: "approved", agent: "builder", session: "main" }],
+    ["a rejected", { ...pending, status: "rejected" }],
+  ])(
+    "adds a sentence to %s register answer from a newer server, and nothing else",
+    async (_, body) => {
+      // A rejected key is replaced and registered again, which the same
+      // answer reports once more.
+      const bridge = await harness.bridge();
+      answerWith(200, body, String(generalApi.version));
+      const { message: own, ...fields } = await bridge.ok("register");
+      for (const version of [String(generalApi.version + 1), "99999999999999999999"]) {
+        answerWith(200, body, version);
+        const { message: told, ...newer } = await bridge.ok("register");
+        expect([version, newer]).toEqual([version, fields]);
+        expect([typeof own, typeof told]).toEqual(["string", "string"]);
+        const [ownText, toldText] = [own as string, told as string];
+        expect([toldText.startsWith(`${ownText} `), toldText.length > ownText.length + 1]).toEqual([
+          true,
+          true,
+        ]);
+      }
+    },
+  );
+
   it("leaves an answer without Agention's JSON, such as a proxy's, to the problem it names", async () => {
     const bridge = await harness.bridge();
     harness.beforeRequest = () => new Response("Bad Gateway", { status: 502 });

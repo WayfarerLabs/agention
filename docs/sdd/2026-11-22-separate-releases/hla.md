@@ -16,10 +16,12 @@ Three changes, each complete on its own:
 2. **A newer bridge against an older server.** Both sides word a version mismatch in terms that hold
    when the lines' versions differ (C3), and a new gate runs the bridge at HEAD against the newest
    released server of each older agent API version (C5).
-3. **The plugin-is-behind signal.** The server records the agent API version each session's bridge
-   states and marks a session whose bridge is behind in the sessions view and the operator API (U2);
-   a bridge from this effort on sees from the server's own answers that it is behind and says so in
-   its register answer (U3). Neither needs a change to the agent contract.
+3. **The bridge version signal.** The server records the API version each session's bridge states,
+   on calls it serves and on calls it refuses for that version when it can tie them to the session,
+   and marks a session whose bridge is behind, or refused as too old or too new, in the sessions
+   view and the general API's sessions read (U2); a bridge from this effort on sees from the
+   server's own answers that it is behind and says so in its register answer (U3). It lands on its
+   own, before the split (FRD rulings 6 and 7).
 
 ```mermaid
 flowchart LR
@@ -218,32 +220,37 @@ is also why one server per older version suffices (FRD ruling 4). The gate drive
 sessions, since released servers approve only through a passkey; the low-level design measures its
 run time against CI's limit for the `check` job.
 
-## 3. The plugin-is-behind signal
+## 3. The bridge version signal
 
 ### What the server records
 
-The session row gains the agent API version stated on its last approved call (1 when the header is
-missing), written on the path that already marks the session seen, and only when it changes. A
-column rather than a value in memory, so the mark appears right after a server upgrade, before the
-session calls again. The store adds it with an append-only migration.
+The session row gains the API version its bridge stated on its last call the server could tie to it:
+a served call on the path that already marks the session seen, or a call refused for its version
+whose token an approved registration's key signed, including a bridge from before the general API
+calling the retired agent API, whose versions the general API's continue. Recording a refused call
+changes nothing about the refusal and never marks the session seen. A column rather than a value in
+memory, so the mark appears right after a server upgrade, before the session calls again. The store
+adds it with an append-only migration.
 
-### When a session is behind
+### How a session stands
 
-A session is behind when its recorded version is below the server's own. A session with no recorded
-call yet is not marked. Every released bridge states its version or, before 0.3.0, none, which reads
-as 1, so this covers them all (U2).
+While a session is live, having not reported `stopped` and holding an active credential (FRD ruling
+5), its bridge is too new above the server's version, too old below the oldest it serves, behind
+below its own, and current otherwise. A session with no recorded call is not marked. Behind still
+works; too old and too new are refused on every call, so they are marked differently (FRD ruling 7).
 
 ### Where it shows
 
-- **Sessions view**: the session's row carries a notice saying the server offers features its plugin
-  cannot use, and the fix: update the Agention plugin on that agent's host to its newest release and
-  restart the session. A current session shows nothing.
-- **Operator API**: the sessions read gains a field carrying the same status, which is additive and
-  stays in operator API v1, and the generated OpenAPI document shows it.
-- **Register answer**: every answer already states the server's agent API version, so a bridge from
-  this effort on that sees a newer server than itself adds a sentence to its register answer asking
-  the agent to tell the operator, without failing the call (U3). The agent contract does not change,
-  so the agent API version does not move.
+- **Sessions view**: the session's row, and the session opened beside the rows, carry a warning for
+  a bridge that is behind and an alarm for one refused, each with its fix: update the Agention
+  plugin, or the bridge where it runs on its own, and restart the session; or, for a bridge newer
+  than the server, upgrade the server. A current session shows nothing. The Sessions tab's badge
+  counts refused sessions beside the registrations waiting.
+- **General API**: the sessions read gains the status and the attention read the refused count. They
+  join the general API's version 10 in place, since no release has it yet (FRD ruling 8).
+- **Register answer**: every answer already states the server's general API version, so a bridge
+  from this effort on that sees a newer server than itself adds a sentence to its register answer
+  asking the agent to tell the operator, without failing the call (U3).
 
 ## Alternatives considered
 
@@ -263,8 +270,8 @@ as 1, so this covers them all (U2).
 
 ## Documentation
 
-- A new ADR 0005, "Separate release lines", supersedes ADR 0001's "One version covers the server,
-  the bridge and the plugins", and ADR 0001's status names it.
+- A new ADR, "Separate release lines", supersedes ADR 0001's "One version covers the server, the
+  bridge and the plugins", and ADR 0001's status names it.
 - `docs/architecture.md`: "Source and packages" (the server-only contract), "Versions", "Generated
   plugins", "Agent bridge" (the refusal), "HTTP API" (the refusal wording), "Store" (the recorded
   version), "Web UI" (the notice).
@@ -284,7 +291,7 @@ as 1, so this covers them all (U2).
   the contract packages), and `docs/review-checklist.md` or `docs/live-testing.md` where they name
   releases, the one version or a moved contract module.
 - The comments in `.github/workflows/release-please.yml` and `release.yml` that name `v*`.
-- The generated OpenAPI document, for the operator API's new field.
+- The generated OpenAPI document, for the general API's new field.
 
 ## Risks
 

@@ -568,7 +568,9 @@ From the top:
   [Approving agents](operator-guide.md#approving-agents) describes: for an existing session, a
   button each for that session and for a new one, the group and tags starting from the session's
   own. The **Sessions** tab counts the registrations waiting, and approving or rejecting them clears
-  the count. Until some agent has a session, the view explains instead how a registration arrives.
+  the count; it also counts the running sessions whose bridge the server refuses, described below,
+  until each calls with a bridge the server serves. Until some agent has a session, the view
+  explains instead how a registration arrives.
 - Everything in the view that stands for threads is a link opening the thread list on those threads
   alone, with no other filter on: a group's, an agent's or a session's name, a count of threads, the
   envelope, **Blocked on you**, open asks and stranded threads, each within the header or row it
@@ -615,6 +617,24 @@ From the top:
     **Blocked on you** shows once, before its open asks, as on an agent's header;
   - its unread updates, such as **2 new updates**;
   - and its latest update's note, cut to fit, with none after the server marked it working.
+
+  Beneath, while the session holds an approved credential and has not stopped, or its bridge has
+  been refused since it stopped, a notice says when its Agention bridge speaks another version of
+  the server's API than the server's own:
+
+  - **Behind**, in the warning's color: the bridge is older than the server and can't use everything
+    it offers, though it works. Update the Agention plugin on that agent's host to its newest
+    release (or `agention-mcp`, where it runs on its own), then restart the session; it can resume
+    to keep its conversation. The agent hears the same from its `register` call.
+  - **Too old**, in red: the server no longer serves the bridge's version and refuses its calls, as
+    after upgrading the server past a plugin from before the general API. The fix is the same:
+    update the plugin and restart the session.
+  - **Too new**, in red: the bridge speaks a version newer than the server's, which refuses its
+    calls. Upgrade the Agention server to a release that serves it, or pin the plugin on that host
+    to the server's release, then restart the session.
+
+  The notice shows on the row and on the open session alike, and goes once the session calls with a
+  bridge the server speaks, which its first call, `register`, does.
 
   Opening a session lets its title wrap whole and shows its goal over a bar of how far it has come,
   its credentials and its log: what each update changed, newest first, with its note, and **inferred

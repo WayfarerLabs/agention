@@ -47,53 +47,56 @@ disagreement is the finding.
   than the origin's host, an oversized body (413), and a body without a declared length (411)
   (`docs/architecture.md` "HTTP API"). The agent API's place, `/api/agent` and every path under it,
   refusing every method as `unsupported_version` with the answer to update the plugin, stating
-  `Agention-Agent-API: 10`, before authentication or the body checks, and recording nothing. The
-  settings and transcription operations reaching the browser session alone, each unknown to a
-  session; every voice change refused without a recent sign-in; a base URL the rule refuses in any
-  spelling of a refused address; a changed base URL clearing the key; no answer or log carrying a
-  key or a provider's body; and each provider failure, against a local stub provider
-  (`docs/architecture.md` "Voice"). The general API (`/api/`) with keys created in Settings, driven
-  with `curl` from the served documentation alone: a key of each scope reading and writing what its
-  scope grants, a write or an approval refused to a read key as `not_found`, a session's own status,
-  thread list and wait refused to a key as `not_found`, a cookie on the general API and a key on the
-  web mount refused, a mistyped, revoked or expired key refused with one and the same answer, the
-  key, passkey, settings, transcription and notification operations answered `not_found` to a key
-  holding every scope a key may, a key created with any other scope refused, a request without
-  `Agention-API`, or with a version above or below those served, refused as `unsupported_version`
-  and every answer stating `Agention-API`, `/api/operator` and every path under it refused as
-  `unsupported_version` naming the general API, and the API key budget; a session's signed requests
-  on the general API, a token refused on another method or path and one made for the server's origin
-  alone refused, a message each method wrote answering its `method`, and the web UI marking a key's
-  message as the operator's, by program; the operator's wait across sessions, answering at once,
-  woken by a message in another session, never woken twice for one message when its `since` is
-  passed back, continuing a full page, and ending at once with its refusal when its key is revoked
-  or expires and when the browser session holding it on the web mount signs out or loses its
-  passkey; and `--api-docs`: the page at `/docs/api/` and `/docs/api/openapi.json` without sign-in,
-  `/docs/api` leading to the page, the page running no script, the document equal to
-  `docs/api/openapi.json` at the head, and without the flag every path under `/docs/api` the JSON
-  `not_found` (`docs/architecture.md` "HTTP API", "API documentation" and "Authentication";
-  `docs/operator-api.md`). The general API's `saved-views` operations with a key of each scope:
-  `saved-views:read` listing the views, `saved-views:write` saving, renaming, replacing and removing
-  them, a name another view has refused as `conflict`, a list the thread list refuses as
-  `invalid_input` naming the part, and each refused as `not_found` to a key without its scope; a tag
-  renamed with `sessions:write` renaming it in the views naming it (`docs/architecture.md` "Saved
-  views"); and a `saved-views:write` key's replace of Blocking asks, which notifies, with a list
-  that has search on ending its notifying, which Settings' Notify switch then shows off, a replace
-  with a list that has none keeping it, and its removal of a notifying view ending it, the listed
-  views carrying no sign of which notify (`docs/architecture.md` "Notifications"). The file routes
-  on every mount, the general API with a key of each threads scope among them: an upload's answer,
-  each of its refusals by its code and status (chunked, over 100 MiB, the pending limits by count
-  and bytes, `storage_full` with the disk filled, a length that does not match), a message naming
-  another writer's, another session's, an expired or an attached upload refused alike, `keep` on a
-  replacement; a file read with each single range, several ranges answered whole, a range outside
-  the file answered 416 with `Content-Range`, `HEAD`, and a `file` reference that is not the file's,
-  and another session's thread, `not_found`; on the general API, an upload or its removal refused to
-  a key without `threads:write` and a list or read refused to one without `threads:read`, as
-  `not_found`, removing an attached file refused, and the file still reading, and a revoked key's
-  transfer stopped within a chunk; and the listener's deadlines, an idle body cut at 30 seconds with
-  a 408 carrying the security headers and, on the general API, the version, a request body cut at 30
-  seconds whole, and an upload trickling past that finishing (`docs/architecture.md` "HTTP API" and
-  "Serving").
+  `Agention-Agent-API: 10`, before the body checks, and recording nothing but, for a token an
+  approved key signed as those bridges did, the version it states on its session, 1 with none, with
+  no last seen, audit event or failure, and nothing for an unknown key, a bad signature or another
+  audience, nor past the key's budget for refused calls, the answer the same throughout; a stopped
+  session whose refused bridge calls again marked once more. The settings and transcription
+  operations reaching the browser session alone, each unknown to a session; every voice change
+  refused without a recent sign-in; a base URL the rule refuses in any spelling of a refused
+  address; a changed base URL clearing the key; no answer or log carrying a key or a provider's
+  body; and each provider failure, against a local stub provider (`docs/architecture.md` "Voice").
+  The general API (`/api/`) with keys created in Settings, driven with `curl` from the served
+  documentation alone: a key of each scope reading and writing what its scope grants, a write or an
+  approval refused to a read key as `not_found`, a session's own status, thread list and wait
+  refused to a key as `not_found`, a cookie on the general API and a key on the web mount refused, a
+  mistyped, revoked or expired key refused with one and the same answer, the key, passkey, settings,
+  transcription and notification operations answered `not_found` to a key holding every scope a key
+  may, a key created with any other scope refused, a request without `Agention-API`, or with a
+  version above or below those served, refused as `unsupported_version` and every answer stating
+  `Agention-API`, `/api/operator` and every path under it refused as `unsupported_version` naming
+  the general API, and the API key budget; a session's signed requests on the general API, a token
+  refused on another method or path and one made for the server's origin alone refused, a message
+  each method wrote answering its `method`, and the web UI marking a key's message as the
+  operator's, by program; the operator's wait across sessions, answering at once, woken by a message
+  in another session, never woken twice for one message when its `since` is passed back, continuing
+  a full page, and ending at once with its refusal when its key is revoked or expires and when the
+  browser session holding it on the web mount signs out or loses its passkey; and `--api-docs`: the
+  page at `/docs/api/` and `/docs/api/openapi.json` without sign-in, `/docs/api` leading to the
+  page, the page running no script, the document equal to `docs/api/openapi.json` at the head, and
+  without the flag every path under `/docs/api` the JSON `not_found` (`docs/architecture.md` "HTTP
+  API", "API documentation" and "Authentication"; `docs/operator-api.md`). The general API's
+  `saved-views` operations with a key of each scope: `saved-views:read` listing the views,
+  `saved-views:write` saving, renaming, replacing and removing them, a name another view has refused
+  as `conflict`, a list the thread list refuses as `invalid_input` naming the part, and each refused
+  as `not_found` to a key without its scope; a tag renamed with `sessions:write` renaming it in the
+  views naming it (`docs/architecture.md` "Saved views"); and a `saved-views:write` key's replace of
+  Blocking asks, which notifies, with a list that has search on ending its notifying, which
+  Settings' Notify switch then shows off, a replace with a list that has none keeping it, and its
+  removal of a notifying view ending it, the listed views carrying no sign of which notify
+  (`docs/architecture.md` "Notifications"). The file routes on every mount, the general API with a
+  key of each threads scope among them: an upload's answer, each of its refusals by its code and
+  status (chunked, over 100 MiB, the pending limits by count and bytes, `storage_full` with the disk
+  filled, a length that does not match), a message naming another writer's, another session's, an
+  expired or an attached upload refused alike, `keep` on a replacement; a file read with each single
+  range, several ranges answered whole, a range outside the file answered 416 with `Content-Range`,
+  `HEAD`, and a `file` reference that is not the file's, and another session's thread, `not_found`;
+  on the general API, an upload or its removal refused to a key without `threads:write` and a list
+  or read refused to one without `threads:read`, as `not_found`, removing an attached file refused,
+  and the file still reading, and a revoked key's transfer stopped within a chunk; and the
+  listener's deadlines, an idle body cut at 30 seconds with a 408 carrying the security headers and,
+  on the general API, the version, a request body cut at 30 seconds whole, and an upload trickling
+  past that finishing (`docs/architecture.md` "HTTP API" and "Serving").
 - **Agent bridge**, started the way the plugin declares it: for the head under test, the plugins
   rendered against its packed bridge (`CONTRIBUTING.md` "Generated plugins"), whose entry is
   `npx -y --package=<tarball> agention-mcp`; the published bridge from npm only when the charter
@@ -113,11 +116,14 @@ disagreement is the finding.
   with what the operator upgrades, and a bridge an earlier release published against the server at
   the head, which it serves at or above the oldest version and otherwise refuses with the answer to
   update the plugin, a bridge from before the general API refused on its first call with that answer
-  and nothing recorded, where the charter names those releases; the agent compatibility gate covers
-  the latter on every change (`CONTRIBUTING.md` "The agent API"). Threads named by their numbers
-  across the system on every surface: another session's number answering as a number never given, an
-  old web address and an older service worker's notification opening their threads, and the
-  operator's search for `#123`.
+  and nothing recorded but, once its key is approved, its version, where the charter names those
+  releases; the agent compatibility gate covers the latter on every change (`CONTRIBUTING.md` "The
+  agent API"). The bridge at the head against a server whose general API version is newer, its
+  `register` message at every status asking the agent to have the operator update the plugin and
+  restart the session, with no other field changed. Threads named by their numbers across the system
+  on every surface: another session's number answering as a number never given, an old web address
+  and an older service worker's notification opening their threads, and the operator's search for
+  `#123`.
 - **Generated plugins** on Claude Code and Codex, and the usage skill as an agent actually follows
   it. Codex runs only basic plugin-integration prompts, an operator bound.
 - **The web UI's files**, served by the packed server: each script and style sheet sent as Brotli to
@@ -191,25 +197,31 @@ disagreement is the finding.
   old its status is, its open asks in the thread list's words and its threads' roll-up, the links
   from a row, an agent and a group, their names and every chip standing for threads among them, to
   the thread list filtered to them, folding nothing, and from a row's and an agent's stranded flag
-  to their stranded threads, a row opening its session and reading its log, the Sessions tab's count
-  of registrations waiting falling as they are approved or rejected, their rows atop the agents
-  while any do, the Threads tab's count of unread threads falling as they are read or archived, and
-  the folds kept, on a phone's width too; the operator's session groups and tags: a session's group
-  and an agent's and a session's tags picked from their options, each pick applied at once, by
-  pointer and by the keys, the pickers beside the menu on a wide screen and as a sheet on a phone,
-  the chips that show them in their colors in both color schemes, and Settings' groups and tags,
-  with create, rename, its refusal of a name another group or tag has, recolor, removal, asked
-  first, and the groups' order by their buttons and by dragging, followed by the sessions view;
-  saved views: the list's **Saved views** first in its head, named with the views current, its sheet
-  from the bottom on a phone and as a panel side by side, a view saved, opened in another browser to
-  the same list, its link, Back and a reload behaving as the address's, current with its filters
-  chosen in another order, replaced only once asked, and `g v` opening the sheet from a thread, from
-  Sessions and from Settings, on a phone and side by side; Settings' saved views, with rename, its
-  refusal of a name another view has, and removal, asked first; and a view naming a renamed tag
-  still keeping its threads, and one naming a removed group or tag showing the chip as removed with
-  the list kept narrow; the sessions view's arrangement, grouped by group, by agent and by session,
-  sorted alphabetically, by registration time and manually, each way, no group last, its groups
-  moved in the manual order by their buttons and by dragging, and the arrangement kept in the
+  to their stranded threads, a row opening its session and reading its log, a session whose bridge
+  speaks an older general API version than the server's warned of on its row and open beside it, and
+  one whose bridge the server refuses, too old (a plugin from before the general API among them) or
+  too new, marked in red and counted on the Sessions tab, while it runs and holds a credential, and
+  none of it once it has stopped, is revoked or registers with a bridge the server speaks, the
+  general API's sessions read saying the same in `bridge_version` and its attention counts in
+  `refused_bridges`, a refused call's answer unchanged and its last seen unmoved, the Sessions tab's
+  count of registrations waiting falling as they are approved or rejected, their rows atop the
+  agents while any do, the Threads tab's count of unread threads falling as they are read or
+  archived, and the folds kept, on a phone's width too; the operator's session groups and tags: a
+  session's group and an agent's and a session's tags picked from their options, each pick applied
+  at once, by pointer and by the keys, the pickers beside the menu on a wide screen and as a sheet
+  on a phone, the chips that show them in their colors in both color schemes, and Settings' groups
+  and tags, with create, rename, its refusal of a name another group or tag has, recolor, removal,
+  asked first, and the groups' order by their buttons and by dragging, followed by the sessions
+  view; saved views: the list's **Saved views** first in its head, named with the views current, its
+  sheet from the bottom on a phone and as a panel side by side, a view saved, opened in another
+  browser to the same list, its link, Back and a reload behaving as the address's, current with its
+  filters chosen in another order, replaced only once asked, and `g v` opening the sheet from a
+  thread, from Sessions and from Settings, on a phone and side by side; Settings' saved views, with
+  rename, its refusal of a name another view has, and removal, asked first; and a view naming a
+  renamed tag still keeping its threads, and one naming a removed group or tag showing the chip as
+  removed with the list kept narrow; the sessions view's arrangement, grouped by group, by agent and
+  by session, sorted alphabetically, by registration time and manually, each way, no group last, its
+  groups moved in the manual order by their buttons and by dragging, and the arrangement kept in the
   address through a reload, Back and a shared link; a thread the operator starts there, with the
   warning for a session not there to see it, and the agent's reply in it; registration approval,
   with a group and tags picked, rejection, and revocation from past requests and a session's

@@ -415,6 +415,29 @@ describe("the sessions view", () => {
     expect(statusAge("spare")).toBeUndefined();
   });
 
+  it("says on a session's row how its bridge stands with the server, and nothing while it is current", async () => {
+    const standings = ["behind", "too_old", "too_new", "current", undefined] as const;
+    await open([
+      agent(
+        "builder",
+        standings.map((standing, index) =>
+          sessionSummary({
+            session: `s${index}`,
+            ...(standing === undefined ? {} : { bridge_version: standing }),
+          }),
+        ),
+      ),
+    ]);
+    // Each session's notices, by their tone, each a direct child of its row.
+    const tones = standings.map((_, index) =>
+      Array.from(row(`s${index}`).querySelectorAll(":scope > .notice")).map((notice) =>
+        ["warning", "danger"].filter((tone) => notice.classList.contains(tone)),
+      ),
+    );
+    expect(tones).toEqual([[["warning"]], [["danger"]], [["danger"]], [], []]);
+    expect(row("s3").querySelector(".notice")).toBeNull();
+  });
+
   it("follows a header's chip to its threads, folding nothing, and folds by the chevron", async () => {
     await open([
       agent("builder", [

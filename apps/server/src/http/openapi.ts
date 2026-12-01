@@ -59,7 +59,8 @@ const mounts: readonly Mount[] = [
       "the credential must hold, and the server decides which callers may call each; one a " +
       "caller may not call, or whose scope it lacks, answers not_found. Every request states in " +
       `${generalApiHeader} the version its client speaks, and every answer the version the ` +
-      "server speaks; every change to the contract is a new version, and an answer leaves out " +
+      "server speaks; a released version's contract never changes, a later change being a new " +
+      "version, and an answer leaves out " +
       "the fields added after the version the request states.",
     prefix: "/api",
     declarations: [registration, ...generalOperations],
