@@ -4,7 +4,9 @@
 - Date: 2026-11-24
 - Requirements: [FRD](frd.md), R1 to R17
 - Research: [prior-art research](prior-art-research.md)
-- Code facts cite `apps/server/src/` as `S/` and `packages/api/src/` as `A/`, at `main` e69bf39
+- Code facts cite `apps/server/src/` as `S/` and `packages/api/src/` as `A/`, at `main` e69bf39;
+  "Viewer (P2)" is at `main` e058ea97, after the general API (ADR 0011) replaced the operator API,
+  and [`audit-read-lld.md`](audit-read-lld.md) designs it
 
 This effort adds an audit log to the Agention server:
 
@@ -13,7 +15,8 @@ This effort adds an audit log to the Agention server:
 - an append-only `audit_events` table that is both the system of record and every sink's outbox;
 - a dispatcher that delivers the table to pluggable sinks, at least once, from a cursor per sink:
   standard output and files;
-- then a viewer in Settings with an `audit:read` scope;
+- then reading the log in Agention: in Settings, and through the general API under an `audit:read`
+  scope;
 - then an OTLP/HTTP logs sink (FRD R10).
 
 No agent route, tool or answer changes.
@@ -110,8 +113,9 @@ are recorded the same way once it has: `approveRegistration` refusing a group or
 without `sessions:write`, a scope refusal; and an operation's own check of the credential refusing a
 key revoked or expired since it authenticated, as a long poll's can be.
 
-**Reads of the log** (FRD R14) record nothing: `listAuditEvents` (P2) is a `GET` whose store work
-writes nothing, as review check A18 requires of every read-scope operation.
+**Reads of the log** (FRD R14) record nothing: `listAuditEvents` and `listAuditSinks` (P2) are
+general API `GET`s whose store work writes nothing, as review check A18 requires of every operation
+a read scope grants.
 
 **Cascades.** One action that changes several credentials records an event for each: a passkey link
 replacing the operator's passkeys records the sign-in, each passkey removed and added, and each live
@@ -148,7 +152,8 @@ names it `unknown`.
   sequence numbers a destination has already seen; their uids are new, so deduplication by uid never
   drops them.
 - `time`, `class_uid`, `action`, `outcome`, `credential_kind`, `credential_id`: copies of the
-  event's fields for filtering, indexed for the viewer by P2's own migration.
+  event's fields for filtering, indexed for reading by P2's own migration: by credential, by action,
+  and the failures, each ending in `seq`.
 - `event`: the event's JSON text, exactly as built, never re-serialized.
 - `open_until`: for a coalesced failure, the end of its minute; the dispatcher delivers no event
   until it has passed, so a count is final when it leaves.
@@ -161,9 +166,9 @@ Triggers, like the other append-only tables' (`messages_no_update` and `messages
 - a `DELETE` only of the oldest row, and only of a row every sink's cursor has passed.
 
 `audit_sinks`, one row per sink: its `name` and `delivered_seq`, its cursor. P2's migration adds its
-state for Settings: when it last delivered, since when it has been failing, and its last error as a
-class and code, never a response body or a credential. Until then the dispatcher keeps that state in
-memory for the stderr lines.
+state for `listAuditSinks` and Settings: when it last delivered, since when it has been failing, and
+its last error as a class and code, never a message, a response body or a credential, written by the
+dispatcher alone. Until then the dispatcher keeps that state in memory for the stderr lines.
 
 **Retention** (FRD R8): `--audit-retention-days`, 365 by default, 0 for forever. Pruning runs at
 start and with the upload sweep every 10 minutes (`S/store/file-sweep.ts`), in bounded batches,
@@ -315,7 +320,7 @@ loop until the next start. The rest of this section describes the outcomes as P3
   overwrites as any result does; no column marks it. Its stderr line says it is paused and that the
   destination or the sink's options need correcting, and repeats every 15 minutes while it stays
   paused, with how far behind it is, since its backlog grows. A pause arrives with the OTLP sink in
-  P3, which is when Settings and the sinks' state in `listAuditEvents` start showing one: a sink
+  P3, which is when Settings and the sinks' state in `listAuditSinks` start showing one: a sink
   whose last error is `refused`, a class P3 adds, shows as paused, with its status and what to
   correct. Sinks change only on restart (Configuration), so the next start of `agention serve`,
   after the operator corrects the destination or the options, resumes it from its cursor. A start
@@ -401,13 +406,27 @@ configured gets a new cursor at the next start.
 
 ### Viewer (P2)
 
-- An operator operation, `listAuditEvents`, on the web and operator mounts under a new scope,
-  `audit:read` (`A/scopes.ts:7-19`), filtering by credential, action, outcome and time, paged by
-  sequence. A browser session holds every scope; no key holds `audit:read` unless the operator gives
-  it.
-- Settings, Audit log: the list with those filters, each event's detail as its fields and its JSON,
-  and each sink's state and lag.
-- An API key's detail in Settings lists its recent events, through the same operation.
+[`audit-read-lld.md`](audit-read-lld.md) designs this phase.
+
+FRD R13 and R14 name an operator API scope, and reading the log through the operator API with a key
+holding `audit:read`. The general API replaced the operator API (actor API FRD ruling 5, ADR 0011),
+keeping its operations, scopes and keys, so this design reads both requirements as the general API:
+`audit:read` is a scope of the general API, and a program reads the log there with a key holding it.
+
+- Two operations of the general API under a new scope, `audit:read`, which the general API serves to
+  API keys and the web mount to the browser session by the same handler (ADR 0011):
+  `listAuditEvents` (`GET /audit/events`), filtering by one credential, an action and an outcome,
+  newest first and paged by sequence, each event with its filter columns and its OCSF object; and
+  `listAuditSinks` (`GET /audit/sinks`), each sink's delivery state and lag, and each cursor no sink
+  is configured for.
+- Who may read is the authorization policy's (`S/policy.ts`): both take the `operator` entry, a
+  person through a passkey or an API key (FRD R14), never an agent's session. A browser session
+  holds every scope; `audit:read` becomes grantable to keys with the operations, and no key holds it
+  unless the operator gives it.
+- Settings, Audit log: the sinks' state, then the events, filtered from an event's row, each event's
+  detail as its fields and its JSON.
+- An API key's entry in Settings lists its recent events, through `listAuditEvents` filtered by the
+  key.
 
 ## Which sink fits which setting
 
@@ -428,12 +447,12 @@ configured gets a new cursor at the next start.
 
 ## Data model additions
 
-| Where                       | Holds                                                                               |
-| --------------------------- | ----------------------------------------------------------------------------------- |
-| `audit_events` (new)        | seq, uid, time, class, action, outcome, credential kind and id, event, open_until   |
-| `audit_sinks` (new)         | name, delivered_seq; P2 adds last delivery, failing since, last error (class, code) |
-| `browser_sessions.id` (new) | a random, non-secret id, unique; existing sessions given one by the migration       |
-| `instance.uid` (new)        | the instance's random, non-secret id, made by the migration, never changed          |
+| Where                       | Holds                                                                                                                                         |
+| --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `audit_events` (new)        | seq, uid, time, class, action, outcome, credential kind and id, event, open_until; P2 adds indexes by credential, by action, and the failures |
+| `audit_sinks` (new)         | name, delivered_seq; P2 adds last delivery, failing since, last error (class, code)                                                           |
+| `browser_sessions.id` (new) | a random, non-secret id, unique; existing sessions given one by the migration                                                                 |
+| `instance.uid` (new)        | the instance's random, non-secret id, made by the migration, never changed                                                                    |
 
 One migration per phase that needs one, each with its frozen hash, rolling back as a whole.
 
@@ -450,7 +469,10 @@ FRD R5 and R16 state the rules; the design adds:
   path, so the user agent is the only string a client chooses that reaches an event.
 - **Addresses** are the peer's, unverified; behind a proxy, the proxy's (FRD R4).
 - **Destinations hold activity metadata**, never content; the operator guide says their access
-  controls then apply. Readers in Agention are the operator alone.
+  controls then apply. Readers in Agention are the operator alone, through a passkey sign-in or a
+  program with a key holding `audit:read`, as the authorization policy admits them; never an agent.
+  A key holding `audit:read` reads every event's credential names, addresses and user agents, the
+  operator's sign-ins included, which SECURITY.md says where it describes the scope.
 - **Review checklist:** a new check: every write records its event in its own transaction; nothing
   secret or content-bearing reaches the builder; sink credentials only from the environment.
 
@@ -473,7 +495,7 @@ FRD R5 and R16 state the rules; the design adds:
 - **Beyond writes:** a key refused for scope and a revoked or expired key each record a failure
   naming the key, only within their budgets, with the caller's answer unchanged; an unknown key
   records nothing; a minute of failures of one kind is one event with their count, delivered only
-  once its minute has ended; a `listAuditEvents` call records nothing.
+  once its minute has ended; reading the log records nothing.
 - **Restore:** events recorded after restoring a copy reuse its later sequences under new uids.
 - **Forgetting a sink:** the cursor of a sink no longer configured survives a start and holds back
   retention; `forget-sink` removes it and records its event.
@@ -559,6 +581,12 @@ FRD R5 and R16 state the rules; the design adds:
     makes every fix two steps: a correction restarted without the command leaves the sink paused and
     its backlog growing, while a pause that ends at the next start ends with the restart every
     correction needs anyway.
+21. **Reading the log is two general API operations under `audit:read`, admitted by the policy's
+    `operator` entry** (FRD R13 and R14, read through ADR 0011, which replaced the operator API and
+    its scopes on mounts with one general API and an authorization policy). _Alternatives:_ the
+    `browser` entry of the Settings reads, which refuses every key against R14; one operation
+    answering the sinks' state with every page of events ([`audit-read-lld.md`](audit-read-lld.md)
+    decision Q2).
 
 ## Delivery
 
@@ -566,7 +594,8 @@ One pull request per phase, each merged and released before the next starts; eac
 
 1. **P1:** the table, events for every write and the security failures, stdout and file sinks with
    their options, retention, `forget-sink`, and each sink's state and stderr lines.
-2. **P2:** the viewer and `audit:read`.
+2. **P2:** reading the log: Settings, an API key's recent activity, and the general API's operations
+   under `audit:read`.
 3. **P3:** the OTLP sink, with backoff, `Retry-After`, and the pause.
 
 Each carries its collateral; see the [plan](plan.md).
