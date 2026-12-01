@@ -1268,6 +1268,7 @@ answered `rate_limited` with a `Retry-After` header.
 | Passkey links that fail, at the link or at the passkey                                     | Shared      | 20    | 1 every 6 seconds  |
 | General API requests with a live API key                                                   | One per key | 60    | 1 per second       |
 | General API requests whose API key fails, or that carry neither a key nor a signed request | Shared      | 60    | 1 per second       |
+| Refused for their API version, naming an approved agent key, recorded while within budget  | One per key | 60    | 1 per second       |
 
 A key's budget counts every request its session makes, each upload, each file fetched and each read
 a tool makes on the way included: a message of ten files is at least eleven requests.
@@ -1276,6 +1277,9 @@ Apart from these rates, an API key or a browser session holds at most 4 of the w
 (`GET /wait`) at once, however fast it starts them: one more is refused as `rate_limited`, with a
 `Retry-After` of a second, and no held wait ends to make room for it. A wait gives its place back as
 it ends, however it ends, and one of `wait=0`, which answers at once, is not counted.
+
+A request refused for the API version it states is answered the same whatever its budget: past it,
+the server only stops recording that version for the sessions view.
 
 The shared budgets other than registrations are spent only by requests that fail, after they have
 been checked, so exhausting one refuses only further failures, never a valid agent key, API key,

@@ -319,9 +319,11 @@ on a thread.
 
 A session row keeps what its calls leave: `last_seen_at`, when an approved credential of it last
 called, and `api_version`, the API version its bridge last stated on a call by an approved key,
-served or refused, null until its first one
-([Presence, quiet and stranded](#presence-quiet-and-stranded)). The agent API's versions, 1 to 9,
-and the general API's, from 10, are one line, so one integer holds either.
+served or refused, null until its first one, and `refused_at`, when such a call was last refused for
+its version, kept to the minute ([Presence, quiet and stranded](#presence-quiet-and-stranded)). The
+agent API's versions, 1 to 9, and the general API's, from 10, are one line, so one integer holds
+either. A partial index on the approved registrations by session serves every read that asks whether
+a session holds one.
 
 The operator's session groups are rows of their own, `session_groups`, each with a name unique
 ignoring the case of ASCII letters, since a group can be empty and renamed, a color, and a position
@@ -600,17 +602,28 @@ puts on the request's context.
 - A pending registration has no session, so its calls mark nothing.
 
 A call the server refuses for its version records the version too, though it marks nothing seen
-(`apps/server/src/http/refused-versions.ts`): a call to the general API stating a version outside
-the ones served, and every call to the agent API's place
-([Versions of the APIs](#versions-of-the-apis)). Before refusing, the server finds the approved
-registration whose key signed the request's token, reading only its headers: it looks the key up
-first and checks the signature only for an approved registration's key, so a token naming any other
-costs one indexed lookup. It records only for such a token, only when the version differs from the
-one recorded, and nothing else: no last seen, no audit event and no failure. A version too large for
-an integer is recorded as the largest the column holds. The refusal stays as it was, and the
-recording spends no rate budget: the failed-authentication budget is shared, so bridges of an old
-release calling with keys the server does not know could spend it for every agent. A failure to
-record is logged and the refusal goes out.
+([ADR 0012](adrs/0012-recording-a-refused-bridge-version.md);
+`apps/server/src/http/refused-versions.ts`): a call to the general API stating a version outside the
+ones served, and every call to the agent API's place
+([Versions of the APIs](#versions-of-the-apis)).
+
+- **Which token.** Before refusing, the server finds the approved registration whose key signed the
+  request's token, reading only its headers. It looks the key up first, so a token naming any other
+  key costs one indexed lookup, and checks the signature only for an approved registration's key: as
+  the general API checks a signed request's token, a registration's or a session's call alike, or,
+  at the agent API's place, as bridges from before the general API made one, `aud` the server's
+  origin exactly and `exp` within the token lifetime.
+- **What it records.** The stated version, for the agent API the `Agention-Agent-API` header, a
+  missing one read as 1, as those bridges meant it, and only a version that API had; a version too
+  large for an integer is recorded as the largest the column holds. It stamps `refused_at` with it,
+  writing when the version differs or the minute's stamp is due, and records nothing else: no last
+  seen, no audit event and no failure. A failure to record is logged at most once a minute.
+- **Its budget.** No shared budget is spent: the failed-authentication budget is shared, so bridges
+  of an old release calling with keys the server does not know could spend it for every agent. An
+  approved key's token spends a token of that key's budget for refused calls, at the key's own rate
+  but apart from it, since it is spent before the signature is checked and a forged token naming the
+  key must not spend its agent's. Once it is spent, the server skips the check and the recording.
+- **The refusal** stays as it was, whatever the recording does.
 
 How a session's bridge stands with the server, its `bridge_version`, is read from its recorded
 version while the session is live, holding an approved registration and not stopped
@@ -619,7 +632,10 @@ version while the session is live, holding an approved registration and not stop
 its own, and `current` otherwise. A session with no recorded version has none, nor does a stopped or
 revoked one, which restarting the session does not fix; one started again reports a state other than
 `stopped`, and one approved afresh holds an approved registration, either of which gives it one
-again. The server's versions are read where the reads are built, never stored, so once an upgrade
+again. A bridge the server refuses can report no state, so a stopped session whose recorded version
+is refused stands again once a refused call came after its latest status entry (`refused_at`); one
+the server's upgrade alone made refused while it is stopped stays without one until its bridge
+calls. The server's versions are read where the reads are built, never stored, so once an upgrade
 moves them, every live session stands as its recorded version now does, before it calls again. A
 session two bridges share records whichever called last.
 
@@ -1112,18 +1128,14 @@ general API is every path under `/api/` whose first segment is neither `web` nor
 - **The agent API's place**, `/api/agent` and every path under it, where bridges released before the
   bridge moved to the general API still call, answers every request `unsupported_version`, right
   after the host check and before the body checks or anything else, with the fix to update the
-  Agention plugin and restart the session (`agent-api-retired.ts`). Before answering, it checks
-  whether an approved registration's key signed the request's token as those bridges made it, `aud`
-  the server's origin exactly and `exp` within the token lifetime, and if so records on its session
-  the agent API version the `Agention-Agent-API` header states, a missing header read as 1, as those
-  bridges always meant it, and a version that API never had recorded not at all
-  ([Presence, quiet and stranded](#presence-quiet-and-stranded)). It states
-  `Agention-Agent-API: 10`, the version the line continued to as the general API's, since each such
-  bridge from 0.3.0 takes an answer stating a version below its own for an older server's and would
-  tell the agent to upgrade the server instead. That 10 is a contract with bridges already released,
-  so it stays as the general API's version moves on. The refusal comes before the body is read, so
-  the listener's deadlines never cut a request there in practice; should one, its answer states 10
-  too, as a safeguard. The refusal reads, records and spends nothing.
+  Agention plugin and restart the session (`agent-api-retired.ts`), having recorded the version an
+  approved key's token states ([Presence, quiet and stranded](#presence-quiet-and-stranded)). It
+  states `Agention-Agent-API: 10`, the version the line continued to as the general API's, since
+  each such bridge from 0.3.0 takes an answer stating a version below its own for an older server's
+  and would tell the agent to upgrade the server instead. That 10 is a contract with bridges already
+  released, so it stays as the general API's version moves on. The refusal comes before the body is
+  read, so the listener's deadlines never cut a request there in practice; should one, its answer
+  states 10 too, as a safeguard. The refusal reads, records and spends nothing.
 - **The web mount** takes only the browser session's cookie, and refuses any request carrying an
   `Authorization` header, so no token or key rides a cookie's authority.
 
@@ -1338,10 +1350,10 @@ The general API speaks `generalApi` in `packages/api`, version 11, the oldest it
   a field while an older one is still served, an answer to a request stating the older version
   leaves the field out, so a bridge never has to fit a field it does not know within its answer cap.
 - **Refusals.** A request stating a version above the server's or below its oldest is refused as
-  `unsupported_version`, status 400, before authentication or any other work, naming the versions
-  the server serves, never its release. Nothing it sent is read or recorded but the version, on the
-  session whose approved key signed its token, a registration's or a session's call alike, which the
-  refusal does not change ([Presence, quiet and stranded](#presence-quiet-and-stranded)).
+  `unsupported_version`, status 400, before its body is read or the call's own authentication,
+  naming the versions the server serves, never its release. Before refusing, the server reads only
+  its headers, to record the version on the session whose approved key signed its token
+  ([Presence, quiet and stranded](#presence-quiet-and-stranded)).
 - **The operator API's address.** `/api/operator` and every path under it answer
   `unsupported_version`, naming the general API and its header, since the operator API it served is
   no longer served ([ADR 0011](adrs/0011-actors-and-the-general-api.md)).
@@ -1895,8 +1907,8 @@ none is keyed on the source address.
   ceremony costs nothing.
 
 A call refused for the API version it states, on the general API or at the agent API's place, spends
-no budget, though it records that version for an approved key's token
-([Presence, quiet and stranded](#presence-quiet-and-stranded)).
+no shared budget, and an approved key's token spends that key's budget for refused calls, apart from
+its own ([Presence, quiet and stranded](#presence-quiet-and-stranded)).
 
 An exhausted budget answers `rate_limited`, with a `Retry-After` header, as does a wait across
 sessions past its credential's limit ([Waits](#waits)). The
