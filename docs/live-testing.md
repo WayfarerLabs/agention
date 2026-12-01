@@ -47,11 +47,13 @@ disagreement is the finding.
   than the origin's host, an oversized body (413), and a body without a declared length (411)
   (`docs/architecture.md` "HTTP API"). The agent API's place, `/api/agent` and every path under it,
   refusing every method as `unsupported_version` with the answer to update the plugin, stating
-  `Agention-Agent-API: 10`, before authentication or the body checks, and recording nothing. The
-  settings and transcription operations reaching the browser session alone, each unknown to a
-  session; every voice change refused without a recent sign-in; a base URL the rule refuses in any
-  spelling of a refused address; a changed base URL clearing the key; no answer or log carrying a
-  key or a provider's body; and each provider failure, against a local stub provider
+  `Agention-Agent-API: 10`, before the body checks, and recording nothing but, for a token an
+  approved key signed as those bridges did, the version it states on its session, 1 with none, with
+  no last seen, audit event or failure, and nothing for an unknown key, a bad signature or another
+  audience. The settings and transcription operations reaching the browser session alone, each
+  unknown to a session; every voice change refused without a recent sign-in; a base URL the rule
+  refuses in any spelling of a refused address; a changed base URL clearing the key; no answer or
+  log carrying a key or a provider's body; and each provider failure, against a local stub provider
   (`docs/architecture.md` "Voice"). The general API (`/api/`) with keys created in Settings, driven
   with `curl` from the served documentation alone: a key of each scope reading and writing what its
   scope grants, a write or an approval refused to a read key as `not_found`, a session's own status,
@@ -113,13 +115,14 @@ disagreement is the finding.
   with what the operator upgrades, and a bridge an earlier release published against the server at
   the head, which it serves at or above the oldest version and otherwise refuses with the answer to
   update the plugin, a bridge from before the general API refused on its first call with that answer
-  and nothing recorded, where the charter names those releases; the agent compatibility gate covers
-  the latter on every change (`CONTRIBUTING.md` "The agent API"). The bridge at the head against a
-  server whose general API version is newer, its `register` message at every status asking the agent
-  to have the operator update the plugin and restart the session, with no other field changed.
-  Threads named by their numbers across the system on every surface: another session's number
-  answering as a number never given, an old web address and an older service worker's notification
-  opening their threads, and the operator's search for `#123`.
+  and nothing recorded but, once its key is approved, its version, where the charter names those
+  releases; the agent compatibility gate covers the latter on every change (`CONTRIBUTING.md` "The
+  agent API"). The bridge at the head against a server whose general API version is newer, its
+  `register` message at every status asking the agent to have the operator update the plugin and
+  restart the session, with no other field changed. Threads named by their numbers across the system
+  on every surface: another session's number answering as a number never given, an old web address
+  and an older service worker's notification opening their threads, and the operator's search for
+  `#123`.
 - **Generated plugins** on Claude Code and Codex, and the usage skill as an agent actually follows
   it. Codex runs only basic plugin-integration prompts, an operator bound.
 - **The web UI's files**, served by the packed server: each script and style sheet sent as Brotli to
@@ -194,71 +197,74 @@ disagreement is the finding.
   their names and every chip standing for threads among them, to the thread list filtered to them,
   folding nothing, and from a row's and an agent's stranded flag to their stranded threads, a row
   opening its session and reading its log, a session whose bridge speaks an older general API
-  version than the server's warned of on its row and open beside it, while it runs and holds a
-  credential, and no longer once it has stopped, is revoked or registers with a current bridge, the
-  general API's sessions read saying the same in `bridge_behind`, the Sessions tab's count of
-  registrations waiting falling as they are approved or rejected, their rows atop the agents while
-  any do, the Threads tab's count of unread threads falling as they are read or archived, and the
-  folds kept, on a phone's width too; the operator's session groups and tags: a session's group and
-  an agent's and a session's tags picked from their options, each pick applied at once, by pointer
-  and by the keys, the pickers beside the menu on a wide screen and as a sheet on a phone, the chips
-  that show them in their colors in both color schemes, and Settings' groups and tags, with create,
-  rename, its refusal of a name another group or tag has, recolor, removal, asked first, and the
-  groups' order by their buttons and by dragging, followed by the sessions view; saved views: the
-  list's **Saved views** first in its head, named with the views current, its sheet from the bottom
-  on a phone and as a panel side by side, a view saved, opened in another browser to the same list,
-  its link, Back and a reload behaving as the address's, current with its filters chosen in another
-  order, replaced only once asked, and `g v` opening the sheet from a thread, from Sessions and from
-  Settings, on a phone and side by side; Settings' saved views, with rename, its refusal of a name
-  another view has, and removal, asked first; and a view naming a renamed tag still keeping its
-  threads, and one naming a removed group or tag showing the chip as removed with the list kept
-  narrow; the sessions view's arrangement, grouped by group, by agent and by session, sorted
-  alphabetically, by registration time and manually, each way, no group last, its groups moved in
-  the manual order by their buttons and by dragging, and the arrangement kept in the address through
-  a reload, Back and a shared link; a thread the operator starts there, with the warning for a
-  session not there to see it, and the agent's reply in it; registration approval, with a group and
-  tags picked, rejection, and revocation from past requests and a session's options; diagrams, drawn
-  in light and dark, with their Source toggle, their fallback, and the viewer's gestures, buttons
-  and keys, on a phone's width too; Settings in sections, listed beside the open one on a wide
-  screen and listed first on a phone with each section's way back, with `/passkeys` leading to
-  Passkeys; API keys: one created with each expiry choice, the no-expiry warning and the list's
-  flag, a scope that a chosen one includes shown chosen with it, the secret shown once with Copy and
-  gone once dismissed, nowhere in storage or the address, the list's last use, Revoke asked first,
-  creating and revoking held back without a recent sign-in, and Create held back at 20 live keys, at
-  a phone's width too; and voice set up, with the write-only key shown masked but for its last four
-  characters, what the environment supplies shown read-only, Turn off and Try it; dictation through
-  Chromium's fake microphone and a stub provider, its text at the caret with nothing sent, the
-  microphone and what it says beside Send on a short screen, its failures keeping the recording for
-  a retry, and a recording stopped when the page is hidden, alike in the composer, an ask's
-  own-words field and the new-thread sheet; and Read aloud and Stop, in WebKit too where it
-  installs; a message's copy button, with its details folded and open, and a code block's, from the
-  keyboard and beside a long line; attachments: **Attach**, its menu on a touch device (each item's
-  picker, Escape and a tap elsewhere), a pasted image and a paste carrying text, progress,
-  **Remove**, **Retry** and **Upload again**, **Send** waiting on uploads, a message of files alone,
-  an edit keeping and removing files, a new thread started with files and its sheet cancelled with
-  uploads, each kind of file shown in place, **Show image** and **Show text**, a PDF's tab,
-  **Download**, an `attachment:` link, a missing file, the thread's **Files** fold, and **Storage**,
-  on a phone's width too; and pull requests and branches: a message's one entry and its fold, the
-  thread's fold, a row's one entry, beside its checkbox too, and its mark counting several, each
-  entry leading to the thread list filtered by it, alone from a message or the thread's fold and
-  added to the list on screen from a row, but selecting the row in its place when held by touch, and
-  when tapped while a touch selection is under way, the forge link beside a message's or the fold's
-  entry opening the forge's page in a new tab, and the filter sheet's **Pull request** and
-  **Branch** with their counts, chips, and the address, on a phone's width too; and settled threads:
-  the composer's **Settle the thread**, refused before sending without text and by the server with
-  an ask open, shown at the toggle with the draft kept, and loaded by an edit or a change of answers
-  of a settling message; the message's **Settled the thread**; the thread's head saying who settled
-  it and when; a row's words naming who settled it at 320 pixels across; the filter sheet's
-  **Settled** segment with its counts and chips; and a reply from either party ending Settled
-  (`docs/operator-guide.md` "Signing in", "Adding it to a phone or a desktop", "Voice",
-  "Attachments" and "Approving agents"; `docs/web-ui.md`). Real-phone passkeys, the web UI added to
-  a phone's home screen and opening standalone, Send above a phone's keyboard while writing,
-  dictation with a real provider, diagrams and their viewer in iOS Safari, what each item of
-  Attach's menu opens on a real phone, holding a row down to select it in Android Chrome, After
-  sending's pick list told at a glance from the thread bar's arrow buttons just below it, its
-  choices read in the phone's own picker, and a photo from the phone read by an agent, with an
-  image, a PDF, a video and a text file an agent attached opened in Android Chrome and Windows Edge
-  or Chrome, are the operator's acceptance, not the tester's.
+  version than the server's warned of on its row and open beside it, and one whose bridge the server
+  refuses, too old (a plugin from before the general API among them) or too new, marked in red and
+  counted on the Sessions tab, while it runs and holds a credential, and none of it once it has
+  stopped, is revoked or registers with a bridge the server speaks, the general API's sessions read
+  saying the same in `bridge_version` and its attention counts in `refused_bridges`, a refused
+  call's answer unchanged and its last seen unmoved, the Sessions tab's count of registrations
+  waiting falling as they are approved or rejected, their rows atop the agents while any do, the
+  Threads tab's count of unread threads falling as they are read or archived, and the folds kept, on
+  a phone's width too; the operator's session groups and tags: a session's group and an agent's and
+  a session's tags picked from their options, each pick applied at once, by pointer and by the keys,
+  the pickers beside the menu on a wide screen and as a sheet on a phone, the chips that show them
+  in their colors in both color schemes, and Settings' groups and tags, with create, rename, its
+  refusal of a name another group or tag has, recolor, removal, asked first, and the groups' order
+  by their buttons and by dragging, followed by the sessions view; saved views: the list's **Saved
+  views** first in its head, named with the views current, its sheet from the bottom on a phone and
+  as a panel side by side, a view saved, opened in another browser to the same list, its link, Back
+  and a reload behaving as the address's, current with its filters chosen in another order, replaced
+  only once asked, and `g v` opening the sheet from a thread, from Sessions and from Settings, on a
+  phone and side by side; Settings' saved views, with rename, its refusal of a name another view
+  has, and removal, asked first; and a view naming a renamed tag still keeping its threads, and one
+  naming a removed group or tag showing the chip as removed with the list kept narrow; the sessions
+  view's arrangement, grouped by group, by agent and by session, sorted alphabetically, by
+  registration time and manually, each way, no group last, its groups moved in the manual order by
+  their buttons and by dragging, and the arrangement kept in the address through a reload, Back and
+  a shared link; a thread the operator starts there, with the warning for a session not there to see
+  it, and the agent's reply in it; registration approval, with a group and tags picked, rejection,
+  and revocation from past requests and a session's options; diagrams, drawn in light and dark, with
+  their Source toggle, their fallback, and the viewer's gestures, buttons and keys, on a phone's
+  width too; Settings in sections, listed beside the open one on a wide screen and listed first on a
+  phone with each section's way back, with `/passkeys` leading to Passkeys; API keys: one created
+  with each expiry choice, the no-expiry warning and the list's flag, a scope that a chosen one
+  includes shown chosen with it, the secret shown once with Copy and gone once dismissed, nowhere in
+  storage or the address, the list's last use, Revoke asked first, creating and revoking held back
+  without a recent sign-in, and Create held back at 20 live keys, at a phone's width too; and voice
+  set up, with the write-only key shown masked but for its last four characters, what the
+  environment supplies shown read-only, Turn off and Try it; dictation through Chromium's fake
+  microphone and a stub provider, its text at the caret with nothing sent, the microphone and what
+  it says beside Send on a short screen, its failures keeping the recording for a retry, and a
+  recording stopped when the page is hidden, alike in the composer, an ask's own-words field and the
+  new-thread sheet; and Read aloud and Stop, in WebKit too where it installs; a message's copy
+  button, with its details folded and open, and a code block's, from the keyboard and beside a long
+  line; attachments: **Attach**, its menu on a touch device (each item's picker, Escape and a tap
+  elsewhere), a pasted image and a paste carrying text, progress, **Remove**, **Retry** and **Upload
+  again**, **Send** waiting on uploads, a message of files alone, an edit keeping and removing
+  files, a new thread started with files and its sheet cancelled with uploads, each kind of file
+  shown in place, **Show image** and **Show text**, a PDF's tab, **Download**, an `attachment:`
+  link, a missing file, the thread's **Files** fold, and **Storage**, on a phone's width too; and
+  pull requests and branches: a message's one entry and its fold, the thread's fold, a row's one
+  entry, beside its checkbox too, and its mark counting several, each entry leading to the thread
+  list filtered by it, alone from a message or the thread's fold and added to the list on screen
+  from a row, but selecting the row in its place when held by touch, and when tapped while a touch
+  selection is under way, the forge link beside a message's or the fold's entry opening the forge's
+  page in a new tab, and the filter sheet's **Pull request** and **Branch** with their counts,
+  chips, and the address, on a phone's width too; and settled threads: the composer's **Settle the
+  thread**, refused before sending without text and by the server with an ask open, shown at the
+  toggle with the draft kept, and loaded by an edit or a change of answers of a settling message;
+  the message's **Settled the thread**; the thread's head saying who settled it and when; a row's
+  words naming who settled it at 320 pixels across; the filter sheet's **Settled** segment with its
+  counts and chips; and a reply from either party ending Settled (`docs/operator-guide.md` "Signing
+  in", "Adding it to a phone or a desktop", "Voice", "Attachments" and "Approving agents";
+  `docs/web-ui.md`). Real-phone passkeys, the web UI added to a phone's home screen and opening
+  standalone, Send above a phone's keyboard while writing, dictation with a real provider, diagrams
+  and their viewer in iOS Safari, what each item of Attach's menu opens on a real phone, holding a
+  row down to select it in Android Chrome, After sending's pick list told at a glance from the
+  thread bar's arrow buttons just below it, its choices read in the phone's own picker, and a photo
+  from the phone read by an agent, with an image, a PDF, a video and a text file an agent attached
+  opened in Android Chrome and Windows Edge or Chrome, are the operator's acceptance, not the
+  tester's.
 - **The Sessions tab side by side**, in the same browser: at a desktop's width, a row opening its
   session beside the rows at its own address, the open session's row marked, Back from session to
   session and onto the rows, focus back on the row left, and the arrangement kept through it; below

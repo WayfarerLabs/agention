@@ -318,8 +318,10 @@ note. `session_marks` holds each actor's read cursor on a session's log, as `thr
 on a thread.
 
 A session row keeps what its calls leave: `last_seen_at`, when an approved credential of it last
-called, and `general_api_version`, the general API version that call stated, null until its first
-one ([Presence, quiet and stranded](#presence-quiet-and-stranded)).
+called, and `api_version`, the API version its bridge last stated on a call by an approved key,
+served or refused, null until its first one
+([Presence, quiet and stranded](#presence-quiet-and-stranded)). The agent API's versions, 1 to 9,
+and the general API's, from 10, are one line, so one integer holds either.
 
 The operator's session groups are rows of their own, `session_groups`, each with a name unique
 ignoring the case of ASCII letters, since a group can be empty and renamed, a color, and a position
@@ -597,14 +599,29 @@ puts on the request's context.
 - A stamp that fails is logged and the call carries on, since presence is advisory.
 - A pending registration has no session, so its calls mark nothing.
 
-A session's bridge is behind when the session is live, holding an approved registration and not
-stopped, and its recorded version is below the server's (`generalApi.version`). A session with no
-recorded call is not behind, nor is a stopped or revoked one, which restarting the session does not
-fix; one started again reports a state other than `stopped`, and one approved afresh holds an
-approved registration, either of which marks it again while it is still behind. The server's version
-is read where the sessions view's page is built, never stored, so once an upgrade moves it, every
-live session recorded at the old version is behind at once, before it calls again. A session two
-bridges share records whichever called last.
+A call the server refuses for its version records the version too, though it marks nothing seen
+(`apps/server/src/http/refused-versions.ts`): a call to the general API stating a version outside
+the ones served, and every call to the agent API's place
+([Versions of the APIs](#versions-of-the-apis)). Before refusing, the server finds the approved
+registration whose key signed the request's token, reading only its headers: it looks the key up
+first and checks the signature only for an approved registration's key, so a token naming any other
+costs one indexed lookup. It records only for such a token, only when the version differs from the
+one recorded, and nothing else: no last seen, no audit event and no failure. A version too large for
+an integer is recorded as the largest the column holds. The refusal stays as it was, and the
+recording spends no rate budget: the failed-authentication budget is shared, so bridges of an old
+release calling with keys the server does not know could spend it for every agent. A failure to
+record is logged and the refusal goes out.
+
+How a session's bridge stands with the server, its `bridge_version`, is read from its recorded
+version while the session is live, holding an approved registration and not stopped
+(`bridgeVersionOf` in `apps/server/src/store/presence.ts`): `too_new` above the server's version
+(`generalApi.version`), `too_old` below the oldest it serves (`generalApi.oldest`), `behind` below
+its own, and `current` otherwise. A session with no recorded version has none, nor does a stopped or
+revoked one, which restarting the session does not fix; one started again reports a state other than
+`stopped`, and one approved afresh holds an approved registration, either of which gives it one
+again. The server's versions are read where the reads are built, never stored, so once an upgrade
+moves them, every live session stands as its recorded version now does, before it calls again. A
+session two bridges share records whichever called last.
 
 A session is quiet when it has not been seen within `agention serve --quiet-minutes`, 15 by default,
 and the minute a stamp may lag, so a session that keeps calling never is, or when it was never seen.
@@ -674,9 +691,8 @@ that never reported, then stopped ones, each latest seen first. Each session car
   statement grouped over the threads as the operator sees them;
 - how many asks are open in all its threads, with how many of those are blocking, which is what
   waits on the operator, counted in one statement grouped over the open asks;
-- `bridge_behind`, whether its bridge is behind the server
-  ([Presence, quiet and stranded](#presence-quiet-and-stranded)), from its recorded version and the
-  approved registrations and status the page reads already.
+- `bridge_version`, how its bridge stands with the server while it is live
+  ([Presence, quiet and stranded](#presence-quiet-and-stranded)), left out otherwise.
 
 The operator can never archive a thread holding an ask open to them, so their thread list shows
 every thread counted. A separate read counts the sessions whose log holds entries the operator has
@@ -1095,8 +1111,13 @@ general API is every path under `/api/` whose first segment is neither `web` nor
   alone (`general-api-version.ts`), so they never reach the web mount.
 - **The agent API's place**, `/api/agent` and every path under it, where bridges released before the
   bridge moved to the general API still call, answers every request `unsupported_version`, right
-  after the host check and before the body checks, authentication or anything else, with the fix to
-  update the Agention plugin and restart the session (`agent-api-retired.ts`). It states
+  after the host check and before the body checks or anything else, with the fix to update the
+  Agention plugin and restart the session (`agent-api-retired.ts`). Before answering, it checks
+  whether an approved registration's key signed the request's token as those bridges made it, `aud`
+  the server's origin exactly and `exp` within the token lifetime, and if so records on its session
+  the agent API version the `Agention-Agent-API` header states, a missing header read as 1, as those
+  bridges always meant it, and a version that API never had recorded not at all
+  ([Presence, quiet and stranded](#presence-quiet-and-stranded)). It states
   `Agention-Agent-API: 10`, the version the line continued to as the general API's, since each such
   bridge from 0.3.0 takes an answer stating a version below its own for an older server's and would
   tell the agent to upgrade the server instead. That 10 is a contract with bridges already released,
@@ -1157,8 +1178,9 @@ the session's own to it as `not_found`.
   send; the operator's message carrying one is refused.
 - **What waits on the operator.** `countAttention` on `GET /attention` counts the threads holding a
   message the caller has not read, the thread list's total with Unread the only filter on, and, only
-  for a caller holding `sessions:read`, the registrations waiting for approval, which it leaves out
-  otherwise. It is the operator's, through a passkey or an API key.
+  for a caller holding `sessions:read`, the registrations waiting for approval and the live sessions
+  whose `bridge_version` is `too_old` or `too_new`, which it leaves out otherwise. It is the
+  operator's, through a passkey or an API key.
 - **Two waits.** The session's own, `waitForSessionThreads` on `GET /s/:agent/:session/wait`, beside
   its thread list, and the operator's across sessions, `waitForThreads` on `GET /wait`, each answer
   what their own caller reads, so each stays an operation of its own.
@@ -1310,20 +1332,23 @@ The general API speaks `generalApi` in `packages/api`, version 11, the oldest it
   whole, however many digits it has, and a header that is not a positive integer written without
   leading zeros is `invalid_input`, naming it. A request the checks let through carries the version
   it states on its context, where a session's call is recorded as speaking it, which is how the
-  sessions view tells a session whose bridge is behind
+  sessions view tells how a session's bridge stands
   ([Presence, quiet and stranded](#presence-quiet-and-stranded)).
 - **Older versions.** Only version 11 is served, so every request answers alike. When a version adds
   a field while an older one is still served, an answer to a request stating the older version
   leaves the field out, so a bridge never has to fit a field it does not know within its answer cap.
 - **Refusals.** A request stating a version above the server's or below its oldest is refused as
-  `unsupported_version`, status 400, before authentication or any other work, so nothing it sent is
-  read or recorded, naming the versions the server serves, never its release.
+  `unsupported_version`, status 400, before authentication or any other work, naming the versions
+  the server serves, never its release. Nothing it sent is read or recorded but the version, on the
+  session whose approved key signed its token, a registration's or a session's call alike, which the
+  refusal does not change ([Presence, quiet and stranded](#presence-quiet-and-stranded)).
 - **The operator API's address.** `/api/operator` and every path under it answer
   `unsupported_version`, naming the general API and its header, since the operator API it served is
   no longer served ([ADR 0011](adrs/0011-actors-and-the-general-api.md)).
 
 The agent API is no longer served: its place refuses every request with the fix to update the
-plugin, stating `Agention-Agent-API: 10` ([HTTP API](#http-api)).
+plugin, stating `Agention-Agent-API: 10`, having recorded the version an approved key's call states
+([HTTP API](#http-api)).
 
 The web mount is not versioned: the server serves its own web UI, always in step.
 
@@ -1868,6 +1893,10 @@ none is keyed on the source address.
   failed passkey links. Every class but new registrations is charged only for a request that failed,
   after it was checked, so draining one never refuses a valid key, passkey or link, and beginning a
   ceremony costs nothing.
+
+A call refused for the API version it states, on the general API or at the agent API's place, spends
+no budget, though it records that version for an approved key's token
+([Presence, quiet and stranded](#presence-quiet-and-stranded)).
 
 An exhausted budget answers `rate_limited`, with a `Retry-After` header, as does a wait across
 sessions past its credential's limit ([Waits](#waits)). The
@@ -2532,10 +2561,11 @@ Settings' lists.
   part the view cannot take, such as manual grouped by agent, reads as its default. Choosing
   replaces the address, as the thread list's head does, sharing its controls
   (`src/views/list-head.tsx`).
-- **Bridge behind.** A session whose summary's `bridge_behind` is true shows a warning notice after
-  its summary, a direct child of its row and of its open pane alike (`Summary` in `SessionRow.tsx`),
-  so the fix reads without opening the session. The text is fixed, with nothing from the server in
-  it.
+- **Bridge version.** A session whose summary's `bridge_version` is `behind` shows a warning notice
+  after its summary, and one that is `too_old` or `too_new` a danger notice, since the server
+  refuses its calls, each a direct child of its row and of its open pane alike (`BridgeVersion` in
+  `SessionRow.tsx`), so the fix reads without opening the session. The text is fixed, with nothing
+  from the server in it.
 - **Sources.** A row's last seen comes from the session's presence, how long ago its status was
   updated from the status's `updated_at`, and its threads' roll-up from its summary; an agent's
   header and a group's head compose theirs from the sessions they show, none when the view or the
@@ -2570,9 +2600,10 @@ seen; otherwise no active credential.
 
 While the operator is signed in, the navigation reads what waits on the operator, from
 `GET /attention`, and shows it as a badge on each tab while there is any: the unread threads on
-Threads and the registrations waiting for approval on Sessions. The counts refresh on an interval,
-on returning to the page, on going to another view, and at once after any change the page makes
-lands, which the web API client announces for every request but a read and signing in or out.
+Threads, and on Sessions the registrations waiting for approval with the live sessions whose bridge
+the server refuses for its version. The counts refresh on an interval, on returning to the page, on
+going to another view, and at once after any change the page makes lands, which the web API client
+announces for every request but a read and signing in or out.
 
 From the moment the operator starts ending the session, by signing out or by removing the passkey
 that signed this browser in, the page asks nothing more that needs the session on its own: no view
@@ -2877,8 +2908,9 @@ the generated outputs stay current without regeneration. A `v*` tag runs
 [CONTRIBUTING.md](../CONTRIBUTING.md#releasing) describes.
 
 The general API has a version of its own, which a release bumps only when it changes the API's
-contract, as [Versions of the APIs](#versions-of-the-apis) describes. A server whose version is
-above the one a live session's bridge states marks that session in the sessions view, and that
-bridge's `register` answer asks the agent to have the operator update it, so each side tells the
-operator when a bridge needs updating ([Presence, quiet and stranded](#presence-quiet-and-stranded),
+contract, as [Versions of the APIs](#versions-of-the-apis) describes. The sessions view marks a live
+session whose bridge's version is behind the server's, or one the server refuses, and a bridge's
+`register` answer asks the agent to have the operator update it when it is behind, so each side
+tells the operator when a bridge needs updating
+([Presence, quiet and stranded](#presence-quiet-and-stranded),
 [General API version](#general-api-version)).

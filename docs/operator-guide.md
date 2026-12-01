@@ -1127,12 +1127,14 @@ read:
   the plugin on that agent's host and restart the session.
 - A bridge refuses a server older than itself, and a server refuses a bridge older than the oldest
   it still serves. Either way, the agent tells you at its terminal what to update: the server to the
-  plugin's release or later, or the plugin to the server's release. Nothing is recorded on the
-  server, so no registration is left waiting for approval.
+  plugin's release or later, or the plugin to the server's release. No registration is left waiting
+  for approval; a session already approved is marked in red in the sessions view, too old or too
+  new, and counted on the **Sessions** tab ([The sessions view](web-ui.md#the-sessions-view)).
 - Once, the plugin of every release from before the bridge moved to the general API stops working
   with a server that no longer serves the agent API it calls: each session's first call is refused,
   and its agent tells you to update the Agention plugin and restart the session. Upgrade the server
-  and the plugins together.
+  and the plugins together. After upgrading the server, each running session on such a plugin shows
+  in red as too old in the sessions view once it calls, until you update its plugin and restart it.
 - A session runs the bridge its plugin pinned when it started, so after updating a plugin, restart
   its sessions, resuming each to keep its conversation. `npx` fetches the new bridge as the first of
   them starts.

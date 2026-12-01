@@ -218,14 +218,14 @@ schema package, `packages/api`. Agents run whatever bridge version their plugin 
 API serves what every bridge at or above its `oldest` sends and answers what it reads, leaving out
 of an answer to an older one the fields added after its version, and every contract change bumps its
 version (`CONTRIBUTING.md` "The general API"). The agent API's place refuses every released bridge
-from before the general API, before reading or recording anything, with the answer to update its
-plugin; the agent compatibility gate checks every released bridge against the server at HEAD
-(`CONTRIBUTING.md` "The agent API"). The typed error set (at least invalid input, not found, stale,
-request-id conflict, rate limited, unauthenticated; `packages/api/src/errors.ts`) is the same on
-every mount and in the bridge's tool errors. Tool names use lowercase letters, digits, and
-underscores; tool annotations are true of the tools; `message_wait` stays well below the 60-second
-Codex tool timeout, worst case included; tool schemas are the payload reference
-(`docs/architecture.md` "Agent bridge").
+from before the general API, before reading its body, with the answer to update its plugin,
+recording nothing but the version an approved key's token states; the agent compatibility gate
+checks every released bridge against the server at HEAD (`CONTRIBUTING.md` "The agent API"). The
+typed error set (at least invalid input, not found, stale, request-id conflict, rate limited,
+unauthenticated; `packages/api/src/errors.ts`) is the same on every mount and in the bridge's tool
+errors. Tool names use lowercase letters, digits, and underscores; tool annotations are true of the
+tools; `message_wait` stays well below the 60-second Codex tool timeout, worst case included; tool
+schemas are the payload reference (`docs/architecture.md` "Agent bridge").
 
 ## A13. SQLite persistence and backup
 
