@@ -40,9 +40,9 @@ beforeEach(() => {
      VALUES (1, 1, 2, 1, 't', 1, 1)`,
   );
   run(
-    `INSERT INTO messages (thread_id, seq, session_id, session_pos, actor_id, created_at,
+    `INSERT INTO messages (thread_id, seq, session_id, session_pos, actor_id, method, created_at,
        request_id, digest, text)
-     VALUES (1, 1, 1, 1, 2, 7, 'r1', zeroblob(32), 'hello')`,
+     VALUES (1, 1, 1, 1, 2, 'signed_request', 7, 'r1', zeroblob(32), 'hello')`,
   );
 });
 

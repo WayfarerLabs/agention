@@ -10,10 +10,10 @@ import {
   type VoiceSettingsInput,
 } from "@wayfarerlabs/agention-api";
 import { recordAudit } from "../audit/record.ts";
-import { requireRecentSignIn, signedInSession } from "../auth/browser-sessions.ts";
 import type { Database } from "../database/database.ts";
 import { invalidInput } from "../errors.ts";
-import type { Identity } from "../identity.ts";
+import { authorizeScope, type Identity } from "../identity.ts";
+import { authorizeCall } from "../policy.ts";
 import { checkBaseUrl } from "../transcription/base-url.ts";
 import { storageTotals } from "./files.ts";
 import type { Store } from "./store.ts";
@@ -130,8 +130,16 @@ const settingsOf = (db: Database, environment: VoiceEnvironment): SettingsResult
 
 // readSettings reads the operator's settings, with no more of a key than its
 // ending.
-export function readSettings(store: Store, environment: VoiceEnvironment): SettingsResult {
-  return store.db.transaction(() => settingsOf(store.db, environment));
+export function readSettings(
+  store: Store,
+  identity: Identity,
+  environment: VoiceEnvironment,
+): SettingsResult {
+  const { db } = store;
+  return db.transaction(() => {
+    authorizeScope(db, identity, "settings:read", store.clock());
+    return settingsOf(db, environment);
+  });
 }
 
 // saveVoiceSettings saves the voice settings, which needs a recent sign-in,
@@ -152,7 +160,8 @@ export function saveVoiceSettings(
   const { db } = store;
   return db.transaction(() => {
     const now = store.clock();
-    requireRecentSignIn(signedInSession(db, identity, now));
+    authorizeCall(db, identity, { group: "general", name: "saveVoiceSettings" }, now);
+    authorizeScope(db, identity, "settings:write", now);
     for (const field of fieldsFrom(environment)) {
       if (input[field] !== undefined) {
         throw invalidInput(field, "is set by the server's environment, so leave it out");
@@ -215,7 +224,8 @@ export function clearVoiceSettings(
   const { db } = store;
   return db.transaction(() => {
     const now = store.clock();
-    requireRecentSignIn(signedInSession(db, identity, now));
+    authorizeCall(db, identity, { group: "general", name: "clearVoiceSettings" }, now);
+    authorizeScope(db, identity, "settings:write", now);
     db.prepare("DELETE FROM voice_settings").run();
     recordAudit(store, now, { kind: "identity", identity }, "clearVoiceSettings", {});
     return settingsOf(db, environment);
@@ -223,13 +233,16 @@ export function clearVoiceSettings(
 }
 
 // transcriptionConfig reads the configuration a transcription uses, or
-// undefined while voice is off. Each read checks the saved row again.
+// undefined while voice is off, for an identity that may transcribe. Each
+// read checks the saved row again.
 export function transcriptionConfig(
   store: Store,
+  identity: Identity,
   environment: VoiceEnvironment,
 ): TranscriptionConfig | undefined {
   const { db } = store;
   return db.transaction(() => {
+    authorizeScope(db, identity, "transcriptions:create", store.clock());
     const { row } = readRow(db);
     const { baseUrl, model, key } = inEffect(row, environment);
     if (baseUrl === undefined || model === undefined) {

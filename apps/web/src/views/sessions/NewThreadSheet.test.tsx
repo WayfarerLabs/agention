@@ -160,9 +160,9 @@ describe("the new-thread sheet's files", () => {
     uploaded(0, 1);
     await waitFor(() => expect(uploads).toHaveLength(2));
     uploaded(1, 2);
-    api.on("POST", `${sessionPath}/threads`, { body: { number: 3, seq: 1 } });
-    api.on("GET", `${sessionPath}/threads/3`, {
-      body: threadAnswer(threadSummary({ number: 3, title: "The plan", unread: 0 }), [
+    api.on("POST", `${sessionPath}/threads`, { body: { thread_id: 43, seq: 1 } });
+    api.on("GET", "/t/43", {
+      body: threadAnswer(threadSummary({ id: 43, title: "The plan", unread: 0 }), [
         operatorMessage(1, { text: "Here it is." }),
       ]),
     });

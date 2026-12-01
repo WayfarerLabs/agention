@@ -1,14 +1,22 @@
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import type { ErrorBody } from "@wayfarerlabs/agention-api";
+import { type ErrorBody, generalApiHeader } from "@wayfarerlabs/agention-api";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { Hono } from "hono";
 import { testDirectory } from "../test-directory.ts";
 import { contentSecurityPolicy, maxBodyBytes, securityHeaders } from "./app.ts";
 import { ownHeaders } from "./own-headers.ts";
-import { type AgentKey, codeOf, Harness, newThread, origin } from "./test-harness.ts";
+import {
+  type AgentKey,
+  codeOf,
+  generalHeaders,
+  Harness,
+  newThread,
+  origin,
+} from "./test-harness.ts";
 import { nameSlots } from "./web-ui.ts";
+import { unusedThreadId } from "../store/test-fixture.ts";
 
 let harness: Harness;
 
@@ -60,7 +68,7 @@ describe("the Host check", () => {
     ["an address", "127.0.0.1"],
     ["two hosts", "agention.test, agention.test"],
   ])("refuses %s on every path", async (_, host) => {
-    for (const target of ["/", "/api/web/session", "/api/agent/registrations"]) {
+    for (const target of ["/", "/api/web/session", "/api/registrations"]) {
       const response = await harness.request("GET", target, { headers: { host } });
       expect([target, response.status, codeOf(response)]).toEqual([target, 400, "invalid_input"]);
     }
@@ -73,7 +81,7 @@ describe("request bodies", () => {
   beforeEach(async () => {
     harness = new Harness();
     agent = await harness.approvedAgent("builder", "main");
-    await harness.agent(agent, "POST", "/s/builder/main/threads", newThread("r-1"));
+    await harness.signed(agent, "POST", "/s/builder/main/threads", newThread("r-1"));
   });
 
   // A JSON mark padded with an unknown field to the given size.
@@ -83,10 +91,10 @@ describe("request bodies", () => {
   }
 
   it("are accepted up to 2 MiB", async () => {
-    const response = await harness.agent(
+    const response = await harness.signed(
       agent,
       "POST",
-      "/s/builder/main/threads/1/read",
+      `/t/${harness.threadId("builder", "main", 1)}/read`,
       paddedMark(maxBodyBytes),
     );
     expect(codeOf(response)).toBe("ok");
@@ -116,7 +124,7 @@ describe("request bodies", () => {
         label: astral(100, i),
         identifier: astral(200),
         url: `https://example.com/${astral(2_028)}`,
-        thread: 1,
+        thread_id: harness.threadId("builder", "main", 1),
       })),
       asks: Array.from({ length: 10 }, (_, i) => ask(i)),
       answers: Array.from({ length: 10 }, (_, i) => ({
@@ -138,7 +146,12 @@ describe("request bodies", () => {
     expect(Buffer.byteLength(body)).toBeGreaterThan(0.8 * maxBodyBytes);
     // The whole body is read and every bound checked: what stops it is that a
     // session does not answer.
-    const response = await harness.agent(agent, "POST", "/s/builder/main/threads/1/messages", body);
+    const response = await harness.signed(
+      agent,
+      "POST",
+      `/t/${harness.threadId("builder", "main", 1)}/messages`,
+      body,
+    );
     expect(codeOf(response)).toBe("not_allowed");
     expect((response.body as ErrorBody).error.field).toBe("answers");
   });
@@ -154,7 +167,12 @@ describe("request bodies", () => {
       body(raw(0xef, 0xbb, 0xbf), text('{"through":1}')),
     ];
     for (const body of bodies) {
-      const response = await harness.agent(agent, "POST", "/s/builder/main/threads/1/read", body);
+      const response = await harness.signed(
+        agent,
+        "POST",
+        `/t/${harness.threadId("builder", "main", 1)}/read`,
+        body,
+      );
       expect(codeOf(response)).toBe("invalid_input");
     }
   });
@@ -162,8 +180,13 @@ describe("request bodies", () => {
   it("over 2 MiB are refused with 413, on both mounts", async () => {
     const body = paddedMark(maxBodyBytes + 1);
     const responses = [
-      await harness.agent(agent, "POST", "/s/builder/main/threads/1/read", body),
-      await harness.web("POST", "/s/builder/main/threads/1/read", body),
+      await harness.signed(
+        agent,
+        "POST",
+        `/t/${harness.threadId("builder", "main", 1)}/read`,
+        body,
+      ),
+      await harness.web("POST", `/t/${harness.threadId("builder", "main", 1)}/read`, body),
       await harness.web("POST", "/auth/signin/finish", body, { cookie: null }),
     ];
     for (const response of responses) {
@@ -196,7 +219,7 @@ describe("the web UI", () => {
   });
 
   it("serves the index for every other path outside the API", async () => {
-    for (const target of ["/", "/s/builder/main/threads/1", "/registrations", "/link"]) {
+    for (const target of ["/", `/t/${unusedThreadId}`, "/registrations", "/link"]) {
       const response = await harness.request("GET", target);
       expect([target, response.status, response.body]).toEqual([
         target,
@@ -214,7 +237,7 @@ describe("the web UI", () => {
     harness.close();
     harness = new Harness({ webRoot: dir, name: `Work <&"'> & co` });
     const named = indexPage("Work &lt;&amp;&quot;&#39;&gt; &amp; co");
-    for (const target of ["/", "/index.html", "/INDEX.HTML", "/s/builder/main/threads/1"]) {
+    for (const target of ["/", "/index.html", "/INDEX.HTML", `/t/${unusedThreadId}`]) {
       const response = await harness.request("GET", target);
       expect([target, response.status, response.body]).toEqual([target, 200, named]);
       expect(response.headers.get("content-security-policy")).toBe(contentSecurityPolicy(origin));
@@ -265,11 +288,24 @@ describe("the web UI", () => {
     for (const [method, target] of [
       ["GET", "/api"],
       ["GET", "/api/other"],
-      ["GET", "/api/agent/registrations"],
       ["POST", "/somewhere"],
     ] as const) {
-      const response = await harness.request(method, target);
+      const response = await harness.request(method, target, {
+        headers: generalHeaders,
+      });
       expect([target, response.status, codeOf(response)]).toEqual([target, 404, "not_found"]);
+    }
+  });
+
+  it("serves paths that only start with api, never the general API's checks", async () => {
+    for (const target of ["/apiary", "/api.json", "/api-keys"]) {
+      const response = await harness.request("GET", target);
+      expect([target, response.status, response.headers.get(generalApiHeader)]).toEqual([
+        target,
+        200,
+        null,
+      ]);
+      expect(response.headers.get("content-type")).toMatch(/^text\/html/);
     }
   });
 
@@ -278,7 +314,7 @@ describe("the web UI", () => {
     for (const webRoot of [dir, path.join(root, "missing"), undefined]) {
       harness.close();
       harness = new Harness(webRoot === undefined ? {} : { webRoot });
-      for (const target of ["/", "/s/builder/main/threads/1", "/assets/app-1.js"]) {
+      for (const target of ["/", `/t/${unusedThreadId}`, "/assets/app-1.js"]) {
         const response = await harness.request("GET", target);
         expect(response.status).toBe(200);
         expect(response.headers.get("content-type")).toMatch(/^text\/html/);

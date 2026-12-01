@@ -14,6 +14,7 @@ import { UsageError, wholeNumberFlag } from "./cli-flags.ts";
 import { BackupError, backupDatabase } from "./database/backup.ts";
 import { Database, DatabaseOpenError } from "./database/database.ts";
 import { createApp, securityHeaderValues } from "./http/app.ts";
+import { grantable } from "./http/general-operations.ts";
 import { ListenerConfigError, listen, planListener } from "./http/listener.ts";
 import { PushSender } from "./push/sender.ts";
 import { settlePushKey } from "./push/vapid.ts";
@@ -375,6 +376,7 @@ async function serve(args: string[], io: Io): Promise<number> {
   const store = createStore(db, {
     ...(quietAfter === undefined ? {} : { quietAfter }),
     afterAgentMessage: (message) => sender?.afterAgentMessage(message),
+    grantableScopes: grantable,
   });
   const dispatcher = new AuditDispatcher(store, sinks, { log });
   let started = false;

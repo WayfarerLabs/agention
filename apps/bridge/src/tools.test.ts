@@ -1,7 +1,7 @@
 import {
-  agentApi,
-  agentApiHeader,
   agentMessageSendInput,
+  generalApi,
+  generalApiHeader,
   includeArchivedFilter,
   markInput,
   sessionUpdateInput,
@@ -18,6 +18,7 @@ import { performance } from "node:perf_hooks";
 import { setTimeout as delay } from "node:timers/promises";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
+import { unusedThreadId } from "@wayfarerlabs/agention/src/store/test-fixture.ts";
 import { BridgeHarness, certificate, session, type TestBridge } from "./test-harness.ts";
 
 let harness: BridgeHarness;
@@ -98,7 +99,7 @@ describe("the tool list", () => {
     expect(answers).toBeDefined();
     expect(schema("message_send")?.properties).toEqual({
       ...sent,
-      thread: expect.any(Object),
+      thread_id: expect.any(Object),
     });
     expect(schema("thread_read")?.properties).toMatchObject(propertiesOf(markInput));
     expect(schema("thread_archive")?.properties).toMatchObject(propertiesOf(markInput));
@@ -132,15 +133,18 @@ async function everyToolRefuses(bridge: TestBridge, setting: string): Promise<vo
   const calls: [string, Record<string, unknown>][] = [
     ["register", {}],
     ["thread_create", newThread("r1")],
-    ["message_send", { thread: 1, request_id: "r2", seen_through: 1, text: "More." }],
-    ["thread_get", { thread: 1 }],
+    [
+      "message_send",
+      { thread_id: unusedThreadId, request_id: "r2", seen_through: 1, text: "More." },
+    ],
+    ["thread_get", { thread_id: unusedThreadId }],
     ["thread_list", {}],
-    ["thread_read", { thread: 1, through: 1 }],
-    ["thread_archive", { thread: 1, through: 1 }],
+    ["thread_read", { thread_id: unusedThreadId, through: 1 }],
+    ["thread_archive", { thread_id: unusedThreadId, through: 1 }],
     ["message_wait", { wait_seconds: 0 }],
     ["session_update", { state: "working" }],
     ["file_upload", { path: path.join(harness.home, "notes.txt") }],
-    ["file_get", { thread: 1, seq: 1, name: "notes.txt" }],
+    ["file_get", { thread_id: unusedThreadId, seq: 1, name: "notes.txt" }],
   ];
   for (const [tool, args] of calls) {
     const answer = await bridge.call(tool, args);
@@ -226,7 +230,7 @@ describe("a redirect", () => {
   });
 });
 
-describe("the agent API version", () => {
+describe("the general API version", () => {
   // answerWith answers every request in place of the server: Agention's JSON
   // with the status given, stating the version given, or none.
   function answerWith(status: number, body: unknown, version?: string): void {
@@ -235,7 +239,7 @@ describe("the agent API version", () => {
         status,
         headers: {
           "content-type": "application/json",
-          ...(version === undefined ? {} : { [agentApiHeader]: version }),
+          ...(version === undefined ? {} : { [generalApiHeader]: version }),
         },
       });
   }
@@ -246,20 +250,23 @@ describe("the agent API version", () => {
     const stated: (string | null)[] = [];
     const bridge = await approvedBridge();
     harness.beforeRequest = (request) => {
-      stated.push(request.headers.get(agentApiHeader));
+      stated.push(request.headers.get(generalApiHeader));
     };
     await bridge.ok("register");
     await bridge.ok("thread_create", newThread("r1"));
-    await bridge.ok("thread_get", { thread: 1 });
-    await bridge.ok("thread_read", { thread: 1, through: 1 });
+    await bridge.ok("thread_get", { thread_id: harness.threadId("builder", "main", 1) });
+    await bridge.ok("thread_read", {
+      thread_id: harness.threadId("builder", "main", 1),
+      through: 1,
+    });
     await bridge.ok("session_update", { state: "working" });
     expect(stated.length).toBeGreaterThanOrEqual(5);
-    expect(new Set(stated)).toEqual(new Set([String(agentApi.version)]));
+    expect(new Set(stated)).toEqual(new Set([String(generalApi.version)]));
   });
 
   it.each([
     ["none", undefined],
-    ["an older one", String(agentApi.version - 1)],
+    ["an older one", String(generalApi.version - 1)],
     ["one that is no version", "two"],
   ])("refuses an answer stating %s, its body unused", async (_, version) => {
     const bridge = await harness.bridge();
@@ -271,9 +278,55 @@ describe("the agent API version", () => {
     expect([failed.isError, failed.json]).toEqual([true, undefined]);
   });
 
+  it("sends every request below /api/, with a token made for that request alone", async () => {
+    const sent: { method: string; url: URL; claims: Record<string, unknown> }[] = [];
+    const bridge = await approvedBridge();
+    harness.beforeRequest = (request) => {
+      const token = /^Bearer (.+)$/.exec(request.headers.get("authorization") ?? "")?.[1] ?? "";
+      const payload = token.split(".")[1] ?? "";
+      sent.push({
+        method: request.method,
+        url: new URL(request.url),
+        claims: JSON.parse(Buffer.from(payload, "base64url").toString()) as Record<string, unknown>,
+      });
+    };
+    await bridge.ok("thread_create", newThread("r1"));
+    await bridge.ok("thread_get", { thread_id: harness.threadId("builder", "main", 1) });
+    expect(sent.length).toBeGreaterThanOrEqual(2);
+    for (const { method, url, claims } of sent) {
+      expect(url.pathname.startsWith("/api/")).toBe(true);
+      expect(url.pathname.startsWith("/api/agent/")).toBe(false);
+      expect(claims).toMatchObject({
+        aud: `${url.origin}/api/`,
+        htm: method,
+        htu: `${url.origin}${url.pathname}`,
+      });
+    }
+  });
+
+  it("fails each tool on a server from before the general API, sending nothing further", async () => {
+    const bridge = await harness.bridge();
+    // Every released server's answer to a path under /api/ that it does not serve.
+    answerWith(404, { error: { code: "not_found", message: "not found" } });
+    const answer = harness.beforeRequest;
+    let sent = 0;
+    harness.beforeRequest = (request) => {
+      sent++;
+      return answer?.(request);
+    };
+    for (const [tool, args] of [
+      ["register", {}],
+      ["thread_list", {}],
+    ] as const) {
+      sent = 0;
+      const refused = await bridge.call(tool, args);
+      expect([tool, refused.isError, refused.json, sent]).toEqual([tool, true, undefined, 1]);
+    }
+  });
+
   it("takes an answer stating its own version or a newer one, however long", async () => {
     const bridge = await harness.bridge();
-    for (const version of [agentApi.version, agentApi.version + 1, "99999999999999999999"]) {
+    for (const version of [generalApi.version, generalApi.version + 1, "99999999999999999999"]) {
       answerWith(200, pending, String(version));
       expect(await bridge.ok("register")).toMatchObject({ status: "pending", code: pending.code });
     }
@@ -308,15 +361,14 @@ describe("session_update", () => {
       await bridge.ok("session_update", { state: "stopped", outcome: "completed" }),
     ).toMatchObject({ state: "stopped", outcome: "completed" });
     const sessions = await harness.server.web("GET", "/sessions");
-    expect(sessions.body).toMatchObject({
-      agents: [
+    const builder = (sessions.body as { agents: { agent: string }[] }).agents.find(
+      (each) => each.agent === "builder",
+    );
+    expect(builder).toMatchObject({
+      sessions: [
         {
-          sessions: [
-            {
-              status: { state: "stopped", outcome: "completed", percent: 40 },
-              unread_updates: 3,
-            },
-          ],
+          status: { state: "stopped", outcome: "completed", percent: 40 },
+          unread_updates: 3,
         },
       ],
     });
@@ -354,18 +406,18 @@ describe("a write's status", () => {
     const bridge = await approvedBridge();
     expect(
       await bridge.ok("thread_create", newThread("r1", { state: "idle", note: "Asked." })),
-    ).toEqual({ number: 1, seq: 1 });
+    ).toEqual({ thread_id: harness.threadId("builder", "main", 1), seq: 1 });
     expect(await viewed()).toMatchObject({ state: "idle", note: "Asked." });
     expect(
       await bridge.ok("message_send", {
-        thread: 1,
+        thread_id: harness.threadId("builder", "main", 1),
         request_id: "r2",
         seen_through: 1,
         text: "Done.",
         state: "stopped",
         outcome: "completed",
       }),
-    ).toEqual({ number: 1, seq: 2 });
+    ).toEqual({ thread_id: harness.threadId("builder", "main", 1), seq: 2 });
     expect(await viewed()).toMatchObject({ state: "stopped", outcome: "completed" });
   });
 
@@ -373,7 +425,7 @@ describe("a write's status", () => {
     ["thread_create", newThread("r1", { state: "stopped" })],
     [
       "message_send",
-      { thread: 1, request_id: "r2", seen_through: 1, text: "Hi.", outcome: "stalled" },
+      { thread_id: 1, request_id: "r2", seen_through: 1, text: "Hi.", outcome: "stalled" },
     ],
   ])("refuses an outcome apart from stopped on %s before any request", async (tool, input) => {
     const bridge = await approvedBridge();
@@ -411,18 +463,21 @@ describe("a bridge started after approval", () => {
     await first.ok("register");
     await harness.approve(harness.keyOnDisk(), { agent: "reviewer", session: "nightly" });
     const restarted = await harness.bridge();
-    expect(await restarted.ok("thread_create", newThread("r1"))).toMatchObject({ number: 1 });
-    expect((await harness.server.web("GET", "/s/reviewer/nightly/threads/1")).status).toBe(200);
+    const { thread_id: id } = await restarted.ok("thread_create", newThread("r1"));
+    expect(id).toBe(harness.threadId("reviewer", "nightly", 1));
+    expect((await harness.server.web("GET", `/t/${String(id)}`)).status).toBe(200);
   });
 
   it("registers a key the server has not seen, as register would", async () => {
     const first = await harness.bridge();
     await first.ok("register");
     const key = harness.keyOnDisk();
-    harness.server.fixture.db.prepare("DELETE FROM registrations").run();
+    harness.server.fixture.db.prepare("DELETE FROM registrations WHERE public_key = ?").run(key);
     const restarted = await harness.bridge();
     expect((await restarted.error("thread_list")).code).toBe("unauthenticated");
-    expect(harness.registrations()).toMatchObject([{ public_key: key, status: "pending" }]);
+    expect(harness.registrations().filter((each) => each.public_key === key)).toMatchObject([
+      { status: "pending" },
+    ]);
   });
 });
 
@@ -432,7 +487,7 @@ describe("the thread tools", () => {
     expect(
       await bridge.ok("thread_create", newThread("r1", { asks: [ask], topic: "release" })),
     ).toEqual({
-      number: 1,
+      thread_id: harness.threadId("builder", "main", 1),
       seq: 1,
     });
   });
@@ -440,9 +495,14 @@ describe("the thread tools", () => {
   it("send a message, and retry the same request id safely", async () => {
     const bridge = await approvedBridge();
     await bridge.ok("thread_create", newThread("r1"));
-    const message = { thread: 1, request_id: "r2", seen_through: 1, text: "More." };
+    const message = {
+      thread_id: harness.threadId("builder", "main", 1),
+      request_id: "r2",
+      seen_through: 1,
+      text: "More.",
+    };
     const result = await bridge.ok("message_send", message);
-    expect(result).toEqual({ number: 1, seq: 2 });
+    expect(result).toEqual({ thread_id: harness.threadId("builder", "main", 1), seq: 2 });
     expect(await bridge.ok("message_send", message)).toEqual(result);
     const conflict = await bridge.error("message_send", { ...message, text: "Other." });
     expect(conflict.code).toBe("request_id_conflict");
@@ -451,8 +511,15 @@ describe("the thread tools", () => {
   it("number the asks of a message as they are written", async () => {
     const bridge = await approvedBridge();
     await bridge.ok("thread_create", newThread("r1", { asks: [ask, ask] }));
-    await bridge.ok("message_send", { thread: 1, request_id: "r2", seen_through: 1, asks: [ask] });
-    const read = await bridge.ok("thread_get", { thread: 1 });
+    await bridge.ok("message_send", {
+      thread_id: harness.threadId("builder", "main", 1),
+      request_id: "r2",
+      seen_through: 1,
+      asks: [ask],
+    });
+    const read = await bridge.ok("thread_get", {
+      thread_id: harness.threadId("builder", "main", 1),
+    });
     expect(read.thread).toMatchObject({
       open_asks: {
         asks: [
@@ -472,13 +539,15 @@ describe("the thread tools", () => {
     const bridge = await approvedBridge();
     await bridge.ok("thread_create", newThread("r1", { asks: [ask] }));
     await bridge.ok("message_send", {
-      thread: 1,
+      thread_id: harness.threadId("builder", "main", 1),
       request_id: "r2",
       seen_through: 1,
       asks: [{ ...ask, priority: "urgent", effort: "under_15m" }],
       replaces: 1,
     });
-    const read = await bridge.ok("thread_get", { thread: 1 });
+    const read = await bridge.ok("thread_get", {
+      thread_id: harness.threadId("builder", "main", 1),
+    });
     expect(read.thread).toMatchObject({
       open_asks: { asks: [{ number: 2, seq: 2 }], priority: "urgent" },
     });
@@ -493,12 +562,14 @@ describe("the thread tools", () => {
     await bridge.ok("thread_create", newThread("r1", { asks: [ask] }));
     const reason = "The pull request merged.";
     await bridge.ok("message_send", {
-      thread: 1,
+      thread_id: harness.threadId("builder", "main", 1),
       request_id: "r2",
       seen_through: 1,
       withdrawals: [{ ask: 1, reason }],
     });
-    const read = await bridge.ok("thread_get", { thread: 1 });
+    const read = await bridge.ok("thread_get", {
+      thread_id: harness.threadId("builder", "main", 1),
+    });
     expect(read.thread).toMatchObject({
       status: "withdrawn",
       withdrawal: { ask: 1, seq: 2, reason },
@@ -509,13 +580,13 @@ describe("the thread tools", () => {
       { seq: 2, withdrawals: [{ ask: 1, reason }] },
     ]);
     expect((await bridge.ok("thread_list", { status: "withdrawn" })).threads).toMatchObject([
-      { number: 1, status: "withdrawn" },
+      { id: harness.threadId("builder", "main", 1), status: "withdrawn" },
     ]);
     // A replacement withdraws it again; one asks again or withdraws each open
     // ask of the message it replaces, and one short of that is refused.
     expect(
       await bridge.error("message_send", {
-        thread: 1,
+        thread_id: harness.threadId("builder", "main", 1),
         request_id: "r3",
         seen_through: 2,
         text: "Merged.",
@@ -525,7 +596,7 @@ describe("the thread tools", () => {
     await bridge.ok("thread_create", newThread("r4", { asks: [ask, ask] }));
     expect(
       await bridge.error("message_send", {
-        thread: 2,
+        thread_id: harness.threadId("builder", "main", 2),
         request_id: "r5",
         seen_through: 1,
         asks: [ask],
@@ -533,14 +604,16 @@ describe("the thread tools", () => {
       }),
     ).toMatchObject({ code: "invalid_input", field: "asks" });
     await bridge.ok("message_send", {
-      thread: 2,
+      thread_id: harness.threadId("builder", "main", 2),
       request_id: "r6",
       seen_through: 1,
       asks: [ask],
       withdrawals: [{ ask: 2, reason }],
       replaces: 1,
     });
-    const revised = await bridge.ok("thread_get", { thread: 2 });
+    const revised = await bridge.ok("thread_get", {
+      thread_id: harness.threadId("builder", "main", 2),
+    });
     expect(revised.thread).toMatchObject({ open_asks: { asks: [{ number: 3, seq: 2 }] } });
   });
 
@@ -548,13 +621,15 @@ describe("the thread tools", () => {
     const bridge = await approvedBridge();
     await bridge.ok("thread_create", newThread("r1"));
     await bridge.ok("message_send", {
-      thread: 1,
+      thread_id: harness.threadId("builder", "main", 1),
       request_id: "r2",
       seen_through: 1,
       text: "The pull request merged.",
       settles: true,
     });
-    const read = await bridge.ok("thread_get", { thread: 1 });
+    const read = await bridge.ok("thread_get", {
+      thread_id: harness.threadId("builder", "main", 1),
+    });
     expect(read.thread).toMatchObject({
       settled_by: { kind: "session", agent: "builder", session: "main" },
       last_seq: 2,
@@ -573,7 +648,7 @@ describe("the thread tools", () => {
       return undefined;
     };
     const error = await bridge.error("message_send", {
-      thread: 1,
+      thread_id: harness.threadId("builder", "main", 1),
       request_id: "r2",
       seen_through: 1,
       text: "More.",
@@ -595,7 +670,10 @@ describe("the thread tools", () => {
       ],
       text: "The docs are in review.",
     });
-    const read = await bridge.ok("thread_get", { thread: 1, after: 1 });
+    const read = await bridge.ok("thread_get", {
+      thread_id: harness.threadId("builder", "main", 1),
+      after: 1,
+    });
     expect(read.messages).toEqual([
       expect.objectContaining({
         seq,
@@ -622,16 +700,33 @@ describe("the thread tools", () => {
     const bridge = await approvedBridge();
     await bridge.ok("thread_create", newThread("r1"));
     const seq = await harness.operatorWrites(1, { text: "Answer." });
-    expect(await bridge.ok("thread_read", { thread: 1, through: seq })).toEqual({
-      cursors: { requester: seq, audience: seq },
+    expect(
+      await bridge.ok("thread_read", {
+        thread_id: harness.threadId("builder", "main", 1),
+        through: seq,
+      }),
+    ).toEqual({
+      participants: [
+        {
+          actor: { kind: "session", agent: "builder", session: "main" },
+          role: "requester",
+          read_through: seq,
+        },
+        { actor: { kind: "person", name: "operator" }, role: "audience", read_through: seq },
+      ],
     });
-    expect(await bridge.ok("thread_archive", { thread: 1, through: seq })).toEqual({
+    expect(
+      await bridge.ok("thread_archive", {
+        thread_id: harness.threadId("builder", "main", 1),
+        through: seq,
+      }),
+    ).toEqual({
       marks: { read_through: seq, archived_through: seq },
     });
     expect((await bridge.ok("thread_list", {})).threads).toEqual([]);
     expect(
       (await bridge.ok("thread_list", { include_archived: true, search: "quest" })).threads,
-    ).toMatchObject([{ number: 1, archived: true }]);
+    ).toMatchObject([{ id: harness.threadId("builder", "main", 1), archived: true }]);
   });
 
   it("get a thread and a page of its messages", async () => {
@@ -639,11 +734,65 @@ describe("the thread tools", () => {
     await bridge.ok("thread_create", newThread("r1", { text: "Details." }));
     await harness.operatorWrites(1, { text: "First." });
     await harness.operatorWrites(1, { text: "Second." });
-    const all = await bridge.ok("thread_get", { thread: 1 });
-    expect(all).toMatchObject({ thread: { number: 1, last_seq: 3, unread: 2 } });
+    const all = await bridge.ok("thread_get", {
+      thread_id: harness.threadId("builder", "main", 1),
+    });
+    expect(all).toMatchObject({
+      thread: { id: harness.threadId("builder", "main", 1), last_seq: 3, unread: 2 },
+    });
     expect((all.messages as { seq: number }[]).map((message) => message.seq)).toEqual([1, 2, 3]);
-    const page = await bridge.ok("thread_get", { thread: 1, after: 1, limit: 1 });
+    const page = await bridge.ok("thread_get", {
+      thread_id: harness.threadId("builder", "main", 1),
+      after: 1,
+      limit: 1,
+    });
     expect(page.messages).toMatchObject([{ seq: 2, text: "First." }]);
+  });
+
+  it("say how each message was written and with whose authority", async () => {
+    const bridge = await approvedBridge();
+    await bridge.ok("thread_create", newThread("r1"));
+    await harness.operatorWrites(1, { text: "Typed." });
+    const { secret } = await harness.server.createKey(["threads:write"]);
+    const id = harness.threadId("builder", "main", 1);
+    const written = await harness.server.operator(secret, "POST", `/t/${id}/messages`, {
+      request_id: "program-1",
+      seen_through: 2,
+      text: "From a program.",
+    });
+    expect(written.status).toBe(200);
+    const read = await bridge.ok("thread_get", { thread_id: id });
+    const messages = read.messages as Record<string, unknown>[];
+    expect(messages.map((message) => message.method)).toEqual([
+      "signed_request",
+      "passkey",
+      "api_key",
+    ]);
+    expect(messages.map((message) => message.authority)).toEqual([
+      { kind: "session", agent: "builder", session: "main" },
+      { kind: "person", name: "operator" },
+      { kind: "person", name: "operator" },
+    ]);
+    expect(read).toMatchObject({
+      participants: [
+        { role: "requester", read_through: 1 },
+        { role: "audience", read_through: 3 },
+      ],
+    });
+    // A stale write's missed messages are answered the same way.
+    const stale = await bridge.call("message_send", {
+      thread_id: id,
+      request_id: "r2",
+      seen_through: 1,
+      text: "Late.",
+    });
+    const { error } = stale.json as { error: { code: string; missed: Record<string, unknown>[] } };
+    expect(error.code).toBe("stale");
+    expect(error.missed.map((message) => message.method)).toEqual(["passkey", "api_key"]);
+    expect(error.missed.map((message) => message.authority)).toEqual([
+      { kind: "person", name: "operator" },
+      { kind: "person", name: "operator" },
+    ]);
   });
 
   it("list threads, their own new ones included, by filters that combine", async () => {
@@ -651,8 +800,8 @@ describe("the thread tools", () => {
     await bridge.ok("thread_create", newThread("r1", { asks: [ask], topic: "release" }));
     await bridge.ok("thread_create", newThread("r2", { title: "Docs to write", topic: "docs" }));
     const numbers = async (args: Record<string, unknown>) =>
-      ((await bridge.ok("thread_list", args)).threads as { number: number }[]).map(
-        (thread) => thread.number,
+      ((await bridge.ok("thread_list", args)).threads as { id: number }[]).map((thread) =>
+        harness.server.fixture.numberOf(thread.id),
       );
     expect(await numbers({})).toEqual([1, 2]);
     expect(await numbers({ status: "open" })).toEqual([1]);
@@ -677,19 +826,21 @@ describe("the thread tools", () => {
     await bridge.ok("thread_create", newThread("r1", { pull_requests: [pull] }));
     await bridge.ok("thread_create", newThread("r2", { title: "Other" }));
     await bridge.ok("message_send", {
-      thread: 2,
+      thread_id: harness.threadId("builder", "main", 2),
       request_id: "r3",
       seen_through: 1,
       branches: [branch],
     });
-    expect(await bridge.ok("thread_get", { thread: 2 })).toMatchObject({
+    expect(
+      await bridge.ok("thread_get", { thread_id: harness.threadId("builder", "main", 2) }),
+    ).toMatchObject({
       messages: [{ seq: 1 }, { seq: 2, branches: [branch] }],
       pull_requests: { links: [], truncated: false },
       branches: { links: [branch], truncated: false },
     });
     const numbers = async (args: Record<string, unknown>) =>
-      ((await bridge.ok("thread_list", args)).threads as { number: number }[]).map(
-        (thread) => thread.number,
+      ((await bridge.ok("thread_list", args)).threads as { id: number }[]).map((thread) =>
+        harness.server.fixture.numberOf(thread.id),
       );
     expect(await numbers({ pull_request: "acme/agention#135" })).toEqual([1]);
     expect(await numbers({ branch: "Acme/Agention:feat/links" })).toEqual([2]);
@@ -702,7 +853,7 @@ describe("the thread tools", () => {
 
   it("relay the API's errors as error results", async () => {
     const bridge = await approvedBridge();
-    expect(await bridge.error("thread_get", { thread: 99 })).toEqual({
+    expect(await bridge.error("thread_get", { thread_id: unusedThreadId })).toEqual({
       code: "not_found",
       message: "not found",
     });
@@ -713,8 +864,9 @@ describe("the thread tools", () => {
     await bridge.ok("register");
     await harness.approve(harness.keyOnDisk(), { agent: "reviewer", session: "nightly" });
     await bridge.ok("thread_create", newThread("r1"));
-    expect((await harness.server.web("GET", `/s/reviewer/nightly/threads/1`)).status).toBe(200);
-    expect((await harness.server.web("GET", `/s/builder/${session}/threads/1`)).status).toBe(404);
+    const id = harness.threadId("reviewer", "nightly", 1);
+    expect((await harness.server.web("GET", `/t/${String(id)}`)).status).toBe(200);
+    expect(() => harness.threadId("builder", session, 1)).toThrow();
   });
 
   it("relay the server's answer once the key is revoked, which says to call register", async () => {
@@ -728,8 +880,10 @@ describe("the thread tools", () => {
 });
 
 describe("input outside the API's bounds", () => {
+  // A message to a thread, which the cases refused before any request name
+  // by any number.
   const message = (fields: Record<string, unknown>) => ({
-    thread: 1,
+    thread_id: 1,
     request_id: "r2",
     seen_through: 1,
     ...fields,
@@ -792,11 +946,12 @@ describe("input outside the API's bounds", () => {
     const text = "\u{1F600}".repeat(1_000);
     const detail = "\u{1F600}".repeat(20_000);
     expect(await bridge.ok("thread_create", newThread("r1", { text, detail }))).toEqual({
-      number: 1,
+      thread_id: harness.threadId("builder", "main", 1),
       seq: 1,
     });
-    expect(await bridge.ok("message_send", message({ text, detail }))).toEqual({
-      number: 1,
+    const sent = message({ thread_id: harness.threadId("builder", "main", 1), text, detail });
+    expect(await bridge.ok("message_send", sent)).toEqual({
+      thread_id: harness.threadId("builder", "main", 1),
       seq: 2,
     });
   });
@@ -810,9 +965,13 @@ describe("input outside the API's bounds", () => {
       newThread("r1", { references: [{ label: "x", identifier: "#1", link: "https://x" }] }),
       "references.0.link",
     ],
-    ["message_send", { thread: 1, request_id: "r2", seen_through: 1, txt: "More." }, "txt"],
+    ["message_send", { thread_id: 1, request_id: "r2", seen_through: 1, txt: "More." }, "txt"],
+    // A thread by its number within the session, as tools named it before
+    // threads were numbered across the system.
+    ["message_send", { thread: 1, request_id: "r2", seen_through: 1, text: "More." }, "thread"],
+    ["thread_get", { thread: 1 }, "thread"],
     ["thread_list", { sort: "latest" }, "sort"],
-    ["thread_archive", { thread: 1, through: 1, everything: true }, "everything"],
+    ["thread_archive", { thread_id: 1, through: 1, everything: true }, "everything"],
     ["message_wait", { wait: 5 }, "wait"],
   ])(
     "refuses a field %s does not know, naming it, before any request",
@@ -839,7 +998,7 @@ describe("input outside the API's bounds", () => {
     const bridge = await approvedBridge();
     await bridge.ok("thread_create", newThread("r1"));
     const error = await bridge.error("message_send", {
-      thread: 1,
+      thread_id: harness.threadId("builder", "main", 1),
       request_id: "r2",
       seen_through: 1,
       text: "m".repeat(2_200_000),
@@ -863,7 +1022,9 @@ describe("message_wait", () => {
     await harness.operatorWrites(1, { text: "Answer." });
     const answer = await waiting;
     expect(performance.now() - started).toBeLessThan(10_000);
-    expect(answer.threads).toMatchObject([{ number: 1, read_through: 1, unread: 1 }]);
+    expect(answer.threads).toMatchObject([
+      { id: harness.threadId("builder", "main", 1), read_through: 1, unread: 1 },
+    ]);
   });
 
   it("checks at once by default, answering with nothing to report", async () => {
@@ -888,13 +1049,17 @@ describe("message_wait", () => {
     const bridge = await bridgeWithThread();
     await harness.operatorWrites(1, { text: "Answer." });
     const first = await bridge.ok("message_wait", { wait_seconds: 0 });
-    expect(first.threads).toMatchObject([{ number: 1, unread: 1 }]);
+    expect(first.threads).toMatchObject([
+      { id: harness.threadId("builder", "main", 1), unread: 1 },
+    ]);
     const unchanged = await bridge.ok("message_wait", { since: first.since, wait_seconds: 1 });
     expect(unchanged.threads).toEqual([]);
     const waiting = bridge.ok("message_wait", { since: first.since, wait_seconds: 20 });
     await new Promise((resolve) => setTimeout(resolve, 200));
     await harness.operatorWrites(1, { text: "More." });
-    expect((await waiting).threads).toMatchObject([{ number: 1, unread: 2 }]);
+    expect((await waiting).threads).toMatchObject([
+      { id: harness.threadId("builder", "main", 1), unread: 2 },
+    ]);
   });
 
   // fakeClock fakes the clock the bridge paces its failures by; the test

@@ -25,9 +25,8 @@ import type { BytesBody } from "./operations.ts";
 // arriving, for the database and its log.
 export const freeSpaceFloor = 1024 ** 3;
 
-// The path of an upload on each mount: the agent's, the web UI's and each
-// version of the operator API's.
-const uploadPath = /^\/api\/(agent|web|operator\/v\d+)\/s\/[^/?#]+\/[^/?#]+\/uploads$/;
+// The path of an upload on each mount: the web UI's and the general API's.
+const uploadPath = /^\/api\/(?:web\/)?s\/[^/?#]+\/[^/?#]+\/uploads$/;
 
 // isUploadRequest says whether a request is an upload, from its method and
 // its URL as the adapter hands it to Hono, by the path Hono routes: dot

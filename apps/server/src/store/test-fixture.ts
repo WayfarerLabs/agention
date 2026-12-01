@@ -10,8 +10,7 @@ import {
   type ThreadCreateInput,
   threadCreateInput,
   threadGetQuery,
-  type ThreadStartInput,
-  threadStartInput,
+  type Participants,
 } from "@wayfarerlabs/agention-api";
 import { generateKeyPairSync, randomBytes } from "node:crypto";
 import { mkdtempSync, realpathSync, rmSync } from "node:fs";
@@ -19,6 +18,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import type { Database } from "../database/database.ts";
 import { openTestDatabase } from "../database/test-database.ts";
+import { grantable } from "../http/general-operations.ts";
 import {
   type Identity,
   identityForBrowserSession,
@@ -27,6 +27,7 @@ import {
 } from "../identity.ts";
 import { insertOperator } from "./directory.ts";
 import { storeName } from "./server-name.ts";
+import { archiveThread, markRead } from "./marks.ts";
 import { markSeen } from "./presence.ts";
 import { approveRegistration, submitRegistration } from "./registrations.ts";
 import { updateSession } from "./sessions.ts";
@@ -96,6 +97,15 @@ export function requestId(): string {
   return `req-${requestCounter}`;
 }
 
+// Every fixture starts with another session's threads, so the threads a test
+// creates have ids other than their numbers within their sessions, and code
+// that reads one for the other fails. The operator has read and archived
+// them, so they stay out of the operator's list, its unread counts and its
+// waits. A test whose subject counts every session, thread, or audit event of
+// the server takes none (otherThreads: 0).
+export const otherSession = { agent: "bystander", session: "elsewhere" } as const;
+export const defaultOtherThreads = 2;
+
 export class Fixture {
   readonly root: string;
   readonly db: Database;
@@ -110,12 +120,14 @@ export class Fixture {
   // by default the server's own. The server's name is stored, as the first
   // start to serve stores it, Agention unless options.name gives another.
   // options.afterAgentMessage hears each agent's message once it commits, as
-  // agention serve's notification check does.
+  // agention serve's notification check does. options.otherThreads is how
+  // many threads another session holds before the test's own (otherThreads).
   constructor(
     options: {
       quietAfter?: number;
       name?: string;
       afterAgentMessage?: (message: AgentMessage) => void;
+      otherThreads?: number;
     } = {},
   ) {
     this.root = realpathSync(mkdtempSync(path.join(tmpdir(), "agention-store-")));
@@ -123,6 +135,7 @@ export class Fixture {
     storeName(this.db, options.name ?? "Agention");
     this.store = createStore(this.db, {
       clock: () => this.now,
+      grantableScopes: grantable,
       ...(options.quietAfter === undefined ? {} : { quietAfter: options.quietAfter }),
       ...(options.afterAgentMessage === undefined
         ? {}
@@ -153,6 +166,15 @@ export class Fixture {
       throw new Error("no operator identity");
     }
     this.operator = operator;
+    const others = options.otherThreads ?? defaultOtherThreads;
+    if (others > 0) {
+      const other = this.registerAgent(otherSession.agent, otherSession.session);
+      for (let made = 0; made < others; made += 1) {
+        const id = this.createThread(other, { title: `Elsewhere ${made + 1}` }).thread_id;
+        markRead(this.store, this.operator, { id }, { through: 1 });
+        archiveThread(this.store, this.operator, { id }, { through: 1 });
+      }
+    }
   }
 
   close(): void {
@@ -218,8 +240,8 @@ export class Fixture {
 
   // startThread starts a thread on the agent's session as the operator, from
   // fields the schema parses, by default with a title and text alone.
-  startThread(agent: Agent, fields: Partial<Record<keyof ThreadStartInput, unknown>> = {}) {
-    const input = threadStartInput.parse({
+  startThread(agent: Agent, fields: Partial<Record<keyof ThreadCreateInput, unknown>> = {}) {
+    const input = threadCreateInput.parse({
       request_id: requestId(),
       title: "Over to you",
       text: "Please look.",
@@ -245,18 +267,53 @@ export class Fixture {
 
   // lastSeq reads a thread's latest message sequence.
   lastSeq(target: ThreadTarget): number {
-    const row = this.db
-      .prepare(
-        `SELECT t.last_seq FROM threads t JOIN sessions s ON s.id = t.session_id
-         JOIN agents a ON a.id = s.agent_id
-         WHERE a.name = ? AND s.name = ? AND t.number = ?`,
-      )
-      .get(target.agent, target.session, target.thread) as { last_seq: number } | undefined;
+    const row = this.db.prepare("SELECT last_seq FROM threads WHERE id = ?").get(target.id) as
+      { last_seq: number } | undefined;
     return row?.last_seq ?? 0;
   }
 
+  // threadTarget names the agent's session's thread by its id, found by its
+  // number within the session, the nth thread the session holds. It throws
+  // when the session, or its nth thread, does not exist: a test meaning no
+  // such thread names unusedThreadId.
+  threadTarget(agent: Pick<Agent, "target">, number: number): ThreadTarget {
+    const row = this.db
+      .prepare(
+        `SELECT t.id FROM threads t JOIN sessions s ON s.id = t.session_id
+         JOIN agents a ON a.id = s.agent_id
+         WHERE a.name = ? AND s.name = ? AND t.number = ?`,
+      )
+      .get(agent.target.agent, agent.target.session, number) as { id: number } | undefined;
+    if (row === undefined) {
+      throw new Error(
+        `${agent.target.agent}/${agent.target.session} holds no thread ${number} (threadTarget)`,
+      );
+    }
+    return { id: row.id };
+  }
+
+  // numberOf reads a thread's number within its session, by which a test
+  // names a session's threads.
+  numberOf(id: number): number {
+    const row = this.db.prepare("SELECT number FROM threads WHERE id = ?").get(id) as {
+      number: number;
+    };
+    return row.number;
+  }
+
+  // numbersIn reads which of the agent's session's threads a list holds, in
+  // its order, by their numbers within the session, leaving out the threads
+  // of other sessions, the other threads every fixture starts with included.
+  numbersIn(agent: Agent, threads: readonly { id: number }[]): number[] {
+    const find = this.db.prepare("SELECT number FROM threads WHERE id = ? AND session_id = ?");
+    return threads.flatMap(({ id }) => {
+      const row = find.get(id, agent.sessionId) as { number: number } | undefined;
+      return row === undefined ? [] : [row.number];
+    });
+  }
+
   // write sends a message, by default having seen the thread's latest message,
-  // with the agent mount's schema, which also takes a report of the status.
+  // with a session's schema, which also takes a report of the status.
   write(
     identity: Identity,
     target: ThreadTarget,
@@ -271,6 +328,16 @@ export class Fixture {
   }
 }
 
-export function threadTarget(agent: Agent, thread: number): ThreadTarget {
-  return { ...agent.target, thread };
+// A thread id no fixture's thread has.
+export const unusedThreadId = 999_999;
+
+// readMarksByRole reads how far each party has read a thread, by its role, from
+// the thread's participants.
+export function readMarksByRole(participants: Participants): {
+  requester: number;
+  audience: number;
+} {
+  const of = (role: "requester" | "audience") =>
+    participants.find((each) => each.role === role)?.read_through;
+  return { requester: of("requester") ?? -1, audience: of("audience") ?? -1 };
 }

@@ -6,7 +6,6 @@ import {
   apiKeyPrefix,
   type ApiKeyRevoked,
   apiKeyScopes,
-  apiKeySecret,
   type ApiKeySummary,
   formatTimestamp,
   maxApiKeyLifetimeDays,
@@ -17,16 +16,23 @@ import {
 import { recordAudit } from "../audit/record.ts";
 import type { Database } from "../database/database.ts";
 import { apiKeyUnauthenticated, invalidInput, notFound } from "../errors.ts";
-import { type Identity, keyRefusalCode, type RequestOrigin } from "../identity.ts";
+import {
+  authorizeScope,
+  type Identity,
+  identityForApiKey,
+  keyRefusalCode,
+  ownPerson,
+  type RequestOrigin,
+} from "../identity.ts";
+import { authorizeCall, signedInRecently } from "../policy.ts";
 import { everySession, type Store } from "../store/index.ts";
-import { requireRecentSignIn, signedInSession } from "./browser-sessions.ts";
 import { hashOfSecret, newSecret } from "./secrets.ts";
 
 // The operator's API keys. A key acts as the operator over every session,
 // within the scopes it holds, until it expires or is revoked. Only its hash is
-// stored. Keys are created, listed and revoked only through a browser
-// session, and creating or revoking one needs a recent sign-in, as changing
-// passkeys does; no key can manage keys.
+// stored. The authorization policy keeps creating, listing and revoking keys
+// to a passkey's sign-in, and creating or revoking one to a recent sign-in, as
+// changing passkeys is; no key can manage keys.
 
 const hour = 60 * 60 * 1000;
 const day = 24 * hour;
@@ -104,20 +110,29 @@ const selectKeys = `SELECT id, person_id, name, scopes, created_at, expires_at, 
 
 // listApiKeys lists the operator's keys, newest first, with whether this
 // browser signed in recently enough to create or revoke one.
-export function listApiKeys(store: Store, identity: Identity): ApiKeyList {
+export function listApiKeys(
+  store: Store,
+  identity: Identity,
+): Omit<ApiKeyList, "grantable_scopes"> {
   const { db } = store;
   return db.transaction(() => {
     const now = store.clock();
-    const session = signedInSession(db, identity, now);
+    authorizeScope(db, identity, "keys:read", now);
     const rows = db
       .prepare(`${selectKeys} WHERE person_id = ? ORDER BY id DESC`)
-      .all(session.personId) as unknown as KeyRow[];
-    return { keys: rows.map((row) => summaryOf(row, now)), recent: session.recent };
+      .all(ownPerson(db, identity)) as unknown as KeyRow[];
+    return {
+      keys: rows.map((row) => summaryOf(row, now)),
+      recent: signedInRecently(identity, now),
+    };
   });
 }
 
 // createApiKey creates a key while the operator holds fewer than maxApiKeys
-// live ones, and answers its secret, which is never available again.
+// live ones, and answers its secret, which is never available again. A key
+// holds only the store's grantable scopes, each one some operation an API key
+// may call requires, so no scope sits on a key granting nothing today only to
+// widen what the key reaches when the server later lets keys call more.
 export function createApiKey(
   store: Store,
   identity: Identity,
@@ -126,13 +141,24 @@ export function createApiKey(
   const { db } = store;
   return db.transaction(() => {
     const now = store.clock();
-    const session = signedInSession(db, identity, now);
-    requireRecentSignIn(session);
+    authorizeCall(db, identity, { group: "general", name: "createApiKey" }, now);
+    authorizeScope(db, identity, "keys:write", now);
+    const grantable = store.grantableScopes;
+    const refused = input.scopes.filter((each) => !grantable.includes(each));
+    if (refused.length > 0) {
+      throw invalidInput(
+        "scopes",
+        grantable.length === 0
+          ? "this server lets no key hold a scope, so it creates no key"
+          : `a key may hold only ${grantable.join(", ")}, not ${refused.join(", ")}`,
+      );
+    }
+    const personId = ownPerson(db, identity);
     const expiresAt = expiryOf(input.expiry, now);
     deleteDead(db, now);
     const { count } = db
       .prepare("SELECT count(*) AS count FROM api_keys WHERE person_id = ?")
-      .get(session.personId) as { count: number };
+      .get(personId) as { count: number };
     if (count >= maxApiKeys) {
       throw invalidInput(
         undefined,
@@ -147,7 +173,7 @@ export function createApiKey(
          RETURNING id, person_id, name, scopes, created_at, expires_at, last_used_at, revoked_at`,
       )
       .get(
-        session.personId,
+        personId,
         input.name,
         JSON.stringify(input.scopes),
         secret.hash,
@@ -171,12 +197,13 @@ export function revokeApiKey(store: Store, identity: Identity, id: number): ApiK
   const { db } = store;
   const revoked = db.transaction(() => {
     const now = store.clock();
-    const session = signedInSession(db, identity, now);
-    requireRecentSignIn(session);
+    authorizeCall(db, identity, { group: "general", name: "revokeApiKey" }, now);
+    authorizeScope(db, identity, "keys:write", now);
+    const personId = ownPerson(db, identity);
     deleteDead(db, now);
     const found = db
       .prepare("SELECT 1 FROM api_keys WHERE id = ? AND person_id = ?")
-      .get(id, session.personId);
+      .get(id, personId);
     if (found === undefined) {
       throw notFound("id");
     }
@@ -207,14 +234,13 @@ export function authenticateApiKey(
   origin: RequestOrigin,
 ): { identity: Identity; keyId: number } {
   const { db } = store;
-  const presented = apiKeySecret.safeParse(/^Bearer (\S+)$/i.exec(authorization ?? "")?.[1]);
-  if (!presented.success) {
-    throw apiKeyUnauthenticated();
-  }
+  // The general API reaches here only with a bearer of a key's form
+  // (bearerForm); anything else finds no key, and is refused as one unknown.
+  const presented = /^Bearer (\S+)$/i.exec(authorization ?? "")?.[1];
   const now = store.clock();
   const row = db
     .prepare(`${selectKeys} WHERE hash = ?`)
-    .get(hashOfSecret(presented.data) ?? null) as unknown as KeyRow | undefined;
+    .get(hashOfSecret(presented) ?? null) as unknown as KeyRow | undefined;
   const actor =
     row === undefined
       ? undefined
@@ -227,12 +253,12 @@ export function authenticateApiKey(
   if (code !== undefined) {
     throw apiKeyUnauthenticated({ key: row.id, code });
   }
-  const identity: Identity = {
+  const identity = identityForApiKey({
+    id: row.id,
     actor: actor.id,
-    credential: { kind: "api_key", id: row.id },
-    grants: { sessions: "all", scopes: scopesOf(row) },
+    scopes: scopesOf(row),
     origin,
-  };
+  });
   if (row.last_used_at === null) {
     db.transaction(() => {
       const first = db

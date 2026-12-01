@@ -135,7 +135,7 @@ export function ThreadRow({
   // The list on screen, which the row's one pull request or branch adds to.
   list: ListShown;
 }) {
-  const href = threadHref(thread.agent, thread.session, thread.number);
+  const href = threadHref(thread.id);
   const beside = useContext(ListBeside);
   const current = beside?.open === href;
   const left = beside?.left === href;

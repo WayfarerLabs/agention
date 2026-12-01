@@ -29,13 +29,16 @@ import { listSessions } from "./sessions.ts";
 import { listSessionThreads, listThreads } from "./thread-lists.ts";
 import { type Agent, Fixture } from "./test-fixture.ts";
 
+// Its subject is every session a group or tag holds, so it starts with no other session's threads
+// (otherThreads).
+
 let fixture: Fixture;
 let builder: Agent;
 let side: Agent;
 let reviewer: Agent;
 
 beforeEach(() => {
-  fixture = new Fixture();
+  fixture = new Fixture({ otherThreads: 0 });
   builder = fixture.registerAgent("builder", "main");
   side = fixture.registerAgent("builder", "side");
   reviewer = fixture.registerAgent("reviewer", "main");

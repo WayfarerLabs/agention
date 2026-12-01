@@ -7,7 +7,6 @@ import {
   maxApiKeyLifetimeDays,
   type Scope,
   scopeDescription,
-  scopes,
 } from "@wayfarerlabs/agention-api";
 import { type FormEvent, useId, useLayoutEffect, useRef, useState } from "react";
 import { ApiFailure, describeFailure, request } from "../../api.ts";
@@ -16,10 +15,11 @@ import { useAction } from "../../data.ts";
 import { absoluteTime } from "../../format.tsx";
 import { needingRecent } from "./RecentSignIn.tsx";
 
-// The API keys section's create form: a name, the scopes, and an expiry. A
-// scope that another chosen scope includes, as threads:write includes
-// threads:read, shows as chosen with it and is not sent, since the key holds
-// it through the other. Choosing no expiry shows a warning.
+// The API keys section's create form: a name, the scopes, and an expiry. It
+// offers the scopes the server lets a key hold. A scope that another chosen
+// scope includes, as threads:write includes threads:read, shows as chosen
+// with it and is not sent, since the key holds it through the other. Choosing
+// no expiry shows a warning.
 
 // The expiry choices: a number of days, a date, or none.
 type ExpiryChoice = `${(typeof apiKeyDays)[number]}` | "date" | "none";
@@ -57,12 +57,15 @@ const fieldOf = (failure: unknown): Field | undefined => {
 };
 
 export function ApiKeyForm({
+  grantable,
   recent,
   recentHint,
   refresh,
   onCreated,
   onCancel,
 }: {
+  // The scopes a new key may hold, as the server listed them.
+  grantable: readonly Scope[];
   // Whether this browser signed in recently enough to create a key.
   recent: boolean;
   recentHint: string;
@@ -184,10 +187,10 @@ export function ApiKeyForm({
         <legend>Scopes</legend>
         <p className="hint" id={`${id}-scopes-hint`}>
           What the key may do, as you. A write or approve scope includes its read. No key can manage
-          keys, passkeys or Settings.
+          keys, passkeys, Settings or notifications.
         </p>
         <ul className="choices">
-          {scopes.map((scope) => {
+          {grantable.map((scope) => {
             const by = includedBy(scope);
             return (
               <li key={scope}>

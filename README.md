@@ -35,9 +35,10 @@ or your desk. They read your answers and carry on.
 - **It stays yours.** One Node.js process and one SQLite file, on your machine. You sign in with a
   passkey, and each agent session holds a key of its own that you approve by matching a short code.
 
-Your own programs can read and answer as you through the [operator API](docs/operator-api.md), with
-API keys you scope and revoke. An audit log records every write, sign-in and credential change, and
-which credential made it, and can deliver it to your log pipeline.
+Your own programs can read and answer as you through the [general API](docs/operator-api.md), with
+API keys you scope and revoke, and their messages say they came from a program. An audit log records
+every write, sign-in and credential change, and which credential made it, and can deliver it to your
+log pipeline.
 
 <br clear="right">
 
@@ -46,7 +47,7 @@ flowchart LR
   agents["Agent sessions<br>Claude Code, Codex, any MCP harness"] -- "MCP tools" --> bridge["Agent bridge<br>agention-mcp"]
   bridge -- "HTTPS, a key per session" --> server["agention serve<br>one process, one SQLite file"]
   you["You<br>phone or desktop"] -- "web UI, passkeys" --> server
-  programs["Your programs"] -- "operator API, API keys" --> server
+  programs["Your programs"] -- "general API, API keys" --> server
 ```
 
 ## Quick start
@@ -112,7 +113,7 @@ full model.
 
 - [Operator guide](docs/operator-guide.md): install, run and connect an instance.
 - [The web UI](docs/web-ui.md): the thread list, a thread and the sessions view, control by control.
-- [Operator API](docs/operator-api.md): how your own programs read and answer as you.
+- [General API](docs/operator-api.md): how your own programs read and answer as you.
 - [Architecture](docs/architecture.md): what exists and how it fits together.
 - [Decision records](docs/adrs/): why it is built this way, and the alternatives considered.
 - [Contributing](CONTRIBUTING.md): building from source, checks and releasing.

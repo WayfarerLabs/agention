@@ -36,11 +36,11 @@ const rollup = (threads: number, more: Partial<Rollup> = {}): Rollup => ({
 // by topic gives them: builder/main's on two topics and none, then
 // reviewer/main's and builder/side's on none.
 const bySession: ThreadSummary[] = [
-  threadSummary({ number: 1, title: "Auth one", topic: "auth" }),
-  threadSummary({ number: 3, title: "Auth two", topic: "auth", unread: 0 }),
-  threadSummary({ number: 2, title: "Loose", unread: 0 }),
-  threadSummary({ agent: "reviewer", number: 1, title: "Review" }),
-  threadSummary({ session: "side", number: 1, title: "Side", unread: 0 }),
+  threadSummary({ id: 41, title: "Auth one", topic: "auth" }),
+  threadSummary({ id: 43, title: "Auth two", topic: "auth", unread: 0 }),
+  threadSummary({ id: 42, title: "Loose", unread: 0 }),
+  threadSummary({ agent: "reviewer", id: 44, title: "Review" }),
+  threadSummary({ session: "side", id: 45, title: "Side", unread: 0 }),
 ];
 
 // When builder/side was last seen, long enough ago to be quiet; builder/main
@@ -238,7 +238,7 @@ describe("grouped by topic", () => {
   it("folds a group's rows under one header though they arrive in two runs", async () => {
     // A group whose first thread changed between pages comes again on the
     // next one.
-    const moved = threadSummary({ number: 4, title: "Moved", topic: "auth" });
+    const moved = threadSummary({ id: 46, title: "Moved", topic: "auth" });
     serve([...bySession.slice(0, 4), moved, ...bySession.slice(4)], [4]);
     renderAt("/?group=topic");
     await screen.findByRole("heading", { name: titled("Review") });
@@ -309,10 +309,7 @@ describe("grouped by topic", () => {
     );
     await waitFor(() => expect(api.callsTo("POST", "/threads/actions")).toHaveLength(1));
     expect(api.callsTo("POST", "/threads/actions")[0]?.body).toMatchObject({
-      threads: [
-        { agent: "reviewer", session: "main", thread: 1 },
-        { agent: "builder", session: "side", thread: 1 },
-      ],
+      threads: [{ thread_id: 44 }, { thread_id: 45 }],
     });
   });
 
@@ -334,9 +331,9 @@ describe("grouped by topic", () => {
     expect(api.callsTo("POST", "/threads/actions")[0]?.body).toEqual({
       action: "read_and_archive",
       threads: [
-        { agent: "builder", session: "main", thread: 3, through: 1 },
-        { agent: "builder", session: "main", thread: 2, through: 1 },
-        { agent: "builder", session: "side", thread: 1, through: 1 },
+        { thread_id: 43, through: 1 },
+        { thread_id: 42, through: 1 },
+        { thread_id: 45, through: 1 },
       ],
     });
     // The list loads again.
@@ -353,14 +350,14 @@ describe("grouped by topic", () => {
     // builder/main's are folded away: only reviewer/main's unread thread.
     expect(api.callsTo("POST", "/threads/actions")[0]?.body).toEqual({
       action: "read",
-      threads: [{ agent: "reviewer", session: "main", thread: 1, through: 1 }],
+      threads: [{ thread_id: 44, through: 1 }],
     });
     await waitFor(() => expect(api.callsTo("GET", "/threads")).toHaveLength(2));
     fireEvent.click(screen.getByRole("button", { name: "Archive all read" }));
     await waitFor(() => expect(api.callsTo("POST", "/threads/actions")).toHaveLength(2));
     expect(api.callsTo("POST", "/threads/actions")[1]?.body).toEqual({
       action: "read_and_archive",
-      threads: [{ agent: "builder", session: "side", thread: 1, through: 1 }],
+      threads: [{ thread_id: 45, through: 1 }],
     });
   });
 });

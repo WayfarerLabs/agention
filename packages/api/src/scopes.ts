@@ -12,6 +12,15 @@ export const scope = z.enum([
   "sessions:approve",
   "saved-views:read",
   "saved-views:write",
+  "keys:read",
+  "keys:write",
+  "passkeys:read",
+  "passkeys:write",
+  "settings:read",
+  "settings:write",
+  "transcriptions:create",
+  "notifications:read",
+  "notifications:write",
 ]);
 export type Scope = z.infer<typeof scope>;
 
@@ -23,8 +32,8 @@ export const scopes: readonly Scope[] = scope.options;
 // reference lists with its API key scheme, through scopeDescription.
 const scopeGrants: Record<Scope, string> = {
   "threads:read":
-    "Read the thread list and its counts, any thread with its messages and files, and wait " +
-    "for new messages.",
+    "Read the thread list and its counts, what waits on the operator, any thread with its " +
+    "messages and files, and wait for new messages.",
   "threads:write":
     "Also start threads, write in them, answer asks, upload files to attach and remove those " +
     "not yet sent, and mark threads read, unread, or archived.",
@@ -42,6 +51,15 @@ const scopeGrants: Record<Scope, string> = {
   "saved-views:write":
     "Also save, rename, replace, and remove saved views, which changes what notifies when a " +
     "view notifies.",
+  "keys:read": "Read the API keys.",
+  "keys:write": "Also create and revoke API keys.",
+  "passkeys:read": "Read the passkeys.",
+  "passkeys:write": "Also rename and remove passkeys.",
+  "settings:read": "Read the settings, with the space attachments take.",
+  "settings:write": "Also save and clear the voice settings.",
+  "transcriptions:create": "Transcribe a recording with the voice settings in effect.",
+  "notifications:read": "Read the devices that receive notifications, and which views notify.",
+  "notifications:write": "Also remove a device, and turn a saved view's notifying on and off.",
 };
 
 // The scopes each scope includes besides itself: a write includes its
@@ -56,6 +74,15 @@ const included: Record<Scope, readonly Scope[]> = {
   "sessions:approve": ["sessions:read"],
   "saved-views:read": [],
   "saved-views:write": ["saved-views:read"],
+  "keys:read": [],
+  "keys:write": ["keys:read"],
+  "passkeys:read": [],
+  "passkeys:write": ["passkeys:read"],
+  "settings:read": [],
+  "settings:write": ["settings:read"],
+  "transcriptions:create": [],
+  "notifications:read": [],
+  "notifications:write": ["notifications:read"],
 };
 
 // scopeDescription says what a scope grants, and the scopes it includes.

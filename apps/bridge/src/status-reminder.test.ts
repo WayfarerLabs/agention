@@ -1,12 +1,15 @@
 import { setTimeout as delay } from "node:timers/promises";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { unusedThreadId } from "@wayfarerlabs/agention/src/store/test-fixture.ts";
 import { statusReminderAfter } from "./status-reminder.ts";
 import { type Answer, BridgeHarness, type TestBridge } from "./test-harness.ts";
 
 let harness: BridgeHarness;
 
+// It reads the sessions view, which lists every session, so it starts with no
+// other session's threads (otherThreads).
 beforeEach(async () => {
-  harness = await new BridgeHarness().start();
+  harness = await new BridgeHarness({ otherThreads: 0 }).start();
 });
 
 afterEach(async () => {
@@ -151,7 +154,7 @@ describe("the status reminder", () => {
     const idle = bridge.call("session_update", { state: "idle" });
     await answered;
     const sent = bridge.call("message_send", {
-      thread: 1,
+      thread_id: harness.threadId("builder", "main", 1),
       request_id: "r2",
       seen_through: 1,
       text: "Picked it up again.",
@@ -184,7 +187,7 @@ describe("the status reminder", () => {
     expect(reminded(created)).toBe(false);
     expect(await remindsPastThreshold(bridge)).toBe(true);
     await bridge.ok("message_send", {
-      thread: 1,
+      thread_id: harness.threadId("builder", "main", 1),
       request_id: "r2",
       seen_through: 1,
       text: "Ok.",
@@ -199,7 +202,14 @@ describe("the status reminder", () => {
     advance(statusReminderAfter * 3);
     expect(reminded(await bridge.call("thread_list"))).toBe(false);
     // Marking read is a write, which the server takes as working.
-    expect(reminded(await bridge.call("thread_read", { thread: 1, through: 1 }))).toBe(false);
+    expect(
+      reminded(
+        await bridge.call("thread_read", {
+          thread_id: harness.threadId("builder", "main", 1),
+          through: 1,
+        }),
+      ),
+    ).toBe(false);
     const sessions = await harness.server.web("GET", "/sessions");
     expect(sessions.body).toMatchObject({
       agents: [{ sessions: [{ status: { state: "working" } }] }],
@@ -219,7 +229,10 @@ describe("the status reminder", () => {
     await bridge.ok("session_update", { state: "working" });
     await bridge.ok("thread_create", { request_id: "r1", title: "Release" });
     advance(statusReminderAfter - 1000);
-    await bridge.ok("thread_archive", { thread: 1, through: 1 });
+    await bridge.ok("thread_archive", {
+      thread_id: harness.threadId("builder", "main", 1),
+      through: 1,
+    });
     advance(1001);
     expect(reminded(await bridge.call("thread_list"))).toBe(true);
   });
@@ -227,7 +240,7 @@ describe("the status reminder", () => {
   it("is never on an error, which neither gives nor records one", async () => {
     const bridge = await approvedBridge();
     advance(statusReminderAfter + 1);
-    const missing = await bridge.call("thread_get", { thread: 9 });
+    const missing = await bridge.call("thread_get", { thread_id: unusedThreadId });
     expect(missing.isError).toBe(true);
     expect(missing.content).toHaveLength(1);
     // A refused update reports nothing, so the reminder is still due.
@@ -256,7 +269,11 @@ describe("the status reminder", () => {
     const { upload } = await harness.operatorUploads(png, { name: "picture", type: "image/png" });
     const seq = await harness.operatorWrites(1, { attachments: [{ upload }] });
     advance(statusReminderAfter + 1);
-    const answer = await bridge.call("file_get", { thread: 1, seq, name: "picture" });
+    const answer = await bridge.call("file_get", {
+      thread_id: harness.threadId("builder", "main", 1),
+      seq,
+      name: "picture",
+    });
     expect(answer.content.map((block) => block.type)).toEqual(["text", "image", "text"]);
   });
 });

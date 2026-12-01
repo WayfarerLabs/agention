@@ -1536,7 +1536,10 @@ a.bar-button {
    for it, the bar rests in its place at the end of its pane instead of
    floating; so does the thread's on a screen too short to spare the room
    for it and the composer's Send row together. The list's keeps floating
-   there, since its actions are reachable only from it. */
+   there, since its actions are reachable only from it. A press on a control
+   in the pane keeps focus in the field until its click lands
+   (held-presses.ts, whose barRestingField names these fields too), so the
+   bar does not float in under the pointer. */
 .list-pane:has(:is(textarea, input:not([type="checkbox"], [type="radio"])):focus) .action-bar,
 article:has(:is(textarea, input:not([type="checkbox"], [type="radio"])):focus) > .action-bar {
   position: static;
@@ -2107,6 +2110,15 @@ article:has(:is(textarea, input:not([type="checkbox"], [type="radio"])):focus) .
 
 .message > :last-child {
   margin-bottom: 0;
+}
+
+/* The message a thread's address names, /t/123.4: a ring in the text's
+   color, as the current row's, apart from unread's accent, kept while it
+   holds the focus the page gave it as it opened. */
+.message[aria-current="location"],
+.message[aria-current="location"]:focus {
+  outline: 2px solid var(--color-text);
+  outline-offset: 2px;
 }
 
 .message.replaced {
@@ -2902,7 +2914,11 @@ a.session-name:hover {
   white-space: nowrap;
 }
 
+/* Open, the title wraps whole, and takes a line of its own under the
+   session's name when the name leaves it less than 12rem beside it, rather
+   than breaking at every letter in what room is left. */
 .session-open .session-title {
+  flex-basis: 12rem;
   overflow-wrap: anywhere;
   white-space: normal;
 }

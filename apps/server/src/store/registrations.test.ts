@@ -18,13 +18,16 @@ import {
   revokeRegistration,
   submitRegistration,
 } from "./registrations.ts";
-import { Fixture, hour, newPublicKey, start, threadTarget, testOrigin } from "./test-fixture.ts";
+import { Fixture, hour, newPublicKey, start, testOrigin } from "./test-fixture.ts";
 import { getThread } from "./threads.ts";
+
+// Its subject is every registration and its id, so it starts with no other session's threads
+// (otherThreads).
 
 let fixture: Fixture;
 
 beforeEach(() => {
-  fixture = new Fixture();
+  fixture = new Fixture({ otherThreads: 0 });
 });
 
 afterEach(() => {
@@ -176,7 +179,7 @@ describe("approveRegistration", () => {
     const { thread } = getThread(
       fixture.store,
       second,
-      threadTarget(first, 1),
+      fixture.threadTarget(first, 1),
       threadGetQuery.parse({}),
     );
     expect(thread.title).toBe("Earlier work");
@@ -279,13 +282,15 @@ describe("revokeRegistration", () => {
       granted: { agent: "builder", session: "main", credential_active: true },
     });
     expect(submit(first.publicKey).state.status).toBe("revoked");
-    expect(fixture.thread(second.identity, threadTarget(first, 1)).thread.title).toBe("Kept");
+    expect(fixture.thread(second.identity, fixture.threadTarget(first, 1)).thread.title).toBe(
+      "Kept",
+    );
     revokeRegistration(fixture.store, fixture.operator, second.registrationId);
-    expect(fixture.thread(fixture.operator, threadTarget(first, 1)).thread).toMatchObject({
+    expect(fixture.thread(fixture.operator, fixture.threadTarget(first, 1)).thread).toMatchObject({
       title: "Kept",
       credential_active: false,
     });
-    fixture.write(fixture.operator, threadTarget(first, 1), { text: "Still answerable." });
+    fixture.write(fixture.operator, fixture.threadTarget(first, 1), { text: "Still answerable." });
   });
 
   it("refuses a registration that is not approved", () => {

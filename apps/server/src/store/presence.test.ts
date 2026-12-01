@@ -4,7 +4,7 @@ import { markRead } from "./marks.ts";
 import { seenStep } from "./presence.ts";
 import { revokeRegistration } from "./registrations.ts";
 import { defaultQuietAfter } from "./store.ts";
-import { type Agent, Fixture, threadTarget } from "./test-fixture.ts";
+import { type Agent, Fixture } from "./test-fixture.ts";
 import { countThreads, listThreads } from "./thread-lists.ts";
 
 let fixture: Fixture;
@@ -19,7 +19,7 @@ afterEach(() => {
   fixture.close();
 });
 
-const target = (number = 1) => threadTarget(agent, number);
+const target = (number = 1) => fixture.threadTarget(agent, number);
 
 // The thread as the operator, its audience, sees it.
 const thread = (number = 1) => fixture.thread(fixture.operator, target(number)).thread;
@@ -78,7 +78,8 @@ describe("quiet", () => {
     try {
       const own = short.registerAgent("builder", "main");
       short.createThread(own);
-      const quiet = () => short.thread(short.operator, threadTarget(own, 1)).thread.presence?.quiet;
+      const quiet = () =>
+        short.thread(short.operator, short.threadTarget(own, 1)).thread.presence?.quiet;
       // Calling every 59 seconds stamps every other call, and is never quiet.
       for (let call = 0; call < 10; call++) {
         short.seen(own);

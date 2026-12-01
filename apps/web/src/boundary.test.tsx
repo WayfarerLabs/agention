@@ -26,11 +26,11 @@ vi.mock("./views/ThreadList.tsx", async (importOriginal) => {
 });
 
 vi.mock("./views/thread/ThreadView.tsx", () => ({
-  ThreadView: ({ thread }: { thread: number }) => {
-    if (thread === failing.thread) {
+  ThreadView: ({ id }: { id: number }) => {
+    if (id === failing.thread) {
       throw new Error("the thread failed");
     }
-    return <h1 tabIndex={-1}>Thread {thread}</h1>;
+    return <h1 tabIndex={-1}>Thread {id}</h1>;
   },
 }));
 
@@ -68,8 +68,8 @@ describe("side by side, at a desktop's width", () => {
       removeEventListener: () => undefined,
     }));
     const threads = [
-      threadSummary({ number: 1, title: "First", unread: 0 }),
-      threadSummary({ number: 2, title: "Second", unread: 0 }),
+      threadSummary({ id: 41, title: "First", unread: 0 }),
+      threadSummary({ id: 42, title: "Second", unread: 0 }),
     ];
     api.on("GET", "/threads", { body: { threads, total: threads.length } });
   });
@@ -77,23 +77,23 @@ describe("side by side, at a desktop's width", () => {
   const pane = (name: string) => screen.getByRole("region", { name });
 
   it("keeps the list when a thread fails to render beside it, and starts afresh on another", async () => {
-    failing.thread = 1;
+    failing.thread = 41;
     renderAt("/");
-    fireEvent.click(await screen.findByRole("link", { name: /^#1 First/ }));
+    fireEvent.click(await screen.findByRole("link", { name: /^#41 First/ }));
     await within(pane("Thread")).findByRole("heading", { name: "Something went wrong" });
-    expect(within(pane("Thread list")).getByRole("link", { name: /^#2 Second/ })).toBeTruthy();
-    fireEvent.click(within(pane("Thread list")).getByRole("link", { name: /^#2 Second/ }));
-    await within(pane("Thread")).findByRole("heading", { name: "Thread 2" });
+    expect(within(pane("Thread list")).getByRole("link", { name: /^#42 Second/ })).toBeTruthy();
+    fireEvent.click(within(pane("Thread list")).getByRole("link", { name: /^#42 Second/ }));
+    await within(pane("Thread")).findByRole("heading", { name: "Thread 42" });
     expect(screen.queryByRole("heading", { name: "Something went wrong" })).toBeNull();
   });
 
   it("keeps the thread when the list beside it fails to render", async () => {
     failing.list = true;
-    renderAt("/s/builder/main/threads/1");
+    renderAt("/t/41");
     await within(await screen.findByRole("region", { name: "Thread list" })).findByRole("heading", {
       name: "Something went wrong",
     });
-    expect(within(pane("Thread")).getByRole("heading", { name: "Thread 1" })).toBeTruthy();
+    expect(within(pane("Thread")).getByRole("heading", { name: "Thread 41" })).toBeTruthy();
     expect(screen.getByRole("navigation", { name: "Views" })).toBeTruthy();
   });
 });

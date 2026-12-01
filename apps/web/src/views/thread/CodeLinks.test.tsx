@@ -117,7 +117,7 @@ describe("a message's pull requests and branches", () => {
       message(1, { text: "About #135.", live: false, replaced_by: 2 }),
       message(2, { replaces: 1, branches: [branch] }),
     ]);
-    expect(within(article(1)).getByText(/replaced by #2/)).toBeTruthy();
+    expect(within(article(1)).getByText(/replaced by #41.2/)).toBeTruthy();
   });
 });
 

@@ -2,11 +2,11 @@ import type {
   BulkArchiveResult,
   BulkMarkInput,
   BulkReadResult,
-  Cursors,
-  CursorsResult,
   MarkInput,
   Marks,
   MarksResult,
+  Participants,
+  ParticipantsResult,
   UnreadInput,
 } from "@wayfarerlabs/agention-api";
 import type { ArchivedThread } from "../audit/actions.ts";
@@ -16,11 +16,10 @@ import { invalidInput } from "../errors.ts";
 import { authorizeScope, type Identity } from "../identity.ts";
 import { statusOnWrite } from "./sessions.ts";
 import type { Store } from "./store.ts";
-import { marksOf, partyCursors } from "./thread-reads.ts";
+import { marksOf, participantsOf } from "./thread-reads.ts";
 import {
-  authorizeSession,
+  authorizeThread,
   raiseReadMark,
-  requireThread,
   type StoredThread,
   threadRef,
   type ThreadTarget,
@@ -41,21 +40,19 @@ export function checkThrough(thread: StoredThread, through: number, field?: stri
   }
 }
 
-// readThrough raises the identity's read cursor on a thread of an authorized
-// session, inside the caller's transaction, and returns both parties' cursors.
+// readThrough raises the identity's read cursor on a thread it is authorized
+// for, inside the caller's transaction, and returns the thread's participants.
 // field names the thread in errors, when it is one of several.
 function readThrough(
   db: Database,
   identity: Identity,
-  sessionId: number,
-  number: number,
+  thread: StoredThread,
   through: number,
   field?: string,
-): Cursors {
-  const thread = requireThread(db, sessionId, number, field);
+): Participants {
   checkThrough(thread, through, field);
   raiseReadMark(db, identity.actor, thread.id, through);
-  return partyCursors(db, thread);
+  return participantsOf(db, thread);
 }
 
 // markRead raises the identity's read cursor to through; it never lowers it.
@@ -64,14 +61,14 @@ export function markRead(
   identity: Identity,
   target: ThreadTarget,
   input: MarkInput,
-): CursorsResult {
+): ParticipantsResult {
   const { db } = store;
   return db.transaction(() => {
     const now = store.clock();
-    const sessionId = authorizeSession(db, identity, "threads:write", target, now);
-    const cursors = readThrough(db, identity, sessionId, target.thread, input.through);
-    statusOnWrite(db, identity, sessionId, {}, now);
-    return { cursors };
+    const thread = authorizeThread(db, identity, "threads:write", target.id, now);
+    const participants = readThrough(db, identity, thread, input.through);
+    statusOnWrite(db, identity, thread.session_id, {}, now);
+    return { participants };
   });
 }
 
@@ -93,18 +90,17 @@ export function markUnread(
   identity: Identity,
   target: ThreadTarget,
   input: UnreadInput,
-): CursorsResult {
+): ParticipantsResult {
   const { db } = store;
   return db.transaction(() => {
     const now = store.clock();
-    const sessionId = authorizeSession(db, identity, "threads:write", target, now);
-    const thread = requireThread(db, sessionId, target.thread);
+    const thread = authorizeThread(db, identity, "threads:write", target.id, now);
     if (input.from > thread.last_seq) {
       throw invalidInput("from", "is beyond the thread's latest message");
     }
     lowerReadMark(db, identity.actor, thread.id, input.from);
-    statusOnWrite(db, identity, sessionId, {}, now);
-    return { cursors: partyCursors(db, thread) };
+    statusOnWrite(db, identity, thread.session_id, {}, now);
+    return { participants: participantsOf(db, thread) };
   });
 }
 
@@ -125,20 +121,18 @@ export function openAsksThrough(
   return rows.map((row) => row.number);
 }
 
-// archiveThrough finds a thread of an authorized session and archives it
-// through a message (archiveFound), answering the thread and the outcome.
-// field names the thread in errors, when it is one of several.
+// archiveThrough archives a thread the identity is authorized for through a
+// message (archiveFound), answering the outcome. field names the thread in
+// errors, when it is one of several.
 function archiveThrough(
   db: Database,
   identity: Identity,
-  sessionId: number,
-  number: number,
+  thread: StoredThread,
   through: number,
   field?: string,
-): { thread: StoredThread; outcome: { marks: Marks } | { openAsks: number[] } } {
-  const thread = requireThread(db, sessionId, number, field);
+): { marks: Marks } | { openAsks: number[] } {
   checkThrough(thread, through, field);
-  return { thread, outcome: archiveFound(db, identity, thread, through) };
+  return archiveFound(db, identity, thread, through);
 }
 
 // archiveFound raises the identity's archive mark on a thread found already
@@ -193,14 +187,8 @@ export function archiveThread(
   const { db } = store;
   return db.transaction(() => {
     const now = store.clock();
-    const sessionId = authorizeSession(db, identity, "threads:write", target, now);
-    const { thread, outcome } = archiveThrough(
-      db,
-      identity,
-      sessionId,
-      target.thread,
-      input.through,
-    );
+    const thread = authorizeThread(db, identity, "threads:write", target.id, now);
+    const outcome = archiveThrough(db, identity, thread, input.through);
     if ("openAsks" in outcome) {
       const [number] = outcome.openAsks;
       throw invalidInput(
@@ -208,9 +196,9 @@ export function archiveThread(
         `ask ${number} is open to you; answer or decline it before archiving`,
       );
     }
-    const status = statusOnWrite(db, identity, sessionId, {}, now);
+    const status = statusOnWrite(db, identity, thread.session_id, {}, now);
     recordAudit(store, now, { kind: "identity", identity }, "archiveThread", {
-      thread: threadRef(thread, target),
+      thread: threadRef(thread),
       through: input.through,
       status,
     });
@@ -228,9 +216,9 @@ export function bulkRead(store: Store, identity: Identity, input: BulkMarkInput)
     return {
       threads: input.threads.map((target, index) => {
         const field = `threads.${index}`;
-        const sessionId = authorizeSession(db, identity, "threads:write", target, now, field);
-        const cursors = readThrough(db, identity, sessionId, target.thread, target.through, field);
-        return { agent: target.agent, session: target.session, thread: target.thread, cursors };
+        const thread = authorizeThread(db, identity, "threads:write", target.thread_id, now, field);
+        const participants = readThrough(db, identity, thread, target.through, field);
+        return { thread_id: thread.id, participants };
       }),
     };
   });
@@ -252,21 +240,13 @@ export function bulkArchive(
     const archived: ArchivedThread[] = [];
     input.threads.forEach((target, index) => {
       const field = `threads.${index}`;
-      const sessionId = authorizeSession(db, identity, "threads:write", target, now, field);
-      const { thread, outcome } = archiveThrough(
-        db,
-        identity,
-        sessionId,
-        target.thread,
-        target.through,
-        field,
-      );
-      const named = { agent: target.agent, session: target.session, thread: target.thread };
+      const thread = authorizeThread(db, identity, "threads:write", target.thread_id, now, field);
+      const outcome = archiveThrough(db, identity, thread, target.through, field);
       if ("openAsks" in outcome) {
-        result.skipped.push({ ...named, open_asks: outcome.openAsks });
+        result.skipped.push({ thread_id: thread.id, open_asks: outcome.openAsks });
       } else {
-        result.archived.push({ ...named, marks: outcome.marks });
-        archived.push({ thread: threadRef(thread, target), through: target.through });
+        result.archived.push({ thread_id: thread.id, marks: outcome.marks });
+        archived.push({ thread: threadRef(thread), through: target.through });
       }
     });
     if (archived.length > 0) {

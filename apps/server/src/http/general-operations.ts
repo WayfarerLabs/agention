@@ -1,5 +1,6 @@
 import {
   agentParams,
+  attentionCounts,
   approveInput,
   bulkArchiveResult,
   bulkMarkInput,
@@ -13,11 +14,12 @@ import {
   groupRead,
   groupsAndTags,
   matchingThreadActionInput,
-  messageSendInput,
   operatorWaitQuery,
   operatorWaitResult,
   registrationParams,
   registrationResult,
+  registrationState,
+  registrationSubmitInput,
   registrationsPage,
   registrationsQuery,
   savedView,
@@ -35,6 +37,9 @@ import {
   sessionParams,
   sessionsPage,
   sessionsQuery,
+  sessionStatus,
+  sessionThreadsQuery,
+  sessionUpdateInput,
   tagCreateInput,
   tagNameInput,
   tagParams,
@@ -46,10 +51,13 @@ import {
   threadFilters,
   threadList,
   threadNeighbors,
-  threadParams,
-  threadStartInput,
+  threadPage,
+  threadIdParams,
+  threadCreateInput,
   threadsQuery,
   threadsView,
+  waitQuery,
+  waitResult,
   writeResult,
 } from "@wayfarerlabs/agention-api";
 import {
@@ -58,7 +66,9 @@ import {
   approveRegistration,
   bulkArchive,
   bulkRead,
+  countAttention,
   countThreads,
+  createThread,
   createGroup,
   createSavedView,
   createTag,
@@ -66,6 +76,7 @@ import {
   listGroupsAndTags,
   listRegistrations,
   listSavedViews,
+  listSessionThreads,
   listSessions,
   listThreads,
   maxOperatorWaits,
@@ -87,9 +98,13 @@ import {
   setSessionGroup,
   setSessionTags,
   startThread,
+  updateSession,
   waitForEverySession,
+  waitForThreads,
 } from "../store/index.ts";
-import { type Operation, operation } from "./operations.ts";
+import { grantableScopes, rules } from "../policy.ts";
+import { type Declaration, type Operation, operation } from "./operations.ts";
+import { settingsOperations } from "./settings-operations.ts";
 import { RateLimitedError } from "./rates.ts";
 import { threadOperations } from "./thread-operations.ts";
 
@@ -98,15 +113,64 @@ import { threadOperations } from "./thread-operations.ts";
 // in a loop frees its place between waits.
 const operatorWaitRetry = 1000;
 
-// OperatorOperation is an operation an API key may call, which always names
-// the one scope it requires.
-export type OperatorOperation = Operation & { scope: Scope };
+// The session's own operations, which only the session reaches: reporting
+// its status, its own list of threads, and its own wait.
+export const updateSessionOperation = operation({
+  name: "updateSession",
+  method: "POST",
+  path: "/s/:agent/:session/status",
+  summary: "Report the session's status: its state, title, goal, progress and a note",
+  scope: "threads:write",
+  params: sessionParams,
+  body: sessionUpdateInput,
+  response: sessionStatus,
+  handler: ({ store, identity, params, body }) => updateSession(store, identity, params, body),
+});
 
-// The operator's operations: every one an API key may call, each requiring
-// its scope. Being in this list is what puts an operation on the operator
-// mount, so one left out is simply not there. The web mount serves the same
-// list to the browser session, which holds every scope.
-export const operatorOperations: readonly OperatorOperation[] = [
+export const listSessionThreadsOperation = operation({
+  name: "listSessionThreads",
+  method: "GET",
+  path: "/s/:agent/:session/threads",
+  summary: "List the session's threads, filtered and in pages",
+  scope: "threads:read",
+  params: sessionParams,
+  query: sessionThreadsQuery,
+  response: threadPage,
+  handler: ({ store, identity, params, query }) =>
+    listSessionThreads(store, identity, params, query),
+});
+
+// The long poll ends when a message it reports commits, the credential is
+// revoked, the client disconnects, the server shuts down or the wait ends.
+export const waitForSessionThreadsOperation = operation({
+  name: "waitForSessionThreads",
+  method: "GET",
+  path: "/s/:agent/:session/wait",
+  summary: "Wait for messages from others on the session's threads since a cursor",
+  scope: "threads:read",
+  params: sessionParams,
+  query: waitQuery,
+  response: waitResult,
+  handler: ({ store, identity, params, query, signal }) =>
+    waitForThreads(store, identity, params, query, signal),
+});
+
+export const sessionOperations = [
+  updateSessionOperation,
+  listSessionThreadsOperation,
+  waitForSessionThreadsOperation,
+];
+
+// GeneralOperation is an operation of the general API, which always names the
+// one scope it requires.
+export type GeneralOperation = Operation & { scope: Scope };
+
+// The general API's operations: every one a client may call, each requiring
+// its scope. Being in this list is what puts an operation on the general API,
+// so one left out is simply not there, and the authorization policy decides
+// which actors and methods may call each. The web mount serves the same list
+// to the browser session, which holds every scope.
+export const generalOperations: readonly GeneralOperation[] = [
   // threads:read and threads:write
   operation({
     name: "listThreads",
@@ -131,16 +195,28 @@ export const operatorOperations: readonly OperatorOperation[] = [
   operation({
     name: "findThreadNeighbors",
     method: "GET",
-    path: "/s/:agent/:session/threads/:thread/neighbors",
+    path: "/t/:id/neighbors",
     summary:
       "Find the threads just above and below a thread in the thread list, filtered, sorted " +
       "and grouped, with the thread at its own place though the filters would leave it out",
     scope: "threads:read",
-    params: threadParams,
+    params: threadIdParams,
     query: threadsView,
     response: threadNeighbors,
     handler: ({ store, identity, params, query }) =>
       findThreadNeighbors(store, identity, params, query),
+  }),
+  // What waits on the operator, as the web UI's navigation counts it.
+  operation({
+    name: "countAttention",
+    method: "GET",
+    path: "/attention",
+    summary:
+      "Count what waits on you: the threads holding a message you have not read, and, with " +
+      "sessions:read, the registrations waiting for approval",
+    scope: "threads:read",
+    response: attentionCounts,
+    handler: ({ store, identity }) => countAttention(store, identity),
   }),
   // The operator's long poll, the agent's waitForThreads across every
   // session. It ends when a message it reports commits, the credential is
@@ -178,18 +254,27 @@ export const operatorOperations: readonly OperatorOperation[] = [
       }
     },
   }),
-  ...threadOperations(messageSendInput),
+  ...threadOperations,
+  // A session starts a thread with the operator, its requester; the operator
+  // starts one on a session, which stays the requester, so the operator writes
+  // what the session reads as their words and replies to.
   operation({
     name: "startThread",
     method: "POST",
     path: "/s/:agent/:session/threads",
-    summary: "Start a thread with a session, with its first message",
+    summary:
+      "Start a thread with its first message: a session starts one with the operator, and the " +
+      "operator one with a session, writing neither asks, a topic nor a status",
     scope: "threads:write",
     params: sessionParams,
-    body: threadStartInput,
+    body: threadCreateInput,
     response: writeResult,
-    handler: ({ store, identity, params, body }) => startThread(store, identity, params, body),
+    handler: ({ store, identity, params, body }) =>
+      identity.actorType === "session"
+        ? createThread(store, identity, params, body)
+        : startThread(store, identity, params, body),
   }),
+  ...sessionOperations,
   operation({
     name: "bulkRead",
     method: "POST",
@@ -530,4 +615,21 @@ export const operatorOperations: readonly OperatorOperation[] = [
     response: registrationResult,
     handler: ({ store, identity, params }) => revokeRegistration(store, identity, params.id),
   }),
+
+  ...settingsOperations,
 ];
+
+// The scopes a key may hold, which agention serve gives the store.
+export const grantable: readonly Scope[] = grantableScopes(generalOperations, rules.general);
+
+// Registration is the one route a key the operator has not approved may call,
+// so it authenticates in its own way, against the key its token carries, and
+// its route is built by hand from this declaration (registration.ts).
+export const registration = {
+  name: "register",
+  method: "POST",
+  path: "/registrations",
+  summary: "Submit the session key's registration, or read its state once submitted",
+  body: registrationSubmitInput,
+  response: registrationState,
+} as const satisfies Declaration;

@@ -23,7 +23,7 @@ import { type KeptDraft, useDeviceChoice, useDeviceOption } from "../../device.t
 import { otherLabel, quoted } from "../../format.tsx";
 import { IconCheckbox, PickList } from "../../icon-controls.tsx";
 import { Icon, type IconName } from "../../icons.tsx";
-import { useFieldShortcuts, useKeyboard } from "../../keyboard.tsx";
+import { useFieldShortcuts } from "../../keyboard.tsx";
 import { useDictationInto } from "../../voice/Dictation.tsx";
 import { useKeptDraft } from "./kept-draft.ts";
 import { type MessageContext, MessageView } from "./Messages.tsx";
@@ -218,6 +218,7 @@ export function Composer({
   files,
   restored,
   box,
+  sendByKey,
   recordingAnswer,
   voiceOn,
   draftsEnded,
@@ -278,6 +279,9 @@ export function Composer({
   restored: KeptDraft | undefined;
   // The message box, which the page's reply shortcut puts focus in.
   box: RefObject<HTMLTextAreaElement | null>;
+  // Where the composer puts what its Send shortcut does, for the asks'
+  // cards, whose fields' own Send shortcut does the same.
+  sendByKey: RefObject<() => void>;
   // Whether an ask's card is recording its answer's own words, which holds
   // the draft open as the composer's own recording does.
   recordingAnswer: boolean;
@@ -473,18 +477,20 @@ export function Composer({
     void write(contentOf(draft, staged));
   };
 
-  // Its shortcuts, within its fields: Send, while Send can, and one to leave
-  // it, for its heading, where the page's own shortcuts act again. While
-  // Enter sends, each box's hint says so, where focus lands.
+  // Its shortcuts, within its fields: Send, while Send can, which the asks'
+  // cards' fields share, and one to leave it, for its heading, where the
+  // page's own shortcuts act again.
   const heading = useRef<HTMLHeadingElement>(null);
-  const { enterSends } = useKeyboard();
-  const enterNote = enterSends ? " Enter sends, and Shift+Enter starts a new line." : "";
+  const sendIfCan = () => {
+    if (canSend) {
+      send();
+    }
+  };
+  useLayoutEffect(() => {
+    sendByKey.current = sendIfCan;
+  });
   const fieldKeys = useFieldShortcuts("Composer", {
-    send: () => {
-      if (canSend) {
-        send();
-      }
-    },
+    send: sendIfCan,
     leaveComposer: () => heading.current?.focus(),
   });
 
@@ -650,7 +656,7 @@ export function Composer({
           {staged?.kind === "answers" ? "Additional information" : "Message"}
         </label>
         <p className="hint" id={`${id}-hint`}>
-          Markdown.{enterNote}
+          Markdown.
         </p>
         <textarea
           ref={box}
@@ -673,7 +679,7 @@ export function Composer({
           <>
             <label htmlFor={`${id}-detail`}>Details</label>
             <p className="hint" id={`${id}-detail-hint`}>
-              Markdown, shown folded under the message.{enterNote}
+              Markdown, shown folded under the message.
             </p>
             <textarea
               ref={detailBox}

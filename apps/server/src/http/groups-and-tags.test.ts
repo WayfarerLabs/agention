@@ -2,13 +2,17 @@ import type { ErrorBody, GroupRead, GroupsAndTags, SessionsPage } from "@wayfare
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { codeOf, Harness, newAgentKey } from "./test-harness.ts";
 
-// The groups' colors and order and the tags' rows on the operator's mounts,
+// Its subject is every registration and its id, so it starts with no other session's threads
+// (otherThreads).
+
+// The groups' colors and order and the tags' rows on the web mount and the
+// general API,
 // and a session's group and tags given on its approval.
 
 let harness: Harness;
 
 beforeEach(() => {
-  harness = new Harness();
+  harness = new Harness({ otherThreads: 0 });
 });
 
 afterEach(() => {

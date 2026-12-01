@@ -6,7 +6,7 @@ import {
   queryNumber,
   requestId,
   sequence,
-  threadNumber,
+  threadId,
 } from "./bounds.ts";
 import {
   branchLink,
@@ -299,8 +299,11 @@ export function needsText(
   }
 }
 
-// A session's start of a thread: a title, a first message of any parts, and
-// what it reports of its status with them (writeStatusFields).
+// A start of a thread on a session: a title, a first message of any parts, and
+// what the session reports of its status with them (writeStatusFields). The
+// session starting one is its requester; the operator starting one on a
+// session is its audience, so their first message needs text, and the
+// requester's parts, asks and a topic, and a status are refused to them.
 export const threadCreateInput = z
   .object({
     request_id: requestId,
@@ -312,23 +315,7 @@ export const threadCreateInput = z
   .superRefine(outcomeGoesWithStopped);
 export type ThreadCreateInput = z.infer<typeof threadCreateInput>;
 
-// The operator's start of a thread on a session: a title and a first message
-// of text, with its detail and the files it carries, uploads of theirs to the
-// session. The session stays the thread's requester and the operator its
-// audience, so the requester's parts, asks and a topic, have no field here,
-// and neither do references, which the web UI's sheet does not offer. Like
-// every schema here it drops what it does not know, so a start carrying any
-// of them starts a thread without them.
-export const threadStartInput = z.object({
-  request_id: requestId,
-  title: threadTitle,
-  text: messageText,
-  detail: messageDetail.optional(),
-  attachments: attachmentList.optional(),
-});
-export type ThreadStartInput = z.infer<typeof threadStartInput>;
-
-// The fields of a message as both mounts take them: the parts any message may
+// The fields of a message as both APIs take them: the parts any message may
 // carry, the audience's answers and the requester's withdrawals, whether it
 // settles the thread, which a thread's first message never does, and what it
 // replaces. message_send's tool takes them without the answers, and
@@ -409,9 +396,10 @@ export type MessageSendInput = z.infer<typeof messageSendInput>;
 // A message as a client writes it, before the schema applies its defaults.
 export type MessageSendRequest = z.input<typeof messageSendInput>;
 
-// A message as the agent mount takes it: what messageSendInput takes, and
+// A message as the general API takes it: what messageSendInput takes, and
 // what the session reports of its status with it (writeStatusFields), which
-// only a session reports, so the operator's mounts have no such fields.
+// only a session reports, so the operator's message carrying a status is
+// refused.
 export const agentMessageSendInput = messageFields
   .extend(writeStatusFields)
   .superRefine(needsText)
@@ -495,6 +483,18 @@ export type AnswerRead = z.infer<typeof answerRead>;
 export const message = z.object({
   seq: sequence,
   author,
+  method: z
+    .enum(["passkey", "api_key", "signed_request"])
+    .optional()
+    .describe(
+      "How the author's credential was verified when the message was written: passkey, the " +
+        "operator's browser sign-in; api_key, one of the operator's API keys, which a program the " +
+        "operator runs holds; signed_request, a session's key. Absent for a message written before " +
+        "the method was recorded.",
+    ),
+  authority: author.describe(
+    "Whose authority the message speaks with: its author's, as every message's is for now.",
+  ),
   created_at: z.string(),
   live: z.boolean(),
   replaced_by: sequence.optional(),
@@ -579,7 +579,9 @@ export type ThreadStatus = z.infer<typeof threadStatus>;
 export const threadSummary = z.object({
   agent: name,
   session: name,
-  number: threadNumber,
+  id: threadId.describe(
+    "The thread's number, which names it across every session: thread #123 is 123.",
+  ),
   title: z.string(),
   created_at: z.string(),
   updated_at: z.string(),
@@ -605,35 +607,45 @@ export const threadSummary = z.object({
 });
 export type ThreadSummary = z.infer<typeof threadSummary>;
 
-// How far each party has read a thread.
-export const cursors = z.object({ requester: sequence, audience: sequence });
-export type Cursors = z.infer<typeof cursors>;
+// A party to a thread: who it is, its role, on which answering and
+// withdrawing depend, and how far it has read the thread.
+export const participant = z.object({
+  actor: author,
+  role: z.enum(["requester", "audience"]),
+  read_through: sequence,
+});
+export type Participant = z.infer<typeof participant>;
+
+// A thread's parties, its requester first.
+export const participants = z.array(participant);
+export type Participants = z.infer<typeof participants>;
 
 // The caller's own marks on a thread: how far it has read and archived it.
 // Nothing shows one party's archive mark to the other.
 export const marks = z.object({ read_through: sequence, archived_through: sequence });
 export type Marks = z.infer<typeof marks>;
 
-// What a write produced: the thread's number and the new message's sequence.
-// A retry of the same request id returns exactly this, and nothing later.
-export const writeResult = z.object({ number: threadNumber, seq: sequence });
+// What a write produced: the new message, by its thread's number and its own
+// sequence, written #123.4. A retry of the same request id returns exactly
+// this, and nothing later.
+export const writeResult = z.object({ thread_id: threadId, seq: sequence });
 export type WriteResult = z.infer<typeof writeResult>;
 
-export const cursorsResult = z.object({ cursors });
-export type CursorsResult = z.infer<typeof cursorsResult>;
+export const participantsResult = z.object({ participants });
+export type ParticipantsResult = z.infer<typeof participantsResult>;
 
 export const marksResult = z.object({ marks });
 export type MarksResult = z.infer<typeof marksResult>;
 
 // The thread, a page of its messages after the requested sequence (more
-// follow while the last is below the thread's last_seq), both read cursors,
+// follow while the last is below the thread's last_seq), its participants,
 // the caller's marks, the distinct files its live messages carry, and the
 // distinct pull requests and branches they name; a replaced message still
 // reads back with its own.
 export const threadGetResult = z.object({
   thread: threadSummary,
   messages: z.array(message),
-  cursors,
+  participants,
   marks,
   files: fileTotals,
   pull_requests: pullRequestRollup,

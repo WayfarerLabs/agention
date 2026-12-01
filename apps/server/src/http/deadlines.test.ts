@@ -1,18 +1,22 @@
-import { agentApi, agentApiHeader } from "@wayfarerlabs/agention-api";
+import { generalApi, generalApiHeader } from "@wayfarerlabs/agention-api";
 import { getRequestListener } from "@hono/node-server";
 import { createServer, type Server } from "node:http";
 import { connect, type Socket } from "node:net";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { agentApiHeader, retiredAgentApiVersion } from "./agent-api-retired.ts";
 import { securityHeaderValues } from "./app.ts";
-import { Deadlines } from "./deadlines.ts";
+import { Deadlines, versionHeaderOf } from "./deadlines.ts";
 import { timeouts } from "./listener.ts";
 import { type AgentKey, Harness, host, newAgentKey, newThread, origin } from "./test-harness.ts";
+
+// Its subject is the wait across every session, so it starts with no other session's threads
+// (otherThreads).
 
 let harness: Harness;
 let agent: AgentKey;
 
 beforeEach(async () => {
-  harness = new Harness();
+  harness = new Harness({ otherThreads: 0 });
   agent = await harness.approvedAgent("builder", "main");
 });
 
@@ -69,6 +73,27 @@ function headersOf(raw: string): { status: number; headers: Record<string, strin
   };
 }
 
+describe("the version header of a cut", () => {
+  it("follows the path the request is routed by, dot segments resolved and the query ignored", () => {
+    const general = { [generalApiHeader.toLowerCase()]: String(generalApi.version) };
+    const agentApi = { [agentApiHeader.toLowerCase()]: retiredAgentApiVersion };
+    for (const [target, header] of [
+      ["/api/t/1/read", general],
+      ["/api/agent/../t/1/read", general],
+      ["/api/agent/%2e%2e/t/1/read", general],
+      ["/api/agent/t/1/read?x=/api/web", agentApi],
+      ["/api/t/../agent/t/1/read", agentApi],
+      ["/api/agent", agentApi],
+      ["/api/agents/builder/tags", general],
+      ["/api/web/t/1/read", {}],
+      ["/api/t/../web/t/1/read", {}],
+      ["/apiary", {}],
+    ] as const) {
+      expect([target, versionHeaderOf(target)]).toEqual([target, header]);
+    }
+  });
+});
+
 describe("the listener's deadlines, on a fake clock", () => {
   let server: Server;
   let port: number;
@@ -105,8 +130,8 @@ describe("the listener's deadlines, on a fake clock", () => {
   };
 
   const agentHead = async (path: string, length: number, type = "application/json") =>
-    headOf("POST", `/api/agent${path}`, {
-      authorization: `Bearer ${await harness.token(agent)}`,
+    headOf("POST", `/api${path}`, {
+      ...(await harness.signedHeaders(agent, "POST", `/api${path}`)),
       "content-type": type,
       "content-length": String(length),
     });
@@ -136,7 +161,7 @@ describe("the listener's deadlines, on a fake clock", () => {
     expect(status).toBe(408);
     expect(headers).toMatchObject({
       ...Object.fromEntries(securityHeaderValues(origin)),
-      [agentApiHeader.toLowerCase()]: String(agentApi.version),
+      [generalApiHeader.toLowerCase()]: String(generalApi.version),
       "content-type": "application/json",
       connection: "close",
     });
@@ -150,26 +175,27 @@ describe("the listener's deadlines, on a fake clock", () => {
     expect(deadlines.tracking).toBe(0);
   });
 
-  // The head of an upload of size bytes, on the agent mount or, with an API
-  // key, the operator mount.
-  const uploadHead = async (mount: "agent" | "operator", size: number) => {
+  // The head of an upload of size bytes on the general API, signed by a
+  // session's key or with an API key.
+  const uploadHead = async (caller: "session" | "key", size: number) => {
     const path = "/s/builder/main/uploads?name=slow.txt";
-    if (mount === "agent") {
+    if (caller === "session") {
       return agentHead(path, size, "text/plain");
     }
     const { secret } = await harness.createKey(["threads:write"]);
-    return headOf("POST", `/api/operator/v1${path}`, {
+    return headOf("POST", `/api${path}`, {
+      [generalApiHeader.toLowerCase()]: String(generalApi.version),
       authorization: `Bearer ${secret}`,
       "content-type": "text/plain",
       "content-length": String(size),
     });
   };
 
-  it.each(["agent", "operator"] as const)(
-    "let an upload on the %s mount trickling a byte a second finish long past 30 seconds",
-    async (mount) => {
+  it.each(["session", "key"] as const)(
+    "let an upload by a %s trickling a byte a second finish long past 30 seconds",
+    async (caller) => {
       const size = 45;
-      const connection = open(port, await uploadHead(mount, size));
+      const connection = open(port, await uploadHead(caller, size));
       for (let sent = 0; sent < size; sent++) {
         const before = connection.socket.bytesWritten;
         connection.socket.write("x");
@@ -184,8 +210,11 @@ describe("the listener's deadlines, on a fake clock", () => {
   );
 
   it("cut any other request still arriving 30 seconds after its headers, however it trickles", async () => {
-    await harness.agent(agent, "POST", "/s/builder/main/threads", newThread("r-1"));
-    const connection = open(port, await agentHead("/s/builder/main/threads/1/read", 100));
+    await harness.signed(agent, "POST", "/s/builder/main/threads", newThread("r-1"));
+    const connection = open(
+      port,
+      await agentHead(`/t/${harness.threadId("builder", "main", 1)}/read`, 100),
+    );
     // Its 30 seconds count from when its headers arrive.
     await until(() => deadlines.tracking === 1, "the request's headers");
     for (let second = 1; second < 30; second++) {
@@ -201,6 +230,53 @@ describe("the listener's deadlines, on a fake clock", () => {
     advance(1000);
     await until(() => connection.closed(), "the connection to close");
     expect(headersOf(connection.received()).status).toBe(408);
+  });
+
+  it("state the general API's version on a request they cut off there", async () => {
+    const { secret } = await harness.createKey(["threads:write"]);
+    const connection = open(
+      port,
+      headOf("POST", "/api/t/1/read", {
+        [generalApiHeader.toLowerCase()]: String(generalApi.version),
+        authorization: `Bearer ${secret}`,
+        "content-type": "application/json",
+        "content-length": "100",
+      }),
+    );
+    await until(() => deadlines.tracking === 1, "the request's headers");
+    advance(0);
+    advance(timeouts.bodyIdle);
+    await until(() => connection.closed(), "the connection to close");
+    const { status, headers } = headersOf(connection.received());
+    expect(status).toBe(408);
+    expect(headers[generalApiHeader.toLowerCase()]).toBe(String(generalApi.version));
+  });
+
+  it("let the agent API's place refuse a large upload before its body arrives, and close it", async () => {
+    // As a bridge released before the general API uploads: 3 MiB, over the
+    // request bound, a token for the origin alone, its old version stated.
+    const size = 3 * 1024 * 1024;
+    const connection = open(
+      port,
+      headOf("POST", "/api/agent/s/builder/main/uploads?name=big.bin", {
+        authorization: `Bearer ${await harness.token(agent, { claims: { aud: origin } })}`,
+        [agentApiHeader.toLowerCase()]: "9",
+        "content-type": "application/octet-stream",
+        "content-length": String(size),
+      }),
+    );
+    connection.socket.write(Buffer.alloc(64 * 1024));
+    await until(() => connection.received().includes("\r\n\r\n{"), "the refusal");
+    const { status, headers } = headersOf(connection.received());
+    expect(status).toBe(400);
+    expect(headers[agentApiHeader.toLowerCase()]).toBe(retiredAgentApiVersion);
+    expect(connection.received()).toContain('"code":"unsupported_version"');
+    // The rest of the body cannot hold the connection open.
+    advance(0);
+    advance(timeouts.bodyIdle);
+    await until(() => connection.closed(), "the connection to close");
+    expect(deadlines.tracking).toBe(0);
+    expect(harness.fixture.db.prepare("SELECT count(*) AS n FROM files").get()).toEqual({ n: 0 });
   });
 
   it("close a connection whose body still trickles in once its answer has gone", async () => {
@@ -229,9 +305,11 @@ describe("the listener's deadlines, on a fake clock", () => {
   it("leave a long poll alone however long it waits, and the web mount's answers without the version", async () => {
     const poll = open(
       port,
-      headOf("GET", "/api/agent/s/builder/main/wait?wait=1", {
-        authorization: `Bearer ${await harness.token(agent)}`,
-      }),
+      headOf(
+        "GET",
+        "/api/s/builder/main/wait?wait=1",
+        await harness.signedHeaders(agent, "GET", "/api/s/builder/main/wait"),
+      ),
     );
     // The poll is waiting, so its headers arrived and its request is complete.
     const session = (harness.fixture.db.prepare("SELECT id FROM sessions").get() as { id: number })
@@ -259,7 +337,7 @@ describe("the listener's deadlines, on a fake clock", () => {
     await until(() => web.closed(), "the connection to close");
     const { status, headers } = headersOf(web.received());
     expect(status).toBe(408);
-    expect(headers[agentApiHeader.toLowerCase()]).toBeUndefined();
+    expect(headers[generalApiHeader.toLowerCase()]).toBeUndefined();
     expect(headers["content-security-policy"]).toBe(
       securityHeaderValues(origin).get("content-security-policy"),
     );
@@ -288,8 +366,8 @@ describe("the listener's deadlines, on real timers", () => {
         const headers = open(port, `POST /api/web/session HTTP/1.1\r\nhost: ${host}\r\n`);
         const body = open(
           port,
-          headOf("POST", "/api/agent/registrations", {
-            authorization: `Bearer ${await harness.token(newAgentKey())}`,
+          headOf("POST", "/api/registrations", {
+            ...(await harness.signedHeaders(newAgentKey(), "POST", "/api/registrations")),
             "content-type": "application/json",
             "content-length": "100",
           }) + "{",
@@ -304,7 +382,7 @@ describe("the listener's deadlines, on real timers", () => {
         expect(answer.status).toBe(408);
         expect(answer.headers).toMatchObject({
           ...Object.fromEntries(securityHeaderValues(origin)),
-          [agentApiHeader.toLowerCase()]: String(agentApi.version),
+          [generalApiHeader.toLowerCase()]: String(generalApi.version),
         });
       } finally {
         await listening.close();

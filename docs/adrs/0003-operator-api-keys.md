@@ -9,7 +9,12 @@ Accepted. Its "The version is in the path" is superseded in part, until 1.0, by
 [ADR 0001](0001-agention-v1-architecture.md) "Not doing", the clause of "One person, who never asks"
 that allows "no way to ... let people or integrations act for them": integrations may now act for
 the operator, within the scopes of a key the operator creates. The rest of that line stands: there
-is one operator, nobody shares their account, and the operator makes no asks.
+is one operator, nobody shares their account, and the operator makes no asks. Its "A third mount,
+the same operations", "The version is in the path" and the operator API's part of "Documentation
+generated from the declarations" are superseded by [ADR 0011](0011-actors-and-the-general-api.md):
+the operator API is no longer served, and a key calls the general API, versioned in a header. The
+web mount's "routes no key may call" are, by ADR 0011 too, general operations the authorization
+policy keeps from every key, and a key holds only the scopes of operations a key may call.
 
 ## Context
 
@@ -58,7 +63,8 @@ contract, and documentation.
 - **The version is in the path.** A version changes only additively; a change that would break a
   client is a new version beside the old (superseded in part, until 1.0, by
   [ADR 0005](0005-operator-api-meaning-before-1-0.md): what a field or value means may change in
-  place). `GET /api/operator` lists the versions served.
+  place; and by [ADR 0010](0010-threads-numbered-across-the-system.md): a new version may take the
+  old one's place, by a maintainer's decision). `GET /api/operator` lists the versions served.
 - **Documentation generated from the declarations.** The operator and agent operations produce one
   OpenAPI 3.1 document with zod's own JSON Schema output. `agention serve --api-docs` serves it and
   a static page rendered from it under `/docs/api/`; without the flag nothing is served there. The

@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { fromMarkdown } from "mdast-util-from-markdown";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -9,14 +9,16 @@ import {
   priorityLabel,
   quoted,
 } from "../../format.tsx";
+import { navigate } from "../../router.tsx";
 import {
   answerTo,
   ask,
   csrf,
   message,
   operatorMessage,
-  type Reply,
+  participants,
   renderAt,
+  type Reply,
   threadAnswer,
   threadSummary,
   titled,
@@ -106,7 +108,7 @@ describe("the thread page", () => {
           text: "Context with a [link](https://example.com/ctx).",
           references: [
             { label: "Pull request", identifier: "#42", url: "https://example.com/pull/42" },
-            { label: "Earlier thread", thread: 7 },
+            { label: "Earlier thread", thread_id: 7 },
           ],
           topic: "storage",
         }),
@@ -131,9 +133,10 @@ describe("the thread page", () => {
     expect(within(first).getByRole("link", { name: "Pull request" }).getAttribute("href")).toBe(
       "https://example.com/pull/42",
     );
-    expect(within(first).getByRole("link", { name: "Earlier thread" }).getAttribute("href")).toBe(
-      "/s/builder/main/threads/7",
-    );
+    // A link to another thread names it by its number too.
+    expect(
+      within(first).getByRole("link", { name: "#7 Earlier thread" }).getAttribute("href"),
+    ).toBe("/t/7");
     // The topic it sets shows among its events.
     expect(Array.from(first.querySelectorAll(".event"), (event) => event.textContent)).toEqual(
       expect.arrayContaining([expect.stringContaining("storage")]),
@@ -161,6 +164,24 @@ describe("the thread page", () => {
     expect(document.querySelector(".thread-header ~ .notice")?.textContent).toContain(
       "builder/main",
     );
+  });
+
+  it("marks a message the operator's program wrote with a key as theirs, by program", async () => {
+    await page.open({
+      thread: threadSummary({ last_seq: 3, unread: 0 }),
+      messages: [
+        message(1, { method: "signed_request" }),
+        operatorMessage(2, { text: "From the status board.", method: "api_key" }),
+        operatorMessage(3, { text: "From me.", method: "passkey" }),
+      ],
+    });
+    const head = (seq: number) =>
+      messageArticle(seq).querySelector(".message-head")?.textContent ?? "";
+    expect(head(2)).toContain("operator by program · ");
+    expect(head(1)).not.toContain("by program");
+    expect(head(3)).not.toContain("by program");
+    // It is the operator's message, as one they wrote themselves is.
+    expect(messageArticle(2).getAttribute("aria-label")).toMatch(/^Message 2 by operator\b/);
   });
 
   it("shows an answer's own words as plain text with its line breaks, beside Markdown text", async () => {
@@ -310,7 +331,9 @@ describe("the thread page", () => {
         ],
       }),
     ]);
-    expect(askCard(1).querySelector(".ask-state")?.textContent).toBe(`Withdrawn in #2: ${merged}`);
+    expect(askCard(1).querySelector(".ask-state")?.textContent).toBe(
+      `Withdrawn in #41.2: ${merged}`,
+    );
     // A withdrawn ask takes no answer.
     expect(within(askCard(1)).queryByRole("group")).toBeNull();
     const lines = Array.from(
@@ -346,7 +369,7 @@ describe("the thread page", () => {
       replaced.querySelectorAll(".ask-state"),
       (state) => state.textContent,
     );
-    expect(states).toEqual(["Revised in #2.", "Withdrawn in #2: Moot."]);
+    expect(states).toEqual(["Revised in #41.2.", "Withdrawn in #41.2: Moot."]);
   });
 
   it("collapses a replaced message to a line naming its replacement or retraction, which expands", async () => {
@@ -364,13 +387,15 @@ describe("the thread page", () => {
       { open_asks: { asks: [{ number: 2, seq: 3 }], count: 1, blocking: true, overdue: false } },
     );
     const replaced = messageArticle(1);
-    const summary = within(replaced).getByText("#1 by builder/main, replaced by #3");
+    const summary = within(replaced).getByText("#41.1 by builder/main, replaced by #41.3");
     expect(summary.tagName).toBe("SUMMARY");
-    expect(within(replaced).getByText("Revised in #3.")).toBeTruthy();
+    expect(within(replaced).getByText("Revised in #41.3.")).toBeTruthy();
     // A replacement carrying nothing retracts its message.
-    expect(within(messageArticle(2)).getByText("#2 by builder/main, retracted in #4")).toBeTruthy();
-    expect(within(messageArticle(3)).getByText("Replaces #1.")).toBeTruthy();
-    expect(within(messageArticle(4)).getByText("Retracted #2.")).toBeTruthy();
+    expect(
+      within(messageArticle(2)).getByText("#41.2 by builder/main, retracted in #41.4"),
+    ).toBeTruthy();
+    expect(within(messageArticle(3)).getByText("Replaces #41.1.")).toBeTruthy();
+    expect(within(messageArticle(4)).getByText("Retracted #41.2.")).toBeTruthy();
     const answer = messageArticle(5);
     // The decline, and that its ask is no longer live, each name ask 1.
     const events = Array.from(answer.querySelectorAll(".event"), (event) => event.textContent);
@@ -393,6 +418,85 @@ describe("the thread page", () => {
     for (const call of page.api.callsTo("GET", path)) {
       expect(Number(call.url.searchParams.get("limit"))).toBeLessThanOrEqual(100);
     }
+  });
+});
+
+describe("opening at a message", () => {
+  // log serves a long thread, all read, of numbered messages.
+  const log = () =>
+    page.serve({
+      thread: threadSummary({ last_seq: 120, unread: 0 }),
+      messages: range(1, 120).map((seq) => message(seq, { text: `Message ${seq}` })),
+    });
+  // The messages marked as the address's target.
+  const targets = () =>
+    Array.from(document.querySelectorAll('[aria-current="location"]'), (each) => each.id);
+
+  it("opens the page starting at the message its address names, focus on it, marked as the target", async () => {
+    log();
+    renderAt(`${path}.5`);
+    await waitFor(() => expect(document.activeElement).toBe(messageArticle(5)));
+    expect(shownMessages()).toEqual(range(5, 54));
+    expect(targets()).toEqual(["message-5"]);
+  });
+
+  it("opens on the newest page for a message on it", async () => {
+    log();
+    renderAt(`${path}.100`);
+    await waitFor(() => expect(document.activeElement).toBe(messageArticle(100)));
+    expect(shownMessages()).toEqual(range(71, 120));
+  });
+
+  it("focuses a replaced message its address names", async () => {
+    page.serve({
+      thread: threadSummary({ last_seq: 2, unread: 0 }),
+      messages: [message(1, { live: false, replaced_by: 2 }), message(2, { replaces: 1 })],
+    });
+    renderAt(`${path}.1`);
+    await waitFor(() => expect(document.activeElement).toBe(messageArticle(1)));
+    expect(targets()).toEqual(["message-1"]);
+  });
+
+  // archivedLog serves a short thread, all read, archived through message 2.
+  const archivedLog = () =>
+    page.serve({
+      thread: threadSummary({ last_seq: 4, unread: 0 }),
+      messages: range(1, 4).map((seq) => message(seq, { text: `Message ${seq}` })),
+      archived: 2,
+    });
+  const fold = () => screen.getByRole("button", { name: /archived message/ });
+
+  it("unfolds the archived messages to show and focus one its address names", async () => {
+    archivedLog();
+    renderAt(`${path}.1`);
+    await waitFor(() => expect(document.activeElement).toBe(messageArticle(1)));
+    expect(shownMessages()).toEqual(range(1, 4));
+    expect(targets()).toEqual(["message-1"]);
+    expect(fold().getAttribute("aria-expanded")).toBe("true");
+    expect(page.api.callsTo("POST", `${path}/archive`)).toEqual([]);
+  });
+
+  it("unfolds the archived messages to show and focus one the address comes to name", async () => {
+    archivedLog();
+    renderAt(`${path}.4`);
+    await waitFor(() => expect(document.activeElement).toBe(messageArticle(4)));
+    expect(shownMessages()).toEqual([3, 4]);
+    act(() => navigate(`${path}.2`));
+    await waitFor(() => expect(document.activeElement).toBe(messageArticle(2)));
+    expect(shownMessages()).toEqual(range(1, 4));
+    expect(targets()).toEqual(["message-2"]);
+    expect(fold().getAttribute("aria-expanded")).toBe("true");
+    expect(page.api.callsTo("POST", `${path}/archive`)).toEqual([]);
+  });
+
+  it("opens the thread as usual for a message past its latest", async () => {
+    log();
+    renderAt(`${path}.121`);
+    await screen.findByRole("heading", { level: 1 });
+    await screen.findByText("Message 120");
+    expect(shownMessages()).toEqual(range(71, 120));
+    expect(targets()).toEqual([]);
+    expect(document.activeElement).not.toBe(messageArticle(120));
   });
 });
 
@@ -576,7 +680,7 @@ describe("reading", () => {
     page.api.on("POST", `${path}/read`, () =>
       attempts++ === 0
         ? { status: 502, text: "<h1>Bad gateway</h1>" }
-        : { body: { cursors: { requester: 3, audience: 3 } } },
+        : { body: { participants: participants(3, 3) } },
     );
     state.thread = { ...state.thread, last_seq: 3, unread: 1 };
     state.messages = [...state.messages, message(3, { text: "Agent note" })];
@@ -740,10 +844,10 @@ describe("the head", () => {
   it("leads its heading with the thread's number", async () => {
     await page.openWith([message(1)]);
     const heading = screen.getByRole("heading", { level: 1 });
-    expect(heading.querySelector(".thread-number")?.textContent).toBe("#1");
-    expect(heading.textContent).toBe("#1 Choose a database");
-    // The page's title names the thread alone.
-    await waitFor(() => expect(document.title).toBe("Choose a database · Agention"));
+    expect(heading.querySelector(".thread-number")?.textContent).toBe("#41");
+    expect(heading.textContent).toBe("#41 Choose a database");
+    // The page's title names the thread by its number and title too.
+    await waitFor(() => expect(document.title).toBe("#41 Choose a database · Agention"));
   });
 
   it("names where the thread is, each part opening the list narrowed to it alone, in its order, direction and grouping", async () => {
@@ -801,19 +905,19 @@ describe("the head", () => {
   });
 
   it("keeps returning to the list first opened from across links between threads", async () => {
-    page.api.on("GET", "/s/builder/main/threads/7", {
-      body: threadAnswer(threadSummary({ number: 7, title: "An earlier thread", unread: 0 }), [
+    page.api.on("GET", "/t/7", {
+      body: threadAnswer(threadSummary({ id: 7, title: "An earlier thread", unread: 0 }), [
         message(1),
       ]),
     });
     await page.open(
       {
         thread: threadSummary({ unread: 0 }),
-        messages: [message(1, { references: [{ label: "Earlier", thread: 7 }] })],
+        messages: [message(1, { references: [{ label: "Earlier", thread_id: 7 }] })],
       },
       { from: "/?unread=true" },
     );
-    fireEvent.click(screen.getByRole("link", { name: "Earlier" }));
+    fireEvent.click(screen.getByRole("link", { name: "#7 Earlier" }));
     await screen.findByRole("heading", { level: 1, name: titled("An earlier thread") });
     expect(back().getAttribute("href")).toBe("/?unread=true");
   });
@@ -1117,16 +1221,27 @@ describe("a message's options", () => {
 
   it("are offered on every live message, by a button disclosing them", async () => {
     await thread();
-    expect(screen.queryByRole("button", { name: "Options for message 1" })).toBeNull();
+    // A replaced message offers only what every message does.
+    expect(optionNames(1)).toEqual(["Copy address"]);
     expect(optionsButton(2).getAttribute("aria-expanded")).toBe("false");
-    expect(optionNames(2)).toEqual(["Mark unread from here", "Archive through here"]);
+    expect(optionNames(2)).toEqual([
+      "Mark unread from here",
+      "Archive through here",
+      "Copy address",
+    ]);
     expect(optionsButton(2).getAttribute("aria-expanded")).toBe("true");
     expect(optionNames(3)).toEqual([
       "Mark unread from here",
       "Archive through here",
       "Change answer",
+      "Copy address",
     ]);
-    expect(optionNames(4)).toEqual(["Mark unread from here", "Archive through here", "Edit"]);
+    expect(optionNames(4)).toEqual([
+      "Mark unread from here",
+      "Archive through here",
+      "Edit",
+      "Copy address",
+    ]);
     // No message shows them outside its menu.
     fireEvent.click(optionsButton(4));
     expect(screen.queryByRole("button", { name: /^Edit/ })).toBeNull();
@@ -1192,7 +1307,7 @@ describe("a message's options", () => {
   });
 
   it("mark the thread unread from a message and return to the list, replacing the page", async () => {
-    page.api.on("POST", `${path}/unread`, { body: { cursors: { requester: 4, audience: 1 } } });
+    page.api.on("POST", `${path}/unread`, { body: { participants: participants(4, 1) } });
     await thread();
     const length = window.history.length;
     fireEvent.click(option(2, "Mark unread from here"));
@@ -1232,7 +1347,7 @@ describe("a message's options", () => {
     fireEvent.focus(window);
     await screen.findByText("Agent note");
     expect(page.reads()).toEqual([]);
-    release({ body: { cursors: { requester: 3, audience: 1 } } });
+    release({ body: { participants: participants(3, 1) } });
     await screen.findByRole("heading", { level: 1, name: "Threads" });
     expect(page.reads()).toEqual([]);
   });
@@ -1253,15 +1368,15 @@ describe("a message's options", () => {
         `${path}${route}`,
         () => new Promise<Reply>((resolve) => (release = resolve)),
       );
-      page.api.on("GET", "/s/builder/main/threads/7", {
-        body: threadAnswer(threadSummary({ number: 7, title: "An earlier thread", unread: 0 }), [
+      page.api.on("GET", "/t/7", {
+        body: threadAnswer(threadSummary({ id: 7, title: "An earlier thread", unread: 0 }), [
           message(1),
         ]),
       });
-      await page.openWith([message(1, { references: [{ label: "Earlier", thread: 7 }] })]);
+      await page.openWith([message(1, { references: [{ label: "Earlier", thread_id: 7 }] })]);
       const read = answerRead(`${path}${route}`);
       act();
-      fireEvent.click(screen.getByRole("link", { name: "Earlier" }));
+      fireEvent.click(screen.getByRole("link", { name: "#7 Earlier" }));
       await screen.findByRole("heading", { level: 1, name: titled("An earlier thread") });
       release({ body: {} });
       // Once the page has read the answer, the action finishes in promise
@@ -1269,7 +1384,7 @@ describe("a message's options", () => {
       await read;
       await new Promise((resolve) => setTimeout(resolve, 0));
       expect(titleOf(screen.getByRole("heading", { level: 1 }))).toBe("An earlier thread");
-      expect(window.location.pathname).toBe("/s/builder/main/threads/7");
+      expect(window.location.pathname).toBe("/t/7");
     },
   );
 
@@ -1283,7 +1398,7 @@ describe("a message's options", () => {
     renderAt(path);
     await waitFor(() => expect(page.reads()).toEqual([2]));
     expect(option(2, "Mark unread from here").disabled).toBe(true);
-    release({ body: { cursors: { requester: 2, audience: 2 } } });
+    release({ body: { participants: participants(2, 2) } });
     await waitFor(() => expect(option(2, "Mark unread from here").disabled).toBe(false));
   });
 });
@@ -1314,10 +1429,14 @@ describe("archiving through a message", () => {
     expect(fold().getAttribute("aria-expanded")).toBe("true");
     for (const seq of [1, 2]) {
       expect(within(messageArticle(seq)).getByTitle("Archived")).toBeTruthy();
-      expect(screen.queryByRole("button", { name: `Options for message ${seq}` })).toBeNull();
+      expect(optionNames(seq)).toEqual(["Copy address"]);
     }
     expect(within(messageArticle(3)).queryByTitle("Archived")).toBeNull();
-    expect(optionNames(3)).toEqual(["Mark unread from here", "Archive through here"]);
+    expect(optionNames(3)).toEqual([
+      "Mark unread from here",
+      "Archive through here",
+      "Copy address",
+    ]);
   });
 
   it("marks a message it archives read, though it was unread when the page opened", async () => {
@@ -1363,8 +1482,12 @@ describe("archiving through a message", () => {
       archived: 2,
     });
     fireEvent.click(fold());
-    expect(optionNames(2)).toEqual(["Edit"]);
-    expect(optionNames(3)).toEqual(["Mark unread from here", "Archive through here"]);
+    expect(optionNames(2)).toEqual(["Edit", "Copy address"]);
+    expect(optionNames(3)).toEqual([
+      "Mark unread from here",
+      "Archive through here",
+      "Copy address",
+    ]);
   });
 
   it("waits while an ask open to the operator sits in the message or an earlier one, and names the earliest", async () => {

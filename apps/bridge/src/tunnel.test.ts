@@ -5,7 +5,7 @@ import { once } from "node:events";
 import { createServer as createTcpServer, type Socket } from "node:net";
 import { getCACertificates, setDefaultCACertificates } from "node:tls";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { connectTimeout } from "./agent-api.ts";
+import { connectTimeout } from "./general-api.ts";
 import { BridgeHarness, certificate } from "./test-harness.ts";
 
 // Bridges that reach the server through AGENTION_CONNECT, as through a
@@ -52,7 +52,7 @@ describe("AGENTION_CONNECT", () => {
       expect(await bridge.ok("register")).toMatchObject({ status: "pending" });
       await harness.approve(harness.keyOnDisk());
       const created = await bridge.ok("thread_create", { request_id: "r1", title: "A question" });
-      expect(created).toMatchObject({ number: 1 });
+      expect(created).toMatchObject({ thread_id: harness.threadId("builder", "main", 1) });
       // The server takes a request only with its own Host and a token for its
       // origin, so each one answered also shows the token named it.
       expect(hosts.length).toBeGreaterThanOrEqual(2);

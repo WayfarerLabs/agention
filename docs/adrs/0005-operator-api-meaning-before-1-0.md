@@ -6,7 +6,9 @@ Date: 2026-11-25
 
 Accepted. Supersedes in part, until 1.0, "The version is in the path" in
 [ADR 0003](0003-operator-api-keys.md): a version still changes only additively in its shape, but
-what a field or value means may change in place.
+what a field or value means may change in place. It does not apply to the general API, which
+replaced the operator API ([ADR 0011](0011-actors-and-the-general-api.md)): every change to the
+general API's contract, a change in meaning included, bumps its version.
 
 ## Context
 

@@ -1,4 +1,5 @@
 import { useLayoutEffect } from "react";
+import { SessionThreadView } from "../old-format/addresses.tsx";
 import {
   correctPoppedEntry,
   currentListView,
@@ -8,7 +9,7 @@ import {
   useListView,
   useLocation,
 } from "../router.tsx";
-import { matchRoute } from "../routes.ts";
+import { matchRoute, type Route, threadHref } from "../routes.ts";
 import { Panes, useSideBySide } from "./side-by-side.tsx";
 import { ThreadList } from "./ThreadList.tsx";
 import { ThreadView } from "./thread/ThreadView.tsx";
@@ -18,26 +19,35 @@ import { ThreadView } from "./thread/ThreadView.tsx";
 // one at a time on a narrower screen (side-by-side.tsx). Side by side, the
 // thread's pane holds a word on how to open one while none is, and the list
 // on screen is the layout's own (useKeptList).
-export function Threads({
-  thread,
-}: {
-  thread: { agent: string; session: string; thread: number } | undefined;
-}) {
+//
+// What is open is a thread, by its number, opened at a message when its
+// address names one. A thread is open at its own address whichever message
+// it opened at, so its row in the list is marked current either way.
+export function Threads({ open }: { open: Extract<Route, { name: "thread" }> | undefined }) {
   const sideBySide = useSideBySide();
+  // Old format (agention#218): read only for an old address.
   const { pathname } = useLocation();
   useKeptList(sideBySide);
   return (
     <Panes
       sideBySide={sideBySide}
-      open={thread === undefined ? undefined : pathname}
+      open={
+        open === undefined
+          ? undefined
+          : "sessionThread" in open // Old format (agention#218): an old address.
+            ? pathname
+            : threadHref(open.id)
+      }
       list={{ label: "Thread list", content: <ThreadList /> }}
       detail={{
         label: "Thread",
         content:
-          thread === undefined ? (
+          open === undefined ? (
             <NoThread />
+          ) : "sessionThread" in open ? ( // Old format (agention#218): an old address.
+            <SessionThreadView thread={open.sessionThread} />
           ) : (
-            <ThreadView agent={thread.agent} session={thread.session} thread={thread.thread} />
+            <ThreadView id={open.id} at={open.seq} />
           ),
       }}
     />
@@ -58,7 +68,8 @@ function useKeptList(sideBySide: boolean): void {
     }
     return correctPoppedEntry(() => {
       const route = matchRoute(window.location.pathname).name;
-      if ((route === "threads" || route === "thread") && listHref(currentListView()) !== here) {
+      const onThreads = route === "threads" || route === "thread";
+      if (onThreads && listHref(currentListView()) !== here) {
         showList(listViewOf(new URL(here, window.location.origin).searchParams));
       }
     });

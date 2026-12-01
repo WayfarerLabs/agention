@@ -6,7 +6,7 @@ import {
   registrationState,
   type RegistrationStatus,
 } from "@wayfarerlabs/agention-api";
-import type { AgentApi } from "./agent-api.ts";
+import type { GeneralApi } from "./general-api.ts";
 import { ApiFailure, BridgeError, settingProblem } from "./errors.ts";
 import { KeyFile, type SessionKey } from "./key-file.ts";
 
@@ -36,7 +36,7 @@ type SessionVariable = (typeof sessionVariables)[keyof SessionNames][number];
 export type SessionEnvironment = { [variable in SessionVariable]?: string | undefined };
 
 export interface SessionOptions {
-  api: AgentApi;
+  api: GeneralApi;
   home: string;
   environment: SessionEnvironment;
 }
@@ -64,7 +64,7 @@ function isRefused(status: RegistrationStatus): status is RefusedStatus {
 // select its key file; the operator may grant others, which the thread routes
 // take.
 export class Session {
-  readonly #api: AgentApi;
+  readonly #api: GeneralApi;
   readonly #home: string;
   readonly #environment: SessionEnvironment;
   #proposed: { names: SessionNames; keyFile: KeyFile } | undefined;

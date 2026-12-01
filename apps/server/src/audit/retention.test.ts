@@ -5,11 +5,14 @@ import { advanceCursor, openCursor } from "./cursors.ts";
 import { pruneAuditEvents } from "./retention.ts";
 import { eventsAfter, lastSeq } from "./test-events.ts";
 
+// Its subject is every event the server records, so it starts with no other session's threads
+// (otherThreads).
+
 let fixture: Fixture;
 const day = 24 * 60 * 60_000;
 
 beforeEach(() => {
-  fixture = new Fixture();
+  fixture = new Fixture({ otherThreads: 0 });
 });
 
 afterEach(() => {

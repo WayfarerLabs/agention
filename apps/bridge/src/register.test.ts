@@ -18,8 +18,10 @@ import { agent, BridgeHarness, session } from "./test-harness.ts";
 
 let harness: BridgeHarness;
 
+// Its subject is registration, which counts every registration the server
+// holds, so it starts with no other session's threads (otherThreads).
 beforeEach(async () => {
-  harness = await new BridgeHarness().start();
+  harness = await new BridgeHarness({ otherThreads: 0 }).start();
 });
 
 afterEach(async () => {
@@ -72,7 +74,10 @@ describe("register", () => {
     await harness.approve(harness.keyOnDisk(), granted);
     expect(await bridge.ok("register")).toMatchObject({ status: "approved", ...granted });
     await bridge.ok("thread_create", { request_id: "r1", title: "A question" });
-    const read = await harness.server.web("GET", "/s/reviewer/nightly/threads/1");
+    const read = await harness.server.web(
+      "GET",
+      `/t/${String(harness.threadId("reviewer", "nightly", 1))}`,
+    );
     expect(read.status).toBe(200);
   });
 

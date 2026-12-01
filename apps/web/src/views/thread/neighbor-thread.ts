@@ -28,22 +28,16 @@ export const autoAdvanceChoice = "agention.auto-advance";
 // it.
 export const useAutoAdvance = () => useDeviceOption(autoAdvanceChoice, autoAdvanceOptions, "above");
 
-interface Place {
-  agent: string;
-  session: string;
-  number: number;
-}
-
-// neighborIn asks for the thread above or below a thread in a list, none at
-// the end of the list that way.
+// neighborIn asks for the thread above or below a thread, by its number, in
+// a list, none at the end of the list that way.
 export async function neighborIn(
   view: ThreadsView,
-  place: Place,
+  id: number,
   direction: Direction,
 ): Promise<ListedThread | undefined> {
   const found = await request<ThreadNeighbors>(
     "GET",
-    `${threadPath(place.agent, place.session, place.number, "/neighbors")}${query(queryOf(view))}`,
+    `${threadPath(id, "/neighbors")}${query(queryOf(view))}`,
   );
   return found[direction];
 }

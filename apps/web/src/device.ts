@@ -1,57 +1,14 @@
 import { useCallback, useState, useSyncExternalStore } from "react";
+import { forget, keep, keys, read } from "./storage.ts";
 
 // What the operator keeps on one device, in the browser's storage: the
 // choices they make, and their drafts. A browser that holds no choice, or
 // refuses storage, gives the default; a choice or a draft it cannot keep still
 // holds while the page is open.
 
-function read(key: string): string | undefined {
-  try {
-    return window.localStorage.getItem(key) ?? undefined;
-  } catch {
-    return undefined;
-  }
-}
-
-// keep keeps a value, saying whether the browser kept it.
-function keep(key: string, value: string): boolean {
-  try {
-    window.localStorage.setItem(key, value);
-    return true;
-  } catch {
-    // Storage refused: the choice holds while the page is open.
-    return false;
-  }
-}
-
 function readChoice(key: string): boolean | undefined {
   const value = read(key);
   return value === "true" ? true : value === "false" ? false : undefined;
-}
-
-function forget(key: string): void {
-  try {
-    window.localStorage.removeItem(key);
-  } catch {
-    // Storage refused: there is nothing kept to forget.
-  }
-}
-
-// keys lists the keys the browser holds that start with prefix.
-function keys(prefix: string): string[] {
-  const found: string[] = [];
-  try {
-    const { localStorage } = window;
-    for (let index = 0; index < localStorage.length; index++) {
-      const key = localStorage.key(index);
-      if (key?.startsWith(prefix) === true) {
-        found.push(key);
-      }
-    }
-  } catch {
-    // Storage refused: it holds nothing.
-  }
-  return found;
 }
 
 function keepChoice(key: string, value: boolean): void {
@@ -183,15 +140,15 @@ export interface KeptDraft {
   kept: number;
 }
 
-// A thread, as its draft is kept by: the browser keeps one set of storage for
-// each origin, so for each server.
+// A thread, as its draft is kept by, its number: the browser keeps one set of
+// storage for each origin, so for each server.
 export interface DraftThread {
-  agent: string;
-  session: string;
-  number: number;
+  id: number;
 }
 
-const draftPrefix = "agention.draft.";
+// Every draft's key starts with draftPrefix, and a thread's is draftKey.
+// Old format (agention#218): exported for the draft move alone, then private.
+export const draftPrefix = "agention.draft.";
 // A mark each sign-out of this browser changes: a page that opened before the
 // latest keeps no draft, since another person may use the browser next.
 const signOutKey = "agention.sign-out";
@@ -203,8 +160,7 @@ export const draftDays = 30;
 export const maxDrafts = 50;
 const dayMs = 24 * 60 * 60 * 1000;
 
-const draftKey = ({ agent, session, number }: DraftThread) =>
-  `${draftPrefix}${JSON.stringify([agent, session, number])}`;
+export const draftKey = ({ id }: DraftThread) => `${draftPrefix}${id}`;
 
 // parseDraft reads a kept draft. What is not one, or was kept too long ago or
 // after now, counts as none: another release, another clock or the operator

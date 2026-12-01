@@ -5,12 +5,11 @@ import {
   sessionThreadsQuery,
   threadCreateInput,
   threadFilters,
-  threadStartInput,
   threadsQuery,
 } from "@wayfarerlabs/agention-api";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ApiError } from "../errors.ts";
-import { type Agent, Fixture, requestId, threadTarget } from "./test-fixture.ts";
+import { type Agent, Fixture, requestId } from "./test-fixture.ts";
 import { actOnMatchingThreads } from "./thread-actions.ts";
 import { asOf, countThreads, listSessionThreads, listThreads } from "./thread-lists.ts";
 import { sendMessage } from "./threads.ts";
@@ -30,7 +29,7 @@ afterEach(() => {
   fixture.close();
 });
 
-const target = (number = 1) => threadTarget(agent, number);
+const target = (number = 1) => fixture.threadTarget(agent, number);
 const asSession = { kind: "session", agent: "builder", session: "main" };
 const asOperator = { kind: "person", name: "operator" };
 
@@ -136,14 +135,13 @@ describe("a settling message", () => {
   it("never starts a thread: a first message's schemas drop it, and the database refuses it", () => {
     const first = { request_id: "r", title: "Report", text: "Done.", settles: true };
     expect(threadCreateInput.parse(first)).not.toHaveProperty("settles");
-    expect(threadStartInput.parse(first)).not.toHaveProperty("settles");
     fixture.createThread(agent, { text: "Report." });
     const insert = (seq: number, text: string | null) =>
       fixture.db
         .prepare(
-          `INSERT INTO messages (thread_id, seq, session_id, session_pos, actor_id, created_at,
-             request_id, digest, text, settles)
-           VALUES (1, ?, 1, 100 + ?, 1, 1, 'raw-' || ?, zeroblob(32), ?, 1)`,
+          `INSERT INTO messages (thread_id, seq, session_id, session_pos, actor_id, method,
+             created_at, request_id, digest, text, settles)
+           VALUES (1, ?, 1, 100 + ?, 1, 'passkey', 1, 'raw-' || ?, zeroblob(32), ?, 1)`,
         )
         .run(seq, seq, seq, text);
     expect(() => insert(1, "Done.")).toThrow(/CHECK/);
@@ -314,7 +312,7 @@ describe("the settled filter", () => {
 
   const listed = (query: Record<string, string> = {}) =>
     listThreads(fixture.store, fixture.operator, threadsQuery.parse(query))
-      .threads.map((thread) => thread.number)
+      .threads.map((thread) => fixture.numberOf(thread.id))
       .sort();
 
   it("shows Settled threads among the rest unless it keeps only them or hides them", () => {
@@ -344,7 +342,7 @@ describe("the settled filter", () => {
       as_of: asOf(fixture.db),
       expected: 2,
     });
-    expect(result.acted.map((thread) => thread.thread).sort()).toEqual([1, 3]);
+    expect(result.acted.map((thread) => fixture.numberOf(thread.thread_id)).sort()).toEqual([1, 3]);
     expect(listed()).toEqual([2]);
     expect(listed({ settled: "only", include_archived: "true" })).toEqual([1, 3]);
   });
@@ -358,7 +356,7 @@ describe("the settled filter", () => {
     );
     expect(
       page.threads
-        .map((thread) => [thread.number, thread.settled_by])
+        .map((thread) => [fixture.numberOf(thread.id), thread.settled_by])
         .sort(([a], [b]) => Number(a) - Number(b)),
     ).toEqual([
       [1, asSession],

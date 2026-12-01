@@ -19,7 +19,7 @@ export const maxReminderBytes = 500;
 // sent a status update the server logged, with session_update or beside a
 // write to a thread, and says when an answer should remind the agent to send
 // another. It knows only this bridge's updates: another bridge may share the
-// session, and the agent API offers no reading of the status.
+// session, and the general API gives a session no reading of its status.
 export class StatusReminder {
   readonly #clock: () => number;
   // When this bridge last sent an update the server logged, or, until it

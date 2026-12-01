@@ -1,6 +1,6 @@
 import { type ErrorBody, type SettingsResult } from "@wayfarerlabs/agention-api";
 import { afterEach, describe, expect, it } from "vitest";
-import { recentSignIn } from "../auth/browser-sessions.ts";
+import { recentSignInWindow } from "../policy.ts";
 import type { VoiceEnvironment } from "../store/index.ts";
 import { codeOf, Harness, type Response } from "./test-harness.ts";
 
@@ -108,7 +108,7 @@ describe("the settings", () => {
   it("need a recent sign-in for every voice change", async () => {
     start();
     expect(codeOf(await save({ base_url: ownServer, model: "whisper" }))).toBe("ok");
-    harness.fixture.now += recentSignIn;
+    harness.fixture.now += recentSignInWindow;
     expect(codeOf(await save({ base_url: ownServer, model: "other" }))).toBe("not_allowed");
     expect(codeOf(await clear())).toBe("not_allowed");
     expect((await settings()).voice?.model).toBe("whisper");

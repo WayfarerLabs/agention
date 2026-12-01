@@ -51,7 +51,7 @@ afterEach(() => {
 });
 
 // The thread the page serves, as its draft is kept by.
-const thread = { agent: "builder", session: "main", number: 1 };
+const thread = { id: 41 };
 
 const composer = () => screen.getByRole("region", { name: "Reply" });
 const sendButton = () =>
@@ -385,14 +385,14 @@ describe("the drafts the browser keeps", () => {
   it("hold the latest ones, which caps the storage they take, forgetting the oldest", () => {
     const now = Date.now();
     const clock = vi.spyOn(Date, "now");
-    for (let number = 1; number <= maxDrafts + 1; number++) {
-      clock.mockReturnValue(now - (maxDrafts + 1 - number));
-      keepDraft({ ...thread, number }, draft, signOutMark());
+    for (let id = 1; id <= maxDrafts + 1; id++) {
+      clock.mockReturnValue(now - (maxDrafts + 1 - id));
+      keepDraft({ id }, draft, signOutMark());
     }
     clock.mockRestore();
-    expect(readDraft({ ...thread, number: 1 })).toBeUndefined();
-    expect(readDraft({ ...thread, number: 2 })).toBeDefined();
-    expect(readDraft({ ...thread, number: maxDrafts + 1 })).toBeDefined();
+    expect(readDraft({ id: 1 })).toBeUndefined();
+    expect(readDraft({ id: 2 })).toBeDefined();
+    expect(readDraft({ id: maxDrafts + 1 })).toBeDefined();
   });
 
   it("are kept by no page open from before the browser signed out", () => {
@@ -446,13 +446,13 @@ describe("the drafts the browser keeps", () => {
   });
 
   it("forget, as a new one is kept, those that count as none", () => {
-    const other = { ...thread, number: 2 };
+    const other = { id: 42 };
     keepDraft(other, draft, signOutMark());
     const key = Object.keys(window.localStorage).find((each) =>
       each.startsWith("agention.draft."),
     )!;
     window.localStorage.setItem(key, "{");
-    keepDraft({ ...thread, number: 3 }, draft, signOutMark());
+    keepDraft({ id: 43 }, draft, signOutMark());
     expect(window.localStorage.getItem(key)).toBeNull();
     // One kept after now, as by a clock set wrong, is none, and goes too.
     vi.spyOn(Date, "now").mockReturnValue(Date.now() + 365 * dayMs);

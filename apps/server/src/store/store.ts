@@ -41,7 +41,11 @@ export interface AgentMessage {
 // agention serve sets to check whether it notifies and send it; elsewhere it
 // does nothing, so the store itself does no network work. Only agention serve
 // takes uploads, and one server serves a database, so the set is the
-// process's own, as the waits are.
+// process's own, as the waits are. grantableScopes are the scopes a new API
+// key may hold, which agention serve computes from the general API's
+// operations and the authorization policy (grantableScopes in policy.ts),
+// since the store cannot reach the operations; with none given, no key can
+// be created.
 export interface Store {
   readonly db: Database;
   readonly clock: () => number;
@@ -51,6 +55,7 @@ export interface Store {
   readonly uploadsInFlight: Set<number>;
   readonly auditWake: AuditWake;
   readonly afterAgentMessage: (message: AgentMessage) => void;
+  readonly grantableScopes: readonly Scope[];
 }
 
 export function createStore(
@@ -59,6 +64,7 @@ export function createStore(
     clock?: () => number;
     quietAfter?: number;
     afterAgentMessage?: (message: AgentMessage) => void;
+    grantableScopes?: readonly Scope[];
   } = {},
 ): Store {
   return {
@@ -70,6 +76,7 @@ export function createStore(
     uploadsInFlight: new Set(),
     auditWake: new AuditWake(),
     afterAgentMessage: options.afterAgentMessage ?? (() => {}),
+    grantableScopes: options.grantableScopes ?? [],
   };
 }
 

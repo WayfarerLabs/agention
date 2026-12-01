@@ -352,7 +352,7 @@ describe("the thread's files", () => {
     const entry = within(list).getAllByRole("listitem")[0]!;
     expect(entry.textContent).toContain("builder/main");
     expect(entry.querySelector("time")).not.toBeNull();
-    expect(within(entry).getByRole("link", { name: "#2" }).getAttribute("href")).toBe("#message-2");
+    expect(within(entry).getByRole("link", { name: "#41.2" }).getAttribute("href")).toBe("/t/41.2");
     expect(within(entry).getByRole("link", { name: "Download f0.png" }).getAttribute("href")).toBe(
       `/api/web${path}/messages/2/files/f0.png?file=${ref(2)}`,
     );
@@ -362,7 +362,7 @@ describe("the thread's files", () => {
     expect(missing.querySelector(".file-missing")).not.toBeNull();
     expect(within(missing).queryByRole("link", { name: /^Download/ })).toBeNull();
     // A message's link moves focus to the message.
-    fireEvent.click(within(missing).getByRole("link", { name: "#1" }));
+    fireEvent.click(within(missing).getByRole("link", { name: "#41.1" }));
     await waitFor(() =>
       expect(document.activeElement).toBe(screen.getByRole("article", { name: /^Message 1 / })),
     );

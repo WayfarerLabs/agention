@@ -10,7 +10,7 @@ export const seenStep = 60_000;
 
 // markSeen stamps the session a registration acts for as seen now, when that
 // moves its last seen a minute or more, or when its last seen is after now,
-// so a clock stepped back never holds it still. The agent mount calls it on
+// so a clock stepped back never holds it still. The general API calls it on
 // every call by an approved key, before the call's own work, in a transaction
 // of its own, so a call refused later still counts. A registration that is
 // not approved as it runs, pending or revoked since its token was verified,

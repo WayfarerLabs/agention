@@ -5,7 +5,10 @@ Date: 2026-11-21
 ## Status
 
 Accepted. Supersedes the "no paid services" line of [ADR 0001](0001-agention-v1-architecture.md), in
-its Context and in "Repository and supply chain".
+its Context and in "Repository and supply chain". Its "every new route is on the web mount alone" is
+superseded by [ADR 0011](0011-actors-and-the-general-api.md): transcribing and the voice settings
+are operations of the general API, which the authorization policy keeps to a passkey's sign-in, so
+agents stay unaffected.
 
 ## Context
 

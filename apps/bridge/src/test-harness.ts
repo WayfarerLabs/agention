@@ -4,8 +4,8 @@
 import { Client, InMemoryTransport } from "@modelcontextprotocol/client";
 import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
 import {
-  agentApi,
-  agentApiHeader,
+  generalApi,
+  generalApiHeader,
   type PublicKey,
   publicKey,
   type UploadResult,
@@ -25,8 +25,8 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { getCACertificates, setDefaultCACertificates } from "node:tls";
 import { fileURLToPath } from "node:url";
-import { AgentApi } from "./agent-api.ts";
 import { type BridgeEnvironment, createBridge } from "./bridge.ts";
+import { GeneralApi } from "./general-api.ts";
 import { KeyFile, type SessionKey } from "./key-file.ts";
 
 // The server's certificate, made once for the test file, which this process
@@ -42,11 +42,12 @@ export const session = "main";
 export const sourceEntry = fileURLToPath(new URL("main.ts", import.meta.url));
 
 // serverJson answers a request in place of the server, as this release's
-// server would: with the JSON given, stating the agent API version it speaks.
+// server would: with the JSON given, stating the general API version it
+// speaks.
 export function serverJson(body: unknown, status = 200): Response {
   return Response.json(body, {
     status,
-    headers: { [agentApiHeader]: String(agentApi.version) },
+    headers: { [generalApiHeader]: String(generalApi.version) },
   });
 }
 
@@ -107,8 +108,10 @@ export class TestBridge {
 }
 
 export class BridgeHarness {
-  // The operator's side: the server's store, with a signed-in browser.
-  readonly server = new Harness();
+  // The operator's side: the server's store, with a signed-in browser, which
+  // starts with another session's threads unless options.otherThreads says
+  // otherwise (the server's Fixture).
+  readonly server: Harness;
   readonly home = realpathSync(mkdtempSync(path.join(tmpdir(), "agention-bridge-")));
   readonly bridges: TestBridge[] = [];
   readonly logged: string[] = [];
@@ -120,6 +123,20 @@ export class BridgeHarness {
   afterAnswer: ((request: Request) => void | Promise<void>) | undefined;
   #listening: Listening | undefined;
   #origin = "";
+
+  constructor(options: { otherThreads?: number } = {}) {
+    this.server = new Harness(
+      options.otherThreads === undefined ? {} : { otherThreads: options.otherThreads },
+    );
+  }
+
+  // threadId finds a session's thread by its number within the session, the
+  // nth thread the session holds, and answers its id, the number its tools
+  // name it by, as the server's Harness.threadId does. It throws when there
+  // is no such thread.
+  threadId(agent: string, session: string, number: number): number {
+    return this.server.threadId(agent, session, number);
+  }
 
   // start runs the server on 127.0.0.1 with the certificate for localhost, at
   // https://localhost and the port it listens on, unless options give another
@@ -289,15 +306,15 @@ export class BridgeHarness {
     }
   }
 
-  // asAgent acts as the agent of the session without a bridge: the agent API,
-  // signing with the key the bridges keep on disk for it and the server's
-  // clock.
-  asAgent(): { api: AgentApi; key: SessionKey } {
+  // asAgent acts as the agent of the session without a bridge: the general
+  // API, signing with the key the bridges keep on disk for it and the
+  // server's clock.
+  asAgent(): { api: GeneralApi; key: SessionKey } {
     const key = new KeyFile(this.home, this.#origin, { agent, session }).read();
     if (key === undefined) {
       throw new Error("the session has no key on disk");
     }
-    const api = new AgentApi({ origin: this.#origin, clock: () => this.server.fixture.now });
+    const api = new GeneralApi({ origin: this.#origin, clock: () => this.server.fixture.now });
     return { api, key };
   }
 
@@ -319,14 +336,15 @@ export class BridgeHarness {
     return response.body as UploadResult;
   }
 
-  // operatorWrites sends a message to a thread as the operator, through the
-  // web API, and returns the message's sequence.
+  // operatorWrites sends a message to a session's thread, by its number within
+  // the session, as the operator, through the web API, and returns the
+  // message's sequence.
   async operatorWrites(
     thread: number,
     message: Record<string, unknown>,
     names: { agent: string; session: string } = { agent, session },
   ): Promise<number> {
-    const path = `/s/${names.agent}/${names.session}/threads/${thread}`;
+    const path = `/t/${this.threadId(names.agent, names.session, thread)}`;
     const read = await this.server.web("GET", path);
     const seenThrough = (read.body as { thread: { last_seq: number } }).thread.last_seq;
     const response = await this.server.web("POST", `${path}/messages`, {

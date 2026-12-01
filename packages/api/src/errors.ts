@@ -7,8 +7,9 @@ export const statusByErrorCode = {
   // The input breaks a bound, the shape or a rule about the thread's messages;
   // the error names the input at fault.
   invalid_input: 400,
-  // The request states a version of the agent API this server does not
-  // serve; the message, worded for the agent, says what the operator updates.
+  // The request states a version of the API this server does not serve, or
+  // calls the agent API, which it no longer serves; the message says what to
+  // update.
   unsupported_version: 400,
   // A missing, invalid, expired or revoked credential.
   unauthenticated: 401,
@@ -31,7 +32,7 @@ export const statusByErrorCode = {
   rate_limited: 429,
   // The server's disk is too full to take an upload; the operator frees space.
   storage_full: 507,
-  // On the web mount only: the transcription provider failed or could not be
+  // Transcribing only: the transcription provider failed or could not be
   // reached; the message says which, never what the provider answered.
   provider_failed: 502,
   // Anything else; details go only to the server log.

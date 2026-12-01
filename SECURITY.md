@@ -13,12 +13,18 @@ system cannot provide on its own, so that what was reported, by whom, stays on t
 Agention enforces these invariants, each with tests at its boundary. The server's HTTP API enforces
 the server's part of them on every request, and the web UI renders content inert.
 
-- **Identity and provenance.** Every message records who wrote it. The actor always comes from
-  authentication, never from request content.
+- **Identity and provenance.** Every message records who wrote it, and every message written since
+  the record began, how: through a passkey's sign-in, an API key, or an agent's signed request. The
+  actor and the method always come from authentication, never from request content.
 - **Isolation.** An agent session sees and changes only what its credential authorizes. A target the
-  caller may not access produces the same response as one that does not exist. Session groups and
-  tags, saved views, and the presence signals (quiet and stranded), are the operator's alone: no
-  agent sees or changes them, and groups, tags, and saved views grant nothing.
+  caller may not access produces the same response as one that does not exist: a thread is named by
+  one number across the system, and another session's number answers exactly as a number never given
+  does, the store authorizing the thread's session before reading any of it. The numbers are given
+  in the order threads are created, so an agent seeing `#880` and then `#900` learns that twenty
+  threads were created in between, across all sessions, though nothing about them; naming a thread
+  by one number is the point, and the count is all it shows. Session groups and tags, saved views,
+  and the presence signals (quiet and stranded), are the operator's alone: no agent sees or changes
+  them, and groups, tags, and saved views grant nothing.
 - **Append-only, attributed history.** Nothing is edited or erased: a replacement is a new message,
   and the one it replaces stays on the record. A false report remains on the record, attributed to
   its author.
@@ -29,12 +35,15 @@ the server's part of them on every request, and the web UI renders content inert
 - **Separate authentication.** People authenticate with passkeys. Each agent session authenticates
   with its own key pair, generated on the agent's machine. The server stores only the public key,
   which authenticates nothing until the operator approves it by matching a code derived from it.
-  Agents sign every request with their key, bound to the server's origin and valid for at most five
-  minutes, so the server issues and stores no agent secret. Passkeys must verify the user, and the
-  browser session they open lives in a cookie scripts cannot read, with a CSRF token and an exact
-  `Origin` required for every change. A browser sends a host's cookies to every port of that host,
-  so servers sharing a host under different ports receive each other's, and each can replace the
-  others', signing the browser out of one, for example. Each reads only its own, named for its
+  Agents sign every request with their key, valid for at most five minutes, so the server issues and
+  stores no agent secret, each token bound to the general API's own audience and to the request's
+  method and path, so a token made for one request serves no other. A token covers neither the body
+  nor the query, so whoever captures one in transit could repeat its method and path with another
+  body until it expires, which TLS and the short lifetime bound. Passkeys must verify the user, and
+  the browser session they open lives in a cookie scripts cannot read, with a CSRF token and an
+  exact `Origin` required for every change. A browser sends a host's cookies to every port of that
+  host, so servers sharing a host under different ports receive each other's, and each can replace
+  the others', signing the browser out of one, for example. Each reads only its own, named for its
   origin's port, and refuses a change from any other origin, but servers on one host should belong
   to the same operator. Adding a passkey, removing one and every change to voice need a sign-in
   within the last 10 minutes, and removing a passkey ends the browser sessions it signed in. Passkey
@@ -42,9 +51,22 @@ the server's part of them on every request, and the web UI renders content inert
   yields one, and access can always be recovered there: a link replaces every passkey, which signs
   out every browser and revokes every API key, works once within 15 minutes, and issuing one revokes
   every unused link. A program acting for the operator authenticates with an API key the operator
-  created ([API keys](#api-keys)). No credential works on another's surface: a browser session only
-  on the web mount, an agent's token only on the agent mount, and an API key only on the operator
-  mount.
+  created ([API keys](#api-keys)). Each credential works only where its method is taken: a browser
+  session only on the web mount, which refuses any `Authorization` header, and an API key or an
+  agent's signed request only on the general API, which refuses any cookie. What it reaches there is
+  decided by one authorization policy, before any input is read: which actor types and methods may
+  call each operation, and which need a sign-in within the last 10 minutes. An operation it does not
+  name is refused to everyone, and a caller it refuses is answered as for an operation that does not
+  exist. The operator's operations, the thread list across sessions, sessions, groups and tags,
+  registrations and saved views among them, are the person's alone, through a passkey or an API key,
+  so no agent's signed request reaches them, and a session's own status, thread list and wait are
+  its signed requests' alone; a thread's operations are either party's, within its roles and the
+  store's checks. The policy, held by its tests, replaces the boundary separate mounts once drew
+  between an agent and the operator's operations
+  ([ADR 0011](docs/adrs/0011-actors-and-the-general-api.md)), so a change to its rules is a change
+  to who may do what. Removing a device's subscription by its id always needs a recent sign-in,
+  which the policy states and the store checks again at the time it removes; turning this browser's
+  own notifications off is a separate browser mechanic that needs none.
 - **Inert content.** A message's text, its detail, its references and the pull requests and branches
   it names are displayed, never executed, fetched or followed by the server: Agention never contacts
   GitHub or any other forge about them, and they say only what their writer declared. Markdown
@@ -109,10 +131,10 @@ device, and involves no server.
 - **Where audio goes.** The browser sends a recording to the server, which sends it to the provider
   in effect and returns only the text. The server keeps neither the recording nor the text, and logs
   only the kind of a provider's failure and its status, never the request, the key, the audio or
-  what the provider answered. Only the operator's signed-in browser can transcribe: the route is on
-  the web mount alone, and so are the settings', so no agent reaches any of it. Whoever runs the
-  provider's address receives the recordings, under its own terms, which Settings link to for the
-  hosted presets.
+  what the provider answered. Only the operator's signed-in browser can transcribe: the
+  authorization policy keeps transcribing and the settings to a passkey's sign-in, so no agent or
+  API key reaches any of it. Whoever runs the provider's address receives the recordings, under its
+  own terms, which Settings link to for the hosted presets.
 - **The key.** The provider's key is a secret like the server's own: written in Settings and never
   read back whole, and never logged. No agent receives any of it, and a browser only its last four
   characters, which Settings show in the masked key field so the operator can tell which key is in
@@ -176,13 +198,14 @@ that a saved view which notifies keeps, once until the operator reads or archive
   all, which is one more reason backups are private files, and a restore keeps every device's
   notifications working.
 - **Who manages them.** Only the operator's signed-in browser, through the web mount with its CSRF
-  check: turning a device on and removing another device need a sign-in within the last 10 minutes,
-  turning this device off needs none, and Settings list every device. A device's notifications end
-  when it turns them off, signs out, or loses the passkey that signed it in, or when the operator
-  removes it from another device, and not when its sign-in expires. Only the web UI turns a view's
-  notifying on or off; no API key or agent can subscribe a device, see one, or read which views
-  notify. A key holding `saved-views:write` can replace or remove a view that notifies, which
-  changes what notifies (see [API keys](#api-keys)).
+  check, since the authorization policy keeps notifications to a passkey's sign-in: turning a device
+  on and removing a device by its id, this one's included, need a sign-in within the last 10
+  minutes, turning this device off needs none, and Settings list every device. A device's
+  notifications end when it turns them off, signs out, or loses the passkey that signed it in, or
+  when the operator removes it from another device, and not when its sign-in expires. Only the web
+  UI turns a view's notifying on or off; no API key or agent can subscribe a device, see one, or
+  read which views notify. A key holding `saved-views:write` can replace or remove a view that
+  notifies, which changes what notifies (see [API keys](#api-keys)).
 - **What notifies.** Only an agent's message, never the operator's own writes or time passing, and
   only by a saved view's filters: a view with search, overdue, or the agent's reading on cannot
   notify, so nothing notifies on what messages say.
@@ -198,35 +221,44 @@ operator runs can act for them ([ADR 0003](docs/adrs/0003-operator-api-keys.md))
   holds no usable key; it never logs a key, and never sends one back after creating it. Settings
   show the secret once, held only in the page's memory, never in storage, the address or a log,
   until the operator dismisses it.
-- **Where it works.** Only on the operator mount, `/api/operator/v1/`, as `Authorization: Bearer`.
-  The operator mount refuses any request carrying a cookie, and the web mount any carrying an
-  `Authorization` header, so neither credential can borrow the other's authority. A browser never
-  attaches a bearer key on its own, so CSRF does not arise on the operator mount, and it needs no
-  CSRF token or `Origin`.
-- **What it reaches.** The operations its scopes grant, and nothing else: an operation outside them
-  answers as one that does not exist, and a read scope grants only reads, which change nothing. No
-  key can create, list or revoke keys, add or remove passkeys, change Settings or transcribe; those
+- **Where it works.** Only on the general API, `/api/`, as `Authorization: Bearer`. The general API
+  refuses any request carrying a cookie, and the web mount any carrying an `Authorization` header,
+  so neither credential can borrow the other's authority. A browser never attaches a bearer key on
+  its own, so CSRF does not arise on the general API, and it needs no CSRF token or `Origin`. A key
+  and an agent's signed token cannot be mistaken for each other: the bearer's form picks which is
+  checked.
+- **What it reaches.** The operations its scopes grant that the authorization policy lets the
+  operator call through a key, and nothing else: an operation outside them, a session's own status,
+  thread list and wait among them, answers as one that does not exist, and a read scope grants only
+  reads, which change nothing. A key holding `threads:read` also reads what waits on the operator:
+  the count of unread threads, which the thread list already answers it, and the registrations
+  waiting for approval only to a key holding `sessions:read` too. No key can create, list or revoke
+  keys, add or remove passkeys, read or change Settings, transcribe, or reach notifications; those
   stay behind a passkey, so a leaked key can neither make itself another key nor outlive its
-  revocation. A key holding `threads:write` writes as the operator, files it uploads and attaches
-  included, and agents take what it writes as the operator's direction. A key holding `threads:read`
-  reads every file every thread holds, as the operator can. A key's uploads are the operator's,
-  under the operator's pending limits, which the browser and every key share, so one key's uploads
-  left unsent can hold the operator's whole quota, by count and bytes, until they expire a day
-  later; a message attaches only its writer's own, so a key can remove a pending upload of the
-  operator's but never a file a message carries. A leaked key holding `sessions:approve` can approve
-  an agent's registration, letting an agent of its holder's choosing into the operator's sessions,
-  so Settings and the operator guide say what that scope grants. Approving that also sets the
-  session's group or tags needs `sessions:write` too, which the store checks with the approval. The
-  operator's saved views, each a name and a thread list, have scopes of their own:
-  `saved-views:read` reads them, and a key holding `saved-views:write` can change which lists the
-  operator's views open, since a view grants nothing and opening one only shows a list, and so what
-  notifies the operator: replacing a view that notifies changes what it matches, and ends its
-  notifying when the new list has a filter on that cannot notify, and removing it ends its
-  notifying. The key can neither see nor set which views notify, nor reach a device (see
-  [Notifications](#notifications)); saved views and notifications shipped in one release, so no key
-  issued before gained this. Renaming a tag with `sessions:write` renames it in the saved views
-  naming it too, as it renames it everywhere else. A message written with a key is the operator's,
-  and records no key; the [audit log](#audit-log) records which key wrote it.
+  revocation. Nor can a key hold the scopes those operations require: a key holds only scopes some
+  operation a key may call requires, so no key holds a scope that grants it nothing today. A key
+  holding `threads:write` writes as the operator, files it uploads and attaches included, and agents
+  take what it writes as the operator's direction. A key holding `threads:read` reads every file
+  every thread holds, as the operator can. A key's uploads are the operator's, under the operator's
+  pending limits, which the browser and every key share, so one key's uploads left unsent can hold
+  the operator's whole quota, by count and bytes, until they expire a day later; a message attaches
+  only its writer's own, so a key can remove a pending upload of the operator's but never a file a
+  message carries. A leaked key holding `sessions:approve` can approve an agent's registration,
+  letting an agent of its holder's choosing into the operator's sessions, so Settings and the
+  operator guide say what that scope grants. Approving that also sets the session's group or tags
+  needs `sessions:write` too, which the store checks with the approval. The operator's saved views,
+  each a name and a thread list, have scopes of their own: `saved-views:read` reads them, and a key
+  holding `saved-views:write` can change which lists the operator's views open, since a view grants
+  nothing and opening one only shows a list, and so what notifies the operator: replacing a view
+  that notifies changes what it matches, and ends its notifying when the new list has a filter on
+  that cannot notify, and removing it ends its notifying. The key can neither see nor set which
+  views notify, nor reach a device (see [Notifications](#notifications)); saved views and
+  notifications shipped in one release, so no key issued before gained this. Renaming a tag with
+  `sessions:write` renames it in the saved views naming it too, as it renames it everywhere else. A
+  message written with a key is the operator's, and records that a key wrote it, though not which,
+  which the web UI, the general API's readers of the thread and agents see; agents take it as the
+  operator's words, written by their program, as they take what the operator types. The
+  [audit log](#audit-log) records which key wrote it.
 - **Its life.** A key expires when the operator chose, at most a year after it was created, unless
   they chose no expiry, which Settings warn against. Revocation and expiry take effect at once:
   every operation confirms the key inside its own transaction, and a wait the key holds ends with
@@ -267,10 +299,11 @@ saved fails the change. The operator guide's "Audit log" lists what it records.
   client sent. Every event is written on one line, with the characters some readers take for a
   line's end escaped.
 - **Failures are bounded.** Failed sign-ins and links, which anyone who can reach the server can
-  cause, and refusals of an API key the server knows, revoked, expired or lacking a scope, are
-  recorded only once they have spent their [rate budget](docs/operator-guide.md#rate-budgets), and
-  counted as one event per kind, and per key, each minute. A key the server does not know records
-  nothing. The answer the caller gets is the same as before.
+  cause, and refusals of an API key the server knows, revoked, expired, lacking a scope, or for an
+  operation the authorization policy does not let a key call, are recorded only once they have spent
+  their [rate budget](docs/operator-guide.md#rate-budgets), and counted as one event per kind, and
+  per key, each minute. A key the server does not know records nothing. The answer the caller gets
+  is the same as before.
 - **Addresses are the peer's.** The address recorded is the connection's peer, as the server sees
   it: behind `tailscale serve`, a reverse proxy or a platform's router, the proxy's. No forwarded
   header is read, so none can fool it.
@@ -389,8 +422,8 @@ sends only what its tools are given.
   replaces a key only after the server says its registration was rejected, revoked or expired, so it
   never discards an approved key.
 - **Tokens.** Each request carries a token made for it: signed with the session's key, naming that
-  key, bound to the server's origin, and valid for two minutes. The bridge writes no token or key to
-  any log or answer.
+  key, for the general API's audience, `<origin>/api/`, bound to that one request's method and path,
+  and valid for at most two minutes. The bridge writes no token or key to any log or answer.
 - **Where requests go.** Only to the HTTPS origin in `AGENTION_URL`, which must name a domain. A
   redirect is refused, never followed, and the bridge refuses to work at all while
   `NODE_TLS_REJECT_UNAUTHORIZED=0` turns off certificate checks, so tokens and message text never

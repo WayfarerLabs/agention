@@ -153,10 +153,10 @@ export function PathParts({ place }: { place: Place }) {
 
 // ThreadTitle is a thread's title as its heading shows it, led by its number,
 // muted, as in "#9 Release checklist".
-export function ThreadTitle({ thread }: { thread: { number: number; title: string } }) {
+export function ThreadTitle({ thread }: { thread: { id: number; title: string } }) {
   return (
     <>
-      <span className="thread-number">#{thread.number}</span> {thread.title}
+      <span className="thread-number">#{thread.id}</span> {thread.title}
     </>
   );
 }

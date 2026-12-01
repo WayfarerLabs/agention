@@ -12,6 +12,7 @@ import { settlePushKey } from "../push/vapid.ts";
 import { createStore, type Store, storeName } from "../store/index.ts";
 import { start } from "../store/test-fixture.ts";
 import { createApp } from "./app.ts";
+import { grantable } from "./general-operations.ts";
 import { defaultRates, type Rates } from "./rates.ts";
 
 export class TestServer {
@@ -24,7 +25,7 @@ export class TestServer {
 
   constructor(origin = "https://agention.test", rates: Rates = defaultRates, name = "Agention") {
     this.origin = origin;
-    this.store = createStore(this.db, { clock: () => this.now });
+    this.store = createStore(this.db, { clock: () => this.now, grantableScopes: grantable });
     storeName(this.db, name);
     this.app = createApp({
       store: this.store,
