@@ -13,7 +13,11 @@ Supersedes, in [ADR 0003](0003-operator-api-keys.md), "A third mount, the same o
 version is in the path" and the operator API's part of "Documentation generated from the
 declarations": the operator API is no longer served, and an API key calls the general API, versioned
 in a header. Scopes, keys, recovery and the store's scope checks stand as ADR 0003 decided them.
-[ADR 0005](0005-operator-api-meaning-before-1-0.md) does not apply to the general API.
+[ADR 0005](0005-operator-api-meaning-before-1-0.md) does not apply to the general API. Its "One line
+of versions, one rule" is superseded in part by
+[ADR 0012](0012-recording-a-refused-bridge-version.md): before the refusal of a version the server
+does not serve, which stands, the server may read the request's headers to record that version on
+the session whose approved key signed it.
 
 ## Context
 
@@ -69,10 +73,12 @@ with nothing to tell an agent which it was.
   read mark, in place of the requester's and audience's cursors.
 - **One line of versions, one rule.** The general API continues the agent API's line at version 10,
   stated in `Agention-API` on every request and every answer. A request stating none, or one the
-  server does not serve, is refused before anything it sent is read or recorded. Every change to the
-  contract, a change in meaning included, bumps the version, and the server serves every version
-  from the oldest, which only a maintainer's decision moves, leaving out of an older version's
-  answers the fields added after it. ADR 0005's change of meaning in place does not apply.
+  server does not serve, is refused before anything it sent is read or recorded (superseded in part
+  by [ADR 0012](0012-recording-a-refused-bridge-version.md): but for its headers, which record that
+  version on the session whose approved key signed it). Every change to the contract, a change in
+  meaning included, bumps the version, and the server serves every version from the oldest, which
+  only a maintainer's decision moves, leaving out of an older version's answers the fields added
+  after it. ADR 0005's change of meaning in place does not apply.
 - **The web UI's own features are operations.** Managing API keys and passkeys, the settings,
   transcribing and notifications are operations of the general API, each under a scope of its own,
   which the policy keeps to a passkey's sign-in, and a recent one where a change needs it. The web

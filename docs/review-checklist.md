@@ -364,7 +364,9 @@ operation, a new field, or a change in what a field or value means, bumps it; th
 every version from its oldest, leaving out of an older version's answers the fields added after it
 (`CONTRIBUTING.md` "The general API"; ADR 0011). ADR 0005's change of meaning in place does not
 apply to it; look for a contract change without a version bump, and for a request stating no
-version, or one not served, reaching anything before its refusal. The OpenAPI document,
+version, or one not served, reaching anything before its refusal but what ADR 0012 allows: the token
+check on its headers and the version recorded on an approved key's session, within that key's budget
+for refused calls, with the refusal unchanged and nothing else recorded. The OpenAPI document,
 `docs/api/openapi.json`, is generated from the declarations and never edited by hand: a change to an
 operation, or to a schema one uses, regenerates it with `scripts/generate-api-docs.sh` in the same
 change, and its diff is reviewed as the contract change it is; the server's suite fails while the
