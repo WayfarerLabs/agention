@@ -68,16 +68,12 @@ curl -sS -H @<(auth) "$origin/api/wait?wait=25"
 key out of every command's arguments: anyone on the machine can read those in the process list while
 the command runs.
 
-The first request lists your agents with their sessions. Each session's `bridge_behind` is true
-while it runs, holding an approved registration and not stopped, and its Agention bridge speaks an
-older version of the general API than the server: update the Agention plugin on its agent's host, or
-`agention-mcp` where it runs on its own, and restart the session, as the web UI's sessions view says
-on its row. The second answers at once with the threads, in any session, holding messages you have
-not read, each naming its agent and session; with none, it waits up to 25 seconds for one. Its
-answer holds a `since`: pass that back, as `wait?wait=25&since=...`, to hear only of newer messages.
-A program waiting in a loop then hears of each new message once, as soon as it arrives, without
-polling. A key holds at most 4 of these waits at once, so wait again once one answers rather than
-opening another beside it.
+The first request lists your agents with their sessions. The second answers at once with the
+threads, in any session, holding messages you have not read, each naming its agent and session; with
+none, it waits up to 25 seconds for one. Its answer holds a `since`: pass that back, as
+`wait?wait=25&since=...`, to hear only of newer messages. A program waiting in a loop then hears of
+each new message once, as soon as it arrives, without polling. A key holds at most 4 of these waits
+at once, so wait again once one answers rather than opening another beside it.
 
 `GET /api/attention` counts what waits on you, as the web UI's tabs show it: `unread_threads`, the
 threads holding a message you have not read, and, with `sessions:read`, `pending_registrations`, the

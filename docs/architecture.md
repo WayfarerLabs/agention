@@ -2106,14 +2106,8 @@ records nothing on it.
 A newer server's answers are used: it serves the bridge's version, or refuses it in words of its
 own. An answer that is not Agention's JSON, such as a proxy's, keeps its own problem.
 
-When the answer `register` reports states a newer version than the bridge's, its `message` ends with
-one more sentence, whatever the registration's status: the server serves a newer version of its API
-than this session's bridge, so the agent tells the operator to update the Agention plugin on its
-host (or `agention-mcp`, where it runs on its own) to its newest release and restart the session,
-resuming it to keep the conversation, and carries on meanwhile. It changes no other field, and the
-call succeeds as it would have. A thread tool's own registration check adds nothing. The bridge
-compares only its own version with the one stated, so it relays this from any later server that
-bumps the general API.
+When the answer `register` reports states a newer version than the bridge's, whatever the
+registration's status, its `message` ends with `bridgeBehind` (`apps/bridge/src/session.ts`).
 
 ### Connections
 

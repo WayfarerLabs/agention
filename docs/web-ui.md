@@ -614,7 +614,7 @@ From the top:
   - its unread updates, such as **2 new updates**;
   - and its latest update's note, cut to fit, with none after the server marked it working.
 
-  Beneath, while the session is running, holding a credential and not stopped, and its Agention
+  Beneath, while the session has not stopped and holds an approved credential, and its Agention
   bridge speaks an older version of the server's API, a warning says the bridge is older than the
   server and can't use everything it offers. Update the Agention plugin on that agent's host to its
   newest release (or `agention-mcp`, where it runs on its own), then restart the session; it can
