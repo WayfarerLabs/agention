@@ -13,8 +13,8 @@ Supersedes, in [ADR 0003](0003-operator-api-keys.md), "A third mount, the same o
 version is in the path" and the operator API's part of "Documentation generated from the
 declarations": the operator API is no longer served, and an API key calls the general API, versioned
 in a header. Scopes, keys, recovery and the store's scope checks stand as ADR 0003 decided them.
-[ADR 0005](0005-operator-api-meaning-before-1-0.md) does not apply to the general API. Its "One line
-of versions, one rule" is superseded in part by
+[ADR 0005](0005-operator-api-meaning-before-1-0.md) does not apply to the general API. This ADR's
+"One line of versions, one rule" is superseded in part by
 [ADR 0012](0012-recording-a-refused-bridge-version.md): before the refusal of a version the server
 does not serve, which stands, the server may read the request's headers to record that version on
 the session whose approved key signed it.

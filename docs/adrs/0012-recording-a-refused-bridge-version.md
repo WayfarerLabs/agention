@@ -55,6 +55,10 @@ whose bridge it was.
 - A refused request now costs an indexed lookup, and for an approved key's token a signature check
   and a write when its version or minute changes, bounded per key. A refusal reads no more than the
   request's headers.
+- The per-key budget is spent before the signature check, so anyone who knows an approved key's
+  public key can spend it with forged tokens and keep that session's refused version unrecorded, its
+  mark hidden while they keep it up. The agent's own calls, its budget and the refusal are
+  unaffected.
 - Review checks the refusal paths for what they read and record, rather than for reading nothing:
   anything beyond the token check and the version recorded, or a refusal that changes with them, is
   a finding.

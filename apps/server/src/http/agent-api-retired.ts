@@ -6,7 +6,7 @@ import type { RefusedVersions } from "./refused-versions.ts";
 // The agent API's place, which the general API replaced. Every Agention
 // bridge released before the bridge moved to the general API calls it, so a
 // request there, of any method and to any path under it, is told to update
-// the plugin, before anything reads its body, and spends no rate budget. The
+// the plugin, before anything reads its body, and spends no shared budget. The
 // app answers it before the body checks, so even an upload over the body
 // bound gets the fix. Before it answers, a token those bridges made, signed
 // by an approved registration's key, has the agent API version it states

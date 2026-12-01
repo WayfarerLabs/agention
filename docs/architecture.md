@@ -1135,7 +1135,7 @@ general API is every path under `/api/` whose first segment is neither `web` nor
   and would tell the agent to upgrade the server instead. That 10 is a contract with bridges already
   released, so it stays as the general API's version moves on. The refusal comes before the body is
   read, so the listener's deadlines never cut a request there in practice; should one, its answer
-  states 10 too, as a safeguard. The refusal reads, records and spends nothing.
+  states 10 too, as a safeguard. The refusal spends no shared budget.
 - **The web mount** takes only the browser session's cookie, and refuses any request carrying an
   `Authorization` header, so no token or key rides a cookie's authority.
 
