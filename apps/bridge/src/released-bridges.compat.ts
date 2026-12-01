@@ -101,13 +101,14 @@ describe.each(versions)("the bridge released as %s", (version) => {
 });
 
 // recorded reads what a call could record: its registrations, its audit
-// events, failures included, and its sessions seen.
+// events, failures included, and its sessions seen, with the general API
+// version each was seen speaking.
 function recorded(harness: BridgeHarness): unknown {
   const { db } = harness.server.fixture;
   return {
     registrations: db.prepare("SELECT * FROM registrations").all(),
     audit: db.prepare("SELECT count(*) AS n FROM audit_events").get(),
-    seen: db.prepare("SELECT last_seen_at FROM sessions").all(),
+    seen: db.prepare("SELECT last_seen_at, general_api_version FROM sessions").all(),
   };
 }
 
