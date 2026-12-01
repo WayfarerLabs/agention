@@ -106,16 +106,17 @@ API's reads carry the status and the count, and the live run passes.
 - [ ] The bridge's refusal of an older server, and the server's `unsupported_version` refusals,
       reworded for two lines (C3), with tests at the bridge's boundary for a server stating an older
       version and one stating none, and of the older-bridge refusal as bridges relay it.
-- [ ] Permanent docs: ADR 0005 and ADR 0001's status; `docs/architecture.md` "Versions", "Generated
-      plugins", "Agent bridge" and "HTTP API"; CONTRIBUTING "Releasing" (two pull requests, the
-      merge order when the agent API changes, U4, merging a release pull request only once it is
-      current), "Checking a release", "Checks", "The agent API", "One-time setup" (both tag rulesets
-      as they exist), "Commits and pull requests" (its one-version paragraph, and the rule for
-      dependency commits); SECURITY.md "Supported versions"; the operator guide's "Installing the
-      plugins" and "Upgrading" (the new tags, the server and the plugin as separate steps, U1's
-      rule, the update steps on each host with the Codex correction, F8, F9) and its version
-      paragraph (the new refusal; servers before 0.3.0, their waiting registration and carried-out
-      calls, C3, C4); README "Status"; `docs/development-context.md`; the workflows' comments.
+- [ ] Permanent docs: the new ADR and ADR 0001's status; `docs/architecture.md` "Versions",
+      "Generated plugins", "Agent bridge" and "HTTP API"; CONTRIBUTING "Releasing" (two pull
+      requests, the merge order when the agent API changes, U4, merging a release pull request only
+      once it is current), "Checking a release", "Checks", "The agent API", "One-time setup" (both
+      tag rulesets as they exist), "Commits and pull requests" (its one-version paragraph, and the
+      rule for dependency commits); SECURITY.md "Supported versions"; the operator guide's
+      "Installing the plugins" and "Upgrading" (the new tags, the server and the plugin as separate
+      steps, U1's rule, the update steps on each host with the Codex correction, F8, F9) and its
+      version paragraph (the new refusal; servers before 0.3.0, their waiting registration and
+      carried-out calls, C3, C4); README "Status"; `docs/development-context.md`; the workflows'
+      comments.
 - [ ] Operator step: `v*` dropped from the npm environment's tag rule after the merge (HLA Migration
       2).
 - [ ] Reviewed (project review, complexity pass, correctness lane) and CI green.

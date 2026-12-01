@@ -271,8 +271,8 @@ works; too old and too new are refused on every call, so they are marked differe
 
 ## Documentation
 
-- A new ADR 0005, "Separate release lines", supersedes ADR 0001's "One version covers the server,
-  the bridge and the plugins", and ADR 0001's status names it.
+- A new ADR, "Separate release lines", supersedes ADR 0001's "One version covers the server, the
+  bridge and the plugins", and ADR 0001's status names it.
 - `docs/architecture.md`: "Source and packages" (the server-only contract), "Versions", "Generated
   plugins", "Agent bridge" (the refusal), "HTTP API" (the refusal wording), "Store" (the recorded
   version), "Web UI" (the notice).
