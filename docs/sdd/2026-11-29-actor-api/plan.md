@@ -130,12 +130,15 @@ every protection of FRD A4 holds in tests from both mounts.
       trust and how to update the plugin; CONTRIBUTING "The agent API"; `apps/bridge/README.md`;
       `SECURITY.md`; `docs/review-checklist.md`; `docs/live-testing.md`;
       `docs/development-context.md`; `docs/tunnel.md`; `docs/api/openapi.json` (agention#230).
-- [ ] Live run on Claude Code and Codex: register, approve, threads, files, the wait, a message
+- [x] Live run on Claude Code and Codex: register, approve, threads, files, the wait, a message
       written with an API key read by the agent as the operator's, written by their program, and a
-      plugin from before this delivery refused with its fix.
+      plugin from before this delivery refused with its fix. Run on Claude Code, the released v0.8.0
+      bridge and plugin refused there too; Codex, which cannot load a plugin for one run without
+      changing the host's installed one, covered by a static check of its rendered plugin and the
+      bridge both hosts share, as the operator ruled (FRD ruling 13) (agention#230).
 
-Done when both hosts drive every tool through the general API live, and an older plugin is refused
-with its fix.
+Done when Claude Code drives every tool through the general API live, Codex is covered as FRD ruling
+13 settles, and an older plugin is refused with its fix.
 
 ## Closeout
 
