@@ -1438,11 +1438,12 @@ oldest.
   ([Presence, quiet and stranded](#presence-quiet-and-stranded)).
 - **Older versions.** When a version adds a field while an older one is still served, an answer to a
   request stating the older version leaves the field out, so a bridge never has to fit a field it
-  does not know within its answer cap. An operation whose answer a later version added to declares
-  what an older answer leaves out (`olderAnswer` in `apps/server/src/http/operations.ts`), and the
-  mount applies it to a request stating a version below the server's; the web mount's answers are
-  always at the server's own version, since the server serves its own web UI. Version 11 added each
-  session's `problems` to `listSessions` and `failing_sessions` to `countAttention`.
+  does not know within its answer cap. An operation whose answer a later version added to declares,
+  with the version that added to it, what an older answer leaves out (`olderAnswer` in
+  `apps/server/src/http/operations.ts`), and the mount applies it to a request stating a version
+  below that one; the web mount's answers are always at the server's own version, since the server
+  serves its own web UI. Version 11 added each session's `problems` to `listSessions` and
+  `failing_sessions` to `countAttention`.
 - **Refusals.** A request stating a version above the server's or below its oldest is refused as
   `unsupported_version`, status 400, before its body is read or the call's own authentication,
   naming the versions the server serves, never its release. Before refusing, the server reads only
