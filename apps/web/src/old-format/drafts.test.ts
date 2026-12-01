@@ -12,6 +12,7 @@ import {
   threadAnswer,
   threadSummary,
 } from "../test-support.tsx";
+import { see } from "../test-screen.ts";
 import { draftMoveWait, maxDrafts, moveDrafts } from "./drafts.ts";
 
 // Drafts kept under their old keys, by their thread's session and its number
@@ -195,6 +196,8 @@ describe("the web UI with drafts kept under their old keys", () => {
       // A lookup that hangs holds the page no longer than the wait.
       act(() => vi.advanceTimersByTime(draftMoveWait));
       await screen.findByRole("region", { name: "Reply" });
+      // Shown, it reads what the operator sees.
+      see(1);
       await waitFor(() => expect(api.callsTo("POST", "/t/44/read")).toHaveLength(1));
       release();
       await waitFor(() =>

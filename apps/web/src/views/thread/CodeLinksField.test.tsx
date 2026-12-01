@@ -57,6 +57,7 @@ const reply = (fields: Partial<ThreadDraft> = {}): ThreadDraft => ({
   files: [],
   pull_requests: [],
   branches: [],
+  waiting: [],
   ...fields,
 });
 
@@ -242,14 +243,14 @@ describe("an edit's pull requests and branches", () => {
     });
   });
 
-  it("empties the list as it empties the boxes when removed, added entries too", async () => {
+  it("takes out of the list what it loaded as it empties the boxes when removed, keeping what was added", async () => {
     await editing();
     fireEvent.click(option(2, "Edit"));
     await waitFor(() => expect(entries()).toHaveLength(2));
     fireEvent.click(control());
     add("acme/app#7");
     fireEvent.click(composer().getByRole("button", { name: "Remove" }));
-    expect(list()).toBeNull();
+    expect(entries()).toEqual(["acme/app#7"]);
     expect(textBox().value).toBe("");
   });
 });

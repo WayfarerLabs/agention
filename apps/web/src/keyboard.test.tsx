@@ -21,6 +21,7 @@ import {
   threadSummary,
   titleOf,
 } from "./test-support.tsx";
+import { see } from "./test-screen.ts";
 import {
   openDetails,
   path,
@@ -304,7 +305,7 @@ describe("on a thread's page", () => {
   it("archives all of the thread with e, and returns to the list as Archive all does", async () => {
     await open();
     press("e");
-    const archived = () => page.api.callsTo("POST", `${path}/archive`).map((call) => call.body);
+    const archived = () => page.archives().map((call) => call.body);
     await waitFor(() => expect(archived()).toEqual([{ through: 1 }]));
     await screen.findByRole("heading", { level: 1, name: "Threads" });
   });
@@ -314,7 +315,7 @@ describe("on a thread's page", () => {
       open_asks: { asks: [{ number: 1, seq: 1 }], count: 1, blocking: true, overdue: false },
     });
     press("e");
-    expect(page.api.callsTo("POST", `${path}/archive`)).toEqual([]);
+    expect(page.archives()).toEqual([]);
     expect(heading().textContent).toMatch(/^#41 /);
   });
 
@@ -382,6 +383,7 @@ describe("on a thread's page", () => {
       });
       renderAt(path);
       await screen.findByRole("heading", { level: 1 });
+      see(1, 2, 3);
       await waitFor(() => expect(page.reads()).toEqual([3]));
       return { release, state };
     }
@@ -429,6 +431,8 @@ describe("on a thread's page", () => {
         state.messages = [...state.messages, message(4)];
         state.thread = { ...state.thread, last_seq: 4, unread: 3 };
         fireEvent.focus(window);
+        await waitFor(() => expect(document.getElementById("message-4")).not.toBeNull());
+        see(4);
         await waitFor(() => expect(page.reads()).toEqual([3, 4]));
         press("U", { shiftKey: true });
         const [landsFirst, landsLast] = firstFirst
@@ -456,10 +460,12 @@ describe("on a thread's page", () => {
         expect(document.getElementById("message-2")?.classList.contains("replaced")).toBe(true),
       );
       release();
-      // A message arriving after is read as the page shows it.
+      // A message arriving after is read once seen.
       state.messages = [...state.messages, message(4)];
       state.thread = { ...state.thread, last_seq: 4, unread: 3 };
       fireEvent.focus(window);
+      await waitFor(() => expect(document.getElementById("message-4")).not.toBeNull());
+      see(4);
       await waitFor(() => expect(page.reads()).toEqual([3, 4]));
       expect(marked()).toEqual([]);
       expect(heading().textContent).toMatch(/^#41 /);
@@ -489,6 +495,43 @@ describe("on a thread's page", () => {
       release();
       await screen.findByRole("heading", { level: 1, name: "Threads" });
       expect(marked()).toEqual([{ from: 2 }]);
+    });
+
+    it("only once a Mark read under way has settled", async () => {
+      let release = () => {};
+      const held = new Promise<void>((resolve) => (release = resolve));
+      await page.openWith([message(1), message(2), message(3)], { unread: 2 });
+      page.api.on("POST", `${path}/read`, async () => {
+        await held;
+        return { body: { participants: participants(3, 3) } };
+      });
+      press("I", { shiftKey: true });
+      await waitFor(() => expect(page.reads()).toEqual([3]));
+      press("U", { shiftKey: true });
+      await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+      expect(marked()).toEqual([]);
+      release();
+      await screen.findByRole("heading", { level: 1, name: "Threads" });
+      expect(marked()).toEqual([{ from: 2 }]);
+      expect(page.reads()).toEqual([3]);
+    });
+
+    it("leaving I to read nothing once it began, which could land after it", async () => {
+      let release = () => {};
+      const held = new Promise<void>((resolve) => (release = resolve));
+      page.api.on("POST", `${path}/unread`, async () => {
+        await held;
+        return { body: { participants: participants(3, 1) } };
+      });
+      await page.openWith([message(1), message(2), message(3)], { unread: 2 });
+      press("U", { shiftKey: true });
+      await waitFor(() => expect(marked()).toEqual([{ from: 2 }]));
+      press("I", { shiftKey: true });
+      await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+      expect(page.reads()).toEqual([]);
+      release();
+      await screen.findByRole("heading", { level: 1, name: "Threads" });
+      expect(page.reads()).toEqual([]);
     });
 
     it("from the agent's latest message, with none unread", async () => {

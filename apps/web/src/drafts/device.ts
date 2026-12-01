@@ -7,7 +7,9 @@ import {
   maxPendingSends,
   type NewThreadDraft,
   requestId,
+  type StagedAnswer,
   type ThreadDraft,
+  type WaitingWords,
 } from "@wayfarerlabs/agention-api";
 import { namePattern } from "@wayfarerlabs/agention-api/name-pattern";
 import { useSyncExternalStore } from "react";
@@ -248,7 +250,9 @@ export function copyKeys(): DraftKey[] {
 // leftAfterSend gives what a send left of a draft: each part the send took
 // as it now stands goes, as the composer clears only what was sent, and each
 // part changed since stays, a new draft of its own. Files, pull requests and
-// branches go one by one, so one added since stays.
+// branches go one by one, so one added since stays. Words waiting to be placed
+// that the send carried go too: showing the messages that arrived before the
+// send's answer, its own among them, can move the words it sent to wait.
 export function leftAfterSend<D extends AnyDraft>(draft: D, sent: D): D {
   const same = (a: unknown, b: unknown) => canonical(a) === canonical(b);
   const unsent = <T>(now: readonly T[], took: readonly T[]) =>
@@ -278,9 +282,46 @@ export function leftAfterSend<D extends AnyDraft>(draft: D, sent: D): D {
     settles: took.settles ? false : reply.settles,
     files: files as ThreadDraft["files"],
     ...links,
+    waiting: reply.waiting.filter((words) => !carried(took, words)),
     ...(staged === undefined || same(staged, took.staged) ? {} : { staged }),
   };
   return left as D;
+}
+
+// sentWords gives the words a staged answer sends: its own words, beside its
+// picks or as the whole answer, unless they are blank, and none for a
+// decline, which sends only that it declines and keeps any words it had only
+// to give back should the operator undo it.
+export function sentWords({ answer }: StagedAnswer): string | undefined {
+  return answer.declined || answer.words.trim() === "" ? undefined : answer.words;
+}
+
+// carried says whether a send of a draft carried words that wait: an
+// answer's words it sent on the same ask, or the text and detail of a change
+// or an edit of the same message, which a replacement always sends.
+function carried(sent: ThreadDraft, words: WaitingWords): boolean {
+  const alike = (a: string | undefined, b: string | undefined) =>
+    (a ?? "").trim() === (b ?? "").trim();
+  const { staged } = sent;
+  if (words.ask !== undefined) {
+    return (
+      staged?.kind === "answers" &&
+      staged.answers.some((each) => {
+        const sentHere = sentWords(each);
+        return (
+          each.seq === words.seq &&
+          each.ask === words.ask &&
+          sentHere !== undefined &&
+          alike(sentHere, words.words)
+        );
+      })
+    );
+  }
+  return (
+    staged?.replaces === words.seq &&
+    alike(sent.text, words.words) &&
+    alike(sent.detail, words.detail)
+  );
 }
 
 // isEmptyDraft says whether a draft holds nothing, as a copy left by a

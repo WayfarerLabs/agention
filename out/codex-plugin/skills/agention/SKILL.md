@@ -82,7 +82,11 @@ running in the loop below. Unless it says otherwise, nothing arrives on its own:
    you can check, such as "Merged", check before you rely on it, and say in the thread when it does
    not hold. When someone else settles a thread of yours, stop work on its matter and archive it;
    reply only if a reply is needed, since a reply ends Settled. When someone writes in a thread you
-   settled, act on it, and settle it again only if its matter is still over.
+   settled, act on it, and settle it again only if its matter is still over. The audience's
+   `read_through` among `thread_get`'s participants is how far the operator has read: it moves only
+   through messages they have seen on the page, or replied to, archived or marked read, so a message
+   past it may simply not have been seen yet. That is no reason to write again; your open asks
+   already wait on them.
 5. **Keep running** once your other work is done, for as long as you have open asks or unread
    messages, checking in the way that costs least. Report `idle`, with a note, when you start
    waiting with nothing else to do, with or after your last write of any kind: give `state` and

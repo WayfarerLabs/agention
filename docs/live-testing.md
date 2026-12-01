@@ -264,16 +264,26 @@ disagreement is the finding.
   kept by **Close** and its session row's pencil; **Discard draft** removing the draft's files; the
   list's pencil and the filter sheet's **Draft** segment, **Only** finding an archived thread with
   **Archived** shown and unavailable; drafts a browser kept before the server kept them moved from
-  two browsers; and the copies left unsaved gone after signing out (`docs/operator-guide.md`
-  "Signing in", "Adding it to a phone or a desktop", "Voice", "Attachments" and "Approving agents";
-  `docs/web-ui.md`). Real-phone passkeys, the web UI added to a phone's home screen and opening
-  standalone, Send above a phone's keyboard while writing, dictation with a real provider, diagrams
-  and their viewer in iOS Safari, what each item of Attach's menu opens on a real phone, holding a
-  row down to select it in Android Chrome, After sending's pick list told at a glance from the
-  thread bar's arrow buttons just below it, its choices read in the phone's own picker, and a photo
-  from the phone read by an agent, with an image, a PDF, a video and a text file an agent attached
-  opened in Android Chrome and Windows Edge or Chrome, are the operator's acceptance, not the
-  tester's.
+  two browsers; and the copies left unsaved gone after signing out; and holding and reading: a
+  thread holding still while a reply is written, the agent's new messages behind **Show 1 new
+  message**, a draft opened on another device holding what arrived since it was written, showing
+  them with nothing to change and with an answered or revised ask, **Show them** and **Keep
+  writing**, the words that wait moved to an ask, put in the reply and removed, **Send** waiting on
+  them, a send refused for messages waiting and the offer in its place, and **Archive all** through
+  the point; opening a thread and leaving it, a jump to a message's address, and messages arriving
+  or shown reading nothing until the operator acts with them on screen, a wheel, a drag, a tap and
+  typing each reading what is on screen after about a second, a message a scroll never reaches
+  staying unread, a fling past messages reading none, and **Mark read** and `I` on the thread
+  (`docs/operator-guide.md` "Signing in", "Adding it to a phone or a desktop", "Voice",
+  "Attachments" and "Approving agents"; `docs/web-ui.md`). Real-phone passkeys, the web UI added to
+  a phone's home screen and opening standalone, Send above a phone's keyboard while writing,
+  dictation with a real provider, diagrams and their viewer in iOS Safari, what each item of
+  Attach's menu opens on a real phone, holding a row down to select it in Android Chrome, After
+  sending's pick list told at a glance from the thread bar's arrow buttons just below it, its
+  choices read in the phone's own picker, and a photo from the phone read by an agent, with an
+  image, a PDF, a video and a text file an agent attached opened in Android Chrome and Windows Edge
+  or Chrome, and reading on a real phone, by a fling, a drag, a tap and with the keyboard up, are
+  the operator's acceptance, not the tester's.
 - **The Sessions tab side by side**, in the same browser: at a desktop's width, a row opening its
   session beside the rows at its own address, the open session's row marked, Back from session to
   session and onto the rows, focus back on the row left, and the arrangement kept through it; below
@@ -341,16 +351,21 @@ On top of the method's failure classes, look for:
   repeated `register` that creates anything, a reissued link that leaves earlier ones usable, a
   restart over the same data directory.
 - **Concurrency**: a write from the bridge racing one from the web UI, where the loser gets `stale`
-  with the missed messages and a losing UI keeps its draft; bridges for one session starting
-  together, which share the first key written; two devices saving one draft, where neither
-  overwrites the other unasked; a draft sent on one device while another types, whose words never
-  come back once sent; a save sent as a tab closes landing after the next page's retry, or before
-  it.
+  with the missed messages and a losing UI keeps its draft and offers what arrived; bridges for one
+  session starting together, which share the first key written; two devices saving one draft, where
+  neither overwrites the other unasked; a draft sent on one device while another types, whose words
+  never come back once sent; a save sent as a tab closes landing after the next page's retry, or
+  before it.
 - **Drafts across devices**: a draft that reaches an API key, an agent, the audit log, or another
   operator's list, beyond whether it exists; a sent or discarded draft that reappears on any device;
   an upload a draft holds removed while the draft still names it, or left after the draft that held
   it was discarded; a draft over 1 MiB or a keepalive save over 64 KiB lost rather than kept on the
-  device; and a page left open from before drafts moved to the server writing under its old key.
+  device; a page left open from before drafts moved to the server writing under its old key; and one
+  device showing what arrived moving what another shows, or a page's point going past a message it
+  never showed.
+- **Reading**: a message counted read that was never on screen, or on screen without the operator's
+  input, as on opening, after a jump the page makes, or behind the thread's bar; a message counted
+  read past one still unread; and a held message read before it was shown.
 - **Isolation**: one session's threads, positions, or wake-ups reachable with another session's key,
   probed with keys from different homes, since sessions under one home are not isolated by design
   (`SECURITY.md` "The agent bridge"); the operator's groups and tags, or a thread's group, reachable

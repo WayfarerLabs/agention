@@ -578,9 +578,11 @@ describe("a refused write", () => {
     state.thread = { ...state.thread, last_seq: 2, message_count: 2 };
     await waitFor(() => expect(sendButton().disabled).toBe(false));
     fireEvent.click(sendButton());
-    await within(composer()).findByRole("alert");
+    const offer = await within(composer()).findByRole("alert");
     expect(listed()).toEqual(["a.png"]);
-    fireEvent.click(within(composer()).getByRole("button", { name: /send again/ }));
+    fireEvent.click(within(offer).getByRole("button", { name: "Show 1 new message" }));
+    await screen.findByText("Meanwhile");
+    fireEvent.click(sendButton());
     await waitFor(() => expect(page.writes()).toHaveLength(2));
     expect(page.bodies()[1]).toMatchObject({ attachments: [{ upload: ref(1), name: "a.png" }] });
   });
@@ -692,11 +694,19 @@ describe("editing", () => {
     ];
     state.thread = { ...state.thread, last_seq: 3, message_count: 3 };
     fireEvent.click(sendButton());
-    await within(composer()).findByRole("alert");
-    expect(listed()).toEqual(["c.png"]);
-    // What is left sends on its own, keeping nothing.
-    fireEvent.click(within(composer()).getByRole("button", { name: "Mark these read" }));
-    await waitFor(() => expect(within(composer()).queryByRole("alert")).toBeNull());
+    const offer = await within(composer()).findByRole("alert");
+    fireEvent.click(within(offer).getByRole("button", { name: "Show 1 new message" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Show them" }));
+    await waitFor(() => expect(listed()).toEqual(["c.png"]));
+    // What is left sends on its own, keeping nothing, once the edit's words
+    // that wait are removed.
+    fireEvent.click(
+      within(screen.getByRole("region", { name: "Words waiting for you to place them" })).getByRole(
+        "button",
+        { name: "Remove" },
+      ),
+    );
+    await waitFor(() => expect(sendButton().disabled).toBe(false));
     fireEvent.click(sendButton());
     await waitFor(() => expect(page.writes()).toHaveLength(2));
     expect(page.bodies()[1]).toMatchObject({ attachments: [{ upload: ref(3), name: "c.png" }] });
@@ -786,10 +796,16 @@ describe("editing", () => {
         missed: elsewhere,
       }),
     );
-    await within(composer()).findByRole("alert");
-    expect(listed()).toEqual([]);
-    fireEvent.click(within(composer()).getByRole("button", { name: "Mark these read" }));
-    await waitFor(() => expect(within(composer()).queryByRole("alert")).toBeNull());
+    const offer = await within(composer()).findByRole("alert");
+    fireEvent.click(within(offer).getByRole("button", { name: "Show 2 new messages" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Show them" }));
+    await waitFor(() => expect(listed()).toEqual([]));
+    fireEvent.click(
+      within(screen.getByRole("region", { name: "Words waiting for you to place them" })).getByRole(
+        "button",
+        { name: "Put in reply" },
+      ),
+    );
     fireEvent.click(sendButton());
     await waitFor(() => expect(page.writes()).toHaveLength(2));
     expect(page.bodies()[1]).toMatchObject({ text: "Second", seen_through: 4 });

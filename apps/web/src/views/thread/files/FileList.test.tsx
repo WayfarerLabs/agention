@@ -368,6 +368,31 @@ describe("the thread's files", () => {
     );
   });
 
+  it("move focus to the offer for a message that waits after the draft's point, and to the message once shown", async () => {
+    page.api.keepDraft("t.41", {
+      text: "Half a reply",
+      detail: "",
+      details_open: false,
+      settles: false,
+      basis: 1,
+      files: [],
+      pull_requests: [],
+      branches: [],
+      waiting: [],
+    });
+    await openWithTotals(1, 1000);
+    page.api.on("GET", `${path}/files`, { body: { files: [threadFile(2, "a.png")] } });
+    fireEvent.click(screen.getByRole("button", { name: /^Files \(1,/ }));
+    const list = await screen.findByRole("region", { name: "Files" });
+    fireEvent.click(await within(list).findByRole("link", { name: "#41.2" }));
+    const offer = screen.getByRole("button", { name: "Show 1 new message" });
+    await waitFor(() => expect(document.activeElement).toBe(offer));
+    fireEvent.click(offer);
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole("article", { name: /^Message 2 / })),
+    );
+  });
+
   it("read the list again as the thread's files change while it is open", async () => {
     await openWithTotals(1, 1000);
     page.api.on("GET", `${path}/files`, { body: { files: [threadFile(2, "a.png")] } });

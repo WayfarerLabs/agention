@@ -26,6 +26,7 @@ const reply = (fields: Partial<ThreadDraft> = {}): ThreadDraft => ({
   files: [],
   pull_requests: [],
   branches: [],
+  waiting: [],
   ...fields,
 });
 

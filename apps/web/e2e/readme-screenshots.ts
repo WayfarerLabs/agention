@@ -188,7 +188,11 @@ test("the README's screenshots", async ({ browser, screenshotsServer: server }) 
   // answer picked.
   await page.getByRole("link", { name: /Retiring the invoices table/ }).click();
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Retiring");
+  // The pick is the operator's input, so the page reads what it had on
+  // screen a second on, if anything: it is taken once that second has passed,
+  // the same in both themes.
   await page.getByRole("radio", { name: /After the backfill/ }).check();
+  await page.waitForTimeout(1_500);
   await shoot("inbox");
 
   // The same thread at a phone's width, with the first ask in view.

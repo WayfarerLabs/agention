@@ -8768,6 +8768,11 @@
                           "minimum": 0,
                           "maximum": 9007199254740991
                         },
+                        "basis_as_of": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
                         "staged": {
                           "oneOf": [
                             {
@@ -8860,6 +8865,63 @@
                                     }
                                   }
                                 },
+                                "loaded": {
+                                  "type": "object",
+                                  "properties": {
+                                    "pull_requests": {
+                                      "maxItems": 20,
+                                      "type": "array",
+                                      "items": {
+                                        "type": "object",
+                                        "properties": {
+                                          "repo": {
+                                            "type": "string",
+                                            "pattern": "^[A-Za-z0-9-]{1,39}\\/[A-Za-z0-9._-]{1,100}$",
+                                            "description": "The GitHub repository, as owner/name."
+                                          },
+                                          "number": {
+                                            "type": "integer",
+                                            "minimum": 1,
+                                            "maximum": 9007199254740991,
+                                            "description": "The pull request's number."
+                                          }
+                                        },
+                                        "required": [
+                                          "repo",
+                                          "number"
+                                        ]
+                                      }
+                                    },
+                                    "branches": {
+                                      "maxItems": 20,
+                                      "type": "array",
+                                      "items": {
+                                        "type": "object",
+                                        "properties": {
+                                          "repo": {
+                                            "type": "string",
+                                            "pattern": "^[A-Za-z0-9-]{1,39}\\/[A-Za-z0-9._-]{1,100}$",
+                                            "description": "The GitHub repository, as owner/name."
+                                          },
+                                          "branch": {
+                                            "type": "string",
+                                            "minLength": 1,
+                                            "maxLength": 255,
+                                            "description": "The branch's name, as git names it."
+                                          }
+                                        },
+                                        "required": [
+                                          "repo",
+                                          "branch"
+                                        ]
+                                      }
+                                    }
+                                  },
+                                  "required": [
+                                    "pull_requests",
+                                    "branches"
+                                  ]
+                                },
                                 "dropped": {
                                   "maxItems": 10,
                                   "type": "array",
@@ -8898,6 +8960,63 @@
                                       }
                                     }
                                   }
+                                },
+                                "loaded": {
+                                  "type": "object",
+                                  "properties": {
+                                    "pull_requests": {
+                                      "maxItems": 20,
+                                      "type": "array",
+                                      "items": {
+                                        "type": "object",
+                                        "properties": {
+                                          "repo": {
+                                            "type": "string",
+                                            "pattern": "^[A-Za-z0-9-]{1,39}\\/[A-Za-z0-9._-]{1,100}$",
+                                            "description": "The GitHub repository, as owner/name."
+                                          },
+                                          "number": {
+                                            "type": "integer",
+                                            "minimum": 1,
+                                            "maximum": 9007199254740991,
+                                            "description": "The pull request's number."
+                                          }
+                                        },
+                                        "required": [
+                                          "repo",
+                                          "number"
+                                        ]
+                                      }
+                                    },
+                                    "branches": {
+                                      "maxItems": 20,
+                                      "type": "array",
+                                      "items": {
+                                        "type": "object",
+                                        "properties": {
+                                          "repo": {
+                                            "type": "string",
+                                            "pattern": "^[A-Za-z0-9-]{1,39}\\/[A-Za-z0-9._-]{1,100}$",
+                                            "description": "The GitHub repository, as owner/name."
+                                          },
+                                          "branch": {
+                                            "type": "string",
+                                            "minLength": 1,
+                                            "maxLength": 255,
+                                            "description": "The branch's name, as git names it."
+                                          }
+                                        },
+                                        "required": [
+                                          "repo",
+                                          "branch"
+                                        ]
+                                      }
+                                    }
+                                  },
+                                  "required": [
+                                    "pull_requests",
+                                    "branches"
+                                  ]
                                 }
                               },
                               "required": [
@@ -8995,6 +9114,39 @@
                           "items": {
                             "$ref": "#/components/schemas/BranchLink"
                           }
+                        },
+                        "waiting": {
+                          "default": [],
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "seq": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991
+                              },
+                              "ask": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 9007199254740991
+                              },
+                              "words": {
+                                "type": "string",
+                                "minLength": 0,
+                                "maxLength": 1048576
+                              },
+                              "detail": {
+                                "type": "string",
+                                "minLength": 0,
+                                "maxLength": 1048576
+                              }
+                            },
+                            "required": [
+                              "seq",
+                              "words"
+                            ]
+                          }
                         }
                       },
                       "required": [
@@ -9005,7 +9157,8 @@
                         "basis",
                         "files",
                         "pull_requests",
-                        "branches"
+                        "branches",
+                        "waiting"
                       ]
                     }
                   },
@@ -9085,6 +9238,11 @@
                         "type": "boolean"
                       },
                       "basis": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "basis_as_of": {
                         "type": "integer",
                         "minimum": 0,
                         "maximum": 9007199254740991
@@ -9181,6 +9339,63 @@
                                   }
                                 }
                               },
+                              "loaded": {
+                                "type": "object",
+                                "properties": {
+                                  "pull_requests": {
+                                    "maxItems": 20,
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "properties": {
+                                        "repo": {
+                                          "type": "string",
+                                          "pattern": "^[A-Za-z0-9-]{1,39}\\/[A-Za-z0-9._-]{1,100}$",
+                                          "description": "The GitHub repository, as owner/name."
+                                        },
+                                        "number": {
+                                          "type": "integer",
+                                          "minimum": 1,
+                                          "maximum": 9007199254740991,
+                                          "description": "The pull request's number."
+                                        }
+                                      },
+                                      "required": [
+                                        "repo",
+                                        "number"
+                                      ]
+                                    }
+                                  },
+                                  "branches": {
+                                    "maxItems": 20,
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "properties": {
+                                        "repo": {
+                                          "type": "string",
+                                          "pattern": "^[A-Za-z0-9-]{1,39}\\/[A-Za-z0-9._-]{1,100}$",
+                                          "description": "The GitHub repository, as owner/name."
+                                        },
+                                        "branch": {
+                                          "type": "string",
+                                          "minLength": 1,
+                                          "maxLength": 255,
+                                          "description": "The branch's name, as git names it."
+                                        }
+                                      },
+                                      "required": [
+                                        "repo",
+                                        "branch"
+                                      ]
+                                    }
+                                  }
+                                },
+                                "required": [
+                                  "pull_requests",
+                                  "branches"
+                                ]
+                              },
                               "dropped": {
                                 "maxItems": 10,
                                 "type": "array",
@@ -9219,6 +9434,63 @@
                                     }
                                   }
                                 }
+                              },
+                              "loaded": {
+                                "type": "object",
+                                "properties": {
+                                  "pull_requests": {
+                                    "maxItems": 20,
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "properties": {
+                                        "repo": {
+                                          "type": "string",
+                                          "pattern": "^[A-Za-z0-9-]{1,39}\\/[A-Za-z0-9._-]{1,100}$",
+                                          "description": "The GitHub repository, as owner/name."
+                                        },
+                                        "number": {
+                                          "type": "integer",
+                                          "minimum": 1,
+                                          "maximum": 9007199254740991,
+                                          "description": "The pull request's number."
+                                        }
+                                      },
+                                      "required": [
+                                        "repo",
+                                        "number"
+                                      ]
+                                    }
+                                  },
+                                  "branches": {
+                                    "maxItems": 20,
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "properties": {
+                                        "repo": {
+                                          "type": "string",
+                                          "pattern": "^[A-Za-z0-9-]{1,39}\\/[A-Za-z0-9._-]{1,100}$",
+                                          "description": "The GitHub repository, as owner/name."
+                                        },
+                                        "branch": {
+                                          "type": "string",
+                                          "minLength": 1,
+                                          "maxLength": 255,
+                                          "description": "The branch's name, as git names it."
+                                        }
+                                      },
+                                      "required": [
+                                        "repo",
+                                        "branch"
+                                      ]
+                                    }
+                                  }
+                                },
+                                "required": [
+                                  "pull_requests",
+                                  "branches"
+                                ]
                               }
                             },
                             "required": [
@@ -9315,6 +9587,39 @@
                         "type": "array",
                         "items": {
                           "$ref": "#/components/schemas/BranchLink"
+                        }
+                      },
+                      "waiting": {
+                        "default": [],
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "seq": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            "ask": {
+                              "type": "integer",
+                              "minimum": 1,
+                              "maximum": 9007199254740991
+                            },
+                            "words": {
+                              "type": "string",
+                              "minLength": 0,
+                              "maxLength": 1048576
+                            },
+                            "detail": {
+                              "type": "string",
+                              "minLength": 0,
+                              "maxLength": 1048576
+                            }
+                          },
+                          "required": [
+                            "seq",
+                            "words"
+                          ]
                         }
                       }
                     },
@@ -10662,7 +10967,8 @@
           "read_through": {
             "type": "integer",
             "minimum": 0,
-            "maximum": 9007199254740991
+            "maximum": 9007199254740991,
+            "description": "The latest message this party has read. The operator's moves through the messages they have seen on the web UI's page and through those they reply to, archive or mark read."
           }
         },
         "required": [

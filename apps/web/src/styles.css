@@ -2836,6 +2836,54 @@ button.attach {
   font-weight: 400;
 }
 
+/* Words that wait for the operator to place them, each with what it was
+   written for and its ways onward, kept as written. */
+.waiting {
+  margin: var(--space-3) 0;
+  padding: var(--space-2) var(--space-3);
+  border-left: 4px solid var(--color-warning);
+  border-radius: var(--radius);
+  background: var(--color-warning-bg);
+}
+
+.waiting h3 {
+  margin: 0 0 var(--space-2);
+  font-size: 1rem;
+}
+
+.waiting ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.waiting p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.waiting-words {
+  margin: var(--space-1) 0;
+  padding-left: var(--space-3);
+  border-left: 2px solid var(--color-border);
+  white-space: pre-wrap;
+}
+
+.waiting .actions {
+  margin: var(--space-1) 0 var(--space-2);
+}
+
+/* The messages that arrived after what the operator writes against, which
+   wait behind one button at the foot of the messages, or say what showing
+   them changes. */
+.held {
+  margin: var(--space-3) 0;
+}
+
+.held ul {
+  margin: var(--space-2) 0;
+}
+
 /* Answers to send, one to a row, each with its own Remove. */
 ul.staged {
   flex-direction: column;

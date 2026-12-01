@@ -393,6 +393,7 @@ describe("the thread list", () => {
       files: [],
       pull_requests: [],
       branches: [],
+      waiting: [],
     };
     api.keepDraft("t.2", draft);
     keepAs(threadKey(3), { base: 0, draft, at: Date.now() }, { open: true });

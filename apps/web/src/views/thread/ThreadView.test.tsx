@@ -30,12 +30,14 @@ import {
   optionNames,
   optionsButton,
   optionsMenu,
+  actionsPath,
   path,
   range,
   shownMessages,
   textBox,
   ThreadPageTest,
 } from "./thread-test-support.tsx";
+import { see } from "../../test-screen.ts";
 
 // The Markdown parser, watched, so a test can tell what the page parsed.
 vi.mock(import("mdast-util-from-markdown"), async (importOriginal) => {
@@ -473,7 +475,7 @@ describe("opening at a message", () => {
     expect(shownMessages()).toEqual(range(1, 4));
     expect(targets()).toEqual(["message-1"]);
     expect(fold().getAttribute("aria-expanded")).toBe("true");
-    expect(page.api.callsTo("POST", `${path}/archive`)).toEqual([]);
+    expect(page.archives()).toEqual([]);
   });
 
   it("unfolds the archived messages to show and focus one the address comes to name", async () => {
@@ -486,7 +488,7 @@ describe("opening at a message", () => {
     expect(shownMessages()).toEqual(range(1, 4));
     expect(targets()).toEqual(["message-2"]);
     expect(fold().getAttribute("aria-expanded")).toBe("true");
-    expect(page.api.callsTo("POST", `${path}/archive`)).toEqual([]);
+    expect(page.archives()).toEqual([]);
   });
 
   it("opens the thread as usual for a message past its latest", async () => {
@@ -568,8 +570,11 @@ describe("reading", () => {
         Number(/^Message (\d+)/.exec(article.getAttribute("aria-label") ?? "")?.[1]),
       );
 
-  it("reads what it shows on opening, and keeps the messages that were unread marked", async () => {
+  it("reads nothing on opening, then what the operator has seen, keeping the messages that were unread marked", async () => {
     const state = await page.openWith([message(1), message(2), message(3)], { unread: 2 });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(page.reads()).toEqual([]);
+    see(1, 2, 3);
     await waitFor(() => expect(page.reads()).toEqual([3]));
     expect(page.api.callsTo("POST", `${path}/read`)[0]?.headers["x-csrf-token"]).toBe(csrf);
     await waitFor(() => expect(page.api.callsTo("GET", path).length).toBeGreaterThan(2));
@@ -640,8 +645,11 @@ describe("reading", () => {
 
   it("reads only through the last message on screen, and further as more are shown", async () => {
     await page.openLog({ last_seq: 120, unread: 100 });
+    see(...range(21, 70));
     await waitFor(() => expect(page.reads()).toEqual([70]));
     fireEvent.click(screen.getByRole("button", { name: "Show later messages" }));
+    await waitFor(() => expect(messageArticle(120)).toBeTruthy());
+    see(...range(71, 120));
     await waitFor(() => expect(page.reads()).toEqual([70, 120]));
   });
 
@@ -652,6 +660,7 @@ describe("reading", () => {
     state.messages = [...state.messages, message(3, { text: "Agent note" })];
     fireEvent.focus(window);
     await screen.findByText("Agent note");
+    see(1, 2, 3);
     await waitFor(() => expect(page.reads()).toEqual([3]));
     expect(marked()).toEqual([3]);
   });
@@ -665,9 +674,12 @@ describe("reading", () => {
     try {
       await page.openWith([message(1), message(2)], { unread: 2 });
       await waitFor(() => expect(messageArticle(2)).toBeTruthy());
+      see(1, 2);
       expect(page.reads()).toEqual([]);
       visibility = "visible";
-      document.dispatchEvent(new Event("visibilitychange"));
+      fireEvent(document, new Event("visibilitychange"));
+      expect(page.reads()).toEqual([]);
+      see(1, 2);
       await waitFor(() => expect(page.reads()).toEqual([2]));
     } finally {
       Reflect.deleteProperty(document, "visibilityState");
@@ -685,6 +697,8 @@ describe("reading", () => {
     state.thread = { ...state.thread, last_seq: 3, unread: 1 };
     state.messages = [...state.messages, message(3, { text: "Agent note" })];
     fireEvent.focus(window);
+    await screen.findByText("Agent note");
+    see(1, 2, 3);
     await within(threadHeader()).findByRole("alert");
     fireEvent.focus(window);
     await waitFor(() => expect(attempts).toBe(2));
@@ -926,22 +940,27 @@ describe("the head", () => {
     // The page shows the first unread message's page; archiving all first
     // shows every later one, loading them, then archives through the latest.
     await page.openLog({ last_seq: 120, unread: 100 });
+    see(...range(21, 70));
     await waitFor(() => expect(page.reads()).toEqual([70]));
     const length = window.history.length;
-    page.api.on("POST", `${path}/archive`, () => {
+    page.api.on("POST", actionsPath, () => {
       expect(shownMessages().at(-1)).toBe(120);
-      return { body: { marks: { read_through: 120, archived_through: 120 } } };
+      return { body: { acted: [{ thread_id: 41 }], declined: [], kept: [] } };
     });
     fireEvent.click(screen.getByRole("button", { name: "Archive all" }));
     await screen.findByRole("heading", { level: 1, name: "Threads" });
-    const [call] = page.api.callsTo("POST", `${path}/archive`);
+    const [call] = page.archives();
     expect(call?.headers["x-csrf-token"]).toBe(csrf);
     expect(call?.body).toEqual({ through: 120 });
+    // The one request read the thread too, through the same message, and
+    // nothing read after it.
+    expect(page.reads()).toEqual([70]);
     expect(window.history.length).toBe(length);
   });
 
   it("stops archiving all when showing the later messages fails, says so, and waits to be chosen again", async () => {
     const state = await page.openLog({ last_seq: 120, unread: 100 });
+    see(...range(21, 70));
     await waitFor(() => expect(page.reads()).toEqual([70]));
     page.api.on("GET", path, { status: 502, text: "<h1>Bad gateway</h1>" });
     const archiveAll = () => screen.getByRole<HTMLButtonElement>("button", { name: "Archive all" });
@@ -952,25 +971,26 @@ describe("the head", () => {
     page.serve(state);
     fireEvent.focus(window);
     await waitFor(() => expect(shownMessages().at(-1)).toBe(120));
-    expect(page.api.callsTo("POST", `${path}/archive`)).toEqual([]);
+    expect(page.archives()).toEqual([]);
     // Chosen again, it archives through the latest.
     fireEvent.click(archiveAll());
     await screen.findByRole("heading", { level: 1, name: "Threads" });
-    expect(page.api.callsTo("POST", `${path}/archive`).map((call) => call.body)).toEqual([
-      { through: 120 },
-    ]);
+    expect(page.archives().map((call) => call.body)).toEqual([{ through: 120 }]);
   });
 
   it("keeps reading what it shows when archiving all fails", async () => {
     const state = await page.openWith([message(1), message(2)], { unread: 2 });
+    see(1, 2);
     await waitFor(() => expect(page.reads()).toEqual([2]));
-    page.api.on("POST", `${path}/archive`, { status: 502, text: "<h1>Bad gateway</h1>" });
+    page.api.on("POST", actionsPath, { status: 502, text: "<h1>Bad gateway</h1>" });
     fireEvent.click(screen.getByRole("button", { name: "Archive all" }));
     await within(threadHeader()).findByRole("alert");
+    expect(page.reads()).toEqual([2]);
     state.thread = { ...state.thread, last_seq: 3, unread: 1 };
     state.messages = [...state.messages, message(3, { text: "Agent note" })];
     fireEvent.focus(window);
     await screen.findByText("Agent note");
+    see(3);
     await waitFor(() => expect(page.reads()).toEqual([2, 3]));
   });
 
@@ -995,7 +1015,7 @@ describe("the head", () => {
     expect(hint?.hidden).toBe(false);
     await waitFor(() => expect(status.textContent).toBe(hint?.textContent));
     expect(document.activeElement).toBe(archive);
-    expect(page.api.callsTo("POST", `${path}/archive`)).toEqual([]);
+    expect(page.archives()).toEqual([]);
     // Pressed again, the status region empties and says it again, so it is
     // heard again.
     fireEvent.click(archive);
@@ -1138,6 +1158,7 @@ describe("the jump to unread", () => {
 
   it("leaves out the messages archived on the page, which are never unread", async () => {
     await page.openWith([message(1), message(2), message(3), message(4)], { unread: 4 });
+    see(1, 2, 3, 4);
     await waitFor(() => expect(page.reads()).toEqual([4]));
     expect(jumpButton()?.textContent).toMatch(/\b4\b/);
     await waitFor(() => expect(option(2, "Archive through here").disabled).toBe(false));
@@ -1154,6 +1175,7 @@ describe("the jump to unread", () => {
   it("counts the unread messages, those not yet shown included, as the page reads them", async () => {
     await page.openLog({ last_seq: 120, unread: 100 });
     expect(jumpButton()?.textContent).toMatch(/\b100\b/);
+    see(...range(21, 70));
     await waitFor(() => expect(page.reads()).toEqual([70]));
     await waitFor(() => expect(page.api.callsTo("GET", path).length).toBeGreaterThan(2));
     expect(jumpButton()?.textContent).toMatch(/\b100\b/);
@@ -1191,6 +1213,7 @@ describe("the jump to unread", () => {
     });
     expect(jumpingTo()).toBe("unread");
     // Read, the thread opens again with only its open ask to go to.
+    see(1, 2);
     await waitFor(() => expect(state.thread.unread).toBe(0));
     cleanup();
     await page.open(state);
@@ -1353,32 +1376,34 @@ describe("a message's options", () => {
   });
 
   it.each([
-    ["marking unread", "/unread", () => fireEvent.click(option(1, "Mark unread from here"))],
+    [
+      "marking unread",
+      `${path}/unread`,
+      { body: { participants: participants(1, 0) } },
+      () => fireEvent.click(option(1, "Mark unread from here")),
+    ],
     [
       "archiving",
-      "/archive",
+      actionsPath,
+      { body: { acted: [{ thread_id: 41 }], declined: [], kept: [] } },
       () => fireEvent.click(screen.getByRole("button", { name: "Archive all" })),
     ],
   ])(
     "leave the operator where they went when %s lands after they moved on",
-    async (_, route, act) => {
+    async (_, route, reply, act) => {
       let release: (reply: Reply) => void = () => {};
-      page.api.on(
-        "POST",
-        `${path}${route}`,
-        () => new Promise<Reply>((resolve) => (release = resolve)),
-      );
+      page.api.on("POST", route, () => new Promise<Reply>((resolve) => (release = resolve)));
       page.api.on("GET", "/t/7", {
         body: threadAnswer(threadSummary({ id: 7, title: "An earlier thread", unread: 0 }), [
           message(1),
         ]),
       });
       await page.openWith([message(1, { references: [{ label: "Earlier", thread_id: 7 }] })]);
-      const read = answerRead(`${path}${route}`);
+      const read = answerRead(route);
       act();
       fireEvent.click(screen.getByRole("link", { name: "#7 Earlier" }));
       await screen.findByRole("heading", { level: 1, name: titled("An earlier thread") });
-      release({ body: {} });
+      release(reply);
       // Once the page has read the answer, the action finishes in promise
       // callbacks alone, so a task queued after them runs once it has.
       await read;
@@ -1396,6 +1421,8 @@ describe("a message's options", () => {
     });
     page.api.on("POST", `${path}/read`, () => new Promise<Reply>((resolve) => (release = resolve)));
     renderAt(path);
+    await screen.findByRole("heading", { level: 1 });
+    see(1, 2);
     await waitFor(() => expect(page.reads()).toEqual([2]));
     expect(option(2, "Mark unread from here").disabled).toBe(true);
     release({ body: { participants: participants(2, 2) } });
@@ -1404,8 +1431,7 @@ describe("a message's options", () => {
 });
 
 describe("archiving through a message", () => {
-  const archives = () =>
-    page.api.callsTo("POST", `${path}/archive`).map((call) => call.body as { through: number });
+  const archives = () => page.archives().map((call) => call.body as { through: number });
   const fold = () => screen.getByRole("button", { name: /archived message/ });
 
   it("archives that message and every earlier one, staying on the page with them folded", async () => {
@@ -1413,7 +1439,8 @@ describe("archiving through a message", () => {
     fireEvent.click(option(2, "Archive through here"));
     await waitFor(() => expect(document.activeElement).toBe(fold()));
     expect(archives()).toEqual([{ through: 2 }]);
-    expect(page.api.callsTo("POST", `${path}/archive`)[0]?.headers["x-csrf-token"]).toBe(csrf);
+    expect(page.archives()[0]?.headers["x-csrf-token"]).toBe(csrf);
+    expect(page.reads()).toEqual([]);
     expect(titleOf(screen.getByRole("heading", { level: 1 }))).toBe("Choose a database");
     expect(fold().getAttribute("aria-expanded")).toBe("false");
     expect(shownMessages()).toEqual([]);
@@ -1550,10 +1577,27 @@ describe("archiving through a message", () => {
 
   it("says why archiving failed by the message it started from", async () => {
     await page.openWith([message(1), message(2), message(3)]);
-    page.api.on("POST", `${path}/archive`, { status: 502, text: "<h1>Bad gateway</h1>" });
+    page.api.on("POST", actionsPath, { status: 502, text: "<h1>Bad gateway</h1>" });
     fireEvent.click(option(2, "Archive through here"));
     const said = await within(messageArticle(2)).findByRole("alert");
     expect(screen.getAllByRole("alert")).toEqual([said]);
+    // An archive that fails reads nothing, nor tries again on its own.
+    expect(page.reads()).toEqual([]);
+    expect(page.archives()).toHaveLength(1);
+  });
+
+  it("says by the message why the server kept the thread back for an ask open to the operator, folding nothing", async () => {
+    await page.openWith([message(1), message(2), message(3)]);
+    page.api.on("POST", actionsPath, {
+      body: { acted: [], declined: [], kept: [{ thread_id: 41, open_asks: [1] }] },
+    });
+    fireEvent.click(option(2, "Archive through here"));
+    const said = await within(messageArticle(2)).findByRole("alert");
+    expect(said.textContent).not.toBe("");
+    expect(screen.queryByRole("button", { name: /archived message/ })).toBeNull();
+    expect(page.reads()).toEqual([]);
+    // Still offered, it can be tried again once the ask is answered.
+    expect(optionNames(2)).toContain("Archive through here");
   });
 });
 
@@ -1612,18 +1656,25 @@ describe("archived messages", () => {
     expect(shownMessages()).toEqual(range(21, 120));
   });
 
-  it("are never read while folded, and are once unfolded", async () => {
-    await page.open({
+  it("are never read, being never unread, and reading goes on after them", async () => {
+    const state = await page.open({
       thread: threadSummary({ last_seq: 3, unread: 2 }),
       messages: [message(1), message(2), message(3)],
       archived: 3,
     });
     expect(shownMessages()).toEqual([]);
+    fireEvent.click(fold());
+    await waitFor(() => expect(messageArticle(3)).toBeTruthy());
+    see(1, 2, 3);
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(page.reads()).toEqual([]);
-    fireEvent.click(fold());
-    await waitFor(() => expect(page.reads()).toEqual([3]));
     // An archived message is never unread, so none is marked unread.
     expect(unreadCards()).toEqual([]);
+    state.thread = { ...state.thread, last_seq: 4, unread: 3 };
+    state.messages = [...state.messages, message(4, { text: "Message 4" })];
+    fireEvent.focus(window);
+    await screen.findByText("Message 4");
+    see(4);
+    await waitFor(() => expect(page.reads()).toEqual([4]));
   });
 });

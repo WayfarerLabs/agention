@@ -5,20 +5,23 @@ import {
   codePointLength,
   type DraftStanding,
   type KeptParts,
+  linkKey,
   type Message,
   maxMessageDetail,
   maxMessageText,
   namesAny,
-  type ParticipantsResult,
   type PullRequestLink,
   type Staged,
   type StagedAnswer,
+  type ThreadDraft,
+  type WaitingWords,
   type WebMessageSendRequest,
   type WebWriteResult,
 } from "@wayfarerlabs/agention-api";
 import { useCallback, useRef, useState } from "react";
 import { ApiFailure, describeFailure, request, threadPath } from "../../api.ts";
 import { newRequestId, useUnauthenticatedCheck } from "../../data.ts";
+import { sentWords } from "../../drafts/device.ts";
 import { spentRefusal } from "../../drafts/sync.ts";
 import { useSession } from "../../session.tsx";
 
@@ -58,6 +61,19 @@ export function keptParts({ references }: Message): KeptParts {
   return references === undefined ? {} : { references };
 }
 
+// loadedFrom records, on a replacement staged from a message, the pull
+// requests and branches it loads from it into the draft's lists.
+export function loadedFrom(message: Message, staging: Staged): Staged {
+  const pullRequests = (message.pull_requests ?? []).map(({ repo, number }) => ({
+    repo,
+    number,
+  }));
+  const branches = (message.branches ?? []).map(({ repo, branch }) => ({ repo, branch }));
+  return pullRequests.length === 0 && branches.length === 0
+    ? staging
+    : { ...staging, loaded: { pull_requests: pullRequests, branches } };
+}
+
 export const blank = (text: string) => text.trim() === "";
 
 // wordsNeeded says whether a staged answer needs words, being them whole:
@@ -71,17 +87,10 @@ export function holdsAnswer(answer: AnswerDraft): boolean {
   return answer.declined || answer.picks.length > 0 || answer.other || answer.words !== "";
 }
 
-// ownWords gives the words a staged answer sends, unless they are blank. An
-// answer is sent only once complete, so they go beside its picks or as the
-// whole answer.
-export function ownWords(staged: StagedAnswer): string | undefined {
-  return blank(staged.answer.words) ? undefined : staged.answer.words;
-}
-
 // wordsMissing says whether a staged answer, new or changed, cannot be sent
 // for want of words: they are needed, and are blank.
 export function wordsMissing(staged: StagedAnswer): boolean {
-  return !staged.answer.declined && wordsNeeded(staged) && ownWords(staged) === undefined;
+  return !staged.answer.declined && wordsNeeded(staged) && sentWords(staged) === undefined;
 }
 
 // complete says whether a staged answer can be sent: it is a decline, or has
@@ -89,7 +98,7 @@ export function wordsMissing(staged: StagedAnswer): boolean {
 function complete(staged: StagedAnswer): boolean {
   return (
     staged.answer.declined ||
-    (wordsNeeded(staged) ? ownWords(staged) !== undefined : staged.answer.picks.length > 0)
+    (wordsNeeded(staged) ? sentWords(staged) !== undefined : staged.answer.picks.length > 0)
   );
 }
 
@@ -158,6 +167,20 @@ export function draftProblems({
   };
 }
 
+// linksLeft gives a draft's pull requests and branches as removing or ending
+// its staged replacement leaves them: those the replacement loaded go,
+// matched by identity (linkKey), and those the operator added stay, as files
+// do.
+export function linksLeft({ pull_requests, branches, staged }: ThreadDraft): CodeLinks {
+  const loaded = new Set(
+    [...(staged?.loaded?.pull_requests ?? []), ...(staged?.loaded?.branches ?? [])].map(linkKey),
+  );
+  return {
+    pull_requests: pull_requests.filter((each) => !loaded.has(linkKey(each))),
+    branches: branches.filter((each) => !loaded.has(linkKey(each))),
+  };
+}
+
 // sendable says whether the composer holds something complete to send, each
 // box within its bound: answers, each complete, with text, files, pull
 // requests or branches or without; or any of those alone. An edit replaces a
@@ -216,7 +239,7 @@ function answerOf(staged: StagedAnswer): NonNullable<WriteContent["answers"]>[nu
   if (answer.declined) {
     return { ask: staged.ask, declined: true };
   }
-  const words = ownWords(staged);
+  const words = sentWords(staged);
   return {
     ask: staged.ask,
     ...(answer.picks.length === 0 ? {} : { picks: answer.picks }),
@@ -285,52 +308,116 @@ export function wordsFailure(
   return index < 0 ? undefined : failureAt(failure, `answers.${index}.text`);
 }
 
-// staleChange says how messages that landed, those a stale write missed or
-// the one a write just wrote, change what is staged, and what of it can still
-// be sent. A new answer goes when its ask was revised, withdrawn or answered,
-// and the rest stay. A replacement goes whole when the message it replaces
-// was replaced; a change of answers drops only the answers whose asks were
-// revised or retracted, by replacing their message, which go with the
-// message it changes. A withdrawal needs an open ask, so it never reaches an
-// answered one and changes no change of answers.
+// What messages that landed changed of what is staged, so the page can say
+// so: a change or an edit that ends, because the message it replaces was
+// replaced, or an answer that goes, because its ask was revised, withdrawn
+// or answered; for a change of answers, an answer that stays with the
+// message being changed, its ask since revised or retracted. words says
+// whether words the operator wrote moved to wait for them to place them, and
+// links whether an ending replacement takes pull requests and branches it
+// loaded out of the draft's lists.
+export type StagedChange =
+  | { kind: "edit" | "change"; replaces: number; words: boolean; links: boolean }
+  | {
+      kind: "ask";
+      ask: number;
+      how: "revised" | "withdrawn" | "answered";
+      of: "answers" | "change";
+      words: boolean;
+    };
+
+// A message that landed, as far as judging what is staged needs it.
+export type Landed = Pick<WriteContent, "replaces" | "answers" | "withdrawals">;
+
+// loadsLinks says whether a replacement loaded pull requests or branches,
+// which leave the draft with it (linksLeft).
+const loadsLinks = (staged: Staged) =>
+  (staged.loaded?.pull_requests.length ?? 0) + (staged.loaded?.branches.length ?? 0) > 0;
+
+// waitingFor gives an answer's words as words that wait for its ask, unless
+// they are blank.
+const waitingFor = (each: StagedAnswer): WaitingWords[] =>
+  blank(each.answer.words) ? [] : [{ seq: each.seq, ask: each.ask, words: each.answer.words }];
+
+// staleChange says how messages that landed, those after the point the
+// page showed or the one a write just wrote, change what is staged, and what
+// of it can still be sent. A new answer goes when its ask was revised,
+// withdrawn or answered, and the rest stay. A replacement goes whole when the
+// message it replaces was replaced; a change of answers drops only the
+// answers whose asks were revised or retracted, by replacing their message,
+// which go with the message it changes. A withdrawal needs an open ask, so it
+// never reaches an answered one and changes no change of answers. Words
+// written in what goes are kept to wait (waiting), never dropped; the words
+// a replacement loaded into the composer's boxes are the page's to keep
+// (draftAfter).
 export function staleChange(
   staged: Staged | undefined,
-  landed: readonly Pick<WriteContent, "replaces" | "answers" | "withdrawals">[],
-): { change: string; left: Staged | undefined } | undefined {
+  landed: readonly Landed[],
+): { changes: StagedChange[]; left: Staged | undefined; waiting: WaitingWords[] } | undefined {
   if (staged === undefined) {
     return undefined;
   }
   const replaced = (seq: number) => landed.some((message) => message.replaces === seq);
   if (staged.kind === "edit") {
     return replaced(staged.replaces)
-      ? { change: "The message you were editing was replaced.", left: undefined }
+      ? {
+          changes: [
+            { kind: "edit", replaces: staged.replaces, words: false, links: loadsLinks(staged) },
+          ],
+          left: undefined,
+          waiting: [],
+        }
       : undefined;
   }
   if (staged.replaces !== undefined) {
     if (replaced(staged.replaces)) {
-      return { change: "The answers you were changing were changed.", left: undefined };
+      const waiting = staged.answers.flatMap(waitingFor);
+      return {
+        changes: [
+          {
+            kind: "change",
+            replaces: staged.replaces,
+            words: waiting.length > 0,
+            links: loadsLinks(staged),
+          },
+        ],
+        left: undefined,
+        waiting,
+      };
     }
     // An answer to an ask revised or retracted meanwhile goes with the
     // message being changed; the change answers again the rest.
-    const gone = staged.answers.filter((each) => replaced(each.seq)).map((each) => each.ask);
+    const gone = staged.answers.filter((each) => replaced(each.seq));
     if (gone.length === 0) {
       return undefined;
     }
-    const answers = staged.answers.filter((each) => !gone.includes(each.ask));
+    const answers = staged.answers.filter((each) => !replaced(each.seq));
     return {
-      change:
-        `${gone.map((ask) => `Ask ${ask} was revised or retracted.`).join(" ")} ` +
-        `${gone.length === 1 ? "Its answer goes" : "Their answers go"} with the message you were changing.`,
+      changes: gone.map((each) => ({
+        kind: "ask",
+        ask: each.ask,
+        how: "revised",
+        of: "change",
+        words: waitingFor(each).length > 0,
+      })),
       // With no live ask left to answer again, the change is an edit of the
       // message's text.
       left:
         answers.length === 0
-          ? { kind: "edit", replaces: staged.replaces, kept: staged.kept ?? {} }
+          ? {
+              kind: "edit",
+              replaces: staged.replaces,
+              kept: staged.kept ?? {},
+              ...(staged.loaded === undefined ? {} : { loaded: staged.loaded }),
+            }
           : {
               ...staged,
               answers,
-              dropped: [...(staged.dropped ?? []), ...gone].sort((a, b) => a - b),
+              dropped: [...(staged.dropped ?? []), ...gone.map((each) => each.ask)].sort(
+                (a, b) => a - b,
+              ),
             },
+      waiting: gone.flatMap(waitingFor),
     };
   }
   const answered = (ask: number) =>
@@ -340,72 +427,106 @@ export function staleChange(
   // An open ask closes when it is withdrawn or answered, or when its message
   // is replaced, by asks that revise it. One a replacement of its message
   // withdraws by name reads as withdrawn, not revised.
-  const changes = staged.answers.flatMap((each) =>
+  const how = (each: StagedAnswer): "revised" | "withdrawn" | "answered" | undefined =>
     withdrawn(each.ask)
-      ? [`Ask ${each.ask} was withdrawn.`]
+      ? "withdrawn"
       : answered(each.ask)
-        ? [`Ask ${each.ask} was answered.`]
+        ? "answered"
         : replaced(each.seq)
-          ? [`Ask ${each.ask} was revised.`]
-          : [],
-  );
-  if (changes.length === 0) {
+          ? "revised"
+          : undefined;
+  const gone = staged.answers.filter((each) => how(each) !== undefined);
+  if (gone.length === 0) {
     return undefined;
   }
-  const answers = staged.answers.filter(
-    (each) => !replaced(each.seq) && !answered(each.ask) && !withdrawn(each.ask),
-  );
+  const answers = staged.answers.filter((each) => how(each) === undefined);
   return {
-    change: `${changes.join(" ")} ${changes.length === 1 ? "Its answer was" : "Their answers were"} removed.`,
+    changes: gone.map((each) => ({
+      kind: "ask",
+      ask: each.ask,
+      how: how(each) ?? "revised",
+      of: "answers",
+      words: waitingFor(each).length > 0,
+    })),
     left: answers.length === 0 ? undefined : { ...staged, answers },
+    waiting: gone.flatMap(waitingFor),
   };
 }
 
+// draftAfter gives the draft as messages that landed leave it, and what they
+// changed, or undefined when they change nothing of it. What is staged is
+// judged as staleChange judges it, its words kept to wait. A change or an
+// edit that ends takes with it what it loaded, as removing it does, its pull
+// requests and branches included (linksLeft), but the words in the
+// composer's boxes, which the operator may have rewritten, wait too, for the
+// message it was to replace, rather than staying to be sent as a message of
+// their own. It judges only what is staged, so applying it again changes
+// nothing more.
+export function draftAfter(
+  draft: ThreadDraft,
+  landed: readonly Landed[],
+): { draft: ThreadDraft; changes: StagedChange[] } | undefined {
+  const judged = staleChange(draft.staged, landed);
+  if (judged === undefined) {
+    return undefined;
+  }
+  const { staged: _, ...rest } = draft;
+  let next: ThreadDraft = {
+    ...rest,
+    ...(judged.left === undefined ? {} : { staged: judged.left }),
+    waiting: [...draft.waiting, ...judged.waiting],
+  };
+  let { changes } = judged;
+  const ended = changes.find((change) => change.kind === "edit" || change.kind === "change");
+  if (ended !== undefined && ended.kind !== "ask") {
+    const boxes =
+      blank(draft.text) && blank(draft.detail)
+        ? []
+        : [
+            {
+              seq: ended.replaces,
+              words: draft.text,
+              ...(blank(draft.detail) ? {} : { detail: draft.detail }),
+            },
+          ];
+    next = {
+      ...next,
+      ...linksLeft(draft),
+      text: "",
+      detail: "",
+      details_open: false,
+      settles: false,
+      waiting: [...next.waiting, ...boxes],
+    };
+    changes = changes.map((change) =>
+      change === ended ? { ...ended, words: ended.words || boxes.length > 0 } : change,
+    );
+  }
+  return { draft: next, changes };
+}
+
 // How a write ended: the message written, with where the draft it was sent
-// from stands after it, the messages it missed when it was stale, why it
-// failed otherwise, as a refusal, no answer or a lost sign-in, or undefined
-// when it was not sent: marking the missed messages read first failed, or
-// there were none to mark.
+// from stands after it; refused as stale, with the latest message the refusal
+// names, since messages landed after the point it was written against; or why
+// it failed otherwise, as a refusal, no answer or a lost sign-in.
 export type Outcome =
-  | { written: number; draft: DraftStanding }
-  | { missed: Message[] }
-  | { failed: unknown }
-  | undefined;
+  { written: number; draft: DraftStanding } | { stale: number } | { failed: unknown };
 
 export interface Writer {
   pending: boolean;
   // Why the last write failed, unless it was stale.
   failure: unknown;
-  // The messages the last write missed, while it is stale.
-  missed: Message[] | undefined;
-  // missedNow gives them as they stand, for a caller that reads them after a
-  // wait of its own, before the page shows them.
-  missedNow(): Message[] | undefined;
-  // write sends content as seen through seenThrough, the message the draft
-  // was started from, from the draft at the revision forDraft gives for the
-  // write's request id, which the write ends; shown is the last message on
-  // screen now. Stale, the missed messages are kept; the draft is the
-  // composer's, so it is never lost.
-  write(
-    content: WriteContent,
-    seenThrough: number,
-    shown: number,
-    forDraft: ForDraft,
-  ): Promise<Outcome>;
-  // readAndWrite marks the missed messages read, then writes again as seen
-  // through the last of them.
-  readAndWrite(content: WriteContent, forDraft: ForDraft): Promise<Outcome>;
-  // readMissed marks the missed messages read and writes nothing, for a draft
-  // that does not fit them. It resolves to the last of them, or undefined when
-  // that failed.
-  readMissed(): Promise<number | undefined>;
+  // write sends content as seen through seenThrough, the newest message the
+  // page shows, which the draft was written against, from the draft at the
+  // revision forDraft gives for the write's request id, which the write ends.
+  // Refused as stale, the draft is the page's to keep, which it is, never
+  // lost.
+  write(content: WriteContent, seenThrough: number, forDraft: ForDraft): Promise<Outcome>;
 }
 
 // useWriter writes messages to one thread, and calls onWritten whenever the
-// thread's view should catch up: after a write lands or goes stale, and after
-// missed messages are marked read. reached is the latest message the operator
-// has now seen, read or written, when the action moved it: every message up
-// to it was on screen, among the missed messages shown, or the operator's own.
+// thread's view should catch up: after a write lands, with the message it
+// wrote, which the operator has seen as theirs, or goes stale.
 //
 // A write's request id lets the server recognize a retry of a write that
 // landed though its answer was lost. A retry keeps the id only while its
@@ -418,63 +539,13 @@ export function useWriter(target: ThreadTarget, onWritten: (reached?: number) =>
   const onFailure = useUnauthenticatedCheck();
   const [pending, setPending] = useState(false);
   const [failure, setFailure] = useState<unknown>(undefined);
-  const [missed, setMissedState] = useState<Message[] | undefined>(undefined);
-  const missedNow = useRef<Message[] | undefined>(undefined);
-  const setMissed = useCallback((value: Message[] | undefined) => {
-    missedNow.current = value;
-    setMissedState(value);
-  }, []);
   const attempt = useRef<{ content: string; requestId: string; seenThrough: number }>(undefined);
   const { id } = target;
 
-  // run runs one request, keeping why it failed: the missed messages when it
-  // was stale, the failure otherwise.
-  const run = useCallback(
-    async <T>(
-      change: () => Promise<T>,
-    ): Promise<
-      { done: T } | { failed: "stale"; missed: Message[] } | { failed: "other"; failure: unknown }
-    > => {
-      setPending(true);
-      setFailure(undefined);
-      try {
-        return { done: await change() };
-      } catch (error) {
-        if (error instanceof ApiFailure && error.code === "stale") {
-          const missed = error.missed ?? [];
-          setMissed(missed);
-          return { failed: "stale", missed };
-        }
-        setFailure(error);
-        onFailure(error);
-        return { failed: "other", failure: error };
-      } finally {
-        setPending(false);
-      }
-    },
-    [onFailure],
-  );
-
-  const markRead = useCallback(
-    (through: number) =>
-      run(() =>
-        request<ParticipantsResult>("POST", threadPath(id, "/read"), {
-          csrf,
-          body: { through },
-        }),
-      ),
-    [id, csrf, run],
-  );
-
-  const send = useCallback(
-    async (
-      content: WriteContent,
-      seenThrough: number,
-      keepId: boolean,
-      readFirst: boolean,
-      forDraft: ForDraft,
-    ): Promise<Outcome> => {
+  const write = useCallback(
+    async (content: WriteContent, seenThrough: number, forDraft: ForDraft): Promise<Outcome> => {
       const text = JSON.stringify(content);
+      const keepId = attempt.current !== undefined && seenThrough <= attempt.current.seenThrough;
       if (!keepId || attempt.current?.content !== text) {
         attempt.current = { content: text, requestId: newRequestId(), seenThrough };
       }
@@ -485,15 +556,14 @@ export function useWriter(target: ThreadTarget, onWritten: (reached?: number) =>
       let draftRevision: number;
       try {
         draftRevision = await forDraft(requestId);
-      } catch (failure) {
-        setFailure(failure);
-        return { failed: failure };
+      } catch (error) {
+        setFailure(error);
+        return { failed: error };
       }
-      if (readFirst && "failed" in (await markRead(seenThrough))) {
-        return undefined;
-      }
-      const result = await run(() =>
-        request<WebWriteResult>("POST", threadPath(id, "/messages"), {
+      setPending(true);
+      setFailure(undefined);
+      try {
+        const done = await request<WebWriteResult>("POST", threadPath(id, "/messages"), {
           csrf,
           body: {
             ...content,
@@ -501,64 +571,34 @@ export function useWriter(target: ThreadTarget, onWritten: (reached?: number) =>
             seen_through: seenThrough,
             draft_revision: draftRevision,
           },
-        }),
-      );
-      if ("failed" in result) {
-        if (readFirst || result.failed === "stale") {
-          onWritten(readFirst ? seenThrough : undefined);
+        });
+        attempt.current = undefined;
+        onWritten(done.seq);
+        return { written: done.seq, draft: done.draft };
+      } catch (error) {
+        if (error instanceof ApiFailure && error.code === "stale") {
+          const stale = Math.max(seenThrough, ...(error.missed ?? []).map((m) => m.seq));
+          // Refused and recorded nowhere, it keeps its request id for the
+          // resend once the page shows what it missed.
+          if (attempt.current?.requestId === requestId) {
+            attempt.current.seenThrough = stale;
+          }
+          onWritten();
+          return { stale };
         }
         // A request id a save spent lands no more as the page states it
         // (spentRefusal), so the words go as a new write.
-        if (result.failed === "other" && spentRefusal(result.failure)) {
+        if (spentRefusal(error)) {
           attempt.current = undefined;
         }
-        return result.failed === "stale" ? { missed: result.missed } : { failed: result.failure };
+        setFailure(error);
+        onFailure(error);
+        return { failed: error };
+      } finally {
+        setPending(false);
       }
-      attempt.current = undefined;
-      setMissed(undefined);
-      onWritten(result.done.seq);
-      return { written: result.done.seq, draft: result.done.draft };
     },
-    [id, csrf, run, markRead, onWritten],
+    [id, csrf, onFailure, onWritten],
   );
-
-  const write = useCallback(
-    (content: WriteContent, seenThrough: number, shown: number, forDraft: ForDraft) =>
-      send(
-        content,
-        seenThrough,
-        attempt.current !== undefined && shown <= attempt.current.seenThrough,
-        false,
-        forDraft,
-      ),
-    [send],
-  );
-  const readAndWrite = useCallback(
-    (content: WriteContent, forDraft: ForDraft) => {
-      const through = missed?.at(-1)?.seq;
-      return through === undefined
-        ? Promise.resolve(undefined)
-        : send(content, through, true, true, forDraft);
-    },
-    [send, missed],
-  );
-  const readMissed = useCallback(async () => {
-    const through = missed?.at(-1)?.seq;
-    if (through === undefined || "failed" in (await markRead(through))) {
-      return undefined;
-    }
-    attempt.current = undefined;
-    setMissed(undefined);
-    onWritten(through);
-    return through;
-  }, [missed, markRead, onWritten]);
-  return {
-    pending,
-    failure,
-    missed,
-    missedNow: () => missedNow.current,
-    write,
-    readAndWrite,
-    readMissed,
-  };
+  return { pending, failure, write };
 }

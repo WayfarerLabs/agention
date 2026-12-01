@@ -1,6 +1,6 @@
 # Threads that hold still, and reading means seen: LLD
 
-- Status: Accepted by the lead, with the answers below; built in P2, as review round 1 amended it.
+- Status: Accepted by the lead, with the answers below; built in P2, as review rounds amended it.
 - Date: 2026-11-30
 - Requirements: [FRD](frd.md) H1 to H4, R1 to R5, E1, E2, and rulings 3 and 5; architecture:
   [HLA](hla.md) "Threads that hold still" and "Reading"; plan: [plan](plan.md) P2; builds on the
@@ -45,8 +45,12 @@ message after the point through the latest (`covers`, `hold.ts`), the same condi
 until then the page keeps the last view it worked out whole, and a page opening on a draft loads
 through the latest from the draft's point before it shows at all (`openingPoint` and `covers`, in
 `ThreadView`). So a view at the point, once shown, changes only when the point moves. The view a
-page showed before it held a point is the loaded messages as they stand now, which is what it keeps
-when writing starts before its span reaches the latest (Known limits).
+page showed before it held a point is the loaded messages as they stand now, which can already know
+of messages after the newest it shows, as a page opened at an early message shows one replaced by a
+message it has not loaded. Writing that starts there keeps that view: the page works out the
+messages through the point as they stood at the thread's latest when writing started, which is what
+they showed, and the draft keeps that time beside its point (`basis_as_of`, "The hold"), so nothing
+changes as the rest loads, and a page that opens the draft shows the same.
 
 **What it owns, and what stays live.** The page renders `threadAt` in place of the loaded messages
 wherever it shows or acts on messages: the list and its cards (`ThreadView.tsx:596-601, 1050-1055`),
@@ -78,17 +82,26 @@ interface Hold {
   or a recording starts, as the composer takes its basis today (`Composer.tsx:333-337`), and from
   then on the draft's `basis` follows the point (`holder.change`, as `Composer.tsx:324-328`). A
   draft holds something by `isEmptyThreadDraft` (`packages/api/src/drafts.ts:146-155`), which now
-  counts waiting words (H3, below). The composer tells the page when its dictation records, beside
+  counts waiting words (H3, below). When the span stops short of the latest then, the view stays as
+  shown: `threadAt(loaded, latest)` through the point, `latest` being the thread's latest at the
+  start. The page holds that time with the point it belongs to (`asOf`, `{ point, latest }`), so it
+  applies only while the point is that one, and saves it beside `basis` as the draft's
+  `basis_as_of`, an optional sequence after `basis` that the draft's schema requires to be later
+  (`packages/api/src/drafts.ts`). The view changes only as the point moves: by Show, which writes
+  the new `basis` without a `basis_as_of`, since the span then covers it, or by a draft loaded from
+  elsewhere, which brings its own. The composer tells the page when its dictation records, beside
   the asks' cards' recordings the page holds already (`ThreadView.tsx:466, 896-908`).
 - **Opening, and a draft from elsewhere.** A page that opens on a live draft, or adopts one from the
   server (`DraftEvents.replaced`, `use-draft.ts:72-75`), takes the point at
-  `min(draft.basis, last_seq)`, so messages after the draft's point are held, including those that
-  arrived while the operator was away or wrote on another device, and a page opened at an earlier
-  address keeps the draft's point rather than the last message it loaded. The page writes the point
-  back to the draft only to raise its `basis`, never to lower it. A page adopting the same words
-  keeps its own point, since `sameThreadDraft` leaves `basis` out (`drafts.ts:171-176`) and the
-  holder keeps the page's copy (`use-draft.ts:486-487`): each page keeps its point, and the draft's
-  `basis` is where a page that opens or loads it starts.
+  `min(draft.basis, last_seq)`, and the view's time from its `basis_as_of`, so messages after the
+  draft's point are held, including those that arrived while the operator was away or wrote on
+  another device, and a page opened at an earlier address keeps the draft's point rather than the
+  last message it loaded. The page writes the point back to the draft only to raise its `basis`,
+  never to lower it, and at its own `basis` sets the time it shows it as of. A page adopting the
+  same words keeps its own point, since `sameThreadDraft` leaves `basis` and `basis_as_of` out
+  (`packages/api/src/drafts.ts:312-318`) and the holder keeps the page's copy
+  (`use-draft.ts:486-487`): each page keeps its point, and the draft's `basis` is where a page that
+  opens or loads it starts.
 - **Ending.** When the draft ends or empties, the point stays while the page knows messages after it
   (`held > 0`), and clears otherwise. A write that lands moves the point to the message written
   (`wrote`), which leaves nothing held, since a write lands only when nothing was.
@@ -260,13 +273,14 @@ threadDraft = threadDraft.extend({ waiting: z.array(waitingWords).default([]) })
   id a save spent starts a new id (`spentRefusal`) and reads the draft again (`readAgain`). The
   composer settles a landed send as the first phase does (`keepUnsent`, and `resumed` in a
   `finally`), with the hold's steps beside it. What a send leaves of the draft (`leftAfterSend`,
-  `drafts/device.ts`) leaves out words waiting that the send carried, an answer's on its ask or a
-  replacement's text and detail, since showing the messages that arrived before the send's answer,
-  its own among them, can move them to wait first; words written since stay. The retry rule keeps
-  the request id across a stale refusal, which counts the refusal's latest message as seen for the
-  retry, so the send once shown keeps the id the draft it ends was given. The write is seen through
-  the hold's `newest`, which is also what the page shows, so the retry rule compares it with what
-  the failed attempt had seen.
+  `drafts/device.ts`) leaves out words waiting that the send sent, an answer's own words on its ask
+  (`sentWords`, what `answerOf` sends: never a decline's, whose words wait aside only for its
+  undoing) or a replacement's text and detail, since showing the messages that arrived before the
+  send's answer, its own among them, can move them to wait first; words written since stay. The
+  retry rule keeps the request id across a stale refusal, which counts the refusal's latest message
+  as seen for the retry, so the send once shown keeps the id the draft it ends was given. The write
+  is seen through the hold's `newest`, which is also what the page shows, so the retry rule compares
+  it with what the failed attempt had seen.
 
 ## Archiving through the point
 
@@ -454,7 +468,9 @@ asserts wording: the notice's changes and the offer's count are asserted as data
     with no draft, new messages show as today; when the draft ends, held messages stay behind the
     offer, and with none held the page follows the latest; an address, the file list, and the jump
     reaching a held message move focus to the offer; the jump's stops and count stop at the point; a
-    draft adopted from elsewhere with an earlier basis holds again.
+    draft adopted from elsewhere with an earlier basis holds again; writing started on a page opened
+    at an early message, before the rest loads, keeps the messages as the page showed them once it
+    has.
   - Browser: the agent writes while the operator writes; nothing on the page moves; the offer counts
     it; showing it shows it.
 - **H2.**
@@ -520,15 +536,15 @@ the stale write (`:337`) and "opening a thread reads it" (`:527`).
   shows "Loading…" until the whole span from the point has loaded, in requests of 100 messages one
   after another (`requestLimit`, `loading.ts`), and a failure offers Try again, which loads it all
   again.
-- **Writing started before the span reaches the latest.** A page opened with no draft at an early
-  message shows the messages it loaded as they stand now. When writing starts there, the point is
-  the newest message shown (`hold.ts`), and once the rest of the thread loads, the view at the point
-  takes over: a message the page showed as replaced or answered, by a message after the point, can
-  return to its state at the point.
+- **A span loaded in several requests** (over 100 messages, `requestLimit`, `loading.ts`) reads each
+  part at its own moment. A replacement landing between them, with writing started before the next
+  refresh, leaves the view shown mixing two moments, so the view as of the thread's latest can
+  change that message once the rest loads.
 - **A tab on an older bundle** reads a draft through its own schema and saves it back without the
-  parts it does not know, `waiting` and a replacement's `loaded` among them, as with the pull
-  requests and branches drafts gained before (the drafts LLD). Words waiting are then lost from that
-  save on, and Remove or an ending keeps every link, which loses nothing.
+  parts it does not know, `waiting`, a replacement's `loaded`, and `basis_as_of` among them, as with
+  the pull requests and branches drafts gained before (the drafts LLD). Words waiting are then lost
+  from that save on, Remove or an ending keeps every link, which loses nothing, and a page that
+  opens the draft shows it at its bare point.
 - **A lost answer to a send that landed** leaves the page's remaining words on the draft's old basis
   (`holder.ts`, the send's `replaced(left)`), which brings the page back to that point, so the next
   send is refused once and offers what arrived, the operator's own message among it. The read names
@@ -557,9 +573,10 @@ the stale write (`:337`) and "opening a thread reads it" (`:527`).
    both would reach past the point, so they take the view's asks and the earliest open ask's place
    instead, as above.
 5. **The point across devices** is the page's own while the words agree, the draft's `basis` being
-   where a page opening or loading it starts, since P1 merges drafts that differ only in basis
-   (`drafts.ts:171-176`; `use-draft.ts:486-487`). This keeps the HLA's "holds across reloads and
-   devices" and means neither device moves when the other shows.
+   where a page opening or loading it starts, as of its `basis_as_of` when it has one, since P1
+   merges drafts that differ only in basis (`packages/api/src/drafts.ts:312-318`;
+   `use-draft.ts:486-487`). This keeps the HLA's "holds across reloads and devices", the thread
+   showing as the writing page showed it, and means neither device moves when the other shows.
 
 The rest stands as the HLA says it, with its line numbers moved: `extend` is at
 `ThreadView.tsx:182-203`, the reading call at `:336-350`, `staleChange` at `writer.ts:272-346`, the

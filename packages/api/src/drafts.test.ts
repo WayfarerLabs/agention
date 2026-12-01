@@ -36,6 +36,7 @@ describe("a reply's draft", () => {
       { staged: { kind: "edit", replaces: 1, kept: {} } },
       { pull_requests: [{ repo: "o/r", number: 1 }] },
       { branches: [{ repo: "o/r", branch: "main" }] },
+      { waiting: [{ seq: 2, ask: 1, words: "notes" }] },
     ]) {
       expect([held, isEmptyThreadDraft(reply(held))]).toEqual([held, false]);
     }
@@ -45,10 +46,25 @@ describe("a reply's draft", () => {
     expect(
       sameThreadDraft(
         reply({ text: "a", basis: 1, details_open: true }),
-        reply({ text: "a", basis: 7 }),
+        reply({ text: "a", basis: 7, basis_as_of: 9 }),
       ),
     ).toBe(true);
     expect(sameThreadDraft(reply({ text: "a" }), reply({ text: "b" }))).toBe(false);
+    expect(
+      sameThreadDraft(
+        reply({ text: "a" }),
+        reply({ text: "a", waiting: [{ seq: 2, words: "w" }] }),
+      ),
+    ).toBe(false);
+  });
+
+  it("is written as of a message after its basis, when as of any", () => {
+    expect(reply({ basis_as_of: 4 }).basis_as_of).toBe(4);
+    expect(threadDraft.safeParse({ ...reply(), basis_as_of: 3 }).success).toBe(false);
+  });
+
+  it("reads a draft kept before words could wait as holding none", () => {
+    expect(reply().waiting).toEqual([]);
   });
 
   it("reads a draft kept before it named pull requests and branches as naming none", () => {
@@ -100,15 +116,56 @@ describe("the parts a staged replacement keeps", () => {
     };
     for (const [list, entry] of Object.entries(lists)) {
       const read = threadDraft.parse(staged({ [list]: many(20, entry) }));
-      expect([list, read[list as keyof typeof lists].length, read.staged?.kept]).toEqual([
+      expect([
         list,
-        20,
-        {},
-      ]);
+        read[list as keyof typeof lists].length,
+        read.staged?.kept,
+        read.staged?.loaded?.[list as keyof typeof lists].length,
+      ]).toEqual([list, 20, {}, 20]);
       expect([list, threadDraft.safeParse(staged({ [list]: many(21, entry) })).success]).toEqual([
         list,
         false,
       ]);
+    }
+  });
+});
+
+describe("the links a staged replacement loaded", () => {
+  const loading = (loaded: Record<string, unknown>) => ({
+    text: "",
+    detail: "",
+    details_open: false,
+    settles: false,
+    basis: 3,
+    files: [],
+    staged: { kind: "edit", replaces: 1, kept: {}, loaded },
+  });
+  const pulls = (count: number) =>
+    Array.from({ length: count }, (_, index) => ({ repo: "o/r", number: index + 1 }));
+  const branches = (count: number) =>
+    Array.from({ length: count }, (_, index) => ({ repo: "o/r", branch: `b-${index}` }));
+
+  it("are by identity alone, at most as many as a message names", () => {
+    const read = threadDraft.parse(
+      loading({
+        pull_requests: [{ repo: "o/r", number: 1, url: "https://github.com/o/r/pull/1" }],
+        branches: [],
+      }),
+    );
+    expect(read.staged?.loaded).toEqual({
+      pull_requests: [{ repo: "o/r", number: 1 }],
+      branches: [],
+    });
+    expect(
+      threadDraft.safeParse(
+        loading({ pull_requests: pulls(maxLinks), branches: branches(maxLinks) }),
+      ).success,
+    ).toBe(true);
+    for (const loaded of [
+      { pull_requests: pulls(maxLinks + 1), branches: [] },
+      { pull_requests: [], branches: branches(maxLinks + 1) },
+    ]) {
+      expect(threadDraft.safeParse(loading(loaded)).success).toBe(false);
     }
   });
 });
@@ -182,6 +239,16 @@ describe("the bound on a draft", () => {
           },
         })),
         kept: { references },
+        loaded: {
+          pull_requests: Array.from({ length: maxLinks }, (_, index) => ({
+            repo,
+            number: Number.MAX_SAFE_INTEGER - index,
+          })),
+          branches: Array.from({ length: maxLinks }, (_, index) => ({
+            repo,
+            branch: `${String.fromCodePoint(0x1f600 + index)}${many(wide, 254)}`,
+          })),
+        },
         dropped: Array.from({ length: maxAnswers }, () => Number.MAX_SAFE_INTEGER),
       },
       pull_requests: Array.from({ length: maxLinks }, (_, index) => ({

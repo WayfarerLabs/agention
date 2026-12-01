@@ -1,5 +1,5 @@
 import type { ThreadsView } from "@wayfarerlabs/agention-api";
-import { useEffect, useId, useRef, useState } from "react";
+import { type RefObject, useEffect, useId, useState } from "react";
 import { ActionBar, BarButton, BarCaption, BarLink, BarSlots } from "../../action-bar.tsx";
 import { listHref } from "../../router.tsx";
 
@@ -25,7 +25,8 @@ const sayAgainAfter = 100;
 // (onArchive), as it does e's. While an ask is open to the operator
 // (asksOpen) Archive all waits: it is unavailable, though it keeps focus, and
 // once the operator has asked why, as whyAsked counts, the bar's caption says
-// so, and its status region announces it on each asking.
+// so, and its status region announces it on each asking. bar is the page's
+// hold on it, since it floats over the messages, hiding what it covers.
 export function ThreadBar({
   origin,
   busy,
@@ -34,6 +35,7 @@ export function ThreadBar({
   openNeighbor,
   onArchive,
   whyAsked,
+  bar,
 }: {
   origin: ThreadsView;
   busy: boolean;
@@ -42,8 +44,8 @@ export function ThreadBar({
   openNeighbor: (direction: "above" | "below") => void;
   onArchive: () => void;
   whyAsked: number;
+  bar: RefObject<HTMLElement | null>;
 }) {
-  const bar = useRef<HTMLElement>(null);
   const why = useId();
   const shown = whyAsked > 0;
   // What the status region says: nothing, then, a moment after each asking,

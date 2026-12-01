@@ -4,11 +4,11 @@
 // registration's row and page and the Sessions tab's count of registrations
 // waiting, answering its asks, a
 // message's detail folded under its text and the message copied with it,
-// the composer's Details box, a stale write, a draft kept across the
+// the composer's Details box, a write messages overtook, a draft kept across the
 // Sessions tab and a reload until discarded,
 // Send kept on a short phone's screen, text written to take the page down,
 // the divider after messages archived and unfolded, at a phone's width too,
-// reading and marking unread from a message and the Threads tab's
+// reading by a tap with a message on screen, marking unread from a message, the Threads tab's
 // count of unread threads, archiving, the list's filters, their counts, its
 // search box, fitting beside a thread and on a phone, with its text still
 // pending dropped when a thread's link replaces the list, its order, the
@@ -341,7 +341,7 @@ test("the operator answers two asks in one message, and the agent reads the answ
   });
 });
 
-test("a write the agent overtakes keeps the draft and sends after one action", async () => {
+test("a write the agent overtakes keeps the draft, offers what arrived, and sends once it shows", async () => {
   // Staying on the page after sending is a choice this browser keeps.
   const after = page
     .getByRole("region", { name: "Reply" })
@@ -361,11 +361,14 @@ test("a write the agent overtakes keeps the draft and sends after one action", a
   expect(overtaking.status).toBe(200);
 
   await page.getByRole("button", { name: "Send", exact: true }).click();
-  const stale = page.getByRole("alert").filter({ hasText: "added while you were writing" });
-  await expect(stale.getByText("Holding the release.")).toBeVisible();
+  const stale = page.getByRole("alert").filter({ hasText: "Your draft is kept" });
+  await expect(stale).toBeVisible();
+  await expect(page.getByText("Holding the release.")).toHaveCount(0);
   await expect(page.getByLabel("Message", { exact: true })).toHaveValue(draft);
-  await stale.getByRole("button", { name: "Mark these read and send again" }).click();
+  await stale.getByRole("button", { name: "Show 1 new message" }).click();
+  await expect(page.getByText("Holding the release.")).toBeVisible();
   await expect(stale).toHaveCount(0);
+  await page.getByRole("button", { name: "Send", exact: true }).click();
   await expect(page.getByRole("region", { name: "Reply" }).getByRole("status")).toBeVisible();
 
   const read = await agent.send<ThreadGetResult>("GET", "/t/1");
@@ -529,9 +532,19 @@ test("archiving through a message sets the later ones apart by a divider once un
   if (wide !== null) {
     await page.setViewportSize(wide);
   }
+  // Mark read, in the thread's head, reads the rest of it: archiving read
+  // the first message, and the second's end, below its long detail, has not
+  // been on screen.
+  const audience = async () =>
+    readThrough((await agent.send<ThreadGetResult>("GET", "/t/2")).body, "audience");
+  expect(await audience()).toBe(1);
+  const markRead = page.getByRole("button", { name: "Mark read", exact: true });
+  await markRead.click();
+  await expect.poll(audience).toBe(2);
+  await expect(markRead).toHaveCount(0);
 });
 
-test("opening a thread reads it, and marking it unread from a message returns it to the list", async () => {
+test("a thread reads once the operator acts on it with its message on screen, and marking it unread from a message returns it to the list", async () => {
   const created = await agent.send<WriteResult>("POST", threads, {
     request_id: "create-notes",
     title: "Release notes are up",
@@ -539,24 +552,33 @@ test("opening a thread reads it, and marking it unread from a message returns it
   });
   expect(created.body).toEqual({ thread_id: 3, seq: 1 });
 
-  // The Threads tab counts the one thread unread, until it is read.
+  // The Threads tab counts the thread unread, until it is read.
   await showList();
-  await expect(tab("Threads")).toHaveAccessibleName(/^Threads\s*1\b/);
+  // The count in the tab's name, such as "Threads 1 unread thread", or none.
+  const unreadThreads = async () =>
+    Number(/(\d+) unread thread/.exec(await tab("Threads").ariaSnapshot())?.[1] ?? 0);
+  await expect.poll(unreadThreads).toBeGreaterThan(0);
+  const before = await unreadThreads();
   await page.getByRole("heading", { name: "Release notes are up" }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("#3 Release notes are up");
-  await expect
-    .poll(async () => {
-      const { body } = await agent.send<ThreadGetResult>("GET", "/t/3");
-      return [readThrough(body, "requester"), readThrough(body, "audience")];
-    })
-    .toEqual([1, 1]);
-  await expect(tab("Threads")).toHaveAccessibleName("Threads");
+  // Opening it reads nothing; a tap while the message is on screen, after
+  // about a second there, does.
+  await page.waitForTimeout(1_500);
+  expect(readThrough((await agent.send<ThreadGetResult>("GET", "/t/3")).body, "audience")).toBe(0);
+  expect(await unreadThreads()).toBe(before);
 
   // The message's options open below their button; a tap on the text beside
   // them closes them, and Escape does too, each returning focus to the
   // button.
   const options = page.getByRole("button", { name: "Options for message 1" });
   await options.click();
+  await expect
+    .poll(async () => {
+      const { body } = await agent.send<ThreadGetResult>("GET", "/t/3");
+      return [readThrough(body, "requester"), readThrough(body, "audience")];
+    })
+    .toEqual([1, 1]);
+  await expect.poll(unreadThreads).toBe(before - 1);
   await expect(options).toHaveAttribute("aria-expanded", "true");
   await page.getByText("In the usual place.").click();
   await expect(options).toHaveAttribute("aria-expanded", "false");
@@ -573,7 +595,7 @@ test("opening a thread reads it, and marking it unread from a message returns it
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Threads");
   const row = page.getByRole("link", { name: /Release notes are up/ });
   await expect(row.getByTitle("1 of 1 message unread")).toBeVisible();
-  await expect(tab("Threads")).toHaveAccessibleName(/^Threads\s*1\b/);
+  await expect.poll(unreadThreads).toBe(before);
   const read = await agent.send<ThreadGetResult>("GET", "/t/3");
   expect(readThrough(read.body, "audience")).toBe(0);
 });
@@ -1946,8 +1968,9 @@ test("the threads above and below, and archiving, move the same way beside the l
   // and above, and the list keeps its scroll, the open thread's row marked.
   await rows.nth(1).click();
   await expect(pane.getByRole("heading", { level: 1 })).toHaveText(titles[1] ?? "");
-  // Reading the thread refreshes the list beside it. Scroll once the list
-  // shows the thread read, so the scroll measured is the list's own.
+  // Reading the thread, here with I, refreshes the list beside it. Scroll once
+  // the list shows the thread read, so the scroll measured is the list's own.
+  await page.keyboard.press("I");
   await expect(list.locator("li.thread-row").nth(1)).not.toHaveClass(/\bunread\b/);
   const shown = await list.locator("ul.threads").elementHandle();
   const scrolled = await list.evaluate((element) => {

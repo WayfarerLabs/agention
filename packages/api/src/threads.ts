@@ -609,11 +609,16 @@ export const threadSummary = z.object({
 export type ThreadSummary = z.infer<typeof threadSummary>;
 
 // A party to a thread: who it is, its role, on which answering and
-// withdrawing depend, and how far it has read the thread.
+// withdrawing depend, and how far it has read the thread. The operator's read
+// mark moves in the web UI only through messages they have seen, so clients
+// read it as that.
 export const participant = z.object({
   actor: author,
   role: z.enum(["requester", "audience"]),
-  read_through: sequence,
+  read_through: sequence.describe(
+    "The latest message this party has read. The operator's moves through the messages they " +
+      "have seen on the web UI's page and through those they reply to, archive or mark read.",
+  ),
 });
 export type Participant = z.infer<typeof participant>;
 

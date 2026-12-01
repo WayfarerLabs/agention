@@ -38,13 +38,16 @@ import { timestamp } from "./time.ts";
 // unseen: its save is refused, and it reads the newer one.
 
 // The most a draft holds, in bytes of its JSON, as the server stores it. The
-// largest reply the composer can send takes about 960,000, every field at its
+// largest reply the composer can send takes about 990,000, every field at its
 // bound in the characters that take the most there: the boxes' and answers'
 // words in control characters, which JSON writes as six-byte escapes, and the
 // labels, the parts a replacement keeps, the pull requests and branches it
-// names, URLs included, and its files in four-byte characters. The rest is
-// room for text pasted over a box's bound while the operator trims it. It is
-// half the request body limit, so a save always fits.
+// names, URLs included, those a replacement loaded, and its files in
+// four-byte characters. The rest is room for text pasted over a box's bound
+// while the operator trims it, and for words waiting to be placed, which have
+// no bound of their own: a draft that outgrows it is refused by the server and
+// kept on the device, where the operator places or removes them. It is half
+// the request body limit, so a save always fits.
 export const maxDraftBytes = 1024 * 1024;
 
 // draftBytes measures a draft as the server stores it.
@@ -83,6 +86,17 @@ export const keptParts = z.object({
 });
 export type KeptParts = z.infer<typeof keptParts>;
 
+// The pull requests and branches a staged replacement loaded from the
+// message it replaces into the draft's lists, by their identity alone
+// (linkKey), so that removing or ending the replacement takes those out and
+// leaves the ones the operator added, as it does the files it kept. Absent,
+// it loaded none.
+export const loadedLinks = z.object({
+  pull_requests: z.array(pullRequestLink.omit({ url: true })).max(maxLinks),
+  branches: z.array(branchLink.omit({ url: true })).max(maxLinks),
+});
+export type LoadedLinks = z.infer<typeof loadedLinks>;
+
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   value !== null && typeof value === "object" && !Array.isArray(value);
 
@@ -90,7 +104,7 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 // branches joined drafts (#220 released alone): a change or an edit kept the
 // replaced message's whole in what it keeps and sent them from there, and
 // the draft had no lists. They move into the draft's lists, from which the
-// composer sends them now.
+// composer sends them now, as the replacement's loaded links.
 function linksIntoLists(draft: unknown): unknown {
   if (!isRecord(draft) || !isRecord(draft.staged) || !isRecord(draft.staged.kept)) {
     return draft;
@@ -103,7 +117,11 @@ function linksIntoLists(draft: unknown): unknown {
     ...draft,
     pull_requests: draft.pull_requests ?? pullRequests,
     branches: draft.branches ?? branches,
-    staged: { ...draft.staged, kept },
+    staged: {
+      ...draft.staged,
+      kept,
+      loaded: { pull_requests: pullRequests ?? [], branches: branches ?? [] },
+    },
   };
 }
 
@@ -138,12 +156,14 @@ function draftShapes(text: z.ZodType<string>) {
     answers: z.array(stagedAnswer).min(1).max(maxAnswers),
     replaces: sequence.optional(),
     kept: keptParts.optional(),
+    loaded: loadedLinks.optional(),
     dropped: z.array(askNumber).max(maxAnswers).optional(),
   });
   const stagedEdit = z.object({
     kind: z.literal("edit"),
     replaces: sequence,
     kept: keptParts,
+    loaded: loadedLinks.optional(),
   });
   const staged = z.discriminatedUnion("kind", [stagedAnswers, stagedEdit]);
   // The pull requests and branches a draft's message names, each list in
@@ -155,21 +175,51 @@ function draftShapes(text: z.ZodType<string>) {
     pull_requests: z.array(pullRequestLink).max(maxLinks).default([]),
     branches: z.array(branchLink).max(maxLinks).default([]),
   };
+  // Words the operator wrote for an ask or a message that changed since,
+  // kept until they place or remove them: an answer's notes or Other words,
+  // for the ask they answered on the message carrying it (seq and ask), or a
+  // change's or an edit's text and detail, for the message it was to replace
+  // (seq).
+  const waitingWords = z.object({
+    seq: sequence,
+    ask: askNumber.optional(),
+    words: text,
+    detail: text.optional(),
+  });
   // A reply's draft: the message box, the Details box and whether it shows,
-  // whether it settles the thread, the message it was written against, what
-  // is staged, its files, and its pull requests and branches.
+  // whether it settles the thread, the message it was written against, and
+  // the thread's latest message as the page showed the messages through it
+  // then, when that was later; what is staged, its files, its pull requests
+  // and branches, and the words waiting for the operator to place them.
+  // Those words came after the first drafts were kept, so a draft without
+  // them reads as having none. The draft's own bound holds how many there
+  // are, as it holds its text.
+  //
+  // A page that opened at an early message, without the messages after the
+  // newest it loaded, showed those it loaded as they stood at the thread's
+  // latest then, which can already know of later ones, as a replaced message
+  // names what replaced it. Writing there is against the newest message
+  // shown (basis) as the page showed it (basis_as_of), so every page that
+  // opens the draft shows the thread as that page did.
   const threadDraft = z.preprocess(
     linksIntoLists,
-    z.object({
-      text,
-      detail: text,
-      details_open: z.boolean(),
-      settles: z.boolean(),
-      basis: sequence,
-      staged: staged.optional(),
-      files: z.array(draftFile).max(maxAttachments),
-      ...links,
-    }),
+    z
+      .object({
+        text,
+        detail: text,
+        details_open: z.boolean(),
+        settles: z.boolean(),
+        basis: sequence,
+        basis_as_of: sequence.optional(),
+        staged: staged.optional(),
+        files: z.array(draftFile).max(maxAttachments),
+        ...links,
+        waiting: z.array(waitingWords).default([]),
+      })
+      .refine((draft) => draft.basis_as_of === undefined || draft.basis_as_of > draft.basis, {
+        path: ["basis_as_of"],
+        message: "must be after basis",
+      }),
   );
   // A new thread's draft, one for each session: its title, its first
   // message's text and detail, its files, and its pull requests and
@@ -187,6 +237,7 @@ function draftShapes(text: z.ZodType<string>) {
     stagedAnswers,
     stagedEdit,
     staged,
+    waitingWords,
     threadDraft,
     newThreadDraft,
   };
@@ -203,6 +254,8 @@ export const stagedEdit = shapes.stagedEdit;
 export type StagedEdit = z.infer<typeof stagedEdit>;
 export const staged = shapes.staged;
 export type Staged = z.infer<typeof staged>;
+export const waitingWords = shapes.waitingWords;
+export type WaitingWords = z.infer<typeof waitingWords>;
 export const threadDraft = shapes.threadDraft;
 export type ThreadDraft = z.infer<typeof threadDraft>;
 export const newThreadDraft = shapes.newThreadDraft;
@@ -227,6 +280,7 @@ export function isEmptyThreadDraft(draft: ThreadDraft): boolean {
     draft.staged === undefined &&
     draft.files.length === 0 &&
     !namesAny(draft) &&
+    draft.waiting.length === 0 &&
     !draft.settles
   );
 }
@@ -256,9 +310,10 @@ export function canonical(value: unknown): string {
 }
 
 // sameThreadDraft says whether two reply drafts hold the same, whatever
-// message each was written against and whether Details shows.
+// message each was written against, as of when, and whether Details shows.
 export function sameThreadDraft(a: ThreadDraft, b: ThreadDraft): boolean {
-  const held = ({ basis: _, details_open: __, ...rest }: ThreadDraft) => canonical(rest);
+  const held = ({ basis: _, basis_as_of: ___, details_open: __, ...rest }: ThreadDraft) =>
+    canonical(rest);
   return held(a) === held(b);
 }
 

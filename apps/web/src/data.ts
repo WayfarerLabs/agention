@@ -265,6 +265,9 @@ function subscribeVisibility(onChange: () => void): () => void {
 export interface Shown {
   through: number;
   read: number;
+  // How far the reader has read as the view goes, which may be further than
+  // through when the input that leaves the view made more read.
+  now?: () => number | undefined;
 }
 
 export interface Reading {
@@ -280,16 +283,21 @@ export interface Reading {
   stop(): void;
 }
 
-// useReading reads what a view shows, as opening an email does: while the
-// page is visible, it marks read through the latest entry shown whenever that
-// is beyond the reader's mark, which happens on opening, when a refresh shows
-// new entries and when later ones are shown. shown is undefined until the
-// view has loaded, and a new value of it, as each answer of the view's
-// resource gives, is when it looks again. It never reads an entry twice, so
-// what another tab marks unread while this view shows it stays unread until a
-// new entry arrives and this view reads through it. A failed mark stays shown,
-// and the next answer tries again until the view shows the entries read. mark
-// sends the mark through an entry, and onRead follows one that landed.
+// useReading reads what a view says the reader has read: while the page is
+// visible, it marks read through the latest entry read (shown.through)
+// whenever that is beyond the reader's mark. A session's log reads what it
+// shows, as opening an email does: on opening, when a refresh shows new
+// entries and when later ones are shown. A thread reads only what the
+// operator has seen (useSeen), its through at or below read while what it
+// saw is read already. shown is undefined until the view has loaded,
+// and a new value of it, as each answer of the view's resource gives, is when
+// it looks again. It never reads an entry twice, so what another tab marks
+// unread while this view shows it stays unread until a new entry arrives and
+// this view reads through it. A failed mark stays shown, and the next answer
+// tries again until the view shows the entries read. A view that goes as the
+// reader reads further, as when the tap that leaves it is the input that
+// makes its last entry read, still sends that mark as it goes. mark sends the
+// mark through an entry, and onRead follows one that landed.
 export function useReading(
   shown: Shown | undefined,
   mark: (through: number, csrf: string | undefined) => Promise<unknown>,
@@ -314,7 +322,8 @@ export function useReading(
     }
     const { through, read } = shown;
     if (through <= read) {
-      // Read already, perhaps by a mark whose answer was lost.
+      // Read already, perhaps by a mark whose answer was lost, or seen while
+      // the mark covered it, which a mark moved back never reads again.
       marked.current = Math.max(marked.current, through);
       clear();
       return;
@@ -338,6 +347,24 @@ export function useReading(
       })
       .finally(() => setOutstanding((count) => count - 1));
   }, [shown, visible, run, clear]);
+  // Going, the view sends what it read further since its last mark, while
+  // the page is visible, without waiting for an answer it cannot show.
+  const { csrf } = useSession();
+  const going = useRef({ shown, csrf });
+  going.current = { shown, csrf };
+  useEffect(
+    () => () => {
+      const { shown: last, csrf: token } = going.current;
+      if (last === undefined || stopped.current || document.visibilityState !== "visible") {
+        return;
+      }
+      const through = Math.max(last.through, last.now?.() ?? 0);
+      if (through > Math.max(last.read, marked.current)) {
+        void markRef.current(through, token).catch(() => undefined);
+      }
+    },
+    [],
+  );
   const stop = useCallback(() => {
     stopped.current = true;
   }, []);

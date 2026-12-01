@@ -2,11 +2,13 @@
 // state a test can change, as the server pages it and marks it read.
 import type {
   Message,
+  ThreadActionInput,
   ThreadGetResult,
   ThreadSummary,
   WriteResult,
 } from "@wayfarerlabs/agention-api";
 import { fireEvent, screen, within } from "@testing-library/react";
+import { expect } from "vitest";
 import {
   type Call,
   failure,
@@ -26,6 +28,10 @@ import { autoAdvanceChoice } from "./neighbor-thread.ts";
 // The thread the page serves, thread 41, as though other sessions' threads
 // came first, so its number differs from its number within the session.
 export const path = "/t/41";
+
+// Where the page archives the thread, reading it too, as the list acts on
+// threads.
+export const actionsPath = "/threads/actions";
 
 export interface State {
   thread: ThreadSummary;
@@ -134,16 +140,25 @@ export class ThreadPageTest {
       state.thread = { ...state.thread, unread: state.thread.last_seq - cursor };
       return { body: { participants: participants(state.thread.last_seq, cursor) } };
     });
-    this.api.on("POST", `${path}/archive`, (call) => {
-      const { through } = call.body as { through: number };
-      // The mark carries on over the operator's own messages right after it,
-      // and the thread is archived once it reaches the latest.
+    this.api.on("POST", actionsPath, (call) => {
+      const { action, threads } = call.body as ThreadActionInput;
+      const [{ through } = { through: 0 }] = threads;
+      if (action !== "read_and_archive") {
+        throw new Error(`the thread page acts on threads only to archive and read: ${action}`);
+      }
+      // The archive mark carries on over the operator's own messages right
+      // after it, and the thread is archived once it reaches the latest; the
+      // read mark rises through the message archived through.
       const next = state.messages.find((m) => m.seq > through && !mine(m));
       const carried = next === undefined ? state.thread.last_seq : next.seq - 1;
       state.archived = Math.max(state.archived ?? 0, carried);
-      state.thread = { ...state.thread, archived: state.archived === state.thread.last_seq };
-      const read = state.thread.last_seq - state.thread.unread;
-      return { body: { marks: { read_through: read, archived_through: state.archived } } };
+      const cursor = Math.max(state.thread.last_seq - state.thread.unread, through);
+      state.thread = {
+        ...state.thread,
+        unread: state.thread.last_seq - cursor,
+        archived: state.archived === state.thread.last_seq,
+      };
+      return { body: { acted: [{ thread_id: 41 }], declined: [], kept: [] } };
     });
     return state;
   }
@@ -210,6 +225,19 @@ export class ThreadPageTest {
 
   seenThrough(): number[] {
     return this.bodies().map((body) => body.seen_through as number);
+  }
+
+  // archives lists the page's requests to archive the thread, each as the
+  // message it archives through, which it reads through too, in the same
+  // request: the page never archives alone, nor reads beside it.
+  archives(): Call[] {
+    expect(this.api.callsTo("POST", `${path}/archive`)).toEqual([]);
+    return this.api.callsTo("POST", actionsPath).map((call) => {
+      const { action, threads } = call.body as ThreadActionInput;
+      expect(action).toBe("read_and_archive");
+      expect(threads.map((each) => each.thread_id)).toEqual([41]);
+      return { ...call, body: { through: threads[0]?.through } };
+    });
   }
 
   // reads lists what each mark read was through.

@@ -145,10 +145,13 @@ needs no request id; updates are last-writer-wins and exempt from the stale rule
 session writes its own status. A report beside a write, and the inference from a write, apply in the
 write's transaction once its checks pass, so a write that fails changes no status, and the report is
 part of the write's digest, so a replay applies nothing again. The UI keeps the draft on a stale
-write (`docs/web-ui.md` "A thread"). Look for marks or derived counts that depart from those
-definitions, check-then-write races outside one immediate transaction, writes that skip the sequence
-check, a status a write changes outside its transaction, and request-id handling that replays a
-different payload.
+write and offers what arrived (`docs/web-ui.md` "A thread"), and moves the operator's read mark only
+through messages they have seen, never on showing them, and through what they act on: a reply, an
+archive, and Mark read each read through the message they act on (`docs/architecture.md` "Reading a
+thread"), since agents read that mark as how far the operator has read. Look for marks or derived
+counts that depart from those definitions, check-then-write races outside one immediate transaction,
+writes that skip the sequence check, a status a write changes outside its transaction, and
+request-id handling that replays a different payload.
 
 ## A8. Append-only, attributed history
 
@@ -457,14 +460,15 @@ each page writing and forgetting only its own, and meets a server draft that dif
 with the one offer rather than saving over it; a page gone's copy is taken up by another page or the
 retry only once the browser has let go of that page's lock, never an open page's; only a key that
 never had a draft takes a copy unasked, and a copy kept as a send went is judged sent only by a
-draft ended with that write's request id. Drafts record no audit event. Look for a draft operation
-under a scope a key may hold or that the policy lets an API key or an agent call, a draft's content
-in an answer to a key or an agent or in a log line, a save that skips the revision check or lowers a
-revision, a send that ends a newer draft or ends one on a replay, a page that saves over a draft
-that changed or ended elsewhere without asking, a page writing another page's copy or taking an open
-page's, two pages taking one copy, a page taking a copy whose save by the retry, or by its page
-after it went, is on its way, a send that may yet land settled by anything but a save that spends it
-or a draft it ended, a read at a page's own base taken as one of its saves in doubt, an empty copy
-taken over as no end, a copy of words the server already confirmed that names no send yet to be
-spent, a page gone or restored writing a copy another page took up, an end that leaves the revision
-where it was, and an upload a draft holds removed while a draft still names it.
+draft ended with that write's request id. A part added to the document reads as empty from a draft
+stored without it, so every stored draft still reads. Drafts record no audit event. Look for a draft
+operation under a scope a key may hold or that the policy lets an API key or an agent call, a
+draft's content in an answer to a key or an agent or in a log line, a save that skips the revision
+check or lowers a revision, a send that ends a newer draft or ends one on a replay, a page that
+saves over a draft that changed or ended elsewhere without asking, a page writing another page's
+copy or taking an open page's, two pages taking one copy, a page taking a copy whose save by the
+retry, or by its page after it went, is on its way, a send that may yet land settled by anything but
+a save that spends it or a draft it ended, a read at a page's own base taken as one of its saves in
+doubt, an empty copy taken over as no end, a copy of words the server already confirmed that names
+no send yet to be spent, a page gone or restored writing a copy another page took up, an end that
+leaves the revision where it was, and an upload a draft holds removed while a draft still names it.

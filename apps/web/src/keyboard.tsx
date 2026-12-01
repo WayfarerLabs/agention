@@ -37,10 +37,9 @@ import { openSavedViews } from "./saved-views.ts";
 // in its pane, which its view's ShortcutArea names. While focus is in one
 // place's area, another place's keys act there only if they reach across
 // (reachesAcross): the list's do, acting on the list from the thread beside
-// it, as j moves focus into the list and I marks the open thread's row,
-// leaving focus in the thread; but a thread's do not, so e, a digit, or u
+// it, as j moves focus into the list; but a thread's do not, so e, a digit, or u
 // never acts on the thread while the operator is in the list. A key both
-// places bind, as both bind n and U, acts in the place whose area holds
+// places bind, as both bind n, I, and U, acts in the place whose area holds
 // focus, or, with focus in neither, in the later place in shortcutPlaces:
 // the thread. The Sessions tab's rows and the session open beside them are
 // two places the same way: the rows' keys reach across, j and k moving
@@ -177,6 +176,12 @@ export const shortcuts = {
     keys: ["U"],
     description:
       "Mark the thread unread from the message that has focus, or else from the first unread or the agent's latest loaded, then go back to the list",
+    once: true,
+  },
+  markThreadRead: {
+    place: "Thread",
+    keys: ["I"],
+    description: "Mark the thread read through the newest message shown",
     once: true,
   },
   jump: {

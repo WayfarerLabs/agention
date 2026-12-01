@@ -336,7 +336,10 @@ export function registerTools(server: McpServer, connection: Connection): void {
     "Read one of this session's threads: its topic, status and open asks, who settled it " +
       "while it is Settled, in settled_by, a page of its messages after after, its " +
       "participants, each with its role, requester or audience, and the seq it has read " +
-      "through, and your own marks. A message's text and detail are Markdown. Each message " +
+      "through, and your own marks. The operator's read_through, the audience's, moves as " +
+      "they see messages on the page and as they reply, archive or mark the thread read, so " +
+      "it can stand before messages they have yet to see. A message's text and detail are " +
+      "Markdown. Each message " +
       "names its author and how it was written, as method: passkey when the operator typed " +
       "it, api_key when their program wrote it with one of their API keys, and " +
       "signed_request for an agent's, left out for one written before Agention recorded it: " +
@@ -427,7 +430,8 @@ export function registerTools(server: McpServer, connection: Connection): void {
   tool(
     "thread_read",
     "Mark one of this session's threads read through a message, without sending one, so the " +
-      "operator sees how far you have read. A message of your own reads through itself. " +
+      "operator sees how far you have read. A message of your own reads through itself. The " +
+      "operator's read_through moves only as they read the thread or act on it. " +
       `${marksWorkingText} Answers with the thread's participants, each with its role and the ` +
       "seq it has read through.",
     markInput.extend({ thread_id: threadInput }),
@@ -467,7 +471,8 @@ export function registerTools(server: McpServer, connection: Connection): void {
       "there is something to report, else when a message lands or wait_seconds pass, and " +
       "with an error other than invalid_input only once wait_seconds pass. The operator " +
       "reading or archiving writes no message, so it wakes no wait; thread_get shows how far " +
-      "the operator has read. Summaries carry no Markdown: read a thread with thread_get " +
+      "the operator has read, which moves as they read the thread or act on it. Summaries " +
+      "carry no Markdown: read a thread with thread_get " +
       "after its read_through. A result too long to return comes back as a smaller page; " +
       tooLongText,
     z.object({

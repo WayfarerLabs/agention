@@ -27,6 +27,7 @@ const reply = (text: string): ThreadDraft => ({
   files: [],
   pull_requests: [],
   branches: [],
+  waiting: [],
 });
 
 describe("copies on the device", () => {
@@ -128,6 +129,7 @@ describe("what a send leaves of a draft", () => {
     const draft: ThreadDraft = {
       pull_requests: [],
       branches: [],
+      waiting: [{ seq: 1, ask: 2, words: "Kept since" }],
       files: [],
       basis: 1,
       settles: false,
@@ -149,6 +151,46 @@ describe("what a send leaves of a draft", () => {
     const left = leftAfterSend(draft, sent);
     expect(left.staged).toBeUndefined();
     expect(left.detail).toBe("Written after");
+    expect(left.waiting).toEqual([{ seq: 1, ask: 2, words: "Kept since" }]);
+  });
+
+  it("drops words waiting that the send carried, keeping others", () => {
+    const answer = { declined: false, words: "Small data.", other: false, picks: [0] };
+    const sent: ThreadDraft = {
+      ...reply("Edited."),
+      staged: {
+        kind: "answers",
+        replaces: 4,
+        answers: [{ ask: 1, seq: 1, labels: ["Yes"], answer }],
+      },
+    };
+    // Showing what arrived moved the send's own words to wait before it landed.
+    const draft: ThreadDraft = {
+      ...reply(""),
+      waiting: [
+        { seq: 1, ask: 1, words: "Small data. " },
+        { seq: 4, words: "Edited." },
+        { seq: 1, ask: 1, words: "Written since." },
+        { seq: 1, ask: 2, words: "Small data." },
+      ],
+    };
+    expect(leftAfterSend(draft, sent).waiting).toEqual([
+      { seq: 1, ask: 1, words: "Written since." },
+      { seq: 1, ask: 2, words: "Small data." },
+    ]);
+  });
+
+  it("keeps words waiting that a decline on their ask kept aside, since it sent none", () => {
+    const answer = { declined: true, words: "Small data.", other: false, picks: [0] };
+    const sent: ThreadDraft = {
+      ...reply(""),
+      staged: { kind: "answers", answers: [{ ask: 1, seq: 1, labels: ["Yes"], answer }] },
+    };
+    const draft: ThreadDraft = {
+      ...reply(""),
+      waiting: [{ seq: 1, ask: 1, words: "Small data." }],
+    };
+    expect(leftAfterSend(draft, sent).waiting).toEqual([{ seq: 1, ask: 1, words: "Small data." }]);
   });
 
   it("drops each pull request and branch the send took, keeping one added or changed since", () => {

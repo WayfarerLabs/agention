@@ -125,9 +125,9 @@ async function loadLog(
 // changed, consecutive progress-only entries collapsed into one, and Older
 // for the entries before. It refreshes as the view does, and each refresh
 // reloads every entry shown, as many pages as Older has asked for. Showing
-// the log reads it, as the thread page reads what it shows, and the entries
-// that were unread when shown stay marked until the row folds or the pane
-// shows another session.
+// the log reads it, as opening an email does, and the entries that were
+// unread when shown stay marked until the row folds or the pane shows
+// another session.
 function SessionLog({
   agent,
   session,
