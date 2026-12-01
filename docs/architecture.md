@@ -1333,8 +1333,9 @@ route set, except those the route declared its own for its response with `ownHea
 
 The general API continues the line of versions the agent API began: the agent API's ended at 9, and
 the general API's starts at 10. It serves every version from its `oldest`, which only a maintainer's
-decision moves, and every change to its contract, a change in meaning included, bumps it
-([CONTRIBUTING.md](../CONTRIBUTING.md#the-general-api)).
+decision moves, and a released version never changes: the first change to its contract after a
+release, a change in meaning included, bumps it, and later changes before the next release join that
+version ([CONTRIBUTING.md](../CONTRIBUTING.md#the-general-api)).
 
 The general API speaks `generalApi` in `packages/api`, version 10, the oldest it serves.
 

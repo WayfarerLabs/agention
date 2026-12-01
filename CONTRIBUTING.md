@@ -266,15 +266,17 @@ writes the same files. No gate redraws or compares them, as for the screenshots.
 
 The general API's version is `generalApi` in `packages/api/src/general-api.ts`, which every request
 states and every answer carries in `Agention-API`; `oldest` is the oldest version the server still
-serves. Every change to the general API's contract, a new operation, a new field, or a change in
-what a field or value means, bumps `version` by one, since the operator's programs and agents'
-bridges alike run whatever they were written against, and agents run whatever bridge their plugin
-pins; [ADR 0005](docs/adrs/0005-operator-api-meaning-before-1-0.md)'s change of meaning in place
-does not apply to it. `oldest` moves only by a maintainer's decision, and a field added while an
-older version is still served is left out of an answer to a request stating that version. A change
-to who may call an operation is not a change to the contract: it is a change to the authorization
-policy (`apps/server/src/policy.ts`), which no operation's declaration or the OpenAPI document
-carries.
+serves. A released version never changes: the first change to the general API's contract after a
+release, a new operation, a new field, or a change in what a field or value means, bumps `version`
+by one, and later changes before the next release join that version in place
+([ADR 0013](docs/adrs/0013-general-api-versions-change-only-between-releases.md)), since the
+operator's programs and agents' bridges alike run whatever they were written against, and agents run
+whatever bridge their plugin pins; [ADR 0005](docs/adrs/0005-operator-api-meaning-before-1-0.md)'s
+change of meaning in place does not apply to it. `oldest` moves only by a maintainer's decision, and
+a field added while an older version is still served is left out of an answer to a request stating
+that version. A change to who may call an operation is not a change to the contract: it is a change
+to the authorization policy (`apps/server/src/policy.ts`), which no operation's declaration or the
+OpenAPI document carries.
 
 ### The agent API
 

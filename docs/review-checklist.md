@@ -216,16 +216,16 @@ API's general API and web mount, and, through the general API, the bridge's tool
 (`docs/architecture.md` "Store" and "HTTP API"). Request and response shapes come from one shared
 schema package, `packages/api`. Agents run whatever bridge version their plugin pins, so the general
 API serves what every bridge at or above its `oldest` sends and answers what it reads, leaving out
-of an answer to an older one the fields added after its version, and every contract change bumps its
-version (`CONTRIBUTING.md` "The general API"). The agent API's place refuses every released bridge
-from before the general API, before reading its body, with the answer to update its plugin,
-recording nothing but the version an approved key's token states; the agent compatibility gate
-checks every released bridge against the server at HEAD (`CONTRIBUTING.md` "The agent API"). The
-typed error set (at least invalid input, not found, stale, request-id conflict, rate limited,
-unauthenticated; `packages/api/src/errors.ts`) is the same on every mount and in the bridge's tool
-errors. Tool names use lowercase letters, digits, and underscores; tool annotations are true of the
-tools; `message_wait` stays well below the 60-second Codex tool timeout, worst case included; tool
-schemas are the payload reference (`docs/architecture.md` "Agent bridge").
+of an answer to an older one the fields added after its version, and the first contract change after
+a release bumps its version (`CONTRIBUTING.md` "The general API"). The agent API's place refuses
+every released bridge from before the general API, before reading its body, with the answer to
+update its plugin, recording nothing but the version an approved key's token states; the agent
+compatibility gate checks every released bridge against the server at HEAD (`CONTRIBUTING.md` "The
+agent API"). The typed error set (at least invalid input, not found, stale, request-id conflict,
+rate limited, unauthenticated; `packages/api/src/errors.ts`) is the same on every mount and in the
+bridge's tool errors. Tool names use lowercase letters, digits, and underscores; tool annotations
+are true of the tools; `message_wait` stays well below the 60-second Codex tool timeout, worst case
+included; tool schemas are the payload reference (`docs/architecture.md` "Agent bridge").
 
 ## A13. SQLite persistence and backup
 
@@ -359,30 +359,31 @@ written outside `scopeGrants` or a doc's account of the scopes that disagrees wi
 
 ## A19. The general API contract and its document
 
-The general API's version is in the `Agention-API` header, and every change to its contract, a new
-operation, a new field, or a change in what a field or value means, bumps it; the server serves
-every version from its oldest, leaving out of an older version's answers the fields added after it
-(`CONTRIBUTING.md` "The general API"; ADR 0011). ADR 0005's change of meaning in place does not
-apply to it; look for a contract change without a version bump, and for a request stating no
-version, or one not served, reaching anything before its refusal but what ADR 0012 allows: the token
-check on its headers and the version recorded on an approved key's session, within that key's budget
-for refused calls, with the refusal unchanged and nothing else recorded. The OpenAPI document,
-`docs/api/openapi.json`, is generated from the declarations and never edited by hand: a change to an
-operation, or to a schema one uses, regenerates it with `scripts/generate-api-docs.sh` in the same
-change, and its diff is reviewed as the contract change it is; the server's suite fails while the
-committed document differs from the code's (`CONTRIBUTING.md` "Generated API document";
-`docs/architecture.md` "API documentation"). A saved view stores the list's view schema
-(`threadsView`) whole and reads it back strictly, so a change to that schema that would refuse a
-stored view, or change what one keeps, ships with a migration rewriting the stored views
-(`docs/architecture.md` "Saved views"). Such a migration also turns notifying off for a view its
-rewrite gives a filter on that a notifying view refuses (`refusedFiltersOn` in `packages/api`),
-since only turning notifying on and a replace keep that none has one (ADR 0008). Look for a contract
-change whose document was not regenerated, a change to the list's view schema without that
-migration, a migration rewriting stored views that leaves a notifying view with a refused filter on,
-a regenerated document whose diff removes or narrows anything a served version carries, a document
-that describes more than the server checks (it may describe less: a rule enforced only in code
-answers `invalid_input`, naming the field when the rule concerns one), and documentation served with
-anything beyond the contract or without `--api-docs`.
+The general API's version is in the `Agention-API` header, and a released version never changes: the
+first change to its contract after a release, a new operation, a new field, or a change in what a
+field or value means, bumps it, and later changes before the next release join that version; the
+server serves every version from its oldest, leaving out of an older version's answers the fields
+added after it (`CONTRIBUTING.md` "The general API"; ADRs 0011 and 0013). ADR 0005's change of
+meaning in place does not apply to a released version; look for a change to a version a release
+already serves without a bump, and for a request stating no version, or one not served, reaching
+anything before its refusal but what ADR 0012 allows: the token check on its headers and the version
+recorded on an approved key's session, within that key's budget for refused calls, with the refusal
+unchanged and nothing else recorded. The OpenAPI document, `docs/api/openapi.json`, is generated
+from the declarations and never edited by hand: a change to an operation, or to a schema one uses,
+regenerates it with `scripts/generate-api-docs.sh` in the same change, and its diff is reviewed as
+the contract change it is; the server's suite fails while the committed document differs from the
+code's (`CONTRIBUTING.md` "Generated API document"; `docs/architecture.md` "API documentation"). A
+saved view stores the list's view schema (`threadsView`) whole and reads it back strictly, so a
+change to that schema that would refuse a stored view, or change what one keeps, ships with a
+migration rewriting the stored views (`docs/architecture.md` "Saved views"). Such a migration also
+turns notifying off for a view its rewrite gives a filter on that a notifying view refuses
+(`refusedFiltersOn` in `packages/api`), since only turning notifying on and a replace keep that none
+has one (ADR 0008). Look for a contract change whose document was not regenerated, a change to the
+list's view schema without that migration, a migration rewriting stored views that leaves a
+notifying view with a refused filter on, a regenerated document whose diff removes or narrows
+anything a served version carries, a document that describes more than the server checks (it may
+describe less: a rule enforced only in code answers `invalid_input`, naming the field when the rule
+concerns one), and documentation served with anything beyond the contract or without `--api-docs`.
 
 ## A20. The audit log
 

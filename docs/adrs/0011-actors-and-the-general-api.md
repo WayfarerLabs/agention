@@ -17,7 +17,9 @@ in a header. Scopes, keys, recovery and the store's scope checks stand as ADR 00
 "One line of versions, one rule" is superseded in part by
 [ADR 0012](0012-recording-a-refused-bridge-version.md): before the refusal of a version the server
 does not serve, which stands, the server may read the request's headers to record that version on
-the session whose approved key signed it.
+the session whose approved key signed it; and by
+[ADR 0013](0013-general-api-versions-change-only-between-releases.md): a change to a version no
+release has joins it in place, and only the first change after a release bumps it.
 
 ## Context
 
@@ -76,9 +78,12 @@ with nothing to tell an agent which it was.
   server does not serve, is refused before anything it sent is read or recorded (superseded in part
   by [ADR 0012](0012-recording-a-refused-bridge-version.md): but for its headers, which record that
   version on the session whose approved key signed it). Every change to the contract, a change in
-  meaning included, bumps the version, and the server serves every version from the oldest, which
-  only a maintainer's decision moves, leaving out of an older version's answers the fields added
-  after it. ADR 0005's change of meaning in place does not apply.
+  meaning included, bumps the version (superseded in part by
+  [ADR 0013](0013-general-api-versions-change-only-between-releases.md): only the first change after
+  a release bumps it, and later ones before the next release join that version), and the server
+  serves every version from the oldest, which only a maintainer's decision moves, leaving out of an
+  older version's answers the fields added after it. ADR 0005's change of meaning in place does not
+  apply.
 - **The web UI's own features are operations.** Managing API keys and passkeys, the settings,
   transcribing and notifications are operations of the general API, each under a scope of its own,
   which the policy keeps to a passkey's sign-in, and a recent one where a change needs it. The web
