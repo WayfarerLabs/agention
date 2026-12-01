@@ -6,7 +6,6 @@ import {
   threadSort,
 } from "@wayfarerlabs/agention-api";
 import { type RefObject, useCallback, useLayoutEffect, useRef, useState } from "react";
-import { plural } from "../../format.tsx";
 import { PickList } from "../../icon-controls.tsx";
 import { unfiltered } from "../../router.tsx";
 import { HeadButton, ReverseCheckbox } from "../list-head.tsx";
@@ -22,9 +21,7 @@ import { SearchBox, type SearchText } from "./search.tsx";
 // every control set (styles.css, .list-head). Search, whose name says the search on, opens
 // the search field holding it in place of the row, until it is closed, the
 // one way to edit it; the search applied shows beneath, with the other
-// filters, as a chip that removes it. At the head's end, after its controls,
-// is how many threads the filters keep (ListTotal); the search field's row
-// holds the field alone.
+// filters, as a chip that removes it.
 
 const sortLabel: Record<ThreadSort, string> = {
   priority: "Priority",
@@ -121,7 +118,6 @@ export function ListHead({
   field,
   searchId,
   on,
-  total,
   opener,
   openSheet,
   sorting,
@@ -135,8 +131,6 @@ export function ListHead({
   searchId: string;
   // How many filters are on.
   on: number;
-  // How many threads the filters keep, while that is known.
-  total: number | undefined;
   // Filters, which opens the sheet.
   opener: RefObject<HTMLButtonElement | null>;
   openSheet: () => void;
@@ -216,17 +210,6 @@ export function ListHead({
         select={grouping}
         choose={(value) => choose({ group: threadGrouping.safeParse(value).data })}
       />
-      <ListTotal total={total} />
     </div>
   );
-}
-
-// ListTotal says how many threads the filters keep, or nothing while that is
-// not known, in plain text read in place. It stands at the right end of the
-// head's row where the row has room, and otherwise at the right end of a line
-// of its own beneath it, in a box of one width whether it shows a count or
-// none, so it does not move between the two as it comes and goes (styles.css,
-// .list-total).
-function ListTotal({ total }: { total: number | undefined }) {
-  return <p className="list-total">{total === undefined ? "" : plural(total, "thread")}</p>;
 }
