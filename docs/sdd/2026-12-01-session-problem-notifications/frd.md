@@ -47,10 +47,10 @@ An error that a server upgrade alone causes, before the session calls, notifies 
 first refused call after it, so the agent's call is still what sets a notification off, as
 notifications R2 has it, and an upgrade never sends a burst of notifications by itself (choice 2).
 
-**S2. Which views match a session.** A view matches a session when its agent, session, group and tag
-filters each keep that session or are off. Its other filters describe only threads, and do not apply
-to a session (choice 1). A view naming something that no longer exists matches as its list does
-(saved views R9).
+**S2. Which views match a session.** A view matches a session when its agent, session, group, tag
+and topic filters each keep that session or are off, topic keeping the sessions its topics belong
+to. Its other filters describe only threads, and do not apply to a session (choice 1). A view naming
+something that no longer exists matches as its list does (saved views R9).
 
 **S3. What it shows and opens.** A session's notification names the agent and session and the
 problem, such as "builder/main: bridge too old for the server", never anything an agent wrote, and
@@ -65,10 +65,12 @@ for the same session replaces the earlier where the device supports replacing.
 **Choice 1: which filters decide whether a view matches a session.**
 
 - **Session filters decide, the rest do not apply (recommended).** S2 as written: a notifying view
-  notifies of an error in any session its agent, session, group and tag filters keep. Blocking asks,
-  the starting view, then notifies of every session error, which fits why this exists. Nothing new
-  joins the thread list. The cost: a view notifies of errors in every session it does not narrow
-  away, even when its other filters would keep none of that session's threads.
+  notifies of an error in any session its agent, session, group, tag and topic filters keep.
+  Blocking asks, the starting view, then notifies of every session error, which fits why this
+  exists. Nothing new joins the thread list. The cost: a view notifies of errors in every session it
+  does not narrow away, even when its other filters would keep none of that session's threads;
+  notifying views start notifying of session errors once this ships, with nothing done to them; and
+  session notifications cannot be turned off alone, short of narrowing every notifying view.
 - **Thread filters disqualify, with a new filter to opt in.** A view matches a session only when no
   thread-only filter is on and a new thread-list filter, Session problems at Errors, is on; Agention
   adds a second starting view, Session errors, holding that filter alone. Existing views never start
@@ -80,7 +82,8 @@ for the same session replaces the earlier where the device supports replacing.
 
 - **The session's refused call (recommended).** S1 as written: cheap, since the server already
   records each refused call once per episode, and an upgrade notifies session by session as each
-  calls.
+  calls. The cost: the sessions view shows an upgrade's error before it notifies, and a session
+  whose agent is not calling does not notify until it calls.
 - **A check when the server starts, too.** Every live session an upgrade left in error notifies at
   once, before it calls: sooner, at the cost of a new kind of server action and a burst of
   notifications set off by the operator's own upgrade.
@@ -99,11 +102,16 @@ for the same session replaces the earlier where the device supports replacing.
   by the session's refused call. Its out of scope note that "rules are thread filters" gives way.
 - **D4 and D5:** a session's notification opens the session and names the problem (S3), not a thread
   and its title.
-- **N1:** a session notifies once per error (S4), beside a thread's once until read.
+- **N1:** a session notifies once while it has an error (S4), beside a thread's once until read.
 - **ADR 0008:** its decisions that only an agent's message notifies, that a push opens its thread,
   and that a notification shows a thread's title are amended by this effort's HLA, and the review
   checklist's push check (A21) changes with them. A view now notifies of a session its list may show
   no thread of.
+- **ADR 0012:** a refused call is no longer only checked and recorded: the session's error it
+  records may notify (S1), which the HLA's decision record amends, and the review checklist's
+  refused-call check (A19) changes with it. The refusal itself stays as it is. ADR 0012 accepts that
+  whoever knows a key's public half can spend its budget for refused calls and keep a refusal
+  unrecorded; that now also keeps its notification from being sent.
 - **ADR 0001:** "No server action on deadlines" stays: an error notifies on a refused call, never as
   time passes.
 
