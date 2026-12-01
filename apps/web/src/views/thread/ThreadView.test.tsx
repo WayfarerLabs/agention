@@ -840,9 +840,14 @@ describe("the head", () => {
       settled_by: { kind: "session", agent: "builder", session: "main" },
       updated_at: settledAt,
     });
-    const line = threadHeader().querySelector(".thread-status.settled");
+    const line = threadHeader().querySelector<HTMLElement>(".thread-status.settled");
     expect(line?.previousElementSibling?.classList.contains("where")).toBe(true);
     expect(line?.textContent).toContain("main");
+    // Its mark is the row's: Settled's flag and its icon, then who settled
+    // it.
+    const mark = line?.querySelector(".settled-mark");
+    expect(mark?.textContent).toMatch(/main$/);
+    expect(mark?.querySelector(".flag.settled svg")).not.toBeNull();
     expect(line?.querySelector("time")?.getAttribute("dateTime")).toBe(settledAt);
     expect(line?.nextElementSibling?.classList.contains("thread-status")).toBe(true);
     // The settling message says it settles the thread; the first does not.

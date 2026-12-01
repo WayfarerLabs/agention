@@ -16,8 +16,10 @@ import {
   useRef,
   useState,
 } from "react";
+import type { ThreadSummary } from "@wayfarerlabs/agention-api";
 import { describeFailure } from "./api.ts";
-import { Icon, type IconName } from "./icons.tsx";
+import { settlerWords } from "./format.tsx";
+import { Icon, type IconName, SettledFlag } from "./icons.tsx";
 import { serverName } from "./server-name.ts";
 
 // Pieces the views share.
@@ -158,6 +160,21 @@ export function ThreadTitle({ thread }: { thread: { id: number; title: string } 
     <>
       <span className="thread-number">#{thread.id}</span> {thread.title}
     </>
+  );
+}
+
+// SettledMark marks a Settled thread wherever its status shows, in its row
+// and its head alike: Settled's flag, then who settled it, read together as
+// "Settled by main", since the flag's icon is hidden from assistive
+// technology. It shows nothing while the thread is not Settled.
+export function SettledMark({ thread }: { thread: ThreadSummary }) {
+  const who = settlerWords(thread);
+  return (
+    who !== undefined && (
+      <span className="settled-mark">
+        <SettledFlag>Settled</SettledFlag> by {who}
+      </span>
+    )
   );
 }
 

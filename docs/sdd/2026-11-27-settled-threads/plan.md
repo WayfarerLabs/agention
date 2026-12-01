@@ -57,6 +57,26 @@ operator sees the row mark and the head, filters the list to Settled threads, se
 reads and archives them together; the operator's next message in a Settled thread ends it; a saved
 view with `settled: hide` leaves them out; an older bridge works unchanged against the new server.
 
+## P2: Settled, made visible (ruling 6)
+
+- [ ] The thread list's row shows Settled as a strong visual indicator, distinct from the status
+      words and shown alongside them, with who settled it (S7, ruling 6).
+- [ ] The session detail counts the session's Settled threads ("8 Settled") beside its other counts,
+      opening the thread list filtered to them (ruling 6).
+- [ ] Tests: the row's indicator and the count, by role and accessible name; a browser test on a
+      phone and a desktop width; screenshots shown to the operator before handoff.
+- [ ] Docs: the web UI guide's thread list and session detail; the README screenshots if the list
+      they show changes.
+- [ ] The sessions view's agent headers and group heads count their Settled threads ("3 Settled") in
+      the same flag, opening the thread list filtered to them, as they roll up stranded threads
+      (ruling 7).
+
+The build also shows the flag on the thread's head (S8), and the count is the session summary's
+`threads.settled`, added to the general API's version 10.
+
+Done when: a Settled thread's row stands out at a glance on a phone and a desktop, and the session
+detail says how many of its threads are Settled, opening them.
+
 ## Closeout
 
 - [ ] Permanent docs describe Settled with no reference to this SDD; `locked.md` written; the

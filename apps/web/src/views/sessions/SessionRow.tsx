@@ -16,7 +16,13 @@ import { ListBeside, landFrom } from "../side-by-side.tsx";
 import { useArranged } from "./arrangement.ts";
 import { GroupChip, TagChip } from "./GroupsAndTags.tsx";
 import { type Credential, proposalOf, proposalWords, Revocation } from "./Registrations.tsx";
-import { OpenAsksLink, rollupOfSession, StrandedLink, ThreadsLink } from "./roll-ups.tsx";
+import {
+  OpenAsksLink,
+  rollupOfSession,
+  SettledLink,
+  StrandedLink,
+  ThreadsLink,
+} from "./roll-ups.tsx";
 import { SessionDetail } from "./SessionDetail.tsx";
 
 // One session in the sessions view, or one registration waiting for
@@ -378,10 +384,10 @@ function Recency({ session }: { session: SessionSummary }) {
 // while any open ask blocks its work, linking to its blocked threads, and its
 // open asks, linking to its open threads; whether it has no credential; the
 // operator's group and tags for it, each linking to its threads; its
-// threads' roll-up, linking to them, and how many are stranded, linking to
-// those, but for blocked, which leads its open asks already, and the
-// envelope, linking to its unread threads; its unread updates; and its
-// latest note, cut to fit, which its log holds whole.
+// threads' roll-up, linking to them, and how many are stranded and how many
+// Settled, each linking to those, but for blocked, which leads its open asks
+// already, and the envelope, linking to its unread threads; its unread
+// updates; and its latest note, cut to fit, which its log holds whole.
 function SessionFacts({ agent, session }: { agent: string; session: SessionSummary }) {
   const { status, open_asks: asks, threads } = session;
   const path = sessionKey(agent, session.session);
@@ -420,6 +426,11 @@ function SessionFacts({ agent, session }: { agent: string; session: SessionSumma
       {threads.stranded > 0 && (
         <li className="bare">
           <StrandedLink stranded={threads.stranded} {...scope} />
+        </li>
+      )}
+      {threads.settled > 0 && (
+        <li className="bare">
+          <SettledLink settled={threads.settled} {...scope} />
         </li>
       )}
       <li className="bare">

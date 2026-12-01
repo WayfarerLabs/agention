@@ -28,6 +28,11 @@
   --color-success-bg: #e3f2e8;
   --color-attention: #6a3d9a;
   --color-attention-bg: #f0e9f8;
+  /* Settled's own color, which no other flag takes: a fill under its flag's
+     text, at AA contrast with it and 3:1 with every background a row or a
+     session's facts can have, and a row's border. */
+  --color-settled: #0b6e5b;
+  --color-on-settled: #ffffff;
   /* The palette of groups' and tags' colors: each a tone for text and marks
      over its own background, at AA contrast with it in both themes. */
   --tone-gray: #4a5361;
@@ -113,6 +118,8 @@
     --color-success-bg: #16301f;
     --color-attention: #cfaaf7;
     --color-attention-bg: #2b2139;
+    --color-settled: #5fd3b6;
+    --color-on-settled: #06231c;
     --tone-gray: #c3cad4;
     --tone-gray-bg: #2a3038;
     --tone-red: #ffa198;
@@ -1617,8 +1624,10 @@ article:has(:is(textarea, input:not([type="checkbox"], [type="radio"])):focus) >
   overflow-wrap: anywhere;
 }
 
-/* A thread says, muted and on one line, who settled it while it is Settled,
-   and with no ask open, that its asks were answered, or withdrawn and why. */
+/* A thread says, muted and on one line, while it is Settled, so with
+   Settled's flag, and who settled it, and with no ask open, that its asks
+   were answered, or withdrawn and why. The flag never shrinks; the words
+   after it are cut to fit. */
 .row-status {
   overflow: hidden;
   margin: 0;
@@ -1626,6 +1635,12 @@ article:has(:is(textarea, input:not([type="checkbox"], [type="radio"])):focus) >
   font-size: var(--text-small);
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* A Settled thread's card takes Settled's color for its border, unless
+   unread's accent holds it. */
+.thread-row.settled:not(.unread) {
+  border-color: var(--color-settled);
 }
 
 .where {
@@ -1707,6 +1722,24 @@ article:has(:is(textarea, input:not([type="checkbox"], [type="radio"])):focus) >
   background: var(--color-accent-bg);
   color: var(--color-accent);
   font-weight: 600;
+}
+
+/* Settled's flag stands out from every other: filled in Settled's color,
+   bold, and led by its icon, so it does not rest on the color alone. */
+.flag.settled {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2em;
+  padding-left: var(--space-1);
+  background: var(--color-settled);
+  color: var(--color-on-settled);
+  font-weight: 700;
+}
+
+/* A Settled thread's mark (SettledMark) sets its flag in the line of text
+   it leads, in a thread's row and its head alike. */
+.settled-mark .flag.settled {
+  vertical-align: middle;
 }
 
 /* A flag or a group's or a tag's chip in a link underlines in its own
@@ -1947,9 +1980,9 @@ button.fold-toggle[aria-expanded="false"] > .icon {
   font-weight: 600;
 }
 
-/* A header's links to the threads it rolls up and to the stranded among
-   them, as in the sessions view, each kept on one line. */
-.fold-end > :is(.threads-link, .stranded-link) {
+/* A header's links to the threads it rolls up and to the stranded and the
+   Settled among them, as in the sessions view, each kept on one line. */
+.fold-end > :is(.threads-link, .stranded-link, .settled-link) {
   flex: none;
   white-space: nowrap;
 }

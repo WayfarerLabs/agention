@@ -275,12 +275,12 @@ describe("the sessions view", () => {
         sessionSummary({
           open_asks: { count: 2, blocking_count: 1 },
           unread_updates: 3,
-          threads: { total: 4, unread: 2, stranded: 1 },
+          threads: { total: 4, unread: 2, stranded: 1, settled: 2 },
         }),
         sessionSummary({
           session: "side",
           open_asks: { count: 1, blocking_count: 0 },
-          threads: { total: 1, unread: 1, stranded: 0 },
+          threads: { total: 1, unread: 1, stranded: 0, settled: 1 },
         }),
       ]),
       agent("reviewer", [sessionSummary()]),
@@ -289,8 +289,8 @@ describe("the sessions view", () => {
     // The roll-up adds up the sessions' counts: its sessions and their
     // unread updates, which stand for no threads and link nowhere; its name,
     // the envelope with its unread threads, Blocked on you, in the danger
-    // tone, its open asks, its threads and its stranded threads, each
-    // linking to those threads, on the header's bar before its options.
+    // tone, its open asks, its threads, and its stranded and Settled threads,
+    // each linking to those threads, on the header's bar before its options.
     expect(bar(builder).querySelector(".roll-up-count")?.textContent).toMatch(/^2\b/);
     expect(bar(builder).querySelector(".flag.accent")?.textContent).toMatch(/^3\b/);
     expect(within(bar(builder)).getByTitle("3 unread")).toBeTruthy();
@@ -301,6 +301,7 @@ describe("the sessions view", () => {
       "/?status=open&agent=builder",
       "/?agent=builder",
       "/?agent_read=stranded&agent=builder",
+      "/?settled=only&agent=builder",
     ]);
     expect(within(bar(builder)).getAllByRole("button").at(-1)).toBe(options("builder"));
     // Its heading goes by the button's name alone.
@@ -315,6 +316,12 @@ describe("the sessions view", () => {
     expect(stranded.getAttribute("href")).toBe("/?agent_read=stranded&agent=builder");
     expect(stranded.querySelector(".flag.warning")?.textContent).toMatch(/^1\b/);
     expect(screen.queryByRole("link", { name: /stranded threads? of reviewer$/ })).toBeNull();
+    // Its Settled threads link to those in Settled's flag, as a session's
+    // row flags its own; none Settled shows none.
+    const settled = screen.getByRole("link", { name: "3 Settled threads of builder" });
+    expect(settled.getAttribute("href")).toBe("/?settled=only&agent=builder");
+    expect(settled.querySelector(".flag.settled svg")).not.toBeNull();
+    expect(screen.queryByRole("link", { name: /Settled threads? of reviewer$/ })).toBeNull();
     expect(builder.getAttribute("aria-expanded")).toBe("true");
     expect(fold("side", folded(builder))).toBeTruthy();
     builder.focus();
@@ -343,7 +350,7 @@ describe("the sessions view", () => {
           },
           open_asks: { count: 3, blocking_count: 2 },
           unread_updates: 2,
-          threads: { total: 4, unread: 1, stranded: 1 },
+          threads: { total: 4, unread: 1, stranded: 1, settled: 3 },
         }),
         sessionSummary({ session: "review", status: { state: "idle", updated_at: time } }),
         sessionSummary({
@@ -393,6 +400,12 @@ describe("the sessions view", () => {
     expect(stranded.getAttribute("href")).toBe("/?agent_read=stranded&session=builder/main");
     expect(stranded.querySelector(".flag.warning")?.textContent).toMatch(/^1\b/);
     expect(within(row("review")).queryByRole("link", { name: /stranded/ })).toBeNull();
+    // Its Settled threads link to those, flagged as a Settled thread's row
+    // is, its icon beside the count; none Settled shows none.
+    const settled = within(main).getByRole("link", { name: "3 Settled threads of builder/main" });
+    expect(settled.getAttribute("href")).toBe("/?settled=only&session=builder/main");
+    expect(settled.querySelector(".flag.settled svg")).not.toBeNull();
+    expect(within(row("review")).queryByRole("link", { name: /Settled/ })).toBeNull();
     const unread = within(main).getByTitle("1 unread").closest("a");
     expect(unread?.getAttribute("href")).toBe("/?unread=true&session=builder/main");
     expect(main.querySelectorAll(".flag.danger")).toHaveLength(1);
@@ -470,7 +483,7 @@ describe("the sessions view", () => {
       agent("builder", [
         sessionSummary({
           open_asks: { count: 1, blocking_count: 1 },
-          threads: { total: 2, unread: 1, stranded: 0 },
+          threads: { total: 2, unread: 1, stranded: 0, settled: 0 },
         }),
       ]),
     ]);
@@ -528,7 +541,7 @@ describe("folded by group", () => {
     sessionSummary({
       session,
       ...(group === undefined ? {} : { group }),
-      threads: { total: threads, unread: 0, stranded: 0 },
+      threads: { total: threads, unread: 0, stranded: 0, settled: 0 },
       ...more,
     });
   // builder has sessions in Billing, in archive and in no group; reviewer
@@ -537,14 +550,16 @@ describe("folded by group", () => {
     agent("builder", [
       sessionIn(billing, "main", 2, {
         unread_updates: 1,
-        threads: { total: 2, unread: 0, stranded: 1 },
+        threads: { total: 2, unread: 0, stranded: 1, settled: 2 },
       }),
-      sessionIn(undefined, "side", 3),
+      sessionIn(undefined, "side", 3, {
+        threads: { total: 3, unread: 0, stranded: 0, settled: 1 },
+      }),
       sessionIn(archive, "old", 1),
     ]),
     agent("reviewer", [
       sessionIn(billing, "main", 1, {
-        threads: { total: 1, unread: 1, stranded: 0 },
+        threads: { total: 1, unread: 1, stranded: 0, settled: 1 },
         open_asks: { count: 1, blocking_count: 1 },
       }),
     ]),
@@ -591,6 +606,17 @@ describe("folded by group", () => {
     expect(targets(noneHead)[0]).toBe("/?session_group=none");
     expect(bar(noneHead).querySelector(".flag.danger")).toBeNull();
     expect(screen.getByRole("link", { name: "3 threads of no group" })).toBeTruthy();
+    // Its Settled threads link to those in Settled's flag; a group with none
+    // Settled shows none.
+    const settled = screen.getByRole("link", { name: "3 Settled threads of Billing" });
+    expect(settled.getAttribute("href")).toBe("/?settled=only&session_group=4");
+    expect(settled.querySelector(".flag.settled svg")).not.toBeNull();
+    // Each group counts only its own sessions' Settled threads, builder's
+    // in no group apart from its Billing ones; a group with none shows none.
+    expect(
+      screen.getByRole("link", { name: "1 Settled thread of no group" }).getAttribute("href"),
+    ).toBe("/?settled=only&session_group=none");
+    expect(screen.queryByRole("link", { name: /Settled threads? of archive$/ })).toBeNull();
     // An agent's header under a group rolls up only that group's sessions,
     // with Blocked on you beside its open asks, in the danger tone as the
     // group's, each linking within the group.
@@ -600,6 +626,11 @@ describe("folded by group", () => {
     expect(bar(reviewer).querySelector(".flag.attention")?.textContent).toMatch(/^1\b/);
     expect(targets(reviewer)[0]).toBe("/?agent=reviewer&session_group=4");
     expect(within(inBilling).getByRole("link", { name: "2 threads of builder" })).toBeTruthy();
+    expect(
+      within(inBilling)
+        .getByRole("link", { name: "1 Settled thread of reviewer" })
+        .getAttribute("href"),
+    ).toBe("/?settled=only&agent=reviewer&session_group=4");
   });
 
   it("shows no roll-up on a group's head or an agent's header that left sessions out", async () => {
@@ -620,6 +651,14 @@ describe("folded by group", () => {
       "/?agent_read=stranded&agent=builder&session_group=4",
     );
     expect(stranded.textContent).not.toMatch(/\d/);
+    // So do its Settled threads, and the group's, whose roll-up it cuts
+    // short.
+    expect(
+      within(inBilling).getByRole("link", { name: "Settled threads of builder" }).textContent,
+    ).not.toMatch(/\d/);
+    expect(
+      screen.getByRole("link", { name: "Settled threads of Billing" }).textContent,
+    ).not.toMatch(/\d/);
     expect(
       within(inBilling).getByRole("link", { name: "1 stranded thread of builder/main" }),
     ).toBeTruthy();

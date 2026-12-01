@@ -1,5 +1,6 @@
 import type { SessionSummary, ThreadsView } from "@wayfarerlabs/agention-api";
 import { plural } from "../../format.tsx";
+import { SettledFlag } from "../../icons.tsx";
 import { FilterLink, type Scope, UnreadLink } from "../filter-links.tsx";
 
 // What the sessions view shows of the sessions under a session's row, an
@@ -125,6 +126,38 @@ export function StrandedLink({
       spoken={`${spoken} of ${label}`}
     >
       <span className="flag warning">{shown}</span>
+    </FilterLink>
+  );
+}
+
+// SettledLink opens the thread list on the Settled threads among those a
+// ThreadsLink beside it opens, flagging how many there are with Settled's
+// flag, as a thread's row flags one, or only "Settled" while that is not
+// known, as a StrandedLink does.
+export function SettledLink({
+  settled,
+  narrowing,
+  label,
+}: {
+  // How many are Settled, or undefined while that is not known, as when
+  // sessions were left out.
+  settled: number | undefined;
+  // The narrowing of the ThreadsLink beside it.
+  narrowing: Partial<ThreadsView>;
+  // What the link's threads are of, as a ThreadsLink's label is.
+  label: string;
+}) {
+  const [shown, spoken] =
+    settled === undefined
+      ? ["Settled", "Settled threads"]
+      : [`${settled} Settled`, plural(settled, "Settled thread")];
+  return (
+    <FilterLink
+      className="settled-link"
+      narrowing={{ ...narrowing, settled: "only" }}
+      spoken={`${spoken} of ${label}`}
+    >
+      <SettledFlag>{shown}</SettledFlag>
     </FilterLink>
   );
 }

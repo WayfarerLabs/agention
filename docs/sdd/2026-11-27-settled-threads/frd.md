@@ -170,3 +170,20 @@ answer to each of the five questions the draft asked:
    archive." (S6)
 5. "Q5: show Settled threads in the default list?": "Show them (Recommended)", described as "Leave
    them out with a saved view." (S7, S9)
+6. **Settled, made visible.** Asked in Agention (thread 47 of `agention-claude/agention-claude`,
+   2026-11-30) what to build next, the operator wrote: "it feels like we're not appropriately
+   showing the settled status. My thinking is that we give a strong visual indicator of "settled" in
+   the thread list as well as aggregate it to the session detail ("8 Settled"). It's pretty
+   important. It should be visually pretty significant." S7's mark is therefore a strong visual
+   indicator, and the session detail counts the session's Settled threads.
+7. **The flag, and the roll-ups.** Answered in Agention, thread 47 (message 7), on 2026-12-01, to
+   "Is the Settled flag visually strong enough?": "Looks right"; and to "Should the agent headers
+   and group headings in Sessions roll up Settled counts too, like they do stranded?": "Roll them up
+   too", described as "Agent and group headings also show N Settled." The sessions view's agent
+   headers and group heads therefore count their Settled threads too.
+8. **Settled joins this release.** Answered in Agention, thread 43 (message 44), on 2026-12-01, to
+   "Add Settled (#237) to this release, or release now and give Settled version 11 later?": "Add
+   Settled (Recommended)".
+9. **Changes join version 10 until it ships.** Answered in Agention, thread 43 (message 44), on
+   2026-12-01, to "Confirm: until the first release that serves general API version 10, a change to
+   the general API joins 10 rather than bumping it?": "Confirmed (Recommended)".

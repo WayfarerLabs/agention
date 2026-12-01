@@ -353,13 +353,13 @@ const sessionOrder = `
 // registrations; its status, with the latest entry's note and when that entry
 // was written; how many of its log's entries the operator has not read; how
 // many of its threads they have not archived, with how many of those hold
-// messages they have not read and how many are stranded; how many asks are
-// open in all its threads, with how many of those are blocking; and, while
-// it is live, how the API version its bridge last stated stands with the
-// server's (bridgeVersionOf). The operator can never archive a thread
-// holding an ask open to them, as archiveThread refuses, so the thread list
-// shows every thread these asks are in. The thread counts and the ask counts
-// each come from one statement for every session of the page.
+// messages they have not read, how many are stranded, and how many are
+// Settled; how many asks are open in all its threads, with how many of those
+// are blocking; and, while it is live, how the API version its bridge last
+// stated stands with the server's (bridgeVersionOf). The operator can never
+// archive a thread holding an ask open to them, as archiveThread refuses, so
+// the thread list shows every thread these asks are in. The thread counts and
+// the ask counts each come from one statement for every session of the page.
 export function listSessions(store: Store, identity: Identity, query: SessionsQuery): SessionsPage {
   const { db } = store;
   const position =
@@ -420,7 +420,8 @@ export function listSessions(store: Store, identity: Identity, query: SessionsQu
           .prepare(
             `${threadsSeen("t.session_id IN (SELECT value FROM json_each(:session_ids))")}
              SELECT session_id, count(*) AS total, count(*) FILTER (WHERE unread > 0) AS unread,
-               count(*) FILTER (WHERE stranded) AS stranded
+               count(*) FILTER (WHERE stranded) AS stranded,
+               count(*) FILTER (WHERE settled) AS settled
              FROM seen WHERE NOT archived GROUP BY session_id`,
           )
           .all({ ...viewing, session_ids: sessionIds }) as {
@@ -428,11 +429,9 @@ export function listSessions(store: Store, identity: Identity, query: SessionsQu
           total: number;
           unread: number;
           stranded: number;
+          settled: number;
         }[]
-      ).map((row) => [
-        row.session_id,
-        { total: row.total, unread: row.unread, stranded: row.stranded },
-      ]),
+      ).map(({ session_id, ...counts }) => [session_id, counts]),
     );
     const asks = new Map(
       (
@@ -491,7 +490,7 @@ export function listSessions(store: Store, identity: Identity, query: SessionsQu
             },
           }),
       unread_updates: (row.latest_seq ?? 0) - row.read_seq,
-      threads: threads.get(row.id) ?? { total: 0, unread: 0, stranded: 0 },
+      threads: threads.get(row.id) ?? { total: 0, unread: 0, stranded: 0, settled: 0 },
       open_asks: asks.get(row.id) ?? { count: 0, blocking_count: 0 },
       ...(row.bridge_version === null ? {} : { bridge_version: row.bridge_version }),
     });
