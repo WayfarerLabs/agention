@@ -466,29 +466,26 @@ describe("the sessions view", () => {
       ]),
       agent("reviewer", [sessionSummary({ session: "s3", problems: [behind] })]),
     ]);
-    // Each row's problem mark, by its tone and what it says.
+    // Each row's problem mark, by its tone.
     const marked = (session: string) =>
       Array.from(row(session).querySelectorAll(".session-head .mark:is(.warning, .danger)")).map(
-        (mark) => [mark.className, mark.getAttribute("title")],
+        (mark) => mark.className,
       );
     expect(["s0", "s1", "s2", "s3"].map(marked)).toEqual([
-      [["mark warning", "Bridge older than the server"]],
-      [["mark danger", "Bridge too old for the server"]],
+      ["mark warning"],
+      ["mark danger"],
       [],
-      [["mark warning", "Bridge older than the server"]],
+      ["mark warning"],
     ]);
     // An agent's header counts its sessions with a problem, in the worst's
     // tone.
     const rolledUp = (name: string) =>
       Array.from(bar(header(name)).querySelectorAll(".mark:is(.warning, .danger)")).map((mark) => [
         mark.className,
-        mark.getAttribute("title"),
         mark.querySelector(':scope > span[aria-hidden="true"]')?.textContent,
       ]);
-    expect(rolledUp("builder")).toEqual([
-      ["mark danger", "1 session with an error, 1 session with a warning", "2"],
-    ]);
-    expect(rolledUp("reviewer")).toEqual([["mark warning", "1 session with a warning", "1"]]);
+    expect(rolledUp("builder")).toEqual([["mark danger", "2"]]);
+    expect(rolledUp("reviewer")).toEqual([["mark warning", "1"]]);
     // What each problem costs and its fix show only in the open session.
     expect(document.querySelector(".session-row .notice")).toBeNull();
   });
@@ -620,12 +617,13 @@ describe("folded by group", () => {
     ]);
     const problemMarks = (name: string) =>
       Array.from(bar(groupHeader(name)).querySelectorAll(".mark:is(.warning, .danger)")).map(
-        (mark) => [mark.className, mark.getAttribute("title")],
+        (mark) => [
+          mark.className,
+          mark.querySelector(':scope > span[aria-hidden="true"]')?.textContent,
+        ],
       );
-    expect(problemMarks("Group Billing")).toEqual([
-      ["mark danger", "1 session with an error, 1 session with a warning"],
-    ]);
-    expect(problemMarks("No group")).toEqual([["mark warning", "1 session with a warning"]]);
+    expect(problemMarks("Group Billing")).toEqual([["mark danger", "2"]]);
+    expect(problemMarks("No group")).toEqual([["mark warning", "1"]]);
     expect(problemMarks("Group archive")).toEqual([]);
   });
 

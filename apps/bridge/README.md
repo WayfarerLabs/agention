@@ -42,11 +42,11 @@ HTTP proxy settings, such as `HTTPS_PROXY`.
 The bridge also reads `AGENTWORKS_AGENT` and `AGENTWORKS_SESSION`, which Agentworks sets, for a name
 whose `AGENTION_` variable is unset or empty.
 
-The bridge needs Node.js 24 or later, and an Agention server serving the general API at version 10
-or later; against an older server each tool fails, saying to upgrade the server, and against a newer
-one `register` asks the agent to have you update the bridge and restart the session. It keeps each
-session's key under `~/.config/agention/`, and you approve a new key with the code the agent relays
-to you.
+The bridge needs Node.js 24 or later, and an Agention server of its own release or later, which
+serves the version of the general API it speaks; against an older server each tool fails, saying to
+upgrade the server, and against a newer one `register` asks the agent to have you update the bridge
+and restart the session. It keeps each session's key under `~/.config/agention/`, and you approve a
+new key with the code the agent relays to you.
 
 ## More
 

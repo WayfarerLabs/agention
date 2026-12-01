@@ -19,11 +19,11 @@ export const attentionCounts = z.object({
       "The sessions whose bridge_version is too_old or too_new, whose calls the server " +
         "refuses; absent for a caller without sessions:read.",
     ),
-  session_errors: sequence
+  failing_sessions: sequence
     .optional()
     .describe(
       "The sessions with a problem whose severity is error; absent for a caller without " +
-        "sessions:read.",
+        "sessions:read. Added in version 11, and left out of answers to version 10.",
     ),
 });
 export type AttentionCounts = z.infer<typeof attentionCounts>;

@@ -127,7 +127,7 @@ export const noAttention: AttentionCounts = {
   unread_threads: 0,
   pending_registrations: 0,
   refused_bridges: 0,
-  session_errors: 0,
+  failing_sessions: 0,
 };
 
 export const noGroupsOrTags: GroupsAndTags = { groups: [], tags: [], truncated: false };

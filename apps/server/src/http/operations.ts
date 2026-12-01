@@ -1,5 +1,5 @@
 import type { HttpBindings } from "@hono/node-server";
-import { generalApi, type Scope } from "@wayfarerlabs/agention-api";
+import type { Scope } from "@wayfarerlabs/agention-api";
 import type { ApiSchema } from "@wayfarerlabs/agention-api/json-schemas";
 import type { Context, Hono } from "hono";
 import { refusedActivity } from "../audit/actions.ts";
@@ -112,12 +112,22 @@ export interface Services {
   pushPublicKey: string;
 }
 
+// What an answer to a request stating a version of the general API older than
+// the one that added to it leaves out: added is the version that added, and
+// answer the answer less what it added (CONTRIBUTING.md "The general API").
+// The declared response describes the server's own version, which the
+// documentation shows.
+export interface OlderAnswer<R> {
+  added: number;
+  answer(answer: R): unknown;
+}
+
 // Operation is a declaration with the handler that answers it, and, for an
 // operation whose answer a later version of the general API added to, what an
-// answer to an older version leaves out (olderAnswer).
+// answer to an older version leaves out (OlderAnswer).
 export interface Operation extends Declaration {
   handler(input: OperationInput<unknown, unknown, unknown>): unknown;
-  olderAnswer?(answer: unknown, version: number): unknown;
+  olderAnswer?: OlderAnswer<unknown>;
 }
 
 interface Definition<P, Q, B, R> {
@@ -134,11 +144,7 @@ interface Definition<P, Q, B, R> {
   // schema: value is never set, and only carries the type.
   response: DescribedSchema<R> | (BytesAnswer & { readonly value?: R });
   handler(input: OperationInput<P, Q, B>): NoInfer<R> | Promise<NoInfer<R>>;
-  // The answer as a request stating an older version of the general API than
-  // the server's reads it: the handler's, less what versions after the one
-  // stated added (CONTRIBUTING.md "The general API"). The declared response
-  // describes the server's own version, which the documentation shows.
-  olderAnswer?(answer: NoInfer<R>, version: number): unknown;
+  olderAnswer?: OlderAnswer<NoInfer<R>>;
 }
 
 // operation declares an operation, typing its handler by its schemas: it
@@ -270,10 +276,8 @@ async function answer<E extends IdentityEnv>(
   if (isBytes(each.response)) {
     return result as Response;
   }
-  const version = options.version(c);
+  const older = each.olderAnswer;
   return c.json(
-    each.olderAnswer === undefined || version >= generalApi.version
-      ? result
-      : each.olderAnswer(result, version),
+    older === undefined || options.version(c) >= older.added ? result : older.answer(result),
   );
 }

@@ -1,6 +1,6 @@
 import type { AttentionCounts } from "@wayfarerlabs/agention-api";
 import { authorizeScope, holds, type Identity, ownPerson } from "../identity.ts";
-import { bridgeVersionOf } from "./presence.ts";
+import { bridgeVersionOf, failingOf } from "./presence.ts";
 import { countPendingRegistrations } from "./registrations.ts";
 import type { Store } from "./store.ts";
 import { countUnreadThreads } from "./thread-lists.ts";
@@ -11,8 +11,7 @@ import { countUnreadThreads } from "./thread-lists.ts";
 // caller holding sessions:read, which reads them, the registrations waiting
 // for approval, the live sessions whose bridge the server refuses for the
 // API version it speaks, and the sessions with an error among their problems
-// (problemsOf), which are those same sessions while a refused bridge is the
-// only error a session has. Only the operator has anything waiting on them.
+// (failingOf). Only the operator has anything waiting on them.
 export function countAttention(store: Store, identity: Identity): AttentionCounts {
   const { db } = store;
   return db.transaction(() => {
@@ -23,17 +22,18 @@ export function countAttention(store: Store, identity: Identity): AttentionCount
     if (!holds(identity, "sessions:read")) {
       return { unread_threads: unread };
     }
-    const { refused } = db
+    const { refused, failing } = db
       .prepare(
-        `SELECT count(*) AS refused FROM sessions s
-         WHERE ${bridgeVersionOf("s")} IN ('too_old', 'too_new')`,
+        `SELECT count(*) FILTER (WHERE ${bridgeVersionOf("s")} IN ('too_old', 'too_new')) AS refused,
+                count(*) FILTER (WHERE ${failingOf("s")}) AS failing
+         FROM sessions s`,
       )
-      .get() as { refused: number };
+      .get() as { refused: number; failing: number };
     return {
       unread_threads: unread,
       pending_registrations: countPendingRegistrations(db, now),
       refused_bridges: refused,
-      session_errors: refused,
+      failing_sessions: failing,
     };
   });
 }

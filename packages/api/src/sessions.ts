@@ -219,13 +219,6 @@ export type SessionProblemKind = (typeof sessionProblemKinds)[number];
 export const problemSeverity = z.enum(["warning", "error"]);
 export type ProblemSeverity = z.infer<typeof problemSeverity>;
 
-// Each kind's severity, which a problem states beside its kind.
-export const severityOfProblem: Record<SessionProblemKind, ProblemSeverity> = {
-  bridge_behind: "warning",
-  bridge_too_old: "error",
-  bridge_too_new: "error",
-};
-
 export const sessionProblem = z.object({
   kind: z
     .enum(sessionProblemKinds)
@@ -275,7 +268,10 @@ export const sessionSummary = z.object({
   problems: z
     .array(sessionProblem)
     .max(sessionProblemKinds.length)
-    .describe("What is wrong with the session, errors first; empty while nothing is."),
+    .describe(
+      "What is wrong with the session, errors first; empty while nothing is. Added in version " +
+        "11, and left out of answers to version 10.",
+    ),
 });
 export type SessionSummary = z.infer<typeof sessionSummary>;
 

@@ -11,7 +11,8 @@ import { Spoken } from "./format.tsx";
 // Symbols are under the Apache License 2.0, whose text is in
 // apps/web/third-party/material-symbols/LICENSE. The paths share Material's
 // grid, 960 units across with its origin at the bottom left, and are filled
-// in the text's color. Each icon is decoration beside text or an accessible
+// in the text's color. One icon is filled rather than outlined, as its own
+// comment says. Each icon is decoration beside text or an accessible
 // name its control carries, so it is hidden from assistive technology.
 
 const paths = {

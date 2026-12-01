@@ -226,7 +226,7 @@ function UnreadThreadsBadge() {
 function SessionsBadge() {
   const counts = useAttention()?.data;
   const registrations = counts?.pending_registrations ?? 0;
-  const errors = counts?.session_errors ?? 0;
+  const errors = counts?.failing_sessions ?? 0;
   const spoken = [
     ...(registrations === 0
       ? []

@@ -59,7 +59,7 @@ const refused = () => countAttention(fixture.store, fixture.operator).refused_br
 const problems = () => [
   listSessions(fixture.store, fixture.operator, sessionsQuery.parse({})).agents[0]?.sessions[0]
     ?.problems,
-  countAttention(fixture.store, fixture.operator).session_errors,
+  countAttention(fixture.store, fixture.operator).failing_sessions,
 ];
 
 // How many rows the last statement on the connection wrote.

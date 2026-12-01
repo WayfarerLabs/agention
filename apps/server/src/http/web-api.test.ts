@@ -511,7 +511,7 @@ describe("the sessions view", () => {
       unread_threads: 1,
       pending_registrations: 0,
       refused_bridges: 0,
-      session_errors: 0,
+      failing_sessions: 0,
     } satisfies AttentionCounts);
     const waiting = newAgentKey();
     await harness.register(waiting, "builder", "side");
@@ -520,14 +520,14 @@ describe("the sessions view", () => {
       unread_threads: 0,
       pending_registrations: 1,
       refused_bridges: 0,
-      session_errors: 0,
+      failing_sessions: 0,
     });
     await harness.web("POST", `/registrations/${harness.registrationId(waiting)}/reject`);
     expect(await attention()).toEqual({
       unread_threads: 0,
       pending_registrations: 0,
       refused_bridges: 0,
-      session_errors: 0,
+      failing_sessions: 0,
     });
   });
 

@@ -204,7 +204,7 @@ disagreement is the finding.
   in full only once the session is open, while it runs and holds a credential, and none of it once
   it has stopped, is revoked or registers with a bridge the server speaks, the general API's
   sessions read saying the same in `bridge_version` and `problems` and its attention counts in
-  `refused_bridges` and `session_errors`, a refused call's answer unchanged and its last seen
+  `refused_bridges` and `failing_sessions`, a refused call's answer unchanged and its last seen
   unmoved, the Sessions tab's count of registrations waiting falling as they are approved or
   rejected, their rows atop the agents while any do, the Threads tab's count of unread threads
   falling as they are read or archived, and the folds kept, on a phone's width too; the operator's

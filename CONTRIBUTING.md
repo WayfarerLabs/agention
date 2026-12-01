@@ -274,9 +274,10 @@ operator's programs and agents' bridges alike run whatever they were written aga
 whatever bridge their plugin pins; [ADR 0005](docs/adrs/0005-operator-api-meaning-before-1-0.md)'s
 change of meaning in place does not apply to it. `oldest` moves only by a maintainer's decision, and
 a field added while an older version is still served is left out of an answer to a request stating
-that version. A change to who may call an operation is not a change to the contract: it is a change
-to the authorization policy (`apps/server/src/policy.ts`), which no operation's declaration or the
-OpenAPI document carries.
+that version, which the operation answering it declares as its `olderAnswer`
+(`apps/server/src/http/operations.ts`), naming the version that added the field. A change to who may
+call an operation is not a change to the contract: it is a change to the authorization policy
+(`apps/server/src/policy.ts`), which no operation's declaration or the OpenAPI document carries.
 
 ### The agent API
 

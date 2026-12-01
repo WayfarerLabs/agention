@@ -1,10 +1,4 @@
-import {
-  type BridgeVersion,
-  generalApi,
-  type SessionProblem,
-  type SessionProblemKind,
-  severityOfProblem,
-} from "@wayfarerlabs/agention-api";
+import { type BridgeVersion, generalApi, type SessionProblem } from "@wayfarerlabs/agention-api";
 import type { Store } from "./store.ts";
 
 // A session's presence: when an approved credential of it last called, kept to
@@ -118,17 +112,28 @@ export function bridgeVersionOf(sessions: string): string {
   END`;
 }
 
-// The problem each standing of a bridge is, a current bridge being none.
-const bridgeProblems: Record<BridgeVersion, SessionProblemKind | undefined> = {
+// The problem each standing of a bridge is, a current bridge being none: one
+// behind the server works with less, and one the server refuses cannot work.
+const bridgeProblems: Record<BridgeVersion, SessionProblem | undefined> = {
   current: undefined,
-  behind: "bridge_behind",
-  too_old: "bridge_too_old",
-  too_new: "bridge_too_new",
+  behind: { kind: "bridge_behind", severity: "warning" },
+  too_old: { kind: "bridge_too_old", severity: "error" },
+  too_new: { kind: "bridge_too_new", severity: "error" },
 };
 
 // problemsOf is a session's problems, errors first, from how its bridge
 // stands (bridgeVersionOf), undefined while it does not stand at all.
 export function problemsOf(bridge: BridgeVersion | undefined): SessionProblem[] {
-  const kind = bridge === undefined ? undefined : bridgeProblems[bridge];
-  return kind === undefined ? [] : [{ kind, severity: severityOfProblem[kind] }];
+  const problem = bridge === undefined ? undefined : bridgeProblems[bridge];
+  return problem === undefined ? [] : [problem];
+}
+
+// failingOf is, in SQL over the sessions alias given, whether a session has an
+// error among its problems (problemsOf): whether its bridge stands where the
+// problem is an error.
+export function failingOf(sessions: string): string {
+  const standings = Object.entries(bridgeProblems)
+    .filter(([, problem]) => problem?.severity === "error")
+    .map(([standing]) => `'${standing}'`);
+  return `(${bridgeVersionOf(sessions)} IN (${standings.join(", ")}))`;
 }

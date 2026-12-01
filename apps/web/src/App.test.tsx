@@ -515,7 +515,7 @@ describe("the shell", () => {
       unread_threads: 3,
       pending_registrations: 0,
       refused_bridges: 0,
-      session_errors: 0,
+      failing_sessions: 0,
     };
     api.on("GET", "/attention", () => ({ body: { ...attention } }));
     renderAt("/");
@@ -536,7 +536,7 @@ describe("the shell", () => {
       within(views)
         .getByRole("link", { name: /^Sessions/ })
         .querySelector('.badge [aria-hidden="true"]')?.textContent;
-    attention.session_errors = 1;
+    attention.failing_sessions = 1;
     window.dispatchEvent(new Event("focus"));
     await waitFor(() => expect(shown()).toBe("3"));
     attention.pending_registrations = 0;

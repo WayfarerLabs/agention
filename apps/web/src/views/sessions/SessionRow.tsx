@@ -245,8 +245,8 @@ function TitleAndPercent({ status }: { status: SessionSummary["status"] }) {
 // Summary is a session's head, the heading given beside its options and
 // marked while it has problems and while a new thread's draft waits for it,
 // over when it was last seen and its facts, and, beneath, the question its
-// options ask before revoking a credential. The options are named for the session unless the
-// caller names them (optionsLabel).
+// options ask before revoking a credential. The options are named for the
+// session unless the caller names them (optionsLabel).
 function Summary({
   agent,
   session,
