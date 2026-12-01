@@ -1,6 +1,7 @@
 import {
   type AgentMessageSendInput,
   type Ask,
+  type DraftStanding,
   type Answer,
   type Attachment,
   maxAnswers,
@@ -15,6 +16,7 @@ import {
   type Withdrawal,
   type WriteResult,
   type WriteStatus,
+  type WebWriteResult,
 } from "@wayfarerlabs/agention-api";
 import { randomUUID } from "node:crypto";
 import type { LoggedStatus, MessageEntry, ThreadRef } from "../audit/actions.ts";
@@ -31,6 +33,7 @@ import {
 import { insertLinks, type MessageLinks, threadLinks } from "./code-links.ts";
 import { findOperator, resolveSession, sessionActorId } from "./directory.ts";
 import { writeDigest } from "./digest.ts";
+import { checkUnspent, type DraftKey, draftRow, endDraft, standingOf } from "./draft-rows.ts";
 import { statusOnWrite } from "./sessions.ts";
 import type { AgentMessage, Store } from "./store.ts";
 import {
@@ -203,10 +206,54 @@ function keepArchived(db: Database, actor: number, threadId: number, seq: number
 
 // What a write's transaction did: appended a message to a thread, or found
 // the request already written and appended nothing, answering its first
-// result.
-type Written = { sessionId: number; result: WriteResult } & (
+// result, and, for a write the web UI sent from a draft, where that draft
+// stands after it.
+type Written = { sessionId: number; result: WriteResult; draft?: DraftStanding } & (
   { appended: false } | { appended: true; threadId: number }
 );
+
+// The draft a web UI write was sent from: the revision the page held, if any.
+// The write ends the draft while it is still that revision, in its own
+// transaction, keeping the write's request id on it, so a page closed as it
+// sends leaves no sent words behind as a draft; a newer revision is a draft
+// written elsewhere since, and stays. A replay ends nothing. Either way the
+// write answers where the draft stands. A write whose words a save kept as
+// the draft in its place lands only stating the current revision
+// (checkUnspent). The revision is no part of the write: a retry stating
+// another is the same write.
+export interface Drafted {
+  revision: number | undefined;
+}
+
+// draftAfter says where a write's draft stands, ending it when the write
+// appended.
+function draftAfter(
+  db: Database,
+  identity: Identity,
+  key: DraftKey,
+  requestId: string,
+  drafted: Drafted | undefined,
+  appended: boolean,
+  now: number,
+): { draft?: DraftStanding } {
+  if (drafted === undefined) {
+    return {};
+  }
+  return {
+    draft: appended
+      ? endDraft(db, identity.actor, key, drafted.revision, requestId, now)
+      : standingOf(draftRow(db, identity.actor, key)),
+  };
+}
+
+// withDraft gives a drafted write's answer: its result and where its draft
+// stands.
+function withDraft(outcome: Written): WebWriteResult {
+  if (outcome.draft === undefined) {
+    throw new Error("a drafted write answers where its draft stands");
+  }
+  return { ...outcome.result, draft: outcome.draft };
+}
 
 // afterWrite runs once a write that appended a message has committed: it
 // wakes the session's long polls and, for an agent's message, the check of
@@ -607,7 +654,8 @@ function addThread(
   input: Omit<Parts, "references"> &
     WriteStatus & { request_id: string; title: string; references?: Reference[] | undefined },
   roles: (db: Database, sessionId: number) => Roles,
-): WriteResult {
+  drafted?: Drafted,
+): Written {
   const { db } = store;
   const {
     request_id: requestId,
@@ -630,7 +678,15 @@ function addThread(
     );
     const prior = replayed(db, identity.actor, requestId, digest);
     if (prior !== undefined) {
-      return { sessionId, appended: false, result: prior };
+      return {
+        sessionId,
+        appended: false,
+        result: prior,
+        ...draftAfter(db, identity, { session: sessionId }, requestId, drafted, false, now),
+      };
+    }
+    if (drafted !== undefined) {
+      checkUnspent(db, identity.actor, { session: sessionId }, requestId, drafted.revision);
     }
     const { requester, audience } = roles(db, sessionId);
     const attachments = checkAttachments(
@@ -663,12 +719,18 @@ function addThread(
       thread,
       message: messageEntry(thread, 1, parts, asked, attachments, status),
     });
-    return { sessionId, threadId: id, appended: true, result: { thread_id: id, seq: 1 } };
+    return {
+      sessionId,
+      threadId: id,
+      appended: true,
+      result: { thread_id: id, seq: 1 },
+      ...draftAfter(db, identity, { session: sessionId }, requestId, drafted, true, now),
+    };
   });
   if (outcome.appended) {
     afterWrite(store, identity, outcome.sessionId, { threadId: outcome.threadId, seq: 1 });
   }
-  return outcome.result;
+  return outcome;
 }
 
 // createThread starts a thread in the session the identity is acting as, with
@@ -690,7 +752,7 @@ export function createThread(
       throw new Error("an agent holds a credential, but no operator exists");
     }
     return { requester: identity.actor, audience: operator.actorId };
-  });
+  }).result;
 }
 
 // startThread starts a thread on a session for the operator, with their first
@@ -705,6 +767,28 @@ export function startThread(
   target: SessionTarget,
   input: ThreadCreateInput,
 ): WriteResult {
+  return addOperatorThread(store, identity, target, input).result;
+}
+
+// startDraftedThread starts a thread as startThread does, from the session's
+// new thread draft at the revision the web UI held, which it ends (Drafted).
+export function startDraftedThread(
+  store: Store,
+  identity: Identity,
+  target: SessionTarget,
+  input: ThreadCreateInput,
+  drafted: Drafted,
+): WebWriteResult {
+  return withDraft(addOperatorThread(store, identity, target, input, drafted));
+}
+
+function addOperatorThread(
+  store: Store,
+  identity: Identity,
+  target: SessionTarget,
+  input: ThreadCreateInput,
+  drafted?: Drafted,
+): Written {
   if (input.text === undefined) {
     throw invalidInput("text", "is required");
   }
@@ -715,12 +799,20 @@ export function startThread(
     throw notAllowed("topic", "only the requester sets the topic");
   }
   const operation = { digest: "thread_start", action: "startThread" } as const;
-  return addThread(store, identity, target, operation, input, (db, sessionId) => {
-    if (identity.actor !== findOperator(db)?.actorId) {
-      throw notAllowed(undefined, "only the operator starts threads on a session");
-    }
-    return { requester: sessionActorId(db, sessionId), audience: identity.actor };
-  });
+  return addThread(
+    store,
+    identity,
+    target,
+    operation,
+    input,
+    (db, sessionId) => {
+      if (identity.actor !== findOperator(db)?.actorId) {
+        throw notAllowed(undefined, "only the operator starts threads on a session");
+      }
+      return { requester: sessionActorId(db, sessionId), audience: identity.actor };
+    },
+    drafted,
+  );
 }
 
 // sendMessage appends a message to a thread, with what it reports of its
@@ -731,6 +823,30 @@ export function sendMessage(
   target: ThreadTarget,
   input: AgentMessageSendInput,
 ): WriteResult {
+  return writeMessage(store, identity, target, input).result;
+}
+
+// sendDraftedMessage appends the operator's message as sendMessage does, from
+// the thread's draft at the revision the web UI held, which it ends (Drafted).
+export function sendDraftedMessage(
+  store: Store,
+  identity: Identity,
+  target: ThreadTarget,
+  input: AgentMessageSendInput,
+  drafted: Drafted,
+): WebWriteResult {
+  return withDraft(writeMessage(store, identity, target, input, drafted));
+}
+
+// writeMessage appends a message, and, for a write sent from a draft, ends
+// the draft (Drafted).
+function writeMessage(
+  store: Store,
+  identity: Identity,
+  target: ThreadTarget,
+  input: AgentMessageSendInput,
+  drafted?: Drafted,
+): Written {
   const { db } = store;
   const {
     seen_through: seenThrough,
@@ -754,7 +870,15 @@ export function sendMessage(
     );
     const prior = replayed(db, identity.actor, requestId, digest);
     if (prior !== undefined) {
-      return { sessionId, appended: false, result: prior };
+      return {
+        sessionId,
+        appended: false,
+        result: prior,
+        ...draftAfter(db, identity, { thread: thread.id }, requestId, drafted, false, now),
+      };
+    }
+    if (drafted !== undefined) {
+      checkUnspent(db, identity.actor, { thread: thread.id }, requestId, drafted.revision);
     }
 
     // Roles, which depend on who the actor is, not on the thread's messages.
@@ -821,6 +945,7 @@ export function sendMessage(
       threadId: thread.id,
       appended: true,
       result: { thread_id: thread.id, seq },
+      ...draftAfter(db, identity, { thread: thread.id }, requestId, drafted, true, now),
     };
   });
   if (outcome.appended) {
@@ -829,7 +954,7 @@ export function sendMessage(
       seq: outcome.result.seq,
     });
   }
-  return outcome.result;
+  return outcome;
 }
 
 // declineAsks appends messages from the identity declining the asks given,

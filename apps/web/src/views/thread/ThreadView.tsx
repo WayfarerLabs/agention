@@ -5,12 +5,14 @@ import type {
   Message,
   ParticipantsResult,
   ThreadGetResult,
+  ThreadDraft,
   ThreadSummary,
   ThreadsView,
   UnreadInput,
 } from "@wayfarerlabs/agention-api";
 import {
   Fragment,
+  type SetStateAction,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -19,7 +21,7 @@ import {
   useState,
 } from "react";
 import { describeFailure, query, request, threadPath } from "../../api.ts";
-import { useDraftFiles } from "../../attach/attach.ts";
+import { useFilesInDraft } from "../../attach/attach.ts";
 import {
   Loadable,
   PageHeading,
@@ -36,7 +38,10 @@ import {
   useResource,
   useStillOpen,
 } from "../../data.ts";
-import { readDraft } from "../../device.ts";
+import { threadKey } from "../../drafts/device.ts";
+import type { DraftState } from "../../drafts/draft-state.ts";
+import type { DraftHolder } from "../../drafts/holder.ts";
+import { useDraft } from "../../drafts/use-draft.ts";
 import {
   AbsenceReason,
   absenceOf,
@@ -294,16 +299,31 @@ export function ThreadView({ id, at }: { id: number; at?: number | undefined }) 
     }
   }, []);
   const loaded = useThread(id, at);
+  // The operator's draft of a reply, which the server keeps.
+  const draft = useDraft<ThreadDraft>(threadKey(id), emptyReply);
   // Whether the messages the operator archived are unfolded.
   const [unfolded, setUnfolded] = useState(false);
-  // The page first shows once the thread loads, and then stays shown.
+  // The page first shows once the thread and its draft load (useDraft waits
+  // readWait at most for the draft), and then stays shown.
   // Reading waits for the same decision, so nothing is read while the page
   // still shows it loading.
   // Old format (agention#218): it waits for drafts under old keys to move too (useDraftsMoved).
   const draftsMoved = useDraftsMoved();
+  // Browser drafts (remove 30 days after P1 ships): once the thread has
+  // loaded, a draft this browser kept of it before the server kept drafts is
+  // the page's to save (claimLegacy), and the page shows once it has claimed
+  // it. Old format (agention#218): it waits for the move first (draftsMoved).
+  const { holder } = draft;
+  const [claimed, setClaimed] = useState(false);
+  useEffect(() => {
+    if (loaded.data !== undefined && draftsMoved && !claimed) {
+      holder.claimLegacy();
+      setClaimed(true);
+    }
+  }, [loaded.data, draftsMoved, claimed, holder]);
   const opened = useRef(false);
-  // Old format (agention#218): the condition's draftsMoved.
-  if (loaded.data !== undefined && draftsMoved) {
+  // Browser drafts (remove 30 days after P1 ships): the condition's claimed.
+  if (loaded.data !== undefined && claimed && draft.ready) {
     opened.current = true;
   }
   const revealed = opened.current;
@@ -360,6 +380,7 @@ export function ThreadView({ id, at }: { id: number; at?: number | undefined }) 
           unfolded={unfolded}
           setUnfolded={setUnfolded}
           arrived={arrived}
+          draft={draft}
         />
       )}
     </Loadable>
@@ -377,6 +398,7 @@ function ThreadPage({
   unfolded,
   setUnfolded,
   arrived,
+  draft,
 }: {
   data: LoadedThread;
   at: number | undefined;
@@ -388,6 +410,7 @@ function ThreadPage({
   unfolded: boolean;
   setUnfolded: (unfolded: boolean) => void;
   arrived: string | undefined;
+  draft: DraftState<ThreadDraft> & { holder: DraftHolder<ThreadDraft> };
 }) {
   const { thread, messages, participants, marks } = data;
   const { reach, refresh, show } = loaded;
@@ -416,22 +439,31 @@ function ThreadPage({
   shownNow.current = messages;
   const unread = useAction();
   const archive = useAction();
-  // The draft this browser kept for the thread, which the composer opens
-  // with.
-  const [restored] = useState(() => readDraft(target));
-  const [text, setText] = useState(restored?.text ?? "");
-  const [detail, setDetail] = useState(restored?.detail ?? "");
-  // Whether the composer's Details box shows: once opened, or once a change
-  // or an edit loads a detail into it, it stays while it is in use, emptied
-  // or not, until a write empties it or the change or edit is removed.
-  const [detailsShown, setDetailsShown] = useState(
-    restored !== undefined && !blank(restored.detail),
+  // The draft, every part of which the server keeps: the composer's text and
+  // detail; whether its Details box shows, which once opened, or once a change
+  // or an edit loads a detail into it, stays while it is in use, emptied or
+  // not, until a write empties it or the change or edit is removed; whether
+  // its message settles the thread, which a change or an edit of the settling
+  // message that is the thread's latest loads on, so its replacement settles
+  // again unless the operator turns it off; what is staged; and its files.
+  const { holder } = draft;
+  const { text, detail, details_open: detailsShown, settles, staged } = draft.draft;
+  const setText = useDraftPart(holder, "text");
+  const setDetail = useDraftPart(holder, "detail");
+  const setDetailsShown = useDraftPart(holder, "details_open");
+  const setSettles = useDraftPart(holder, "settles");
+  const setStaged = useCallback(
+    (value: SetStateAction<Staged | undefined>) =>
+      holder.change((current) => {
+        const next = typeof value === "function" ? value(current.staged) : value;
+        if (next === current.staged) {
+          return current;
+        }
+        const { staged: _, ...rest } = current;
+        return next === undefined ? rest : { ...rest, staged: next };
+      }),
+    [holder],
   );
-  // Whether the composer's message settles the thread, which a change or an
-  // edit of the settling message that is the thread's latest loads on, so its
-  // replacement settles again unless the operator turns it off.
-  const [settles, setSettles] = useState(false);
-  const [staged, setStaged] = useState<Staged | undefined>(undefined);
   // The asks whose cards are recording their own words.
   const [answersRecording, setAnswersRecording] = useState<ReadonlySet<number>>(new Set());
   const voiceOn = useVoiceOn();
@@ -439,7 +471,9 @@ function ThreadPage({
   const draftsEnded = useRef(0);
   // What the composer's Send shortcut does, which the composer keeps current.
   const sendByKey = useRef(() => {});
-  const files = useDraftFiles(target);
+  // The draft's files; a draft loaded from elsewhere, or discarded, brings
+  // its own, and the composer opens afresh on it.
+  const { files, replacements } = useFilesInDraft(holder, target);
   // Kept files belong to the replacement staged, which loaded them, so they
   // go once none is staged: removed, sent, or dropped by what landed since.
   // They go before the page paints, so it never shows them unstaged.
@@ -1034,6 +1068,8 @@ function ThreadPage({
       </section>
 
       <Composer
+        key={replacements}
+        draft={draft}
         writer={writer}
         sending={setSentStaged}
         wrote={(seq) => setWrittenHere((current) => new Set([...current, seq]))}
@@ -1058,7 +1094,6 @@ function ThreadPage({
         loading={loading.pending}
         context={{ target, origin, find }}
         files={files}
-        restored={restored}
         box={composerBox}
         sendByKey={sendByKey}
         recordingAnswer={answersRecording.size > 0}
@@ -1104,5 +1139,35 @@ function HeadFailure({ action, failure }: { action: string; failure: unknown }) 
     <div className="notice danger" role="alert">
       <p>{failedWords(action, failure)}</p>
     </div>
+  );
+}
+
+// An empty reply's draft, which counts from the message the composer starts
+// it at.
+const emptyReply = (): ThreadDraft => ({
+  text: "",
+  detail: "",
+  details_open: false,
+  settles: false,
+  basis: 0,
+  files: [],
+});
+
+// useDraftPart gives a setter of one part of the draft, as a state's setter
+// is, which changes nothing when the part stays as it is.
+function useDraftPart<K extends "text" | "detail" | "details_open" | "settles">(
+  holder: DraftHolder<ThreadDraft>,
+  part: K,
+): (value: SetStateAction<ThreadDraft[K]>) => void {
+  return useCallback(
+    (value: SetStateAction<ThreadDraft[K]>) =>
+      holder.change((current) => {
+        const next =
+          typeof value === "function"
+            ? (value as (previous: ThreadDraft[K]) => ThreadDraft[K])(current[part])
+            : value;
+        return next === current[part] ? current : { ...current, [part]: next };
+      }),
+    [holder, part],
   );
 }

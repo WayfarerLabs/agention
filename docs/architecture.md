@@ -348,6 +348,19 @@ it changes in place, and ids never repeat, so nothing naming a removed view reac
 `notifies`, off by default, says whether the view notifies the operator's devices
 ([Notifications](#notifications)); no saved views operation reads it.
 
+### Drafts' table
+
+The operator's drafts are rows of `drafts` (migration 17), one for each thread they reply to and one
+for each session they would start a thread on: the actor, exactly one of `thread_id` and
+`session_id`, which a check holds to, `content`, the draft as a JSON object of at most 1,048,576
+bytes, its `revision`, and when it last changed. Partial unique indexes keep one row for each actor
+and thread and each actor and session. A row stays once written: a draft that ends, sent or
+discarded, keeps its row with `content` null, so its revision is never used again and a save built
+on the draft before it is refused. Triggers let `revision` only rise, keep a row's key from
+changing, and refuse removing a row. The server checks the JSON's shape as it saves (`threadDraft`
+and `newThreadDraft` in `packages/api`); the table holds only its size and that it is an object. A
+draft lives in the database, so backups hold it with the threads; the sweep leaves it as it is.
+
 ### File tables
 
 Files have three tables:
@@ -475,13 +488,13 @@ the time then, so a request admitted just inside the window whose work runs afte
 work behind the others confirms that the credential is still live and, for an operation, that it
 holds the operation's scope. The rules give, of the general API's operations, a thread's operations
 and starting one to either party through any method, the session's own status, thread list and wait
-to a session's signed requests, the operator's keys, passkeys, Settings, notifications and
-transcribing to a passkey alone, and the rest to the operator through a passkey or an API key; and
-the web mount's own routes, the browser's mechanics, to a passkey alone. A change to who can act as
-the operator or where their voice goes, and turning a device on or removing one, need a recent
-sign-in. A caller the rules refuse is answered `not_found`, and an API key so refused is recorded in
-the audit log ([Audit log](#audit-log)). No operation's declaration, schema or documentation carries
-any of this, so who may call an operation changes in the rules alone.
+to a session's signed requests, the operator's keys, passkeys, Settings, notifications, transcribing
+and drafts to a passkey alone, and the rest to the operator through a passkey or an API key; and the
+web mount's own routes, the browser's mechanics, to a passkey alone. A change to who can act as the
+operator or where their voice goes, and turning a device on or removing one, need a recent sign-in.
+A caller the rules refuse is answered `not_found`, and an API key so refused is recorded in the
+audit log ([Audit log](#audit-log)). No operation's declaration, schema or documentation carries any
+of this, so who may call an operation changes in the rules alone.
 
 Enrollment keeps a rule of its own beside the policy: only a person enrolls a passkey or an API key,
 for their own account, and only a person approves a session's key.
@@ -802,6 +815,49 @@ long polls wake. A retry with the same request id is answered as the first was, 
 content is a request-id conflict, as for a session's own thread, which a session still starts only
 in itself.
 
+### Drafts
+
+The store's drafts (`apps/server/src/store/drafts.ts`, over the rows of `store/draft-rows.ts`) are
+the operator's alone: each call authorizes the thread or session for the identity, under
+`drafts:read` to read and `drafts:write` to save or discard, scopes no key holds, so a thread or
+session the operator cannot see is `not_found`. They are general operations (`draft-operations.ts`):
+`listDrafts` on `GET /drafts`, and a thread's `readThreadDraft`, `saveThreadDraft` and
+`discardThreadDraft` on `GET /t/:id/draft`, `POST /t/:id/draft` and `POST /t/:id/draft/discard`,
+with the same three for a new thread's draft under `/s/:agent/:session/`. The authorization policy
+keeps each to a passkey's sign-in, so only the web UI reaches them; an API key or an agent is
+refused as `not_found`. Saving or discarding one records no audit event, since a draft changes
+nothing anyone else sees, and the audit coverage test drives each with no events.
+
+- **Reading** answers the draft and its revision, or none with the revision it ended at, revision 0
+  for a key that never had one. With `known`, the draft is left out while it is still at that
+  revision, so a page polling for changes reads a few bytes.
+- **Saving** states the revision it builds on and saves a whole draft: a revision other than the
+  current one is a `conflict` on `revision`, and an empty draft ends it. A draft over 1 MiB, counted
+  as the UTF-8 bytes of its JSON, is `invalid_input` on `draft`. Each save raises the revision by
+  one.
+- **Discarding** ends the draft at a stated revision, with the same refusal. Every end, by a discard
+  or an empty save, moves the key on to a new revision, even for a draft already ended or a key that
+  never had one, so a save stated at the revision before, arriving after the end, is refused.
+- **Listing** (`GET /drafts`) names the threads and sessions with a live draft, most recently
+  changed first, at most 500 of each, and says when it left any out. Given `thread` and `session`,
+  at most 100 of each, it answers instead which of those have a live draft, all of them.
+
+A web write that sends from a draft states `draft_revision`, and the write ends the draft in its own
+transaction when it appends and the key is at that revision, moving the key on to the next revision,
+ended, even where no draft was live, as when the page sent before its first save, and keeping the
+write's request id on the ended draft, which reads answer as `ended_by` until words are saved again,
+an end that moves the ended draft on keeping it: a copy the page kept as the send went is then known
+to have been sent by the draft ending with that write's own request id, and by nothing else that
+ends it. A save names, as `pending_sends`, the sends of its words that did not land as far as the
+page knows, and the server spends them as it lands (`draft_spent_sends`, whose rows nothing removes,
+one small row for each such send followed by a save, as messages keep every request id already): a
+spent write stating an older revision than its draft's is refused and appends nothing, so words a
+save kept as the draft are never sent as well by a send landing late. A newer revision is a draft
+written elsewhere since, which survives. Its answer says where the draft stands (`webWriteResult`),
+so the page learns whether something newer is there. A replay appends nothing and so ends nothing,
+and the revision is left out of the write's digest, so a retry is the same request whatever revision
+it states. A write through an API key, or by an agent, never reaches a draft.
+
 ### Uploads
 
 An upload (`apps/server/src/store/files.ts`) begins in one transaction, which authorizes the session
@@ -818,8 +874,9 @@ declared size, and records the hash and the time.
 Any failure after the upload begins, a body cut off, a revoked credential or a length that does not
 match among them, removes the file and its chunks in one transaction; a removal that itself fails is
 logged and left to the sweep. A completed upload no message names expires 24 hours after it
-completed, unless its writer removes it first, as the web UI does for a draft left unsent
-([Web UI](#web-ui)).
+completed, unless its writer removes it first, as the web UI does for a file removed from a draft or
+a draft discarded ([Web UI](#web-ui)). A draft names its uploads but attaches nothing, so an upload
+a draft holds still expires on time.
 
 ### Attachments on a message
 
@@ -880,6 +937,7 @@ their retention ([Retention](#retention)), then the uploads no message will name
 expiry ([Uploads](#uploads)) and those left incomplete that are not in the set of uploads in flight.
 `agention serve` runs it once before it listens, when nothing is in flight, so every incomplete
 upload goes, and then every 10 minutes; a part that fails is logged and the next pass tries again.
+It leaves drafts as they are, however old.
 
 When a pass freed pages on a database using incremental vacuuming, it returns them to the disk 2,048
 pages, 8 MiB, at a time. The set of uploads in flight is in the process, so one server serves a
@@ -937,6 +995,7 @@ The operator's list also takes these:
 | Filter                      | Keeps the threads                                                                                                                                                  |
 | --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `settled`                   | `only`: Settled ([Derived state](#derived-state)). `hide`: not Settled. Absent, both                                                                               |
+| `draft`                     | `only`: with a live draft of the operator's ([Drafts](#drafts)), archived ones included. `hide`: without one. Absent, both                                         |
 | `priority`                  | With an open ask at one of the priorities given, each named once and matched exactly                                                                               |
 | `impact`                    | With an open ask blocking, or assuming                                                                                                                             |
 | `overdue`                   | With an open ask past its answer-by                                                                                                                                |
@@ -946,6 +1005,10 @@ The operator's list also takes these:
 | `session_group`             | Whose session is in one of up to 50 of the operator's groups, named by id, `none` naming no group. A group that was removed keeps nothing                          |
 | `tag`                       | Whose session or agent carries one of up to 50 tags. A tag nothing carries or that was removed keeps nothing                                                       |
 | `pull_request` and `branch` | Whose live messages name one of up to 50 short forms of each, the short forms naming each entry once by its key                                                    |
+
+`draft: only` turns off the list's own rule that leaves archived threads out, so a draft on a thread
+the operator archived is found, and its counts count those threads too. Agents never reach it, and
+an API key's list reads the drafts of the operator the key belongs to.
 
 `priority`, `impact`, `overdue` and `effort` are the filters on the properties of open asks.
 Together they keep the threads holding one open ask that meets them all, so any of them keeps only
@@ -1183,10 +1246,13 @@ one scope it requires. Being in the list is what puts an operation on the genera
 out is not there, and the authorization policy decides who may call each one in it. The list holds a
 thread's operations (`thread-operations.ts`), starting a thread, the session's own status, thread
 list and wait, and the operator's operations below, with what the web UI's Settings manage, the API
-keys, passkeys, settings, transcribing and notifications, in `settings-operations.ts`. The web mount
-attaches the same list to the browser session, which holds every scope, so the web UI calls each
-operation the general API serves, by the same handler and under the same rule; the policy refuses
-the session's own to it as `not_found`.
+keys, passkeys, settings, transcribing and notifications, in `settings-operations.ts`, and the
+operator's drafts, in `draft-operations.ts` ([Drafts](#drafts)). The web mount attaches the same
+list to the browser session, which holds every scope, so the web UI calls each operation the general
+API serves, by the same handler and under the same rule, but for sending a message and starting a
+thread: both lists are built from one declaration (`generalOperationsFor`), and the web mount's
+(`web-operations.ts`) take `draft_revision` and answer where the draft stands, as [Drafts](#drafts)
+describes. The policy refuses the session's own operations to the browser as `not_found`.
 
 - **Starting a thread** is one operation, `startThread`, on `POST /s/:agent/:session/threads`: a
   session starts one with the operator, and the operator starts one on a session
@@ -1244,6 +1310,8 @@ the session's own to it as `not_found`.
 | `transcriptions:create` | Transcribing a recording (`POST /transcriptions`)                                                                                                                                                                                                                                                                                                   |
 | `notifications:read`    | The devices that receive notifications and which views notify (`GET /notifications`)                                                                                                                                                                                                                                                                |
 | `notifications:write`   | Removing a device, and turning a view's notifying on and off                                                                                                                                                                                                                                                                                        |
+| `drafts:read`           | The operator's drafts (`GET /drafts`), a thread's draft (`GET /t/:id/draft`) and a new thread's (`GET /s/:agent/:session/draft`)                                                                                                                                                                                                                    |
+| `drafts:write`          | Saving and discarding a thread's draft and a new thread's                                                                                                                                                                                                                                                                                           |
 
 A write or approve scope includes its resource's read, and neither includes the other; no key holds
 the scopes of the operations kept to a passkey's sign-in, which the browser session holds as it
@@ -2347,6 +2415,7 @@ that file does and why.
 | `src/action-bar.tsx`  | The bars at the foot of a pane, which the thread list, the thread page and a session share                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | `src/passkeys.ts`     | The passkey ceremonies, through the browser's WebAuthn JSON helpers                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | `src/voice/`          | Dictation, which records, has the server transcribe and puts the text in a message's boxes, and reading aloud through the browser's speech synthesis                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| `src/drafts/`         | The operator's drafts as a page holds them: saving to the server, the copy kept on the device until it confirms, the retry, and the list's marks, beside the reader of drafts browsers kept before the server did (`legacy.ts`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | `src/attach/`         | Attaching files to a message as the operator writes it: Attach, the files' list and their uploads, which a thread's composer and the new-thread sheet share                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | `src/markdown/`       | The inert Markdown renderer, and diagrams: the page's diagram frame, the image it makes from the frame's answer, and the viewer                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | `src/diagram-frame/`  | The diagram frame's script, which only the frame runs, and the messages it exchanges with the page                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
@@ -2733,8 +2802,9 @@ the comments of the files in `src/views/thread/` how each part does it.
 
 ### What the browser keeps
 
-What the operator keeps on one device is in the browser's local storage, through `src/device.ts`,
-the origin separating servers.
+What the operator keeps on one device is in the browser's local storage, through `src/storage.ts`,
+the origin separating servers: choices and folds in `src/device.ts`, and copies of drafts in
+`src/drafts/device.ts`.
 
 - **Choices:** whether the shortcuts are on (`src/keyboard.tsx`); Auto-advance (`useAutoAdvance` in
   `src/views/thread/neighbor-thread.ts`); and After sending's two choices (`useAfterSending` in
@@ -2745,22 +2815,150 @@ the origin separating servers.
   the group's id and the agent's name, and by its name alone otherwise. Every part of a page that
   folds under one key shares one set of names (`useFolds`), so the folds of one group never
   overwrite another's.
-- **Drafts:** a thread's draft (`src/views/thread/kept-draft.ts`), under the thread's number: its
-  text and details, and the message the draft was started from, which the stale-write check counts
-  from. A draft kept under its thread's agent, session and number within the session, as pages from
-  before threads were numbered across the system keep them, moves to the thread's number at each
-  start of the web UI, at most 50 in a pass, through the web mount's lookup (`moveDrafts` in
-  `src/old-format/drafts.ts`), until the old format's removal: a lookup that answers `not_found`
-  forgets the draft, and any other failure keeps it for the next start, since a page left open
-  across the upgrade keeps writing such drafts until it is reloaded. The pass looks its drafts'
-  threads up together, and while it moves them a thread's page waits to show, for at most 3 seconds,
-  so it opens with its moved draft rather than without it; past the wait the page shows and the pass
-  goes on, a draft typed since staying as the later one. The thread list marks a thread with a kept
-  draft from the same storage. A draft is kept for 30 days, and the latest 50, which caps the
-  storage drafts take. Signing out, from Settings or by removing the passkey this browser signed in
-  with, forgets every draft, then writes a fresh random mark, which a page reads as it opens: a page
-  whose mark has changed since keeps none again. [A thread](web-ui.md#a-thread) says what the
-  operator sees of a draft, and the comments of the two files give each case.
+- **Copies of drafts:** a draft the server has not yet confirmed, one for each page holding it,
+  under `agention.draft-pending.<key>@<page>`, the key `t.<id>` for a thread's and
+  `s.<agent>/<session>` for a new thread's, and the page a random name its draft's holder takes as
+  it starts: the revision it builds on, the draft, and when it was kept (`src/drafts/device.ts`).
+  Drafts themselves live on the server, as [Drafts in the browser](#drafts-in-the-browser) says.
+  Signing out, from Settings or by removing the passkey this browser signed in with, forgets every
+  copy, then writes a fresh random mark, which a page reads as it opens: a page whose mark has
+  changed since keeps none again.
+- **Drafts kept before the server kept them:** a thread's draft under its number, its text and
+  details, read as a copy on revision 0 that goes to the server (`src/drafts/legacy.ts`). A page
+  from before can stay open and keep writing them, so the reader stays until the first release more
+  than 30 days after the one that moved drafts to the server, which removes the file whole, with
+  each call into it marked `Browser drafts (remove 30 days after P1 ships)`. A draft kept under its
+  thread's agent, session and number within the session, as pages from before threads were numbered
+  across the system keep them, first moves to the thread's number at each start of the web UI, at
+  most 50 in a pass, through the web mount's lookup (`moveDrafts` in `src/old-format/drafts.ts`),
+  until the old format's removal: a lookup that answers `not_found` forgets the draft, and any other
+  failure keeps it for the next start. While it moves them a thread's page waits to show, for at
+  most 3 seconds, and then claims a draft moved under its number. Signing out forgets both kinds.
+
+### Drafts in the browser
+
+`useDraft` (`src/drafts/use-draft.ts`) holds a page's draft for one key, through its `DraftHolder`
+(`src/drafts/holder.ts`): the thread page's composer and the new-thread sheet each hold theirs, and
+every part of the draft, the composer's text, details and their fold, **Settle the thread**, what is
+staged, and the finished uploads, is one document the page changes in place. `useFilesInDraft`
+(`src/attach/attach.ts`) wires its files for both pages.
+
+- **Saving.** A change saves a second after the last, and is kept on the device within a quarter of
+  a second until the server confirms it. Hidden, the page keeps its copy at once and saves then, as
+  any save, adopting the answer should it stay open; going, it keeps its copy and sends the save
+  with `keepalive`, unless the save on its way carries every change already. Nothing saves while a
+  send or a discard is on its way, and in a conflict nothing saves until the operator chooses, but
+  the copy still follows every change and is written as the page goes, with what a send on its way
+  took. The page passes over a read older than the greatest revision it has learned. Saves are
+  quiet, but for one that starts a draft, which tells the page a change landed so the marks read
+  again; a discard announces itself as any write does. The server's revision check orders every race
+  between saves, so they need no queue.
+- **Pages and their copies.** Each page keeps its copy in its own place, under its own name, and
+  writes and forgets only that, so two tabs of one draft keep their words apart and meet on the
+  server, as two devices do. A page open holds a Web Lock named for it (`src/drafts/pages.ts`),
+  which the browser lets go as the page closes, reloads, or crashes, and which a page restored from
+  the back-forward cache asks for again, so the locks held tell a page open, in any tab, from one
+  gone. The copy of a page gone is taken over by the next page of its key as that page starts, as a
+  reload's is, or by the retry: the latest becomes that page's own copy (`CopyPlace`,
+  `src/drafts/copy-place.ts`), kept before it goes from the gone page's place, and meets the
+  server's draft as the page's own words, while the page holds no change, conflict, operation, or
+  send of its own that may yet land; the rest wait their turn. One page takes at a time, under the
+  key's take lock, so two pages opening together never take the same copy, and a gone copy's save,
+  by the retry or by its page after it went, holds the same lock from reading the copy to forgetting
+  it, so no page takes a copy whose save is on its way. A page in conflict with nothing of its own
+  unsaved keeps no copy, and a page restored from the back-forward cache whose copy another page
+  took over drops its words and loads the server's draft.
+- **Meeting the server's draft.** The page reads its key's draft as it opens, on focus and every ten
+  seconds, with `known` so an unchanged draft costs a few bytes. It polls on its own rather than
+  through `useResource`, since it must not meet a read while a save, a send, or a discard is on its
+  way: their answers say where the draft stands, and after a discard the page reads again if a read
+  came meanwhile. Its copy on revision R meeting the server at S is one comparison: the same, it
+  takes S; nothing of its own, it loads the server's, saying so, or empties when the draft ended,
+  its words all saved; otherwise one conflict state that keeps its words and its copy and offers
+  **Load it** and **Keep mine**. Keep mine leaves the page's draft and files as they are; Load it
+  keeps the page's uploads still under way.
+- **Files.** A finished upload joins the draft. One the operator removes goes from the server only
+  once a save without it lands, so no saved draft names an upload already gone. Load it removes the
+  uploads only the page's draft held, Keep mine those only the other held once its save lands, and a
+  discard those its draft held and the page no longer does once it lands, and not when refused.
+- **Sending.** Before a send the page cancels the save waiting and waits for one on its way, then
+  states its revision, keeping a copy naming the send whatever it holds, so a page that goes before
+  the answer, as browser Back takes it elsewhere, leaves the send for the next page to spend. Before
+  stating its revision, a page owing another send of its words that may yet land, as one it took
+  over from a page that went, settles it at the send itself, whatever the page shows and whether its
+  first read answered (`settleOwed`, `src/drafts/saves-in-doubt.ts`): a save of the words at its
+  base spends it, and the send then states the revision that save left; that save refused, a read
+  finding the draft ended by the send owed means it landed, so this send stops and the page settles
+  as that send landed, the new-thread sheet closing when nothing is left and otherwise keeping what
+  changed since with the refusal, unless this is that send again, which the server answers as the
+  same write; the page's own words newer, as another tab saved them, it saves there once more,
+  stopping, the latest met, should they move on again; a newer draft from elsewhere is met with the
+  choice and the send stops; and with no answer the send stops as offline, the copy still naming
+  what is owed. A page that went while its send waited, as browser Back took it elsewhere, or whose
+  copy another page took, issues nothing once the wait ends: what it owed went with its copy to the
+  page holding the words now, or, the copy not taken, the gone page itself keeps its copy at the
+  revision its settling left and saves it. A page restored from the back-forward cache to find its
+  copy taken counts as handed off for the rest of that send. Sent, the answer says where the draft
+  stands, and a newer draft it found is read and met. A page gone before the answer still hears it,
+  and drops the words it sent from its copy, unless another page has taken that copy up since; a
+  copy left by a tab that closed meanwhile, once a read finds the draft ended with the write's own
+  request id, which stays through later ends, loses only the parts still as the send took them, and
+  what was written after the send is saved as a new draft. A draft ended any other way, as by a
+  discard elsewhere, leaves the copy whole for its page to offer. What the send carried leaves the
+  draft before the page judges what is left, so nothing sent is saved back. A send that did not
+  land, as far as the page knows, may yet land if its answer was lost, so every save of its words,
+  the page's or the retry's, spends it (`pending_sends`), and the page counts itself unconfirmed
+  until a save spends it or a read shows it landed, whatever words the server holds, even the very
+  words another tab saved, keeping a copy naming the send meanwhile, so a page closed before that
+  save still spends it, the retry saving the copy though its words are the server's: sent late, it
+  is refused, and sent again by the page, stating the revision it now holds, it lands. Refused
+  because the draft changed after that save, the page reads the draft again, meeting the newer one,
+  and sends the words as a new write.
+- **Discarding.** The page empties at once and discards at its revision. What the operator writes
+  while the discard is on its way is a draft of its own: once the discard lands it saves at the
+  revision the discard left, and with no answer it saves later in the discarded draft's place.
+- **Answers that land after a wait.** The holder keeps four rules for whatever calls it. A page
+  writes and forgets only its own copy, and once gone writes it only while its place holds what it
+  left there, so a copy another page took up is not made again (`#keepCopy` through its
+  `CopyPlace`). A send and a discard never overlap: a send waits for a discard on its way, a discard
+  is refused while a send is, and the page holds the competing control, a send ending only by its
+  answer. Once a send or a start lands, only what it submitted leaves the draft (`keepUnsent`), and
+  whatever changed since stays. And a base in doubt, after a save whose answer was lost or a
+  keepalive save, is fenced before a send or a discard states it, by an answered write at that base
+  (the send's own save of its words, or the discard itself), which leaves any earlier save at that
+  base refused when it arrives; refused, the page's own save found there, or a draft holding exactly
+  the words being sent, moves the base, and another page's newer draft is met, never written over. A
+  read at the page's base settles none of these saves and takes none of them for the page's own,
+  since one may match the draft before it in all a match compares. Emptied words count as a change
+  while an earlier save of the page's may yet make the draft live, so the empty draft saves through
+  a hide, a departure, or a reopening, and the page's copy names its saves in doubt, the keepalive
+  save as it goes included, so the save without the page, or the page that takes the copy, ends its
+  own live draft at its revision; an empty copy taken over ends whatever is live at its base, and
+  nothing is live there unless the page that kept it emptied it, as after a discard made offline.
+  Such an end meeting a newer live draft that none of its saves in doubt holds, while that bounded
+  list is full and may have let one go, cannot tell whether it is the page's own, and offers the
+  choice rather than loading it, keeping its saves in doubt until Load it or Keep mine.
+- **The retry.** At each start, once `moveDrafts` settles, and on `online`, and once more 5 seconds
+  after each, the copies of pages gone are taken up; an open page's, in any tab, are left to it. A
+  key a page of this tab holds is handed to that page, which meets the latest copy if it may; any
+  other key's copies are saved, the latest first: the retry reads the draft first, since a page that
+  went may have saved it as it went, saves only while the server is still on the copy's revision, or
+  holds the copy's words while the copy names sends, which it saves at the server's revision to
+  spend them, and leaves a copy that met a changed or ended draft for the key's next page to offer;
+  a save of it left unanswered joins the copy's saves in doubt, since it may have landed. A copy
+  goes only while it is still the one read, by content, and a copy the server confirmed that names
+  no send, whose words a send took, or of a thread or session the operator does not have goes, so
+  copies do not pile up. A draft a browser kept before the server kept drafts becomes a gone page's
+  copy on revision 0.
+- **Marks.** The Threads and Sessions tabs read `GET /drafts` once for all their rows through
+  `useResource` (`src/drafts/marks.tsx`), and again once a change lands, with this device's copies
+  beside it, so a draft not yet saved is marked too; a copy left empty marks nothing. Each row
+  records its key as shown while it is there (`useDraftMark`); when the answer says it left drafts
+  out, the rows shown that it does not name are looked up, a page of each kind at a time, so every
+  row shown is marked whatever the number of drafts.
+
+[A thread](web-ui.md#a-thread) says what the operator sees of a draft, and the comments of the files
+in `src/drafts/` give each case.
 
 ### Settings
 
@@ -2829,12 +3027,15 @@ file's upload.
   upload belongs to a session and not to a thread, and go with the start; a refusal naming an upload
   marks that file expired there too. While a start is on its way the sheet holds still, so nothing
   added meanwhile is left behind.
-- **Leaving without sending.** A writer that goes without sending, the thread page left or the sheet
-  closed, removes its uploads from the server as it unmounts, in `useDraftFiles`
-  (`src/attach/attach.ts`, whose comments give each case), so they stop counting against the
-  operator's pending uploads. A write or start carries its files from when it is sent, since the
-  server may yet attach them. A tab closed or reloaded unmounts nothing, so its uploads expire, as
-  does an upload whose removal fails or the connection loses.
+- **Leaving without sending.** A finished upload joins the draft, so a writer that goes without
+  sending, the thread page left or the sheet closed, keeps it there, and only an upload still under
+  way is stopped and removed (`useDraftFiles`, in `src/attach/attach.ts`, whose comments give each
+  case). Discarding a draft removes the uploads only it held once the discard lands, and **Load it**
+  removes those only the page's own words held; a draft that changed or ended elsewhere, met with
+  nothing of the page's own, removes none, since another device's draft may hold them or a message
+  carried them. A write or start carries its files from when it is sent, since the server may yet
+  attach them. An upload a draft holds expires as any pending upload does, after which the page
+  shows it expired, offering **Remove** alone.
 
 ### Showing files
 

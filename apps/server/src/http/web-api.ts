@@ -26,13 +26,13 @@ import { unauthenticated } from "../errors.ts";
 import { admitCall, type WebRouteName } from "../policy.ts";
 import { findOperator, type Store } from "../store/index.ts";
 import { refreshDevice, turnOffDevice, turnOnDevice } from "../store/notifications.ts";
-import { generalOperations } from "./general-operations.ts";
 import { parseBody } from "./input.ts";
 import { addOldThreadLookup } from "./old-format.ts";
 import { addOperations, type IdentityEnv, type Services } from "./operations.ts";
 import { requestOrigin } from "./origin.ts";
 import type { RateBudgets } from "./rates.ts";
 import { isMutation, passkeyVerifier } from "./verifiers.ts";
+import { webOperations } from "./web-operations.ts";
 
 // The cookies a server sets: its browser session and a passkey ceremony's
 // sealed challenge. A browser keeps one set of cookies for a host whatever its
@@ -225,12 +225,14 @@ export function webApi(options: WebApiOptions): Hono<IdentityEnv> {
   addOldThreadLookup(api, store, admitBrowser("findThreadId")); // Old format (agention#218): old addresses.
 
   // The general API's operations, all of them, for the browser session, which
-  // holds every scope; the authorization policy decides which it may call.
-  // Those it keeps to a passkey's sign-in, as managing keys and passkeys,
-  // Settings and notifications are, are served here alone in practice, since
-  // no key or signed request has one; a session's own, its status, thread
-  // list and wait, it refuses to the browser as not_found.
-  addOperations(api, generalOperations, {
+  // holds every scope, with its own writes of messages, which end the draft
+  // they were written from (web-operations.ts); the authorization policy
+  // decides which it may call. Those it keeps to a passkey's sign-in, as
+  // managing keys and passkeys, Settings, notifications and the drafts are,
+  // are served here alone in practice, since no key or signed request has
+  // one; a session's own, its status, thread list and wait, it refuses to the
+  // browser as not_found.
+  addOperations(api, webOperations, {
     store,
     services: options.services,
     shutdown: options.shutdown,

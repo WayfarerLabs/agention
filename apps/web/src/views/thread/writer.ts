@@ -1,16 +1,22 @@
 import {
+  type AnswerDraft,
   type Attachment,
   codePointLength,
+  type DraftStanding,
+  type KeptParts,
   type Message,
-  type MessageSendRequest,
   maxMessageDetail,
   maxMessageText,
   type ParticipantsResult,
-  type WriteResult,
+  type Staged,
+  type StagedAnswer,
+  type WebMessageSendRequest,
+  type WebWriteResult,
 } from "@wayfarerlabs/agention-api";
 import { useCallback, useRef, useState } from "react";
 import { ApiFailure, describeFailure, request, threadPath } from "../../api.ts";
 import { newRequestId, useUnauthenticatedCheck } from "../../data.ts";
+import { spentRefusal } from "../../drafts/sync.ts";
 import { useSession } from "../../session.tsx";
 
 // A thread, by its number, with its session's names, which its uploads go
@@ -21,58 +27,26 @@ export interface ThreadTarget {
   session: string;
 }
 
-// An answer as the operator writes it on an ask's card: the suggested answers
-// picked, whether the Other choice is checked instead, the words in the
-// Notes field, and whether the answer is set aside to decline the ask
-// instead. Beside picks the words are notes; with Other, or on an ask
-// without suggested answers, they are the whole answer. On an ask with
-// suggested answers, words with nothing chosen keep the answer staged but
-// incomplete until something is chosen or they are cleared. Declining keeps
-// the rest, so undoing it brings the choices back as they were.
-export interface AnswerDraft {
-  picks: number[];
-  other: boolean;
-  words: string;
-  declined: boolean;
-}
-
-// What the composer sends besides its text: answers written on asks' cards,
-// which change the answers of an earlier message when they replace it, or an
-// edit of one of the operator's own messages.
-export type Staged = StagedAnswers | StagedEdit;
-export interface StagedEdit {
-  kind: "edit";
-  replaces: number;
-  kept: KeptParts;
-}
-export interface StagedAnswers {
-  kind: "answers";
-  // In ask number order, at most as many as one message carries, and at
-  // least one. A change holds one for each live ask its message answered.
-  answers: StagedAnswer[];
-  replaces?: number;
-  // What a change carries again from the message it replaces, with replaces.
-  kept?: KeptParts;
-  // The asks, by number, whose answers the message being changed carries
-  // though their requester since revised or retracted them: those answers go
-  // with that message.
-  dropped?: number[];
-}
-
-// An answer on one ask's card: the ask's number, the message carrying it, and
-// its suggested answers' labels, to say what is staged; an ask with no labels
-// suggests no answers.
-export interface StagedAnswer {
-  ask: number;
-  seq: number;
-  labels: string[];
-  answer: AnswerDraft;
-}
-
-// The parts of a message the composer has no box for: its references, pull
-// requests and branches. A replacement is a whole message, so a change or an
-// edit carries them again, unchanged, from the message it replaces.
-export type KeptParts = Pick<Message, "references" | "pull_requests" | "branches">;
+// What the operator stages besides the composer's text, as the draft keeps
+// it (packages/api drafts.ts): answers written on asks' cards, each an
+// AnswerDraft (the suggested answers picked, whether Other is checked
+// instead, the words in its Notes field, and whether it declines), which
+// change the answers of an earlier message when they replace it; or an edit of
+// one of the operator's own messages. Beside picks the words are notes; with
+// Other, or on an ask without suggested answers, they are the whole answer.
+// On an ask with suggested answers, words with nothing chosen keep the answer
+// staged but incomplete until something is chosen or they are cleared.
+// Declining keeps the rest, so undoing it brings the choices back as they
+// were. A replacement is a whole message, so a change or an edit carries the
+// parts the composer has no box for again, unchanged (KeptParts).
+export type {
+  AnswerDraft,
+  KeptParts,
+  Staged,
+  StagedAnswer,
+  StagedAnswers,
+  StagedEdit,
+} from "@wayfarerlabs/agention-api";
 
 // keptParts takes them from the message a change or an edit replaces.
 export function keptParts({ references, pull_requests, branches }: Message): KeptParts {
@@ -218,8 +192,16 @@ export function withoutAnswer(staged: Staged | undefined, ask: number): Staged |
   return answers.length === 0 ? undefined : { ...staged, answers };
 }
 
+// ForDraft gives the revision of the draft a write is sent from, which the
+// write ends, for the write's request id, which the draft it ends keeps
+// (DraftHolder.forSend).
+export type ForDraft = (requestId: string) => Promise<number>;
+
 // What a write says, without the fields the writer adds.
-export type WriteContent = Omit<MessageSendRequest, "request_id" | "seen_through">;
+export type WriteContent = Omit<
+  WebMessageSendRequest,
+  "request_id" | "seen_through" | "draft_revision"
+>;
 
 function answerOf(staged: StagedAnswer): NonNullable<WriteContent["answers"]>[number] {
   const { answer } = staged;
@@ -369,11 +351,16 @@ export function staleChange(
   };
 }
 
-// How a write ended: the message written, the messages it missed when it was
-// stale, why it failed otherwise, as a refusal, no answer or a lost sign-in,
-// or undefined when it was not sent: marking the missed messages read first
-// failed, or there were none to mark.
-export type Outcome = { written: number } | { missed: Message[] } | { failed: unknown } | undefined;
+// How a write ended: the message written, with where the draft it was sent
+// from stands after it, the messages it missed when it was stale, why it
+// failed otherwise, as a refusal, no answer or a lost sign-in, or undefined
+// when it was not sent: marking the missed messages read first failed, or
+// there were none to mark.
+export type Outcome =
+  | { written: number; draft: DraftStanding }
+  | { missed: Message[] }
+  | { failed: unknown }
+  | undefined;
 
 export interface Writer {
   pending: boolean;
@@ -385,13 +372,19 @@ export interface Writer {
   // wait of its own, before the page shows them.
   missedNow(): Message[] | undefined;
   // write sends content as seen through seenThrough, the message the draft
-  // was started from; shown is the last message on screen now. Stale, the
-  // missed messages are kept; the draft is the composer's, so it is never
-  // lost.
-  write(content: WriteContent, seenThrough: number, shown: number): Promise<Outcome>;
+  // was started from, from the draft at the revision forDraft gives for the
+  // write's request id, which the write ends; shown is the last message on
+  // screen now. Stale, the missed messages are kept; the draft is the
+  // composer's, so it is never lost.
+  write(
+    content: WriteContent,
+    seenThrough: number,
+    shown: number,
+    forDraft: ForDraft,
+  ): Promise<Outcome>;
   // readAndWrite marks the missed messages read, then writes again as seen
   // through the last of them.
-  readAndWrite(content: WriteContent): Promise<Outcome>;
+  readAndWrite(content: WriteContent, forDraft: ForDraft): Promise<Outcome>;
   // readMissed marks the missed messages read and writes nothing, for a draft
   // that does not fit them. It resolves to the last of them, or undefined when
   // that failed.
@@ -469,6 +462,7 @@ export function useWriter(target: ThreadTarget, onWritten: (reached?: number) =>
       seenThrough: number,
       keepId: boolean,
       readFirst: boolean,
+      forDraft: ForDraft,
     ): Promise<Outcome> => {
       const text = JSON.stringify(content);
       if (!keepId || attempt.current?.content !== text) {
@@ -476,45 +470,65 @@ export function useWriter(target: ThreadTarget, onWritten: (reached?: number) =>
       }
       attempt.current.seenThrough = seenThrough;
       const { requestId } = attempt.current;
+      // A draft whose revision is in doubt and cannot be read refuses the
+      // write, which fails as any other would.
+      let draftRevision: number;
+      try {
+        draftRevision = await forDraft(requestId);
+      } catch (failure) {
+        setFailure(failure);
+        return { failed: failure };
+      }
       if (readFirst && "failed" in (await markRead(seenThrough))) {
         return undefined;
       }
       const result = await run(() =>
-        request<WriteResult>("POST", threadPath(id, "/messages"), {
+        request<WebWriteResult>("POST", threadPath(id, "/messages"), {
           csrf,
-          body: { ...content, request_id: requestId, seen_through: seenThrough },
+          body: {
+            ...content,
+            request_id: requestId,
+            seen_through: seenThrough,
+            draft_revision: draftRevision,
+          },
         }),
       );
       if ("failed" in result) {
         if (readFirst || result.failed === "stale") {
           onWritten(readFirst ? seenThrough : undefined);
         }
+        // A request id a save spent lands no more as the page states it
+        // (spentRefusal), so the words go as a new write.
+        if (result.failed === "other" && spentRefusal(result.failure)) {
+          attempt.current = undefined;
+        }
         return result.failed === "stale" ? { missed: result.missed } : { failed: result.failure };
       }
       attempt.current = undefined;
       setMissed(undefined);
       onWritten(result.done.seq);
-      return { written: result.done.seq };
+      return { written: result.done.seq, draft: result.done.draft };
     },
     [id, csrf, run, markRead, onWritten],
   );
 
   const write = useCallback(
-    (content: WriteContent, seenThrough: number, shown: number) =>
+    (content: WriteContent, seenThrough: number, shown: number, forDraft: ForDraft) =>
       send(
         content,
         seenThrough,
         attempt.current !== undefined && shown <= attempt.current.seenThrough,
         false,
+        forDraft,
       ),
     [send],
   );
   const readAndWrite = useCallback(
-    (content: WriteContent) => {
+    (content: WriteContent, forDraft: ForDraft) => {
       const through = missed?.at(-1)?.seq;
       return through === undefined
         ? Promise.resolve(undefined)
-        : send(content, through, true, true);
+        : send(content, through, true, true, forDraft);
     },
     [send, missed],
   );

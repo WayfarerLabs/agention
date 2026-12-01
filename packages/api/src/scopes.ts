@@ -21,6 +21,8 @@ export const scope = z.enum([
   "transcriptions:create",
   "notifications:read",
   "notifications:write",
+  "drafts:read",
+  "drafts:write",
 ]);
 export type Scope = z.infer<typeof scope>;
 
@@ -60,6 +62,8 @@ const scopeGrants: Record<Scope, string> = {
   "transcriptions:create": "Transcribe a recording with the voice settings in effect.",
   "notifications:read": "Read the devices that receive notifications, and which views notify.",
   "notifications:write": "Also remove a device, and turn a saved view's notifying on and off.",
+  "drafts:read": "Read the operator's drafts, what they wrote in the web UI and have not sent.",
+  "drafts:write": "Also save and discard the operator's drafts.",
 };
 
 // The scopes each scope includes besides itself: a write includes its
@@ -83,6 +87,8 @@ const included: Record<Scope, readonly Scope[]> = {
   "transcriptions:create": [],
   "notifications:read": [],
   "notifications:write": ["notifications:read"],
+  "drafts:read": [],
+  "drafts:write": ["drafts:read"],
 };
 
 // scopeDescription says what a scope grants, and the scopes it includes.

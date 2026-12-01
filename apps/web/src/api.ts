@@ -42,6 +42,9 @@ export interface RequestOptions {
   csrf?: string | undefined;
   // Aborting it ends the request as a network failure.
   signal?: AbortSignal | undefined;
+  // A change that tells the page nothing landed, as a draft's save does,
+  // which changes nothing the page counts.
+  quiet?: boolean;
 }
 
 // The answer is read as an error body only when it has the API's error shape:
@@ -107,7 +110,7 @@ export async function request<T>(
     options.csrf,
     requestTimeout,
   );
-  if (method !== "GET" && !path.startsWith("/auth/")) {
+  if (method !== "GET" && !path.startsWith("/auth/") && options.quiet !== true) {
     window.dispatchEvent(new Event(changeLanded));
   }
   return answer;

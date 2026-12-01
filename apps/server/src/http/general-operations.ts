@@ -54,6 +54,7 @@ import {
   threadPage,
   threadIdParams,
   threadCreateInput,
+  agentMessageSendInput,
   threadsQuery,
   threadsView,
   waitQuery,
@@ -93,20 +94,25 @@ import {
   renameTag,
   replaceSavedView,
   revokeRegistration,
+  type SessionTarget,
+  sendMessage,
   sessionLog as readLog,
   setAgentTags,
   setSessionGroup,
   setSessionTags,
   startThread,
+  type Store,
   updateSession,
   waitForEverySession,
   waitForThreads,
 } from "../store/index.ts";
+import type { Identity } from "../identity.ts";
 import { grantableScopes, rules } from "../policy.ts";
-import { type Declaration, type Operation, operation } from "./operations.ts";
+import { draftOperations } from "./draft-operations.ts";
+import { type DescribedSchema, type Declaration, type Operation, operation } from "./operations.ts";
 import { settingsOperations } from "./settings-operations.ts";
 import { RateLimitedError } from "./rates.ts";
-import { threadOperations } from "./thread-operations.ts";
+import { type SendDeclaration, threadOperationsWith } from "./thread-operations.ts";
 
 // How soon a wait refused for want of a place may try again, in
 // milliseconds: a held wait answers within its own wait, and a client polling
@@ -165,12 +171,25 @@ export const sessionOperations = [
 // one scope it requires.
 export type GeneralOperation = Operation & { scope: Scope };
 
-// The general API's operations: every one a client may call, each requiring
-// its scope. Being in this list is what puts an operation on the general API,
-// so one left out is simply not there, and the authorization policy decides
-// which actors and methods may call each. The web mount serves the same list
-// to the browser session, which holds every scope.
-export const generalOperations: readonly GeneralOperation[] = [
+// How a mount writes messages: sending one to a thread, and starting a thread
+// with one.
+interface MessageWrites<SB, SR, TB, TR> {
+  send: SendDeclaration<SB, SR>;
+  start: {
+    body: DescribedSchema<TB>;
+    response: DescribedSchema<TR>;
+    write(store: Store, identity: Identity, target: SessionTarget, body: TB): TR;
+  };
+}
+
+// generalOperationsFor gives the general API's operations, every one a client
+// may call, each requiring its scope, with the mount's own writes of messages.
+// The web mount serves them to the browser session, which holds every scope,
+// with writes that end the draft they were written from (web-operations.ts);
+// everything else is one declaration on both.
+export const generalOperationsFor = <SB, SR, TB, TR>(
+  writes: MessageWrites<SB, SR, TB, TR>,
+): readonly GeneralOperation[] => [
   // threads:read and threads:write
   operation({
     name: "listThreads",
@@ -254,7 +273,7 @@ export const generalOperations: readonly GeneralOperation[] = [
       }
     },
   }),
-  ...threadOperations,
+  ...threadOperationsWith(writes.send),
   // A session starts a thread with the operator, its requester; the operator
   // starts one on a session, which stays the requester, so the operator writes
   // what the session reads as their words and replies to.
@@ -267,12 +286,10 @@ export const generalOperations: readonly GeneralOperation[] = [
       "operator one with a session, writing neither asks, a topic nor a status",
     scope: "threads:write",
     params: sessionParams,
-    body: threadCreateInput,
-    response: writeResult,
+    body: writes.start.body,
+    response: writes.start.response,
     handler: ({ store, identity, params, body }) =>
-      identity.actorType === "session"
-        ? createThread(store, identity, params, body)
-        : startThread(store, identity, params, body),
+      writes.start.write(store, identity, params, body),
   }),
   ...sessionOperations,
   operation({
@@ -617,7 +634,25 @@ export const generalOperations: readonly GeneralOperation[] = [
   }),
 
   ...settingsOperations,
+  ...draftOperations,
 ];
+
+// The general API's operations: every one a client may call. Being in this
+// list is what puts an operation on the general API, so one left out is simply
+// not there, and the authorization policy decides which actors and methods may
+// call each. Its sends and starts never end a draft: their inputs have no field
+// for one.
+export const generalOperations = generalOperationsFor({
+  send: { body: agentMessageSendInput, response: writeResult, write: sendMessage },
+  start: {
+    body: threadCreateInput,
+    response: writeResult,
+    write: (store, identity, params, body) =>
+      identity.actorType === "session"
+        ? createThread(store, identity, params, body)
+        : startThread(store, identity, params, body),
+  },
+});
 
 // The scopes a key may hold, which agention serve gives the store.
 export const grantable: readonly Scope[] = grantableScopes(generalOperations, rules.general);

@@ -8,7 +8,7 @@ import { type FormEvent, useId, useState } from "react";
 import { request } from "../../api.ts";
 import { ConfirmButton, Failure, Loadable, Status, Tags } from "../../components.tsx";
 import { useAction, useResource } from "../../data.ts";
-import { forgetDrafts } from "../../device.ts";
+import { forgetDrafts } from "../../drafts/device.ts";
 import { forgetNotificationsHere } from "../../push/subscription.ts";
 import { Time } from "../../format.tsx";
 import { addPasskey, passkeysSupported } from "../../passkeys.ts";

@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { issuePasskeyLink } from "../auth/passkey-links.ts";
 import { generalOperations, grantable } from "../http/general-operations.ts";
 import { TestAuthenticator, TestBrowser } from "../http/test-browser.ts";
+import { webOperations } from "../http/web-operations.ts";
 import {
   type AgentKey,
   codeOf,
@@ -25,9 +26,9 @@ import { eventsAfter, lastSeq, parsed, problemsOf, type StoredEvent } from "./te
 // the general API, and each POST route of the web mount's own, is driven
 // here, and must record exactly the events listed, each an action of
 // the audit log, with the credential that made it, or none, as for the read
-// marks and transcribing. A declaration or route without a driver fails, so a
-// new write cannot go unrecorded unnoticed. Every event recorded validates
-// against the pinned OCSF class schemas.
+// marks, transcribing, and the drafts. A declaration or route without a driver
+// fails, so a new write cannot go unrecorded unnoticed. Every event recorded
+// validates against the pinned OCSF class schemas.
 
 type CredentialKind = "browser_session" | "api_key" | "registration";
 
@@ -147,6 +148,17 @@ async function savedView(context: Context): Promise<number> {
   return (created.body as { id: number }).id;
 }
 
+// A reply's draft, and a new thread's, holding text.
+const replyDraft = (text: string) => ({
+  text,
+  detail: "",
+  details_open: false,
+  settles: false,
+  basis: 1,
+  files: [],
+});
+const newThreadDraft = (title: string) => ({ title, text: "", detail: "", files: [] });
+
 const target = (harness: Harness, thread: number, through: number) => ({
   thread_id: threadId(harness, thread),
   through,
@@ -164,6 +176,20 @@ const declarations: Record<string, Driver[]> = {
       ],
       events: ["sendMessage"],
     }),
+    // From the operator's draft, which the web mount ends with the message,
+    // recording nothing more; the other mounts drop the revision.
+    async ({ harness }) => {
+      const id = threadId(harness, 2);
+      await harness.web("POST", `/t/${id}/draft`, { revision: 0, draft: replyDraft("m") });
+      return {
+        call: [
+          "POST",
+          `/t/${id}/messages`,
+          { request_id: requestId(), seen_through: thread2(harness), text: "m", draft_revision: 1 },
+        ],
+        events: ["sendMessage"],
+      };
+    },
   ],
   markRead: [
     async ({ harness }) => ({
@@ -199,6 +225,20 @@ const declarations: Record<string, Driver[]> = {
       call: ["POST", "/s/builder/main/threads", { request_id: requestId(), title: "t", text: "x" }],
       events: ["startThread"],
     }),
+    async ({ harness }) => {
+      await harness.web("POST", "/s/builder/main/draft", {
+        revision: 0,
+        draft: newThreadDraft("t"),
+      });
+      return {
+        call: [
+          "POST",
+          "/s/builder/main/threads",
+          { request_id: requestId(), title: "t", text: "x", draft_revision: 1 },
+        ],
+        events: ["startThread"],
+      };
+    },
   ],
   createThread: [
     async () => ({
@@ -461,6 +501,56 @@ const declarations: Record<string, Driver[]> = {
       };
     },
   ],
+  // The operator's drafts record nothing, a decision rather than because they
+  // change nothing: a draft changes nothing anyone else sees (ADR 0012). Each
+  // is driven saving, saving empty, which ends the draft, and discarding; the
+  // writes that send a draft record their events as ever.
+  saveThreadDraft: [
+    async ({ harness }) => ({
+      call: ["POST", `/t/${threadId(harness, 2)}/draft`, { revision: 0, draft: replyDraft("d") }],
+      events: [],
+    }),
+    async ({ harness }) => {
+      const id = threadId(harness, 2);
+      await harness.web("POST", `/t/${id}/draft`, { revision: 0, draft: replyDraft("d") });
+      return {
+        call: ["POST", `/t/${id}/draft`, { revision: 1, draft: replyDraft("") }],
+        events: [],
+      };
+    },
+  ],
+  discardThreadDraft: [
+    async ({ harness }) => {
+      const id = threadId(harness, 2);
+      await harness.web("POST", `/t/${id}/draft`, { revision: 0, draft: replyDraft("d") });
+      return { call: ["POST", `/t/${id}/draft/discard`, { revision: 1 }], events: [] };
+    },
+  ],
+  saveNewThreadDraft: [
+    async () => ({
+      call: ["POST", "/s/builder/main/draft", { revision: 0, draft: newThreadDraft("d") }],
+      events: [],
+    }),
+    async ({ harness }) => {
+      await harness.web("POST", "/s/builder/main/draft", {
+        revision: 0,
+        draft: newThreadDraft("d"),
+      });
+      return {
+        call: ["POST", "/s/builder/main/draft", { revision: 1, draft: newThreadDraft("") }],
+        events: [],
+      };
+    },
+  ],
+  discardNewThreadDraft: [
+    async ({ harness }) => {
+      await harness.web("POST", "/s/builder/main/draft", {
+        revision: 0,
+        draft: newThreadDraft("d"),
+      });
+      return { call: ["POST", "/s/builder/main/draft/discard", { revision: 1 }], events: [] };
+    },
+  ],
   removeDevice: [
     async ({ harness }) => {
       const added = await harness.web("POST", "/notifications/devices", subscription());
@@ -535,17 +625,24 @@ describe("every write", () => {
   });
 
   // The general operations the policy lets each kind of caller call: the
-  // operator, by a passkey just signed in with or a key, and a session, by
-  // its signed requests. A session's startThread starts a thread as
-  // createThread does, so it is driven as createThread is.
-  const allowed = (caller: PolicyCaller) =>
-    generalOperations.filter(
+  // operator, by a passkey just signed in with on the web mount, whose sends
+  // and starts end their draft, or a key, and a session, by its signed
+  // requests. A session's startThread starts a thread as createThread does,
+  // so it is driven as createThread is.
+  const allowed = (operations: readonly { name: string; method: string }[], caller: PolicyCaller) =>
+    operations.filter(
       ({ name }) => decideCall(caller, { group: "general", name }, 0) === "allowed",
     );
   const mounts: [CallerKind, readonly { name: string; method: string }[]][] = [
-    ["browser_session", allowed({ actorType: "person", method: "passkey", signedInAt: 0 })],
-    ["api_key", allowed({ actorType: "person", method: "api_key" })],
-    ["signed_request", allowed({ actorType: "session", method: "signed_request" })],
+    [
+      "browser_session",
+      allowed(webOperations, { actorType: "person", method: "passkey", signedInAt: 0 }),
+    ],
+    ["api_key", allowed(generalOperations, { actorType: "person", method: "api_key" })],
+    [
+      "signed_request",
+      allowed(generalOperations, { actorType: "session", method: "signed_request" }),
+    ],
   ];
   const cases = mounts.flatMap(([kind, operations]) =>
     operations

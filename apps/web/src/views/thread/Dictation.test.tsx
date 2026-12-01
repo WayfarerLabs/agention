@@ -549,6 +549,12 @@ describe("dictation into an ask's own words", () => {
     await within(card()).findByRole("button", { name: "Dictate" });
     expect(words().value).toBe("");
     expect(staged()).toBeNull();
+
+    // A recording started after the discard is for the new draft.
+    answerTranscriptions({ body: { text: "In time." } });
+    fireEvent.click(within(card()).getByRole("button", { name: "Dictate" }));
+    fireEvent.click(await within(card()).findByRole("button", { name: "Stop" }));
+    await waitFor(() => expect(words().value).toBe("In time."));
   });
 
   it("holds the composer's Send while it records, since that Send sends its answer", async () => {

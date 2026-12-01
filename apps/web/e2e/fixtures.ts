@@ -73,6 +73,9 @@ export const threadNumbersServerName = "Thread numbers";
 // The name of the server the bridge version tests start for themselves.
 export const bridgeVersionsServerName = "Bridge versions";
 
+// The name of the server the drafts tests start for themselves.
+export const draftsServerName = "Drafts";
+
 // The name of the server the README's screenshots are taken of.
 export const screenshotsServerName = "Agention";
 
@@ -243,6 +246,7 @@ export const test = base.extend<
     settledServer: Agention;
     threadNumbersServer: Agention;
     bridgeVersionsServer: Agention;
+    draftsServer: Agention;
     screenshotsServer: Agention;
   }
 >({
@@ -266,6 +270,7 @@ export const test = base.extend<
   settledServer: [serving(settledServerName), { scope: "worker" }],
   threadNumbersServer: [serving(threadNumbersServerName), { scope: "worker" }],
   bridgeVersionsServer: [serving(bridgeVersionsServerName), { scope: "worker" }],
+  draftsServer: [serving(draftsServerName), { scope: "worker" }],
   screenshotsServer: [serving(screenshotsServerName), { scope: "worker" }],
   launchOptions: [
     async ({ certificate }, use) => {

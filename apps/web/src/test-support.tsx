@@ -2,6 +2,11 @@
 // fixtures shaped as the server answers.
 import {
   type AttentionCounts,
+  type DraftStanding,
+  isEmptyNewThreadDraft,
+  isEmptyThreadDraft,
+  type NewThreadDraft,
+  type ThreadDraft,
   type ErrorBody,
   type ErrorCode,
   type GroupsAndTags,
@@ -21,6 +26,33 @@ import {
 import { act, fireEvent, render, waitFor } from "@testing-library/react";
 import { expect, vi } from "vitest";
 import { App } from "./App.tsx";
+import {
+  type DeviceCopy,
+  type DraftKey,
+  keepCopy,
+  pageCopies,
+  signOutMark,
+} from "./drafts/device.ts";
+import { holdPage } from "./drafts/pages.ts";
+
+// copyNow gives the latest copy any page keeps of a key's draft on the
+// device.
+export const copyNow = (key: DraftKey): DeviceCopy | undefined => pageCopies(key)[0]?.copy;
+
+let otherPages = 0;
+
+// keepAs keeps a copy of a key's draft as a page other than the test's keeps
+// it: one gone, as a page closed or crashed, unless open, holding its lock as
+// a page open in another tab does. It gives the page's name.
+export function keepAs(key: DraftKey, copy: DeviceCopy, { open = false } = {}): string {
+  otherPages += 1;
+  const page = `${open ? "open" : "gone"}-${otherPages}`;
+  if (open) {
+    holdPage(page);
+  }
+  keepCopy(key, page, copy, signOutMark());
+  return page;
+}
 
 export interface Call {
   method: string;
@@ -29,6 +61,10 @@ export interface Call {
   url: URL;
   body: unknown;
   headers: Record<string, string>;
+  // Whether it was sent with keepalive, to outlive its page.
+  keepalive: boolean;
+  // The status it was answered with, once answered.
+  status?: number;
 }
 
 // An answer: body as JSON, or text as it is, such as a proxy's error page.
@@ -42,6 +78,11 @@ export interface Reply {
 type Handler = Reply | ((call: Call) => Reply | Promise<Reply>);
 
 export const csrf = "csrf-token-1";
+
+// settle lets what a page started as it went, such as a save, run its
+// course, for a test that checks it sent nothing.
+export const settle = () =>
+  act(() => new Promise<void>((resolve) => window.setTimeout(resolve, 100)));
 
 // A thread's heading without the number that leads it, as in
 // "#4 Pick a database".
@@ -65,6 +106,7 @@ export const noCounts: ThreadCounts = {
   overdue: { any: 0, overdue: 0 },
   effort: { any: 0, quick: 0, under_15m: 0, under_1h: 0 },
   unread: { any: 0, unread: 0 },
+  draft: { any: 0, only: 0, hide: 0 },
   agent_read: { any: 0, unread: 0, stranded: 0 },
   include_archived: { hide: 0, show: 0 },
   agent: { agents: [], truncated: false },
@@ -121,6 +163,14 @@ export class FakeApi {
   readonly calls: Call[] = [];
   readonly unhandled: string[] = [];
   readonly #routes = new Map<string, Handler>();
+  // The drafts the fake server keeps, as the server keeps them, by key:
+  // t.<thread> or s.<agent>/<session>. Its draft routes answer from them
+  // unless a test registers its own, and a write the page sends from a draft
+  // ends it as the server's does.
+  readonly drafts = new Map<
+    string,
+    { revision: number; draft?: ThreadDraft | NewThreadDraft; endedBy?: string }
+  >();
 
   // Signed in, with an empty thread list, no sessions, nothing waiting on
   // the operator, no groups, tags or saved views, and no device or view that
@@ -152,17 +202,145 @@ export class FakeApi {
     );
   }
 
+  // standing says where a key's draft stands.
+  standing(key: string): DraftStanding {
+    const kept = this.drafts.get(key);
+    return { revision: kept?.revision ?? 0, live: kept?.draft !== undefined };
+  }
+
+  // The request ids of sends a save spent (pending_sends), as the server's.
+  readonly spentSends = new Set<string>();
+
+  // keepDraft keeps a draft as though another device saved it, at the next
+  // revision, or ends it, as a discard does, or a send whose request id is
+  // endedBy. As on the server, an end that names no send keeps the request id
+  // of the send that ended the draft before, and a save clears it.
+  keepDraft(
+    key: string,
+    draft: ThreadDraft | NewThreadDraft | undefined,
+    endedBy?: string,
+  ): DraftStanding {
+    const before = this.drafts.get(key);
+    const revision = (before?.revision ?? 0) + 1;
+    const ended = endedBy ?? (before?.draft === undefined ? before?.endedBy : undefined);
+    this.drafts.set(
+      key,
+      draft !== undefined
+        ? { revision, draft }
+        : ended !== undefined
+          ? { revision, endedBy: ended }
+          : { revision },
+    );
+    return this.standing(key);
+  }
+
+  // #draftReply answers a draft route, or undefined for any other.
+  #draftReply(method: string, url: URL, body: unknown): Reply | undefined {
+    const path = url.pathname.replace(/^\/api\/web/, "");
+    if (method === "GET" && path === "/drafts") {
+      const live = [...this.drafts]
+        .filter(([, kept]) => kept.draft !== undefined)
+        .map(([key]) => key);
+      return {
+        body: {
+          threads: live.flatMap((key) => (key.startsWith("t.") ? [Number(key.slice(2))] : [])),
+          sessions: live.flatMap((key) => {
+            const [agent, session] = key.slice(2).split("/");
+            return key.startsWith("s.") ? [{ agent, session }] : [];
+          }),
+          truncated: false,
+        },
+      };
+    }
+    const match = /^\/(?:t\/(\d+)|s\/([^/]+)\/([^/]+))\/draft(\/discard)?$/.exec(path);
+    if (match === null) {
+      return undefined;
+    }
+    const key = match[1] !== undefined ? `t.${match[1]}` : `s.${match[2]}/${match[3]}`;
+    const kept = this.drafts.get(key);
+    const standing = this.standing(key);
+    if (method === "GET") {
+      const known = url.searchParams.get("known");
+      return {
+        body:
+          kept?.endedBy !== undefined
+            ? { ...standing, ended_by: kept.endedBy }
+            : kept?.draft === undefined || known === String(standing.revision)
+              ? standing
+              : { ...standing, draft: kept.draft },
+      };
+    }
+    const sent = body as {
+      revision: number;
+      draft?: ThreadDraft | NewThreadDraft;
+      pending_sends?: string[];
+    };
+    if (sent.revision !== standing.revision) {
+      return failure("conflict", "the draft changed since this revision: read it again", {
+        field: "revision",
+      });
+    }
+    for (const requestId of sent.pending_sends ?? []) {
+      this.spentSends.add(requestId);
+    }
+    const empty =
+      sent.draft === undefined ||
+      ("title" in sent.draft ? isEmptyNewThreadDraft(sent.draft) : isEmptyThreadDraft(sent.draft));
+    return { body: this.keepDraft(key, match[4] !== undefined || empty ? undefined : sent.draft) };
+  }
+
+  // #endDraft ends the draft a write the page sent from it names, while it is
+  // at the revision the write states, moving the key on to the next revision
+  // even where no draft was live and keeping the write's request id, and
+  // answers where it stands, as the server's web mount does; a write a save
+  // spent, stating an older revision, it refuses.
+  #endDraft(method: string, url: URL, body: unknown, reply: Reply): Reply {
+    const path = url.pathname.replace(/^\/api\/web/, "");
+    const match = /^\/(?:t\/(\d+)\/messages|s\/([^/]+)\/([^/]+)\/threads)$/.exec(path);
+    const answer = reply.body as Record<string, unknown> | undefined;
+    if (
+      method !== "POST" ||
+      match === null ||
+      (reply.status ?? 200) >= 400 ||
+      typeof answer !== "object" ||
+      "draft" in answer
+    ) {
+      return reply;
+    }
+    const key = match[1] !== undefined ? `t.${match[1]}` : `s.${match[2]}/${match[3]}`;
+    const { draft_revision: revision, request_id: requestId } = body as {
+      draft_revision?: number;
+      request_id: string;
+    };
+    const standing = this.standing(key);
+    if (this.spentSends.has(requestId) && revision !== standing.revision) {
+      return failure(
+        "conflict",
+        "this send's words were saved as a draft that has changed since: send again",
+        {
+          field: "draft_revision",
+        },
+      );
+    }
+    const ended =
+      revision === standing.revision ? this.keepDraft(key, undefined, requestId) : standing;
+    return { ...reply, body: { ...answer, draft: ended } };
+  }
+
   async #fetch(input: RequestInfo | URL, init: RequestInit = {}): Promise<Response> {
     const url = new URL(String(input), "https://agention.test");
     const method = init.method ?? "GET";
     const headers = Object.fromEntries(new Headers(init.headers).entries());
     const body = typeof init.body === "string" ? (JSON.parse(init.body) as unknown) : undefined;
     const path = url.pathname.replace(/^\/api\/web/, "") + url.search;
-    const call: Call = { method, path, url, body, headers };
+    const call: Call = { method, path, url, body, headers, keepalive: init.keepalive === true };
     this.calls.push(call);
     const handler = this.#routes.get(`${method} ${url.pathname.replace(/^\/api\/web/, "")}`);
+    const drafted = handler === undefined ? this.#draftReply(method, url, body) : undefined;
     let reply: Reply;
-    if (handler === undefined) {
+    if (drafted !== undefined) {
+      reply = drafted;
+    } else if (handler === undefined) {
       this.unhandled.push(`${method} ${path}`);
       reply = failure("internal", "internal error");
     } else {
@@ -175,6 +353,8 @@ export class FakeApi {
       reply =
         typeof handler === "function" ? await Promise.race([handler(call), aborted]) : handler;
     }
+    reply = this.#endDraft(method, url, body, reply);
+    call.status = reply.status ?? 200;
     return new Response(reply.text ?? JSON.stringify(reply.body ?? {}), {
       status: reply.status ?? 200,
       headers: {

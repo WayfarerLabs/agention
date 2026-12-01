@@ -12,6 +12,7 @@ import {
   parsePullRequest,
   priority,
   type SessionGroupsFilter,
+  draftFilter,
   settledFilter,
   shortForm,
   shortFormKey,
@@ -73,20 +74,23 @@ interface SegmentOption {
 
 // Segmented chooses one value of a filter from a row of radio buttons, the
 // first of which turns the filter off. Each value not chosen shows its count.
+// It is unavailable while another filter decides it (disabled).
 function Segmented({
   legend,
   value,
   options,
   choose,
+  disabled = false,
 }: {
   legend: string;
   value: string;
   options: SegmentOption[];
   choose: (value: string) => void;
+  disabled?: boolean;
 }) {
   const name = useId();
   return (
-    <fieldset className="segmented">
+    <fieldset className="segmented" disabled={disabled}>
       <legend>{legend}</legend>
       <div className="segments">
         {options.map((option) => (
@@ -560,6 +564,18 @@ export function FilterSheet({
           ]}
           choose={(value) => choose({ unread: value === "unread" })}
         />
+        {/* The operator's own drafts, Only finding those of archived threads
+            too. */}
+        <Segmented
+          legend="Draft"
+          value={view.draft ?? ""}
+          options={[
+            { value: "", label: plain("Show"), count: counts?.draft.any },
+            { value: "only", label: plain("Only"), count: counts?.draft.only },
+            { value: "hide", label: plain("Hide"), count: counts?.draft.hide },
+          ]}
+          choose={(value) => choose({ draft: draftFilter.safeParse(value).data })}
+        />
         {/* Stranded: unread by an agent that is not there to read it. */}
         <Segmented
           legend="Read by agent"
@@ -646,9 +662,11 @@ export function FilterSheet({
             {...popupOf("branch")}
           />
         </div>
+        {/* Drafts alone show archived threads too, whatever this says. */}
         <Segmented
           legend="Archived"
-          value={view.include_archived ? "show" : ""}
+          value={view.include_archived || view.draft === "only" ? "show" : ""}
+          disabled={view.draft === "only"}
           options={[
             { value: "", label: plain("Hide"), count: counts?.include_archived.hide },
             { value: "show", label: plain("Show"), count: counts?.include_archived.show },

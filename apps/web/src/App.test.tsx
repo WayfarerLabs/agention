@@ -1,7 +1,8 @@
 import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { request } from "./api.ts";
-import { keepDraft, readDraft, signOutMark } from "./device.ts";
+import { keepCopy, readCopy, signOutMark, threadKey } from "./drafts/device.ts";
+import { retryAgain, saveCopy } from "./drafts/sync.ts";
 import { navigate, safeReturnPath } from "./router.tsx";
 import { matchRoute } from "./routes.ts";
 import {
@@ -11,11 +12,14 @@ import {
   installPasskeys,
   message,
   renderAt,
+  settle,
   type Reply,
   signedIn,
   threadAnswer,
   threadSummary,
   titled,
+  copyNow,
+  keepAs,
 } from "./test-support.tsx";
 
 let api: FakeApi;
@@ -195,14 +199,25 @@ describe("signing in", () => {
     expect(window.location.search).toBe("?unread=true");
   });
 
-  // A thread's draft, as this browser keeps it.
-  const thread = { id: 41 };
-  const keepADraft = () =>
-    keepDraft(
-      thread,
-      { text: "Half a reply", detail: "", basis: 1, leftBehind: false },
-      signOutMark(),
-    );
+  // A copy of a thread's draft this browser keeps, which the server has not
+  // confirmed.
+  const thread = threadKey(41);
+  // The server takes no save, so the copy stays on the device.
+  const keepADraft = () => {
+    api.on("POST", "/t/41/draft", failure("internal", "internal error"));
+    return keepAs(thread, {
+      base: 0,
+      at: Date.now(),
+      draft: {
+        text: "Half a reply",
+        detail: "",
+        details_open: false,
+        settles: false,
+        basis: 1,
+        files: [],
+      },
+    });
+  };
 
   it("signs out from Settings to the sign-in page, forgetting the drafts this browser kept", async () => {
     keepADraft();
@@ -212,7 +227,7 @@ describe("signing in", () => {
     await screen.findByRole("heading", { name: "Sign in" });
     expect(window.location.pathname + window.location.search).toBe("/sign-in");
     expect(api.callsTo("POST", "/auth/signout")[0]?.headers["x-csrf-token"]).toBe(csrf);
-    expect(readDraft(thread)).toBeUndefined();
+    expect(copyNow(thread)).toBeUndefined();
   });
 
   it("says when signing out failed, and stays, with the drafts this browser kept", async () => {
@@ -222,7 +237,7 @@ describe("signing in", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Sign out" }));
     await screen.findByRole("alert");
     expect(window.location.pathname).toBe("/settings/sign-out");
-    expect(readDraft(thread)).toBeDefined();
+    expect(copyNow(thread)).toBeDefined();
   });
 
   it("reads the tabs' counts again once signing out failed", async () => {
@@ -590,5 +605,143 @@ describe("the shell", () => {
     api.on("GET", "/session", { text: "<!doctype html><title>Agention</title>" });
     renderAt("/");
     await screen.findByRole("alert");
+  });
+});
+
+describe("the copies of drafts the device keeps", () => {
+  const reply = (text: string) => ({
+    text,
+    detail: "",
+    details_open: false,
+    settles: false,
+    basis: 1,
+    files: [],
+  });
+  const keep = (base: number, text: string) =>
+    keepAs(threadKey(43), { base, draft: reply(text), at: 1 });
+  const started = async () => {
+    renderAt("/");
+    await screen.findByRole("heading", { name: "Threads" });
+    await waitFor(() => expect(api.callsTo("GET", "/t/43/draft").length).toBeGreaterThan(0));
+  };
+
+  it("saves one on the server's revision as the app starts", async () => {
+    api.keepDraft("t.43", reply("Before"));
+    keep(1, "After");
+    await started();
+    await waitFor(() => expect(api.drafts.get("t.43")?.draft).toMatchObject({ text: "After" }));
+    await waitFor(() => expect(copyNow(threadKey(43))).toBeUndefined());
+  });
+
+  it("forgets one whose save landed as its page went, saving nothing", async () => {
+    api.keepDraft("t.43", reply("Before"));
+    keep(1, "Sent as the page went");
+    api.keepDraft("t.43", reply("Sent as the page went"));
+    await started();
+    await waitFor(() => expect(copyNow(threadKey(43))).toBeUndefined());
+    expect(api.callsTo("POST", "/t/43/draft")).toEqual([]);
+  });
+
+  it("saves one no page owns once the browser is back online, after the start's failed", async () => {
+    api.keepDraft("t.43", reply("Before"));
+    keep(1, "Offline");
+    api.on("POST", "/t/43/draft", failure("internal", "internal error"));
+    await started();
+    await waitFor(() => expect(api.callsTo("POST", "/t/43/draft")).toHaveLength(1));
+    api.on("POST", "/t/43/draft", () => ({ body: api.keepDraft("t.43", reply("Offline")) }));
+    act(() => void window.dispatchEvent(new Event("online")));
+    await waitFor(() => expect(api.drafts.get("t.43")?.draft).toMatchObject({ text: "Offline" }));
+    await waitFor(() => expect(copyNow(threadKey(43))).toBeUndefined());
+  });
+
+  it("leaves the copy of a page open, in this tab or another, however long ago it was written", async () => {
+    api.keepDraft("t.43", reply("Before"));
+    keepAs(threadKey(43), { base: 1, draft: reply("Being typed"), at: 1 }, { open: true });
+    renderAt("/");
+    await screen.findByRole("heading", { name: "Threads" });
+    await settle();
+    expect(api.callsTo("GET", "/t/43/draft")).toEqual([]);
+    expect(copyNow(threadKey(43))?.draft).toMatchObject({ text: "Being typed" });
+  });
+
+  it("saves at once the copy a reload just left, its page gone", async () => {
+    api.keepDraft("t.43", reply("Before"));
+    keepAs(threadKey(43), { base: 1, draft: reply("Left by a reload"), at: Date.now() });
+    await started();
+    await waitFor(() =>
+      expect(api.drafts.get("t.43")?.draft).toMatchObject({ text: "Left by a reload" }),
+    );
+  });
+
+  it("retries once more a few seconds after each retry", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      api.keepDraft("t.43", reply("Before"));
+      keep(1, "Offline");
+      api.on("POST", "/t/43/draft", failure("internal", "internal error"));
+      await started();
+      await waitFor(() => expect(api.callsTo("POST", "/t/43/draft")).toHaveLength(1));
+      api.on("POST", "/t/43/draft", () => ({ body: api.keepDraft("t.43", reply("Offline")) }));
+      act(() => vi.advanceTimersByTime(retryAgain));
+      await waitFor(() => expect(api.drafts.get("t.43")?.draft).toMatchObject({ text: "Offline" }));
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("forgets one kept as its send went, which the send ended, saving nothing", async () => {
+    api.keepDraft("t.43", reply("Sent"));
+    api.keepDraft("t.43", undefined, "send-a");
+    const page = keepAs(threadKey(43), {
+      base: 1,
+      draft: reply("Sent"),
+      at: 1,
+      sent: reply("Sent"),
+      sends: ["send-a"],
+    });
+    await saveCopy(threadKey(43), page, csrf);
+    expect(copyNow(threadKey(43))).toBeUndefined();
+    expect(api.callsTo("POST", "/t/43/draft")).toEqual([]);
+  });
+
+  it("saves what was written after a send the send ended, at the revision the send left", async () => {
+    api.keepDraft("t.43", reply("Sent"));
+    api.keepDraft("t.43", undefined, "send-a");
+    const page = keepAs(threadKey(43), {
+      base: 1,
+      draft: { ...reply("Sent"), detail: "Written after" },
+      at: 1,
+      sent: reply("Sent"),
+      sends: ["send-a"],
+    });
+    await saveCopy(threadKey(43), page, csrf);
+    expect(api.drafts.get("t.43")?.draft).toMatchObject({ text: "", detail: "Written after" });
+    expect(api.callsTo("POST", "/t/43/draft")[0]?.body).toMatchObject({ revision: 2 });
+    expect(copyNow(threadKey(43))).toBeUndefined();
+  });
+
+  it("keeps a copy written again while it saved, even in the same millisecond", async () => {
+    api.keepDraft("t.43", reply("Before"));
+    const page = keep(1, "First");
+    api.on("POST", "/t/43/draft", () => {
+      keepCopy(
+        threadKey(43),
+        page,
+        { base: 1, draft: reply("Written meanwhile"), at: 1 },
+        signOutMark(),
+      );
+      return { body: api.keepDraft("t.43", reply("First")) };
+    });
+    await saveCopy(threadKey(43), page, csrf);
+    expect(readCopy(threadKey(43), page)?.draft).toMatchObject({ text: "Written meanwhile" });
+  });
+
+  it("keeps one whose draft changed elsewhere for its page to offer, saving nothing", async () => {
+    api.keepDraft("t.43", reply("Before"));
+    keep(1, "Mine");
+    api.keepDraft("t.43", reply("Theirs"));
+    await started();
+    expect(copyNow(threadKey(43))?.draft).toMatchObject({ text: "Mine" });
+    expect(api.callsTo("POST", "/t/43/draft")).toEqual([]);
   });
 });

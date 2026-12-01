@@ -11,6 +11,7 @@ import {
   operatorMessage,
   type Reply,
   renderAt,
+  settle,
   sessionSummary,
   threadAnswer,
   threadSummary,
@@ -147,7 +148,10 @@ describe("the new-thread sheet's files", () => {
     await waitFor(() => expect(uploads).toHaveLength(2));
     fireEvent.click(control("Remove one.png"));
     expect(listed()).toEqual(["two.png"]);
-    await waitFor(() => expect(api.callsTo("POST", removal(1))).toHaveLength(1));
+    // Once the draft holds it no longer.
+    await waitFor(() => expect(api.callsTo("POST", removal(1))).toHaveLength(1), {
+      timeout: 4000,
+    });
     // Focus moves to the next file's Remove.
     expect(document.activeElement).toBe(control("Remove two.png"));
   });
@@ -197,26 +201,318 @@ describe("the new-thread sheet's files", () => {
     expect(control("Send").disabled).toBe(true);
   });
 
-  it("removes its uploads when it closes without sending", async () => {
+  it("keeps its uploads in the draft when it closes, showing them when it opens again", async () => {
     await openSheet();
     choose(file("one.png"));
     await waitFor(() => expect(uploads).toHaveLength(1));
     uploaded(0, 1);
     await within(sheet()).findByText("Uploaded");
-    fireEvent.click(control("Cancel"));
+    await waitFor(() =>
+      expect(api.drafts.get("s.builder/main")?.draft).toMatchObject({
+        files: [{ kind: "uploaded", upload: ref(1), name: "one.png" }],
+      }),
+    );
+    fireEvent.click(control("Close"));
     expect(screen.queryByRole("dialog")).toBeNull();
-    await waitFor(() => expect(api.callsTo("POST", removal(1))).toHaveLength(1));
+    fireEvent.click(screen.getByRole("button", { name: "Options for builder/main" }));
+    fireEvent.click(screen.getByRole("button", { name: "New thread" }));
+    await waitFor(() => expect(listed()).toEqual(["one.png"]));
+    expect(api.callsTo("POST", removal(1))).toEqual([]);
   });
 
-  it("removes its uploads when it goes without closing, as when a link leaves the page", async () => {
+  it("removes its uploads once Discard draft ends the draft", async () => {
     await openSheet();
     choose(file("one.png"));
     await waitFor(() => expect(uploads).toHaveLength(1));
     uploaded(0, 1);
     await within(sheet()).findByText("Uploaded");
-    act(() => navigate("/threads"));
-    expect(screen.queryByRole("dialog")).toBeNull();
+    await waitFor(() => expect(api.drafts.get("s.builder/main")?.draft).toBeDefined());
+    fireEvent.click(control("Discard draft"));
+    fireEvent.click(control("Discard"));
     await waitFor(() => expect(api.callsTo("POST", removal(1))).toHaveLength(1));
+    expect(api.drafts.get("s.builder/main")?.draft).toBeUndefined();
+    expect(listed()).toEqual([]);
+  });
+});
+
+describe("the new-thread sheet's draft", () => {
+  it("opens with the session's draft, marks the session's row, and Close keeps it", async () => {
+    api.keepDraft("s.builder/main", {
+      title: "The plan",
+      text: "Here it is.",
+      detail: "",
+      files: [],
+    });
+    await openSheet();
+    await waitFor(() => expect(box("Message").value).toBe("Here it is."));
+    expect(within(sheet()).getByLabelText<HTMLInputElement>("Title").value).toBe("The plan");
+    fireEvent.click(control("Close"));
+    expect(await screen.findByTitle("New thread draft")).toBeDefined();
+    expect(api.standing("s.builder/main")).toEqual({ revision: 1, live: true });
+  });
+
+  it("starts the thread from the draft's revision, which ends it", async () => {
+    await openSheet();
+    write("The plan", "Here it is.");
+    await waitFor(() => expect(api.standing("s.builder/main").live).toBe(true), { timeout: 4000 });
+    api.on("POST", `${sessionPath}/threads`, { body: { thread_id: 43, seq: 1 } });
+    api.on("GET", "/t/43", {
+      body: threadAnswer(threadSummary({ id: 43, unread: 0 }), [operatorMessage(1)]),
+    });
+    fireEvent.click(control("Send"));
+    await waitFor(() => expect(api.standing("s.builder/main").live).toBe(false));
+    expect(api.callsTo("POST", `${sessionPath}/threads`)[0]?.body).toMatchObject({
+      draft_revision: api.standing("s.builder/main").revision - 1,
+    });
+  });
+
+  it("keeps what is written while Discard draft is on its way, as a draft of its own", async () => {
+    api.keepDraft("s.builder/main", { title: "Old", text: "Not needed", detail: "", files: [] });
+    let release: () => void = () => {};
+    const answer = new Promise<void>((resolve) => (release = resolve));
+    api.on("POST", `${sessionPath}/draft/discard`, async () => {
+      await answer;
+      return { body: api.keepDraft("s.builder/main", undefined) };
+    });
+    await openSheet();
+    await waitFor(() => expect(box("Message").value).toBe("Not needed"));
+    fireEvent.click(control("Discard draft"));
+    fireEvent.click(control("Discard"));
+    await waitFor(() => expect(box("Message").value).toBe(""));
+    write("New", "Written meanwhile");
+    await act(release);
+    await waitFor(
+      () => expect(api.drafts.get("s.builder/main")?.draft).toMatchObject({ title: "New" }),
+      { timeout: 4000 },
+    );
+    expect(api.callsTo("POST", `${sessionPath}/draft`).at(-1)?.body).toMatchObject({
+      revision: 2,
+    });
+    expect(box("Message").value).toBe("Written meanwhile");
+  });
+
+  it("keeps what is written while the start is on its way as the next draft", async () => {
+    await openSheet();
+    let release: () => void = () => {};
+    const answer = new Promise<void>((resolve) => (release = resolve));
+    api.on("POST", `${sessionPath}/threads`, async () => {
+      await answer;
+      return { body: { thread_id: 43, seq: 1 } };
+    });
+    api.on("GET", "/t/43", {
+      body: threadAnswer(threadSummary({ id: 43, unread: 0 }), [operatorMessage(1)]),
+    });
+    write("The plan", "Here it is.");
+    fireEvent.click(control("Send"));
+    await waitFor(() => expect(api.callsTo("POST", `${sessionPath}/threads`)).toHaveLength(1));
+    fireEvent.change(box("Message"), { target: { value: "Here it is, and more." } });
+    fireEvent.change(box("Details"), { target: { value: "Written while it went." } });
+    await act(release);
+    await waitFor(() => expect(window.location.pathname).toBe("/t/43"));
+    await waitFor(
+      () =>
+        expect(api.drafts.get("s.builder/main")?.draft).toEqual({
+          title: "",
+          text: "Here it is, and more.",
+          detail: "Written while it went.",
+          files: [],
+        }),
+      { timeout: 4000 },
+    );
+  });
+
+  it("spends a start of a saved draft whose answer was lost, before it can start again", async () => {
+    api.keepDraft("s.builder/main", {
+      title: "The plan",
+      text: "Here it is.",
+      detail: "",
+      files: [],
+    });
+    await openSheet();
+    await waitFor(() => expect(box("Message").value).toBe("Here it is."));
+    api.on("POST", `${sessionPath}/threads`, () =>
+      Promise.reject(new TypeError("Failed to fetch")),
+    );
+    fireEvent.click(control("Send"));
+    await waitFor(() => expect(api.callsTo("POST", `${sessionPath}/threads`)).toHaveLength(1));
+    await waitFor(() => expect(control("Close").disabled).toBe(false));
+    const [lost] = api.callsTo("POST", `${sessionPath}/threads`);
+    const lostId = (lost?.body as { request_id: string }).request_id;
+    fireEvent.click(control("Close"));
+    await waitFor(() => expect(api.spentSends.has(lostId)).toBe(true), { timeout: 4000 });
+
+    // Opened again, the sheet starts the thread as a new write, which the
+    // lost one, spent, can no longer land beside.
+    api.on("POST", `${sessionPath}/threads`, { body: { thread_id: 43, seq: 1 } });
+    api.on("GET", "/t/43", {
+      body: threadAnswer(threadSummary({ id: 43, unread: 0 }), [operatorMessage(1)]),
+    });
+    fireEvent.click(await screen.findByRole("button", { name: "Options for builder/main" }));
+    fireEvent.click(screen.getByRole("button", { name: "New thread" }));
+    await waitFor(() => expect(box("Message").value).toBe("Here it is."));
+    fireEvent.click(control("Send"));
+    await waitFor(() => expect(window.location.pathname).toBe("/t/43"));
+    const [first, second] = api
+      .callsTo("POST", `${sessionPath}/threads`)
+      .map((call) => call.body as { request_id: string; draft_revision: number });
+    expect(second?.request_id).not.toBe(first?.request_id);
+    expect(second?.draft_revision).toBeGreaterThan(first?.draft_revision ?? Infinity);
+  });
+
+  // M220-9: a saved draft A is started as O; browser Back takes the sheet
+  // away before O lands; the sheet opens again, its first read held, and
+  // shows A from the copy O's page left; Send is pressed.
+  async function startedThenBack(): Promise<() => void> {
+    api.keepDraft("s.builder/main", { title: "Plan", text: "A", detail: "", files: [] });
+    await openSheet();
+    await waitFor(() => expect(box("Message").value).toBe("A"));
+    let landO = () => {};
+    const oLands = new Promise<void>((resolve) => (landO = resolve));
+    let starts = 0;
+    api.on("POST", `${sessionPath}/threads`, async () => {
+      starts += 1;
+      if (starts === 1) {
+        await oLands;
+        return { body: { thread_id: 43, seq: 1 } };
+      }
+      // The new start commits, and O lands right after it.
+      landO();
+      return { body: { thread_id: 44, seq: 1 } };
+    });
+    api.on("GET", "/t/44", {
+      body: threadAnswer(threadSummary({ id: 44, unread: 0 }), [operatorMessage(1)]),
+    });
+    fireEvent.click(control("Send"));
+    await waitFor(() => expect(api.callsTo("POST", `${sessionPath}/threads`)).toHaveLength(1));
+    act(() => navigate("/"));
+    await settle();
+    let reads = 0;
+    api.on("GET", `${sessionPath}/draft`, () => {
+      reads += 1;
+      return reads === 1
+        ? new Promise<Reply>(() => {})
+        : {
+            body: {
+              ...api.standing("s.builder/main"),
+              ...(api.drafts.get("s.builder/main")?.endedBy === undefined
+                ? { draft: api.drafts.get("s.builder/main")?.draft }
+                : { ended_by: api.drafts.get("s.builder/main")?.endedBy }),
+            },
+          };
+    });
+    act(() => navigate("/sessions"));
+    fireEvent.click(await screen.findByRole("button", { name: "Options for builder/main" }));
+    fireEvent.click(screen.getByRole("button", { name: "New thread" }));
+    await waitFor(() => expect(box("Message").value).toBe("A"));
+    return landO;
+  }
+  const committed = () =>
+    api.callsTo("POST", `${sessionPath}/threads`).filter((call) => call.status === 200);
+
+  it("starts one thread when the start the sheet left lands after the new one", async () => {
+    await startedThenBack();
+    fireEvent.click(control("Send"));
+    await waitFor(() => expect(window.location.pathname).toBe("/t/44"));
+    await waitFor(() =>
+      expect(api.callsTo("POST", `${sessionPath}/threads`)[0]?.status).toBeDefined(),
+    );
+    expect(committed()).toHaveLength(1);
+  });
+
+  // O lands as the sheet settles what it owes, before its save is answered.
+  function oLandsDuringSettling(landO: () => void) {
+    api.on("POST", `${sessionPath}/draft`, async (call) => {
+      landO();
+      await waitFor(() =>
+        expect(api.callsTo("POST", `${sessionPath}/threads`)[0]?.status).toBe(200),
+      );
+      const { revision } = call.body as { revision: number };
+      return revision === api.standing("s.builder/main").revision
+        ? { body: api.keepDraft("s.builder/main", (call.body as { draft: never }).draft) }
+        : failure("conflict", "The draft changed.", { field: "revision" });
+    });
+  }
+
+  it("starts nothing more when the start the sheet left lands first, and closes", async () => {
+    oLandsDuringSettling(await startedThenBack());
+    fireEvent.click(control("Send"));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "New thread" })).toBeNull());
+    expect(api.callsTo("POST", `${sessionPath}/threads`)).toHaveLength(1);
+    expect(committed()).toHaveLength(1);
+    expect(api.standing("s.builder/main").live).toBe(false);
+  });
+
+  it("keeps the words changed since that start, saying why, when it lands first", async () => {
+    oLandsDuringSettling(await startedThenBack());
+    fireEvent.change(box("Message"), { target: { value: "A and more" } });
+    fireEvent.click(control("Send"));
+    await within(sheet()).findByRole("alert");
+    expect(box("Message").value).toBe("A and more");
+    expect(api.callsTo("POST", `${sessionPath}/threads`)).toHaveLength(1);
+    await waitFor(() =>
+      expect(api.drafts.get("s.builder/main")?.draft).toMatchObject({ text: "A and more" }),
+    );
+  });
+
+  it("posts nothing from a sheet that went while its send was being settled", async () => {
+    await startedThenBack();
+    // The sheet's save spending O lands, and its answer waits.
+    let answerN = () => {};
+    const nAnswered = new Promise<void>((resolve) => (answerN = resolve));
+    let saves = 0;
+    api.on("POST", `${sessionPath}/draft`, async (call) => {
+      saves += 1;
+      const { revision, draft, pending_sends } = call.body as {
+        revision: number;
+        draft: never;
+        pending_sends?: string[];
+      };
+      if (revision !== api.standing("s.builder/main").revision) {
+        return failure("conflict", "The draft changed.", { field: "revision" });
+      }
+      for (const id of pending_sends ?? []) {
+        api.spentSends.add(id);
+      }
+      const standing = api.keepDraft("s.builder/main", draft);
+      if (saves === 1) {
+        await nAnswered;
+      }
+      return { body: standing };
+    });
+    fireEvent.click(control("Send"));
+    await waitFor(() => expect(saves).toBe(1));
+    // Back takes this sheet away too, and a third opens, settles, and sends M.
+    act(() => navigate("/"));
+    await settle();
+    act(() => navigate("/sessions"));
+    fireEvent.click(await screen.findByRole("button", { name: "Options for builder/main" }));
+    fireEvent.click(screen.getByRole("button", { name: "New thread" }));
+    await waitFor(() => expect(box("Message").value).toBe("A"));
+    await waitFor(() => expect(saves).toBe(2));
+    fireEvent.click(control("Send"));
+    await waitFor(() => expect(window.location.pathname).toBe("/t/44"));
+    const starts = () => api.callsTo("POST", `${sessionPath}/threads`);
+    expect(starts()).toHaveLength(2);
+    // The sheet that went hears its save's answer only now.
+    answerN();
+    await settle();
+    await settle();
+    expect(starts()).toHaveLength(2);
+  });
+
+  it("saves nothing it sent as a draft of its own, sent before its save", async () => {
+    await openSheet();
+    api.on("POST", `${sessionPath}/threads`, { body: { thread_id: 43, seq: 1 } });
+    api.on("GET", "/t/43", {
+      body: threadAnswer(threadSummary({ id: 43, unread: 0 }), [operatorMessage(1)]),
+    });
+    write("The plan", "Here it is.");
+    fireEvent.click(control("Send"));
+    await waitFor(() => expect(window.location.pathname).toBe("/t/43"));
+    await settle();
+    expect(api.callsTo("POST", `${sessionPath}/draft`)).toEqual([]);
+    // The start moved the key, which had no draft, on to revision 1, ended.
+    expect(api.standing("s.builder/main")).toEqual({ revision: 1, live: false });
   });
 });
 
@@ -271,10 +567,29 @@ describe("dictation in the new-thread sheet", () => {
     await waitFor(() => expect(box("Message").value).toBe("Here it is. Soon."));
     expect(control("Send").disabled).toBe(false);
   });
+  it("offers Discard draft only once a recording is done with, as the composer does", async () => {
+    api.on("GET", "/settings", { body: voiceOn });
+    installRecorder();
+    await openSheet();
+    write("The plan", "Here it is.");
+    const discard = () => within(sheet()).queryByRole("button", { name: "Discard draft" });
+    expect(discard()).not.toBeNull();
+    let answer: (reply: Reply) => void = () => undefined;
+    api.on("POST", "/transcriptions", () => new Promise<Reply>((resolve) => (answer = resolve)));
+    fireEvent.click(await within(sheet()).findByRole("button", { name: "Dictate" }));
+    await within(sheet()).findByRole("button", { name: "Stop" });
+    expect(discard()).toBeNull();
+    fireEvent.click(control("Stop"));
+    await within(sheet()).findByRole("button", { name: "Cancel dictation" });
+    expect(discard()).toBeNull();
+    answer({ body: { text: "Soon." } });
+    await waitFor(() => expect(box("Message").value).toBe("Here it is. Soon."));
+    expect(discard()).not.toBeNull();
+  });
 });
 
 describe("the new-thread sheet while its start is on its way", () => {
-  it("holds still: no Cancel, no Escape, no files and no dictation", async () => {
+  it("holds still: no Close, no Escape, no files and no dictation", async () => {
     api.on("GET", "/settings", { body: voiceOn });
     installRecorder();
     await openSheet();
@@ -290,7 +605,7 @@ describe("the new-thread sheet while its start is on its way", () => {
     );
     await waitFor(() => expect(control("Send").disabled).toBe(false));
     fireEvent.click(control("Send"));
-    await waitFor(() => expect(control("Cancel").disabled).toBe(true));
+    await waitFor(() => expect(control("Close").disabled).toBe(true));
     // Escape's cancel is refused, and the sheet stays open.
     const escape = new Event("cancel", { cancelable: true });
     sheet().dispatchEvent(escape);
@@ -306,7 +621,7 @@ describe("the new-thread sheet while its start is on its way", () => {
     expect(uploads).toHaveLength(1);
     // Once the start fails, the sheet works again, its file still there.
     started(failure("internal", "internal error"));
-    await waitFor(() => expect(control("Cancel").disabled).toBe(false));
+    await waitFor(() => expect(control("Close").disabled).toBe(false));
     expect(listed()).toEqual(["one.png"]);
     expect(api.callsTo("POST", removal(1))).toEqual([]);
   });
@@ -325,7 +640,7 @@ describe("the new-thread sheet while its start is on its way", () => {
     );
     await waitFor(() => expect(control("Send").disabled).toBe(false));
     fireEvent.click(control("Send"));
-    await waitFor(() => expect(control("Cancel").disabled).toBe(true));
+    await waitFor(() => expect(control("Close").disabled).toBe(true));
     (sheet() as HTMLDialogElement).close();
     expect(screen.queryByRole("dialog")).toBeNull();
     started({ body: { number: 3, seq: 1 } });
@@ -349,7 +664,7 @@ describe("the new-thread sheet while its start is on its way", () => {
     expect(api.callsTo("POST", removal(1))).toEqual([]);
   });
 
-  it("removes the start's uploads should it fail after the page was left", async () => {
+  it("keeps the start's uploads in the draft should it fail after the page was left", async () => {
     await openSheet();
     write("The plan", "Here it is.");
     choose(file("one.png"));
@@ -363,12 +678,13 @@ describe("the new-thread sheet while its start is on its way", () => {
     );
     await waitFor(() => expect(control("Send").disabled).toBe(false));
     fireEvent.click(control("Send"));
-    await waitFor(() => expect(control("Cancel").disabled).toBe(true));
+    await waitFor(() => expect(control("Close").disabled).toBe(true));
     act(() => navigate("/threads"));
     expect(screen.queryByRole("dialog")).toBeNull();
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(api.callsTo("POST", removal(1))).toEqual([]);
     started(failure("internal", "internal error"));
-    await waitFor(() => expect(api.callsTo("POST", removal(1))).toHaveLength(1));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(api.callsTo("POST", removal(1))).toEqual([]);
   });
 });

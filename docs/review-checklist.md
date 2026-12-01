@@ -15,7 +15,7 @@ Agention is a standalone, self-hosted attention inbox on an honor system. It enf
 honor system cannot provide (identity and provenance, isolation, append-only attributed history,
 role checks, inert content) and makes everything else easy and visible (`SECURITY.md` "Security
 model"; ADR 0001 "Trust model: enforce provenance, not behavior"). Hold changes to both halves:
-enforcement must not be missing where the trust model requires it (A2 to A9, A17, A18, A20, A21),
+enforcement must not be missing where the trust model requires it (A2 to A9, A17, A18, A20 to A22),
 and must not be built where the trust model says it does not belong (A6).
 
 ## A1. Standalone and runtime-neutral
@@ -316,16 +316,16 @@ attaches the same list, so no operation has a second handler (`docs/architecture
 the test over the web mount's routes (`apps/server/src/http/admission.test.ts`) holds its own routes
 to the named browser mechanics, which hold a cookie or the browser's own device. Who may call each
 operation is the authorization policy's, never the declaration's. What no key may call, such as
-managing keys, passkeys, Settings and notifications, and transcribing, is an operation under a scope
-of its own that the policy keeps to a passkey's sign-in, and a key holds only the scopes some
-operation a key may call requires, so `createApiKey` refuses the rest and no key holds a scope that
-grants it nothing today. Each operation requires the narrowest scope that covers it: an operation a
-read scope grants is a `GET` without a body whose store work writes nothing, which the test over the
-list in `apps/server/src/http/operations.test.ts` holds, and approving, rejecting or revoking a
-registration needs `sessions:approve`, which no other scope includes. One operation needs a second
-scope for some of its fields: approving a registration that also sets the session's group or tags
-needs `sessions:write` beside `sessions:approve`, which the store checks inside the approval's
-transaction, answering a key without it `not_found` on the field and applying nothing, as
+managing keys, passkeys, Settings and notifications, transcribing, and the drafts, is an operation
+under a scope of its own that the policy keeps to a passkey's sign-in, and a key holds only the
+scopes some operation a key may call requires, so `createApiKey` refuses the rest and no key holds a
+scope that grants it nothing today. Each operation requires the narrowest scope that covers it: an
+operation a read scope grants is a `GET` without a body whose store work writes nothing, which the
+test over the list in `apps/server/src/http/operations.test.ts` holds, and approving, rejecting or
+revoking a registration needs `sessions:approve`, which no other scope includes. One operation needs
+a second scope for some of its fields: approving a registration that also sets the session's group
+or tags needs `sessions:write` beside `sessions:approve`, which the store checks inside the
+approval's transaction, answering a key without it `not_found` on the field and applying nothing, as
 `apps/server/src/http/groups-and-tags.test.ts` holds. Files are their threads': uploading and
 removing a pending upload need `threads:write`, and a thread's files and reading one `threads:read`.
 Saved views have scopes of their own, `saved-views:read` and `saved-views:write`, so no thread or
@@ -387,27 +387,29 @@ concerns one), and documentation served with anything beyond the contract or wit
 
 ## A20. The audit log
 
-Every write, sign-in and credential change records its event in the same transaction as the change,
-through `recordAudit` in the store function that makes it, so neither exists without the other and a
-failed insert fails the write; a failure is recorded in a transaction of its own, only once it has
-spent its rate budget, and coalesced per kind and minute (`docs/architecture.md` "Audit log";
-`SECURITY.md` "Audit log"). Nothing secret or content-bearing reaches the builder: its inputs are
-typed ids, numbers, flags and the names the operator and agents chose, read from rows the store
-holds, with no field for a request body, message or answer text, a title, a file name or a secret.
-What clients chose reaches an event only as bounded, grammar-checked names and media types, and the
-free-form client text is only the user agent, cut to 256 units, and a notification device's label,
-one line of at most 60 characters; a failure names its route's pattern, never the path the client
-sent. A new write joins the coverage test, `apps/server/src/audit/coverage.test.ts`, which fails on
-a `POST` declaration or a web route without a driver, and its event validates against the pinned
-OCSF schemas; an action that records nothing joins its one list of read marks only by a maintainer's
-decision. The log stays append-only: its triggers allow only an open failure's count to change and
-only the oldest event, once every sink's cursor has passed it, to be removed. Sinks are configured
-only by `serve` options, none of which takes a secret, and no API key, agent or browser can change
-one; a sink's stderr lines name it by its kind, never its destination. Reads record nothing, the
-log's own included (A18). Look for a write without its `recordAudit`, an event recorded outside its
-change's transaction, an input field that could carry text a client chose or a secret, a failure
-recorded before its budget is spent or twice, a sink that can block a write, and a delivery that can
-skip or reorder events.
+Every write but the operator's drafts, every sign-in and every credential change records its event
+in the same transaction as the change, through `recordAudit` in the store function that makes it, so
+neither exists without the other and a failed insert fails the write; a failure is recorded in a
+transaction of its own, only once it has spent its rate budget, and coalesced per kind and minute
+(`docs/architecture.md` "Audit log"; `SECURITY.md` "Audit log"). Nothing secret or content-bearing
+reaches the builder: its inputs are typed ids, numbers, flags and the names the operator and agents
+chose, read from rows the store holds, with no field for a request body, message or answer text, a
+title, a file name or a secret. What clients chose reaches an event only as bounded, grammar-checked
+names and media types, and the free-form client text is only the user agent, cut to 256 units, and a
+notification device's label, one line of at most 60 characters; a failure names its route's pattern,
+never the path the client sent. A new write joins the coverage test,
+`apps/server/src/audit/coverage.test.ts`, which fails on a `POST` declaration or a web route without
+a driver, and its event validates against the pinned OCSF schemas; an action that records nothing
+joins its one list of read marks only by a maintainer's decision, and the draft operations' drivers
+record no events, by the decision ADR 0012 records: a draft changes nothing anyone else sees. The
+log stays append-only: its triggers allow only an open failure's count to change and only the oldest
+event, once every sink's cursor has passed it, to be removed. Sinks are configured only by `serve`
+options, none of which takes a secret, and no API key, agent or browser can change one; a sink's
+stderr lines name it by its kind, never its destination. Reads record nothing, the log's own
+included (A18). Look for a write without its `recordAudit`, an event recorded outside its change's
+transaction, an input field that could carry text a client chose or a secret, a failure recorded
+before its budget is spent or twice, a sink that can block a write, and a delivery that can skip or
+reorder events.
 
 ## A21. Web Push to the operator
 
@@ -433,3 +435,36 @@ payload whose size follows its content, a field of message text or a per-thread 
 key or an endpoint's path in a log line or an answer, a rule matching on message text or set off by
 a timer, a notification operation the policy opens to anything but a passkey's sign-in, a device's
 mechanics leaving the web mount, and a worker that navigates to or fetches a URL from a payload.
+
+## A22. The operator's drafts
+
+The server keeps the operator's drafts, one per thread and one per session for a new thread (ADR
+0012; `SECURITY.md` "Drafts live on the server"; `docs/architecture.md` "Drafts"). Their operations
+are under `drafts:read` and `drafts:write`, scopes no key may hold, and the authorization policy
+keeps them to a passkey's sign-in, so no API key or agent reaches one, and an agent learns nothing
+of a draft until it is sent; the thread list's `draft` filter and its counts say only whether one
+exists. Every save and discard states the revision it builds on, and one that is not current is a
+`conflict`; revisions only rise, every end moves the key on to a new revision, even of a draft
+already ended or never written, a draft that ends keeps its row with no content, and rows are never
+removed, so a stale save never brings back words sent or discarded. A page whose base is in doubt,
+after a save whose answer was lost or a keepalive save, fences it with an answered write before a
+send or a discard states it, never with a read alone. A web write that states `draft_revision` ends
+the draft in its own transaction, only when it appends and only at that revision, keeping the
+write's request id on the ended draft, and the revision stays out of the write's digest; a save that
+names sends that did not land, as far as the page knows, spends them, and a spent send stating an
+older revision is refused. The browser keeps a copy for each page only until the server confirms it,
+each page writing and forgetting only its own, and meets a server draft that differs, live or ended,
+with the one offer rather than saving over it; a page gone's copy is taken up by another page or the
+retry only once the browser has let go of that page's lock, never an open page's; only a key that
+never had a draft takes a copy unasked, and a copy kept as a send went is judged sent only by a
+draft ended with that write's request id. Drafts record no audit event. Look for a draft operation
+under a scope a key may hold or that the policy lets an API key or an agent call, a draft's content
+in an answer to a key or an agent or in a log line, a save that skips the revision check or lowers a
+revision, a send that ends a newer draft or ends one on a replay, a page that saves over a draft
+that changed or ended elsewhere without asking, a page writing another page's copy or taking an open
+page's, two pages taking one copy, a page taking a copy whose save by the retry, or by its page
+after it went, is on its way, a send that may yet land settled by anything but a save that spends it
+or a draft it ended, a read at a page's own base taken as one of its saves in doubt, an empty copy
+taken over as no end, a copy of words the server already confirmed that names no send yet to be
+spent, a page gone or restored writing a copy another page took up, an end that leaves the revision
+where it was, and an upload a draft holds removed while a draft still names it.

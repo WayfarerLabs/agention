@@ -1,5 +1,4 @@
 import {
-  agentMessageSendInput,
   done,
   fileParams,
   fileReadQuery,
@@ -16,7 +15,6 @@ import {
   uploadParams,
   uploadQuery,
   uploadResult,
-  writeResult,
 } from "@wayfarerlabs/agention-api";
 import {
   archiveThread,
@@ -25,19 +23,30 @@ import {
   markRead,
   markUnread,
   removeUpload,
-  sendMessage,
+  type Store,
+  type ThreadTarget,
 } from "../store/index.ts";
+import type { Identity } from "../identity.ts";
 import { fileBytes, serveFile } from "./files.ts";
-import { operation } from "./operations.ts";
+import { type DescribedSchema, operation } from "./operations.ts";
 import { receiveUpload, uploadBytes } from "./uploads.ts";
+
+// How a mount writes a message to a thread: the schema it takes the message
+// with, the answer it gives, and the store's write.
+export interface SendDeclaration<B, R> {
+  body: DescribedSchema<B>;
+  response: DescribedSchema<R>;
+  write(store: Store, identity: Identity, target: ThreadTarget, body: B): R;
+}
 
 // The operations on one thread, by its number across the system, and on a
 // session's uploads, which every mount shares, so the role, message and file
 // checks have one handler each. An agent's registration holds threads:write
 // over its own session, so the scopes these require check the same way on
 // every mount. A message may carry its session's status, which the store takes
-// only from the session itself.
-export const threadOperations = [
+// only from the session itself. Each mount gives how it sends a message, since
+// only the web mount's ends the draft it was written from (web-operations.ts).
+export const threadOperationsWith = <B, R>(send: SendDeclaration<B, R>) => [
   operation({
     name: "getThread",
     method: "GET",
@@ -56,9 +65,9 @@ export const threadOperations = [
     summary: "Write a message in a thread: asks, answers, withdrawals, text and references",
     scope: "threads:write",
     params: threadIdParams,
-    body: agentMessageSendInput,
-    response: writeResult,
-    handler: ({ store, identity, params, body }) => sendMessage(store, identity, params, body),
+    body: send.body,
+    response: send.response,
+    handler: ({ store, identity, params, body }) => send.write(store, identity, params, body),
   }),
   operation({
     name: "markRead",

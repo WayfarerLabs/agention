@@ -506,7 +506,10 @@ The web UI has four views:
   desktop's screen the list stays beside the thread you open.
 - **A thread** reads like an email. Each ask is a card you answer on, by picking its suggested
   answers, writing your own words or declining. You can edit what you sent, attach files, and
-  archive what you are done with; a thread you archived comes back when its agent writes again.
+  archive what you are done with; a thread you archived comes back when its agent writes again. The
+  server keeps your draft of a reply as you write, answers, files and all, so you can start it on
+  one device and finish it on another; the list marks threads with a draft, and its **Draft** filter
+  finds them, archived ones included.
 - **Sessions** shows every agent and session with what it reports, holds the registrations
   [waiting for your approval](#approving-agents), and is where you sort sessions into groups and
   give them tags. On a desktop's screen the sessions' rows stay beside the session you open.
@@ -629,10 +632,10 @@ text, as from a spreadsheet, pastes the text.
 
 Each file uploads as soon as you add it, one at a time. **Remove** takes a file off the message and
 the server; **Retry** sends again one that failed, and **Upload again** one the server no longer
-holds. **Send** waits until every file has uploaded. A message may be files alone. A file you upload
-and never send is removed from the server when you go to another of Agention's pages or close the
-sheet without sending it; one left by closing or reloading the tab, or whose removal fails, the
-server removes a day later.
+holds. **Send** waits until every file has uploaded. A message may be files alone. A file that has
+uploaded joins your draft, so it stays when you leave the page, on any device; discarding the draft
+removes it from the server. The server removes a file nobody sent a day after it uploaded, a draft's
+included, and the draft then shows it expired, to remove and attach again.
 
 Every file can be downloaded. An image up to 2 MiB shows at once, a larger one behind **Show
 image**. Video and audio play in the page, loading nothing until you play them. Text, code and logs
@@ -851,8 +854,8 @@ already run.
   whether each message settles its thread, archiving, files uploaded and removed, groups and tags
   and their assignment, saved views and which of them notify, the devices that receive
   notifications, a session's status updates, voice settings set and cleared, and the decisions on
-  agents' registrations. Marking threads read or unread and marking a session's log read are not
-  recorded.
+  agents' registrations. Marking threads read or unread, marking a session's log read, and saving or
+  discarding a draft are not recorded.
 - **Sign-ins**: a passkey's sign-in, a sign-out, and a passkey link's use, with the browser sessions
   each ended. A failed sign-in or link is recorded with no one as its actor.
 - **Credentials**: an API key created, revoked, or revoked by a passkey link, and its first use; a
@@ -1186,9 +1189,9 @@ codex plugin add agention@agention
 
 The database, `agention.db` in the data directory, is the whole of an instance's state: its own key,
 its push key and the devices that receive notifications, your passkeys' records, every thread and
-every session's log, every file attached to a message, and voice's settings with a key saved in
-Settings. A restore keeps every device's notifications working. Voice settings from the environment
-are not in it.
+every session's log, your drafts, every file attached to a message, and voice's settings with a key
+saved in Settings. A restore keeps every device's notifications working. Voice settings from the
+environment are not in it.
 
 `agention backup` writes a consistent copy of it to a new file, while the server runs or not, then
 checks the copy and prints its path, size and schema version:

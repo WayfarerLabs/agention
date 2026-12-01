@@ -73,6 +73,13 @@ export const settledFilter = z
     "Settled threads, those whose latest message settles them: only keeps them alone, and " +
       "hide leaves them out; absent shows them among the rest.",
   );
+export const draftFilter = z
+  .enum(["only", "hide"])
+  .describe(
+    "Threads you have a draft of in the web UI, written and not yet sent: only keeps them " +
+      "alone, archived ones included, and hide leaves them out; absent shows them among the " +
+      "rest. Nothing says what a draft holds.",
+  );
 export const unreadFilter = z
   .boolean()
   .default(false)
@@ -237,7 +244,8 @@ export const branchesFilter = distinctEntries(
 // The operator's filters, across sessions: search, which reaches what messages
 // say; status, unread and archived, as a session's list takes them; the
 // properties of open asks, which one open ask must meet together; whether they
-// are Settled; read by the session, unread or stranded; agents, sessions and
+// are Settled; whether the operator has a draft of them, which finds archived
+// threads too; read by the session, unread or stranded; agents, sessions and
 // topics, several of each, a topic named with its session; the operator's
 // session groups and tags, several of each; and the pull requests and branches
 // the threads' live messages name, several of each. They come in the order the
@@ -251,6 +259,7 @@ const listFilters = {
   effort: effortFilter.optional(),
   settled: settledFilter.optional(),
   unread: queryBoolean(unreadFilter),
+  draft: draftFilter.optional(),
   agent_read: agentReadFilter.optional(),
   agent: queryList(agentsFilter).optional(),
   session: queryList(sessionsFilter).optional(),
@@ -360,7 +369,9 @@ function valueCounts<T extends string>(values: readonly T[]) {
 // with the value chosen. Any status, and every status but open, is counted
 // with the properties of open asks off, as choosing it turns them off; a
 // property's value is counted with status open, as choosing it chooses open,
-// and its any with the status as it is. Each priority is counted chosen
+// and its any with the status as it is. A draft's only counts archived
+// threads too, as choosing it lists them, so its any is not only and hide
+// added up while archived threads have drafts. Each priority is counted chosen
 // alone, so its count holds whatever that filter's own choices are. agent,
 // session and topic list each one holding a thread, each with its own count
 // whatever that filter's own choices are; threads without a topic are no
@@ -384,6 +395,7 @@ export const threadCounts = z.object({
   overdue: z.object({ any: sequence, overdue: sequence }),
   effort: valueCounts(effortFilter.options),
   unread: z.object({ any: sequence, unread: sequence }),
+  draft: valueCounts(draftFilter.options),
   agent_read: valueCounts(agentReadFilter.options),
   include_archived: z.object({ hide: sequence, show: sequence }),
   agent: z.object({

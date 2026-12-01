@@ -549,7 +549,10 @@ describe("agent session routes", () => {
       text,
       detail,
     });
-    expect(answered.body).toEqual({ thread_id: harness.threadId("builder", "main", 1), seq: 3 });
+    expect(answered.body).toMatchObject({
+      thread_id: harness.threadId("builder", "main", 1),
+      seq: 3,
+    });
     for (const read of [harness.signed(approved, "GET", thread()), harness.web("GET", thread())]) {
       const { messages } = (await read).body as ThreadGetResult;
       expect(messages.slice(1).map((message) => [message.text, message.detail])).toEqual([

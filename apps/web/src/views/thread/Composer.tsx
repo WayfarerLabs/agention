@@ -19,13 +19,17 @@ import {
 import { AttachButton } from "../../attach/AttachButton.tsx";
 import { AttachList } from "../../attach/AttachList.tsx";
 import { ConfirmButton, Status, useScrollClearOf } from "../../components.tsx";
-import { type KeptDraft, useDeviceChoice, useDeviceOption } from "../../device.ts";
+import { isEmptyThreadDraft, type ThreadDraft } from "@wayfarerlabs/agention-api";
+import { useDeviceChoice, useDeviceOption } from "../../device.ts";
+import { DraftStatusLine } from "../../drafts/DraftStatus.tsx";
+import { spentRefusal } from "../../drafts/sync.ts";
+import type { DraftState } from "../../drafts/draft-state.ts";
+import type { DraftHolder } from "../../drafts/holder.ts";
 import { otherLabel, quoted } from "../../format.tsx";
 import { IconCheckbox, PickList } from "../../icon-controls.tsx";
 import { Icon, type IconName } from "../../icons.tsx";
 import { useFieldShortcuts } from "../../keyboard.tsx";
 import { useDictationInto } from "../../voice/Dictation.tsx";
-import { useKeptDraft } from "./kept-draft.ts";
 import { type MessageContext, MessageView } from "./Messages.tsx";
 import {
   blank,
@@ -192,6 +196,7 @@ function sentStatus(staged: Staged | undefined): string {
 const sendRowHeight = "--send-row-height";
 
 export function Composer({
+  draft: held,
   writer,
   sending,
   wrote,
@@ -216,13 +221,14 @@ export function Composer({
   loading,
   context,
   files,
-  restored,
   box,
   sendByKey,
   recordingAnswer,
   voiceOn,
   draftsEnded,
 }: {
+  // The draft, which the server keeps, and its holder, which saves it.
+  draft: DraftState<ThreadDraft> & { holder: DraftHolder<ThreadDraft> };
   // Writes to the thread; the page holds it, so a refusal that names an
   // answer's own words shows at their field on the ask's card.
   writer: Writer;
@@ -275,8 +281,6 @@ export function Composer({
   // The files the draft carries, which the page holds beside the text, since
   // an edit loads the files of the message it replaces.
   files: DraftFiles;
-  // The draft this browser kept for the thread, which the page opened with.
-  restored: KeptDraft | undefined;
   // The message box, which the page's reply shortcut puts focus in.
   box: RefObject<HTMLTextAreaElement | null>;
   // Where the composer puts what its Send shortcut does, for the asks'
@@ -297,12 +301,18 @@ export function Composer({
   // meanwhile, or one the page has not shown, makes the write stale instead
   // of being answered unseen. Emptying the composer ends the draft, unless a
   // recording is still to become its text. A draft still in the composer when
-  // a write lands counts from at least the message it wrote, and one this
-  // browser kept from before counts from where it started, or from what the
-  // page shows when that is earlier.
+  // a write lands counts from at least the message it wrote, and one the page
+  // opened with counts from where it started, or from what the page shows when
+  // that is earlier. The draft keeps it.
+  const { holder } = held;
   const [basis, setBasis] = useState(() =>
-    restored === undefined ? undefined : Math.min(restored.basis, shown),
+    isEmptyThreadDraft(held.draft) ? undefined : Math.min(held.draft.basis, shown),
   );
+  useEffect(() => {
+    if (basis !== undefined) {
+      holder.change((current) => (current.basis === basis ? current : { ...current, basis }));
+    }
+  }, [holder, basis]);
   const empty = blank(text) && blank(detail) && files.files.length === 0;
   const [dictating, setDictating] = useState(false);
   // A recording here or on an ask's card.
@@ -312,35 +322,6 @@ export function Composer({
       staged === undefined && empty && !recording ? undefined : (current ?? shown),
     );
   }, [staged, empty, recording, shown]);
-  // Whether the draft the page opened with left something behind, which the
-  // composer says, and the draft keeps saying, until the composer is emptied,
-  // which ends the draft.
-  const [leftBehind, setLeftBehind] = useState(restored?.leftBehind === true);
-  useEffect(() => {
-    if (empty) {
-      setLeftBehind(false);
-    }
-  }, [empty]);
-  // This browser keeps the draft's text and details as they change, and
-  // where it started; not what is staged, attached or being recorded, which
-  // may be gone by the time the draft comes back. A change or an edit loads
-  // the text and details of the message it replaces, which are kept only once
-  // the operator changes them: as they were, they would come back as a new
-  // message the operator never wrote.
-  const replaced = staged?.replaces === undefined ? undefined : context.find(staged.replaces);
-  const asLoaded =
-    replaced !== undefined && text === (replaced.text ?? "") && detail === (replaced.detail ?? "");
-  const keepNow = useKeptDraft(
-    context.target,
-    {
-      text,
-      detail,
-      basis: basis ?? shown,
-      leftBehind:
-        leftBehind || staged !== undefined || files.files.length > 0 || recording || settles,
-    },
-    !(blank(text) && blank(detail)) && !asLoaded,
-  );
   // How many drafts had ended as a recording started, so a transcript that
   // arrives after its draft was discarded is dropped rather than starting a
   // new one.
@@ -358,11 +339,15 @@ export function Composer({
   const id = useId();
   const { attachments, ids: fileIds } = attachmentsOf(files.files);
   const draft = { text, detail, attachments, settles };
-  // What keeps Send waiting: the files, or a recording here or on an ask's
-  // card, whose answer this Send sends.
-  const waiting = sendWait(files.files, recording);
+  // What keeps Send waiting: the files, a recording here or on an ask's card,
+  // whose answer this Send sends, or a discard on its way.
+  const waiting =
+    sendWait(files.files, recording) ??
+    (held.operation === "discard" ? "Waiting for the discard to finish." : undefined);
   const ready = sendable(draft, staged) && waiting === undefined;
-  const canSend = !writer.pending && !loading && !moving && ready;
+  // Send waits while a discard is on its way, and Discard while a send is,
+  // as the draft's holder takes one at a time.
+  const canSend = !writer.pending && !loading && !moving && ready && held.operation === undefined;
   const attach = useRef<HTMLButtonElement>(null);
   // What the composer holds as it stands, for a write whose answer lands
   // after the operator changed it. No recording starts while a write is on
@@ -401,71 +386,90 @@ export function Composer({
   };
 
   const write = async (content: WriteContent) => {
-    const sentText = text;
+    // The draft as sent, which alone leaves it once the write lands.
+    const submitted = holder.snapshot().draft;
     const sentDetail = detail;
-    const sentSettles = settles;
     const sentStaged = staged;
     const sentFiles = fileIds;
-    // Leaving the page keeps the files the write carries.
-    const outcome = await files.carry(
-      sentFiles,
-      () =>
-        writer.missed === undefined
-          ? writer.write(content, basis ?? shown, shown)
-          : writer.readAndWrite(content),
-      (ended) => ended !== undefined && "written" in ended,
-    );
-    if (outcome === undefined) {
-      return;
-    }
-    if ("failed" in outcome) {
-      expireRefused(files, outcome.failed, sentFiles);
-      return;
-    }
-    if ("missed" in outcome) {
-      // What the missed messages made impossible to send goes, and the page
-      // says what; the rest, the text, the detail and the files stay. What is
-      // staged may be what was sent, with answers picked again since, or what
-      // replaced it.
-      const { notice } = restage(outcome.missed);
-      if (notice !== undefined) {
-        setChanged(notice);
+    // The send's operation ends only by sent or resumed (answered), so
+    // whatever happens after the wait, the page is never left holding a send
+    // that is over.
+    let answered = false;
+    const settleWrite = async () => {
+      // The write states the draft's revision, which it ends, keeping the
+      // write's request id: the save waiting is cancelled, since what it would
+      // save is being sent.
+      const outcome = await files.carry(
+        sentFiles,
+        async () => {
+          const forDraft = (requestId: string) => holder.forSend(requestId);
+          return writer.missed === undefined
+            ? writer.write(content, basis ?? shown, shown, forDraft)
+            : writer.readAndWrite(content, forDraft);
+        },
+        (ended) => ended !== undefined && "written" in ended,
+      );
+      // A send refused as spent never lands: the page reads its draft again,
+      // and the words go as a new write.
+      const spent = outcome !== undefined && "failed" in outcome && spentRefusal(outcome.failed);
+      if (outcome === undefined || !("written" in outcome)) {
+        answered = true;
+        holder.resumed({ spent });
       }
-      return;
+      if (outcome === undefined) {
+        return;
+      }
+      if ("failed" in outcome) {
+        expireRefused(files, outcome.failed, sentFiles);
+        if (spent) {
+          holder.readAgain();
+        }
+        return;
+      }
+      if ("missed" in outcome) {
+        // What the missed messages made impossible to send goes, and the page
+        // says what; the rest, the text, the detail and the files stay. What is
+        // staged may be what was sent, with answers picked again since, or what
+        // replaced it.
+        const { notice } = restage(outcome.missed);
+        if (notice !== undefined) {
+          setChanged(notice);
+        }
+        return;
+      }
+      wrote(outcome.written);
+      draftsEnded.current += 1;
+      // Clear only what was sent: text typed meanwhile is a new draft, and so
+      // are files added meanwhile. The draft drops the files sent now too,
+      // before what is left of it is judged, rather than once the page next
+      // renders, which may be after it has gone.
+      files.sent(sentFiles);
+      holder.keepUnsent(submitted);
+      // The Details box folds with the detail it sent; one typed meanwhile
+      // stays in sight.
+      if (latest.current.detail === sentDetail) {
+        setDetailsShown(false);
+      }
+      // What the write did judges what is staged now as missed messages do,
+      // without a word: an answer picked again since to an ask it answered goes.
+      restage([content]);
+      // What is left is a draft of its own, on the revision the write left.
+      setBasis((current) =>
+        current === undefined ? undefined : Math.max(current, outcome.written),
+      );
+      answered = true;
+      holder.sent(outcome.draft);
+      const sent = sentStatus(sentStaged);
+      setStatus(sent);
+      onward(sent, outcome.written);
+    };
+    try {
+      await settleWrite();
+    } finally {
+      if (!answered) {
+        holder.resumed();
+      }
     }
-    wrote(outcome.written);
-    draftsEnded.current += 1;
-    // Clear only what was sent: text typed meanwhile is a new draft, and so
-    // are files added meanwhile.
-    const unsent = (current: string, sent: string) => (current === sent ? "" : current);
-    setText((current) => unsent(current, sentText));
-    setDetail((current) => unsent(current, sentDetail));
-    if (sentSettles) {
-      setSettles(false);
-    }
-    files.sent(sentFiles);
-    // The Details box folds with the detail it sent; one typed meanwhile
-    // stays in sight.
-    if (latest.current.detail === sentDetail) {
-      setDetailsShown(false);
-    }
-    // What the write did judges what is staged now as missed messages do,
-    // without a word: an answer picked again since to an ask it answered goes.
-    const { left } = restage([content]);
-    // What is left is a draft of its own, which leaves behind only what the
-    // composer still holds: what is still staged or files added meanwhile,
-    // not what a draft it was restored from left behind.
-    setLeftBehind(false);
-    keepNow(
-      unsent(latest.current.text, sentText),
-      unsent(latest.current.detail, sentDetail),
-      outcome.written,
-      left !== undefined || latest.current.files.some((file) => !sentFiles.includes(file.id)),
-    );
-    setBasis((current) => (current === undefined ? undefined : Math.max(current, outcome.written)));
-    const sent = sentStatus(sentStaged);
-    setStatus(sent);
-    onward(sent, outcome.written);
   };
 
   // send sends the draft as it stands, after a stale write too, so what the
@@ -530,19 +534,16 @@ export function Composer({
       : undefined;
   const removed = () => box.current?.focus();
 
-  // discard empties the composer, which forgets the draft this browser kept:
-  // what is staged, with what it loaded, the text, the details and the files.
-  const discard = () => {
-    draftsEnded.current += 1;
-    unstage();
-    setText("");
-    setDetail("");
-    setDetailsShown(false);
-    setSettles(false);
-    for (const file of files.files) {
-      files.remove(file.id);
+  // discard ends the draft: what is staged, with what it loaded, the text,
+  // the details and the files, whose uploads go once the server has ended it.
+  const discard = async () => {
+    // A send on its way holds Discard, which the draft's holder would refuse.
+    if (held.operation !== undefined) {
+      return;
     }
+    draftsEnded.current += 1;
     setStatus("");
+    await holder.discard();
     removed();
   };
 
@@ -598,7 +599,7 @@ export function Composer({
           </ol>
           <button
             type="button"
-            disabled={writer.pending}
+            disabled={writer.pending || held.operation !== undefined}
             onClick={resend ? send : () => void readMissed()}
           >
             {resend ? "Mark these read and send again" : "Mark these read"}
@@ -606,13 +607,11 @@ export function Composer({
         </div>
       )}
       <form onSubmit={(event) => event.preventDefault()} onKeyDown={fieldKeys} noValidate>
-        {leftBehind && (
-          <p className="hint" role="note">
-            This browser kept only your draft's text and details, not what it had staged, attached
-            or was recording, nor whether it settled the thread, so sending posts them as a new
-            message.
-          </p>
-        )}
+        <DraftStatusLine
+          state={held}
+          holder={holder}
+          hasDraft={!empty || staged !== undefined || settles}
+        />
         {staged?.kind === "answers" && staged.replaces === undefined ? (
           <ul className="staged">
             {staged.answers.map((each) => (
@@ -743,8 +742,8 @@ export function Composer({
             label="Discard draft"
             confirmLabel="Discard"
             question="Discard this draft, with what it stages and its files?"
-            disabled={writer.pending || loading}
-            onConfirm={discard}
+            disabled={writer.pending || loading || held.operation !== undefined}
+            onConfirm={() => void discard()}
           />
         )}
         {/* What answers Send and dictation show beside them, as the row stays

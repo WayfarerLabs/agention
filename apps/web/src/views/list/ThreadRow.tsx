@@ -26,7 +26,8 @@ import {
   Time,
 } from "../../format.tsx";
 import { Mark } from "../../icons.tsx";
-import { readDraft } from "../../device.ts";
+import { threadKey as draftKey } from "../../drafts/device.ts";
+import { useDraftMark } from "../../drafts/marks.tsx";
 import { currentListView, Link, listHref } from "../../router.tsx";
 import { threadHref } from "../../routes.ts";
 import { CodeLinksMark, RowCodeLink } from "../code-links.tsx";
@@ -106,11 +107,12 @@ function MessageCount({ unread, total }: { unread: number; total: number }) {
 // open, which the operator as its audience answers, the question of the one
 // it leads with: the first in the list's order among those the filters keep;
 // otherwise, muted, that its asks were answered or withdrawn; and whether it
-// is stranded, and why; and whether this browser keeps a draft of a reply to
-// it. The link records the list on screen as it is followed, so the thread
-// page returns to it. While its live messages name several pull requests and
-// branches, a mark among the others counts them; while they name one,
-// beneath the link, that entry, which adds its filter to the list on screen.
+// is stranded, and why; and whether the operator has a draft of a reply to
+// it, the server's or one this device has not saved yet. The link records
+// the list on screen as it is followed, so the thread page returns to it.
+// While its live messages name several pull requests and branches, a mark
+// among the others counts them; while they name one, beneath the link, that
+// entry, which adds its filter to the list on screen.
 //
 // Side by side, the row of the thread open beside the list is marked current,
 // and opening it again moves focus to where opening it lands, in the
@@ -136,6 +138,7 @@ export function ThreadRow({
   list: ListShown;
 }) {
   const href = threadHref(thread.id);
+  const drafted = useDraftMark(draftKey(thread.id));
   const beside = useContext(ListBeside);
   const current = beside?.open === href;
   const left = beside?.left === href;
@@ -231,7 +234,7 @@ export function ThreadRow({
           </Heading>
           <span className="marks">
             <MessageCount unread={thread.unread} total={thread.message_count} />
-            {readDraft(thread) !== undefined && <Mark icon="draft" label="Draft" />}
+            {drafted && <Mark icon="draft" label="Draft" />}
             {thread.archived && <Mark icon="archive" label="Archived" />}
             <CodeLinksMark links={thread.links} />
           </span>

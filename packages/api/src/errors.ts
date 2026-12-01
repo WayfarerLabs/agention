@@ -25,7 +25,8 @@ export const statusByErrorCode = {
   // A request id was reused with different content.
   request_id_conflict: 409,
   // A name the request gives already belongs to another of its kind, as a
-  // group's or a tag's can on the web mount; the error names the input.
+  // group's or a tag's can, or a draft's revision the request builds on is no
+  // longer current; the error names the input.
   conflict: 409,
   // A rate budget is exhausted, or the credential holds as many waits as it
   // may at once.

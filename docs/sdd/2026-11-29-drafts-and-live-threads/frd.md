@@ -54,7 +54,7 @@ sheet keeps it, and **Discard draft** drops it.
 **D3. Kept on the server, the operator's own.** Drafts are kept by the server, so a draft started on
 one device is there on every other, and in backups. They are the operator's alone: agents never see
 a draft or learn that one exists. A draft's contents are read and written only by the web UI; the
-operator API offers D6's filter, which tells a program which threads have drafts but not what they
+general API offers D6's filter, which tells a program which threads have drafts but not what they
 hold.
 
 **D4. Saved as the operator works.** A draft is saved as it changes, with no save action and no
@@ -71,7 +71,7 @@ elsewhere and offers to load it, keeping the operator's own words until they cho
 a device while offline (D4) meets a newer draft the same way when it comes back.
 
 **D6. Finding drafts.** The thread list marks a thread that has a draft and filters by it, with a
-count, kept in the list's address and in saved views, and offered by the operator API. A notifying
+count, kept in the list's address and in saved views, and offered by the general API. A notifying
 view may use the filter, for example to hear when an agent writes in a thread the operator is
 drafting. The filter finds drafts on archived threads too.
 
@@ -192,4 +192,20 @@ Given in Agention, thread 43 of `agention-claude/agention-claude`, 2026-11-30.
    accepting the old resource format indefinitely. Can we do it in such a way that it can be cleanly
    removed in 30 days?" That effort recorded it as its ruling 8. Applied here, D9's move of browser
    drafts ends on the same terms: the per-session key with that effort's cleanup, and the key by
-   thread number 30 days after this effort's drafts ship. Offered for confirmation in thread 43.
+   thread number 30 days after this effort's drafts ship. Asked in thread 43 to confirm "Old browser
+   drafts move to the server for 30 days, then those old-key readers go (D9, ruling 4)?", the
+   operator picked "Yes, 30 days (Recommended)" (2026-11-30).
+5. **The read rule, confirmed.** Asked to confirm R1's rule (about a second on screen plus
+   scrolling, tapping, clicking, or typing while the message is there), the operator picked "Yes,
+   that rule (Recommended)", adding: "And ofc, a message should only be read if it was actually on
+   screen. A new message that is off screen with a scroll that doesn't bring it on screen should
+   stay unread." (2026-11-30)
+6. **Drafts' agent API change waits for the actor API.** Asked "Which effort gets agent API version
+   10: drafts part 2 (#223) or the actor API's one-time cutover?", the operator picked "Drafts waits
+   for the actor API", which the ask described as "Part 2 ships its change inside the actor API's
+   version 10." (2026-11-30) R5's version change therefore ships with the actor API's cutover, and
+   P2 merges no earlier.
+7. **Two tabs, two copies.** Asked "Two tabs on one device share a draft's saved copy, so a crashed
+   tab can lose its words: record the limit with a follow-up issue, or fix it in #220?", the
+   operator picked "Fix it in #220" (2026-11-30). D4 and D5 hold between tabs on one device as they
+   do between devices: each tab's unconfirmed words are kept apart and met through the choice.

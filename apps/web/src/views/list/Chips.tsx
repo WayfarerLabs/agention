@@ -168,6 +168,11 @@ export function chipsOf(view: ThreadsView, known?: GroupsAndTags): Chip[] {
       label: plain("Unread"),
       remove: { unread: false },
     })),
+    ...chip(view.draft, (draft) => ({
+      key: "draft",
+      label: plain(draft === "only" ? "Drafts only" : "Drafts hidden"),
+      remove: { draft: undefined },
+    })),
     ...chip(view.agent_read, (read) => ({
       key: "agent_read",
       label: plain(read === "stranded" ? "Stranded" : "Unread by agent"),

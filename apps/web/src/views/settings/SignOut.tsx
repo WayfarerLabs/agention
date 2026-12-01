@@ -2,7 +2,7 @@ import type { SessionState } from "@wayfarerlabs/agention-api";
 import { request } from "../../api.ts";
 import { Failure } from "../../components.tsx";
 import { useAction } from "../../data.ts";
-import { forgetDrafts } from "../../device.ts";
+import { forgetDrafts } from "../../drafts/device.ts";
 import { forgetNotificationsHere } from "../../push/subscription.ts";
 import { navigate } from "../../router.tsx";
 import { useSession } from "../../session.tsx";
