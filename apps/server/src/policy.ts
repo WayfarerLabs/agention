@@ -142,7 +142,7 @@ export const rules = Object.freeze({
     notifyView: browser,
     stopNotifying: browser,
     // The operator's drafts, kept to a passkey's sign-in, so only the web UI
-    // reads and writes them (ADR 0012).
+    // reads and writes them (ADR 0014).
     listDrafts: browser,
     readThreadDraft: browser,
     saveThreadDraft: browser,

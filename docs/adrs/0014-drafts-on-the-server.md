@@ -1,4 +1,4 @@
-# 12. Drafts live on the server
+# 14. Drafts live on the server
 
 Date: 2026-11-30
 

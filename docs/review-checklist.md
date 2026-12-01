@@ -401,7 +401,7 @@ never the path the client sent. A new write joins the coverage test,
 `apps/server/src/audit/coverage.test.ts`, which fails on a `POST` declaration or a web route without
 a driver, and its event validates against the pinned OCSF schemas; an action that records nothing
 joins its one list of read marks only by a maintainer's decision, and the draft operations' drivers
-record no events, by the decision ADR 0012 records: a draft changes nothing anyone else sees. The
+record no events, by the decision ADR 0014 records: a draft changes nothing anyone else sees. The
 log stays append-only: its triggers allow only an open failure's count to change and only the oldest
 event, once every sink's cursor has passed it, to be removed. Sinks are configured only by `serve`
 options, none of which takes a secret, and no API key, agent or browser can change one; a sink's
@@ -439,7 +439,7 @@ mechanics leaving the web mount, and a worker that navigates to or fetches a URL
 ## A22. The operator's drafts
 
 The server keeps the operator's drafts, one per thread and one per session for a new thread (ADR
-0012; `SECURITY.md` "Drafts live on the server"; `docs/architecture.md` "Drafts"). Their operations
+0014; `SECURITY.md` "Drafts live on the server"; `docs/architecture.md` "Drafts"). Their operations
 are under `drafts:read` and `drafts:write`, scopes no key may hold, and the authorization policy
 keeps them to a passkey's sign-in, so no API key or agent reaches one, and an agent learns nothing
 of a draft until it is sent; the thread list's `draft` filter and its counts say only whether one
