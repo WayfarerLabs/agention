@@ -1,7 +1,7 @@
 import { readdirSync, realpathSync, writeFileSync } from "node:fs";
 import { open } from "node:fs/promises";
 import path from "node:path";
-import { maxLinks, maxUrlLength } from "@wayfarerlabs/agention-api";
+import { maxLinks, maxUrlLength, type SessionsPage } from "@wayfarerlabs/agention-api";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { maxResultBytes } from "./fit.ts";
 import { agent, BridgeHarness, session, type TestBridge } from "./test-harness.ts";
@@ -15,6 +15,9 @@ import { agent, BridgeHarness, session, type TestBridge } from "./test-harness.t
 // general API works through every tool. The server starts with another
 // session's threads, so a thread's number differs from its number within the
 // session.
+
+// The header in which a release calling the agent API states its version.
+const agentApiHeader = "Agention-Agent-API";
 
 // isAgentApiPath says whether a path is the agent API's.
 const isAgentApiPath = (pathname: string) => /^\/api\/agent(?:\/|$)/.test(pathname);
@@ -91,7 +94,8 @@ describe.each(versions)("the bridge released as %s", (version) => {
           );
         }
         expect(paths.every(isAgentApiPath)).toBe(true);
-        expect(recorded(harness)).toEqual(before);
+        expect([recorded(harness), stated(harness)]).toEqual([before, undefined]);
+        await recordsItsVersion(harness, bridge);
         return;
       }
       harness.beforeRequest = undefined;
@@ -100,16 +104,54 @@ describe.each(versions)("the bridge released as %s", (version) => {
   );
 });
 
-// recorded reads what a call could record: its registrations, its audit
-// events, failures included, and its sessions seen, with the general API
-// version each was seen speaking.
+// recorded reads what a call could record but a version: its registrations,
+// its audit events, failures included, and its sessions seen.
 function recorded(harness: BridgeHarness): unknown {
   const { db } = harness.server.fixture;
   return {
     registrations: db.prepare("SELECT * FROM registrations").all(),
     audit: db.prepare("SELECT count(*) AS n FROM audit_events").get(),
-    seen: db.prepare("SELECT last_seen_at, general_api_version FROM sessions").all(),
+    seen: db.prepare("SELECT last_seen_at FROM sessions").all(),
   };
+}
+
+// stated reads the API version the release's session's bridge last stated,
+// undefined while the session does not exist.
+function stated(harness: BridgeHarness): number | null | undefined {
+  const row = harness.server.fixture.db
+    .prepare(
+      `SELECT s.api_version FROM sessions s JOIN agents a ON a.id = s.agent_id
+       WHERE a.name = ? AND s.name = ?`,
+    )
+    .get(agent, session) as { api_version: number | null } | undefined;
+  return row?.api_version;
+}
+
+// recordsItsVersion approves the key a release calling the agent API made, as
+// the operator would once a current bridge registered it, and checks that the
+// release's next call, refused as before, records on its session the agent
+// API version it states, none reading as 1, and nothing else, so the sessions
+// view marks its bridge too old.
+async function recordsItsVersion(harness: BridgeHarness, bridge: TestBridge): Promise<void> {
+  const { api, key } = harness.asAgent();
+  await api.request(key, { method: "POST", path: "/registrations", body: { agent, session } });
+  await harness.approve(key.publicKey);
+  const approved = recorded(harness);
+  const sent: string[] = [];
+  harness.beforeRequest = (request) => {
+    sent.push(request.headers.get(agentApiHeader) ?? "1");
+  };
+  const refused = await bridge.call("thread_list");
+  harness.beforeRequest = undefined;
+  expect(refused.isError).toBe(true);
+  expect(new Set(sent).size).toBe(1);
+  expect(recorded(harness)).toEqual(approved);
+  expect(stated(harness)).toBe(Number(sent[0]));
+  const page = (await harness.server.web("GET", "/sessions")).body as SessionsPage;
+  const shown = page.agents
+    .find((each) => each.agent === agent)
+    ?.sessions.find((each) => each.session === session);
+  expect(shown?.bridge_version).toBe("too_old");
 }
 
 // driveEveryTool works a release that the server serves through every tool

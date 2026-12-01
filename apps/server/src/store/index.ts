@@ -34,7 +34,7 @@ export { archiveThread, bulkArchive, bulkRead, markRead, markUnread } from "./ma
 export { type Channel, everySession, SessionNotifier, type WaitOutcome } from "./notifier.ts";
 export { maxOperatorWaits, OperatorWaits } from "./operator-waits.ts";
 export { actOnMatchingThreads, actOnThreads } from "./thread-actions.ts";
-export { markSeen } from "./presence.ts";
+export { markSeen, recordRefusedVersion } from "./presence.ts";
 export {
   approveRegistration,
   findRegistrationByKey,

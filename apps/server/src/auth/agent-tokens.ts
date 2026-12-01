@@ -54,6 +54,26 @@ function keyIdOf(authorization: string | undefined): { token: string; kid: Publi
   return { token, kid: kid.data };
 }
 
+// signedPayload checks the token's signature against the public key and
+// answers its claims as text.
+async function signedPayload(token: string, key: PublicKey): Promise<string> {
+  let payload: Uint8Array;
+  try {
+    const verifier = await importJWK({ kty: "OKP", crv: "Ed25519", x: key }, "EdDSA");
+    ({ payload } = await compactVerify(token, verifier, { algorithms: ["EdDSA"] }));
+  } catch {
+    throw unauthenticated("the agent token is not signed by the key its kid names");
+  }
+  return new TextDecoder().decode(payload);
+}
+
+// inLifetime says whether a token's exp, in seconds, is after now and at most
+// maxTokenLifetime ahead of it.
+function inLifetime(exp: number, now: number): boolean {
+  const expires = exp * 1000;
+  return expires > now && expires <= now + maxTokenLifetime;
+}
+
 // verifySignedBy checks the token's signature against the public key and its
 // claims against the binding and the clock.
 async function verifySignedBy(
@@ -62,23 +82,14 @@ async function verifySignedBy(
   binding: TokenBinding,
   now: number,
 ): Promise<void> {
-  let payload: Uint8Array;
-  try {
-    const verifier = await importJWK({ kty: "OKP", crv: "Ed25519", x: key }, "EdDSA");
-    ({ payload } = await compactVerify(token, verifier, { algorithms: ["EdDSA"] }));
-  } catch {
-    throw unauthenticated("the agent token is not signed by the key its kid names");
-  }
-  const decoded = new TextDecoder().decode(payload);
-  const claims = boundClaims(decoded, binding);
+  const claims = boundClaims(await signedPayload(token, key), binding);
   if (claims.aud !== binding.audience) {
     throw unauthenticated(
       `the agent token is for another audience; this server's general API takes ` +
         `tokens for ${binding.audience}`,
     );
   }
-  const expires = claims.exp * 1000;
-  if (!(expires > now && expires <= now + maxTokenLifetime)) {
+  if (!inLifetime(claims.exp, now)) {
     throw unauthenticated(
       "the agent token has expired or expires more than five minutes ahead; " +
         "check the agent machine's clock",
@@ -153,4 +164,67 @@ export async function authenticateAgent(
     }
     throw error;
   }
+}
+
+// approvedSigner answers the approved registration whose key signed a token
+// made as the binding says, or undefined for any other request: no token, one
+// it cannot read, an unknown key or one whose registration is not approved,
+// or a token that does not verify. It never throws on the request's account.
+// It looks the key up before it verifies the signature, so a token naming a
+// key no approved registration holds costs one indexed lookup.
+export async function approvedSigner(
+  db: Database,
+  authorization: string | undefined,
+  binding: TokenBinding,
+  now: number,
+): Promise<number | undefined> {
+  return approvedSignerOf(db, authorization, (token, key) =>
+    verifySignedBy(token, key, binding, now).then(
+      () => true,
+      () => false,
+    ),
+  );
+}
+
+// approvedRetiredSigner answers, as approvedSigner does, the approved
+// registration whose key signed a token as every bridge released before the
+// general API made one for the agent API: aud the server's origin, exactly,
+// and exp within maxTokenLifetime of now, naming no request.
+export async function approvedRetiredSigner(
+  db: Database,
+  authorization: string | undefined,
+  origin: string,
+  now: number,
+): Promise<number | undefined> {
+  return approvedSignerOf(db, authorization, async (token, key) => {
+    try {
+      const claims = JSON.parse(await signedPayload(token, key)) as {
+        aud?: unknown;
+        exp?: unknown;
+      };
+      return claims.aud === origin && typeof claims.exp === "number" && inLifetime(claims.exp, now);
+    } catch {
+      return false;
+    }
+  });
+}
+
+// approvedSignerOf reads the key a token names, finds its approved
+// registration, and only then asks verify whether the token holds.
+async function approvedSignerOf(
+  db: Database,
+  authorization: string | undefined,
+  verify: (token: string, key: PublicKey) => Promise<boolean>,
+): Promise<number | undefined> {
+  let named: { token: string; kid: PublicKey };
+  try {
+    named = keyIdOf(authorization);
+  } catch {
+    return undefined;
+  }
+  const registration = findRegistrationByKey(db, named.kid);
+  if (registration?.status !== "approved") {
+    return undefined;
+  }
+  return (await verify(named.token, named.kid)) ? registration.id : undefined;
 }

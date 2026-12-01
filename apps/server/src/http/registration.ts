@@ -13,28 +13,42 @@ import { bindingOf } from "./verifiers.ts";
 // The registration route, which the general API serves, and marking a
 // session seen, which its calls and every signed request do.
 
-// The least time between two logged failures to mark a session seen.
+// The least time between two logged failures to record what a session's call
+// stated, its being seen or the API version it speaks.
 export const seenFailureLogInterval = 60_000;
+
+// failureLogger answers a function that logs a failure to record what a
+// session's call stated, as what says. Such a record is advisory, so the call
+// goes on. A failure that lasts, such as a full or busy database, recurs on
+// every call, so it is logged at most once a minute, by the store's clock.
+export function failureLogger(
+  store: Store,
+  log: (message: string) => void,
+  what: string,
+): (error: unknown) => void {
+  let loggedAt: number | undefined;
+  return (error) => {
+    const now = store.clock();
+    if (loggedAt === undefined || now - loggedAt >= seenFailureLogInterval) {
+      loggedAt = now;
+      log(`cannot ${what}: ${(error as Error).stack ?? String(error)}`);
+    }
+  };
+}
 
 // seenMarker answers the function that marks the session an approved
 // registration acts for as seen, speaking the general API version its call
-// states. Last seen is advisory, so a failure to stamp it is logged and the
-// call goes on. A failure that lasts, such as a full or busy database, recurs
-// on every call, so it is logged at most once a minute, by the store's clock.
+// states, logging a failure as failureLogger does.
 export function seenMarker(
   store: Store,
   log: (message: string) => void,
 ): (registrationId: number, generalApiVersion: number) => void {
-  let failureLoggedAt: number | undefined;
+  const failed = failureLogger(store, log, "mark a session seen");
   return (registrationId, generalApiVersion) => {
     try {
       markSeen(store, registrationId, generalApiVersion);
     } catch (error) {
-      const now = store.clock();
-      if (failureLoggedAt === undefined || now - failureLoggedAt >= seenFailureLogInterval) {
-        failureLoggedAt = now;
-        log(`cannot mark a session seen: ${(error as Error).stack ?? String(error)}`);
-      }
+      failed(error);
     }
   };
 }

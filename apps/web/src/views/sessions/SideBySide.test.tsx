@@ -210,7 +210,11 @@ describe("side by side, at a desktop's width", () => {
 
   it("warns in the open pane of a session whose bridge is behind the server, and in no other", async () => {
     const behind = (session: string) =>
-      sessionSummary({ session, status, bridge_behind: session === "side" });
+      sessionSummary({
+        session,
+        status,
+        bridge_version: session === "side" ? "behind" : "current",
+      });
     serve([
       { agent: "builder", tags: [], truncated: false, sessions: ["main", "side"].map(behind) },
     ]);

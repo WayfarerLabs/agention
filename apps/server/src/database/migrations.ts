@@ -914,11 +914,12 @@ export const migrations: readonly string[] = [
   END;
   `,
   `
-  -- The general API version the session's latest call by an approved key
-  -- stated, from which the sessions read derives whether its bridge is behind
-  -- the server. NULL until its first such call; every earlier session starts
-  -- with NULL and records one on its next call.
-  ALTER TABLE sessions ADD COLUMN general_api_version INTEGER
-    CHECK (general_api_version >= 1);
+  -- The API version the session's bridge last stated on a call by its
+  -- approved key, whether the server served it or refused it: one line of
+  -- versions, the agent API's 1 to 9 and the general API's from 10. The
+  -- sessions read derives from it how the bridge stands with the server. NULL
+  -- until its first such call; every earlier session starts with NULL and
+  -- records one on its next call.
+  ALTER TABLE sessions ADD COLUMN api_version INTEGER CHECK (api_version >= 1);
   `,
 ];

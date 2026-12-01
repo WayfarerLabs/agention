@@ -224,9 +224,9 @@ export class Fixture {
   }
 
   // seen marks the agent's session seen now, as each of its calls does,
-  // speaking the general API version given, this release's by default.
-  seen(agent: Agent, generalApiVersion: number = generalApi.version): void {
-    markSeen(this.store, agent.registrationId, generalApiVersion);
+  // speaking the API version given, this release's by default.
+  seen(agent: Agent, apiVersion: number = generalApi.version): void {
+    markSeen(this.store, agent.registrationId, apiVersion);
   }
 
   // createThread creates a thread from fields the schema parses, by default

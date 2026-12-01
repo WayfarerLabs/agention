@@ -2367,6 +2367,12 @@
                       "minimum": 0,
                       "maximum": 9007199254740991,
                       "description": "The registrations waiting for approval; absent for a caller without sessions:read."
+                    },
+                    "refused_bridges": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991,
+                      "description": "The live sessions whose bridge_version is too_old or too_new, whose calls the server refuses; absent for a caller without sessions:read."
                     }
                   },
                   "required": [
@@ -9712,9 +9718,15 @@
               "blocking_count"
             ]
           },
-          "bridge_behind": {
-            "type": "boolean",
-            "description": "Whether the session's Agention bridge is older than the server: the session is live, holding an approved registration and not stopped, and its latest call stated an older general API version than the server's, so it cannot use everything the server offers. The fix is to update the Agention plugin, or agention-mcp where it runs on its own, on the agent's host to its newest release and restart the session. False for a session with no call recorded, and for one stopped or with no approved registration until it is live again."
+          "bridge_version": {
+            "type": "string",
+            "enum": [
+              "current",
+              "behind",
+              "too_old",
+              "too_new"
+            ],
+            "description": "How the API version the session's Agention bridge last stated, on a call by its approved key, stands with the server's: current; behind, served but older than the server's own, so the bridge cannot use everything the server offers; too_old, older than any the server serves, so its calls are refused; or too_new, newer than the server's, so its calls are refused. Behind and too old are fixed by updating the Agention plugin, or agention-mcp where it runs on its own, on the agent's host and restarting the session; too new by upgrading the server or pinning the plugin to the server's release. Absent while the session is not live, stopped or without an approved registration, and before its bridge has stated a version."
           }
         },
         "required": [
@@ -9725,8 +9737,7 @@
           "registrations",
           "unread_updates",
           "threads",
-          "open_asks",
-          "bridge_behind"
+          "open_asks"
         ]
       },
       "SessionUpdate": {

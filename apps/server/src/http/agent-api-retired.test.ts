@@ -1,4 +1,5 @@
 import { generalApi, generalApiHeader } from "@wayfarerlabs/agention-api";
+import { generateKeyPairSync } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { maxBodyBytes } from "./app.ts";
 import { defaultRates } from "./rates.ts";
@@ -10,6 +11,7 @@ import {
   newThread,
   origin,
   type Response,
+  type TokenOptions,
 } from "./test-harness.ts";
 
 // The header in which a bridge released before the general API states the
@@ -38,24 +40,26 @@ afterEach(() => {
 
 // asReleasedBridge makes a request on the agent API as a bridge released
 // before the general API made it: a token for the server's origin alone,
-// stating the newest agent API version.
+// stating the agent API version given, the newest by default, or none.
 async function asReleasedBridge(
   key: AgentKey,
   method: string,
   path: string,
   body?: unknown,
+  options: { version?: string | null; token?: TokenOptions } = {},
 ): Promise<Response> {
+  const { version = "9", token = {} } = options;
   return harness.request(method, path, {
     body,
     headers: {
-      authorization: `Bearer ${await harness.token(key, { claims: { aud: origin } })}`,
-      [agentApiHeader]: "9",
+      authorization: `Bearer ${await harness.token(key, { claims: { aud: origin }, ...token })}`,
+      ...(version === null ? {} : { [agentApiHeader]: version }),
     },
   });
 }
 
-// What a call could record: an audit event, a registration, or a session
-// seen.
+// What a call could record but the version: an audit event, a registration,
+// or a session seen.
 function recorded(): unknown {
   const count = (table: string) =>
     harness.fixture.db.prepare(`SELECT count(*) AS n FROM ${table}`).get();
@@ -66,6 +70,17 @@ function recorded(): unknown {
   };
 }
 
+// The API version builder/main's bridge last stated.
+const stated = () =>
+  (
+    harness.fixture.db
+      .prepare(
+        `SELECT api_version FROM sessions
+         WHERE name = 'main' AND agent_id = (SELECT id FROM agents WHERE name = 'builder')`,
+      )
+      .get() as { api_version: number | null }
+  ).api_version;
+
 function expectRetired(response: Response): void {
   expect([response.status, codeOf(response)]).toEqual([400, "unsupported_version"]);
   // 10, above every released bridge's version, whatever the general API's.
@@ -74,7 +89,7 @@ function expectRetired(response: Response): void {
 }
 
 describe("the agent API's place", () => {
-  it("refuses every method on every path under it with the fix, recording nothing", async () => {
+  it("refuses every method on every path under it with the fix, recording nothing but the version", async () => {
     const before = recorded();
     const paths = [
       "/api/agent",
@@ -105,6 +120,43 @@ describe("the agent API's place", () => {
       }),
     );
     expect(recorded()).toEqual(before);
+    expect(stated()).toBe(9);
+  });
+
+  it("records the version an approved key's token states, 1 when it states none, the answer unchanged", async () => {
+    const path = "/api/agent/s/builder/main/threads";
+    const before = recorded();
+    const anonymous = await harness.request("GET", path);
+    for (const [version, as] of [
+      [null, 1],
+      ["5", 5],
+      ["8", 8],
+    ] as const) {
+      const answer = await asReleasedBridge(approved, "GET", path, undefined, { version });
+      expectRetired(answer);
+      expect(answer.body).toEqual(anonymous.body);
+      expect([version, stated()]).toEqual([version, as]);
+    }
+    expect(recorded()).toEqual(before);
+  });
+
+  it("records nothing for a token no approved key signed as those bridges did, or a version that API never had", async () => {
+    const path = "/api/agent/s/builder/main/threads";
+    const pending = newAgentKey();
+    await harness.register(pending, "builder", "pending");
+    const { privateKey: other } = generateKeyPairSync("ed25519");
+    for (const [why, key, options] of [
+      ["an unknown key", newAgentKey(), {}],
+      ["a key waiting for approval", pending, {}],
+      ["another key's signature", approved, { token: { signWith: other } }],
+      ["the general API's audience", approved, { token: { claims: { aud: `${origin}/api/` } } }],
+      ["an expired token", approved, { token: { claims: { aud: origin, exp: 1 } } }],
+      ["version 10, the general API's", approved, { version: "10" }],
+      ["a version that is none", approved, { version: "nine" }],
+    ] as const) {
+      expectRetired(await asReleasedBridge(key, "GET", path, undefined, options));
+      expect([why, stated()]).toEqual([why, null]);
+    }
   });
 
   it("refuses a body over the bound with the fix, as an upload or as a request", async () => {

@@ -415,15 +415,27 @@ describe("the sessions view", () => {
     expect(statusAge("spare")).toBeUndefined();
   });
 
-  it("warns on the row of a session whose bridge is behind the server, and on no other", async () => {
+  it("says on a session's row how its bridge stands with the server, and nothing while it is current", async () => {
+    const standings = ["behind", "too_old", "too_new", "current", undefined] as const;
     await open([
-      agent("builder", [
-        sessionSummary({ bridge_behind: true }),
-        sessionSummary({ session: "side" }),
-      ]),
+      agent(
+        "builder",
+        standings.map((standing, index) =>
+          sessionSummary({
+            session: `s${index}`,
+            ...(standing === undefined ? {} : { bridge_version: standing }),
+          }),
+        ),
+      ),
     ]);
-    expect(row("main").querySelector(":scope > .notice.warning")).not.toBeNull();
-    expect(row("side").querySelector(".notice")).toBeNull();
+    // Each session's notices, by their tone, each a direct child of its row.
+    const tones = standings.map((_, index) =>
+      Array.from(row(`s${index}`).querySelectorAll(":scope > .notice")).map((notice) =>
+        ["warning", "danger"].filter((tone) => notice.classList.contains(tone)),
+      ),
+    );
+    expect(tones).toEqual([[["warning"]], [["danger"]], [["danger"]], [], []]);
+    expect(row("s3").querySelector(".notice")).toBeNull();
   });
 
   it("follows a header's chip to its threads, folding nothing, and folds by the chevron", async () => {

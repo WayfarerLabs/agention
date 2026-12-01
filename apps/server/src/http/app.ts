@@ -16,6 +16,7 @@ import { serveApiDocs } from "./api-docs.ts";
 import { diagramFramePath, serveDiagramFrame } from "./diagram-frame.ts";
 import { generalApi } from "./general-api.ts";
 import { requireGeneralApi, stateGeneralApiVersion } from "./general-api-version.ts";
+import { refusedVersions } from "./refused-versions.ts";
 import type { Services } from "./operations.ts";
 import { declaredOwn } from "./own-headers.ts";
 import { defaultRates, RateBudgets, RateLimitedError, type Rates } from "./rates.ts";
@@ -118,6 +119,7 @@ export function createApp(options: AppOptions): Hono {
   const shutdown = options.shutdown ?? new AbortController().signal;
   const log = options.log ?? ((message: string) => process.stderr.write(`agention: ${message}\n`));
   const recordFailure = failureRecorder(store, log);
+  const refused = refusedVersions({ store, origin, log });
   const app = new Hono();
 
   app.use(securityHeaders(origin));
@@ -137,9 +139,11 @@ export function createApp(options: AppOptions): Hono {
   });
 
   // A bridge released before the general API is told to update its plugin,
-  // before any check of its request.
-  app.all("/api/agent", agentApiRetired);
-  app.all("/api/agent/*", agentApiRetired);
+  // before any check of its request, its version recorded for an approved
+  // key's token.
+  const retired = agentApiRetired(refused);
+  app.all("/api/agent", retired);
+  app.all("/api/agent/*", retired);
 
   // A body must declare its length, so its size is known before anything is
   // read and before authentication runs.
@@ -173,7 +177,7 @@ export function createApp(options: AppOptions): Hono {
     (isUploadRequest(c.req.method, c.req.url) ? fileLimit : requestLimit)(c, next),
   );
   // The general API's checks, on its paths alone, before any of its routes.
-  app.use(requireGeneralApi);
+  app.use(requireGeneralApi(refused));
 
   const services: Services = {
     voiceEnvironment: options.voiceEnvironment ?? {},
