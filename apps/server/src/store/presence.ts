@@ -23,11 +23,11 @@ const approvedSession = `id = (
 // seen is after now, so a clock stepped back never holds it still, and
 // records the version whenever it differs from the one recorded, whatever
 // the minute; a call that changes neither writes nothing. A served call also
-// clears when a call was last refused, which a later refusal of the version
-// it served must not inherit. The general API
-// calls it on every call by an approved key, before the call's own work, in a
-// transaction of its own, so a call refused later still counts. A
-// registration that is not approved as it runs marks nothing.
+// clears where a refused call was recorded, which a later refusal of the
+// version it served must not inherit. The general API calls it on every call
+// by an approved key, before the call's own work, in a transaction of its
+// own, so a call refused later still counts. A registration that is not
+// approved as it runs marks nothing.
 export function markSeen(store: Store, registrationId: number, apiVersion: number): void {
   const { db } = store;
   const due = "(last_seen_at IS NULL OR last_seen_at <= :now - :step OR last_seen_at > :now)";
@@ -36,9 +36,9 @@ export function markSeen(store: Store, registrationId: number, apiVersion: numbe
       `UPDATE sessions SET
          last_seen_at = CASE WHEN ${due} THEN :now ELSE last_seen_at END,
          api_version = :version,
-         refused_at = NULL
+         refused_at_seq = NULL
        WHERE ${approvedSession}
-         AND (${due} OR api_version IS NOT :version OR refused_at IS NOT NULL)`,
+         AND (${due} OR api_version IS NOT :version OR refused_at_seq IS NOT NULL)`,
     ).run({
       now: store.clock(),
       registration: registrationId,
@@ -50,12 +50,13 @@ export function markSeen(store: Store, registrationId: number, apiVersion: numbe
 
 // recordRefusedVersion records the API version a call by a registration
 // stated when the server refused the call for that version, on the session it
-// acts for, and when that happened, kept to the minute as last seen is:
-// writing when the version differs from the one recorded, when the stamp is
-// due, or when the session's latest status entry is not before the stamp, so
-// a refused call after a stop always counts, as bridgeVersionOf reads it; and
-// nothing otherwise. A refused call leaves the last seen as it was: it did
-// nothing on the session. A registration that is not approved as it runs
+// acts for, with where in the session's status log it came: the sequence of
+// its latest entry then, 0 with none, which bridgeVersionOf compares a stop
+// with. It writes when the version differs from the one recorded or a status
+// entry has arrived since, and nothing otherwise, so it writes no more often
+// than the calls that log status or change the version, which are served and
+// spend their own budgets. A refused call leaves the last seen as it was: it
+// did nothing on the session. A registration that is not approved as it runs
 // records nothing.
 export function recordRefusedVersion(
   store: Store,
@@ -63,25 +64,16 @@ export function recordRefusedVersion(
   apiVersion: number,
 ): void {
   const { db } = store;
-  const due = "(refused_at IS NULL OR refused_at <= :now - :step OR refused_at > :now)";
-  // The latest entry's time, by the log's primary key, the entry
-  // bridgeVersionOf compares the stamp with. An entry in the stamp's own
-  // millisecond does not count as before it there, so it is stamped again.
-  const latest = `(
-    SELECT u.created_at FROM session_updates u WHERE u.session_id = sessions.id
-    ORDER BY u.seq DESC LIMIT 1
+  // The latest entry's sequence, by the log's primary key.
+  const latest = `COALESCE(
+    (SELECT max(u.seq) FROM session_updates u WHERE u.session_id = sessions.id), 0
   )`;
   db.transaction(() => {
     db.prepare(
-      `UPDATE sessions SET api_version = :version, refused_at = :now
+      `UPDATE sessions SET api_version = :version, refused_at_seq = ${latest}
        WHERE ${approvedSession}
-         AND (api_version IS NOT :version OR ${due} OR ${latest} >= refused_at)`,
-    ).run({
-      now: store.clock(),
-      registration: registrationId,
-      step: seenStep,
-      version: apiVersion,
-    });
+         AND (api_version IS NOT :version OR refused_at_seq IS NOT ${latest})`,
+    ).run({ registration: registrationId, version: apiVersion });
   });
 }
 
@@ -93,9 +85,9 @@ export function recordRefusedVersion(
 // registration and has not stopped, as threadsSeen's stranded test reads it
 // (thread-reads.ts), which restarting the session does not fix. A stopped
 // session whose bridge the server refuses is live again once a refused call
-// came after its stop, strictly, since that bridge can report no new state;
-// a refusal in the stop's own millisecond is not after it, and
-// recordRefusedVersion stamps the next one again. The
+// was recorded with the stop already its latest status entry, since that
+// bridge can report no new state; the log's order decides, never the clock,
+// so a refusal and a stop in one millisecond are told apart. The
 // server's versions are read here, never stored, so once an upgrade moves
 // them every live session recorded at an old version stands as it now does,
 // before it calls again; a stopped one then waits for a refused call.
@@ -108,7 +100,7 @@ export function bridgeVersionOf(sessions: string): string {
         SELECT 1 FROM registrations r WHERE r.session_id = ${s}.id AND r.status = 'approved'
       )
       OR (
-        SELECT u.state = 'stopped' AND NOT (${refused} AND COALESCE(${s}.refused_at > u.created_at, 0))
+        SELECT u.state = 'stopped' AND NOT (${refused} AND COALESCE(${s}.refused_at_seq >= u.seq, 0))
         FROM session_updates u WHERE u.session_id = ${s}.id
         ORDER BY u.seq DESC LIMIT 1
       ) IS 1

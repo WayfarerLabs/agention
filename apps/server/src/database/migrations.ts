@@ -922,11 +922,13 @@ export const migrations: readonly string[] = [
   -- records one on its next call.
   ALTER TABLE sessions ADD COLUMN api_version INTEGER CHECK (api_version >= 1);
 
-  -- When a call by the session's approved key was last refused for its
-  -- version, kept to the minute, so a stopped session whose refused bridge
-  -- resumes is marked though it cannot report a new state. NULL until the
-  -- first such call.
-  ALTER TABLE sessions ADD COLUMN refused_at INTEGER;
+  -- The sequence of the session's latest status entry, 0 with none, when a
+  -- call by its approved key was last recorded as refused for its version,
+  -- so a stopped session whose refused bridge resumes is marked though it
+  -- cannot report a new state: the stop came before the refusal when its
+  -- entry is at or below this. NULL until the first such call, and again
+  -- after a served one.
+  ALTER TABLE sessions ADD COLUMN refused_at_seq INTEGER CHECK (refused_at_seq >= 0);
 
   -- The approved registrations of each session, which the reads ask after
   -- for every session they show: whether it holds an approved credential.

@@ -678,7 +678,7 @@ describe("a database an earlier release wrote", () => {
     browser_sessions: ["id"],
     thread_marks: ["notified_seq"],
     messages: ["settles", "method"],
-    sessions: ["api_version", "refused_at"],
+    sessions: ["api_version", "refused_at_seq"],
   };
 
   // earlier keeps the tables of rows that a database had before it was opened
