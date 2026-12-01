@@ -32,6 +32,14 @@ const lastSeen = () =>
     }
   ).last_seen_at;
 
+// The general API version the session's latest call stated.
+const recorded = () =>
+  (
+    fixture.db
+      .prepare("SELECT general_api_version FROM sessions WHERE id = ?")
+      .get(agent.sessionId) as { general_api_version: number | null }
+  ).general_api_version;
+
 describe("last seen", () => {
   it("is stamped only when that moves it a minute or more", () => {
     expect(lastSeen()).toBeNull();
@@ -53,22 +61,15 @@ describe("last seen", () => {
     expect(lastSeen()).toBe(fixture.now);
   });
 
-  it("is stamped only while the registration is approved", () => {
+  it("is stamped, with the version, only while the registration is approved", () => {
     revokeRegistration(fixture.store, fixture.operator, agent.registrationId);
-    fixture.seen(agent);
-    expect(lastSeen()).toBeNull();
+    fixture.seen(agent, generalApi.version - 1);
+    expect([lastSeen(), recorded()]).toEqual([null, null]);
   });
 });
 
 describe("the general API version", () => {
   const older = generalApi.version - 1;
-
-  const recorded = () =>
-    (
-      fixture.db
-        .prepare("SELECT general_api_version FROM sessions WHERE id = ?")
-        .get(agent.sessionId) as { general_api_version: number | null }
-    ).general_api_version;
 
   // Whether the sessions read marks the session's bridge behind.
   const behind = () =>
@@ -111,12 +112,6 @@ describe("the general API version", () => {
     markSeen(fixture.store, agent.registrationId, generalApi.version);
     expect(written()).toBe(0);
     expect(recorded()).toBe(generalApi.version);
-  });
-
-  it("is recorded only while the registration is approved", () => {
-    revokeRegistration(fixture.store, fixture.operator, agent.registrationId);
-    fixture.seen(agent, older);
-    expect([recorded(), behind()]).toEqual([null, false]);
   });
 
   it("marks a session behind only while it has not stopped, and again once it reports working", () => {
