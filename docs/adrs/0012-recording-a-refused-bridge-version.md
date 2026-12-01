@@ -53,8 +53,8 @@ whose bridge it was.
 - An operator sees, after upgrading the server past a plugin, which running sessions it refuses and
   what fixes each, without reading an agent's terminal.
 - A refused request now costs an indexed lookup, and for an approved key's token a signature check
-  and a write when its version or minute changes, bounded per key. A refusal reads no more than the
-  request's headers.
+  and a write when its version changes or a status entry has arrived since, bounded per key. A
+  refusal reads no more than the request's headers.
 - The per-key budget is spent before the signature check, so anyone who knows an approved key's
   public key can spend it with forged tokens and keep that session's refused version unrecorded, its
   mark hidden while they keep it up. The agent's own calls, its budget and the refusal are

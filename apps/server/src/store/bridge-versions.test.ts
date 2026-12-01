@@ -144,7 +144,7 @@ describe("a session's bridge version", () => {
     expect([row().api_version, standing(), refused()]).toEqual([version + 1, undefined, 0]);
   });
 
-  it("marks a stopped session when its refused bridge calls again within the minute of its stop", () => {
+  it("marks a stopped session when its refused bridge calls again soon after its stop", () => {
     recordRefusedVersion(fixture.store, agent.registrationId, version + 1);
     const first = fixture.now;
     fixture.advance(1);

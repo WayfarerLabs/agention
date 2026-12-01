@@ -53,9 +53,9 @@ export function markSeen(store: Store, registrationId: number, apiVersion: numbe
 // acts for, with where in the session's status log it came: the sequence of
 // its latest entry then, 0 with none, which bridgeVersionOf compares a stop
 // with. It writes when the version differs from the one recorded or a status
-// entry has arrived since, and nothing otherwise, so it writes no more often
-// than the calls that log status or change the version, which are served and
-// spend their own budgets. A refused call leaves the last seen as it was: it
+// entry has arrived since, and nothing otherwise: status entries come only
+// from served calls, and a change of version only as often as each key's
+// budget for refused calls allows (trySpendForRefusedKey). A refused call leaves the last seen as it was: it
 // did nothing on the session. A registration that is not approved as it runs
 // records nothing.
 export function recordRefusedVersion(

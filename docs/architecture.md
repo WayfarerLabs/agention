@@ -617,10 +617,11 @@ ones served, and every call to the agent API's place
   missing one read as 1, as those bridges meant it, and only a version that API had; a version too
   large for an integer is recorded as the largest the column holds. With it goes `refused_at_seq`,
   the sequence of the session's latest status entry then, so the status log, never the clock, orders
-  a refusal against a stop. It writes when the version differs or a status entry has arrived since,
-  so no more often than the served calls that log status or change the version, and records nothing
-  else: no last seen, no audit event and no failure. A served call clears `refused_at_seq`. A
-  failure to record is logged at most once a minute.
+  a refusal against a stop. It writes when the version differs or a status entry has arrived since:
+  status entries come only from served calls, and changes of version only as often as each key's
+  budget for refused calls allows. It records nothing else: no last seen, no audit event and no
+  failure. A served call clears `refused_at_seq`. A failure to record is logged at most once a
+  minute.
 - **Its budget.** No shared budget is spent: the failed-authentication budget is shared, so bridges
   of an old release calling with keys the server does not know could spend it for every agent. An
   approved key's token spends a token of that key's budget for refused calls, at the key's own rate
