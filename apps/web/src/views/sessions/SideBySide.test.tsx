@@ -208,6 +208,21 @@ describe("side by side, at a desktop's width", () => {
     expect(rowLink("deployer/main").getAttribute("aria-current")).toBe("page");
   });
 
+  it("warns in the open pane of a session whose bridge is behind the server, and in no other", async () => {
+    const behind = (session: string) =>
+      sessionSummary({ session, status, bridge_behind: session === "side" });
+    serve([
+      { agent: "builder", tags: [], truncated: false, sessions: ["main", "side"].map(behind) },
+    ]);
+    renderAt(address("builder/side"));
+    await screen.findByRole("button", { name: /^Agent builder/ });
+    await within(sessionPane()).findByRole("list", { name: "Updates" });
+    const notice = () => sessionPane().querySelector(".session-open > .notice.warning");
+    expect(notice()).not.toBeNull();
+    await openFromRows("builder/main");
+    expect(notice()).toBeNull();
+  });
+
   it("holds the pane, with its way back alone, at the address of a session the view does not list", async () => {
     await openRows(address("builder/gone"));
     await waitFor(() => expect(paneHeading()).toBeTruthy());

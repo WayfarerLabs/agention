@@ -415,6 +415,17 @@ describe("the sessions view", () => {
     expect(statusAge("spare")).toBeUndefined();
   });
 
+  it("warns on the row of a session whose bridge is behind the server, and on no other", async () => {
+    await open([
+      agent("builder", [
+        sessionSummary({ bridge_behind: true }),
+        sessionSummary({ session: "side" }),
+      ]),
+    ]);
+    expect(row("main").querySelector(":scope > .notice.warning")).not.toBeNull();
+    expect(row("side").querySelector(".notice")).toBeNull();
+  });
+
   it("follows a header's chip to its threads, folding nothing, and folds by the chevron", async () => {
     await open([
       agent("builder", [
