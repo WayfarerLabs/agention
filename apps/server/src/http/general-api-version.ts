@@ -19,8 +19,8 @@ export interface GeneralApiEnv {
   Variables: { generalApiVersion: number };
 }
 
-// The versions this server serves, in words: "version 11", or "versions 11
-// to 12".
+// The versions this server serves, in words: "version 10", or "versions 10
+// to 11".
 export const servedGeneralApiVersions: string =
   generalApi.oldest === generalApi.version
     ? `version ${generalApi.version}`
