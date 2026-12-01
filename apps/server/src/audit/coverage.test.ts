@@ -502,7 +502,7 @@ const declarations: Record<string, Driver[]> = {
     },
   ],
   // The operator's drafts record nothing, a decision rather than because they
-  // change nothing: a draft changes nothing anyone else sees (ADR 0012). Each
+  // change nothing: a draft changes nothing anyone else sees (ADR 0014). Each
   // is driven saving, saving empty, which ends the draft, and discarding; the
   // writes that send a draft record their events as ever.
   saveThreadDraft: [

@@ -386,7 +386,7 @@ files in its database, so they are in every backup.
   keeps to a passkey's sign-in, so no API key or agent can read or write one, and an agent learns
   nothing of a draft until it is sent. A key's thread list can narrow to the threads with a draft,
   which says that a draft exists and nothing of what it holds
-  ([ADR 0012](docs/adrs/0012-drafts-on-the-server.md)).
+  ([ADR 0014](docs/adrs/0014-drafts-on-the-server.md)).
 - **Unsaved copies stay in the browser's storage.** A draft the server has not yet confirmed, such
   as one written offline, is kept in that browser's local storage until it saves. Signing out there,
   from Settings or by removing the passkey it signed in with, forgets those copies; a session that

@@ -25,7 +25,7 @@ import {
 import { operation } from "./operations.ts";
 
 // The operator's drafts as general operations: a reply's for each thread and
-// a new thread's for each session (ADR 0012), under drafts:read and
+// a new thread's for each session (ADR 0014), under drafts:read and
 // drafts:write, scopes no key holds. The authorization policy keeps each to a
 // passkey's sign-in, so in practice the web UI alone reads and writes them; no
 // API key or agent reaches one. Saving or discarding one
