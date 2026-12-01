@@ -1,5 +1,5 @@
 import { apiKeySecret } from "@wayfarerlabs/agention-api";
-import type { Context } from "hono";
+import type { Context, Env } from "hono";
 import { getCookie } from "hono/cookie";
 import type { FailureRecorder } from "../audit/record.ts";
 import { authenticateAgent, type TokenBinding } from "../auth/agent-tokens.ts";
@@ -103,13 +103,14 @@ export function bindingOf(c: Context, origin: string): TokenBinding {
 // failed-authentication budget; a key that verifies spends only its own, and
 // marks its session seen, speaking the general API version the request
 // states, through seen, before the call's own work, so a call refused later
-// counts too.
-export function signedRequestVerifier(options: {
+// counts too. It reads that version from the request's context, so it serves
+// only a mount whose env carries it (E), behind requireGeneralApi.
+export function signedRequestVerifier<E extends GeneralApiEnv>(options: {
   store: Store;
   origin: string;
   budgets: RateBudgets;
   seen: (registrationId: number, generalApiVersion: number) => void;
-}): (c: Context<GeneralApiEnv>) => Promise<Identity> {
+}): (c: Context<E>) => Promise<Identity> {
   const { store, origin, budgets, seen } = options;
   return async (c) => {
     const { identity, publicKey } = await budgets.spendOnFailure("failedAgentAuth", () =>
@@ -145,12 +146,13 @@ export function bearerForm(authorization: string | undefined): "api_key" | "jws"
 
 // bearerVerifier chooses a request's verifier by its bearer token's form: an
 // API key's or a signed request's. Anything else is refused, spending the
-// shared failed-key budget, as a malformed key would.
-export function bearerVerifier(options: {
+// shared failed-key budget, as a malformed key would. It serves the mount
+// whose env (E) the signed request's verifier needs.
+export function bearerVerifier<E extends Env>(options: {
   apiKey: Verifier;
-  signedRequest: Verifier;
+  signedRequest: (c: Context<E>) => Identity | Promise<Identity>;
   budgets: RateBudgets;
-}): Verifier {
+}): (c: Context<E>) => Promise<Identity> {
   const { apiKey, signedRequest, budgets } = options;
   return async (c) => {
     const form = bearerForm(c.req.header("authorization"));
