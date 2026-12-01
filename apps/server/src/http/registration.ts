@@ -18,10 +18,9 @@ export const seenFailureLogInterval = 60_000;
 
 // seenMarker answers the function that marks the session an approved
 // registration acts for as seen, speaking the general API version its call
-// states. Last seen is advisory, so a failure to stamp
-// it is logged and the call goes on. A failure that lasts, such as a full or
-// busy database, recurs on every call, so it is logged at most once a minute,
-// by the store's clock.
+// states. Last seen is advisory, so a failure to stamp it is logged and the
+// call goes on. A failure that lasts, such as a full or busy database, recurs
+// on every call, so it is logged at most once a minute, by the store's clock.
 export function seenMarker(
   store: Store,
   log: (message: string) => void,
