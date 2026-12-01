@@ -1,6 +1,6 @@
 import type { Marks, Message, ThreadGetResult } from "@wayfarerlabs/agention-api";
 import { useCallback, useRef, useState } from "react";
-import { query, request, threadPath } from "../../api.ts";
+import { PageFailure, query, request, threadPath } from "../../api.ts";
 import { useResource } from "../../data.ts";
 import { mine } from "./Messages.tsx";
 import { openAsksIn } from "./thread-at.ts";
@@ -13,6 +13,9 @@ import { openAsksIn } from "./thread-at.ts";
 export const pageSize = 50;
 // The most messages one request reads.
 const requestLimit = 100;
+// The most times one load reads its span again, after the thread moved
+// between its requests, before it fails.
+export const rereadLimit = 2;
 
 // The messages on screen: from start through end, or through the latest.
 interface Span {
@@ -62,6 +65,15 @@ export interface LoadedThread extends ThreadGetResult {
 // message the operator wrote, so the log never stops short of it; show
 // extends it to hold a message, such as an open ask, and says whether it had
 // to.
+//
+// A load shows its messages as they stood at one moment. Each request reads
+// at its own, so a span taking several reads them again whenever the
+// thread's latest moved between them, as by a message replacing one already
+// read: every change to a thread's messages is a message, so a latest that
+// held still means nothing in its messages changed. What else a load gives,
+// such as the marks, comes from its last request. A load whose thread keeps
+// moving through rereadLimit more reads fails, so the page keeps what it
+// showed, offering to try again, and a later refresh loads it afresh.
 export function useThread(id: number, at: number | undefined) {
   const path = threadPath(id);
   const span = useRef<Span>(undefined);
@@ -79,17 +91,35 @@ export function useThread(id: number, at: number | undefined) {
     }
     const { start, end } = span.current;
     const through = end === "latest" ? Number.MAX_SAFE_INTEGER : end;
-    const messages: Message[] = [];
-    let after = start - 1;
-    let answer: ThreadGetResult;
-    do {
-      const limit = Math.min(requestLimit, through - after);
-      answer = await request<ThreadGetResult>("GET", `${path}${query({ after, limit })}`, {
-        signal,
-      });
-      messages.push(...answer.messages);
-      after = messages.at(-1)?.seq ?? after;
-    } while (answer.messages.length > 0 && after < Math.min(through, answer.thread.last_seq));
+    // readSpan reads the span once, saying whether the thread's latest moved
+    // between its requests, which only ever raises it.
+    const readSpan = async () => {
+      const messages: Message[] = [];
+      let after = start - 1;
+      const readOn = async () => {
+        const limit = Math.min(requestLimit, through - after);
+        const answer = await request<ThreadGetResult>("GET", `${path}${query({ after, limit })}`, {
+          signal,
+        });
+        messages.push(...answer.messages);
+        after = messages.at(-1)?.seq ?? after;
+        return answer;
+      };
+      let answer = await readOn();
+      const first = answer.thread.last_seq;
+      while (answer.messages.length > 0 && after < Math.min(through, answer.thread.last_seq)) {
+        answer = await readOn();
+      }
+      return { answer, messages, after, moved: answer.thread.last_seq !== first };
+    };
+    let read = await readSpan();
+    for (let again = 0; read.moved && again < rereadLimit; again++) {
+      read = await readSpan();
+    }
+    if (read.moved) {
+      throw new PageFailure("The thread kept changing as it loaded.");
+    }
+    const { answer, messages, after } = read;
     latest.current = Math.max(latest.current, answer.thread.last_seq);
     return { ...answer, messages, earlier: start > 1, later: after < answer.thread.last_seq };
   });
@@ -174,19 +204,20 @@ interface Stop extends Place {
 export const threadOrder = (a: Place, b: Place) => a.seq - b.seq || (a.ask ?? 0) - (b.ask ?? 0);
 
 // jumpStops lists the stops of the jump to unread in thread order, and counts
-// the unread messages, those the page marks unread (unreadHere) and those it
-// has not loaded, and the open asks it goes to. Its stops are each unread
-// message the page shows (shown) and each ask the thread's summary lists, the
-// 50 most pressing open to the operator, read or not, the card standing for
-// its message. While the page holds the thread at a point, nothing after it
-// is a stop: the asks are those open at the point on the messages shown, with
-// the summary's before them, and the messages loaded after the point, which
-// the span then holds through the latest, are left out of the count.
+// the unread messages, those the page shows and those it has not loaded, and
+// the open asks it goes to. Unread goes by the thread's marks as they stand,
+// not by the envelope a message shows, so reading moves both the count and
+// the stops. Its stops are each unread message the page shows (shown) and
+// each ask the thread's summary lists, the 50 most pressing open to the
+// operator, read or not, the card standing for its message. While the page
+// holds the thread at a point, nothing after it is a stop: the asks are those
+// open at the point on the messages shown, with the summary's before them,
+// and the messages loaded after the point, which the span then holds through
+// the latest, are left out of the count.
 export function jumpStops(
   data: LoadedThread,
   shown: readonly Message[],
   point: number | undefined,
-  unreadHere: ReadonlySet<number>,
 ): { stops: Stop[]; unread: number; asks: number } {
   const { thread, messages, marks } = data;
   const first = shown[0]?.seq ?? 1;
@@ -200,8 +231,8 @@ export function jumpStops(
           ...openAsksIn(shown).map(({ seq, ask }) => ({ seq, ask })),
         ];
   const asking = new Set(asks.map((ask) => ask.seq));
-  const marked = shown.filter((message) => message.live && unreadHere.has(message.seq));
-  const unread: Stop[] = marked
+  const unreadShown = shown.filter((message) => isUnread(message, marks));
+  const unread: Stop[] = unreadShown
     .filter((message) => !asking.has(message.seq))
     .map((message) => ({ seq: message.seq }));
   // The thread counts the unread messages; those the page has not loaded lie
@@ -225,7 +256,7 @@ export function jumpStops(
         ];
   return {
     stops: [...asks, ...unread, ...unseen].sort(threadOrder),
-    unread: marked.length + hidden,
+    unread: unreadShown.length + hidden,
     asks: asks.length,
   };
 }

@@ -437,9 +437,11 @@ function ThreadPage({
   // A message the operator writes while the thread is archived for them is
   // archived with the rest, but stays in view until they leave the page.
   const keptInView = [...writtenHere].filter((seq) => seq <= archivedThrough);
-  // The page marks unread the messages that were unread when it showed them,
-  // until the archive mark covers them: a message archived since folds away.
-  const unreadHere = useMemo(
+  // The page marks new, with the closed envelope, the messages that were unread
+  // when it showed them, until the archive mark covers them: a message archived
+  // since folds away. Reading does not unmark them; what is unread now is the
+  // marks' to say.
+  const markedNew = useMemo(
     () => new Set([...fresh].filter((seq) => seq > archivedThrough)),
     [fresh, archivedThrough],
   );
@@ -581,10 +583,7 @@ function ThreadPage({
   // wrapping round. Reaching messages not loaded, it shows them and looks
   // again once they load; when that load fails, or would load nothing, the
   // press ends there.
-  const jump = useMemo(
-    () => jumpStops(data, messages, hold.point, unreadHere),
-    [data, messages, hold.point, unreadHere],
-  );
+  const jump = useMemo(() => jumpStops(data, messages, hold.point), [data, messages, hold.point]);
   const [openedThrough] = useState(() => readThrough(data.marks));
   const jumped = useRef<Place>(undefined);
   const [seeking, setSeeking] = useState<{ failedBefore: unknown }>();
@@ -695,7 +694,7 @@ function ThreadPage({
     const from =
       focused !== undefined
         ? find(focused)
-        : (messages.find((message) => message.live && unreadHere.has(message.seq)) ??
+        : (messages.find((message) => message.live && markedNew.has(message.seq)) ??
           messages.findLast((message) => message.live && !mine(message)));
     if (from !== undefined && offersMarks(from, archivedThrough)) {
       unreadHeld.current = true;
@@ -1043,7 +1042,7 @@ function ThreadPage({
         )}
         <MessageList
           messages={listed}
-          unread={unreadHere}
+          unread={markedNew}
           context={context}
           firstAfterArchived={firstAfterArchived}
           endOf={seen.endOf}

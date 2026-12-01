@@ -536,10 +536,10 @@ the stale write (`:337`) and "opening a thread reads it" (`:527`).
   shows "Loading…" until the whole span from the point has loaded, in requests of 100 messages one
   after another (`requestLimit`, `loading.ts`), and a failure offers Try again, which loads it all
   again.
-- **A span loaded in several requests** (over 100 messages, `requestLimit`, `loading.ts`) reads each
-  part at its own moment. A replacement landing between them, with writing started before the next
-  refresh, leaves the view shown mixing two moments, so the view as of the thread's latest can
-  change that message once the rest loads.
+- **A thread written to through every read of a load** fails that load: a span loaded in several
+  requests is read again while the thread's latest moves between them, up to `rereadLimit` times
+  (`loading.ts`), and then the page keeps what it showed, saying the thread kept changing, until a
+  later refresh loads it; a page opening on such a load shows that failure with Try again.
 - **A tab on an older bundle** reads a draft through its own schema and saves it back without the
   parts it does not know, `waiting`, a replacement's `loaded`, and `basis_as_of` among them, as with
   the pull requests and branches drafts gained before (the drafts LLD). Words waiting are then lost
