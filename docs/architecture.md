@@ -1280,7 +1280,7 @@ the general API's starts at 10. It serves every version from its `oldest`, which
 decision moves, and every change to its contract, a change in meaning included, bumps it
 ([CONTRIBUTING.md](../CONTRIBUTING.md#the-general-api)).
 
-The general API speaks `generalApi` in `packages/api`, version 10, the oldest it serves.
+The general API speaks `generalApi` in `packages/api`, version 11, the oldest it serves.
 
 - **Answers.** Every answer on the general API, the refusals of the checks before it and `not_found`
   included, states the server's version in the `Agention-API` header, set by the first middleware
@@ -1289,7 +1289,7 @@ The general API speaks `generalApi` in `packages/api`, version 10, the oldest it
   refused as `unsupported_version`, naming the header and the versions served. A version is read
   whole, however many digits it has, and a header that is not a positive integer written without
   leading zeros is `invalid_input`, naming it.
-- **Older versions.** Only version 10 is served, so every request answers alike. When a version adds
+- **Older versions.** Only version 11 is served, so every request answers alike. When a version adds
   a field while an older one is still served, an answer to a request stating the older version
   leaves the field out, so a bridge never has to fit a field it does not know within its answer cap.
 - **Refusals.** A request stating a version above the server's or below its oldest is refused as

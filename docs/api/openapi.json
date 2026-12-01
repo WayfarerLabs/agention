@@ -2,8 +2,8 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Agention API",
-    "version": "general v10",
-    "description": "The general API, for every client but the web UI: the operator's programs and Agention's agent bridge. Every body is JSON but a file's bytes, which an upload sends and a file read answers, and a recording's, which transcribing sends, and every refusal is the shared error shape. The general API serves version 10."
+    "version": "general v11",
+    "description": "The general API, for every client but the web UI: the operator's programs and Agention's agent bridge. Every body is JSON but a file's bytes, which an upload sends and a file read answers, and a recording's, which transcribing sends, and every refusal is the shared error shape. The general API serves version 11."
   },
   "externalDocs": {
     "description": "How to call the general API: keys, reading, waiting and files",
@@ -8498,7 +8498,7 @@
         "description": "The general API version the server speaks.",
         "schema": {
           "type": "string",
-          "const": "10"
+          "const": "11"
         }
       }
     },
