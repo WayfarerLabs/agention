@@ -8,8 +8,7 @@ import { z } from "zod";
 // changes: the first change to the general API's contract after a release
 // bumps version by one, and later changes before the next release join it
 // (CONTRIBUTING.md "The general API"); oldest moves only by a maintainer's
-// decision. The general API continues the
-// agent API's line, which ended at 9.
+// decision. The general API continues the agent API's line, which ended at 9.
 export const generalApi = { version: 10, oldest: 10 } as const;
 
 export const generalApiHeader = "Agention-API";

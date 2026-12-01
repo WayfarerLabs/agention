@@ -109,5 +109,7 @@ with nothing to tell an agent which it was.
 - A program reading a thread can tell a message the operator typed from one their program wrote.
 - Changing who may call an operation of the general API is a change to the policy alone; no
   operation, schema or route changes.
-- Every change to the general API is a version, so the operator's programs and the bridge get the
-  same promise, and the changelog no longer carries changes of meaning in place for them.
+- Every change to the general API is a version (superseded in part by
+  [ADR 0013](0013-general-api-versions-change-only-between-releases.md): only the first change after
+  a release), so the operator's programs and the bridge get the same promise, and the changelog no
+  longer carries changes of meaning in place for them.

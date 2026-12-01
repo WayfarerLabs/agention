@@ -33,10 +33,11 @@ The general API is at your origin under `/api/`.
   `#123` is `/t/123`, its object's `id` is `123`, and a field pointing at a thread, such as a
   reference's or a bulk action's, is `thread_id`. Searching the thread list for `#123` keeps that
   thread beside those whose messages mention it.
-- **Every change to the API is a new version**, what a field or value means included, and the server
-  serves every version from its oldest, which moves only by a maintainer's decision, leaving out of
-  an older version's answers the fields added after it. A program written against version 10 so
-  keeps working when the server is upgraded, for as long as the server serves version 10.
+- **A released version never changes**: a change after a release, what a field or value means
+  included, is a new version, and the server serves every version from its oldest, which moves only
+  by a maintainer's decision, leaving out of an older version's answers the fields added after it. A
+  program written against version 10 so keeps working when the server is upgraded, for as long as
+  the server serves version 10.
 - **A message says how it was written.** Each message answers its `method`, `passkey` for one you
   typed in the web UI, `api_key` for one a program wrote with a key, and `signed_request` for an
   agent's, and leaves it out for one written before Agention recorded it. Its `authority`, for now,
