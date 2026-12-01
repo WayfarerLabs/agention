@@ -10,7 +10,9 @@ import {
   type ErrorBody,
   type ErrorCode,
   type GroupsAndTags,
+  invalidInputBody,
   type Message,
+  newThreadDraftSave,
   type NotificationsState,
   type Participants,
   type Registration,
@@ -19,6 +21,7 @@ import {
   type SettingsResult,
   statusByErrorCode,
   type ThreadCounts,
+  threadDraftSave,
   type ThreadGetResult,
   type ThreadList,
   type ThreadSummary,
@@ -269,6 +272,15 @@ export class FakeApi {
               ? standing
               : { ...standing, draft: kept.draft },
       };
+    }
+    // A save the server's schema refuses is refused as it refuses it.
+    if (match[4] === undefined) {
+      const parsed = (match[1] !== undefined ? threadDraftSave : newThreadDraftSave).safeParse(
+        body,
+      );
+      if (!parsed.success) {
+        return { status: statusByErrorCode.invalid_input, body: invalidInputBody(parsed.error) };
+      }
     }
     const sent = body as {
       revision: number;

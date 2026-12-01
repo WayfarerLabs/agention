@@ -26,8 +26,8 @@
 - **Reading is a client-side observation.** Each message's end is watched on screen, and the page
   records the operator's own input. The read mark advances by the rule in R1 and ruling 3. The
   server's read operation does not change; what calls it does.
-- **General API version 10** says how far the operator has read now means seen (R5): by ruling 6,
-  the change ships inside the actor API's version 10, which agents' bridges call.
+- **The read mark's new meaning ships inside the general API's version 10** (R5, ruling 6), which
+  agents' bridges call and which is not yet released, so its version does not move.
 
 ## Storage
 
@@ -201,11 +201,11 @@ is GET or POST; `apps/server/src/http/operations.ts:64`), with the action in the
   - an ask is open at the point when its message is live then and no message live then answers or
     withdraws it, read from those messages' own `answers` and `withdrawals`.
 
-  The loaded span runs unbroken from its start, and while a draft exists the page extends it at
-  least through the point (the existing `extend`, since a span opened at a message or at the first
-  unread can end before it; `ThreadView.tsx:115-130`). An answer always follows its ask, so every
-  ask the page shows has its answers in the span. It is pure, so it holds across reloads and
-  devices: the point is in the draft.
+  The loaded span runs unbroken from its start, and while a draft exists the page keeps it through
+  the latest message (the existing `extend`, since a span opened at a message or at the first unread
+  can end before it; `ThreadView.tsx:115-130`). An answer always follows its ask, so every ask the
+  page shows has its answers in the span. It is pure, so it holds across reloads and devices: the
+  point is in the draft.
 
 - **What it owns.** The messages and their cards, and the jumps between them
   (`ThreadView.tsx:234-276`), which stop at the point. The thread's head keeps the server's current
@@ -243,41 +243,45 @@ is GET or POST; `apps/server/src/http/operations.ts:64`), with the action in the
 
 - **What the page observes.** A zero-height marker at the end of each message, outside any folded
   part (a replaced message is a folded line; `Messages.tsx:1141-1171`), watched by one
-  `IntersectionObserver` whose root margin leaves out the sticky header and composer. The composer's
-  height changes (`--thread-bar-height`, `apps/web/src/styles.css:2008-2010`), so the observer is
-  rebuilt when it does. The page records the operator's own input: `wheel`, `touchstart`,
-  `touchmove`, `keydown`, and `pointerdown`, while it is visible and has focus. A `scroll` event
-  does not count, since the page scrolls itself on a jump, a focus move, or new content.
+  `IntersectionObserver` whose bottom margin leaves out the thread's bar while it floats over the
+  messages (`--thread-bar-height`); the bar's height changes, and it rests while a text field has
+  focus, so the observer is rebuilt when either does. The page records the operator's own input:
+  `wheel`, `touchstart`, `touchmove`, `keydown`, and `pointerdown`, while it is visible and has
+  focus. A `scroll` event does not count, since the page scrolls itself on a jump, a focus move, or
+  new content.
 - **The rule (ruling 3).** A message is seen once its end has been on screen for a second while the
-  page was visible and focused, and the operator gave input while it was on screen. The read mark
-  advances through the end of the unbroken run of seen messages after the current mark. Several
-  short messages share the screen, so a steady reader reads them all; a jump or a fling past
-  messages reads none of them. Folded archived messages and held messages are never on screen, so
-  they are never read (R3).
+  page was visible and focused, and the operator gave input while it was on screen. Input counts for
+  a message whose end comes on screen within half a second after it, since a wheel or key moves the
+  page only after its event, and so a press that brings a message on screen (Jump to unread, `n`, a
+  file's link) reads it as the scroll it causes would; a message added to the page after the input,
+  as on opening or as new messages show, never counts by it (ruling 5). The read mark advances
+  through the end of the unbroken run of seen messages after the current mark. Several short
+  messages share the screen, so a steady reader reads them all; a jump or a fling past messages
+  reads none of them. Folded archived messages and held messages are never on screen, so they are
+  never read (R3).
 - **Where it runs.** `useReading` (`apps/web/src/data.ts:283-345`) keeps its sending and retrying
   but takes the seen mark instead of the last loaded message (`ThreadView.tsx:298-317`). The session
   log, which also uses it (`views/sessions/SessionDetail.tsx:144`), is not a thread and keeps
   today's rule.
 - **Acting reads (R2)** as today: a send raises the writer's mark through its message
-  (`threads.ts:351`), and a send lands only when nothing is held. Archiving takes the point, above.
+  (`threads.ts:351`), and a send lands only when nothing is held. Archiving takes the point, above,
+  and reads through the message it archives through in the same step, as the list's Read and archive
+  does.
 - **Mark read on the thread (R4).** The thread page gains Mark read, which reads through the newest
   message the page shows (the point, while messages are held). Marking from the list and by
   archiving stay as they are (`apps/web/src/views/list/ListBar.tsx:338-342`).
 - **Notifications.** A thread notifies again only after the operator reads past its notified message
   (`apps/server/src/store/notifications.ts:382-428`), so a stricter rule delays the next
   notification of an unread thread, as the FRD accepts. Nothing changes in the server.
-- **Programs.** For the operator's own programs, the general API's `read_through`, `unread`, and the
-  audience's `read_through` among a thread's participants still state the operator's mark, which a
-  program sets explicitly. Only when the web UI moves the mark changes.
-- **Agents (R5).** Agents read how far the operator has read as the audience's `read_through` among
-  a thread's participants (`ThreadGetResult.participants`, the `participant` schema in
-  `packages/api/src/threads.ts:610-616`) through the general API, which the bridge calls since the
-  actor API's cutover, and what it tells an agent changes, so the general API's version says so
-  (`packages/api/src/general-api.ts`, CONTRIBUTING "The general API"): by ruling 6, the change ships
-  inside the actor API's version 10. The usage skill, the `participant` schema's description of
-  `read_through`, and the bridge's `thread_get`, `thread_read`, and `message_wait` descriptions
-  (`apps/bridge/src/tools.ts:336-339, 431-432, 469-470`) say what it means, and the plugins are
-  regenerated.
+- **The APIs (R5, ruling 6).** The operator's read mark is the audience's `read_through` among a
+  thread's participants on the general API (`packages/api/src/threads.ts`, `participant`), which the
+  operator's programs read, and agents too, through the bridge, which calls the general API since
+  the actor API's cutover. Its meaning changes from loaded to seen, which ships inside the general
+  API's version 10: no release has served that version, so it does not move (the actor API's rulings
+  11 and 12). A program still sets the mark explicitly; only when the web UI moves it changes. The
+  field's description, the usage skill, and the bridge's `thread_get`, `thread_read`, and
+  `message_wait` descriptions (`apps/bridge/src/tools.ts`) say what the mark means, and the plugins
+  and the OpenAPI document are regenerated.
 
 ## Collateral
 

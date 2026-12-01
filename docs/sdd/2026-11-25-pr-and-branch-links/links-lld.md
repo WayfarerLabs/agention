@@ -450,8 +450,9 @@ thread naming a pull request alone.
 - `keptParts` stays `{references?}`, `linksIntoLists` stays on `threadDraft`, and the drafts' bound
   test keeps the links in the lists, with `waiting` empty, as a sendable draft has it.
 - `draftAfter`, which takes over from `restage` when a replacement ends because its message was
-  replaced, leaves the draft's lists as they are while the boxes' words wait, since the lists are no
-  part of the replacement.
+  replaced, and `unstage` follow one rule for the lists, which #223 chose: the links the replacement
+  loaded go by identity, and those the operator added stay (the drafts' P2 LLD, "Links a replacement
+  loaded").
 - The draft's lists sit beside `waiting` in both schemas, and `isEmptyThreadDraft` requires both
   empty; every test literal of a draft gains `waiting` beside the lists.
 - The web UI guide's Edit bullet names both "no words waiting" and "no pull request or branch

@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { request, requestTimeout } from "./api.ts";
-import { refreshInterval, useResource } from "./data.ts";
+import { refreshInterval, type Shown, useReading, useResource } from "./data.ts";
 import { type Session, SessionProvider, useSession } from "./session.tsx";
 import { FakeApi, type Reply, signedIn } from "./test-support.tsx";
 
@@ -333,5 +333,50 @@ describe("useResource", () => {
     await flush();
     expect(signal?.aborted).toBe(true);
     expect(screen.queryByRole("alert")).toBeNull();
+  });
+});
+
+function Reader({ shown, mark }: { shown: Shown; mark: (through: number) => Promise<unknown> }) {
+  useReading(
+    shown,
+    (through) => mark(through),
+    () => undefined,
+  );
+  return null;
+}
+
+describe("useReading", () => {
+  // As one answer of the view gives it, which a failed mark waits on the next
+  // of to try again.
+  const shown = { through: 3, read: 1 };
+
+  it("sends what the view read further as it goes, though its last mark failed", async () => {
+    setVisibility("visible");
+    const mark = vi.fn(async (_: number) => {
+      throw new Error("no answer");
+    });
+    const view = render(
+      <SessionProvider>
+        <Reader shown={shown} mark={mark} />
+      </SessionProvider>,
+    );
+    await flush();
+    const before = mark.mock.calls.length;
+    expect(before).toBeGreaterThan(0);
+    view.unmount();
+    expect(mark.mock.calls.slice(before)).toEqual([[3]]);
+  });
+
+  it("sends nothing more as it goes when its marks landed", async () => {
+    setVisibility("visible");
+    const mark = vi.fn(async (_: number) => ({}));
+    const view = render(
+      <SessionProvider>
+        <Reader shown={shown} mark={mark} />
+      </SessionProvider>,
+    );
+    await flush();
+    view.unmount();
+    expect(mark.mock.calls).toEqual([[3]]);
   });
 });

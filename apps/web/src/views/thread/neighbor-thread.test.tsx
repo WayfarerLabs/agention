@@ -4,7 +4,6 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   ask,
   type Call,
-  failure,
   message,
   participants,
   threadAnswer,
@@ -14,7 +13,7 @@ import {
 import { listViewOf, showList } from "../../router.tsx";
 import { endOfList } from "./leaving.ts";
 import { autoAdvanceChoice, type Direction } from "./neighbor-thread.ts";
-import { path, shownMessages, ThreadPageTest } from "./thread-test-support.tsx";
+import { actionsPath, path, shownMessages, ThreadPageTest } from "./thread-test-support.tsx";
 
 // Thread above and Thread below, and where Archive all goes, on a thread's
 // page: the thread open is builder/main #41, and the server answers which
@@ -239,7 +238,7 @@ describe("Thread above and Thread below", () => {
     press("e", { repeat: true });
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(asked()).toEqual([]);
-    expect(page.api.callsTo("POST", `${path}/archive`)).toEqual([]);
+    expect(page.archives()).toEqual([]);
     press("]");
     await landedOn(2);
   });
@@ -270,7 +269,7 @@ describe("Thread above and Thread below", () => {
     press("e", { ctrlKey: true, altKey: true, modifierAltGraph: true } as KeyboardEventInit);
     press("e", { ctrlKey: true, altKey: true });
     await new Promise((resolve) => setTimeout(resolve, 0));
-    expect(page.api.callsTo("POST", `${path}/archive`)).toEqual([]);
+    expect(page.archives()).toEqual([]);
     expect(window.location.pathname).toBe(path);
   });
 
@@ -293,7 +292,7 @@ describe("Thread above and Thread below", () => {
     press("e");
     held.release();
     await landedOn(2);
-    expect(page.api.callsTo("POST", `${path}/archive`)).toEqual([]);
+    expect(page.archives()).toEqual([]);
   });
 });
 
@@ -307,17 +306,15 @@ describe("Archive all and Auto-advance", () => {
     await openThread({ last_seq: 120, unread: 100 }, "/", messages);
     await canArchive();
     const length = window.history.length;
-    page.api.on("POST", `${path}/archive`, () => {
+    page.api.on("POST", actionsPath, () => {
       expect(shownMessages().at(-1)).toBe(120);
       // Archived first, before the page asked where the thread stands.
       expect(asked()).toEqual([]);
-      return { body: { marks: { read_through: 120, archived_through: 120 } } };
+      return { body: { acted: [{ thread_id: 41 }], declined: [], kept: [] } };
     });
     fireEvent.click(archiveAll());
     await landedOn(2);
-    expect(page.api.callsTo("POST", `${path}/archive`).map((call) => call.body)).toEqual([
-      { through: 120 },
-    ]);
+    expect(page.archives().map((call) => call.body)).toEqual([{ through: 120 }]);
     expect(asked()).toHaveLength(1);
     expect(window.history.length).toBe(length);
   });
@@ -330,7 +327,7 @@ describe("Archive all and Auto-advance", () => {
     const length = window.history.length;
     press("e");
     await landedOn(3);
-    expect(page.api.callsTo("POST", `${path}/archive`)).toHaveLength(1);
+    expect(page.archives()).toHaveLength(1);
     expect(window.history.length).toBe(length);
   });
 
@@ -353,7 +350,7 @@ describe("Archive all and Auto-advance", () => {
     await canArchive();
     press("e");
     expect(await listSays()).toBe(endOfList.above);
-    expect(page.api.callsTo("POST", `${path}/archive`)).toHaveLength(1);
+    expect(page.archives()).toHaveLength(1);
   });
 
   it("neither archives nor moves on while an ask is open to you, and says why", async () => {
@@ -372,7 +369,7 @@ describe("Archive all and Auto-advance", () => {
     expect(hint?.hidden).toBe(true);
     press("e");
     expect(hint?.hidden).toBe(false);
-    expect(page.api.callsTo("POST", `${path}/archive`)).toEqual([]);
+    expect(page.archives()).toEqual([]);
     expect(window.location.pathname).toBe(path);
   });
 
@@ -380,11 +377,9 @@ describe("Archive all and Auto-advance", () => {
     window.localStorage.removeItem(autoAdvanceChoice);
     await openThread();
     // An ask the page has not seen yet opened before the archive landed.
-    page.api.on(
-      "POST",
-      `${path}/archive`,
-      failure("invalid_input", "ask 2 is open to you; answer or decline it before archiving"),
-    );
+    page.api.on("POST", actionsPath, {
+      body: { acted: [], declined: [], kept: [{ thread_id: 41, open_asks: [2] }] },
+    });
     await canArchive();
     fireEvent.click(archiveAll());
     await headFailed();
@@ -399,7 +394,7 @@ describe("Archive all and Auto-advance", () => {
     await canArchive();
     fireEvent.click(archiveAll());
     await headFailed();
-    expect(page.api.callsTo("POST", `${path}/archive`)).toHaveLength(1);
+    expect(page.archives()).toHaveLength(1);
     expect(window.location.pathname).toBe(path);
   });
 
@@ -409,13 +404,13 @@ describe("Archive all and Auto-advance", () => {
     await openThread();
     let release: () => void = () => {};
     const released = new Promise<void>((resolve) => (release = resolve));
-    page.api.on("POST", `${path}/archive`, async () => {
+    page.api.on("POST", actionsPath, async () => {
       await released;
-      return { body: { marks: { read_through: 1, archived_through: 1 } } };
+      return { body: { acted: [{ thread_id: 41 }], declined: [], kept: [] } };
     });
     await canArchive();
     fireEvent.click(archiveAll());
-    await waitFor(() => expect(page.api.callsTo("POST", `${path}/archive`)).toHaveLength(1));
+    await waitFor(() => expect(page.archives()).toHaveLength(1));
     act(() => showList(listViewOf(new URLSearchParams("search=three"))));
     release();
     await landedOn(3);

@@ -2418,7 +2418,7 @@ that file does and why.
 | `src/routes.ts`       | The routes the web UI has, which the service worker also judges windows by                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | `src/router.tsx`      | Navigation between the routes, over the History API                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | `src/session.tsx`     | The browser's sign-in, as `GET /session` reports it                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
-| `src/data.ts`         | The data hooks: loading, live refresh, answers out of order, an ended sign-in, and marking read what a view shows                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| `src/data.ts`         | The data hooks: loading, live refresh, answers out of order, an ended sign-in, and marking read what a view has read                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | `src/api.ts`          | The web API's client                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | `src/keyboard.tsx`    | The keyboard shortcuts: their declarations, the document's key handler and the help overlay                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | `src/action-bar.tsx`  | The bars at the foot of a pane, which the thread list, the thread page and a session share                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
@@ -2797,10 +2797,10 @@ stand.
 A change of answers or an edit sends a whole message. It loads the text, details, files, pull
 requests, and branches of the message it replaces into the composer, and carries again, unchanged,
 its references, which the composer has no box for (`src/views/thread/writer.ts`). The pull requests
-and branches follow the text: removing the change or edit empties the lists as it empties the boxes,
-and one dropped because that message was replaced meanwhile leaves them as it leaves the text, since
-a pull request is as good on a reply as text is. A draft saved before drafts held the lists, which
-kept an edit's whole with its references, reads them into the lists (`linksIntoLists` in
+and branches follow the files: the staged replacement records those it loaded, by identity alone
+(`loaded`), and removing it or its ending takes those out of the lists and leaves those the operator
+added (`linksLeft`). A draft saved before drafts held the lists, which kept an edit's whole with its
+references, reads them into the lists as the ones it loaded (`linksIntoLists` in
 `packages/api/src/drafts.ts`). It loads **Settle the thread** from that message too while it is the
 thread's latest, so the replacement of the settling message settles again unless the operator
 unchecks it, and that of an older one never settles the thread over a later reply. The toggle counts
@@ -2819,6 +2819,61 @@ composer's Send row, which sticks just above the thread's bar.
 
 [A thread](web-ui.md#a-thread) describes the rest of the page, the composer and After sending, and
 the comments of the files in `src/views/thread/` how each part does it.
+
+### A thread that holds still
+
+While a reply's draft holds anything, the thread page shows the thread as it stood at the point the
+draft was written against, its `basis` (`useHold`, `src/views/thread/hold.ts`).
+
+- **The thread at a point** (`threadAt`, `src/views/thread/thread-at.ts`) takes the messages loaded
+  and works out again, for those at or before the point, the two rules the database's views define:
+  a message is live while nothing at or before the point replaces it, and an ask is open while its
+  message is live and no message live then answers or withdraws it, its answer read from that
+  message's own. Every message that acts on another follows it, so while a point is held the page
+  keeps its span through the latest message (`useThread`'s `hold`, `src/views/thread/loading.ts`),
+  and the rules are exact. The page shows, finds, jumps between, and marks messages from it; the
+  thread's head keeps the server's roll-ups as they stand now.
+- **The point** is the page's own, kept in the draft, so a page that opens or loads a draft starts
+  at its point, the thread's latest at most, and the draft's basis only ever rises. The view at the
+  point, and Showing, wait until the page holds every message from the point through the latest
+  (`covers`): meanwhile the page keeps the last view it worked out whole, and a page opening on a
+  draft shows only once it holds them. A page that starts writing before its span reaches the latest
+  keeps the messages as it showed them, which already knew of later messages, such as one that
+  replaced a message shown: its view is of the messages through the point as they stood at the
+  thread's latest then, which the draft keeps beside its basis (`basis_as_of`), so a page that opens
+  the draft, after a reload or on another device, shows the same. The view changes only as the point
+  moves, by Showing, or by a draft loaded from elsewhere, which brings its own time. Writing starts
+  it at the newest message shown; a write that lands moves it to the message written; with no draft
+  and nothing after it, the page follows the latest again.
+- **Showing what arrived** works out first what the messages after the point change of the draft
+  (`draftAfter`, `src/views/thread/writer.ts`), which says so as data the page puts in words, and
+  moves the point and the draft in one change. Words the operator wrote that a change drops are kept
+  in the draft's `waiting`, which **Send** waits on (`src/views/thread/WaitingWords.tsx`), and the
+  pull requests and branches a change or an edit that ends loaded leave the draft's lists with it.
+- **A send refused as stale** names the latest message the refusal lists, which counts as held until
+  the page loads it, and the composer offers what arrived.
+- **Archive all** archives through the point while messages wait after it.
+
+### Reading a thread
+
+The thread page reads only what the operator has seen (`useSeen`, `src/views/thread/seen.ts`). Each
+message ends with an empty marker after any folded part of it, and one `IntersectionObserver` over
+the viewport watches them all, its bottom margin leaving out the thread's bar while it floats over
+the messages, rebuilt as the bar's height changes or it rests. A message is seen once its marker has
+been on screen for a second while the page is visible and has focus, and the operator's input
+(`wheel`, `touchstart`, `touchmove`, `keydown`, `pointerdown`, never `scroll`) reached it there, or
+reached it on the page at most half a second before it came on screen, as the scroll a wheel turn
+starts. The read mark moves through the unbroken run of seen messages after the operator's read and
+archive marks, through `useReading` (`src/data.ts`), which also sends, as a view goes, what it read
+since its last mark. Acting reads too: a send through the message it writes, Mark read through the
+newest message shown, and each way of archiving from the page through the message it archives
+through, in the one request the list's **Mark read and archive** sends (`read_and_archive`), which
+archives and reads in one transaction, or keeps the thread as it is while an ask open to the
+operator sits at or before that message. A session's log keeps reading what it shows.
+
+The operator's read mark is what agents and the operator's programs see as how far the operator has
+read, the audience's `read_through` among a thread's participants on the general API, so its
+description, the bridge's tools, and the agents' usage skill say it means seen.
 
 ### What the browser keeps
 
@@ -2944,21 +2999,25 @@ in place. `useFilesInDraft` (`src/attach/attach.ts`) wires its files for both pa
   is refused while a send is, and the page holds the competing control, a send ending only by its
   answer. Once a send or a start lands, only what it submitted leaves the draft (`keepUnsent`), and
   whatever changed since stays: a box as it was sent empties, and files, pull requests, and branches
-  go one by one, so one added during the send stays. And a base in doubt, after a save whose answer
-  was lost or a keepalive save, is fenced before a send or a discard states it, by an answered write
-  at that base (the send's own save of its words, or the discard itself), which leaves any earlier
-  save at that base refused when it arrives; refused, the page's own save found there, or a draft
-  holding exactly the words being sent, moves the base, and another page's newer draft is met, never
-  written over. A read at the page's base settles none of these saves and takes none of them for the
-  page's own, since one may match the draft before it in all a match compares. Emptied words count
-  as a change while an earlier save of the page's may yet make the draft live, so the empty draft
-  saves through a hide, a departure, or a reopening, and the page's copy names its saves in doubt,
-  the keepalive save as it goes included, so the save without the page, or the page that takes the
-  copy, ends its own live draft at its revision; an empty copy taken over ends whatever is live at
-  its base, and nothing is live there unless the page that kept it emptied it, as after a discard
-  made offline. Such an end meeting a newer live draft that none of its saves in doubt holds, while
-  that bounded list is full and may have let one go, cannot tell whether it is the page's own, and
-  offers the choice rather than loading it, keeping its saves in doubt until Load it or Keep mine.
+  go one by one, so one added during the send stays, while words waiting that the send sent go with
+  it, as showing its own message before its answer can move them to wait: an answer's own words, or
+  a replacement's text and detail, but never the words a decline keeps aside for its undoing, which
+  it does not send (`sentWords`, `src/drafts/device.ts`). And a base in doubt, after a save whose
+  answer was lost or a keepalive save, is fenced before a send or a discard states it, by an
+  answered write at that base (the send's own save of its words, or the discard itself), which
+  leaves any earlier save at that base refused when it arrives; refused, the page's own save found
+  there, or a draft holding exactly the words being sent, moves the base, and another page's newer
+  draft is met, never written over. A read at the page's base settles none of these saves and takes
+  none of them for the page's own, since one may match the draft before it in all a match compares.
+  Emptied words count as a change while an earlier save of the page's may yet make the draft live,
+  so the empty draft saves through a hide, a departure, or a reopening, and the page's copy names
+  its saves in doubt, the keepalive save as it goes included, so the save without the page, or the
+  page that takes the copy, ends its own live draft at its revision; an empty copy taken over ends
+  whatever is live at its base, and nothing is live there unless the page that kept it emptied it,
+  as after a discard made offline. Such an end meeting a newer live draft that none of its saves in
+  doubt holds, while that bounded list is full and may have let one go, cannot tell whether it is
+  the page's own, and offers the choice rather than loading it, keeping its saves in doubt until
+  Load it or Keep mine.
 - **The retry.** At each start, once `moveDrafts` settles, and on `online`, and once more 5 seconds
   after each, the copies of pages gone are taken up; an open page's, in any tab, are left to it. A
   key a page of this tab holds is handed to that page, which meets the latest copy if it may; any
@@ -3043,7 +3102,7 @@ file's upload.
 - **Sending.** A message sends kept files as `{keep}`, then uploads as `{upload, name}`; a refusal
   naming an upload marks that file expired. Editing a message, or changing its answers, loads its
   files as kept, which **Remove** drops from the replacement. A stale write keeps the files with the
-  draft, except the kept files of a replacement its missed messages drop.
+  draft, and showing what arrived drops the kept files of a replacement it ends.
 - **The new-thread sheet.** Its files upload to the session before the thread exists, since an
   upload belongs to a session and not to a thread, and go with the start; a refusal naming an upload
   marks that file expired there too. While a start is on its way the sheet holds still, so nothing

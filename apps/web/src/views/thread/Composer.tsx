@@ -2,7 +2,6 @@ import {
   type Dispatch,
   type RefObject,
   type SetStateAction,
-  useEffect,
   useId,
   useLayoutEffect,
   useRef,
@@ -19,11 +18,16 @@ import {
 import { AttachButton } from "../../attach/AttachButton.tsx";
 import { AttachList } from "../../attach/AttachList.tsx";
 import { ConfirmButton, Status, useScrollClearOf } from "../../components.tsx";
-import { isEmptyThreadDraft, namesAny, type ThreadDraft } from "@wayfarerlabs/agention-api";
+import {
+  isEmptyThreadDraft,
+  type ThreadDraft,
+  type WaitingWords as Waiting,
+} from "@wayfarerlabs/agention-api";
 import { useDeviceChoice, useDeviceOption } from "../../device.ts";
 import { DraftStatusLine } from "../../drafts/DraftStatus.tsx";
 import { spentRefusal } from "../../drafts/sync.ts";
 import type { DraftState } from "../../drafts/draft-state.ts";
+import { sentWords } from "../../drafts/device.ts";
 import type { DraftHolder } from "../../drafts/holder.ts";
 import { otherLabel, quoted } from "../../format.tsx";
 import { IconCheckbox, PickList } from "../../icon-controls.tsx";
@@ -31,13 +35,15 @@ import { Icon, type IconName } from "../../icons.tsx";
 import { useFieldShortcuts } from "../../keyboard.tsx";
 import { useDictationInto } from "../../voice/Dictation.tsx";
 import { CodeLinksButton, CodeLinksField, useCodeLinksControl } from "./CodeLinksField.tsx";
-import { type MessageContext, MessageView } from "./Messages.tsx";
+import { HeldOffer } from "./HeldOffer.tsx";
+import type { Hold } from "./hold.ts";
+import type { MessageContext } from "./Messages.tsx";
+import { openAsksIn } from "./thread-at.ts";
+import { WaitingWords } from "./WaitingWords.tsx";
 import {
-  blank,
   contentOf,
   draftProblems,
   failureAt,
-  ownWords,
   type Staged,
   type StagedAnswer,
   sendable,
@@ -69,7 +75,7 @@ import {
 // them, or Other, or on an ask without suggestions, the answer written.
 function describeAnswer(staged: StagedAnswer): string {
   const { answer, labels } = staged;
-  const notes = answer.picks.length > 0 && ownWords(staged) !== undefined;
+  const notes = answer.picks.length > 0 && sentWords(staged) !== undefined;
   const chosen = [
     ...answer.picks.map((pick) => quoted([labels[pick] ?? `#${pick + 1}`])),
     ...(answer.other ? [otherLabel] : []),
@@ -78,7 +84,7 @@ function describeAnswer(staged: StagedAnswer): string {
   const what = answer.declined
     ? "Declined"
     : labels.length === 0
-      ? ownWords(staged) === undefined
+      ? sentWords(staged) === undefined
         ? "nothing written"
         : "your answer"
       : chosen.length === 0
@@ -208,7 +214,9 @@ export function Composer({
   after,
   setAfter,
   arrived,
-  shown,
+  hold,
+  offer,
+  onDictating,
   text,
   setText,
   detail,
@@ -255,9 +263,15 @@ export function Composer({
   // What the thread page that opened this one after sending sent, which it
   // says beside Send, where its own would be.
   arrived: string | undefined;
-  // The last message the operator has seen: on screen, or read or written
-  // since the page last loaded.
-  shown: number;
+  // The point the page holds the thread at while the operator writes, which
+  // a write states it has seen through, and the messages after it.
+  hold: Hold;
+  // Where the page moves focus to the offer of what arrived after the point,
+  // which the composer makes after a refused send, until they are shown.
+  offer: RefObject<HTMLButtonElement | null>;
+  // Told when the composer's dictation starts and stops recording, which
+  // holds the thread as a draft does.
+  onDictating: (active: boolean) => void;
   text: string;
   setText: Dispatch<SetStateAction<string>>;
   detail: string;
@@ -278,7 +292,7 @@ export function Composer({
   // Whether a change or an edit is loading the messages it needs, which holds
   // the composer until they arrive.
   loading: boolean;
-  // How the missed messages of a stale write read, without actions.
+  // The thread, and how its messages are found and named.
   context: MessageContext;
   // The files the draft carries, which the page holds beside the text, since
   // an edit loads the files of the message it replaces.
@@ -298,41 +312,21 @@ export function Composer({
   // and dictation, here and on the asks' cards, checks a transcript against.
   draftsEnded: RefObject<number>;
 }) {
-  // The message the draft was started from: the last one on screen when the
-  // operator started typing, staging or recording, so a message that lands
-  // meanwhile, or one the page has not shown, makes the write stale instead
-  // of being answered unseen. Emptying the composer ends the draft, unless a
-  // recording is still to become its text. A draft still in the composer when
-  // a write lands counts from at least the message it wrote, and one the page
-  // opened with counts from where it started, or from what the page shows when
-  // that is earlier. The draft keeps it.
   const { holder } = held;
-  const [basis, setBasis] = useState(() =>
-    isEmptyThreadDraft(held.draft) ? undefined : Math.min(held.draft.basis, shown),
-  );
-  useEffect(() => {
-    if (basis !== undefined) {
-      holder.change((current) => (current.basis === basis ? current : { ...current, basis }));
-    }
-  }, [holder, basis]);
   const { pull_requests: pullRequests, branches } = held.draft;
-  const empty = blank(text) && blank(detail) && files.files.length === 0 && !namesAny(held.draft);
+  // Whether the composer holds anything: the draft, or files still uploading,
+  // which join it once they finish.
+  const holdsAnything = !isEmptyThreadDraft(held.draft) || files.files.length > 0;
   const codeLinks = useCodeLinksControl({ pull_requests: pullRequests, branches }, (update) =>
     holder.change(update),
   );
   const [dictating, setDictating] = useState(false);
   // A recording here or on an ask's card.
   const recording = dictating || recordingAnswer;
-  useEffect(() => {
-    setBasis((current) =>
-      staged === undefined && empty && !recording ? undefined : (current ?? shown),
-    );
-  }, [staged, empty, recording, shown]);
   // How many drafts had ended as a recording started, so a transcript that
   // arrives after its draft was discarded is dropped rather than starting a
   // new one.
   const endedAtRecording = useRef(0);
-  const [changed, setChanged] = useState<string>();
   // What it says beside Send: what was sent, here or, on arriving from the
   // thread a send left, there. The page takes what that thread left before
   // the thread loads, so it is there when the composer first shows.
@@ -345,11 +339,14 @@ export function Composer({
   const id = useId();
   const { attachments, ids: fileIds } = attachmentsOf(files.files);
   const draft = { text, detail, attachments, pull_requests: pullRequests, branches, settles };
-  // What keeps Send waiting: the files, a recording here or on an ask's card,
-  // whose answer this Send sends, or a discard on its way.
+  // What keeps Send waiting: words waiting to be placed, the files, a
+  // recording here or on an ask's card, whose answer this Send sends, or a
+  // discard on its way.
   const waiting =
-    sendWait(files.files, recording) ??
-    (held.operation === "discard" ? "Waiting for the discard to finish." : undefined);
+    held.draft.waiting.length > 0
+      ? "Move or remove the words waiting above first."
+      : (sendWait(files.files, recording) ??
+        (held.operation === "discard" ? "Waiting for the discard to finish." : undefined));
   const ready = sendable(draft, staged) && waiting === undefined;
   // Send waits while a discard is on its way, and Discard while a send is,
   // as the draft's holder takes one at a time.
@@ -376,20 +373,30 @@ export function Composer({
     }
   });
 
-  // restage judges what is staged now, which sends next, by what landed since
-  // it was staged: a stale write's missed messages, or the write that landed.
-  // What they made impossible to send goes; anything staged since the page
-  // last showed what is staged stays. It says what changed, if anything.
-  const restage = (
-    landed: Parameters<typeof staleChange>[1],
-  ): { notice: string | undefined; left: Staged | undefined } => {
-    const now = latest.current.staged;
-    const change = staleChange(now, landed);
-    if (change !== undefined) {
-      stage((current) => (current === now ? change.left : current));
-    }
-    return { notice: change?.change, left: change === undefined ? now : change.left };
-  };
+  // restage judges what is staged now, which sends next, by the write that
+  // just landed: what it made impossible to send goes, as an answer picked
+  // again since to an ask it answered, and words in it the write did not
+  // send wait for the operator to place them.
+  const restage = (landed: WriteContent) =>
+    holder.change((current) => {
+      const judged = staleChange(current.staged, [landed]);
+      if (judged === undefined) {
+        return current;
+      }
+      const sent = (words: Waiting) =>
+        landed.answers?.some(
+          (answer) =>
+            answer.ask === words.ask &&
+            "text" in answer &&
+            answer.text?.trim() === words.words.trim(),
+        ) === true;
+      const { staged: _, ...rest } = current;
+      const kept = {
+        ...rest,
+        waiting: [...current.waiting, ...judged.waiting.filter((words) => !sent(words))],
+      };
+      return judged.left === undefined ? kept : { ...kept, staged: judged.left };
+    });
 
   const write = async (content: WriteContent) => {
     // The draft as sent, which alone leaves it once the write lands.
@@ -409,9 +416,7 @@ export function Composer({
         sentFiles,
         async () => {
           const forDraft = (requestId: string) => holder.forSend(requestId);
-          return writer.missed === undefined
-            ? writer.write(content, basis ?? shown, shown, forDraft)
-            : writer.readAndWrite(content, forDraft);
+          return writer.write(content, hold.newest, forDraft);
         },
         (ended) => ended !== undefined && "written" in ended,
       );
@@ -432,15 +437,11 @@ export function Composer({
         }
         return;
       }
-      if ("missed" in outcome) {
-        // What the missed messages made impossible to send goes, and the page
-        // says what; the rest, the text, the detail and the files stay. What is
-        // staged may be what was sent, with answers picked again since, or what
-        // replaced it.
-        const { notice } = restage(outcome.missed);
-        if (notice !== undefined) {
-          setChanged(notice);
-        }
+      if ("stale" in outcome) {
+        // Messages arrived after the point the draft was written against: the
+        // draft stays as it is, and the composer offers them in place of
+        // Send's answer.
+        hold.refused(outcome.stale);
         return;
       }
       wrote(outcome.written);
@@ -456,13 +457,11 @@ export function Composer({
       if (latest.current.detail === sentDetail) {
         setDetailsShown(false);
       }
-      // What the write did judges what is staged now as missed messages do,
-      // without a word: an answer picked again since to an ask it answered goes.
-      restage([content]);
+      // What the write did judges what is staged now, without a word: an
+      // answer picked again since to an ask it answered goes.
+      restage(content);
       // What is left is a draft of its own, on the revision the write left.
-      setBasis((current) =>
-        current === undefined ? undefined : Math.max(current, outcome.written),
-      );
+      hold.wrote(outcome.written);
       answered = true;
       holder.sent(outcome.draft);
       const sent = sentStatus(sentStaged);
@@ -478,11 +477,10 @@ export function Composer({
     }
   };
 
-  // send sends the draft as it stands, after a stale write too, so what the
-  // operator changed since goes with it.
+  // send sends the draft as it stands.
   const send = () => {
     setStatus("");
-    setChanged(undefined);
+    hold.sending();
     sending(staged);
     void write(contentOf(draft, staged));
   };
@@ -503,17 +501,6 @@ export function Composer({
     send: sendIfCan,
     leaveComposer: () => heading.current?.focus(),
   });
-
-  // After a stale write, a draft left to send goes again once the missed
-  // messages are read; otherwise they are only marked read.
-  const resend = changed === undefined && ready;
-
-  const readMissed = async () => {
-    const through = await writer.readMissed();
-    if (through !== undefined) {
-      setBasis(through);
-    }
-  };
 
   // The refusal the operator has since answered by changing Settle the thread,
   // which no longer shows there.
@@ -571,6 +558,7 @@ export function Composer({
         endedAtRecording.current = draftsEnded.current;
       }
       setDictating(active);
+      onDictating(active);
     },
   });
   // After sending sits beside Send, and drops below the row while dictation
@@ -589,34 +577,14 @@ export function Composer({
       <h2 id={`${id}-heading`} ref={heading} tabIndex={-1}>
         Reply
       </h2>
-      {writer.missed !== undefined && (
-        <div className="notice warning stale" role="alert">
-          <p>
-            {writer.missed.length === 1 ? "A message was" : `${writer.missed.length} messages were`}{" "}
-            added while you were writing. Your draft is kept.
-            {changed !== undefined && ` ${changed} Choose again once you have read them.`}
-          </p>
-          <ol className="messages">
-            {writer.missed.map((message) => (
-              <li key={message.seq}>
-                <MessageView message={message} context={context} />
-              </li>
-            ))}
-          </ol>
-          <button
-            type="button"
-            disabled={writer.pending || held.operation !== undefined}
-            onClick={resend ? send : () => void readMissed()}
-          >
-            {resend ? "Mark these read and send again" : "Mark these read"}
-          </button>
-        </div>
-      )}
+      {hold.alert && <HeldOffer hold={hold} thread={context.target.id} focus={offer} alert />}
       <form onSubmit={(event) => event.preventDefault()} onKeyDown={fieldKeys} noValidate>
-        <DraftStatusLine
-          state={held}
+        <DraftStatusLine state={held} holder={holder} hasDraft={holdsAnything} />
+        <WaitingWords
+          draft={held.draft}
           holder={holder}
-          hasDraft={!empty || staged !== undefined || settles}
+          thread={context.target.id}
+          asks={openAsksIn(hold.messages)}
         />
         {staged?.kind === "answers" && staged.replaces === undefined ? (
           <ul className="staged">
@@ -744,7 +712,7 @@ export function Composer({
         )}
         {/* A recording has its own Discard, so this one waits until the
             recording is done with. */}
-        {(!empty || staged !== undefined || settles) && !dictation.busy && (
+        {holdsAnything && !dictation.busy && (
           <ConfirmButton
             label="Discard draft"
             confirmLabel="Discard"

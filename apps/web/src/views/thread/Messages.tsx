@@ -9,6 +9,7 @@ import {
   type Dispatch,
   Fragment,
   type ReactNode,
+  type RefCallback,
   type RefObject,
   type SetStateAction,
   useCallback,
@@ -70,8 +71,7 @@ import {
 // their own, mark the thread unread from it, or archive through it. Answers on
 // several asks' cards go together, up to what one message carries. A change
 // or an edit loads the whole message it replaces, so it needs an empty
-// composer, and while one is staged nothing else can be started. The missed
-// messages a stale write shows offer none of it.
+// composer, and while one is staged nothing else can be started.
 export interface MessageActions {
   staged: Staged | undefined;
   stage: Dispatch<SetStateAction<Staged | undefined>>;
@@ -1206,17 +1206,21 @@ function ArchivedDivider() {
 // MessageList lists messages in order, marking unread those the page counts
 // unread. Each live message has its options menu, one open at a time. The
 // archived divider leads the first message after the archive mark, where the
-// page divides the two.
+// page divides the two. Each message ends with an empty marker, after any
+// folded part of it, which the page watches to know the message was seen
+// (endOf).
 export function MessageList({
   messages,
   unread,
   context,
   firstAfterArchived,
+  endOf,
 }: {
   messages: Message[];
   unread: ReadonlySet<number>;
   context: MessageContext;
   firstAfterArchived?: number | undefined;
+  endOf?: ((seq: number) => RefCallback<HTMLElement>) | undefined;
 }) {
   const [open, setOpen] = useState<number>();
   const menu: OpenMenu = { open, set: setOpen };
@@ -1233,6 +1237,9 @@ export function MessageList({
             unread={unread.has(message.seq)}
             menu={menu}
           />
+          {endOf !== undefined && (
+            <div className="message-end" aria-hidden="true" ref={endOf(message.seq)} />
+          )}
         </li>
       ))}
     </ol>

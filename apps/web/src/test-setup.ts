@@ -3,6 +3,7 @@ import { configure } from "@testing-library/react";
 import { beforeEach } from "vitest";
 import { forgetHeldNotifications } from "./device.ts";
 import { installLocks } from "./drafts/fake-locks.ts";
+import { clearScreen } from "./test-screen.ts";
 
 // Under machine load a component can take longer than Testing Library's
 // default second to show what a test finds; a find still returns the moment
@@ -25,4 +26,5 @@ beforeEach(() => {
   window.localStorage.clear();
   forgetHeldNotifications();
   installLocks();
+  clearScreen();
 });

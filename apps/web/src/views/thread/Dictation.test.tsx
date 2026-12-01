@@ -408,7 +408,9 @@ describe("dictation in the composer", () => {
     state.thread = { ...state.thread, last_seq: 2, unread: 1 };
     state.messages = [...state.messages, message(2, { text: "Or Postgres?" })];
     fireEvent.focus(window);
-    await screen.findByText("Or Postgres?");
+    // The thread holds still from the start of the recording, so it waits.
+    await screen.findByRole("button", { name: "Show 1 new message" });
+    expect(screen.queryByText("Or Postgres?")).toBeNull();
     answer({ body: { text: "SQLite." } });
     await waitFor(() => expect(textBox().value).toBe("SQLite."));
     fireEvent.click(within(composer()).getByRole("button", { name: "Send" }));
@@ -511,7 +513,9 @@ describe("dictation into an ask's own words", () => {
     state.thread = { ...state.thread, last_seq: 2, unread: 1 };
     state.messages = [...state.messages, message(2, { text: "Or Postgres?" })];
     fireEvent.focus(window);
-    await screen.findByText("Or Postgres?");
+    // The thread holds still from the start of the recording, so it waits.
+    await screen.findByRole("button", { name: "Show 1 new message" });
+    expect(screen.queryByText("Or Postgres?")).toBeNull();
     answer({ body: { text: "SQLite." } });
     await waitFor(() => expect(words().value).toBe("SQLite."));
     fireEvent.click(within(composer()).getByRole("button", { name: "Send" }));

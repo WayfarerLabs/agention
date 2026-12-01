@@ -8,6 +8,7 @@ import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-libra
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiFailure, describeFailure } from "../../api.ts";
 import { otherLabel, quoted } from "../../format.tsx";
+import { navigate } from "../../router.tsx";
 import {
   type Ask,
   answerTo,
@@ -30,6 +31,7 @@ import {
   openDetails,
   option,
   optionNames,
+  actionsPath,
   path,
   range,
   type State,
@@ -124,6 +126,14 @@ const keptOf = (body: Record<string, unknown> | undefined) => ({
   pull_requests: body?.pull_requests,
   branches: body?.branches,
 });
+
+// pressShow presses an offer's Show once it is available: after a refused
+// send, the offer shows before the page has loaded what the refusal named,
+// and Show waits for that load.
+async function pressShow(button: HTMLElement): Promise<void> {
+  await waitFor(() => expect(button.getAttribute("aria-disabled")).toBeNull());
+  fireEvent.click(button);
+}
 
 async function send(): Promise<Record<string, unknown> | undefined> {
   const before = page.writes().length;
@@ -1023,44 +1033,6 @@ describe("editing", () => {
     return arrive;
   }
 
-  // changingWhileStale starts a change of the answers message 3 carries
-  // while a message is under way, the box emptied after it, and gives a way
-  // to answer that write as stale, with the missed messages landed, and to
-  // let the asks arrive; later writes land.
-  async function changingWhileStale(state: State): Promise<{
-    stale: (missed: Message[]) => Promise<void>;
-    arrive: () => void;
-  }> {
-    const arrive = holdAsks(state, 1);
-    let answer: (reply: Reply) => void = () => {};
-    page.api.on("POST", `${path}/messages`, () =>
-      page.writes().length === 1
-        ? new Promise<Reply>((resolve) => (answer = resolve))
-        : written(state.thread.last_seq + 1),
-    );
-    fireEvent.change(textBox(), { target: { value: "One more thing." } });
-    fireEvent.click(sendButton());
-    await waitFor(() => expect(page.writes()).toHaveLength(1));
-    fireEvent.change(textBox(), { target: { value: "" } });
-    fireEvent.click(option(3, "Change answer"));
-    await waitFor(() => expect(textBox()).toHaveProperty("disabled", true));
-    const stale = async (missed: Message[]) => {
-      const replaced = new Map(missed.map((each) => [each.replaces, each.seq]));
-      state.thread = { ...state.thread, last_seq: missed.at(-1)?.seq ?? state.thread.last_seq };
-      state.messages = [
-        ...state.messages.map((each) =>
-          replaced.has(each.seq)
-            ? { ...each, live: false, replaced_by: replaced.get(each.seq) }
-            : each,
-        ),
-        ...missed,
-      ];
-      answer(failure("stale", "other messages landed after the latest one you saw", { missed }));
-      await screen.findByRole("alert");
-    };
-    return { stale, arrive };
-  }
-
   it("holds the composer, Change answer and the other asks while the asks it changes load", async () => {
     const state = await page.openWith(
       beforeThePage(message(50, { asks: [ask({ number: 2, question: "And the cache?" })] })),
@@ -1080,6 +1052,53 @@ describe("editing", () => {
     expect(within(card(1)).getByRole("button", { name: "Undo" })).toBeTruthy();
   });
 
+  it("judges the asks it loads as they stood at the point the page holds", async () => {
+    // The agent revised ask 1 after the point, in message 61, which waits.
+    page.api.keepDraft("t.41", {
+      text: "Half a reply",
+      detail: "",
+      details_open: false,
+      settles: false,
+      basis: 60,
+      files: [],
+      pull_requests: [],
+      branches: [],
+      waiting: [],
+    });
+    const [first, ...rest] = beforeThePage(message(50));
+    await page.openWith(
+      [
+        { ...(first as Message), live: false, replaced_by: 61 },
+        ...rest,
+        message(61, { replaces: 1, asks: [ask({ number: 2 })] }),
+      ],
+      { unread: 60 },
+    );
+    await screen.findByRole("button", { name: "Show 1 new message" });
+    fireEvent.change(textBox(), { target: { value: "" } });
+    fireEvent.click(option(3, "Change answer"));
+    await waitFor(() => expect(textBox().value).toBe("Not now."));
+    // Live at the point, its ask takes the change on its card.
+    await waitFor(() => expect(document.activeElement).toBe(card(1)));
+  });
+
+  it("holds Change answer while words wait to be placed, as for any other draft", async () => {
+    page.api.keepDraft("t.41", {
+      text: "",
+      detail: "",
+      details_open: false,
+      settles: false,
+      basis: 60,
+      files: [],
+      pull_requests: [],
+      branches: [],
+      waiting: [{ seq: 7, words: "Words from a change since replaced." }],
+    });
+    await page.openWith(beforeThePage(message(50)), { unread: 59 });
+    await screen.findByRole("region", { name: "Words waiting for you to place them" });
+    expect(option(3, "Change answer")).toHaveProperty("disabled", true);
+  });
+
   it("stages nothing over a draft another device saved while the asks it changes load", async () => {
     const state = await page.openWith(beforeThePage(message(50)), { unread: 59 });
     const arrive = holdAsks(state, 1);
@@ -1097,6 +1116,7 @@ describe("editing", () => {
       files: [],
       pull_requests: [pull],
       branches: [],
+      waiting: [],
     });
     const named = () =>
       within(screen.getByRole("region", { name: "Reply" })).queryAllByRole("button", {
@@ -1123,17 +1143,6 @@ describe("editing", () => {
     );
     fireEvent.click(option(3, "Change answer"));
     await screen.findByRole("alert");
-    expect(stagedLine()).toBeNull();
-    expect(textBox().value).toBe("");
-  });
-
-  it("stages nothing when a stale write learns, while the asks it changes load, that the message was replaced", async () => {
-    const state = await page.openWith(beforeThePage(message(50)), { unread: 59 });
-    const { stale, arrive } = await changingWhileStale(state);
-    // Another device replaced message 3 meanwhile.
-    await stale([operatorMessage(61, { replaces: 3, answers: [answerTo({ picks: [0] })] })]);
-    arrive();
-    await waitFor(() => expect(textBox()).toHaveProperty("disabled", false));
     expect(stagedLine()).toBeNull();
     expect(textBox().value).toBe("");
   });
@@ -1249,59 +1258,6 @@ describe("editing", () => {
       expect(page.bodies()[0]?.answers).toHaveLength(1);
     },
   );
-
-  it("stages a change without the answer to an ask a stale write learns was revised while the asks load", async () => {
-    const sqlite = { picks: [0], labels: ["SQLite"] };
-    // Ask 1 is on message 1, before the page; ask 2 on message 2, on it.
-    const state = await page.openWith(
-      [
-        message(1, {
-          asks: [ask({ open: false, answer: { seq: 3, declined: false, ...sqlite } })],
-        }),
-        message(2, {
-          asks: [ask({ number: 2, open: false, answer: { seq: 3, declined: false, ...sqlite } })],
-        }),
-        operatorMessage(3, {
-          text: "Small data.",
-          answers: [answerTo(sqlite), answerTo({ ask: 2, ask_seq: 2, ...sqlite })],
-        }),
-        ...range(4, 60).map((seq) => message(seq)),
-      ],
-      { unread: 59 },
-    );
-    const { stale, arrive } = await changingWhileStale(state);
-    // The agent revised ask 1 meanwhile.
-    await stale([message(61, { replaces: 1, asks: [ask({ number: 3 })] })]);
-    arrive();
-    await waitFor(() => expect(textBox().value).toBe("Small data."));
-    // Ask 1's answer stays with message 3, and focus moves to ask 2's card.
-    expect(stagedLine()?.querySelector(".dropped")).not.toBeNull();
-    await waitFor(() => expect(document.activeElement).toBe(card(2)));
-    // The change is what the draft now holds, so it goes once they are read.
-    fireEvent.click(screen.getByRole("button", { name: "Mark these read and send again" }));
-    await waitFor(() => expect(page.writes()).toHaveLength(2));
-    expect(page.bodies()[1]).toMatchObject({
-      answers: [{ ask: 2, picks: [0] }],
-      replaces: 3,
-      seen_through: 61,
-    });
-    expect(page.bodies()[1]?.answers).toHaveLength(1);
-  });
-
-  it("stages an edit when a stale write learns, while the asks load, that every ask the change answers was revised", async () => {
-    const state = await page.openWith(beforeThePage(message(50)), { unread: 59 });
-    const { stale, arrive } = await changingWhileStale(state);
-    // The agent revised ask 1, the only one message 3 answers, meanwhile.
-    await stale([message(61, { replaces: 1, asks: [ask({ number: 2 })] })]);
-    arrive();
-    await waitFor(() => expect(textBox().value).toBe("Not now."));
-    expect(stagedLine()).not.toBeNull();
-    expect(stagedAnswers()).toEqual([]);
-    fireEvent.click(screen.getByRole("button", { name: "Mark these read and send again" }));
-    await waitFor(() => expect(page.writes()).toHaveLength(2));
-    expect(page.bodies()[1]).toMatchObject({ text: "Not now.", replaces: 3, seen_through: 61 });
-    expect(page.bodies()[1]).not.toHaveProperty("answers");
-  });
 });
 
 describe("retries", () => {
@@ -1336,13 +1292,14 @@ describe("retries", () => {
     state.thread = { ...state.thread, last_seq: 2, unread: 1 };
     state.messages = [...state.messages, message(2, { text: "Agent note" })];
     fireEvent.focus(window);
+    // The draft holds the thread still until the operator shows the note.
+    await pressShow(await screen.findByRole("button", { name: "Show 1 new message" }));
     await screen.findByText("Agent note");
     fireEvent.click(sendButton());
     await screen.findByRole("status");
     const [first, second] = page.bodies();
     expect(second?.request_id).not.toBe(first?.request_id);
-    // The draft was still started before the agent's note.
-    expect(second?.seen_through).toBe(1);
+    expect(second?.seen_through).toBe(2);
   });
 
   it("keep what was typed while a write was under way", async () => {
@@ -1431,6 +1388,130 @@ describe("a write that lands", () => {
     expect((await send())?.answers).toEqual([{ ask: 2, picks: [1] }]);
   });
 
+  it("leaves none of the words it sent waiting", async () => {
+    await page.openWith([message(1, { asks: [ask()] })], openAsks([1, 1]));
+    page.api.on("POST", `${path}/messages`, written(2));
+    fireEvent.click(choice(/^SQLite/));
+    fireEvent.change(within(card(1)).getByRole("textbox", { name: "Notes" }), {
+      target: { value: "Small data." },
+    });
+    fireEvent.click(sendButton());
+    await within(screen.getByRole("region", { name: "Reply" })).findByRole("status");
+    expect(
+      screen.queryByRole("region", { name: "Words waiting for you to place them" }),
+    ).toBeNull();
+    expect(sendButton().disabled).toBe(true);
+  });
+
+  it("keeps the words of an answer it answered, written while it was under way, waiting to be placed", async () => {
+    await page.openWith(
+      [message(1, { asks: [ask(), ask({ number: 2 })] })],
+      openAsks([1, 1], [2, 1]),
+    );
+    const land = holdingFirst(3);
+    fireEvent.click(choice(/^SQLite/, 1));
+    fireEvent.click(sendButton());
+    await waitFor(() => expect(page.writes()).toHaveLength(1));
+    fireEvent.click(choice(/^Postgres/, 1));
+    fireEvent.change(within(card(1)).getByRole("textbox", { name: "Notes" }), {
+      target: { value: "Bigger data after all." },
+    });
+    land(written(2));
+    await screen.findByRole("status");
+    const waiting = await screen.findByRole("region", {
+      name: "Words waiting for you to place them",
+    });
+    expect(within(waiting).getByText("Bigger data after all.")).toBeTruthy();
+  });
+
+  it("leaves no words waiting that it sent, though the picks beside them changed while it was under way", async () => {
+    await page.openWith([message(1, { asks: [ask()] })], openAsks([1, 1]));
+    const land = holdingFirst(2);
+    fireEvent.click(choice(/^SQLite/));
+    fireEvent.change(within(card(1)).getByRole("textbox", { name: "Notes" }), {
+      target: { value: "Small data." },
+    });
+    fireEvent.click(sendButton());
+    await waitFor(() => expect(page.writes()).toHaveLength(1));
+    fireEvent.click(choice(/^Postgres/));
+    land(written(2));
+    await within(screen.getByRole("region", { name: "Reply" })).findByRole("status");
+    await waitFor(() => expect(stagedAnswers()).toEqual([]));
+    expect(
+      screen.queryByRole("region", { name: "Words waiting for you to place them" }),
+    ).toBeNull();
+  });
+
+  it("leaves no words waiting that it sent, though showing its own answer moved them there before it landed", async () => {
+    const state = await page.openWith([message(1, { asks: [ask()] })], openAsks([1, 1]));
+    const land = holdingFirst(2);
+    fireEvent.click(choice(/^SQLite/));
+    fireEvent.change(within(card(1)).getByRole("textbox", { name: "Notes" }), {
+      target: { value: "Small data." },
+    });
+    fireEvent.click(sendButton());
+    await waitFor(() => expect(page.writes()).toHaveLength(1));
+    // The page sees the answer the send wrote before the send's own answer.
+    const sent = answerTo({ picks: [0], labels: ["SQLite"], text: "Small data." });
+    state.messages = [...state.messages, operatorMessage(2, { answers: [sent] })];
+    state.thread = {
+      ...state.thread,
+      last_seq: 2,
+      open_asks: { ...state.thread.open_asks, asks: [] },
+    };
+    act(() => void window.dispatchEvent(new Event("focus")));
+    await pressShow(await screen.findByRole("button", { name: "Show 1 new message" }));
+    const notice = await screen.findByRole("region", { name: "New messages" });
+    fireEvent.click(within(notice).getByRole("button", { name: "Show them" }));
+    await screen.findByRole("region", { name: "Words waiting for you to place them" });
+    land(written(2));
+    await within(screen.getByRole("region", { name: "Reply" })).findByRole("status");
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("region", { name: "Words waiting for you to place them" }),
+      ).toBeNull(),
+    );
+  });
+
+  it("keeps the notes a decline set aside waiting, restored by Undo and shown before it landed", async () => {
+    const state = await page.openWith([message(1, { asks: [ask()] })], openAsks([1, 1]));
+    const land = holdingFirst(3);
+    fireEvent.click(choice(/^SQLite/));
+    fireEvent.change(within(card(1)).getByRole("textbox", { name: "Notes" }), {
+      target: { value: "Small data." },
+    });
+    fireEvent.click(within(card(1)).getByRole("button", { name: "Decline to answer" }));
+    fireEvent.click(sendButton());
+    await waitFor(() => expect(page.writes()).toHaveLength(1));
+    expect(page.bodies()[0]?.["answers"]).toEqual([{ ask: 1, declined: true }]);
+    // Undo brings back the answer the decline set aside, notes and all, and
+    // the page then sees the decline the send wrote before the send's own
+    // answer, and shows it, which moves the notes to wait for an ask.
+    fireEvent.click(within(card(1)).getByRole("button", { name: "Undo" }));
+    const declined = answerTo({ declined: true });
+    state.messages = [...state.messages, operatorMessage(2, { answers: [declined] })];
+    state.thread = {
+      ...state.thread,
+      last_seq: 2,
+      open_asks: { ...state.thread.open_asks, asks: [] },
+    };
+    act(() => void window.dispatchEvent(new Event("focus")));
+    await pressShow(await screen.findByRole("button", { name: "Show 1 new message" }));
+    const notice = await screen.findByRole("region", { name: "New messages" });
+    fireEvent.click(within(notice).getByRole("button", { name: "Show them" }));
+    const waiting = await screen.findByRole("region", {
+      name: "Words waiting for you to place them",
+    });
+    expect(within(waiting).getByText("Small data.")).toBeTruthy();
+    land(written(2));
+    await within(screen.getByRole("region", { name: "Reply" })).findByRole("status");
+    expect(
+      within(screen.getByRole("region", { name: "Words waiting for you to place them" })).getByText(
+        "Small data.",
+      ),
+    ).toBeTruthy();
+  });
+
   it("keeps an edit of another message staged while it was under way", async () => {
     await page.openWith([
       operatorMessage(1, { text: "First" }),
@@ -1503,14 +1584,17 @@ describe("the draft's starting point", () => {
     fireEvent.click(sendButton());
     await waitFor(() => expect(page.writes()).toHaveLength(1));
     fireEvent.change(textBox(), { target: { value: "First. And second." } });
+    // The draft holds the thread still, so the log waits for the write.
     fireEvent.focus(window);
-    await screen.findByText("Sent first.");
+    await screen.findByRole("button", { name: "Show 1 new message" });
     answer(written(2));
     await screen.findByRole("status");
+    await screen.findByText("Sent first.");
     state.thread = { ...state.thread, last_seq: 3, unread: 1 };
     state.messages = [...state.messages, message(3, { text: "Agent note" })];
     fireEvent.focus(window);
-    await screen.findByText("Agent note");
+    await screen.findByRole("button", { name: "Show 1 new message" });
+    expect(screen.queryByText("Agent note")).toBeNull();
     page.serveWrites(state);
     // The agent's note landed while the second draft was under way, so it
     // was missed.
@@ -1554,75 +1638,164 @@ describe("the draft's starting point", () => {
   );
 });
 
-describe("a stale write", () => {
+describe("messages that arrive while the operator writes", () => {
   // landing answers the first write as stale, the agent having written the
-  // missed messages first, and later writes as landed.
-  function landing(state: State, missed: Message[]) {
+  // messages after the draft's point first, and later writes as landed.
+  function landing(state: State, arrived: Message[]) {
     page.api.on("POST", `${path}/messages`, (call) => {
       if (
         (call.body as { seen_through: number }).seen_through <
-          state.thread.last_seq + missed.length &&
-        missed.length > 0
+          state.thread.last_seq + arrived.length &&
+        arrived.length > 0
       ) {
-        const last = missed.at(-1)?.seq ?? state.thread.last_seq;
+        const last = arrived.at(-1)?.seq ?? state.thread.last_seq;
         state.thread = {
           ...state.thread,
           last_seq: last,
           unread: last - state.thread.last_seq,
           open_asks: { ...state.thread.open_asks, asks: [] },
         };
-        state.messages = [...state.messages, ...missed];
-        const shown = missed;
-        missed = [];
-        return failure("stale", "other messages landed after the latest one you saw", {
-          missed: shown,
-        });
+        state.messages = arrive(state.messages, arrived);
+        const missed = arrived;
+        arrived = [];
+        return failure("stale", "other messages landed after the latest one you saw", { missed });
       }
       return written(state.thread.last_seq + 1);
     });
   }
 
-  const staleNotice = () => screen.findByRole("alert");
+  // arrive adds messages, marking those they replace.
+  const arrive = (messages: Message[], arrived: Message[]) => {
+    const replaced = new Map(arrived.map((each) => [each.replaces, each.seq]));
+    return [
+      ...messages.map((each) =>
+        replaced.has(each.seq)
+          ? { ...each, live: false, replaced_by: replaced.get(each.seq) }
+          : each,
+      ),
+      ...arrived,
+    ];
+  };
 
-  it("keeps the draft, shows what was missed, and sends again after reading it", async () => {
+  // refused sends, and finds the composer's offer of what arrived.
+  async function refused(): Promise<HTMLElement> {
+    fireEvent.click(sendButton());
+    return screen.findByRole("alert");
+  }
+  // showFrom shows what arrived from the offer given.
+  const showFrom = (offer: HTMLElement) =>
+    pressShow(within(offer).getByRole("button", { name: /^Show \d+ new messages?$/ }));
+  // The notice saying what showing would change, and its buttons.
+  const notice = () => screen.findByRole("region", { name: "New messages" });
+  const showThem = async () =>
+    fireEvent.click(within(await notice()).getByRole("button", { name: "Show them" }));
+  // The words waiting for the operator to place them.
+  const waiting = () =>
+    screen.queryByRole("region", { name: "Words waiting for you to place them" });
+
+  it("drops the refusal with the draft it refused, leaving the offer at the messages' foot", async () => {
+    const state = await page.openWith([message(1)]);
+    landing(state, [message(2)]);
+    fireEvent.change(textBox(), { target: { value: "Go ahead." } });
+    await refused();
+    const reply = within(screen.getByRole("region", { name: "Reply" }));
+    fireEvent.click(reply.getByRole("button", { name: "Discard draft" }));
+    fireEvent.click(reply.getByRole("button", { name: "Discard" }));
+    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+    expect(screen.getByRole("button", { name: "Show 1 new message" })).toBeTruthy();
+  });
+
+  it("keeps the draft, offers what arrived in place of sending, and sends once shown", async () => {
     const state = await page.openWith([message(1)]);
     landing(state, [message(2, { text: "I changed my mind about the timeline." })]);
     fireEvent.change(textBox(), { target: { value: "Go ahead." } });
     fireEvent.change(openDetails(), { target: { value: "Ship it on Friday." } });
-    fireEvent.click(sendButton());
-    const panel = await staleNotice();
-    expect(within(panel).getByText("I changed my mind about the timeline.")).toBeTruthy();
-    // A missed message can be copied, as any message with text can.
-    expect(within(panel).getByRole("button", { name: "Copy message 2" })).toBeTruthy();
+    const offer = await refused();
+    // Nothing that arrived shows until the operator shows it.
+    expect(screen.queryByText("I changed my mind about the timeline.")).toBeNull();
     expect(textBox().value).toBe("Go ahead.");
     expect(detailsBox().value).toBe("Ship it on Friday.");
-    // The missed messages come above the draft.
-    expect(
-      panel.compareDocumentPosition(textBox()) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
-    fireEvent.click(within(panel).getByRole("button", { name: "Mark these read and send again" }));
+    await showFrom(offer);
+    await screen.findByText("I changed my mind about the timeline.");
+    expect(screen.queryByRole("alert")).toBeNull();
+    fireEvent.click(sendButton());
     await screen.findByRole("status");
-    expect(page.reads()).toContain(2);
     const [first, second] = page.bodies();
-    expect(first).toMatchObject({ text: "Go ahead.", detail: "Ship it on Friday." });
+    expect(first).toMatchObject({
+      text: "Go ahead.",
+      detail: "Ship it on Friday.",
+      seen_through: 1,
+    });
     // The stale write was recorded nowhere, so its resend keeps its request
     // id, which the draft it ends keeps.
     expect(second).toEqual({ ...first, seen_through: 2 });
-    expect(screen.queryByRole("alert")).toBeNull();
   });
 
-  it("sends the draft as it stands when sent again, with what changed since", async () => {
+  it("waits to show what a refusal named until the page has loaded it, its offer holding focus meanwhile", async () => {
+    const state = await page.openWith([message(1)]);
+    landing(state, [message(2, { text: "Arrived meanwhile." })]);
+    // The page's loads wait until the test lets them land.
+    let load: () => void = () => {};
+    page.api.on(
+      "GET",
+      path,
+      (call) =>
+        new Promise<Reply>((resolve) => {
+          load = () => resolve(page.threadReply(state, call));
+        }),
+    );
+    fireEvent.change(textBox(), { target: { value: "Go ahead." } });
+    const offer = await refused();
+    const show = within(offer).getByRole("button", { name: "Show 1 new message" });
+    expect(show.getAttribute("aria-disabled")).toBe("true");
+    show.focus();
+    fireEvent.click(show);
+    expect(screen.queryByText("Arrived meanwhile.")).toBeNull();
+    expect(document.activeElement).toBe(show);
+    fireEvent.focus(window);
+    load();
+    await waitFor(() => expect(show.getAttribute("aria-disabled")).toBeNull());
+    fireEvent.click(show);
+    await screen.findByText("Arrived meanwhile.");
+    // Focus moves to what it showed.
+    await waitFor(() => expect(document.activeElement?.id).toBe("message-2"));
+  });
+
+  it("moves focus to the refusal's offer for an address naming a message that waits", async () => {
+    const state = await page.openWith([message(1)]);
+    landing(state, [message(2, { text: "Arrived meanwhile." })]);
+    fireEvent.change(textBox(), { target: { value: "Go ahead." } });
+    const offer = await refused();
+    act(() => navigate(`${path}.2`));
+    await waitFor(() =>
+      expect(document.activeElement).toBe(
+        within(offer).getByRole("button", { name: "Show 1 new message" }),
+      ),
+    );
+  });
+
+  it("counts every message after the draft's point, not the refusal's page", async () => {
+    const state = await page.openWith([message(1)]);
+    landing(
+      state,
+      range(2, 71).map((seq) => message(seq)),
+    );
+    fireEvent.change(textBox(), { target: { value: "Go ahead." } });
+    const offer = await refused();
+    await within(offer).findByRole("button", { name: "Show 70 new messages" });
+  });
+
+  it("sends the draft as it stands once shown, with what changed since", async () => {
     const state = await opening();
     landing(state, [message(2, { text: "Any news?" })]);
     state.thread = { ...state.thread, ...openAsks(1) };
     fireEvent.change(textBox(), { target: { value: "Looking." } });
-    fireEvent.click(sendButton());
-    const panel = await staleNotice();
+    const offer = await refused();
     fireEvent.change(textBox(), { target: { value: "Looking; Postgres it is." } });
     fireEvent.click(choice(/^Postgres/));
-    fireEvent.click(within(panel).getByRole("button", { name: "Mark these read and send again" }));
-    await waitFor(() => expect(page.writes()).toHaveLength(2));
-    expect(page.bodies()[1]).toMatchObject({
+    await showFrom(offer);
+    await screen.findByText("Any news?");
+    expect(await send()).toMatchObject({
       text: "Looking; Postgres it is.",
       answers: [{ ask: 1, picks: [1] }],
       seen_through: 2,
@@ -1634,29 +1807,81 @@ describe("a stale write", () => {
     ["revised", [message(2, { replaces: 1, asks: [ask({ number: 2 })] })]],
     ["withdrawn", [message(2, { withdrawals: [{ ask: 1, reason: "Answered elsewhere." }] })]],
   ])(
-    "drops an answer to an ask %s meanwhile, clearing its card, keeping the text, and sends nothing",
-    async (_, missed) => {
+    "says first that showing clears an answer to an ask %s meanwhile, then clears it, keeping the text",
+    async (_, arrived) => {
       const state = await opening();
-      landing(state, missed);
+      landing(state, arrived);
       fireEvent.click(choice(/^SQLite/));
       fireEvent.change(textBox(), { target: { value: "Small data." } });
-      fireEvent.click(sendButton());
-      const panel = await staleNotice();
-      expect(within(panel).queryByRole("button", { name: /send again/ })).toBeNull();
-      expect(stagedLine()).toBeNull();
-      expect(choice(/^SQLite/).checked).toBe(false);
+      await showFrom(await refused());
+      await notice();
+      // Nothing changed yet: the operator may keep writing.
+      expect(choice(/^SQLite/).checked).toBe(true);
+      await showThem();
+      await waitFor(() => expect(stagedLine()).toBeNull());
       expect(textBox().value).toBe("Small data.");
-      fireEvent.click(within(panel).getByRole("button", { name: "Mark these read" }));
-      await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
-      expect(page.writes()).toHaveLength(1);
-      expect(page.reads().at(-1)).toBe(2);
       // What is left of the draft can still go, as a message.
-      fireEvent.click(sendButton());
-      await screen.findByRole("status");
-      expect(page.bodies()[1]).toMatchObject({ text: "Small data.", seen_through: 2 });
+      expect(await send()).toMatchObject({ text: "Small data.", seen_through: 2 });
       expect(page.bodies()[1]).not.toHaveProperty("answers");
     },
   );
+
+  it("keeps the draft as it was when the operator keeps writing", async () => {
+    const state = await opening();
+    landing(state, [message(2, { replaces: 1, asks: [ask({ number: 2 })] })]);
+    fireEvent.click(choice(/^SQLite/));
+    await showFrom(await refused());
+    // Focus follows the offer as its buttons change.
+    const said = await notice();
+    expect(document.activeElement).toBe(within(said).getByRole("button", { name: "Show them" }));
+    fireEvent.click(within(said).getByRole("button", { name: "Keep writing" }));
+    expect(choice(/^SQLite/).checked).toBe(true);
+    expect(screen.queryByRole("region", { name: "New messages" })).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Show 1 new message" }));
+  });
+
+  it("keeps the notes of an answer it clears waiting, to move to an ask, and Send waits for them", async () => {
+    const state = await opening();
+    landing(state, [message(2, { replaces: 1, asks: [ask({ number: 2 })] })]);
+    fireEvent.click(choice(/^SQLite/));
+    fireEvent.change(within(card()).getByRole("textbox"), {
+      target: { value: "Small data, for now." },
+    });
+    await showFrom(await refused());
+    await showThem();
+    const words = await screen.findByRole("region", {
+      name: "Words waiting for you to place them",
+    });
+    expect(within(words).getByText("Small data, for now.")).toBeTruthy();
+    expect(sendButton().disabled).toBe(true);
+    // The revised ask, 2, is open on message 2.
+    fireEvent.change(within(words).getByRole("combobox"), { target: { value: "2" } });
+    fireEvent.click(within(words).getByRole("button", { name: "Move to ask" }));
+    expect(waiting()).toBeNull();
+    fireEvent.click(choice(/^Postgres/, 2));
+    expect(await send()).toMatchObject({
+      answers: [{ ask: 2, picks: [1], text: "Small data, for now." }],
+      seen_through: 2,
+    });
+  });
+
+  it("offers no ask declined on its card to move waiting words to", async () => {
+    const state = await opening();
+    landing(state, [message(2, { replaces: 1, asks: [ask({ number: 2 })] })]);
+    fireEvent.click(choice(/^SQLite/));
+    fireEvent.change(within(card()).getByRole("textbox"), { target: { value: "Small data." } });
+    await showFrom(await refused());
+    await showThem();
+    const words = await screen.findByRole("region", {
+      name: "Words waiting for you to place them",
+    });
+    expect(within(words).getByRole("button", { name: "Move to ask" })).toBeTruthy();
+    fireEvent.click(within(card(2)).getByRole("button", { name: "Decline to answer" }));
+    await waitFor(() =>
+      expect(within(words).queryByRole("button", { name: "Move to ask" })).toBeNull(),
+    );
+    expect(within(words).getByText("Small data.")).toBeTruthy();
+  });
 
   it("drops only the answers whose asks were answered meanwhile, and keeps the rest", async () => {
     const state = await page.openWith(
@@ -1666,17 +1891,11 @@ describe("a stale write", () => {
     landing(state, [operatorMessage(2, { answers: [answerTo({ declined: true })] })]);
     fireEvent.click(choice(/^SQLite/, 1));
     fireEvent.click(choice(/^Postgres/, 2));
-    fireEvent.click(sendButton());
-    const panel = await staleNotice();
-    expect(within(panel).queryByRole("button", { name: /send again/ })).toBeNull();
-    expect(stagedAnswers()).toHaveLength(1);
-    expect(choice(/^SQLite/, 1).checked).toBe(false);
+    await showFrom(await refused());
+    await showThem();
+    await waitFor(() => expect(stagedAnswers()).toHaveLength(1));
     expect(choice(/^Postgres/, 2).checked).toBe(true);
-    fireEvent.click(within(panel).getByRole("button", { name: "Mark these read" }));
-    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
-    fireEvent.click(sendButton());
-    await screen.findByRole("status");
-    expect(page.bodies()[1]).toMatchObject({ answers: [{ ask: 2, picks: [1] }], seen_through: 2 });
+    expect(await send()).toMatchObject({ answers: [{ ask: 2, picks: [1] }], seen_through: 2 });
   });
 
   it("keeps a staged change of answers without the answer to an ask revised meanwhile", async () => {
@@ -1697,16 +1916,11 @@ describe("a stale write", () => {
     landing(state, [message(4, { replaces: 2, asks: [ask({ number: 4 })] })]);
     fireEvent.click(option(3, "Change answer"));
     await waitFor(() => expect(textBox().value).toBe("Small data."));
-    fireEvent.click(sendButton());
-    const panel = await staleNotice();
-    expect(within(panel).queryByRole("button", { name: /send again/ })).toBeNull();
-    expect(stagedLine()?.querySelector(".dropped")).not.toBeNull();
+    await showFrom(await refused());
+    await showThem();
+    await waitFor(() => expect(stagedLine()?.querySelector(".dropped")).not.toBeNull());
     expect(textBox().value).toBe("Small data.");
-    fireEvent.click(within(panel).getByRole("button", { name: "Mark these read" }));
-    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
-    fireEvent.click(sendButton());
-    await waitFor(() => expect(page.writes()).toHaveLength(2));
-    expect(page.bodies()[1]).toMatchObject({
+    expect(await send()).toMatchObject({
       text: "Small data.",
       answers: [{ ask: 1, picks: [0] }],
       replaces: 3,
@@ -1724,21 +1938,17 @@ describe("a stale write", () => {
     landing(state, [message(3, { replaces: 1, asks: [ask({ number: 2 })] })]);
     fireEvent.click(option(2, "Change answer"));
     await waitFor(() => expect(textBox().value).toBe("Small data."));
-    fireEvent.click(sendButton());
-    const panel = await staleNotice();
-    fireEvent.click(within(panel).getByRole("button", { name: "Mark these read" }));
-    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
-    expect(stagedAnswers()).toEqual([]);
+    await showFrom(await refused());
+    await showThem();
+    await waitFor(() => expect(stagedAnswers()).toEqual([]));
     expect(stagedLine()).not.toBeNull();
-    fireEvent.click(sendButton());
-    await waitFor(() => expect(page.writes()).toHaveLength(2));
-    expect(page.bodies()[1]).toMatchObject({ text: "Small data.", replaces: 2, seen_through: 3 });
+    expect(await send()).toMatchObject({ text: "Small data.", replaces: 2, seen_through: 3 });
     expect(page.bodies()[1]).not.toHaveProperty("answers");
     // The edit carries again what the change carried from the message.
     expect(keptOf(page.bodies()[1])).toEqual(kept);
   });
 
-  it("drops a staged change of answers whole when the message it changes was replaced", async () => {
+  it("ends a change of answers whose message was replaced, its words waiting to be placed", async () => {
     const sqlite = { picks: [0], labels: ["SQLite"] };
     const state = await page.openWith([
       message(1, { asks: [ask({ open: false, answer: { seq: 2, declined: false, ...sqlite } })] }),
@@ -1747,26 +1957,38 @@ describe("a stale write", () => {
     landing(state, [operatorMessage(3, { replaces: 2, answers: [answerTo({ declined: true })] })]);
     fireEvent.click(option(2, "Change answer"));
     await waitFor(() => expect(textBox().value).toBe("Small data."));
-    fireEvent.click(sendButton());
-    const panel = await staleNotice();
-    expect(within(panel).queryByRole("button", { name: /send again/ })).toBeNull();
-    expect(stagedLine()).toBeNull();
+    await showFrom(await refused());
+    await showThem();
+    await waitFor(() => expect(stagedLine()).toBeNull());
+    expect(textBox().value).toBe("");
+    const words = await screen.findByRole("region", {
+      name: "Words waiting for you to place them",
+    });
+    fireEvent.click(within(words).getByRole("button", { name: "Put in reply" }));
     expect(textBox().value).toBe("Small data.");
+    expect(await send()).toMatchObject({ text: "Small data.", seen_through: 3 });
+    expect(page.bodies()[1]).not.toHaveProperty("replaces");
   });
 
-  it("drops a staged edit of a message replaced meanwhile", async () => {
+  it("ends an edit of a message replaced meanwhile, its words waiting until removed", async () => {
     const state = await page.openWith([operatorMessage(1, { text: "Draft." })]);
     landing(state, [operatorMessage(2, { replaces: 1, text: "Edited elsewhere." })]);
     fireEvent.click(option(1, "Edit"));
     fireEvent.change(textBox(), { target: { value: "Edited here." } });
-    fireEvent.click(sendButton());
-    const panel = await staleNotice();
-    expect(within(panel).queryByRole("button", { name: /send again/ })).toBeNull();
-    expect(stagedLine()).toBeNull();
-    expect(textBox().value).toBe("Edited here.");
+    await showFrom(await refused());
+    await showThem();
+    await waitFor(() => expect(stagedLine()).toBeNull());
+    expect(textBox().value).toBe("");
+    const words = await screen.findByRole("region", {
+      name: "Words waiting for you to place them",
+    });
+    expect(within(words).getByText("Edited here.")).toBeTruthy();
+    expect(sendButton().disabled).toBe(true);
+    fireEvent.click(within(words).getByRole("button", { name: "Remove" }));
+    expect(waiting()).toBeNull();
   });
 
-  it("keeps the pull requests of a staged edit of a message replaced meanwhile, as its text", async () => {
+  it("ends an edit of a message replaced meanwhile with the pull requests it loaded, keeping those added", async () => {
     const pull = { repo: "acme/app", number: 1 };
     const state = await page.openWith([
       operatorMessage(1, { text: "Draft.", pull_requests: [pull] }),
@@ -1774,101 +1996,64 @@ describe("a stale write", () => {
     landing(state, [operatorMessage(2, { replaces: 1, text: "Edited elsewhere." })]);
     fireEvent.click(option(1, "Edit"));
     const composer = within(screen.getByRole("region", { name: "Reply" }));
-    const remove = () => composer.queryAllByRole("button", { name: /^Remove acme\// });
-    await waitFor(() => expect(remove()).toHaveLength(1));
-    fireEvent.click(sendButton());
-    await staleNotice();
-    expect(stagedLine()).toBeNull();
-    expect(textBox().value).toBe("Draft.");
-    expect(remove()).toHaveLength(1);
+    const named = () =>
+      composer
+        .queryAllByRole("button", { name: /^Remove acme\// })
+        .map((button) => button.getAttribute("aria-label"));
+    await waitFor(() => expect(named()).toEqual(["Remove acme/app#1"]));
+    fireEvent.click(composer.getByRole("button", { name: "Add pull requests and branches" }));
+    fireEvent.change(composer.getByRole("textbox", { name: "Pull request or branch" }), {
+      target: { value: "acme/app#7" },
+    });
+    fireEvent.click(composer.getByRole("button", { name: "Add" }));
+    await waitFor(() => expect(named()).toHaveLength(2));
+    await showFrom(await refused());
+    await showThem();
+    await waitFor(() => expect(stagedLine()).toBeNull());
+    expect(textBox().value).toBe("");
+    expect(waiting()).not.toBeNull();
+    expect(named()).toEqual(["Remove acme/app#7"]);
   });
 
-  // holding holds the first write until the test answers it as stale, the
-  // missed messages having landed meanwhile, and answers later writes as
-  // landed.
-  function holding(state: State): (missed: Message[]) => void {
-    let answer: (reply: Reply) => void = () => {};
-    page.api.on("POST", `${path}/messages`, () =>
-      page.writes().length === 1
-        ? new Promise<Reply>((resolve) => (answer = resolve))
-        : written(state.thread.last_seq + 1),
-    );
-    return (missed) => {
-      const last = missed.at(-1)?.seq ?? state.thread.last_seq;
-      state.thread = { ...state.thread, last_seq: last };
-      state.messages = [...state.messages, ...missed];
-      answer(failure("stale", "other messages landed after the latest one you saw", { missed }));
-    };
-  }
-
-  it("judges the edit staged when the answer comes, not one set aside while it was under way", async () => {
+  it("shows at once what changes nothing the operator wrote", async () => {
     const state = await page.openWith([
       operatorMessage(1, { text: "First" }),
       operatorMessage(2, { text: "Second" }),
     ]);
-    const stale = holding(state);
-    fireEvent.click(option(1, "Edit"));
-    fireEvent.change(textBox(), { target: { value: "First, edited." } });
-    fireEvent.click(sendButton());
-    await waitFor(() => expect(page.writes()).toHaveLength(1));
-    // The operator sets that edit aside, and edits message 2 instead.
-    fireEvent.click(
-      within(screen.getByRole("region", { name: "Reply" })).getByRole("button", { name: "Remove" }),
-    );
+    landing(state, [operatorMessage(3, { replaces: 1, text: "Elsewhere" })]);
     fireEvent.click(option(2, "Edit"));
     fireEvent.change(textBox(), { target: { value: "Second, edited." } });
-    // Another device replaced message 1 meanwhile, which leaves the edit of
-    // message 2 to send.
-    stale([operatorMessage(3, { replaces: 1, text: "Elsewhere" })]);
-    const panel = await staleNotice();
-    expect(stagedLine()).not.toBeNull();
-    fireEvent.click(within(panel).getByRole("button", { name: "Mark these read and send again" }));
-    await waitFor(() => expect(page.writes()).toHaveLength(2));
-    expect(page.bodies()[1]).toMatchObject({
-      text: "Second, edited.",
-      replaces: 2,
-      seen_through: 3,
-    });
+    await showFrom(await refused());
+    await screen.findByText("Elsewhere");
+    expect(screen.queryByRole("region", { name: "New messages" })).toBeNull();
+    expect(await send()).toMatchObject({ text: "Second, edited.", replaces: 2, seen_through: 3 });
   });
 
-  it("drops a change of answers picked again while under way, when the message it changes was replaced", async () => {
-    const sqlite = { picks: [0], labels: ["SQLite"] };
-    const state = await page.openWith([
-      message(1, { asks: [ask({ open: false, answer: { seq: 2, declined: false, ...sqlite } })] }),
-      operatorMessage(2, { text: "Small data.", answers: [answerTo(sqlite)] }),
+  it("says what more would change when more arrives while it says what showing changes", async () => {
+    const state = await page.openWith(
+      [message(1, { asks: [ask(), ask({ number: 2 })] })],
+      openAsks([1, 1], [2, 1]),
+    );
+    landing(state, [operatorMessage(2, { answers: [answerTo({ declined: true })] })]);
+    fireEvent.click(choice(/^SQLite/, 1));
+    fireEvent.click(choice(/^Postgres/, 2));
+    await showFrom(await refused());
+    const said = await notice();
+    expect(within(said).getAllByRole("listitem")).toHaveLength(1);
+    state.thread = { ...state.thread, last_seq: 3 };
+    state.messages = arrive(state.messages, [
+      operatorMessage(3, { answers: [answerTo({ ask: 2, declined: true })] }),
     ]);
-    const stale = holding(state);
-    fireEvent.click(option(2, "Change answer"));
-    await waitFor(() => expect(textBox().value).toBe("Small data."));
-    fireEvent.click(sendButton());
-    await waitFor(() => expect(page.writes()).toHaveLength(1));
-    fireEvent.click(choice(/^Postgres/));
-    stale([operatorMessage(3, { replaces: 2, answers: [answerTo({ declined: true })] })]);
-    const panel = await staleNotice();
-    expect(stagedLine()).toBeNull();
-    expect(textBox().value).toBe("Small data.");
-    fireEvent.click(within(panel).getByRole("button", { name: "Mark these read" }));
-    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
-    fireEvent.click(sendButton());
-    await waitFor(() => expect(page.writes()).toHaveLength(2));
-    expect(page.bodies()[1]).toMatchObject({ text: "Small data.", seen_through: 3 });
-    expect(page.bodies()[1]).not.toHaveProperty("replaces");
-    expect(page.bodies()[1]).not.toHaveProperty("answers");
-  });
-
-  it("sends an answer again when the missed messages leave it standing", async () => {
-    const state = await opening();
-    landing(state, [message(2, { text: "Any news?" })]);
-    state.thread = { ...state.thread, ...openAsks(1) };
-    fireEvent.click(choice(/^SQLite/));
-    fireEvent.click(sendButton());
-    const panel = await staleNotice();
-    fireEvent.click(within(panel).getByRole("button", { name: "Mark these read and send again" }));
-    await screen.findByRole("status");
-    expect(page.bodies()[1]).toMatchObject({
-      answers: [{ ask: 1, picks: [0] }],
-      seen_through: 2,
-    });
+    fireEvent.focus(window);
+    await screen.findByRole("button", { name: "Show 2 new messages" }).catch(() => undefined);
+    // Asked to show, it says the more it would change, and changes nothing yet.
+    fireEvent.click(screen.getByRole("button", { name: "Show them" }));
+    await waitFor(() =>
+      expect(
+        within(screen.getByRole("region", { name: "New messages" })).getAllByRole("listitem"),
+      ).toHaveLength(2),
+    );
+    expect(stagedAnswers()).toHaveLength(2);
   });
 });
 
@@ -1995,7 +2180,7 @@ describe("where sending goes", () => {
       await waitFor(() => expect(where()).toBe("/t/2"));
       expect(window.history.length).toBe(entries + 1);
       expect(window.history.state).toMatchObject({ from: list });
-      expect(page.api.callsTo("POST", `${path}/archive`)).toEqual([]);
+      expect(page.archives()).toEqual([]);
       // The next thread's composer says what was sent, focus on its heading.
       const heading = await screen.findByRole("heading", { level: 1, name: /The next one/ });
       expect(document.activeElement).toBe(heading);
@@ -2040,7 +2225,7 @@ describe("where sending goes", () => {
     await waitFor(() => expect(where()).toBe("/t/2"));
     expect(window.history.length).toBe(entries);
     // The archive went after the answer landed.
-    expect(posted()).toEqual([`${path}/messages`, `${path}/archive`]);
+    expect(posted()).toEqual([`${path}/messages`, actionsPath]);
     await waitFor(() => expect(composerSays()).not.toBe(""));
   });
 
@@ -2054,7 +2239,9 @@ describe("where sending goes", () => {
     // What was archived folds away, but for the message just written.
     await waitFor(() => expect(shown(1)).toBeNull());
     expect(shown(2)).not.toBeNull();
-    expect(posted()).toEqual([`${path}/messages`, `${path}/archive`]);
+    expect(posted()).toEqual([`${path}/messages`, actionsPath]);
+    // Archiving read the thread through the message just written.
+    expect(page.archives().map((call) => call.body)).toEqual([{ through: 2 }]);
     expect(where()).toBe(path);
     expect(composerSays()).not.toBe("");
     expect(page.api.callsTo("GET", neighbors)).toEqual([]);
@@ -2069,7 +2256,7 @@ describe("where sending goes", () => {
     fireEvent.change(textBox(), { target: { value: "Noted." } });
     fireEvent.click(sendButton());
     await waitFor(() => expect(where()).toBe(list));
-    expect(page.api.callsTo("POST", `${path}/archive`)).toEqual([]);
+    expect(page.archives()).toEqual([]);
   });
 
   it("keeps the choice to archive beside where to go, each as the other stands", async () => {
@@ -2093,24 +2280,24 @@ describe("where sending goes", () => {
     fireEvent.click(sendButton());
     await waitFor(() => expect(where()).toBe(list));
     expect(window.history.length).toBe(entries);
-    expect(page.api.callsTo("POST", `${path}/archive`)).toHaveLength(1);
+    expect(page.archives()).toHaveLength(1);
     await waitFor(() => expect(listSays()).not.toBe(""));
   });
 
   it("stays on the thread, saying why, when the server refuses the archive for an ask still open", async () => {
     serveNext();
     await opened("below", true);
-    const { reply, described } = refusal(
-      "invalid_input",
-      "ask 1 is open to you; answer or decline it before archiving",
-    );
-    page.api.on("POST", `${path}/archive`, reply);
+    // The server keeps the thread back, changing nothing.
+    page.api.on("POST", actionsPath, {
+      body: { acted: [], declined: [], kept: [{ thread_id: 41, open_asks: [1] }] },
+    });
     fireEvent.change(textBox(), { target: { value: "Noted." } });
     fireEvent.click(sendButton());
-    // Beside Send, where the operator is, and in the thread's head.
-    await waitFor(() => expect(composerSays()).toContain(described));
+    // In the thread's head, and beside Send, where the operator is, both
+    // saying the same refusal.
     const head = screen.getByRole("heading", { level: 1 }).closest("header") as HTMLElement;
-    within(head).getByRole("alert");
+    const said = await within(head).findByRole("alert");
+    await waitFor(() => expect(composerSays()).toContain(said.textContent?.split(": ").at(-1)));
     expect(where()).toBe(path);
   });
 
@@ -2128,7 +2315,7 @@ describe("where sending goes", () => {
     expect(sendButton().disabled).toBe(true);
     release();
     await waitFor(() => expect(where()).toBe("/t/2"));
-    expect(page.api.callsTo("POST", `${path}/archive`)).toHaveLength(1);
+    expect(page.archives()).toHaveLength(1);
   });
 
   // openPlain opens a thread with no ask open, from a list, with this
@@ -2188,13 +2375,13 @@ describe("where sending goes", () => {
     expect(after().value).toBe("stay");
     release();
     await waitFor(() => expect(where()).toBe("/t/2"));
-    expect(page.api.callsTo("POST", `${path}/archive`)).toEqual([]);
+    expect(page.archives()).toEqual([]);
   });
 
   it("says beside Send nothing of a failure before the send's own way on", async () => {
     await openPlain("below");
     const { reply, described } = refusal("internal", "the archive broke");
-    page.api.on("POST", `${path}/archive`, reply);
+    page.api.on("POST", actionsPath, reply);
     fireEvent.click(screen.getByRole("button", { name: "Archive all" }));
     const head = screen.getByRole("heading", { level: 1 }).closest("header") as HTMLElement;
     await within(head).findByRole("alert");
@@ -2261,7 +2448,7 @@ describe("where sending goes", () => {
     expect(where()).toBe(path);
     release();
     await waitFor(() => expect(where()).toBe("/t/2"));
-    expect(page.api.callsTo("POST", `${path}/archive`)).toHaveLength(1);
+    expect(page.archives()).toHaveLength(1);
   });
 
   it("archives a message sent past what the page had loaded only once the page has loaded through it, and no further than it shows", async () => {
@@ -2277,8 +2464,12 @@ describe("where sending goes", () => {
     state.messages = [...state.messages, message(2, { text: "Agent note" })];
     fireEvent.change(textBox(), { target: { value: "Noted." } });
     fireEvent.click(sendButton());
-    // Stale, it shows what was missed, and sends again on the next press.
+    // Stale, it offers what arrived, and sends once it shows.
     await waitFor(() => expect(page.writes()).toHaveLength(1));
+    await pressShow(
+      await within(screen.getByRole("alert")).findByRole("button", { name: "Show 1 new message" }),
+    );
+    await screen.findByText("Agent note");
     await waitFor(() => expect(sendButton().disabled).toBe(false));
     // The thread loads no further while the retry lands, as on a slow
     // connection, and the agent writes again once it has.
@@ -2288,27 +2479,21 @@ describe("where sending goes", () => {
       await held;
       return page.threadReply(state, call);
     });
-    page.api.on("POST", `${path}/archive`, (call) => {
+    page.api.on("POST", actionsPath, () => {
       // Archived only once the page shows what it archives.
       expect(screen.getByText("Agent later")).toBeTruthy();
-      return {
-        body: {
-          marks: { read_through: 4, archived_through: (call.body as { through: number }).through },
-        },
-      };
+      return { body: { acted: [{ thread_id: 41 }], declined: [], kept: [] } };
     });
     fireEvent.click(sendButton());
     await waitFor(() => expect(page.writes()).toHaveLength(2));
     state.thread = { ...state.thread, last_seq: 4, message_count: 4 };
     state.messages = [...state.messages, message(4, { text: "Agent later" })];
     await new Promise((resolve) => setTimeout(resolve, 50));
-    expect(page.api.callsTo("POST", `${path}/archive`)).toEqual([]);
+    expect(page.archives()).toEqual([]);
     release();
     await waitFor(() => expect(where()).toBe("/t/2"));
     expect(page.seenThrough()).toEqual([1, 2]);
-    expect(page.api.callsTo("POST", `${path}/archive`).map((call) => call.body)).toEqual([
-      { through: 4 },
-    ]);
+    expect(page.archives().map((call) => call.body)).toEqual([{ through: 4 }]);
   });
 
   it("archives nothing with e while a message is on its way, then archives once it lands", async () => {
@@ -2327,10 +2512,10 @@ describe("where sending goes", () => {
     screen.getByRole("heading", { level: 1 }).focus();
     fireEvent.keyDown(document.activeElement ?? document.body, { key: "e" });
     await new Promise((resolve) => setTimeout(resolve, 50));
-    expect(page.api.callsTo("POST", `${path}/archive`)).toEqual([]);
+    expect(page.archives()).toEqual([]);
     release();
     await waitFor(() => expect(where()).toBe("/t/2"));
-    expect(page.api.callsTo("POST", `${path}/archive`)).toHaveLength(1);
+    expect(page.archives()).toHaveLength(1);
   });
 
   it.each([

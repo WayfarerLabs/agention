@@ -298,19 +298,32 @@ first release more than 30 days after the one that numbered them.
   and on a screen too short to spare the room, the bar waits at the end of the page, under the
   composer, so only the **Send** row holds the foot of the screen, above a phone's keyboard; leaving
   the box brings it back.
-- While the page is visible, it reads what it shows: what is on screen when you open the thread, and
-  messages that arrive or that you show later, as they appear. Each of the agent's messages shows
-  the closed envelope if you had not read it when it appeared, until you leave the page or archive
-  it, and the open envelope otherwise; one you had not read also stands out in blue, as unread rows
-  do, with a dot before its author. Reading, like writing, counts only the messages on screen. Your
-  reading wakes no agent waiting for messages, which sees it the next time it reads the thread.
+- A message counts as read once you have had a real chance to see it: its end has been on screen for
+  about a second while the page is visible and has focus, and you scrolled, tapped, clicked, or
+  typed on the page while it was there, or with the scroll that brought it there. A message taller
+  than the screen counts once its end has been on screen. A message merely sitting on screen does
+  not count, so opening the thread and leaving it alone, a jump the page makes to a message, and
+  messages that arrive or that you show read nothing until you act on the page while they are there;
+  a message never on screen, such as one a scroll stopped short of, stays unread. The thread reads
+  through the messages you have seen in order, so it stops at the first you have not, and the agent
+  sees that as how far you have read. Each of the agent's messages shows the closed envelope if you
+  had not read it when it appeared, until you leave the page or archive it, and the open envelope
+  otherwise; one you had not read also stands out in blue, as unread rows do, with a dot before its
+  author. Your reading wakes no agent waiting for messages, which sees it the next time it reads the
+  thread.
+- **Mark read**, beside **Jump to unread** while a message the page shows is unread, or `I`, reads
+  the thread through the newest message it shows, whatever you have seen of it. Marking read from
+  the list, sending, and archiving read it too, each through the message it acts on, and what you
+  archive is never unread.
 - **Jump to unread** moves you to a message you have not read, whether it shows the closed envelope
   or is not shown yet, or to the card of one of the 50 most pressing asks still open to you, read or
   not. The first press goes to the first of them after what you had read when you opened the page,
   and each press after it to the next in the thread's order, showing earlier or later messages when
   needed, and round to the first in the thread after the last. Once nothing is unread it is **Jump
   to open ask**, going round those asks alone, and with neither it is gone. Its count says how many
-  messages are unread, or how many asks it goes round.
+  messages are unread, or how many asks it goes round. While messages wait after your draft's point,
+  as [While you write](#while-you-write) describes, it goes nowhere past that point and counts none
+  of them.
 - A message a program of yours wrote with one of your [API keys](operator-guide.md#api-keys) is
   yours, as one you typed is, and says **by program** after your name in its head.
 - Each message of yours shows, quietly at its bottom right, an envelope and the word **agent**: the
@@ -324,7 +337,10 @@ first release more than 30 days after the one that numbered them.
   that way it goes back to the list, which says so. If finding that thread fails, you stay on the
   thread, archived, and the page says so. While an ask is open to you, answer or decline it first:
   **Archive all** is dimmed, and pressing it, or `e`, says why in the bar. Writing to a thread you
-  archived keeps it archived, and what you archived never counts as unread.
+  archived keeps it archived, and what you archived never counts as unread. While messages wait
+  after your draft's point, **Archive all** archives through that point, waiting only for an ask
+  open there or before it, and the messages waiting are neither archived nor read, so the thread
+  comes back to your list for them.
 - **Thread above** and **Thread below**, or `[` and `]`, open the row just above or below this
   thread in the list **Threads** returns to, as that list stands when you press them, with its
   filters, order and grouping, read or not. Change that list while they look, and they look again in
@@ -339,11 +355,10 @@ first release more than 30 days after the one that numbered them.
   which says so. **Back** returns to this thread. Side by side, the thread opens beside the list,
   which keeps its scroll, its row outlined; on a phone the same buttons are in the thread's bar.
 - The messages you archived fold into one line at the top, **N archived messages**, which shows
-  them, each with the archive box. The page never reads them while they are folded. A message you
-  send to an archived thread is archived with the rest, but stays in view until you leave the page.
-  Once you show them, a thin rule, **Archived through here**, sets apart the messages you have not
-  archived after them. It moves as you archive further, and appears when the agent writes to a
-  thread you archived.
+  them, each with the archive box. A message you send to an archived thread is archived with the
+  rest, but stays in view until you leave the page. Once you show them, a thin rule, **Archived
+  through here**, sets apart the messages you have not archived after them. It moves as you archive
+  further, and appears when the agent writes to a thread you archived.
 - The **⋯** button on a message opens its options: **Mark unread from here** and **Archive through
   here**, until you have archived that message; **Change answer** on a message carrying your answers
   while an ask it answered is still live; **Edit** on your other messages; **Read aloud**, wherever
@@ -440,11 +455,12 @@ first release more than 30 days after the one that numbered them.
   device, nothing is staged, and the draft stays as it is.
 - **Edit** in the options of your other messages changes their text and details, and drops their
   answers to asks the agent since revised or retracted. **Change answer** and **Edit** replace the
-  whole message, so they need empty boxes with nothing staged, no pull request or branch named, and
-  **Settle the thread** unchecked. They keep its references as they are, and load its pull requests
-  and branches into the list, where you can remove one or add another; removing the change or the
-  edit empties the list with the boxes. A replaced message folds into one line naming its
-  replacement, and opens to show what it said; one replaced by a message carrying nothing reads
+  whole message, so they need empty boxes with nothing staged, no pull request or branch named, no
+  words waiting to be placed, and **Settle the thread** unchecked. They keep its references as they
+  are, and load its pull requests and branches into the list, where you can remove one or add
+  another; removing the change or the edit empties the boxes and takes the ones it loaded out of the
+  list, leaving any you added, as it does with files. A replaced message folds into one line naming
+  its replacement, and opens to show what it said; one replaced by a message carrying nothing reads
   **retracted in** that message, which says **Retracted** and the message it retracted, such as
   **#123.2**.
 - At the foot is a box labelled **Additional information** while you write answers and **Message**
@@ -460,8 +476,8 @@ first release more than 30 days after the one that numbered them.
   without words is not, and its field says so once you leave it. Once ten cards hold answers, the
   other asks' choices are unavailable until you send or remove one. While a change or an edit is
   staged, nothing else can be started until you send or remove it, and removing it empties both
-  boxes and the list of pull requests and branches, turning **Settle the thread** off. An edit needs
-  text, a file, a pull request, or a branch.
+  boxes, takes the pull requests and branches it loaded out of the list, and turns **Settle the
+  thread** off. An edit needs text, a file, a pull request, or a branch.
 - **Settle the thread**, a checkbox under the boxes, makes the message settle the thread, as
   [Settling a thread](#settling-a-thread) describes. It needs text in the message box, saying why,
   and **Send** waits until there is some. When an ask is still open, the server refuses the message,
@@ -471,13 +487,14 @@ first release more than 30 days after the one that numbered them.
   settles too unless you uncheck it; one of an older settling message, with a reply after it, loads
   it unchecked.
 - The server keeps your draft as you write, one for each thread, so you can start a reply on one
-  device and finish it on another: the composer opens with it wherever you are signed in, and counts
-  from where the draft started, so a message the agent wrote while you were away makes sending
-  stale, as below. A draft holds everything the composer holds: the text and details, whether
-  **Details** is open, **Settle the thread**, what you staged, a change or an edit with the text it
-  loads, the files you attached once they have uploaded, and the pull requests and branches you
-  named. A recording is not kept. Once a message is sent, only what it carried leaves the draft: a
-  pull request you added while it was on its way stays, for the next.
+  device and finish it on another: the composer opens with it wherever you are signed in, and the
+  thread holds still from where the draft started, so a message the agent wrote while you were away
+  waits for you to show it, as [While you write](#while-you-write) describes. A draft holds
+  everything the composer holds: the text and details, whether **Details** is open, **Settle the
+  thread**, what you staged, a change or an edit with the text it loads, the files you attached once
+  they have uploaded, the pull requests and branches you named, and the words waiting for you to
+  place them. A recording is not kept. Once a message is sent, only what it carried leaves the
+  draft: a pull request you added while it was on its way stays, for the next.
 - It saves about a second after you stop, as you put the browser in the background, and as you leave
   the page. Under the boxes the composer says **Saving draft**, **Draft saved**, or **Not saved
   yet** while the server has not answered, such as offline: this device then keeps a copy, which
@@ -553,25 +570,52 @@ first release more than 30 days after the one that numbered them.
   stops when it reaches 1.9 MiB, or when you switch away from the page, so the microphone never runs
   while you are not looking, and what it recorded is transcribed as usual; if you are still away
   from the page when the microphone opens, it closes without recording, and leaving the thread
-  discards a recording. Starting a recording, here or under an ask's **Notes** field, counts as
-  seeing the thread then: a message the agent writes while you record makes sending stale, as below.
-  One recording runs at a time: starting another stops the first, whose text goes in as if you had
-  chosen **Stop**. While a recording is there, here or on an ask's card, from the moment the
-  microphone is asked for through recording and transcribing to awaiting **Retry**, **Send** and its
-  shortcut wait and say why, so your words are never lost under a send; the new-thread sheet's
+  discards a recording. Starting a recording, here or under an ask's **Notes** field, holds the
+  thread still from then, as a draft does: a message the agent writes while you record waits until
+  you show it. One recording runs at a time: starting another stops the first, whose text goes in as
+  if you had chosen **Stop**. While a recording is there, here or on an ask's card, from the moment
+  the microphone is asked for through recording and transcribing to awaiting **Retry**, **Send** and
+  its shortcut wait and say why, so your words are never lost under a send; the new-thread sheet's
   **Send** waits the same way. **Dictate** waits in turn while a message is on its way. Text that
   arrives after you discarded the draft it was for goes nowhere.
 
-If the agent writes to the thread while you are writing, sending fails as stale: your draft stays,
-the messages you missed appear above it, and **Mark these read and send again** sends it, as it
-stands then, once you have read them. When those messages answered, revised or withdrew asks you
-were answering, the page says which and drops only those answers, clearing their cards; an answer
-your change held to an ask they revised or retracted stays with the message you are changing. When
-they replaced the message you were changing or editing, it drops the whole change or edit. Either
-way your text and details stay, and **Mark these read** leaves the rest for you to choose again.
-Once a message is sent, what you staged since that it made impossible to send goes the same way,
-without a word: an answer you changed meanwhile to an ask it answered, or a change or edit of the
-message it replaced.
+### While you write
+
+While your draft holds anything, the thread holds still at the point the draft was written against:
+the latest message on screen as you started, or, for a draft from another device or from before you
+left, where it was written there. Messages after it, whether they arrive while you write, arrived
+while you were away, or were written from another device, wait at the foot of the messages behind
+**Show 1 new message**, or however many there are, and nothing above moves: replaced messages,
+answered or withdrawn asks, and their cards stay as they were at the point, or as the page showed
+them when you started writing on a thread opened at an earlier message, which the draft remembers
+for every page that opens it. The thread's head still shows how things stand now: its open asks,
+status, files, and links. With no draft the thread shows new messages as they arrive. When your
+draft ends, sent, discarded, or emptied, messages already waiting stay behind the button until you
+show them.
+
+- **Show** shows them, and the draft counts from the newest. When showing them would change what you
+  wrote, the page says what first: an ask you answered that was since revised, withdrawn, or
+  answered elsewhere, whose choices or decline it clears; an answer your change held to an ask since
+  revised, which stays with the message you are changing; or a change or edit of a message since
+  replaced, which ends. **Show them** shows them and makes those changes, or says the more it would
+  change should more have arrived meanwhile; **Keep writing** leaves things as they are.
+- Nothing you wrote is lost to a change: your notes or **Other** words on an ask that changed, and
+  the words of a change or edit that ended, wait above the composer under **Words waiting for you to
+  place them**, each saying what it was written for. A change or edit that ended takes the pull
+  requests and branches it loaded out of the list, as removing it does, and leaves any you added.
+  **Move to ask** puts the words on the card of an ask open on the page, after any words it holds;
+  **Put in reply** puts them in the message box, and a detail in **Details**; **Remove** drops them.
+  **Send** waits while any wait.
+- **Send** with messages waiting is refused, as the agent's own send would be: your draft stays as
+  it is, and the composer says so and offers to show them, counting every message after your point.
+  Once shown, send again.
+- A page's point is its own: another device showing what arrived leaves this one holding until you
+  show it here, though a draft this page loads from elsewhere brings that draft's point, shown as
+  the page that wrote it showed it.
+
+Once a message is sent, what you staged since that it made impossible to send goes without a word:
+an answer you changed meanwhile to an ask it answered, or a change or edit of the message it
+replaced.
 
 ### Settling a thread
 
@@ -905,6 +949,7 @@ exception: they act within those text fields. On a phone without a keyboard noth
 | A thread        | `u` or `Esc`                | Returns to the thread list                                                                                                                                                                  |
 | A thread        | `r`                         | Puts focus in the composer's message box                                                                                                                                                    |
 | A thread        | `e`                         | **Archive all**, then where **Auto-advance** says; while an ask is open to you, says why it waits                                                                                           |
+| A thread        | `I`                         | **Mark read**: reads the thread through the newest message shown                                                                                                                            |
 | A thread        | `U`                         | **Mark unread from here** on the message that has focus, or else on the first that was unread as you opened the thread, or else on the agent's latest loaded message, returning to the list |
 | A thread        | `[` and `]`                 | **Thread above** and **Thread below**                                                                                                                                                       |
 | A thread        | `n`                         | **Jump to unread**, or **Jump to open ask**                                                                                                                                                 |
@@ -923,15 +968,15 @@ ones. Moving through the list moves focus from row to row, so a screen reader re
 is reached. With the list and a thread side by side, the list's keys act wherever focus is, and
 moving through the list starts from the open thread's row and opens nothing until `o`, which opens
 only the row that has focus, so from the thread it does nothing; the thread's keys act only while
-focus is outside the list, as after clicking the thread; `I` from the thread marks it read in the
-list and leaves focus in the thread; and `n` and `U`, which both use, act in the list while focus is
-in it, and in the thread otherwise. The sessions' rows and a session open beside them share keys the
-same way: `j` and `k` act wherever focus is, starting from the open session's row, `o` only on the
-row that has focus, and `u` and `Esc` only while focus is outside the rows. A screen reader in its
-browse mode keeps single keys for its own navigation, so the shortcuts act only once it passes keys
-through, as in its focus mode. To turn the shortcuts listed here off in this browser, if they get in
-the way of a screen reader, voice control or another tool, clear **Keyboard shortcuts** in
-**Settings**, under **Keyboard**, which also lists them. The diagram viewer's own keys stay on.
+focus is outside the list, as after clicking the thread; and `n`, `I`, and `U`, which both use, act
+in the list while focus is in it, and in the thread otherwise. The sessions' rows and a session open
+beside them share keys the same way: `j` and `k` act wherever focus is, starting from the open
+session's row, `o` only on the row that has focus, and `u` and `Esc` only while focus is outside the
+rows. A screen reader in its browse mode keeps single keys for its own navigation, so the shortcuts
+act only once it passes keys through, as in its focus mode. To turn the shortcuts listed here off in
+this browser, if they get in the way of a screen reader, voice control or another tool, clear
+**Keyboard shortcuts** in **Settings**, under **Keyboard**, which also lists them. The diagram
+viewer's own keys stay on.
 
 Turning them off turns off the single keys and `Esc`, which a screen reader or voice control may
 take for its own. `Ctrl+Enter` and `Cmd+Enter`, pressed in the composer's boxes or an ask card's

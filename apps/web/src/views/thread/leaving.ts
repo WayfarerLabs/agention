@@ -95,6 +95,9 @@ interface Leaving {
   // Shows the thread as it stands once archived, for a send that archives it
   // and stays.
   showArchived: () => void;
+  // Stops the page reading as it leaves a thread it archived, which archiving
+  // read, so nothing it sends on its way out reads after that.
+  stopReading: () => void;
   stillOpen: () => boolean;
   // Whether a send is on its way, and what follows a send, as the operator
   // has it chosen now.
@@ -116,6 +119,7 @@ export function useLeaving({
   clearMarking,
   archiveAndLeave,
   showArchived,
+  stopReading,
   stillOpen,
   sendPending,
   after,
@@ -188,6 +192,10 @@ export function useLeaving({
       }
     });
     if (found !== undefined && stillOpen()) {
+      // Only a way on after archiving replaces the page.
+      if (replace) {
+        stopReading();
+      }
       goToNeighbor(found.thread, direction, found.from, replace, sent);
     }
   };
@@ -229,6 +237,7 @@ export function useLeaving({
           if (sent !== undefined) {
             leaveNotice(sent);
           }
+          stopReading();
           returnToList();
         }
       });

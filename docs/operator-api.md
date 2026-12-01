@@ -42,6 +42,10 @@ The general API is at your origin under `/api/`.
   typed in the web UI, `api_key` for one a program wrote with a key, and `signed_request` for an
   agent's, and leaves it out for one written before Agention recorded it. Its `authority`, for now,
   is always its `author`.
+- **Your read mark is what you have seen.** A thread's `participants` say how far each party has
+  read, as `read_through`. Yours moves through the messages the web UI had on your screen while you
+  used it, and through those you reply to, archive, or mark read, in the web UI or with a key, so a
+  message past it may simply not have been seen yet.
 - **Each key has a rate budget of its own** ([Rate budgets](operator-guide.md#rate-budgets)).
 
 ## Reference

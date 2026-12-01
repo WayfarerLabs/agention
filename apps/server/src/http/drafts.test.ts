@@ -5,6 +5,7 @@ import {
   type ErrorBody,
   maxDraftBytes,
   maxDraftLookup,
+  maxLinks,
   maxListed,
   type NewThreadDraft,
   type NewThreadDraftRead,
@@ -57,6 +58,7 @@ const draftOf = (fields: Partial<ThreadDraft> = {}): ThreadDraft => ({
   files: [],
   pull_requests: [],
   branches: [],
+  waiting: [],
   ...fields,
 });
 
@@ -89,6 +91,7 @@ describe("a thread's draft", () => {
       details_open: true,
       settles: true,
       basis: 1,
+      basis_as_of: 4,
       staged: {
         kind: "answers",
         answers: [
@@ -102,6 +105,10 @@ describe("a thread's draft", () => {
         replaces: 1,
         kept: {
           references: [{ label: "CI", url: "https://ci.example/run/1" }],
+        },
+        loaded: {
+          pull_requests: [{ repo: "acme/app", number: 8 }],
+          branches: [{ repo: "acme/app", branch: "fix/x" }],
         },
         dropped: [1],
       },
@@ -118,6 +125,10 @@ describe("a thread's draft", () => {
       ],
       pull_requests: [{ repo: "acme/app", number: 8, url: "https://github.com/acme/app/pull/8" }],
       branches: [{ repo: "acme/app", branch: "fix/x" }],
+      waiting: [
+        { seq: 1, ask: 3, words: "notes for a revised ask" },
+        { seq: 1, words: "an edit's text", detail: "and its detail" },
+      ],
     });
     expect(await saved(thread, 0, draft)).toEqual({ revision: 1, live: true });
     expect(await read(thread)).toEqual({ revision: 1, live: true, draft });
@@ -148,10 +159,25 @@ describe("a thread's draft", () => {
     });
     expect((await read(thread)).draft).toEqual({
       ...before,
-      staged: { ...edit, kept: { references } },
+      staged: {
+        ...edit,
+        kept: { references },
+        loaded: { pull_requests: [{ repo: "acme/app", number: 7 }], branches: [branch] },
+      },
       pull_requests: [pull],
       branches: [branch],
     });
+  });
+
+  it("reads a draft saved without waiting words as holding none", async () => {
+    const { waiting: _, ...before } = draftOf({ text: "Kept before words could wait." });
+    expect((await save(thread, 0, before as ThreadDraft)).status).toBe(200);
+    expect((await read(thread)).draft).toEqual({ ...before, waiting: [] });
+    // As stored by the release before them.
+    harness.fixture.db
+      .prepare("UPDATE drafts SET content = ?, revision = revision + 1 WHERE thread_id = ?")
+      .run(JSON.stringify(before), thread);
+    expect((await read(thread)).draft).toEqual({ ...before, waiting: [] });
   });
 
   it("stands at revision 0 until written, and leaves out a draft the reader knows", async () => {
@@ -170,6 +196,37 @@ describe("a thread's draft", () => {
     expect([codeOf(refused), fieldOf(refused)]).toEqual(["invalid_input", "draft"]);
     expect(await read(thread)).toEqual({ revision: 0, live: false });
     expect(await saved(thread, 0, at)).toEqual({ revision: 1, live: true });
+  });
+
+  it("refuses a replacement that loaded more pull requests than a message names", async () => {
+    const loading = (count: number) =>
+      draftOf({
+        staged: {
+          kind: "edit",
+          replaces: 1,
+          kept: {},
+          loaded: {
+            pull_requests: Array.from({ length: count }, (_, index) => ({
+              repo: "acme/app",
+              number: index + 1,
+            })),
+            branches: [],
+          },
+        },
+      });
+    const refused = await save(thread, 0, loading(maxLinks + 1));
+    expect([codeOf(refused), fieldOf(refused)]).toEqual([
+      "invalid_input",
+      "draft.staged.loaded.pull_requests",
+    ]);
+    expect(await saved(thread, 0, loading(maxLinks))).toEqual({ revision: 1, live: true });
+  });
+
+  it("refuses a draft written as of a message no later than its basis", async () => {
+    for (const asOf of [1, 2]) {
+      const refused = await save(thread, 0, draftOf({ text: "x", basis: 2, basis_as_of: asOf }));
+      expect([codeOf(refused), fieldOf(refused)]).toEqual(["invalid_input", "draft.basis_as_of"]);
+    }
   });
 
   it("refuses a save or a discard at a revision that is not current, changing nothing", async () => {

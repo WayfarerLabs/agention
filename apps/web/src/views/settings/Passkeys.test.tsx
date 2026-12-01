@@ -195,6 +195,7 @@ describe("the passkeys in Settings", () => {
         files: [],
         pull_requests: [],
         branches: [],
+        waiting: [],
       },
     });
     await open(both);

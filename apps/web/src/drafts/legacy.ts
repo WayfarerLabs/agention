@@ -86,6 +86,7 @@ export function legacyCopy(id: number): DeviceCopy<ThreadDraft> | undefined {
       files: [],
       pull_requests: [],
       branches: [],
+      waiting: [],
     },
   };
 }

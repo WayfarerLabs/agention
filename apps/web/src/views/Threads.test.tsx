@@ -293,7 +293,7 @@ describe("side by side", () => {
     rowLink("Second").focus();
     press("e");
     press("u");
-    expect(api.callsTo("POST", `${threadPath(41)}/archive`)).toEqual([]);
+    expect(api.callsTo("POST", "/threads/actions")).toEqual([]);
     expect(window.location.pathname).toBe(threadPath(41));
     expect(document.activeElement).toBe(rowLink("Second"));
   });
@@ -399,18 +399,15 @@ describe("side by side", () => {
     await waitFor(() => expect(document.activeElement).toBe(rowLink("Third")));
   });
 
-  it("marks the open thread's row with I from the thread, leaving focus in the thread", async () => {
+  it("marks the open thread read with I from the thread, as its own page does, leaving focus there", async () => {
     await openList();
-    api.on("POST", "/threads/actions", { body: { acted: [], declined: [], kept: [] } });
-    await openFromList("First");
+    await openFromList("Third");
     threadHeading().focus();
-    const loads = listLoads().length;
     press("I");
-    await waitFor(() => expect(listLoads().length).toBeGreaterThan(loads));
-    expect(api.callsTo("POST", "/threads/actions")[0]?.body).toEqual({
-      action: "read",
-      threads: [{ thread_id: 41, through: rows[0].last_seq }],
-    });
+    await waitFor(() =>
+      expect(api.callsTo("POST", "/t/43/read").map((call) => call.body)).toEqual([{ through: 1 }]),
+    );
+    expect(api.callsTo("POST", "/threads/actions")).toEqual([]);
     await act(() => Promise.resolve());
     expect(document.activeElement).toBe(threadHeading());
   });
@@ -507,14 +504,14 @@ describe("side by side", () => {
     let land = () => {};
     api.on(
       "POST",
-      `${threadPath(41)}/archive`,
+      "/threads/actions",
       () =>
         new Promise((resolve) => {
-          land = () => resolve({ body: { marks: { read_through: 1, archived_through: 1 } } });
+          land = () => resolve({ body: { acted: [{ thread_id: 41 }], declined: [], kept: [] } });
         }),
     );
     fireEvent.click(within(threadPane()).getByRole("button", { name: "Archive all" }));
-    await waitFor(() => expect(api.callsTo("POST", `${threadPath(41)}/archive`)).toHaveLength(1));
+    await waitFor(() => expect(api.callsTo("POST", "/threads/actions")).toHaveLength(1));
     // The list beside changes while the archive waits.
     fireEvent.change(within(listPane()).getByRole("combobox", { name: "Sort" }), {
       target: { value: "latest" },
