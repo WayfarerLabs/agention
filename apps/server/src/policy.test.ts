@@ -74,7 +74,7 @@ describe("the rules", () => {
     // session alone reports its status and reads its own list and wait; the
     // operator's browser alone manages keys, passkeys, Settings and
     // notifications, transcribes, and reads and writes the drafts; the
-    // operator alone the rest.
+    // operator alone the rest, the audit log included.
     const threads = new Set([
       "getThread",
       "sendMessage",
@@ -102,7 +102,7 @@ describe("the rules", () => {
                 : operator,
       ]);
     }
-    expect(Object.keys(rules.general)).toHaveLength(68);
+    expect(Object.keys(rules.general)).toHaveLength(70);
     for (const [name, rule] of Object.entries(rules.web)) {
       expect([name, rule]).toEqual([name, recent.includes(name) ? recentBrowser : browser]);
     }
@@ -114,7 +114,7 @@ describe("the rules", () => {
 });
 
 describe("the scopes a key may hold", () => {
-  it("are today's seven, those the operations a key may call require", () => {
+  it("are today's eight, those the operations a key may call require", () => {
     expect(grantableScopes(generalOperations, rules.general)).toEqual([
       "threads:read",
       "threads:write",
@@ -123,15 +123,15 @@ describe("the scopes a key may hold", () => {
       "sessions:approve",
       "saved-views:read",
       "saved-views:write",
+      "audit:read",
     ]);
   });
 
   it("follow the rules: an operation opened to keys makes its scope grantable", () => {
     const opened = { ...rules.general, listPasskeys: operator };
-    expect(grantableScopes(generalOperations, opened)).toEqual([
-      ...grantableScopes(generalOperations, rules.general),
-      "passkeys:read",
-    ]);
+    expect(grantableScopes(generalOperations, opened).toSorted()).toEqual(
+      [...grantableScopes(generalOperations, rules.general), "passkeys:read"].toSorted(),
+    );
     // One opened only with a recent sign-in, which a key never has, does not.
     const recentOnly = {
       ...rules.general,

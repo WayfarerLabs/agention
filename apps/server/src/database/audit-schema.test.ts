@@ -205,6 +205,20 @@ describe("audit sinks", () => {
         .run(),
     ).toThrow();
   });
+
+  it("keep a failing sink's error code alone, never a message", () => {
+    sink(5);
+    const fail = (since: number | null, code: string | null) =>
+      database.prepare("UPDATE audit_sinks SET failing_since = ?, error_code = ?").run(since, code);
+    fail(1, "ENOSPC");
+    fail(1, "ERR_STREAM_DESTROYED");
+    fail(1, null);
+    fail(null, null);
+    expect(() => fail(null, "ENOSPC")).toThrow();
+    for (const message of ["no space left on /var/lib/agention-audit", "enospc", "E", "E 1"]) {
+      expect(() => fail(1, message)).toThrow();
+    }
+  });
 });
 
 describe("the instance and its browser sessions", () => {

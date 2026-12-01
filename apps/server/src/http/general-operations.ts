@@ -108,6 +108,7 @@ import {
 } from "../store/index.ts";
 import type { Identity } from "../identity.ts";
 import { grantableScopes, rules } from "../policy.ts";
+import { auditOperations } from "./audit-operations.ts";
 import { draftOperations } from "./draft-operations.ts";
 import { type DescribedSchema, type Declaration, type Operation, operation } from "./operations.ts";
 import { settingsOperations } from "./settings-operations.ts";
@@ -651,6 +652,7 @@ export const generalOperationsFor = <SB, SR, TB, TR>(
 
   ...settingsOperations,
   ...draftOperations,
+  ...auditOperations,
 ];
 
 // The general API's operations: every one a client may call. Being in this

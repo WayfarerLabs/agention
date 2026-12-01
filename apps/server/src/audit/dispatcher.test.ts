@@ -1,13 +1,15 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { issuePasskeyLink } from "../auth/passkey-links.ts";
 import { createGroup, type Store } from "../store/index.ts";
 import { Fixture, testOrigin } from "../store/test-fixture.ts";
 import type { SinkKind } from "./actions.ts";
 import {
+  advanceCursor,
   batchQuery,
   cursorsOf,
   forgetSink,
   nextOpenEnd,
+  noteSinkFailure,
   openCursor,
   openEndQuery,
 } from "./cursors.ts";
@@ -86,6 +88,16 @@ const record = () => createGroup(fixture.store, fixture.operator, { name: `g${(g
 const seqs = (sink: FakeSink) => sink.received.map((each) => each.seq);
 const cursor = (kind: SinkKind) => cursorsOf(fixture.store).find((each) => each.kind === kind);
 const failure = { action: "signIn" } as const;
+const state = (kind: SinkKind) =>
+  fixture.db
+    .prepare("SELECT delivered_at, failing_since, error_code FROM audit_sinks WHERE name = ?")
+    .get(kind) as
+    | {
+        delivered_at: number | null;
+        failing_since: number | null;
+        error_code: string | null;
+      }
+    | undefined;
 
 describe("the dispatcher", () => {
   it("delivers every event retained to a new sink, then each new one as it is recorded", async () => {
@@ -283,6 +295,84 @@ describe("the dispatcher", () => {
     await dispatcher.stop();
     expect(Date.now() - stopping).toBeLessThan(1000);
     expect(cursor("file")?.delivered).toBe(0);
+  });
+
+  it("keeps a sink's delivery: when it last delivered, and since when and why it fails, until it delivers again", async () => {
+    record();
+    const sink = new FakeSink();
+    let code: string | undefined = "ENOSPC";
+    sink.answer = () => {
+      if (code !== undefined) {
+        throw Object.assign(new Error("no space left on /var/lib/agention-audit"), { code });
+      }
+    };
+    const failingFrom = fixture.now;
+    start(fixture.store, [sink]);
+    await until(() => state("file")?.error_code === "ENOSPC");
+    expect(state("file")).toEqual({
+      delivered_at: null,
+      failing_since: failingFrom,
+      error_code: "ENOSPC",
+    });
+    fixture.advance(1_000);
+    code = "EACCES";
+    await until(() => state("file")?.error_code === "EACCES");
+    expect(state("file")?.failing_since).toBe(failingFrom);
+    code = undefined;
+    await until(() => sink.received.length === 1);
+    await until(() => state("file")?.delivered_at !== null);
+    expect(state("file")).toEqual({
+      delivered_at: fixture.now,
+      failing_since: null,
+      error_code: null,
+    });
+  });
+
+  it("keeps a failure from before a restart until the sink next delivers, and says since when", async () => {
+    record();
+    openCursor(fixture.store, "file");
+    advanceCursor(fixture.store, "file", 1);
+    const failingFrom = fixture.now;
+    noteSinkFailure(fixture.store, "file", "EIO");
+    fixture.advance(60_000);
+    const sink = new FakeSink();
+    sink.answer = () => {
+      throw new Error("no code");
+    };
+    start(fixture.store, [sink]);
+    await settle();
+    // Nothing to deliver yet, so the failure stands as it was.
+    expect(state("file")?.error_code).toBe("EIO");
+    record();
+    // A failure with no code clears the code, keeping since when.
+    await until(() => logged.some((line) => line.includes("is failing")));
+    expect(state("file")).toMatchObject({ failing_since: failingFrom, error_code: null });
+    fixture.advance(15 * 60_000);
+    await until(() => logged.some((line) => line.includes("still failing")));
+    expect(logged.find((line) => line.includes("still failing"))).toContain(
+      `since ${new Date(failingFrom).toISOString()}`,
+    );
+  });
+
+  it("notes a failure of reading the database as the sink's, so Settings and stderr agree", async () => {
+    record();
+    const sink = new FakeSink();
+    start(fixture.store, [sink]);
+    await until(() => sink.received.length === 1);
+    // Reading the next batch fails, as a database that cannot be read does.
+    const prepare = fixture.db.prepare.bind(fixture.db);
+    const reading = vi.spyOn(fixture.db, "prepare").mockImplementation((sql: string) => {
+      if (sql === batchQuery) {
+        throw Object.assign(new Error("disk I/O error"), { code: "ERR_SQLITE_ERROR" });
+      }
+      return prepare(sql);
+    });
+    record();
+    await until(() => state("file")?.error_code === "ERR_SQLITE_ERROR");
+    expect(logged.some((line) => line.includes("is failing: ERR_SQLITE_ERROR"))).toBe(true);
+    reading.mockRestore();
+    await until(() => sink.received.length === 2);
+    await until(() => state("file")?.error_code === null);
   });
 
   it("stops a sink whose cursor is removed while it runs, giving it no new one", async () => {

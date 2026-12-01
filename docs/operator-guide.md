@@ -595,7 +595,9 @@ Change, stop or remove it like any other.
   does.
 - Only an agent's message notifies: your own actions, a program using an API key, and time passing
   never do. A key holding `saved-views:write` can replace or remove a view that notifies, which
-  changes what notifies, but cannot see or set which views notify.
+  changes what notifies, but cannot see or set which views notify. A key holding `audit:read` sees
+  which views were turned to notify, and the devices, in the [audit log](#audit-log), and sets none
+  of it.
 
 ### What a notification shows
 
@@ -821,23 +823,25 @@ keys**. **Create an API key** asks for:
 - **Name**: up to 50 characters on one line, such as the program that will hold the key.
 - **Scopes**: what the key may do, as you, at least one of them:
 
-  | Scope               | What it grants                                                                                                                                                                                                                                                                                       |
-  | ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-  | `threads:read`      | Reading the thread list and its counts, what waits on you, the threads above and below one in it, any thread with its messages and its files, and waiting for new messages in any session                                                                                                            |
-  | `threads:write`     | Also starting threads, writing in them, answering asks, uploading files to attach and removing those not yet sent, and marking threads read, unread or archived, one at a time or in bulk                                                                                                            |
-  | `sessions:read`     | Reading the sessions view with its agents, groups and tags, each session's log, and agents' registrations                                                                                                                                                                                            |
-  | `sessions:write`    | Also marking a session's log read, and managing groups and tags: creating, renaming, recoloring, ordering and removing groups, creating, renaming, recoloring and removing tags, a tag's rename reaching the saved views naming it, and setting a session's group and an agent's or a session's tags |
-  | `sessions:approve`  | Also approving, rejecting and revoking agents' registrations; with `sessions:write` too, an approval can also set the session's group and tags                                                                                                                                                       |
-  | `saved-views:read`  | Reading your saved views, each with its thread list                                                                                                                                                                                                                                                  |
-  | `saved-views:write` | Also saving, renaming, replacing and removing saved views, which changes what notifies you when a view notifies (see [Notifications](#notifications))                                                                                                                                                |
+  | Scope               | What it grants                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+  | ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+  | `threads:read`      | Reading the thread list and its counts, what waits on you, the threads above and below one in it, any thread with its messages and its files, and waiting for new messages in any session                                                                                                                                                                                                                                                                                        |
+  | `threads:write`     | Also starting threads, writing in them, answering asks, uploading files to attach and removing those not yet sent, and marking threads read, unread or archived, one at a time or in bulk                                                                                                                                                                                                                                                                                        |
+  | `sessions:read`     | Reading the sessions view with its agents, groups and tags, each session's log, and agents' registrations                                                                                                                                                                                                                                                                                                                                                                        |
+  | `sessions:write`    | Also marking a session's log read, and managing groups and tags: creating, renaming, recoloring, ordering and removing groups, creating, renaming, recoloring and removing tags, a tag's rename reaching the saved views naming it, and setting a session's group and an agent's or a session's tags                                                                                                                                                                             |
+  | `sessions:approve`  | Also approving, rejecting and revoking agents' registrations; with `sessions:write` too, an approval can also set the session's group and tags                                                                                                                                                                                                                                                                                                                                   |
+  | `saved-views:read`  | Reading your saved views, each with its thread list                                                                                                                                                                                                                                                                                                                                                                                                                              |
+  | `saved-views:write` | Also saving, renaming, replacing and removing saved views, which changes what notifies you when a view notifies (see [Notifications](#notifications))                                                                                                                                                                                                                                                                                                                            |
+  | `audit:read`        | Reading the [audit log](#audit-log) and how each sink is delivering it: every event's credential, with the names of keys, passkeys, agents and sessions, the address and user agent of every sign-in and request, your own included, and the history of what only your passkey may do: each key's name, scopes and expiry, each passkey's name, which voice settings changed, never their values, each notification device's id and label, and which views were turned to notify |
 
   A write or approve scope includes its resource's read; `sessions:write` and `sessions:approve`
   include neither the other. `sessions:approve` lets whoever holds the key let an agent into your
   sessions, where it writes to you as any agent does, so give it only to a program that decides
-  registrations for you. No key, whatever its scopes, can manage keys, passkeys, Settings, Storage
-  among them, or notifications, or dictate: those need your passkey, and the form offers no scope
-  for them. Nor can it report a session's status or read a session's own thread list and wait, which
-  are the session's.
+  registrations for you. `audit:read` shows where you and your programs connect from, so give it
+  only to a program you trust with that, such as your security tooling. No key, whatever its scopes,
+  can manage keys, passkeys, Settings, Storage among them, or notifications, or dictate: those need
+  your passkey, and the form offers no scope for them. Nor can it report a session's status or read
+  a session's own thread list and wait, which are the session's.
 
 - **Expiry**: 7, 30 (the default), 60 or 90 days; a date you choose, up to a year away, through
   whose end the key works; or no expiry. A key without an expiry works until you revoke it, so if it
@@ -1104,6 +1108,12 @@ by whoever can write the database ([ADR 0006](adrs/0006-audit-log.md) says why n
 machine guards them).
 
 Restoring a backup rolls the log back with everything else ([Backing up](#backing-up)).
+
+### Reading it in Agention
+
+A program reads the log with a key holding `audit:read`, through the general API
+([The audit log](operator-api.md#the-audit-log)), with how each sink is delivering it. Reading the
+log is not recorded. An agent never reads it.
 
 ## Upgrading
 

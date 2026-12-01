@@ -423,11 +423,19 @@ without `ANALYZE`, which the server never runs, SQLite would answer their `min(s
 primary key, the whole backlog. A failure is open while its minute's end is ahead and at most a
 minute ahead: one further ahead was recorded before the clock stepped back, and counts as closed.
 
+Reading the log ([Reading the log](#reading-the-log)) walks one of three more indexes, each ending
+in `seq` so a page is a range in the log's order: `audit_events_credentials`, by credential kind and
+id; `audit_events_actions`, by action; and `audit_events_failures`, partial, the failures alone.
+
 `audit_sinks` holds each sink's cursor, keyed by its kind, the last sequence it delivered, which a
-trigger lets move only forward. `instance.uid` is the instance's random id, made once by the
-migration and never changed, which every event carries. `browser_sessions.id` is each browser
-session's random id, which names it where its cookie must not; the migration rebuilt the table to
-add it as a unique, constrained column, giving every open session one.
+trigger lets move only forward, and its delivery, which the dispatcher alone writes: `delivered_at`,
+when it last delivered, and, while its deliveries fail, `failing_since` and the last failure's
+`error_code`, such as `ENOSPC` from the system or `ERR_STREAM_DESTROYED` from Node, which its
+`CHECK` holds to that form, so no message, which can name where a sink delivers, is kept.
+`instance.uid` is the instance's random id, made once by the migration and never changed, which
+every event carries. `browser_sessions.id` is each browser session's random id, which names it where
+its cookie must not; the migration rebuilt the table to add it as a unique, constrained column,
+giving every open session one.
 
 ### Incremental vacuuming
 
@@ -1354,6 +1362,7 @@ describes. The policy refuses the session's own operations to the browser as `no
 | `notifications:write`   | Removing a device, and turning a view's notifying on and off                                                                                                                                                                                                                                                                                        |
 | `drafts:read`           | The operator's drafts (`GET /drafts`), a thread's draft (`GET /t/:id/draft`) and a new thread's (`GET /s/:agent/:session/draft`)                                                                                                                                                                                                                    |
 | `drafts:write`          | Saving and discarding a thread's draft and a new thread's                                                                                                                                                                                                                                                                                           |
+| `audit:read`            | The audit log (`GET /audit/events`) and its sinks' delivery (`GET /audit/sinks`)                                                                                                                                                                                                                                                                    |
 
 A write or approve scope includes its resource's read, and neither includes the other; no key holds
 the scopes of the operations kept to a passkey's sign-in, which the browser session holds as it
@@ -1926,8 +1935,10 @@ the impact filter alone, numbered past a name already taken and skipped beside 2
   stored views does the same for a view its rewrite gives one.
 - **Who sets them.** Only `notifyView` (`POST /notifications/views`) and `stopNotifying`, which the
   policy keeps to a passkey's sign-in; no saved views operation reads `notifies`, so no key learns
-  which views notify. A key holding `saved-views:write` changes what notifies only by replacing or
-  removing a view, the second write across resources of [General operations](#general-operations).
+  which views notify, but for a key holding `audit:read`, which reads each turn in the audit log
+  ([Reading the log](#reading-the-log)). A key holding `saved-views:write` changes what notifies
+  only by replacing or removing a view, the second write across resources of
+  [General operations](#general-operations).
 
 ### The check
 
@@ -2130,9 +2141,14 @@ whole batch is delivered and throwing when it failed, which sends the batch agai
 - **Failing.** A failed delivery is tried again after 5 seconds. The dispatcher keeps each sink's
   state in memory, and says on stderr, naming the sink by its kind, when it starts failing, every 15
   minutes while it goes on failing, with how far behind it is and its oldest undelivered event, and
-  when it recovers. A delivery still under way after 60 seconds is named on stderr as stalled, every
-  15 minutes while it stays so, without being ended, and again once it completes. Nothing waits for
-  a sink: a write only inserts its row.
+  when it recovers. Every failure, of the sink or of reading the database, is also noted in
+  `audit_sinks`, which `listAuditSinks` answers ([Reading the log](#reading-the-log)), so Settings
+  and stderr agree: since when the sink's deliveries have been failing, which a failure before a
+  restart keeps until the sink next delivers, and the failure's error code, if it had one. The
+  "still failing" line says since when from that stored time. The statement that moves the cursor
+  notes when it delivered and clears the failure. A delivery still under way after 60 seconds is
+  named on stderr as stalled, every 15 minutes while it stays so, without being ended, and again
+  once it completes. Nothing waits for a sink: a write only inserts its row.
 - **A cursor no sink is configured for** stays, so retention waits for it, and is named on stderr at
   start and every 15 minutes. `agention audit forget-sink` removes it, in one transaction with the
   event that records it.
@@ -2160,6 +2176,26 @@ first, once every cursor has passed them, in transactions of at most 1,000 delet
 between them. Each deletion removes the oldest row alone, as the delete trigger checks every row a
 statement deletes, and pruning stops at the first row too new to remove, so removal follows the
 sequence even where a clock stepped back. A retention of 0 removes nothing.
+
+### Reading the log
+
+Two general operations under `audit:read` (`http/audit-operations.ts`) read the log, and the
+policy's `operator` entry admits them: a person through a passkey or an API key, never an agent's
+session. Their store reads (`audit/read.ts`) confirm the scope inside their transaction and write
+nothing, so reading the log is never recorded in it.
+
+- **`listAuditEvents`** (`GET /audit/events`) answers a page, newest first, before `before`, of at
+  most `limit`, filtered by one credential, an action and an outcome. The statement is built from
+  the filters given, the one that leads choosing its index ([Audit tables](#audit-tables)), named
+  with `INDEXED BY`: a credential's, else an action's, else the failures'; successes alone, or no
+  filter, walk the primary key. The other filters are tested on the index's rows, so a page's cost
+  is bounded by that credential's or action's events, never the whole log. Each event answers its
+  columns, whether it is a failure still counting, and its OCSF object parsed.
+- **`listAuditSinks`** (`GET /audit/sinks`) answers each sink this server delivers to, which
+  `agention serve` gives the operations as `Services.auditSinks`, and each cursor the database
+  keeps, with its state from `audit_sinks`. How far behind a sink is costs nothing to count:
+  sequences are taken with none skipped and only events every cursor has passed are removed, so it
+  is the latest sequence less the cursor.
 
 ## Serving
 

@@ -340,10 +340,11 @@ rewrites the saved views naming it inside its transaction, so they keep their me
 under `saved-views:write`, changes what notifies, ending its notifying when the new list has a
 filter on that a notifying view refuses or the view goes, as
 `apps/server/src/http/notifications.test.ts` holds (ADR 0008). Neither grants any other reach: a key
-can neither see nor set which views notify, nor reach a device. The mount refuses a missing scope
-before reading input, and the store operation confirms the same scope inside its transaction, which
-a test over every operation in the same file holds; a file's chunk reads and writes are store calls
-too, and confirm it as every other does. Each chunk also re-checks the credential, in its own
+can neither see nor set which views notify, nor reach a device; only a key holding `audit:read` sees
+their history, in the audit log, and sets none of it. The mount refuses a missing scope before
+reading input, and the store operation confirms the same scope inside its transaction, which a test
+over every operation in the same file holds; a file's chunk reads and writes are store calls too,
+and confirm it as every other does. Each chunk also re-checks the credential, in its own
 transaction, so a transfer stops within one chunk once its credential is revoked or expires (one
 check for both), which the store's `apps/server/src/store/files.test.ts` ("stops within a chunk once
 its credential is revoked") and the HTTP tests in `apps/server/src/http/files.test.ts` (the same,
@@ -410,11 +411,15 @@ record no events, by the decision ADR 0014 records: a draft changes nothing anyo
 log stays append-only: its triggers allow only an open failure's count to change and only the oldest
 event, once every sink's cursor has passed it, to be removed. Sinks are configured only by `serve`
 options, none of which takes a secret, and no API key, agent or browser can change one; a sink's
-stderr lines name it by its kind, never its destination. Reads record nothing, the log's own
-included (A18). Look for a write without its `recordAudit`, an event recorded outside its change's
-transaction, an input field that could carry text a client chose or a secret, a failure recorded
-before its budget is spent or twice, a sink that can block a write, and a delivery that can skip or
-reorder events.
+stderr lines name it by its kind, never its destination, and its state in `audit_sinks`, which only
+the dispatcher writes, keeps a failure's error code, never its message. Reads record nothing, the
+log's own included (A18): reading it is two general operations under `audit:read`, which the policy
+admits to the operator through a passkey or a key and never to an agent, and each read of the events
+walks the index its leading filter names, never the whole log. Look for a write without its
+`recordAudit`, an event recorded outside its change's transaction, an input field that could carry
+text a client chose or a secret, a failure recorded before its budget is spent or twice, a sink that
+can block a write, a delivery that can skip or reorder events, a sink's message or destination
+reaching `audit_sinks` or an answer, and a read of the log a session can reach or that writes.
 
 ## A21. Web Push to the operator
 

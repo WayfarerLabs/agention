@@ -410,6 +410,7 @@ async function serve(args: string[], io: Io): Promise<number> {
       log,
       apiDocs: flags["api-docs"],
       pushPublicKey: pushKey.publicKey,
+      auditSinks: sinks.map((sink) => sink.kind),
     });
     let listening;
     try {
