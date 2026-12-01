@@ -3,7 +3,8 @@
 // A second server on another port of the same host starts for the tests that
 // ask for it, presenting the same certificate, as servers sharing a host may,
 // and so do servers of the diagram, voice, API key, attachment, selection,
-// session link, saved views, notifications, and settled threads tests' own.
+// session link, saved views, notifications, settled threads, thread number
+// and bridge behind tests' own.
 //
 // Passkeys need a secure context whose certificate the browser accepts and a
 // relying party that is a domain name; the server refuses an IP address as
@@ -68,6 +69,9 @@ export const settledServerName = "Settled";
 
 // The name of the server the thread number tests start for themselves.
 export const threadNumbersServerName = "Thread numbers";
+
+// The name of the server the bridge behind tests start for themselves.
+export const bridgeBehindServerName = "Bridge behind";
 
 // The name of the server the README's screenshots are taken of.
 export const screenshotsServerName = "Agention";
@@ -238,6 +242,7 @@ export const test = base.extend<
     notificationsServer: Agention;
     settledServer: Agention;
     threadNumbersServer: Agention;
+    bridgeBehindServer: Agention;
     screenshotsServer: Agention;
   }
 >({
@@ -260,6 +265,7 @@ export const test = base.extend<
   notificationsServer: [serving(notificationsServerName, ["--api-docs"]), { scope: "worker" }],
   settledServer: [serving(settledServerName), { scope: "worker" }],
   threadNumbersServer: [serving(threadNumbersServerName), { scope: "worker" }],
+  bridgeBehindServer: [serving(bridgeBehindServerName), { scope: "worker" }],
   screenshotsServer: [serving(screenshotsServerName), { scope: "worker" }],
   launchOptions: [
     async ({ certificate }, use) => {

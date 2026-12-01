@@ -614,6 +614,14 @@ From the top:
   - its unread updates, such as **2 new updates**;
   - and its latest update's note, cut to fit, with none after the server marked it working.
 
+  Beneath, while the session is running, holding a credential and not stopped, and its Agention
+  bridge speaks an older version of the server's API, a warning says the bridge is older than the
+  server and can't use everything it offers. Update the Agention plugin on that agent's host to its
+  newest release (or `agention-mcp`, where it runs on its own), then restart the session; it can
+  resume to keep its conversation. The warning shows on the row and on the open session alike, and
+  goes once the session calls with the newer bridge, which its first call, `register`, does. The
+  agent hears the same from its `register` call.
+
   Opening a session lets its title wrap whole and shows its goal over a bar of how far it has come,
   its credentials and its log: what each update changed, newest first, with its note, and **inferred
   from a write** on one the server logged when the idle session wrote. Consecutive updates that

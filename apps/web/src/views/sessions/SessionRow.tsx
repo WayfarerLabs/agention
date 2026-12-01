@@ -232,8 +232,9 @@ function TitleAndPercent({ status }: { status: SessionSummary["status"] }) {
 }
 
 // Summary is a session's head, the heading given beside its options, over
-// when it was last seen and its facts, and, beneath, the question its
-// options ask before revoking a credential. The options are named for the
+// when it was last seen and its facts, and, beneath, a notice while its
+// bridge is behind the server and the question its options ask before
+// revoking a credential. The options are named for the
 // session unless the caller names them (optionsLabel).
 function Summary({
   agent,
@@ -285,6 +286,7 @@ function Summary({
         <Recency session={session} />
         <SessionFacts agent={agent} session={session} />
       </div>
+      {session.bridge_behind && <BridgeBehind />}
       <Revocation
         asking={revoking}
         stop={() => setRevoking(undefined)}
@@ -292,6 +294,19 @@ function Summary({
         onRevoked={refresh}
       />
     </>
+  );
+}
+
+// BridgeBehind says, on a session whose bridge is older than the server,
+// what that costs and how the operator fixes it. It shows on the row and in
+// the open session alike, so the fix is read without opening the session.
+function BridgeBehind() {
+  return (
+    <p className="notice warning">
+      This session's Agention bridge is older than the server and can't use everything it offers.
+      Update the Agention plugin (or agention-mcp, where it runs on its own) on this agent's host to
+      its newest release, and restart the session.
+    </p>
   );
 }
 
