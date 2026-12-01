@@ -6,6 +6,7 @@ import {
   browser,
   type Caller,
   decideCall,
+  grantableScopes,
   type Group,
   operator,
   participant,
@@ -18,7 +19,18 @@ import {
 
 const namesOf = (group: Group) => Object.keys(rules[group]).sort();
 
-// The web mount's own routes that need a recent sign-in.
+// The operations and the web mount's own routes kept to a passkey's sign-in,
+// and of them those that need a recent one.
+const passkeyOnly = [
+  "listApiKeys",
+  "listPasskeys",
+  "renamePasskey",
+  "readSettings",
+  "transcribe",
+  "readNotifications",
+  "notifyView",
+  "stopNotifying",
+];
 const recent = [
   "beginAddingPasskey",
   "finishAddingPasskey",
@@ -28,6 +40,7 @@ const recent = [
   "createApiKey",
   "revokeApiKey",
   "turnOnDevice",
+  "removeDevice",
 ];
 
 describe("the rules", () => {
@@ -56,7 +69,8 @@ describe("the rules", () => {
     }
     // A thread's parties, of either kind, reach the thread and start one; the
     // session alone reports its status and reads its own list and wait; the
-    // operator alone the rest.
+    // operator's browser alone manages keys, passkeys, Settings and
+    // notifications and transcribes; the operator alone the rest.
     const threads = new Set([
       "getThread",
       "sendMessage",
@@ -73,14 +87,55 @@ describe("the rules", () => {
     for (const [name, rule] of Object.entries(rules.general)) {
       expect([name, rule]).toEqual([
         name,
-        threads.has(name) ? participant : session.has(name) ? agent : operator,
+        threads.has(name)
+          ? participant
+          : session.has(name)
+            ? agent
+            : recent.includes(name)
+              ? recentBrowser
+              : passkeyOnly.includes(name)
+                ? browser
+                : operator,
       ]);
     }
-    expect(Object.keys(rules.general)).toHaveLength(46);
+    expect(Object.keys(rules.general)).toHaveLength(61);
     for (const [name, rule] of Object.entries(rules.web)) {
       expect([name, rule]).toEqual([name, recent.includes(name) ? recentBrowser : browser]);
     }
-    expect(recent.every((name) => name in rules.web)).toBe(true);
+    expect(Object.keys(rules.web)).toHaveLength(7);
+    expect(
+      [...passkeyOnly, ...recent].every((name) => name in rules.general || name in rules.web),
+    ).toBe(true);
+  });
+});
+
+describe("the scopes a key may hold", () => {
+  it("are today's seven, those the operations a key may call require", () => {
+    expect(grantableScopes(generalOperations, rules.general)).toEqual([
+      "threads:read",
+      "threads:write",
+      "sessions:read",
+      "sessions:write",
+      "sessions:approve",
+      "saved-views:read",
+      "saved-views:write",
+    ]);
+  });
+
+  it("follow the rules: an operation opened to keys makes its scope grantable", () => {
+    const opened = { ...rules.general, listPasskeys: operator };
+    expect(grantableScopes(generalOperations, opened)).toEqual([
+      ...grantableScopes(generalOperations, rules.general),
+      "passkeys:read",
+    ]);
+    // One opened only with a recent sign-in, which a key never has, does not.
+    const recentOnly = {
+      ...rules.general,
+      listPasskeys: { actors: ["person"], methods: ["api_key"], recentSignIn: true } as const,
+    };
+    expect(grantableScopes(generalOperations, recentOnly)).toEqual(
+      grantableScopes(generalOperations, rules.general),
+    );
   });
 });
 
@@ -111,17 +166,22 @@ describe("deciding a call", () => {
     expect(decideCall(session, { group: "general", name: "getThread" }, now)).toBe("allowed");
     expect(decideCall(key, { group: "agent", name: "getThread" }, now)).toBe("refused");
     expect(decideCall(signedIn(now), { group: "agent", name: "getThread" }, now)).toBe("refused");
-    expect(decideCall(key, { group: "web", name: "listApiKeys" }, now)).toBe("refused");
+    expect(decideCall(key, { group: "general", name: "listApiKeys" }, now)).toBe("refused");
+    expect(decideCall(key, { group: "web", name: "refreshDevice" }, now)).toBe("refused");
     expect(decideCall(key, { group: "general", name: "listThreads" }, now)).toBe("allowed");
     expect(decideCall(session, { group: "agent", name: "getThread" }, now)).toBe("allowed");
   });
 
   it("allows a recent sign-in until the window's end, and asks none where none is needed", () => {
-    const call = { group: "web", name: "createApiKey" } as const;
+    const call = { group: "general", name: "createApiKey" } as const;
     expect(decideCall(signedIn(now - recentSignInWindow + 1), call, now)).toBe("allowed");
     expect(decideCall(signedIn(now - recentSignInWindow), call, now)).toBe("not_recent");
     expect(
-      decideCall(signedIn(now - recentSignInWindow), { group: "web", name: "listApiKeys" }, now),
+      decideCall(
+        signedIn(now - recentSignInWindow),
+        { group: "general", name: "listApiKeys" },
+        now,
+      ),
     ).toBe("allowed");
     expect(signedInRecently(key, now)).toBe(false);
   });

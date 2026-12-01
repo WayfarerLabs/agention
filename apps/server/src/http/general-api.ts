@@ -2,7 +2,7 @@ import { Hono } from "hono";
 import type { FailureRecorder } from "../audit/record.ts";
 import type { Store } from "../store/index.ts";
 import { generalOperations } from "./general-operations.ts";
-import { addOperations, type IdentityEnv } from "./operations.ts";
+import { addOperations, type IdentityEnv, type Services } from "./operations.ts";
 import type { RateBudgets } from "./rates.ts";
 import { addRegistration, seenMarker } from "./registration.ts";
 import { apiKeyVerifier, bearerVerifier, signedRequestVerifier } from "./verifiers.ts";
@@ -17,6 +17,8 @@ export interface GeneralApiOptions {
   shutdown: AbortSignal;
   // Where a failure the call carries on past is written.
   log: (message: string) => void;
+  // The server's configuration, which some operations read.
+  services: Services;
 }
 
 // generalApi is the general API, mounted at /api: the operation list, which
@@ -34,6 +36,7 @@ export function generalApi(options: GeneralApiOptions): Hono<IdentityEnv> {
   addRegistration(api, { store, origin, service: "api", budgets, seen });
   addOperations(api, generalOperations, {
     store,
+    services: options.services,
     group: "general",
     shutdown,
     log,

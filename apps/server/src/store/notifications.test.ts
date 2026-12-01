@@ -22,6 +22,7 @@ import {
   refreshDevice,
   removeDevice,
   stopNotifying,
+  turnOffDevice,
   turnOnDevice,
 } from "./notifications.ts";
 import { createSavedView, readView, removeSavedView, replaceSavedView } from "./saved-views.ts";
@@ -481,7 +482,7 @@ describe("devices", () => {
     expect(devices()).toEqual([{ id: device.id }]);
   });
 
-  it("are removed: this one with no recent sign-in, another only with one", () => {
+  it("are removed by id only with a recent sign-in, this one's included", () => {
     const own = turnOnDevice(store(), operator(), subscription()).device.id;
     const other = newBrowser();
     const theirs = turnOnDevice(
@@ -490,16 +491,42 @@ describe("devices", () => {
       subscription("https://fcm.googleapis.com/fcm/send/theirs"),
     ).device.id;
     fixture.advance(11 * 60_000);
-    expect(failure(() => removeDevice(store(), operator(), theirs))).toEqual({
-      code: "not_allowed",
-      field: undefined,
-    });
-    removeDevice(store(), operator(), own);
+    for (const id of [own, theirs]) {
+      expect(failure(() => removeDevice(store(), operator(), id))).toEqual({
+        code: "not_allowed",
+        field: undefined,
+      });
+    }
+    expect(devices()).toEqual([{ id: own }, { id: theirs }]);
+    const recent = newBrowser().identity;
+    removeDevice(store(), recent, own);
     expect(devices()).toEqual([{ id: theirs }]);
-    expect(failure(() => removeDevice(store(), operator(), own))).toEqual({
+    expect(failure(() => removeDevice(store(), recent, own))).toEqual({
       code: "not_found",
       field: "id",
     });
+  });
+
+  it("are turned off by their own browser with no recent sign-in, and only by it", () => {
+    turnOnDevice(store(), operator(), subscription());
+    const other = newBrowser();
+    const theirs = turnOnDevice(
+      store(),
+      other.identity,
+      subscription("https://fcm.googleapis.com/fcm/send/theirs"),
+    ).device.id;
+    fixture.advance(11 * 60_000);
+    expect(recorded(() => turnOffDevice(store(), operator()))).toEqual(["removePushDevice"]);
+    expect(devices()).toEqual([{ id: theirs }]);
+    expect(failure(() => turnOffDevice(store(), operator()))).toEqual({
+      code: "not_found",
+      field: undefined,
+    });
+    expect(failure(() => turnOffDevice(store(), builder.identity))).toEqual({
+      code: "not_found",
+      field: undefined,
+    });
+    expect(devices()).toEqual([{ id: theirs }]);
   });
 
   it("end when their browser signs out, not on a new sign-in or the sign-in's expiry", () => {

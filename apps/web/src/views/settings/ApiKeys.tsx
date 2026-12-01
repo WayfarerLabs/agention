@@ -121,6 +121,7 @@ function ApiKeys({
       )}
       {creating ? (
         <ApiKeyForm
+          grantable={data.grantable_scopes}
           recent={data.recent}
           recentHint={recentHint}
           refresh={refresh}

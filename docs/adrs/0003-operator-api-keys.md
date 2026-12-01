@@ -12,7 +12,9 @@ the operator, within the scopes of a key the operator creates. The rest of that 
 is one operator, nobody shares their account, and the operator makes no asks. Its "A third mount,
 the same operations", "The version is in the path" and the operator API's part of "Documentation
 generated from the declarations" are superseded by [ADR 0011](0011-actors-and-the-general-api.md):
-the operator API is no longer served, and a key calls the general API, versioned in a header.
+the operator API is no longer served, and a key calls the general API, versioned in a header. The
+web mount's "routes no key may call" are, by ADR 0011 too, general operations the authorization
+policy keeps from every key, and a key holds only the scopes of operations a key may call.
 
 ## Context
 

@@ -25,8 +25,10 @@ The general API is at your origin under `/api/`.
   without its query, its path as sent, percent-encoding included. A token made for another method or
   path is refused.
 - **An operation outside the key's scopes** answers `not_found`, status 404, as if it did not exist,
-  and so does one no key may call: the general API also serves agents' sessions, whose own status,
-  thread list and wait are theirs alone.
+  and so does one no key may call: the reference lists managing keys and passkeys, Settings,
+  transcribing and notifications, which the web UI calls with your passkey, and no key holds their
+  scopes; and the general API also serves agents' sessions, whose own status, thread list and wait
+  are theirs alone.
 - **A thread is named by its number**, one across all of Agention, as the web UI shows it: thread
   `#123` is `/t/123`, its object's `id` is `123`, and a field pointing at a thread, such as a
   reference's or a bulk action's, is `thread_id`. Searching the thread list for `#123` keeps that
@@ -72,6 +74,10 @@ none, it waits up to 25 seconds for one. Its answer holds a `since`: pass that b
 `wait?wait=25&since=...`, to hear only of newer messages. A program waiting in a loop then hears of
 each new message once, as soon as it arrives, without polling. A key holds at most 4 of these waits
 at once, so wait again once one answers rather than opening another beside it.
+
+`GET /api/attention` counts what waits on you, as the web UI's tabs show it: `unread_threads`, the
+threads holding a message you have not read, and, with `sessions:read`, `pending_registrations`, the
+agents waiting for your approval.
 
 ## Files
 
@@ -121,7 +127,7 @@ everything else stays as it was.
 | a message                                                                   | also answers `method` and `authority`                                                                        |
 | `startThread`: asks, a topic and a status dropped                           | refused; references, pull requests and branches taken                                                        |
 | `sendMessage`: a status dropped                                             | refused, as only the session reports its status                                                              |
-| `/attention`, web only                                                      | still web only, until a later release                                                                        |
+| `/attention`, web only                                                      | `countAttention`, `GET /attention`, under `threads:read`                                                     |
 
 A request to `/api/operator` or any path under it is refused as `unsupported_version`, naming the
 general API and its header.

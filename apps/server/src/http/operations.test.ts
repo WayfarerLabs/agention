@@ -1,11 +1,13 @@
 import {
   holdsScope,
+  minRecordingBytes,
   type Scope,
   scopes,
   threadsQuery,
   threadsView,
 } from "@wayfarerlabs/agention-api";
-import { createHash } from "node:crypto";
+import { createECDH, createHash, randomBytes } from "node:crypto";
+import { createApiKey } from "../auth/api-keys.ts";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ApiError } from "../errors.ts";
 import type { Identity } from "../identity.ts";
@@ -14,16 +16,26 @@ import {
   completeUpload,
   createGroup,
   createSavedView,
+  findOperator,
+  saveVoiceSettings,
   setSessionTags,
   submitRegistration,
   writeChunk,
 } from "../store/index.ts";
-import { type Agent, Fixture, newPublicKey, testOrigin } from "../store/test-fixture.ts";
+import { turnOnDevice } from "../store/notifications.ts";
+import {
+  type Agent,
+  Fixture,
+  insertTestPasskey,
+  newPublicKey,
+  testOrigin,
+} from "../store/test-fixture.ts";
 import { asOf, listThreads } from "../store/thread-lists.ts";
 import { agentOperations } from "./agent-operations.ts";
 import { parse } from "./input.ts";
 import { isBytes, type Operation } from "./operations.ts";
 import { generalOperations, registration, sessionOperations } from "./general-operations.ts";
+import { testServices } from "./test-harness.ts";
 
 // Its subject is every registration and its id, so it starts with no other session's threads
 // (otherThreads).
@@ -96,15 +108,22 @@ function pathOf(name: string): Record<string, string> {
 }
 
 // requestFor is the request itself, which only an operation whose body or
-// answer is bytes reads: an upload's body is a small file.
+// answer is bytes reads: an upload's body is a small file, and a
+// transcription's a recording just long enough.
 const requestFor = (operation: Operation): Request =>
-  operation.body !== undefined && isBytes(operation.body)
+  operation.name === "transcribe"
     ? new Request("https://agention.test/", {
         method: "POST",
-        headers: { "content-type": "text/plain", "content-length": "5" },
-        body: "notes",
+        headers: { "content-type": "audio/webm" },
+        body: new Uint8Array(minRecordingBytes),
       })
-    : new Request("https://agention.test/", { method: operation.method });
+    : operation.body !== undefined && isBytes(operation.body)
+      ? new Request("https://agention.test/", {
+          method: "POST",
+          headers: { "content-type": "text/plain", "content-length": "5" },
+          body: "notes",
+        })
+      : new Request("https://agention.test/", { method: operation.method });
 
 const log = () => undefined;
 
@@ -120,6 +139,7 @@ describe("an operation a read scope grants", () => {
       const path = pathOf(operation.name);
       await operation.handler({
         store: fixture.store,
+        services: testServices,
         identity: fixture.operator,
         params: operation.params === undefined ? undefined : parse(operation.params, path),
         query: operation.query === undefined ? undefined : parse(operation.query, {}),
@@ -201,6 +221,10 @@ const bodies: Record<string, unknown> = {
   createSavedView: { name: "Overdue", view: { overdue: true } },
   renameSavedView: { name: "Blocked" },
   replaceSavedView: { view: { unread: true } },
+  createApiKey: { name: "ci", scopes: ["threads:read"], expiry: { kind: "none" } },
+  renamePasskey: { name: "Laptop" },
+  saveVoiceSettings: { base_url: "http://127.0.0.1:8000/v1", model: "whisper" },
+  notifyView: { view: 1 },
   approveRegistration: {
     agent: { name: "builder", existing: true },
     session: { name: "second", existing: false },
@@ -229,6 +253,7 @@ async function run(operation: Operation, identity: Identity): Promise<string> {
   try {
     await operation.handler({
       store: fixture.store,
+      services: testServices,
       identity,
       params: operation.params === undefined ? undefined : parse(operation.params, path),
       query:
@@ -279,6 +304,30 @@ describe("the store work of an operation", () => {
       { agent: "builder", session: "second" },
       testOrigin,
     );
+    // Key 1 to revoke, a second passkey, so the first is the operator's to
+    // remove, voice on, to transcribe with, and device 1 to remove.
+    createApiKey(fixture.store, fixture.operator, {
+      name: "script",
+      scopes: ["threads:read"],
+      expiry: { kind: "none" },
+    });
+    insertTestPasskey(fixture.db, findOperator(fixture.db)?.personId ?? 0, fixture.now);
+    saveVoiceSettings(
+      fixture.store,
+      fixture.operator,
+      {},
+      { base_url: "http://127.0.0.1:8000/v1", model: "whisper" },
+    );
+    const ecdh = createECDH("prime256v1");
+    ecdh.generateKeys();
+    turnOnDevice(fixture.store, fixture.operator, {
+      endpoint: "https://fcm.googleapis.com/fcm/send/device-1",
+      keys: {
+        p256dh: ecdh.getPublicKey().toString("base64url"),
+        auth: randomBytes(16).toString("base64url"),
+      },
+      label: "Chrome on Android",
+    });
   });
 
   it.each([

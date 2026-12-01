@@ -66,7 +66,8 @@ picks the verifier, and nothing is both a key and a compact JWS. What each crede
 is the authorization policy's decision (`apps/server/src/policy.ts`), asked before any input is
 read, and the store's scope check: a session's signed request reaches a thread's operations and its
 own status, list and wait, never the operator's operations, and a key the operator's and a thread's,
-never a session's own, each refusal answered `not_found` (ADR 0011; `docs/architecture.md`
+never a session's own nor those kept to a passkey's sign-in (managing keys and passkeys, Settings,
+transcribing and notifications), each refusal answered `not_found` (ADR 0011; `docs/architecture.md`
 "Authorization"). An agent token is verified against its registration's stored public key, bound to
 its audience and short-lived, expiring at most five minutes ahead of the server's clock, and on the
 general API to its request's method and path, so a token for one API or one request serves no other;
@@ -81,14 +82,14 @@ base URL it was entered for (`SECURITY.md` "Voice"). An API key is stored only a
 logged or answered after its creation; creating and revoking one needs a recent sign-in; its
 revocation and expiry are checked inside each operation's transaction, and again on every chunk of a
 file it uploads or reads, and end the waits it holds; and every refusal of a key is the same
-(`SECURITY.md` "API keys"). Turning a device's notifications on, and removing another device from
-the list, need a recent sign-in; turning this device off needs none (`SECURITY.md` "Notifications").
-Look for identity-header bypasses, an insecure TLS fallback, a first-user-wins bootstrap instead of
-the one-time `passkey-link`, recovery paths that skip ceremony checks, a credential's end that
-leaves a wait it holds running to its bound, a policy rule that opens an operator operation to a
-session or a session's own to a key, a check on the general API that also runs on the web mount or
-the agent API, and a bridge that sends tokens or message text anywhere but its configured HTTPS
-origin, a followed redirect included (`SECURITY.md` "The agent bridge").
+(`SECURITY.md` "API keys"). Turning a device's notifications on, and removing a device by its id,
+this browser's included, need a recent sign-in; turning this device off needs none (`SECURITY.md`
+"Notifications"). Look for identity-header bypasses, an insecure TLS fallback, a first-user-wins
+bootstrap instead of the one-time `passkey-link`, recovery paths that skip ceremony checks, a
+credential's end that leaves a wait it holds running to its bound, a policy rule that opens an
+operator operation to a session or a session's own to a key, a check on the general API that also
+runs on the web mount or the agent API, and a bridge that sends tokens or message text anywhere but
+its configured HTTPS origin, a followed redirect included (`SECURITY.md` "The agent bridge").
 
 ## A5. Roles follow the direction of attention
 
@@ -311,15 +312,17 @@ operations list (`apps/server/src/http/general-operations.ts`). Being in that li
 operation on the general API, so one left out stays off it and nothing fails open, and the web mount
 attaches the same list, so no operation has a second handler (`docs/architecture.md` "HTTP API");
 the test over the web mount's routes (`apps/server/src/http/admission.test.ts`) holds its own routes
-to the named browser mechanics and the web-only features a later release moves. Who may call each
+to the named browser mechanics, which hold a cookie or the browser's own device. Who may call each
 operation is the authorization policy's, never the declaration's. What no key may call, such as
-managing keys, passkeys or Settings, and transcription, stays a web-only route. Each operation
-requires the narrowest scope that covers it: an operation a read scope grants is a `GET` without a
-body whose store work writes nothing, which the test over the list in
-`apps/server/src/http/operations.test.ts` holds, and approving, rejecting or revoking a registration
-needs `sessions:approve`, which no other scope includes. One operation needs a second scope for some
-of its fields: approving a registration that also sets the session's group or tags needs
-`sessions:write` beside `sessions:approve`, which the store checks inside the approval's
+managing keys, passkeys, Settings and notifications, and transcribing, is an operation under a scope
+of its own that the policy keeps to a passkey's sign-in, and a key holds only the scopes some
+operation a key may call requires, so `createApiKey` refuses the rest and no key holds a scope that
+grants it nothing today. Each operation requires the narrowest scope that covers it: an operation a
+read scope grants is a `GET` without a body whose store work writes nothing, which the test over the
+list in `apps/server/src/http/operations.test.ts` holds, and approving, rejecting or revoking a
+registration needs `sessions:approve`, which no other scope includes. One operation needs a second
+scope for some of its fields: approving a registration that also sets the session's group or tags
+needs `sessions:write` beside `sessions:approve`, which the store checks inside the approval's
 transaction, answering a key without it `not_found` on the field and applying nothing, as
 `apps/server/src/http/groups-and-tags.test.ts` holds. Files are their threads': uploading and
 removing a pending upload need `threads:write`, and a thread's files and reading one `threads:read`.
@@ -348,8 +351,9 @@ with a scope wider or narrower than what it does, a write across resources beyon
 and a notifying view's replace and removal, a saved views read that shows whether a view notifies, a
 read-scoped operation that writes or takes a body, a store operation or a file's chunk read or write
 that leaves its scope to the mount, an operation whose body or answer is bytes but not declared so,
-a key-reachable route that manages credentials or Settings, a scope whose meaning changes, and a
-grant written outside `scopeGrants` or a doc's account of the scopes that disagrees with it.
+a policy rule that opens managing credentials, Settings or notifications to a key, a key created
+with a scope no operation a key may call requires, a scope whose meaning changes, and a grant
+written outside `scopeGrants` or a doc's account of the scopes that disagrees with it.
 
 ## A19. The general API contract and its document
 
@@ -419,8 +423,10 @@ subscriptions are secrets the server holds: never logged, never answered but the
 log line names a device by its id and its push service's host, never its endpoint's path. The
 service worker has no fetch handler and caches nothing, builds a thread's route from the payload's
 identifiers, never a URL, and posts the thread to open only to a window on a route of the web UI.
-Only the web mount manages devices and which views notify. Look for a send to a host outside the
-list or one resolved first, a redirect followed, a payload whose size follows its content, a field
-of message text or a per-thread value in clear, a key or an endpoint's path in a log line or an
-answer, a rule matching on message text or set off by a timer, a notification route on the operator
-or agent mount, and a worker that navigates to or fetches a URL from a payload.
+Only the browser session manages devices and which views notify: the authorization policy keeps
+those operations to a passkey's sign-in, and this browser's own device's mechanics are the web
+mount's. Look for a send to a host outside the list or one resolved first, a redirect followed, a
+payload whose size follows its content, a field of message text or a per-thread value in clear, a
+key or an endpoint's path in a log line or an answer, a rule matching on message text or set off by
+a timer, a notification route on the operator or agent mount, and a worker that navigates to or
+fetches a URL from a payload.

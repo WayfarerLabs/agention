@@ -140,8 +140,9 @@ function requestBodyOf(schemas: JsonSchemas, body: DescribedSchema<unknown> | By
     ? {
         description: body.description,
         required: true,
-        // Any type at all, which Content-Type declares.
-        content: { "*/*": {} },
+        // The types the body declares, or any type at all, which Content-Type
+        // declares.
+        content: Object.fromEntries((body.types ?? ["*/*"]).map((type) => [type, {}])),
       }
     : { required: true, content: { "application/json": { schema: schemas.of(body, "input") } } };
 }
@@ -277,9 +278,9 @@ export function apiDocument(): JsonObject {
       description:
         "The general API, for every client but the web UI, and the agent API, for released " +
         "Agention bridges until they move to the general API. Every body is JSON but a file's " +
-        "bytes, which an upload sends and a file read answers, and every refusal is the shared " +
-        `error shape. The general API serves ${servedGeneralApiVersions}; the agent API serves ` +
-        `${servedAgentApiVersions}.`,
+        "bytes, which an upload sends and a file read answers, and a recording's, which " +
+        "transcribing sends, and every refusal is the shared error shape. The general API " +
+        `serves ${servedGeneralApiVersions}; the agent API serves ${servedAgentApiVersions}.`,
     },
     externalDocs: generalApiGuide,
     tags: mounts.map(({ tag, description }) => ({ name: tag, description })),

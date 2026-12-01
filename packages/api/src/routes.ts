@@ -1,8 +1,10 @@
 import { z } from "zod";
 import { queryNumber, sequence, threadId } from "./bounds.ts";
+import { apiKeyId } from "./api-keys.ts";
 import { fileRef } from "./files.ts";
 import { groupId, tagName } from "./groups-and-tags.ts";
 import { name } from "./names.ts";
+import { passkeyId } from "./passkeys.ts";
 import { registrationId } from "./registrations.ts";
 import { savedViewId } from "./saved-views.ts";
 
@@ -31,6 +33,8 @@ export const registrationParams = z.object({ id: queryNumber(registrationId) });
 export const groupParams = z.object({ id: queryNumber(groupId) });
 export const tagParams = z.object({ tag: tagName });
 export const savedViewParams = z.object({ id: queryNumber(savedViewId) });
+export const passkeyParams = z.object({ id: queryNumber(passkeyId) });
+export const apiKeyParams = z.object({ id: queryNumber(apiKeyId) });
 
 // The answer of a change that has nothing to report beyond its success.
 export const done = z.object({});

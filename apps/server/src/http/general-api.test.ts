@@ -9,12 +9,12 @@ import {
   threadsQuery,
 } from "@wayfarerlabs/agention-api";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { authenticateApiKey } from "../auth/api-keys.ts";
+import { authenticateApiKey, createApiKey } from "../auth/api-keys.ts";
 import { decideCall } from "../policy.ts";
-import { listThreads } from "../store/index.ts";
+import { createStore, listThreads } from "../store/index.ts";
 import { asOf } from "../store/thread-lists.ts";
 import { hour, testOrigin } from "../store/test-fixture.ts";
-import { generalOperations } from "./general-operations.ts";
+import { generalOperations, grantable } from "./general-operations.ts";
 import { uploaded } from "./file-test-support.ts";
 import { defaultRates } from "./rates.ts";
 import {
@@ -83,6 +83,7 @@ async function requests(): Promise<Record<string, Call>> {
     listSessionThreads: ["GET", "/s/builder/main/threads", undefined],
     waitForSessionThreads: ["GET", "/s/builder/main/wait?wait=0", undefined],
     listThreads: ["GET", "/threads", undefined],
+    countAttention: ["GET", "/attention", undefined],
     countThreads: ["GET", "/threads/counts", undefined],
     findThreadNeighbors: [
       "GET",
@@ -171,6 +172,28 @@ async function requests(): Promise<Record<string, Call>> {
       `/registrations/${harness.registrationId(agent)}/revoke`,
       undefined,
     ],
+    listApiKeys: ["GET", "/keys", undefined],
+    createApiKey: [
+      "POST",
+      "/keys",
+      { name: "ci", scopes: ["threads:read"], expiry: { kind: "none" } },
+    ],
+    revokeApiKey: ["POST", "/keys/1/revoke", undefined],
+    listPasskeys: ["GET", "/passkeys", undefined],
+    renamePasskey: ["POST", "/passkeys/1/name", { name: "Laptop" }],
+    removePasskey: ["POST", "/passkeys/1/remove", undefined],
+    readSettings: ["GET", "/settings", undefined],
+    saveVoiceSettings: [
+      "POST",
+      "/settings/voice",
+      { base_url: "http://127.0.0.1:8000/v1", model: "whisper" },
+    ],
+    clearVoiceSettings: ["POST", "/settings/voice/clear", undefined],
+    transcribe: ["POST", "/transcriptions", Buffer.alloc(1024), { "content-type": "audio/webm" }],
+    readNotifications: ["GET", "/notifications", undefined],
+    removeDevice: ["POST", "/notifications/devices/1/remove", undefined],
+    notifyView: ["POST", "/notifications/views", { view: 1 }],
+    stopNotifying: ["POST", "/notifications/views/1/remove", undefined],
   };
 }
 
@@ -183,7 +206,22 @@ const granting: Record<Scope, Scope[]> = {
   "sessions:approve": ["sessions:approve"],
   "saved-views:read": ["saved-views:read", "saved-views:write"],
   "saved-views:write": ["saved-views:write"],
+  "keys:read": ["keys:read", "keys:write"],
+  "keys:write": ["keys:write"],
+  "passkeys:read": ["passkeys:read", "passkeys:write"],
+  "passkeys:write": ["passkeys:write"],
+  "settings:read": ["settings:read", "settings:write"],
+  "settings:write": ["settings:write"],
+  "transcriptions:create": ["transcriptions:create"],
+  "notifications:read": ["notifications:read", "notifications:write"],
+  "notifications:write": ["notifications:write"],
 };
+
+// paced moves the clock on by the time a key's budget, or a session key's
+// budget for its signed requests, takes to regain a request, so a test calling
+// every operation with one key spends none of it.
+const paced = () =>
+  harness.fixture.advance(Math.max(defaultRates.apiKey.interval, defaultRates.key.interval));
 
 // Whether the policy lets the operator's key, or a session's signed request,
 // call an operation.
@@ -198,8 +236,9 @@ describe("the general API", () => {
   it("serves every operation the policy lets a key call, each to a key holding its scope", async () => {
     const all = await requests();
     expect(Object.keys(all).sort()).toEqual(generalOperations.map((each) => each.name).sort());
-    const { secret } = await harness.createKey([...scopes]);
+    const { secret } = await harness.createKey([...grantable]);
     for (const each of generalOperations) {
+      paced();
       const [method, path, body, headers] = all[each.name] ?? ["GET", "/", undefined];
       const response = await harness.operator(secret, method, path, body, headers);
       const expected = keyMay(each.name) ? "ok" : "not_found";
@@ -207,10 +246,11 @@ describe("the general API", () => {
     }
   });
 
-  it.each(scopes)("refuses every operation %s does not grant as not_found", async (held) => {
+  it.each(grantable)("refuses every operation %s does not grant as not_found", async (held) => {
     const all = await requests();
     const { secret } = await harness.createKey([held]);
     for (const each of generalOperations) {
+      paced();
       const [method, path, body, headers] = all[each.name] ?? ["GET", "/", undefined];
       const response = await harness.operator(secret, method, path, body, headers);
       const expected =
@@ -225,6 +265,7 @@ describe("the general API", () => {
     const own = await uploaded(harness, "agent", agent, Buffer.from("draft"));
     all.removeUpload = ["POST", `/s/builder/main/uploads/${own.upload}/remove`, undefined];
     for (const each of generalOperations) {
+      paced();
       const [method, path, body, headers] = all[each.name] ?? ["GET", "/", undefined];
       const response = await harness.signed(agent, method, path, body, {
         ...(headers === undefined ? {} : { headers }),
@@ -325,6 +366,75 @@ describe("the general API", () => {
       expect(each.authority).toEqual(each.author);
     }
     expect(messages[0]).not.toHaveProperty("method");
+  });
+
+  it("keeps what only a passkey's sign-in may call from a key holding every scope", async () => {
+    // A key this server would not create, made through a store that lets a
+    // key hold every scope, so the policy alone keeps it out.
+    const everyScope = createStore(harness.fixture.db, {
+      clock: () => harness.fixture.now,
+      grantableScopes: scopes,
+    });
+    const { secret } = createApiKey(everyScope, harness.fixture.operator, {
+      name: "everything",
+      scopes: [...scopes],
+      expiry: { kind: "none" },
+    });
+    const all = await requests();
+    const kept = generalOperations.filter((each) => !keyMay(each.name));
+    expect(kept.map((each) => each.scope).sort()).toEqual(
+      expect.arrayContaining(scopes.filter((each) => !grantable.includes(each))),
+    );
+    for (const each of kept) {
+      const [method, path, body, headers] = all[each.name] ?? ["GET", "/", undefined];
+      const response = await harness.operator(secret, method, path, body, headers);
+      expect([each.name, codeOf(response)]).toEqual([each.name, "not_found"]);
+    }
+  });
+
+  it("creates a key holding only scopes some operation a key may call requires", async () => {
+    expect(grantable).toEqual([
+      "threads:read",
+      "threads:write",
+      "sessions:read",
+      "sessions:write",
+      "sessions:approve",
+      "saved-views:read",
+      "saved-views:write",
+    ]);
+    const listed = (await harness.web("GET", "/keys")).body as ApiKeyList;
+    expect(listed.grantable_scopes).toEqual(grantable);
+    const refused = await harness.web("POST", "/keys", {
+      name: "too much",
+      scopes: ["threads:read", "keys:write"],
+      expiry: { kind: "none" },
+    });
+    expect([codeOf(refused), (refused.body as ErrorBody).error.field]).toEqual([
+      "invalid_input",
+      "scopes",
+    ]);
+    expect(((await harness.web("GET", "/keys")).body as ApiKeyList).keys).toEqual([]);
+  });
+
+  it("counts what waits on the operator for a key, the registrations only with sessions:read", async () => {
+    const pending = newAgentKey();
+    await harness.register(pending, "builder", "pending");
+    const reader = await harness.createKey(["threads:read"]);
+    const both = await harness.createKey(["threads:read", "sessions:read"]);
+    const counted = await harness.operator(reader.secret, "GET", "/attention");
+    expect(counted.body).toEqual({ unread_threads: 1 });
+    expect((await harness.operator(both.secret, "GET", "/attention")).body).toEqual({
+      unread_threads: 1,
+      pending_registrations: 1,
+    });
+    expect((await harness.web("GET", "/attention")).body).toEqual({
+      unread_threads: 1,
+      pending_registrations: 1,
+    });
+    const sessionsOnly = await harness.createKey(["sessions:read"]);
+    expect(codeOf(await harness.operator(sessionsOnly.secret, "GET", "/attention"))).toBe(
+      "not_found",
+    );
   });
 
   it("states its version on every answer, a refusal and a not_found included", async () => {

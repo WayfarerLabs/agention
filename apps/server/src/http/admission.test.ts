@@ -5,7 +5,7 @@ import { ApiError } from "../errors.ts";
 import { recentSignInWindow, rules } from "../policy.ts";
 import { addOperations, type IdentityEnv, operation } from "./operations.ts";
 import { generalOperations } from "./general-operations.ts";
-import { codeOf, Harness } from "./test-harness.ts";
+import { codeOf, Harness, testServices } from "./test-harness.ts";
 
 let harness: Harness;
 
@@ -33,6 +33,7 @@ describe("an operation the policy does not name", () => {
     const api = new Hono<IdentityEnv>();
     addOperations(api, [declared("unnamed"), declared("bulkRead")], {
       store: harness.fixture.store,
+      services: testServices,
       group: "general",
       shutdown: harness.shutdown.signal,
       log: () => {},
@@ -57,38 +58,17 @@ describe("an operation the policy does not name", () => {
 });
 
 // The web mount attaches every operation of the general API, and beside them
-// only its own routes, each acting with an identity by its rule's name: the
-// browser's own mechanics, and, marked "operation", the features only the
-// web UI has, which will become operations of the general API.
+// only its own routes, the browser's mechanics, each acting with an identity
+// by its rule's name.
 const ownRoutes: Record<string, keyof typeof rules.web> = {
   "POST /auth/signout": "signOut",
+  // Adding a passkey on this browser, a ceremony with its challenge cookie.
   "POST /passkeys/register/begin": "beginAddingPasskey",
   "POST /passkeys/register/finish": "finishAddingPasskey",
-  // Operation: the passkeys.
-  "GET /passkeys": "listPasskeys",
-  "POST /passkeys/:id/name": "renamePasskey",
-  "POST /passkeys/:id/remove": "removePasskey",
-  // Operation: Settings and transcription.
-  "GET /settings": "readSettings",
-  "POST /settings/voice": "saveVoiceSettings",
-  "POST /settings/voice/clear": "clearVoiceSettings",
-  "POST /transcriptions": "transcribe",
-  // Operation: the API keys.
-  "GET /keys": "listApiKeys",
-  "POST /keys": "createApiKey",
-  "POST /keys/:id/revoke": "revokeApiKey",
-  // Operation: the notifications Settings shows, and which views notify.
-  "GET /notifications": "readNotifications",
-  "POST /notifications/views": "notifyView",
-  "POST /notifications/views/:id/remove": "stopNotifying",
-  // This browser's own notifications, turned on and refreshed.
+  // This browser's own notifications, turned on, refreshed and turned off.
   "POST /notifications/devices": "turnOnDevice",
   "POST /notifications/devices/refresh": "refreshDevice",
-  // Will split: removing this browser's own device stays here, and removing
-  // another device, which Settings does, becomes an operation.
-  "POST /notifications/devices/:id/remove": "removeDevice",
-  // Operation: the counts of what waits on the operator.
-  "GET /attention": "countAttention",
+  "POST /notifications/devices/off": "turnOffDevice",
   // The lookup from a thread's old web address, kept while old addresses are
   // served.
   "GET /s/:agent/:session/threads/:number/id": "findThreadId",
@@ -118,7 +98,8 @@ describe("the web mount's own routes", () => {
     expect(Object.values(ownRoutes).sort()).toEqual(Object.keys(rules.web).sort());
   });
 
-  // Each route needing a recent sign-in, with a malformed body or path.
+  // Each operation or route needing a recent sign-in, with a malformed body
+  // or path.
   const malformed = [
     ["POST", "/passkeys/register/begin", "{"],
     ["POST", "/passkeys/register/finish", "{"],
@@ -128,9 +109,10 @@ describe("the web mount's own routes", () => {
     ["POST", "/keys", "{"],
     ["POST", "/keys/x/revoke", undefined],
     ["POST", "/notifications/devices", "{"],
+    ["POST", "/notifications/devices/x/remove", undefined],
   ] as const;
 
-  it("admit a sign-in just inside the window to every route needing a recent one", async () => {
+  it("admit a sign-in just inside the window to every one needing a recent one", async () => {
     harness.fixture.advance(recentSignInWindow - 1);
     const answered = [];
     for (const [method, path, body] of malformed) {
@@ -152,7 +134,9 @@ describe("the web mount's own routes", () => {
       expect([path, codeOf(await harness.web(method, path, body))]).toEqual([path, "not_allowed"]);
     }
     expect(malformed.length).toBe(
-      Object.values(rules.web).filter((rule) => rule.recentSignIn).length,
+      [...Object.values(rules.web), ...Object.values(rules.general)].filter(
+        (rule) => rule.recentSignIn,
+      ).length,
     );
   });
 });

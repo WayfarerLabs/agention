@@ -17,7 +17,7 @@ import { recordAudit } from "../audit/record.ts";
 import type { Database } from "../database/database.ts";
 import { apiKeyUnauthenticated, invalidInput, notFound } from "../errors.ts";
 import {
-  checkCredential,
+  authorizeScope,
   type Identity,
   identityForApiKey,
   keyRefusalCode,
@@ -110,11 +110,14 @@ const selectKeys = `SELECT id, person_id, name, scopes, created_at, expires_at, 
 
 // listApiKeys lists the operator's keys, newest first, with whether this
 // browser signed in recently enough to create or revoke one.
-export function listApiKeys(store: Store, identity: Identity): ApiKeyList {
+export function listApiKeys(
+  store: Store,
+  identity: Identity,
+): Omit<ApiKeyList, "grantable_scopes"> {
   const { db } = store;
   return db.transaction(() => {
     const now = store.clock();
-    checkCredential(db, identity, now);
+    authorizeScope(db, identity, "keys:read", now);
     const rows = db
       .prepare(`${selectKeys} WHERE person_id = ? ORDER BY id DESC`)
       .all(ownPerson(db, identity)) as unknown as KeyRow[];
@@ -126,7 +129,10 @@ export function listApiKeys(store: Store, identity: Identity): ApiKeyList {
 }
 
 // createApiKey creates a key while the operator holds fewer than maxApiKeys
-// live ones, and answers its secret, which is never available again.
+// live ones, and answers its secret, which is never available again. A key
+// holds only the store's grantable scopes, each one some operation an API key
+// may call requires, so no scope sits on a key granting nothing today only to
+// widen what the key reaches when the server later lets keys call more.
 export function createApiKey(
   store: Store,
   identity: Identity,
@@ -135,7 +141,18 @@ export function createApiKey(
   const { db } = store;
   return db.transaction(() => {
     const now = store.clock();
-    authorizeCall(db, identity, { group: "web", name: "createApiKey" }, now);
+    authorizeCall(db, identity, { group: "general", name: "createApiKey" }, now);
+    authorizeScope(db, identity, "keys:write", now);
+    const grantable = store.grantableScopes;
+    const refused = input.scopes.filter((each) => !grantable.includes(each));
+    if (refused.length > 0) {
+      throw invalidInput(
+        "scopes",
+        grantable.length === 0
+          ? "this server lets no key hold a scope, so it creates no key"
+          : `a key may hold only ${grantable.join(", ")}, not ${refused.join(", ")}`,
+      );
+    }
     const personId = ownPerson(db, identity);
     const expiresAt = expiryOf(input.expiry, now);
     deleteDead(db, now);
@@ -180,7 +197,8 @@ export function revokeApiKey(store: Store, identity: Identity, id: number): ApiK
   const { db } = store;
   const revoked = db.transaction(() => {
     const now = store.clock();
-    authorizeCall(db, identity, { group: "web", name: "revokeApiKey" }, now);
+    authorizeCall(db, identity, { group: "general", name: "revokeApiKey" }, now);
+    authorizeScope(db, identity, "keys:write", now);
     const personId = ownPerson(db, identity);
     deleteDead(db, now);
     const found = db

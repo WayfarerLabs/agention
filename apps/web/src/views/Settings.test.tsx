@@ -14,7 +14,7 @@ let api: FakeApi;
 beforeEach(() => {
   api = new FakeApi();
   api.on("GET", "/passkeys", { body: { passkeys: [], recent: true } });
-  api.on("GET", "/keys", { body: { keys: [], recent: true } });
+  api.on("GET", "/keys", { body: { keys: [], recent: true, grantable_scopes: ["threads:read"] } });
 });
 
 afterEach(() => {

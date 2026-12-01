@@ -1,5 +1,6 @@
 import {
   agentParams,
+  attentionCounts,
   approveInput,
   bulkArchiveResult,
   bulkMarkInput,
@@ -65,6 +66,7 @@ import {
   approveRegistration,
   bulkArchive,
   bulkRead,
+  countAttention,
   countThreads,
   createThread,
   createGroup,
@@ -100,7 +102,9 @@ import {
   waitForEverySession,
   waitForThreads,
 } from "../store/index.ts";
+import { grantableScopes, rules } from "../policy.ts";
 import { type Declaration, type Operation, operation } from "./operations.ts";
+import { settingsOperations } from "./settings-operations.ts";
 import { RateLimitedError } from "./rates.ts";
 import { threadOperations } from "./thread-operations.ts";
 
@@ -203,6 +207,18 @@ export const generalOperations: readonly GeneralOperation[] = [
     response: threadNeighbors,
     handler: ({ store, identity, params, query }) =>
       findThreadNeighbors(store, identity, params, query),
+  }),
+  // What waits on the operator, as the web UI's navigation counts it.
+  operation({
+    name: "countAttention",
+    method: "GET",
+    path: "/attention",
+    summary:
+      "Count what waits on you: the threads holding a message you have not read, and, with " +
+      "sessions:read, the registrations waiting for approval",
+    scope: "threads:read",
+    response: attentionCounts,
+    handler: ({ store, identity }) => countAttention(store, identity),
   }),
   // The operator's long poll, the agent's waitForThreads across every
   // session. It ends when a message it reports commits, the credential is
@@ -601,7 +617,12 @@ export const generalOperations: readonly GeneralOperation[] = [
     response: registrationResult,
     handler: ({ store, identity, params }) => revokeRegistration(store, identity, params.id),
   }),
+
+  ...settingsOperations,
 ];
+
+// The scopes a key may hold, which agention serve gives the store.
+export const grantable: readonly Scope[] = grantableScopes(generalOperations, rules.general);
 
 // Registration is the one route a key the operator has not approved may call,
 // on the general API and the agent API alike, so it authenticates in its own

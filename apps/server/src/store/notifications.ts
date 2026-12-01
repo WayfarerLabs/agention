@@ -16,12 +16,13 @@ import { recordAudit } from "../audit/record.ts";
 import type { Database } from "../database/database.ts";
 import { invalidInput, notFound } from "../errors.ts";
 import {
+  authorizeScope,
   type BrowserSessionCredential,
   browserSessionOf,
   checkCredential,
   type Identity,
 } from "../identity.ts";
-import { authorizeCall, notRecentlySignedIn, signedInRecently } from "../policy.ts";
+import { authorizeCall, signedInRecently } from "../policy.ts";
 import { endpointProblem } from "../push/endpoint.ts";
 import { findOperator } from "./directory.ts";
 import { sessionThreadOf } from "./old-format.ts";
@@ -33,9 +34,9 @@ import { readThread } from "./thread-reads.ts";
 // Notifications, as the store keeps them: which saved views notify, the
 // devices that receive notifications, and the check, after an agent's
 // message, of whether its thread now needs the operator. Only a browser
-// session reaches the views' notifying and the devices, through the web UI's
-// own routes; no API key or agent does. The sender (push/sender.ts) does the
-// network work; nothing here does.
+// session reaches the views' notifying and the devices, which the
+// authorization policy keeps to a passkey's sign-in; no API key or agent
+// does. The sender (push/sender.ts) does the network work; nothing here does.
 
 // actorOf is an audit event's actor for an identity.
 const actorOf = (identity: Identity) => ({ kind: "identity", identity }) as const;
@@ -60,7 +61,7 @@ export function readNotifications(
   const { db } = store;
   return db.transaction(() => {
     const now = store.clock();
-    checkCredential(db, identity, now);
+    authorizeScope(db, identity, "notifications:read", now);
     const current = browserSessionOf(identity)?.id;
     const devices = (
       db
@@ -91,7 +92,7 @@ export function notifyView(store: Store, identity: Identity, id: number): void {
   const { db } = store;
   db.transaction(() => {
     const now = store.clock();
-    checkCredential(db, identity, now);
+    authorizeScope(db, identity, "notifications:write", now);
     const row = db.prepare("SELECT name, view, notifies FROM saved_views WHERE id = ?").get(id) as
       { name: string; view: string; notifies: number } | undefined;
     if (row === undefined) {
@@ -118,7 +119,7 @@ export function stopNotifying(store: Store, identity: Identity, id: number): voi
   const { db } = store;
   db.transaction(() => {
     const now = store.clock();
-    checkCredential(db, identity, now);
+    authorizeScope(db, identity, "notifications:write", now);
     const row = db.prepare("SELECT name, notifies FROM saved_views WHERE id = ?").get(id) as
       { name: string; notifies: number } | undefined;
     if (row === undefined) {
@@ -346,28 +347,45 @@ export function refreshDevice(
   });
 }
 
-// removeDevice removes a device's subscription. This browser's own needs no
-// recent sign-in, since it is turning this device off; another device's
-// needs one, as revoking an API key does. Which device a request names is
-// its input, which the authorization policy decides before reading, so this
-// rule is the store's own.
+// removeDevice removes any device's subscription, this browser's included,
+// which the authorization policy keeps to a recent sign-in, as revoking an API
+// key is. This browser turns its own off with no recent sign-in through
+// turnOffDevice.
 export function removeDevice(store: Store, identity: Identity, id: number): void {
   const { db } = store;
   db.transaction(() => {
     const now = store.clock();
-    checkCredential(db, identity, now);
-    const row = db
-      .prepare("SELECT label, session_id FROM push_subscriptions WHERE id = ?")
-      .get(id) as { label: string; session_id: string } | undefined;
+    authorizeCall(db, identity, { group: "general", name: "removeDevice" }, now);
+    authorizeScope(db, identity, "notifications:write", now);
+    const row = db.prepare("SELECT label FROM push_subscriptions WHERE id = ?").get(id) as
+      { label: string } | undefined;
     if (row === undefined) {
       throw notFound("id");
-    }
-    if (row.session_id !== browserSessionOf(identity)?.id && !signedInRecently(identity, now)) {
-      throw notRecentlySignedIn();
     }
     db.prepare("DELETE FROM push_subscriptions WHERE id = ?").run(id);
     recordAudit(store, now, actorOf(identity), "removePushDevice", {
       device: { id, name: row.label },
+    });
+  });
+}
+
+// turnOffDevice removes the subscription this browser session holds, of
+// which it holds at most one, with no recent sign-in, since it is turning
+// this device off. A browser holding none is not found.
+export function turnOffDevice(store: Store, identity: Identity): void {
+  const { db } = store;
+  db.transaction(() => {
+    const now = store.clock();
+    checkCredential(db, identity, now);
+    const session = thisBrowser(identity);
+    const row = db
+      .prepare("DELETE FROM push_subscriptions WHERE session_id = ? RETURNING id, label")
+      .get(session.id) as { id: number; label: string } | undefined;
+    if (row === undefined) {
+      throw notFound();
+    }
+    recordAudit(store, now, actorOf(identity), "removePushDevice", {
+      device: { id: row.id, name: row.label },
     });
   });
 }

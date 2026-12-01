@@ -4,7 +4,7 @@
 // key's scopes until the key is revoked; and the section, its form and a new
 // secret fit a phone's width.
 import type { BrowserContext, Page } from "@playwright/test";
-import { apiKeySecret, scopes } from "@wayfarerlabs/agention-api";
+import { type ApiKeyList, apiKeySecret } from "@wayfarerlabs/agention-api";
 import { type Answer, callWithKey } from "./agent.ts";
 import { type Agention, expect, reportPolicyRefusals, resize, test } from "./fixtures.ts";
 
@@ -125,7 +125,12 @@ test("the keys, the form and a new secret fit a phone's width", async () => {
 
     await section().getByRole("button", { name: "Create an API key" }).click();
     await section().getByLabel("Name").fill("Phone");
-    await expect(section().getByRole("checkbox")).toHaveCount(scopes.length);
+    // The form offers the scopes the server lets a key hold.
+    const grantable = await page.evaluate(async () => {
+      const response = await fetch("/api/web/keys");
+      return ((await response.json()) as ApiKeyList).grantable_scopes.length;
+    });
+    await expect(section().getByRole("checkbox")).toHaveCount(grantable);
     await section().getByRole("checkbox", { name: "threads:write" }).check();
     await expect(section().getByRole("checkbox", { name: "threads:read" })).toBeChecked();
     await expect(section().getByRole("checkbox", { name: "threads:read" })).toBeDisabled();

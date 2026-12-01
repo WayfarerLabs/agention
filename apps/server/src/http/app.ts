@@ -17,6 +17,7 @@ import { serveApiDocs } from "./api-docs.ts";
 import { diagramFramePath, serveDiagramFrame } from "./diagram-frame.ts";
 import { generalApi } from "./general-api.ts";
 import { requireGeneralApi, stateGeneralApiVersion } from "./general-api-version.ts";
+import type { Services } from "./operations.ts";
 import { declaredOwn } from "./own-headers.ts";
 import { defaultRates, RateBudgets, RateLimitedError, type Rates } from "./rates.ts";
 import { isUploadRequest } from "./uploads.ts";
@@ -171,23 +172,15 @@ export function createApp(options: AppOptions): Hono {
   // The general API's checks, on its paths alone, before any of its routes.
   app.use(requireGeneralApi);
 
-  app.route("/api/agent", agentApi({ store, origin, budgets, recordFailure, shutdown, log }));
-  app.route(
-    "/api/web",
-    webApi({
-      store,
-      origin,
-      name,
-      budgets,
-      voiceEnvironment: options.voiceEnvironment ?? {},
-      transcription: options.transcription ?? openAiCompatible(),
-      pushPublicKey: options.pushPublicKey,
-      log,
-      recordFailure,
-      shutdown,
-    }),
-  );
-  app.route("/api", generalApi({ store, origin, budgets, recordFailure, shutdown, log }));
+  const services: Services = {
+    voiceEnvironment: options.voiceEnvironment ?? {},
+    transcription: options.transcription ?? openAiCompatible(),
+    pushPublicKey: options.pushPublicKey,
+  };
+  const mounted = { store, origin, budgets, recordFailure, shutdown, log, services };
+  app.route("/api/agent", agentApi(mounted));
+  app.route("/api/web", webApi({ ...mounted, name }));
+  app.route("/api", generalApi(mounted));
   app.all("/api", (c) => c.json(notFoundBody, 404));
   app.all("/api/*", (c) => c.json(notFoundBody, 404));
   if (options.apiDocs === true) {

@@ -509,6 +509,15 @@ describe("the shell", () => {
     expect(within(views).getByRole("link", { name: "Settings" }).textContent).toBe("Settings");
   });
 
+  it("counts no registrations when the answer leaves them out", async () => {
+    // As the general API answers a caller without sessions:read.
+    api.on("GET", "/attention", { body: { unread_threads: 2 } });
+    renderAt("/");
+    const views = await screen.findByRole("navigation", { name: "Views" });
+    await within(views).findByRole("link", { name: /^Threads\s*2\b/ });
+    expect(within(views).getByRole("link", { name: "Sessions" }).textContent).toBe("Sessions");
+  });
+
   it("reads the counts again once a change lands, and not after a read, a refusal or signing out", async () => {
     const attention = { unread_threads: 1, pending_registrations: 0 };
     api

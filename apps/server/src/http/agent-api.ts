@@ -4,7 +4,7 @@ import { unauthenticated } from "../errors.ts";
 import type { Store } from "../store/index.ts";
 import { agentOperations } from "./agent-operations.ts";
 import { requireServedAgentApiVersion } from "./agent-api-version.ts";
-import { addOperations, type IdentityEnv } from "./operations.ts";
+import { addOperations, type IdentityEnv, type Services } from "./operations.ts";
 import type { RateBudgets } from "./rates.ts";
 import { addRegistration, seenMarker } from "./registration.ts";
 import { signedRequestVerifier } from "./verifiers.ts";
@@ -18,6 +18,8 @@ export interface AgentApiOptions {
   shutdown: AbortSignal;
   // Where a failure the call carries on past is written.
   log: (message: string) => void;
+  // The server's configuration, which some operations read.
+  services: Services;
 }
 
 // agentApi is the agent bridge's API, mounted at /api/agent, at version 9
@@ -51,6 +53,7 @@ export function agentApi(options: AgentApiOptions): Hono<IdentityEnv> {
   api.use("/t/*", authenticate);
   addOperations(api, agentOperations, {
     store,
+    services: options.services,
     group: "agent",
     shutdown: options.shutdown,
     log,
