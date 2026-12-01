@@ -1,6 +1,8 @@
 # Session monitoring and nudge: Functional Requirements
 
-- Status: Accepted by the operator, 2026-11-27, with rulings 1 to 10
+- Status: Accepted by the operator, 2026-11-27, with rulings 1 to 10; rulings 11 and 12 recorded on
+  2026-11-29 and ruling 13 on 2026-12-01. Editorial update, 2026-12-01: M8 names the general API,
+  which replaced the operator API, without changing its meaning.
 - Date: 2026-11-23, restructured with rulings 3 and 4
 - Repository: `WayfarerLabs/agention`, which holds this SDD; paths below are relative to its root
 - Ownership: the operator owns these requirements. The effort lead owns the HLA, plan and LLDs and
@@ -146,7 +148,7 @@ predates monitoring runs beside one that reports it, the newer one's report appl
 one's calls count as check-ins.
 
 **M8. Monitoring is the operator's, and holds no pane text.** What monitoring reports reaches the
-operator, through the web UI and the operator API's session and thread reads, and never an agent. No
+operator, through the web UI and the general API's session and thread reads, and never an agent. No
 text from the pane reaches the server, the operator, the agent or the bridge's log: monitoring
 carries conditions, times, and fields of fixed types its profile defines, such as a reset time,
 never a string copied from the pane.
@@ -275,7 +277,8 @@ predates monitoring keeps today's presence and stranded rule, every call it make
 check-in, so an older plugin's threads are not stranded for want of a connection it cannot report.
 The release lines' split is a hard dependency (ruling 9): this effort's pull requests do not merge
 until the first releases on the split lines are out, so its changes ship by the split's rules and
-never in a combined release.
+never in a combined release. Ruling 13 supersedes this hard dependency: the nudge precedes the split
+release.
 
 **C2. Bounded cost.** While nothing changes, what this effort adds costs no model turns, at most one
 waiting request on the server for each host session, and conditions sent only when they change.
@@ -470,6 +473,19 @@ an account label, was dropped by ruling 4.
    the default session's names are out of scope.
 10. (2026-11-27) Asked in Agention to accept this FRD with ruling 9 applied, the operator chose
     "Accept". Taken: the FRD is accepted.
+11. (2026-11-29) Asked in Agention "Which of the monitoring and nudge writes does the audit log
+    record?", the operator chose "Settled nudges only". Taken: a nudge is audited once it settles
+    sent, stopped or failed, and nothing else of monitoring or the nudge is.
+12. (2026-11-29) Asked in Agention "How should #157 handle a check-in and an operator message (or a
+    nudge claim) that land in the same millisecond?", the operator chose "Exact order". Taken: a
+    check-in, a message and a claim are ordered as they committed, never by their times.
+13. (2026-12-01) At the terminal, recorded in Agention thread 6, message 67, the operator said: "My
+    thinking is that the nudge precedes the split release. Does that make sense? In a sense, every
+    release right now advanced the bridge/plugin and the server. As long as that's the case, split
+    release doesn't really buy us anything. I do expect the dust to settle at some point, though, at
+    which point it would make sense. Agree?" The effort lead answered yes. Taken: the nudge precedes
+    the split release, superseding ruling 9's hard dependency on the split releases (C1), and the
+    hold on the split releases is dropped.
 
 ## Definition of done
 
