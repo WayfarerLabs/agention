@@ -1111,9 +1111,23 @@ Restoring a backup rolls the log back with everything else ([Backing up](#backin
 
 ### Reading it in Agention
 
-A program reads the log with a key holding `audit:read`, through the general API
-([The audit log](operator-api.md#the-audit-log)), with how each sink is delivering it. Reading the
-log is not recorded. An agent never reads it.
+**Settings**, under **Audit log**, shows first, under **Delivery**, how each sink is delivering the
+log: how many events it is behind and since when, when it last delivered, and, while it fails, since
+when and the error's code, such as `ENOSPC` for a full disk. A sink no longer configured that still
+keeps its place in the log says so, with the last failure it had, if any, and the
+`agention audit forget-sink` command that lets it go. Under **Events** follows the log itself,
+newest first, 50 events at a time.
+
+Each event names its action, whether it failed, the credential that made it, and when. **Details**
+opens where it came from and the event itself, as the sinks deliver it, with **Only this
+credential** and **Only this action** to narrow the log to the events sharing either; **Failures
+only** narrows it to failures. The filters are in the page's address, so a narrowed log can be
+bookmarked or shared. Under **API keys**, each key's **Recent activity** shows its own 10 newest
+events, with a link to all of them in the log.
+
+A program reads the same log with a key holding `audit:read`, through the general API
+([The audit log](operator-api.md#the-audit-log)). Reading the log, in Settings or with a key, is not
+recorded. An agent never reads it.
 
 ## Upgrading
 

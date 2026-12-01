@@ -1,5 +1,6 @@
 import type { ComponentType } from "react";
 import { ApiKeysSection } from "./ApiKeys.tsx";
+import { AuditLogSection } from "./AuditLog.tsx";
 import { GroupsAndTagsSection } from "./GroupsAndTags.tsx";
 import { KeyboardSection } from "./Keyboard.tsx";
 import { NotificationsSection } from "./Notifications.tsx";
@@ -41,6 +42,7 @@ export interface SettingsSection {
 export const settingsSections: readonly SettingsSection[] = [
   { slug: "passkeys", title: "Passkeys", group: "Access", component: PasskeysSection },
   { slug: "api-keys", title: "API keys", group: "Access", component: ApiKeysSection },
+  { slug: "audit-log", title: "Audit log", group: "Access", component: AuditLogSection },
   { slug: "threads", title: "Threads", group: "Features", component: ThreadsSection },
   {
     slug: "groups-and-tags",

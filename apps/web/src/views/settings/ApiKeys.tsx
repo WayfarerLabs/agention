@@ -18,13 +18,15 @@ import {
 import { useAction, useResource } from "../../data.ts";
 import { DueTime, Time } from "../../format.tsx";
 import { ApiKeyForm } from "./ApiKeyForm.tsx";
+import { RecentActivity } from "./AuditLog.tsx";
 import { needingRecent, RecentSignIn } from "./RecentSignIn.tsx";
 import type { SectionProps } from "./sections.ts";
 
 // Settings' API keys: the keys a program the operator runs holds to call the
 // general API as them, within each key's scopes. The section lists every
 // key, with its scopes, when it was created, expires and was last used, and
-// any the server still lists revoked or expired. The operator creates a key,
+// any the server still lists revoked or expired, and on request each key's
+// recent activity from the audit log. The operator creates a key,
 // whose secret shows once, in this page's memory only, until they dismiss
 // it, and revokes any live key. Creating and revoking need a recent sign-in,
 // which the section offers up front; the list says whether the sign-in is
@@ -178,6 +180,8 @@ function ApiKeyItem({
 }) {
   const action = useAction();
   const [status, setStatus] = useState("");
+  // The key's own events load only once Recent activity is opened.
+  const [showingActivity, setShowingActivity] = useState(false);
   const article = useRef<HTMLElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   useLayoutEffect(() => {
@@ -266,6 +270,13 @@ function ApiKeyItem({
             </li>
           ))}
         </ul>
+        <details
+          className="recent-activity"
+          onToggle={(event) => setShowingActivity(event.currentTarget.open)}
+        >
+          <summary>Recent activity</summary>
+          {showingActivity && <RecentActivity keyId={apiKey.id} />}
+        </details>
         {state === "active" && (
           <div className="actions">
             <ConfirmButton

@@ -177,8 +177,9 @@ export class FakeApi {
   >();
 
   // Signed in, with an empty thread list, no sessions, nothing waiting on
-  // the operator, no groups, tags or saved views, and no device or view that
-  // notifies, unless a test registers other answers.
+  // the operator, no groups, tags or saved views, no device or view that
+  // notifies, and an empty audit log with no sink, unless a test registers
+  // other answers.
   constructor() {
     this.on("GET", "/session", { body: signedIn });
     this.on("GET", "/threads", { body: emptyList });
@@ -189,6 +190,8 @@ export class FakeApi {
     this.on("GET", "/saved-views", { body: { views: [] } });
     this.on("GET", "/settings", { body: noSettings });
     this.on("GET", "/notifications", { body: noNotifications });
+    this.on("GET", "/audit/sinks", { body: { sinks: [] } });
+    this.on("GET", "/audit/events", { body: { events: [] } });
     vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) =>
       this.#fetch(input, init),
     );
