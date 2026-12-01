@@ -33,6 +33,8 @@ const reply = (fields: Partial<ThreadDraft> = {}): ThreadDraft => ({
   settles: false,
   basis: 1,
   files: [],
+  pull_requests: [],
+  branches: [],
   ...fields,
 });
 

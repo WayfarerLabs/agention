@@ -30,6 +30,8 @@ const reply = (fields: Partial<ThreadDraft> = {}): ThreadDraft => ({
   settles: false,
   basis: 1,
   files: [],
+  pull_requests: [],
+  branches: [],
   ...fields,
 });
 
@@ -324,12 +326,19 @@ describe("a start on its way as its page goes", () => {
   it("is spent before the reopened page's send states a revision, its first read held", async () => {
     const session = newThreadKey("builder", "main");
     const keyName = "s.builder/main";
-    api.keepDraft(keyName, { title: "Plan", text: "A", detail: "", files: [] });
+    api.keepDraft(keyName, {
+      title: "Plan",
+      text: "A",
+      detail: "",
+      files: [],
+      pull_requests: [],
+      branches: [],
+    });
     const sheetPage = () => {
       const page = new DraftHolder(
         session,
         () => "csrf",
-        () => ({ title: "", text: "", detail: "", files: [] }),
+        () => ({ title: "", text: "", detail: "", files: [], pull_requests: [], branches: [] }),
       );
       pages.push(page as unknown as DraftHolder<ThreadDraft>);
       page.start();

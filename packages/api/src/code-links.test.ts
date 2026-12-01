@@ -10,6 +10,7 @@ import {
   pullRequestLink,
   pullRequestList,
   pullRequestShortForm,
+  readCodeLink,
   repo,
   shortForm,
 } from "./code-links.ts";
@@ -162,5 +163,90 @@ describe("a message's lists", () => {
     expect(
       messageSendInput.safeParse({ ...base, branches: [{ repo: "o/r", branch: "main" }] }).success,
     ).toBe(true);
+  });
+});
+
+describe("what the operator writes", () => {
+  it("reads a GitHub pull request's URL, from any of its tabs, keeping its page's URL", () => {
+    for (const written of [
+      "https://github.com/Acme/App/pull/135",
+      " https://github.com/Acme/App/pull/135/files?w=1#diff-1 ",
+      "http://www.github.com/Acme/App/pull/135/",
+      "https://github.com/Acme/App.git/pull/135",
+    ]) {
+      expect(readCodeLink(written), written).toEqual({
+        pull_request: {
+          repo: "Acme/App",
+          number: 135,
+          url: "https://github.com/Acme/App/pull/135",
+        },
+      });
+    }
+  });
+
+  it("reads a GitHub branch's URL, the rest of its path the branch's name", () => {
+    expect(readCodeLink("https://github.com/acme/app/tree/feat/a%231/")).toEqual({
+      branch: {
+        repo: "acme/app",
+        branch: "feat/a#1",
+        url: "https://github.com/acme/app/tree/feat/a%231",
+      },
+    });
+  });
+
+  it("reads either short form, with no URL, by whichever of '#' and ':' comes first", () => {
+    expect(readCodeLink("acme/app#7")).toEqual({ pull_request: { repo: "acme/app", number: 7 } });
+    expect(readCodeLink("acme/app:fix#7")).toEqual({
+      branch: { repo: "acme/app", branch: "fix#7" },
+    });
+  });
+
+  it("says why it reads neither", () => {
+    for (const written of [
+      "",
+      "acme/app",
+      "acme/app#x",
+      "acme_x/app#1",
+      "acme/app:a..b",
+      "https://gitlab.com/acme/app/-/merge_requests/1",
+      "https://github.com/acme/app/issues/1",
+      "https://github.com/acme/app/tree/",
+      "https://github.com/acme_x/app/pull/1",
+      "https://github.com/acme/app/tree/%E0%A4%A",
+      "https://",
+    ]) {
+      expect("problem" in readCodeLink(written), written).toBe(true);
+    }
+  });
+
+  it("refuses a host that only looks like GitHub's, and a scheme other than http or https", () => {
+    for (const written of [
+      "https://github.com.example/acme/app/pull/1",
+      "https://evilgithub.com/acme/app/pull/1",
+      "https://github.co/acme/app/pull/1",
+      "https://github.com@example.com/acme/app/pull/1",
+      "javascript:alert(1)",
+      "javascript://github.com/acme/app/pull/1",
+      "data:text/html,acme/app#1",
+    ]) {
+      expect("problem" in readCodeLink(written), written).toBe(true);
+    }
+  });
+
+  it("keeps no user information from a URL, keeping the page's own URL", () => {
+    expect(readCodeLink("https://user:secret@github.com/acme/app/pull/1")).toEqual({
+      pull_request: { repo: "acme/app", number: 1, url: "https://github.com/acme/app/pull/1" },
+    });
+  });
+
+  it("refuses over-long input, whether a URL or a short form", () => {
+    for (const written of [
+      `https://github.com/acme/app/tree/${"b".repeat(10_000)}`,
+      `https://github.com/acme/${"a".repeat(10_000)}/pull/1`,
+      `acme/app:${"b".repeat(10_000)}`,
+      `acme/app#${"9".repeat(10_000)}`,
+    ]) {
+      expect("problem" in readCodeLink(written), written.slice(0, 40)).toBe(true);
+    }
   });
 });

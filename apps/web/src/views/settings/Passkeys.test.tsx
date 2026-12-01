@@ -193,6 +193,8 @@ describe("the passkeys in Settings", () => {
         settles: false,
         basis: 1,
         files: [],
+        pull_requests: [],
+        branches: [],
       },
     });
     await open(both);

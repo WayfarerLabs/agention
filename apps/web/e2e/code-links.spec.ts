@@ -9,7 +9,10 @@
 // at a phone's width, one entry shown, without a forge link, and several
 // counted. An edit in the web UI of a message a program wrote through the
 // general API keeps its references, pull requests and branches, and the
-// thread's roll-up with them.
+// thread's roll-up with them. Last, the operator writes them: a pull
+// request's URL pasted into the composer's form at a phone's width, its Send
+// row still one line, goes with the reply, which shows it, and the thread's
+// roll-up with it; and the New Thread sheet starts a thread naming one alone.
 import type { BrowserContext, Page } from "@playwright/test";
 import type { PublicKey, ThreadGetResult, WriteResult } from "@wayfarerlabs/agention-api";
 import { registrationCode } from "@wayfarerlabs/agention-api/registration-code";
@@ -267,4 +270,84 @@ test("an edit in the web UI keeps the references, pull requests and branches a p
   }).toEqual(kept);
   expect(read.body.pull_requests.links).toEqual(kept.pull_requests);
   expect(read.body.branches.links).toEqual(kept.branches);
+});
+
+// sendRowOnOneLine says the composer's Send row stands on one line: Send,
+// Attach, the git control, and After sending, centered alike.
+async function sendRowOnOneLine(): Promise<boolean> {
+  const composer = page.getByRole("region", { name: "Reply" });
+  const boxes = await Promise.all(
+    [
+      composer.getByRole("button", { name: "Send" }),
+      composer.getByRole("button", { name: "Attach files" }),
+      composer.getByRole("button", { name: "Add pull requests and branches" }),
+      composer.getByRole("combobox", { name: "After sending" }),
+    ].map((control) => control.boundingBox()),
+  );
+  const middles = boxes.map((box) => box!.y + box!.height / 2);
+  return middles.every((middle) => Math.abs(middle - middles[0]!) <= 2);
+}
+
+test("the operator pastes a pull request's URL into the composer's form, and the reply and the roll-up show it", async () => {
+  const created = await agent.send<WriteResult>("POST", threads, {
+    request_id: "writes-1",
+    title: "Writes",
+    text: "Which pull request is it?",
+  });
+  expect(created.status, JSON.stringify(created.body)).toBe(200);
+  const thread = `/t/${created.body.thread_id}`;
+  const written = { ...pull, number: 140, url: "https://github.com/acme/agention/pull/140" };
+
+  for (const width of [390, 320]) {
+    await resize(page, { ...phone, width });
+    await page.goto(thread);
+    expect(await sendRowOnOneLine()).toBe(true);
+  }
+  const composer = page.getByRole("region", { name: "Reply" });
+  const control = composer.getByRole("button", { name: "Add pull requests and branches" });
+  await control.click();
+  const field = composer.getByRole("textbox", { name: "Pull request or branch" });
+  await expect(field).toBeFocused();
+  await field.fill(`${written.url}/files`);
+  await field.press("Enter");
+  const listed = composer.getByRole("list", { name: "Pull requests and branches to send" });
+  await expect(listed.getByRole("listitem")).toHaveText(["acme/agention#140Remove"]);
+  expect(await fitsTheWidth()).toBe(true);
+  await composer.getByRole("combobox", { name: "After sending" }).selectOption("stay");
+  await composer.getByRole("button", { name: "Send" }).click();
+
+  const entry = message(2).locator(".code-links").getByRole("link");
+  await expect(entry).toHaveCount(2);
+  await expect(entry.first()).toHaveAttribute("href", "/?pull_request=acme/agention%23140");
+  await expect(entry.nth(1)).toHaveAttribute("href", written.url);
+  await expect(listed).toHaveCount(0);
+  await page.getByRole("button", { name: "Pull requests and branches (1)" }).click();
+  await expect(
+    page.getByRole("region", { name: "Pull requests and branches" }).getByRole("listitem"),
+  ).toHaveCount(1);
+  expect(await fitsTheWidth()).toBe(true);
+});
+
+test("the New Thread sheet starts a thread naming a pull request alone", async () => {
+  await resize(page, phone);
+  await page.goto("/sessions");
+  await page.getByRole("button", { name: "Options for builder/main" }).click();
+  await page.getByRole("button", { name: "New thread" }).click();
+  const sheet = page.getByRole("dialog", { name: "New thread" });
+  await sheet.getByLabel("Title").fill("Review it");
+  await sheet.getByRole("button", { name: "Add pull requests and branches" }).click();
+  const field = sheet.getByRole("textbox", { name: "Pull request or branch" });
+  await field.fill("https://github.com/acme/agention/pull/141");
+  await sheet.getByRole("button", { name: "Add", exact: true }).click();
+  await expect(
+    sheet.getByRole("list", { name: "Pull requests and branches to send" }).getByRole("listitem"),
+  ).toHaveCount(1);
+  // Escape in the form closes the form, not the sheet.
+  await field.press("Escape");
+  await expect(sheet).toBeVisible();
+  await sheet.getByRole("button", { name: "Send" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(/Review it$/);
+  const entry = message(1).locator(".code-links").getByRole("link");
+  await expect(entry.first()).toHaveAttribute("href", "/?pull_request=acme/agention%23141");
+  await expect(page.getByRole("button", { name: "Pull requests and branches (1)" })).toBeVisible();
 });

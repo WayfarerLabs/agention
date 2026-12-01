@@ -3669,6 +3669,7 @@
       "post": {
         "operationId": "apiStartThread",
         "summary": "Start a thread with its first message: a session starts one with the operator, and the operator one with a session, writing neither asks, a topic nor a status",
+        "description": "A session's first message may carry nothing, its title speaking for it; the operator's needs text, references, pull requests, branches, or attachments, as a reply needs a part. Detail needs text beside it.",
         "tags": [
           "api"
         ],
@@ -8856,20 +8857,6 @@
                                       "items": {
                                         "$ref": "#/components/schemas/Reference"
                                       }
-                                    },
-                                    "pull_requests": {
-                                      "maxItems": 20,
-                                      "type": "array",
-                                      "items": {
-                                        "$ref": "#/components/schemas/PullRequestLink"
-                                      }
-                                    },
-                                    "branches": {
-                                      "maxItems": 20,
-                                      "type": "array",
-                                      "items": {
-                                        "$ref": "#/components/schemas/BranchLink"
-                                      }
                                     }
                                   }
                                 },
@@ -8908,20 +8895,6 @@
                                       "type": "array",
                                       "items": {
                                         "$ref": "#/components/schemas/Reference"
-                                      }
-                                    },
-                                    "pull_requests": {
-                                      "maxItems": 20,
-                                      "type": "array",
-                                      "items": {
-                                        "$ref": "#/components/schemas/PullRequestLink"
-                                      }
-                                    },
-                                    "branches": {
-                                      "maxItems": 20,
-                                      "type": "array",
-                                      "items": {
-                                        "$ref": "#/components/schemas/BranchLink"
                                       }
                                     }
                                   }
@@ -9006,6 +8979,22 @@
                               }
                             ]
                           }
+                        },
+                        "pull_requests": {
+                          "default": [],
+                          "maxItems": 20,
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/PullRequestLink"
+                          }
+                        },
+                        "branches": {
+                          "default": [],
+                          "maxItems": 20,
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/BranchLink"
+                          }
                         }
                       },
                       "required": [
@@ -9014,7 +9003,9 @@
                         "details_open",
                         "settles",
                         "basis",
-                        "files"
+                        "files",
+                        "pull_requests",
+                        "branches"
                       ]
                     }
                   },
@@ -9187,20 +9178,6 @@
                                     "items": {
                                       "$ref": "#/components/schemas/Reference"
                                     }
-                                  },
-                                  "pull_requests": {
-                                    "maxItems": 20,
-                                    "type": "array",
-                                    "items": {
-                                      "$ref": "#/components/schemas/PullRequestLink"
-                                    }
-                                  },
-                                  "branches": {
-                                    "maxItems": 20,
-                                    "type": "array",
-                                    "items": {
-                                      "$ref": "#/components/schemas/BranchLink"
-                                    }
                                   }
                                 }
                               },
@@ -9239,20 +9216,6 @@
                                     "type": "array",
                                     "items": {
                                       "$ref": "#/components/schemas/Reference"
-                                    }
-                                  },
-                                  "pull_requests": {
-                                    "maxItems": 20,
-                                    "type": "array",
-                                    "items": {
-                                      "$ref": "#/components/schemas/PullRequestLink"
-                                    }
-                                  },
-                                  "branches": {
-                                    "maxItems": 20,
-                                    "type": "array",
-                                    "items": {
-                                      "$ref": "#/components/schemas/BranchLink"
                                     }
                                   }
                                 }
@@ -9336,6 +9299,22 @@
                               ]
                             }
                           ]
+                        }
+                      },
+                      "pull_requests": {
+                        "default": [],
+                        "maxItems": 20,
+                        "type": "array",
+                        "items": {
+                          "$ref": "#/components/schemas/PullRequestLink"
+                        }
+                      },
+                      "branches": {
+                        "default": [],
+                        "maxItems": 20,
+                        "type": "array",
+                        "items": {
+                          "$ref": "#/components/schemas/BranchLink"
                         }
                       }
                     },
@@ -9627,13 +9606,31 @@
                               "expires_at"
                             ]
                           }
+                        },
+                        "pull_requests": {
+                          "default": [],
+                          "maxItems": 20,
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/PullRequestLink"
+                          }
+                        },
+                        "branches": {
+                          "default": [],
+                          "maxItems": 20,
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/BranchLink"
+                          }
                         }
                       },
                       "required": [
                         "title",
                         "text",
                         "detail",
-                        "files"
+                        "files",
+                        "pull_requests",
+                        "branches"
                       ]
                     }
                   },
@@ -9761,6 +9758,22 @@
                             "type",
                             "expires_at"
                           ]
+                        }
+                      },
+                      "pull_requests": {
+                        "default": [],
+                        "maxItems": 20,
+                        "type": "array",
+                        "items": {
+                          "$ref": "#/components/schemas/PullRequestLink"
+                        }
+                      },
+                      "branches": {
+                        "default": [],
+                        "maxItems": 20,
+                        "type": "array",
+                        "items": {
+                          "$ref": "#/components/schemas/BranchLink"
                         }
                       }
                     },

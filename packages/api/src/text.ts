@@ -32,7 +32,10 @@ function boundedText({ min, max }: TextBounds) {
     .string()
     .refine((value) => value.isWellFormed(), "must be valid Unicode text")
     .refine((value) => !value.includes("\u0000"), "must not contain NUL characters")
-    .refine((value) => codePointLength(value) >= min, `must be at least ${min} characters`)
+    .refine(
+      (value) => codePointLength(value) >= min,
+      min === 1 ? "must not be empty" : `must be at least ${min} characters`,
+    )
     .refine((value) => codePointLength(value) <= max, `must be at most ${max} characters`)
     .refine(
       (value) => min === 0 || /\S/u.test(value),

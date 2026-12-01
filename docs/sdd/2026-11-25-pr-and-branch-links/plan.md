@@ -67,13 +67,15 @@
 
 ## P3: the operator writes them
 
-- [ ] `threadStartInput` gains both lists, and a start carrying only links needs no text.
-- [ ] Web: the git control beside Attach and dictation in the composer and the New Thread sheet, its
+- [x] The operator's start of a thread gains both lists, and a start carrying only links needs no
+      text; a start takes the reply's rule, so files alone start one too (#228).
+- [x] Web: the git control beside Attach and dictation in the composer and the New Thread sheet, its
       form taking a URL or a short form, and its list with Remove; the list is kept in the draft,
-      sent again on a retry and cleared on send, as the message's other parts are.
+      sent again on a retry and cleared on send, as the message's other parts are (#228).
 - [x] Web: editing an operator's message, and changing its answers, loads its references, pull
       requests and branches and sends them again, as an edit keeps its files with `keep` (#148).
-- [ ] Docs: the operator guide's composer and New Thread sections, architecture's writers.
+- [x] Docs: the operator guide's composer and New Thread sections, architecture's writers; those
+      sections live in the web UI guide, with the operator guide's views summary (#228).
 - Done when: the operator pastes a pull request URL into the composer's form, sends, and the message
   and the thread's rollup show it; the New Thread sheet does the same for a new thread.
 

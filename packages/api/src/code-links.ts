@@ -30,9 +30,9 @@ export const repo = z
 
 const pullRequestNumber = z
   .number()
-  .int()
-  .min(1)
-  .max(Number.MAX_SAFE_INTEGER)
+  .int("must be a whole number")
+  .min(1, "must be 1 or more")
+  .max(Number.MAX_SAFE_INTEGER, `must be at most ${Number.MAX_SAFE_INTEGER}`)
   .describe("The pull request's number.");
 
 // What git's branch names may not hold, beyond what a single line refuses:
@@ -97,6 +97,11 @@ export function linkKey(link: CodeLink): string {
 
 // The most pull requests, and the most branches, one message names.
 export const maxLinks = 20;
+
+// namesAny says whether a message or a draft names any pull request or
+// branch.
+export const namesAny = (links: { pull_requests?: unknown[]; branches?: unknown[] }): boolean =>
+  (links.pull_requests?.length ?? 0) > 0 || (links.branches?.length ?? 0) > 0;
 
 // eachKeyOnce refuses a list naming the same entry twice.
 function eachKeyOnce(links: CodeLink[], context: z.RefinementCtx): void {
@@ -166,6 +171,112 @@ export function parsePullRequest(text: string): PullRequestLink | undefined {
 // parseBranch reads a branch's short form, or gives undefined.
 export function parseBranch(text: string): BranchLink | undefined {
   return branchLink.safeParse(splitBranch(text)).data;
+}
+
+// What an entry the operator writes reads as: a pull request or a branch,
+// or why it is neither.
+export type ReadCodeLink =
+  { pull_request: PullRequestLink } | { branch: BranchLink } | { problem: string };
+
+// The hosts whose URLs name GitHub's pull requests and branches.
+const githubHosts = new Set(["github.com", "www.github.com"]);
+
+// fromGitHubUrl reads a GitHub pull request's or branch's URL: a pull
+// request's page or any of its tabs, /owner/name/pull/135, or a branch's
+// tree, /owner/name/tree/branch, the whole rest of the path its name. A
+// name written with git's ".git" names the same repository without it. The
+// entry keeps the page's own URL, without its tab, query, or fragment.
+function fromGitHubUrl(url: URL): ReadCodeLink {
+  const [owner = "", written = "", kind, ...rest] = url.pathname.slice(1).split("/");
+  const repoOf = `${owner}/${written.replace(/\.git$/, "")}`;
+  const at = `https://github.com/${repoOf}`;
+  if (kind === "pull" && rest[0] !== undefined && numberPattern.test(rest[0])) {
+    return checked(
+      { repo: repoOf, number: Number(rest[0]), url: `${at}/pull/${rest[0]}` },
+      pullRequestLink,
+      "pull_request",
+    );
+  }
+  const path = rest.join("/").replace(/\/$/, "");
+  if (kind === "tree" && path !== "") {
+    let branch: string;
+    try {
+      branch = rest
+        .map((part) => decodeURIComponent(part))
+        .join("/")
+        .replace(/\/$/, "");
+    } catch {
+      return { problem: "The branch's name in the URL is not valid." };
+    }
+    return checked({ repo: repoOf, branch, url: `${at}/tree/${path}` }, branchLink, "branch");
+  }
+  return {
+    problem:
+      "That GitHub URL is not a pull request's or a branch's: it should end /pull/135 or " +
+      "/tree/branch.",
+  };
+}
+
+// What the operator reads each field as, in a refusal.
+const fieldNames: Record<string, string> = {
+  repo: "repository",
+  number: "number",
+  branch: "branch",
+};
+
+// checked gives the fields as an entry of their kind, or why they are not
+// one, in the words of the first rule a field breaks, as the short forms'
+// schemas give them. Only a branch's URL can be too long to keep, since a
+// pull request's is short, so its refusal says to give the short form.
+function checked(fields: unknown, schema: z.ZodType<CodeLink>, kind: "pull_request" | "branch") {
+  const read = schema.safeParse(fields);
+  if (read.success) {
+    return kind === "pull_request"
+      ? { pull_request: read.data as PullRequestLink }
+      : { branch: read.data as BranchLink };
+  }
+  const [issue] = read.error.issues;
+  const field = String(issue?.path[0] ?? "");
+  if (field === "url") {
+    return {
+      problem: "That URL is too long to keep: give the branch as owner/name:branch instead.",
+    };
+  }
+  return { problem: `The ${fieldNames[field] ?? field} ${issue?.message ?? "is not valid"}.` };
+}
+
+// readCodeLink reads what the operator writes to name a pull request or a
+// branch: a GitHub URL of one, or a short form, owner/name#135 or
+// owner/name:branch, which carries no URL. A repository holds neither '#'
+// nor ':', so whichever comes first says which short form it is.
+export function readCodeLink(written: string): ReadCodeLink {
+  const text = written.trim();
+  if (/^https?:\/\//i.test(text)) {
+    let url: URL;
+    try {
+      url = new URL(text);
+    } catch {
+      return { problem: "That is not a URL." };
+    }
+    return githubHosts.has(url.hostname)
+      ? fromGitHubUrl(url)
+      : { problem: "Only GitHub's pull requests and branches can be named." };
+  }
+  const hash = text.indexOf("#");
+  const colon = text.indexOf(":");
+  if (hash >= 0 && (colon < 0 || hash < colon)) {
+    const fields = splitPullRequest(text);
+    return fields === undefined
+      ? { problem: "A pull request is owner/name#number." }
+      : checked(fields, pullRequestLink, "pull_request");
+  }
+  if (colon >= 0) {
+    return checked(splitBranch(text), branchLink, "branch");
+  }
+  return {
+    problem:
+      "Give a GitHub URL, a pull request as owner/name#135, or a branch as owner/name:branch.",
+  };
 }
 
 // shortFormKey gives the key of the entry a short form names, as parse reads

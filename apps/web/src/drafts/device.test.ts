@@ -25,6 +25,8 @@ const reply = (text: string): ThreadDraft => ({
   settles: false,
   basis: 1,
   files: [],
+  pull_requests: [],
+  branches: [],
 });
 
 describe("copies on the device", () => {
@@ -36,7 +38,11 @@ describe("copies on the device", () => {
     keepCopy(
       newThreadKey("builder", "main"),
       "a",
-      { base: 0, draft: { title: "T", text: "", detail: "", files: [] }, at: 2 },
+      {
+        base: 0,
+        draft: { title: "T", text: "", detail: "", files: [], pull_requests: [], branches: [] },
+        at: 2,
+      },
       since,
     );
     expect(readCopy(threadKey(41), "a")).toEqual({ base: 3, draft: reply("Half"), at: 1 });
@@ -120,6 +126,8 @@ describe("what a send leaves of a draft", () => {
       staged: { kind: "answers", answers: [{ ask: 1, seq: 1, labels: ["Yes"], answer }] },
     };
     const draft: ThreadDraft = {
+      pull_requests: [],
+      branches: [],
       files: [],
       basis: 1,
       settles: false,
@@ -141,5 +149,29 @@ describe("what a send leaves of a draft", () => {
     const left = leftAfterSend(draft, sent);
     expect(left.staged).toBeUndefined();
     expect(left.detail).toBe("Written after");
+  });
+
+  it("drops each pull request and branch the send took, keeping one added or changed since", () => {
+    const sentPull = { repo: "acme/app", number: 1 };
+    const sentBranch = { repo: "acme/app", branch: "main" };
+    const sent = { ...reply("Sent"), pull_requests: [sentPull], branches: [sentBranch] };
+    const added = { repo: "acme/app", number: 2 };
+    const changed = { ...sentBranch, url: "https://github.com/acme/app/tree/main" };
+    const left = leftAfterSend(
+      { ...reply("Sent"), pull_requests: [added, sentPull], branches: [changed] },
+      sent,
+    );
+    expect([left.pull_requests, left.branches]).toEqual([[added], [changed]]);
+    const start = {
+      title: "T",
+      text: "",
+      detail: "",
+      files: [],
+      pull_requests: [sentPull, added],
+      branches: [],
+    };
+    expect(leftAfterSend(start, { ...start, pull_requests: [sentPull] }).pull_requests).toEqual([
+      added,
+    ]);
   });
 });

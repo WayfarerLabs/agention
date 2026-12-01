@@ -226,15 +226,18 @@ test("dictation puts its text at the caret, and sends nothing, at a desktop's wi
     const box = reply.getByRole("textbox", { name: "Message" });
     await box.fill("Use it.");
     await box.evaluate((element: HTMLTextAreaElement) => element.setSelectionRange(3, 3));
-    // Before it records, Dictate shares one line with Send, Attach, and
-    // After sending's two controls, at the narrowest phone's width too.
+    // Before it records, Dictate shares one line with Send, Attach, the git
+    // control, and After sending's two controls, from 360 pixels up; at 320,
+    // After sending wraps under the rest, which stay in view.
     const row = reply.locator(".actions");
-    for (const width of size === phone ? [320, phone.width] : [size.width]) {
+    for (const width of size === phone ? [320, 360, phone.width] : [size.width]) {
       await resize(page, { ...size, width });
       await expect(reply.getByRole("button", { name: "Dictate" })).toBeVisible();
       await expect(row.getByRole("combobox", { name: "After sending" })).toBeVisible();
       await expect(row.getByRole("checkbox", { name: "Archive after sending" })).toBeVisible();
-      expect(await linesOf(row)).toBe(1);
+      expect(await linesOf(row)).toBe(width < 360 ? 2 : 1);
+      await expectNoOverflow();
+      await expect(reply.getByRole("button", { name: "Send" })).toBeInViewport();
     }
     await reply.getByRole("button", { name: "Dictate" }).click();
     await expect(reply.getByText(/^Recording /)).toBeVisible();

@@ -84,6 +84,8 @@ export function legacyCopy(id: number): DeviceCopy<ThreadDraft> | undefined {
       settles: false,
       basis: kept.basis,
       files: [],
+      pull_requests: [],
+      branches: [],
     },
   };
 }

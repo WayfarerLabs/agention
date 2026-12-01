@@ -56,9 +56,10 @@ threadDraft = z.object({
     `replaces`, `kept` and `dropped` for a change of answers.
   - `edit`: `replaces` and `kept`.
   - `kept` is the parts the composer has no box for, carried again by a replacement: the
-    `references`, `pull_requests`, and `branches` of the message it replaces, by the schemas a
-    message reads with (`threads.ts:495-513`), as `keptParts` reads them today (`writer.ts:75-84`),
-    each list bounded as a message's is: 20 references, 20 pull requests, and 20 branches.
+    `references` of the message it replaces, by the schema a message reads with
+    (`threads.ts:495-513`), bounded as a message's are at 20. Its pull requests and branches load
+    into the draft's own lists, which the composer edits (the links LLD, "P3: the operator writes
+    them").
 - `draftFile` is a discriminated union on `kind`:
   - `uploaded`: `{upload, name, size, type, expires_at}`, a file the operator added whose upload
     finished, as the upload answered it (`packages/api/src/files.ts:323-330`).
@@ -111,8 +112,8 @@ server interprets nothing inside it" otherwise holds.
   bound to ASCII: `isLinkableUrl` takes raw non-ASCII, up to 2,048 code points.
 - The largest reply the composer can send holds 61,000 code points of words: text 1,000, detail
   20,000 (`threads.ts:71-72`), and ten answers' words at 4,000 each (`threads.ts:166, 211`), 366,000
-  bytes as escapes. Ten answers' labels add at most 40,000; a staged replacement's kept parts,
-  twenty references and twenty of each link with their URLs at their bound
+  bytes as escapes. Ten answers' labels add at most 40,000; a staged replacement's twenty kept
+  references and the draft's twenty of each link, with their URLs at their bound
   (`packages/api/src/references.ts:5, 64-65`; `packages/api/src/code-links.ts:99`), about 545,000;
   ten files about 10,000. The worst sendable draft is about 960,000 bytes, which a test builds and
   measures (`packages/api/src/drafts.test.ts`), so 1 MiB keeps every sendable draft, with room for

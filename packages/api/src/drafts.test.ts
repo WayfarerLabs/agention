@@ -34,6 +34,8 @@ describe("a reply's draft", () => {
       { settles: true },
       { files: [{ kind: "kept", name: "a.txt", size: 1 }] },
       { staged: { kind: "edit", replaces: 1, kept: {} } },
+      { pull_requests: [{ repo: "o/r", number: 1 }] },
+      { branches: [{ repo: "o/r", branch: "main" }] },
     ]) {
       expect([held, isEmptyThreadDraft(reply(held))]).toEqual([held, false]);
     }
@@ -49,28 +51,59 @@ describe("a reply's draft", () => {
     expect(sameThreadDraft(reply({ text: "a" }), reply({ text: "b" }))).toBe(false);
   });
 
+  it("reads a draft kept before it named pull requests and branches as naming none", () => {
+    expect(reply().pull_requests).toEqual([]);
+    expect(reply().branches).toEqual([]);
+  });
+
+  it("compares its pull requests and branches, and holds at most a message's", () => {
+    const pulls = (count: number) =>
+      Array.from({ length: count }, (_, index) => ({ repo: "o/r", number: index + 1 }));
+    expect(sameThreadDraft(reply({ pull_requests: pulls(1) }), reply())).toBe(false);
+    expect(threadDraft.safeParse({ ...reply(), pull_requests: pulls(maxLinks) }).success).toBe(
+      true,
+    );
+    expect(threadDraft.safeParse({ ...reply(), pull_requests: pulls(maxLinks + 1) }).success).toBe(
+      false,
+    );
+  });
+
   it("refuses text that is not valid Unicode", () => {
     expect(threadDraft.safeParse({ ...reply(), text: "\uD800" }).success).toBe(false);
   });
 });
 
 describe("the parts a staged replacement keeps", () => {
-  it("hold at most as many references, pull requests, and branches as a message does", () => {
-    const many = (count: number, entry: (index: number) => unknown) =>
-      Array.from({ length: count }, (_, index) => entry(index));
+  const many = (count: number, entry: (index: number) => unknown) =>
+    Array.from({ length: count }, (_, index) => entry(index));
+  // As a draft kept before it had lists of its own.
+  const staged = (kept: Record<string, unknown>) => ({
+    text: "",
+    detail: "",
+    details_open: false,
+    settles: false,
+    basis: 3,
+    files: [],
+    staged: { kind: "edit", replaces: 1, kept },
+  });
+
+  it("hold at most as many references as a message does", () => {
+    const entry = (index: number) => ({ label: `Reference ${index}`, identifier: `${index}` });
+    expect(threadDraft.safeParse(staged({ references: many(20, entry) })).success).toBe(true);
+    expect(threadDraft.safeParse(staged({ references: many(21, entry) })).success).toBe(false);
+  });
+
+  it("move an earlier draft's pull requests and branches into its lists, bounded as a message's", () => {
     const lists = {
-      references: (index: number) => ({ label: `Reference ${index}`, identifier: `${index}` }),
       pull_requests: (index: number) => ({ repo: "owner/name", number: index + 1 }),
       branches: (index: number) => ({ repo: "owner/name", branch: `branch-${index}` }),
     };
-    const staged = (kept: Record<string, unknown>) => ({
-      ...reply(),
-      staged: { kind: "edit", replaces: 1, kept },
-    });
     for (const [list, entry] of Object.entries(lists)) {
-      expect([list, threadDraft.safeParse(staged({ [list]: many(20, entry) })).success]).toEqual([
+      const read = threadDraft.parse(staged({ [list]: many(20, entry) }));
+      expect([list, read[list as keyof typeof lists].length, read.staged?.kept]).toEqual([
         list,
-        true,
+        20,
+        {},
       ]);
       expect([list, threadDraft.safeParse(staged({ [list]: many(21, entry) })).success]).toEqual([
         list,
@@ -87,6 +120,10 @@ describe("a new thread's draft", () => {
   it("is empty while it holds nothing, and the same as one holding the same", () => {
     expect(isEmptyNewThreadDraft(start({ title: "  " }))).toBe(true);
     expect(isEmptyNewThreadDraft(start({ title: "t" }))).toBe(false);
+    expect(isEmptyNewThreadDraft(start({ branches: [{ repo: "o/r", branch: "main" }] }))).toBe(
+      false,
+    );
+    expect(start().pull_requests).toEqual([]);
     expect(sameNewThreadDraft(start({ text: "x" }), start({ text: "x" }))).toBe(true);
     expect(sameNewThreadDraft(start({ text: "x" }), start({ text: "y" }))).toBe(false);
   });
@@ -144,21 +181,19 @@ describe("the bound on a draft", () => {
             declined: false,
           },
         })),
-        kept: {
-          references,
-          pull_requests: Array.from({ length: maxLinks }, (_, index) => ({
-            repo,
-            number: Number.MAX_SAFE_INTEGER - index,
-            url,
-          })),
-          branches: Array.from({ length: maxLinks }, (_, index) => ({
-            repo,
-            branch: `${String.fromCodePoint(0x1f600 + index)}${many(wide, 254)}`,
-            url,
-          })),
-        },
+        kept: { references },
         dropped: Array.from({ length: maxAnswers }, () => Number.MAX_SAFE_INTEGER),
       },
+      pull_requests: Array.from({ length: maxLinks }, (_, index) => ({
+        repo,
+        number: Number.MAX_SAFE_INTEGER - index,
+        url,
+      })),
+      branches: Array.from({ length: maxLinks }, (_, index) => ({
+        repo,
+        branch: `${String.fromCodePoint(0x1f600 + index)}${many(wide, 254)}`,
+        url,
+      })),
       files: Array.from({ length: maxAttachments }, () => ({
         kind: "uploaded",
         upload: many("a", 22),

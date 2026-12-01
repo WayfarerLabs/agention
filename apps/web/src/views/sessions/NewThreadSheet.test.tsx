@@ -242,6 +242,8 @@ describe("the new-thread sheet's draft", () => {
       text: "Here it is.",
       detail: "",
       files: [],
+      pull_requests: [],
+      branches: [],
     });
     await openSheet();
     await waitFor(() => expect(box("Message").value).toBe("Here it is."));
@@ -267,7 +269,14 @@ describe("the new-thread sheet's draft", () => {
   });
 
   it("keeps what is written while Discard draft is on its way, as a draft of its own", async () => {
-    api.keepDraft("s.builder/main", { title: "Old", text: "Not needed", detail: "", files: [] });
+    api.keepDraft("s.builder/main", {
+      title: "Old",
+      text: "Not needed",
+      detail: "",
+      files: [],
+      pull_requests: [],
+      branches: [],
+    });
     let release: () => void = () => {};
     const answer = new Promise<void>((resolve) => (release = resolve));
     api.on("POST", `${sessionPath}/draft/discard`, async () => {
@@ -316,6 +325,8 @@ describe("the new-thread sheet's draft", () => {
           text: "Here it is, and more.",
           detail: "Written while it went.",
           files: [],
+          pull_requests: [],
+          branches: [],
         }),
       { timeout: 4000 },
     );
@@ -327,6 +338,8 @@ describe("the new-thread sheet's draft", () => {
       text: "Here it is.",
       detail: "",
       files: [],
+      pull_requests: [],
+      branches: [],
     });
     await openSheet();
     await waitFor(() => expect(box("Message").value).toBe("Here it is."));
@@ -363,7 +376,14 @@ describe("the new-thread sheet's draft", () => {
   // away before O lands; the sheet opens again, its first read held, and
   // shows A from the copy O's page left; Send is pressed.
   async function startedThenBack(): Promise<() => void> {
-    api.keepDraft("s.builder/main", { title: "Plan", text: "A", detail: "", files: [] });
+    api.keepDraft("s.builder/main", {
+      title: "Plan",
+      text: "A",
+      detail: "",
+      files: [],
+      pull_requests: [],
+      branches: [],
+    });
     await openSheet();
     await waitFor(() => expect(box("Message").value).toBe("A"));
     let landO = () => {};
@@ -513,6 +533,59 @@ describe("the new-thread sheet's draft", () => {
     expect(api.callsTo("POST", `${sessionPath}/draft`)).toEqual([]);
     // The start moved the key, which had no draft, on to revision 1, ended.
     expect(api.standing("s.builder/main")).toEqual({ revision: 1, live: false });
+  });
+});
+
+describe("the new-thread sheet's pull requests and branches", () => {
+  const field = () =>
+    within(sheet()).getByRole<HTMLInputElement>("textbox", { name: "Pull request or branch" });
+  const entries = () =>
+    within(sheet())
+      .queryAllByRole("listitem")
+      .map((item) => item.textContent?.replace(/Remove$/, ""));
+  const pull = { repo: "acme/app", number: 135, url: "https://github.com/acme/app/pull/135" };
+
+  it("starts a thread naming only a pull request, from its URL, Escape closing the form alone", async () => {
+    await openSheet();
+    fireEvent.change(within(sheet()).getByLabelText("Title"), { target: { value: "Review" } });
+    expect(control("Send").disabled).toBe(true);
+    fireEvent.click(control("Add pull requests and branches"));
+    fireEvent.change(field(), { target: { value: pull.url } });
+    fireEvent.keyDown(field(), { key: "Enter" });
+    expect(entries()).toEqual(["acme/app#135"]);
+    fireEvent.keyDown(field(), { key: "Escape" });
+    expect(sheet()).toBeDefined();
+    expect(document.activeElement).toBe(control("Add pull requests and branches"));
+    api.on("POST", `${sessionPath}/threads`, { body: { thread_id: 43, seq: 1 } });
+    api.on("GET", "/t/43", {
+      body: threadAnswer(threadSummary({ id: 43, title: "Review", unread: 0 }), [
+        operatorMessage(1, { text: undefined, pull_requests: [pull] }),
+      ]),
+    });
+    expect(control("Send").disabled).toBe(false);
+    fireEvent.click(control("Send"));
+    await screen.findByRole("heading", { level: 1, name: titled("Review") });
+    const [sent] = api.callsTo("POST", `${sessionPath}/threads`) as [Call];
+    expect(sent.body).toMatchObject({ title: "Review", pull_requests: [pull] });
+    expect(sent.body).not.toHaveProperty("text");
+  });
+
+  it("keeps its list in the draft when it closes, showing it when it opens again", async () => {
+    api.keepDraft("s.builder/main", {
+      title: "Review",
+      text: "",
+      detail: "",
+      files: [],
+      pull_requests: [pull],
+      branches: [{ repo: "acme/app", branch: "main" }],
+    });
+    await openSheet();
+    await waitFor(() => expect(entries()).toEqual(["acme/app#135", "acme/app:main"]));
+    fireEvent.click(control("Close"));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Options for builder/main" }));
+    fireEvent.click(screen.getByRole("button", { name: "New thread" }));
+    await waitFor(() => expect(entries()).toEqual(["acme/app#135", "acme/app:main"]));
   });
 });
 

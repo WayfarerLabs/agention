@@ -153,7 +153,8 @@ inferred types the server, the bridge and the web UI share:
   message's lists, each of at most 20 and naming an entry once; the short forms `owner/name#135` and
   `owner/name:branch`, their parsers, and the key, the short form with the owner and name folded to
   lower case, as GitHub compares them, the number and the branch never folded, as git compares
-  branch names; and a thread's roll-up of each;
+  branch names; `readCodeLink`, which reads what the operator writes in the web UI, a GitHub URL of
+  a pull request or a branch or either short form; and a thread's roll-up of each;
 - the scopes, `<resource>:<access>`, and which each includes (`holdsScope`); an API key's secret,
   name, scopes and expiry, the key list, a new key with its secret, a revoked key, and the bound on
   the keys the operator holds ([API keys](#api-keys));
@@ -804,10 +805,12 @@ UI's address names a list by. Listing them needs `saved-views:read` and every ch
 The operator starts a thread on a session with a title and a first message of text, with its detail,
 its references, pull requests and branches, and its files, uploads of theirs to that session,
 checked as any first message's are. It is the same operation, `startThread`, as a session's start of
-a thread with the operator, its handler choosing by the caller's actor type. The session stays the
-thread's requester and the operator its audience, so a start by the operator without text, or
-carrying asks, a topic or a session's status, is refused, and nothing is started. The session reads
-the thread as the operator's words and replies in it.
+a thread with the operator, its handler choosing by the caller's actor type. A session's first
+message may carry nothing, its title speaking for it, but the operator's needs text, references,
+pull requests, branches, or files, as a reply needs a part, and its detail needs text beside it. The
+session stays the thread's requester and the operator its audience, so a start by the operator
+carrying none of those parts, or carrying asks, a topic or a session's status, is refused, and
+nothing is started. The session reads the thread as the operator's words and replies in it.
 
 The thread starts whatever the session's state or credential, stranded from the start when the
 session is not there to read it; the operator's read mark reaches their message, and the session's
@@ -916,6 +919,12 @@ A message's pull requests and branches (`store/code-links.ts`) are written with 
 transaction, and read back with it as written, in its order; a message may carry them alone, and the
 digest a request id covers includes them. A replaced message keeps its own lists, which play no part
 in the roll-up; its replacement counts when it names an entry again.
+
+Every writer names them: agents on any message, `thread_create` and `message_send` alike; the
+operator from the web UI's composer and new-thread sheet; and programs through the general API, on a
+message and on the operator's start of a thread, which may name a pull request alone
+([Threads the operator starts](#threads-the-operator-starts)). An agent's start needs only its
+title.
 
 - **A thread's answer** carries their roll-up, `pull_requests` and `branches`, derived in a query
   over `live_messages`, never stored: each key its live messages name, once, as its latest live
@@ -2779,9 +2788,20 @@ comments give the document's handler and its rules, among them `modified`, for A
 
 ### The composer
 
-A change of answers or an edit sends a whole message, so it carries again, unchanged, the
-references, pull requests and branches of the message it replaces, which the composer has no box for
-(`src/views/thread/writer.ts`). It loads **Settle the thread** from that message too while it is the
+The composer's git control, beside Attach, opens a small form
+(`src/views/thread/CodeLinksField.tsx`, which the new-thread sheet shares) that reads a GitHub URL
+or a short form with the API's `readCodeLink`, refuses an entry already listed or past a message's
+bound, and adds it to the draft's `pull_requests` or `branches`, which the message sends as they
+stand.
+
+A change of answers or an edit sends a whole message. It loads the text, details, files, pull
+requests, and branches of the message it replaces into the composer, and carries again, unchanged,
+its references, which the composer has no box for (`src/views/thread/writer.ts`). The pull requests
+and branches follow the text: removing the change or edit empties the lists as it empties the boxes,
+and one dropped because that message was replaced meanwhile leaves them as it leaves the text, since
+a pull request is as good on a reply as text is. A draft saved before drafts held the lists, which
+kept an edit's whole with its references, reads them into the lists (`linksIntoLists` in
+`packages/api/src/drafts.ts`). It loads **Settle the thread** from that message too while it is the
 thread's latest, so the replacement of the settling message settles again unless the operator
 unchecks it, and that of an older one never settles the thread over a later reply. The toggle counts
 as a draft, so no change or edit loads over it.
@@ -2840,8 +2860,8 @@ the origin separating servers: choices and folds in `src/device.ts`, and copies 
 `useDraft` (`src/drafts/use-draft.ts`) holds a page's draft for one key, through its `DraftHolder`
 (`src/drafts/holder.ts`): the thread page's composer and the new-thread sheet each hold theirs, and
 every part of the draft, the composer's text, details and their fold, **Settle the thread**, what is
-staged, and the finished uploads, is one document the page changes in place. `useFilesInDraft`
-(`src/attach/attach.ts`) wires its files for both pages.
+staged, the finished uploads, and the pull requests and branches, is one document the page changes
+in place. `useFilesInDraft` (`src/attach/attach.ts`) wires its files for both pages.
 
 - **Saving.** A change saves a second after the last, and is kept on the device within a quarter of
   a second until the server confirms it. Hidden, the page keeps its copy at once and saves then, as
@@ -2923,21 +2943,22 @@ staged, and the finished uploads, is one document the page changes in place. `us
   `CopyPlace`). A send and a discard never overlap: a send waits for a discard on its way, a discard
   is refused while a send is, and the page holds the competing control, a send ending only by its
   answer. Once a send or a start lands, only what it submitted leaves the draft (`keepUnsent`), and
-  whatever changed since stays. And a base in doubt, after a save whose answer was lost or a
-  keepalive save, is fenced before a send or a discard states it, by an answered write at that base
-  (the send's own save of its words, or the discard itself), which leaves any earlier save at that
-  base refused when it arrives; refused, the page's own save found there, or a draft holding exactly
-  the words being sent, moves the base, and another page's newer draft is met, never written over. A
-  read at the page's base settles none of these saves and takes none of them for the page's own,
-  since one may match the draft before it in all a match compares. Emptied words count as a change
-  while an earlier save of the page's may yet make the draft live, so the empty draft saves through
-  a hide, a departure, or a reopening, and the page's copy names its saves in doubt, the keepalive
-  save as it goes included, so the save without the page, or the page that takes the copy, ends its
-  own live draft at its revision; an empty copy taken over ends whatever is live at its base, and
-  nothing is live there unless the page that kept it emptied it, as after a discard made offline.
-  Such an end meeting a newer live draft that none of its saves in doubt holds, while that bounded
-  list is full and may have let one go, cannot tell whether it is the page's own, and offers the
-  choice rather than loading it, keeping its saves in doubt until Load it or Keep mine.
+  whatever changed since stays: a box as it was sent empties, and files, pull requests, and branches
+  go one by one, so one added during the send stays. And a base in doubt, after a save whose answer
+  was lost or a keepalive save, is fenced before a send or a discard states it, by an answered write
+  at that base (the send's own save of its words, or the discard itself), which leaves any earlier
+  save at that base refused when it arrives; refused, the page's own save found there, or a draft
+  holding exactly the words being sent, moves the base, and another page's newer draft is met, never
+  written over. A read at the page's base settles none of these saves and takes none of them for the
+  page's own, since one may match the draft before it in all a match compares. Emptied words count
+  as a change while an earlier save of the page's may yet make the draft live, so the empty draft
+  saves through a hide, a departure, or a reopening, and the page's copy names its saves in doubt,
+  the keepalive save as it goes included, so the save without the page, or the page that takes the
+  copy, ends its own live draft at its revision; an empty copy taken over ends whatever is live at
+  its base, and nothing is live there unless the page that kept it emptied it, as after a discard
+  made offline. Such an end meeting a newer live draft that none of its saves in doubt holds, while
+  that bounded list is full and may have let one go, cannot tell whether it is the page's own, and
+  offers the choice rather than loading it, keeping its saves in doubt until Load it or Keep mine.
 - **The retry.** At each start, once `moveDrafts` settles, and on `online`, and once more 5 seconds
   after each, the copies of pages gone are taken up; an open page's, in any tab, are left to it. A
   key a page of this tab holds is handed to that page, which meets the latest copy if it may; any

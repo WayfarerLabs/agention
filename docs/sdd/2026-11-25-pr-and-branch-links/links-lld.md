@@ -294,3 +294,165 @@ counts, each by its short form; a chosen short form is shown and kept as the cou
 key. Every multi-select offers a chosen value the counts leave out with a count of 0, named by its
 `nameOf`. A chip shows the `branch` icon and the short form, or the number chosen, cut at its front
 as a badged chip is. `listHref` leaves a branch's `:` unescaped, as it does a session's `/`.
+
+## P3: the operator writes them
+
+P3 ships before the drafts effort's second part (#223, threads that hold still and words that wait),
+whose change ships inside the general API's version 10: it stacks on the drafts' first part (#220)
+alone, and everything below is written against #220's code on the general API. "Before drafts P2" at
+the end of this section says what P2 keeps when it rebases onto P3.
+
+**The start.** Both lists already reach the operator's start: the general API's `threadCreateFields`
+and the web mount's `webThreadStartInput` are built from the message's parts, `pull_requests` and
+`branches` included (`packages/api/src/threads.ts`, `packages/api/src/drafts.ts`). The rule changes
+in the store, once: `addOperatorThread` (`apps/server/src/store/threads.ts`), which both the general
+API's `startThread` and the web mount's `startDraftedThread` go through, still refuses asks and a
+topic, and then needs `carriesAPart`, as a reply does: text, references, pull requests, branches, or
+attachments, where it needed text before. Detail still needs text beside it (`needsText`). This is
+the lead's call, the FRD being silent on text: one rule for every message the operator writes,
+rather than links excusing text while files do not, so a files-only start is allowed too, from the
+sheet and the general API. The operation gains a `description` saying the rule, which the OpenAPI
+document shows. Agents are unchanged: a session's start already takes both lists and needs only a
+title.
+
+**Versions.** The general API stays at version 10, which has not shipped, so the start's relaxed
+rule joins it, as the actor API's rulings 11 and 12 have the drafts' change join it. Agents read an
+operator's start naming only links through the general API as well, which their bridge calls since
+the actor API's delivery 4, so the first message reaches them with its links. A bridge released
+before that speaks the agent API, which is no longer served, and is refused with the fix to update
+the plugin before it reads anything. `docs/api/openapi.json` is regenerated.
+
+**The draft.** `threadDraft` and `newThreadDraft` gain `pull_requests` and `branches`, each
+`z.array(link).max(maxLinks).default([])`, so a stored draft or a device copy without them reads as
+naming none, with no migration. `isEmptyThreadDraft` and `isEmptyNewThreadDraft` count them through
+`namesAny` (`code-links.ts`), which the web UI's tests use too; `sameThreadDraft` and
+`sameNewThreadDraft` already compare every part. The draft holds what the composer holds, so its
+lists refuse no duplicate: the form does.
+
+`keptParts` holds only `references`, the one part the composer has no box for, bounded at
+`maxReferences` as a message's are. The drafts' first part (#220) may be released before P3, and its
+drafts keep a change's or an edit's pull requests and branches whole in `kept`, at most `maxLinks`
+each, sending them from there. `threadDraft` reads such a draft through `linksIntoLists`, a
+`z.preprocess` that moves them from `kept` into the draft's lists, which that draft does not have,
+so the composer shows them and sends them as any other; it serves the server's read of stored drafts
+and the device's copies alike.
+
+The byte bound holds. The drafts LLD's derivation of `maxDraftBytes`, 1 MiB, counts twenty of each
+link with their URLs at their bound in four-byte characters once, as a replacement's kept parts;
+they moved from `kept` to the draft's lists, so the widest reply holds the same bytes, about
+960,000. The drafts' bound test (`packages/api/src/drafts.test.ts`, "the bound on a draft") builds
+that reply with the links in the lists and `kept` holding references alone, and holds it to the
+bound.
+
+**The four rules** (`apps/web/src/drafts/holder.ts`) need nothing new: the lists are parts of the
+document the holder already guards.
+
+1. Ownership: the copy on the device holds the whole document, lists included.
+2. One operation: a send or a start carries the lists in the content it builds from the draft as
+   submitted, so a retry, which keeps the request id while the content is unchanged
+   (`apps/web/src/views/thread/writer.ts` `useWriter`), sends them again.
+3. Submitted only: `leftAfterSend` (`apps/web/src/drafts/device.ts`) drops each entry the send took,
+   compared whole, and keeps each added or changed since, as it drops files one by one;
+   `keepUnsent`, the retry's `sentFrom` judgement, and a page gone mid-send all go through it.
+4. A base in doubt: unchanged, since the lists save and read with the rest.
+
+**Replacements.** A change of answers or an edit loads the replaced message's lists into the draft's
+lists, as it loads text, detail, and files (`ThreadView.tsx` `replace`), so the operator can change
+them, and `contentOf` sends the lists as they stand, with `kept`'s references. The lists follow the
+text, not the files: a kept file exists only inside a replacement, but a pull request or a branch is
+as good on a plain reply as text is. So Remove (`unstage`) empties the lists as it empties the
+boxes, and a replacement the composer's `restage` drops, because a stale write's missed messages
+replaced its message, leaves the lists as it leaves the text. A replacement still starts only from
+an empty composer, whose test (`composing(draft, uploads)` in `ThreadView.tsx`) counts the lists, so
+Change answer and Edit stay held while the draft names any. Change answer waits for the asks its
+message answered, and the draft can change meanwhile, as when the page takes up a draft another
+device saved, one naming only a pull request included; so once the asks arrive it judges the draft
+as it stands then (`holder.snapshot()`, with the page's uploads), before it loads anything, and
+stages nothing over a draft that holds something: the operator presses Change answer again.
+
+**Reading what the operator writes.** `readCodeLink(text)` in `code-links.ts` answers
+`{pull_request}`, `{branch}`, or `{problem}`:
+
+- An `http` or `https` URL on `github.com` or `www.github.com`: `/owner/name/pull/<number>`, with
+  any tab, query, or fragment after it, is that pull request, keeping
+  `https://github.com/owner/name/pull/<number>` as its URL; `/owner/name/tree/<branch>` is that
+  branch, the whole rest of the path its name, percent-decoded, keeping the URL without its query or
+  fragment. Any other URL is refused, another forge's included.
+- Otherwise a short form, read by whichever of `#` and `:` comes first, since a repository holds
+  neither: the existing `splitPullRequest` and `splitBranch`, then the entry's schema. A short form
+  carries no URL.
+- A repository written with git's `.git` in a URL, `/owner/name.git/pull/12`, is `owner/name`, so
+  keys and roll-ups meet.
+- A refusal is a sentence naming the field and the rule it breaks, in the field schema's own words,
+  which the short forms' schemas give the filters too; the pull request number's bounds and an empty
+  text's (`text.ts`, "must not be empty") now say so plainly rather than in zod's defaults. A
+  branch's URL past the URL bound is refused as too long, suggesting the short form.
+
+**The control and its form** (`apps/web/src/views/thread/CodeLinksField.tsx`, shared by the composer
+and the sheet):
+
+- `CodeLinksButton`: an icon button with the `branch` icon, named "Add pull requests and branches",
+  `aria-expanded`, beside Attach in the composer's Send row and the sheet's tools, a 44-pixel touch
+  target like its neighbors.
+- **The Send row's width** (the lead's decision): with voice on, the row holds Send, Attach, the git
+  control, Dictate, and After sending's pair, about 295 pixels before gaps, which missed one line at
+  375 and 390 pixels by about one pixel and at 320 by about 40. The rule that tightens the row's
+  gaps and Send's padding on the narrowest phones widens from 22.5rem to 26rem, so the row is one
+  line from 360 pixels up; below 360, After sending wraps under Send, as it already does while
+  dictation records. The operator's phones are Android, 360 to 412 pixels wide, and this keeps the
+  app's 44-pixel targets and the ruling's own icon; shrinking the icon buttons to 36 pixels at 320,
+  or folding the control into Attach's touch menu, were set aside for those. The rule tightens only
+  the Send row. The voice browser test checks one line at 360 and 390, and at 320 two lines, nothing
+  overflowing, and Send in view.
+- `CodeLinksField`, under the files: while open, a group labelled "Pull request or branch" with a
+  hint, a text field (`inputMode="url"`, with no capitals, corrections, or spell check), **Add** and
+  **Done**; a refusal shows under it as a field error tied by `aria-describedby`, and clears as the
+  field changes. It refuses what `readCodeLink` refuses, a blank field among them, an entry whose
+  key the list holds, and a 21st of a kind. Opening moves focus into the field; **Enter** in it
+  adds, and **Escape** anywhere in the form closes the form alone (its keydown's default prevented,
+  so neither the composer's shortcut nor the sheet's dialog acts), focus returning to the control.
+  An input method's Enter and Escape while it composes, as for a branch named in Japanese, are its
+  own (`composing` in `keyboard.tsx`, as search and the pickers read it): they commit or cancel what
+  it composed and act on nothing else.
+- The list, while it names any, labelled "Pull requests and branches to send", pull requests first,
+  each its icon, short form, and **Remove** (named with the short form), which moves focus to the
+  next entry's Remove, else the previous one's, else the field or the control, as the files' list
+  does (`useRemoveFocus`, which both share, as they share the list's `draft-list` style). At a
+  phone's width the field takes the row's room and its buttons wrap under it, and an entry's Remove
+  wraps under its short form when they do not fit.
+- The composer and the sheet send what is listed, the sheet's Send waiting for a title and any part,
+  the composer's for any part (`sendable`). The form is disabled while a change or an edit loads,
+  and in the sheet while its start is on its way.
+
+**Tests.** Api: `readCodeLink` for both URL kinds, tabs, `.git`, the short forms, refusals,
+look-alike hosts, user information, other schemes, and over-long input; the draft's lists
+defaulting, counting in emptiness and sameness, and bounded; the widest reply, its links in the
+lists, within `maxDraftBytes`; the start needing a part. Server: the general API starting a thread
+naming only a pull request, read back with its roll-up, and refusing one naming nothing; a stored
+draft without the lists reading with none, and an edit's pull requests and branches kept as the
+drafts' first part keeps them reading into the lists. Web: `leftAfterSend` keeping entries added or
+changed since; an edit's copy on the device in that shape sending its pull requests and branches; an
+edit's links loaded into the list, sent as changed, emptied on Remove, and kept when a stale write
+drops the edit; Edit held while the draft names a pull request; Change answer staging nothing over a
+draft naming a pull request that the page took up while its asks loaded; an input method's Enter and
+Escape left to it; the composer's form, its refusals, Remove and focus, Escape from the field and
+from a button, the draft restoring the list, a retry sending it again, and a landed send leaving
+only what was added; the sheet starting a thread from a URL alone and keeping its list. Browser: the
+composer at a phone's width, pasted URL to the message and the roll-up, and the sheet starting a
+thread naming a pull request alone.
+
+**Before drafts P2.** When #223 rebases onto P3, it keeps P3's behavior in its own shapes:
+
+- `composing(current, uploads)` in `ThreadView.tsx`, which P3 brings with `namesAny(current)` and
+  Change answer's recheck after its asks load, gains P2's `current.waiting.length > 0`, so Edit and
+  Change answer stay held, and the recheck stages nothing, while the draft names a pull request or a
+  branch or holds waiting words.
+- `keptParts` stays `{references?}`, `linksIntoLists` stays on `threadDraft`, and the drafts' bound
+  test keeps the links in the lists, with `waiting` empty, as a sendable draft has it.
+- `draftAfter`, which takes over from `restage` when a replacement ends because its message was
+  replaced, leaves the draft's lists as they are while the boxes' words wait, since the lists are no
+  part of the replacement.
+- The draft's lists sit beside `waiting` in both schemas, and `isEmptyThreadDraft` requires both
+  empty; every test literal of a draft gains `waiting` beside the lists.
+- The web UI guide's Edit bullet names both "no words waiting" and "no pull request or branch
+  named", and the draft bullet lists both.

@@ -13,7 +13,7 @@
 | Rollup               | Computed in queries over `live_messages`, never stored                                                         | Review check A8; replaced messages drop out by construction (FRD R5)                      |
 | Display form and URL | From the latest live mention (the URL from the latest that gave one), by Agention's message order              | A later message can correct a casing or add a URL; order never rests on a writer's clock  |
 | Agent contract       | New fields on `thread_create`, `message_send`, `thread_get`, `thread_list`; agent API version bumped           | Review check A12                                                                          |
-| Operator contract    | New optional fields and filters on `/api/operator/v1/`                                                         | Additive under A19                                                                        |
+| Operator contract    | New optional fields and filters on the general API                                                             | Review check A19                                                                          |
 
 ## Identity and short forms
 
@@ -78,8 +78,10 @@ invalid input.
 and `needsAPart` counts them. The message read schema returns them as written. `threadGetResult`
 gains `pull_requests` and `branches`, the rollup, each bounded by `maxListed` with a `truncated`
 flag. A thread summary, which list rows read, gains `links`: how many distinct pull requests and
-branches the rollup holds, and the one entry itself when there is exactly one (FRD R7).
-`threadStartInput` gains both lists, for the New Thread sheet (FRD R10).
+branches the rollup holds, and the one entry itself when there is exactly one (FRD R7). The
+operator's start of a thread (`startThread`, on the general API and the web mount) takes both lists,
+for the New Thread sheet (FRD R10), and its first message needs a part, as a reply does: text,
+references, attachments, pull requests, or branches, asks and a topic staying the requester's.
 
 Filters: `listFilters` gains `pull_request` and `branch`, each a list of short forms bounded by
 `maxNarrowed`, like `topic`; `threadCounts` gains their counts; `sessionThreadsQuery` gains one
@@ -101,7 +103,7 @@ short form for each, as its `topic` takes one.
   `countThreads` does for agent, session and topic. Unlike topics, keys accumulate without end, so
   the counts list only keys with at least one thread under the other filters, ordered by latest
   mention, newest first, then cut at `maxListed` with `truncated`. The oldest pull requests are the
-  ones left out; one still filters by its short form in the address or the operator API.
+  ones left out; one still filters by its short form in the address or the general API.
 
 ## The agent side
 

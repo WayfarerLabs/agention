@@ -2082,10 +2082,11 @@ button.fold-toggle[aria-expanded="false"] > .icon {
   }
 }
 
-/* The narrowest phones keep the row's controls closer, and Send's own
-   padding tighter, so Send, Attach, Dictate, and the pair still share one
-   line in a font as wide as DejaVu Sans. */
-@media (max-width: 22.5rem) {
+/* Phones keep the row's controls closer, and Send's own padding tighter, so
+   Send, Attach, the git control, Dictate, and the pair still share one line
+   from 360 pixels up in a font as wide as DejaVu Sans. Narrower, with voice
+   on, After sending wraps under Send, as it does while dictation records. */
+@media (max-width: 26rem) {
   .composer .actions {
     column-gap: var(--space-2);
   }
@@ -2686,19 +2687,16 @@ audio.file-media {
   margin-bottom: var(--space-3);
 }
 
-/* A draft's files, in the composer above its Send row and in the new-thread
-   sheet, each with how it stands and Remove. */
-.attached {
-  margin: var(--space-3) 0 0;
-}
-
-.attached ul {
+/* What a draft carries besides its words, its files and its pull requests
+   and branches, in the composer above its Send row and in the new-thread
+   sheet: a list, each item with Remove. */
+.draft-list {
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.attached li {
+.draft-list > li {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -2706,6 +2704,11 @@ audio.file-media {
   gap: var(--space-2);
   padding: var(--space-2) 0;
   border-top: 1px solid var(--color-border);
+}
+
+/* A draft's files, each with how it stands. */
+.attached {
+  margin: var(--space-3) 0 0;
 }
 
 .attached-file {
@@ -2724,8 +2727,54 @@ audio.file-media {
   width: 8rem;
 }
 
-/* Attach beside Send: its paper clip alone, named for assistive
-   technology. */
+/* A draft's pull requests and branches, under its files: the form that adds
+   one, its field taking the room its buttons leave and wrapping under them
+   at a phone's width, and the list. */
+.code-links-field {
+  margin: var(--space-3) 0 0;
+}
+
+.code-links-form {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.code-links-form label,
+.code-links-form .hint,
+.code-links-form .field-error {
+  margin: 0;
+}
+
+.code-links-form-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.code-links-form-row input {
+  flex: 1 1 14rem;
+  min-width: 0;
+}
+
+.code-links-form + .draft-list {
+  margin-top: var(--space-2);
+}
+
+.code-links-entry-name {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+  margin: 0;
+}
+
+.code-links-entry-name .icon {
+  flex: none;
+}
+
+/* Attach beside Send, and the git control beside it: each its icon alone,
+   named for assistive technology. */
 button.attach {
   display: inline-flex;
   align-items: center;

@@ -1,7 +1,8 @@
 import { maxAttachments, maxFileBytes } from "@wayfarerlabs/agention-api";
-import { type RefObject, useId, useLayoutEffect, useRef } from "react";
+import { type RefObject, useId } from "react";
 import { describeFailure } from "../api.ts";
 import { byteSize } from "../format.tsx";
+import { useRemoveFocus } from "../remove-focus.ts";
 import type { DraftFile, DraftFiles } from "./attach.ts";
 
 // A draft's files, under its boxes, above Send: each with its name, size
@@ -13,9 +14,6 @@ import type { DraftFile, DraftFiles } from "./attach.ts";
 // while a send on its way carries the file. The list
 // says the limits once. A failure, an expiry and a refusal are announced as
 // they show. Attach, beside Send, adds files to it.
-
-// Where focus goes once the list changes: a file's Remove, or Attach.
-type FocusTarget = { id: number } | "attach";
 
 function FileState({ file }: { file: DraftFile }) {
   if (file.kind === "kept") {
@@ -65,32 +63,22 @@ export function AttachList({
 }) {
   const id = useId();
   const { files } = draft;
-  const removes = useRef(new Map<number, HTMLButtonElement>());
-  const focusNext = useRef<FocusTarget>(undefined);
-  // Focus moves in the commit that removed or restarted a file, so it never
-  // rests on the page between.
-  useLayoutEffect(() => {
-    const next = focusNext.current;
-    if (next === undefined) {
-      return;
-    }
-    focusNext.current = undefined;
-    (next === "attach" ? attach.current : removes.current.get(next.id))?.focus();
-  });
+  // Remove moves focus to the next file's Remove, else the previous one's,
+  // else Attach; Retry and Upload again to the file's Remove, which stays
+  // through the upload.
+  const focus = useRemoveFocus<number>(() => attach.current);
   if (files.length === 0) {
     return null;
   }
-  // Remove moves focus to the next file's Remove, else the previous one's,
-  // else Attach.
   const remove = (index: number) => {
-    const neighbor = files[index + 1] ?? files[index - 1];
-    focusNext.current = neighbor === undefined ? "attach" : { id: neighbor.id };
+    focus.removing(
+      files.map((file) => file.id),
+      index,
+    );
     draft.remove(files[index]!.id);
   };
-  // Retry and Upload again move focus to the file's Remove, which stays
-  // through the upload.
   const retry = (file: DraftFile) => {
-    focusNext.current = { id: file.id };
+    focus.focusRemove(file.id);
     draft.retry(file.id);
   };
   return (
@@ -98,7 +86,7 @@ export function AttachList({
       <p className="hint" id={`${id}-limits`}>
         Up to {maxAttachments} files, {byteSize(maxFileBytes)} each.
       </p>
-      <ul aria-label="Files to send" aria-describedby={`${id}-limits`}>
+      <ul className="draft-list" aria-label="Files to send" aria-describedby={`${id}-limits`}>
         {files.map((file, index) => {
           const state = file.kind === "added" ? file.state.kind : undefined;
           return (
@@ -123,13 +111,7 @@ export function AttachList({
                     </button>
                   )}
                 <button
-                  ref={(element) => {
-                    if (element === null) {
-                      removes.current.delete(file.id);
-                    } else {
-                      removes.current.set(file.id, element);
-                    }
-                  }}
+                  ref={focus.removeRef(file.id)}
                   type="button"
                   className="secondary"
                   aria-label={`Remove ${file.name}`}

@@ -19,7 +19,7 @@ import {
 import { AttachButton } from "../../attach/AttachButton.tsx";
 import { AttachList } from "../../attach/AttachList.tsx";
 import { ConfirmButton, Status, useScrollClearOf } from "../../components.tsx";
-import { isEmptyThreadDraft, type ThreadDraft } from "@wayfarerlabs/agention-api";
+import { isEmptyThreadDraft, namesAny, type ThreadDraft } from "@wayfarerlabs/agention-api";
 import { useDeviceChoice, useDeviceOption } from "../../device.ts";
 import { DraftStatusLine } from "../../drafts/DraftStatus.tsx";
 import { spentRefusal } from "../../drafts/sync.ts";
@@ -30,6 +30,7 @@ import { IconCheckbox, PickList } from "../../icon-controls.tsx";
 import { Icon, type IconName } from "../../icons.tsx";
 import { useFieldShortcuts } from "../../keyboard.tsx";
 import { useDictationInto } from "../../voice/Dictation.tsx";
+import { CodeLinksButton, CodeLinksField, useCodeLinksControl } from "./CodeLinksField.tsx";
 import { type MessageContext, MessageView } from "./Messages.tsx";
 import {
   blank,
@@ -48,8 +49,9 @@ import {
 } from "./writer.ts";
 
 // The composer: a Markdown box for the message's text, a Details box for its
-// detail, folded under it until opened, the files it carries, and one Send
-// button, with Attach beside it, and dictation while voice is on. Choosing
+// detail, folded under it until opened, the files it carries, the pull
+// requests and branches it names, and one Send button, with Attach and the
+// git control beside it, and dictation while voice is on. Choosing
 // files or pasting images into either box attaches them, and Send waits for
 // their uploads, and for a recording, here or on an ask's card, until its
 // text is in or it is discarded. What the message
@@ -313,7 +315,11 @@ export function Composer({
       holder.change((current) => (current.basis === basis ? current : { ...current, basis }));
     }
   }, [holder, basis]);
-  const empty = blank(text) && blank(detail) && files.files.length === 0;
+  const { pull_requests: pullRequests, branches } = held.draft;
+  const empty = blank(text) && blank(detail) && files.files.length === 0 && !namesAny(held.draft);
+  const codeLinks = useCodeLinksControl({ pull_requests: pullRequests, branches }, (update) =>
+    holder.change(update),
+  );
   const [dictating, setDictating] = useState(false);
   // A recording here or on an ask's card.
   const recording = dictating || recordingAnswer;
@@ -338,7 +344,7 @@ export function Composer({
   const afterHadFocus = useRef(-1);
   const id = useId();
   const { attachments, ids: fileIds } = attachmentsOf(files.files);
-  const draft = { text, detail, attachments, settles };
+  const draft = { text, detail, attachments, pull_requests: pullRequests, branches, settles };
   // What keeps Send waiting: the files, a recording here or on an ask's card,
   // whose answer this Send sends, or a discard on its way.
   const waiting =
@@ -714,6 +720,7 @@ export function Composer({
           </button>
         )}
         <AttachList draft={files} attach={attach} disabled={loading} />
+        <CodeLinksField control={codeLinks} disabled={loading} />
         <label className="check">
           <input
             type="checkbox"
@@ -765,6 +772,7 @@ export function Composer({
             Send
           </button>
           <AttachButton draft={files} attach={attach} disabled={loading} />
+          <CodeLinksButton control={codeLinks} disabled={loading} />
           {voiceOn && dictation.controls}
           {!dictation.busy && afterOption}
           {waiting !== undefined && (
