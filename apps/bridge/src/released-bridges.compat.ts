@@ -11,7 +11,8 @@ import { agent, BridgeHarness, session, type TestBridge } from "./test-harness.t
 // installs, under its version in AGENTION_RELEASED_BRIDGES, against the
 // server at HEAD, decided by where its first request goes. A release calling
 // the agent API, which the server no longer serves, is refused with the
-// answer to update the plugin, recording nothing; a release calling the
+// answer to update the plugin, recording nothing while its key is unknown
+// and only its version once its key is approved; a release calling the
 // general API works through every tool. The server starts with another
 // session's threads, so a thread's number differs from its number within the
 // session.

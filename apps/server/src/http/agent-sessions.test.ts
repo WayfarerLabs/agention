@@ -9,7 +9,7 @@ import { registrationCode } from "@wayfarerlabs/agention-api/registration-code";
 import { SignJWT } from "jose";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { hour, unusedThreadId } from "../store/test-fixture.ts";
-import { seenFailureLogInterval } from "./registration.ts";
+import { recordFailureLogInterval } from "./registration.ts";
 import {
   type AgentKey,
   codeOf,
@@ -405,7 +405,7 @@ describe("presence", () => {
     expect((await list(approved)).status).toBe(200);
     expect(lastSeen()).toBeNull();
     expect(harness.logged).toHaveLength(1);
-    harness.fixture.advance(seenFailureLogInterval - 1);
+    harness.fixture.advance(recordFailureLogInterval - 1);
     expect((await list(approved)).status).toBe(200);
     expect(harness.logged).toHaveLength(1);
     harness.fixture.advance(1);

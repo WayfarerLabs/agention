@@ -8,10 +8,10 @@ import type { RefusedVersions } from "./refused-versions.ts";
 // The general API's version, as its mount speaks it: every answer states the
 // version this server speaks, and a request must state one it serves, or it
 // is refused before anything else reads it, but for the headers that tell
-// which session's bridge stated a version the server does not serve. Every version it serves answers
-// alike, since oldest is version (generalApi); when a version adds a field
-// while an older one is still served, an answer to the older one leaves the
-// field out (CONTRIBUTING.md "The general API").
+// which session's bridge stated a version the server does not serve. Every
+// version it serves answers alike, since oldest is version (generalApi); when
+// a version adds a field while an older one is still served, an answer to the
+// older one leaves the field out (CONTRIBUTING.md "The general API").
 
 // The variables the general API's routes read from its checks: the version
 // the request states, which requireGeneralApi has checked the server serves.
@@ -83,10 +83,8 @@ export const requireGeneralApi =
       );
     }
     const version = parse(generalApiVersion, stated, generalApiHeader);
-    if (version > generalApi.version || version < generalApi.oldest) {
-      await refused.general(c, version);
-    }
     if (version > generalApi.version) {
+      await refused.general(c, version);
       throw new ApiError(
         "unsupported_version",
         `${served}, and the request states version ${version}: upgrade the Agention server to a ` +
@@ -94,6 +92,7 @@ export const requireGeneralApi =
       );
     }
     if (version < generalApi.oldest) {
+      await refused.general(c, version);
       throw new ApiError(
         "unsupported_version",
         `${served}, and the request states version ${version}: update the client to one that ` +

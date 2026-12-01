@@ -15,7 +15,7 @@ import { bindingOf } from "./verifiers.ts";
 
 // The least time between two logged failures to record what a session's call
 // stated, its being seen or the API version it speaks.
-export const seenFailureLogInterval = 60_000;
+export const recordFailureLogInterval = 60_000;
 
 // failureLogger answers a function that logs a failure to record what a
 // session's call stated, as what says. Such a record is advisory, so the call
@@ -29,7 +29,7 @@ export function failureLogger(
   let loggedAt: number | undefined;
   return (error) => {
     const now = store.clock();
-    if (loggedAt === undefined || now - loggedAt >= seenFailureLogInterval) {
+    if (loggedAt === undefined || now - loggedAt >= recordFailureLogInterval) {
       loggedAt = now;
       log(`cannot ${what}: ${(error as Error).stack ?? String(error)}`);
     }
