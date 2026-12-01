@@ -46,46 +46,60 @@ export function markSeen(store: Store, registrationId: number, apiVersion: numbe
 
 // recordRefusedVersion records the API version a call by a registration
 // stated when the server refused the call for that version, on the session it
-// acts for, writing only when it differs from the one recorded. A refused call
-// leaves the last seen as it was: it did nothing on the session. A
-// registration that is not approved as it runs records nothing.
+// acts for, and when that happened, kept to the minute as last seen is:
+// writing when the version differs from the one recorded or the stamp is due,
+// and nothing otherwise. A refused call leaves the last seen as it was: it did
+// nothing on the session. A registration that is not approved as it runs
+// records nothing.
 export function recordRefusedVersion(
   store: Store,
   registrationId: number,
   apiVersion: number,
 ): void {
   const { db } = store;
+  const due = "(refused_at IS NULL OR refused_at <= :now - :step OR refused_at > :now)";
   db.transaction(() => {
     db.prepare(
-      `UPDATE sessions SET api_version = :version
-       WHERE ${approvedSession} AND api_version IS NOT :version`,
-    ).run({ registration: registrationId, version: apiVersion });
+      `UPDATE sessions SET api_version = :version, refused_at = :now
+       WHERE ${approvedSession} AND (api_version IS NOT :version OR ${due})`,
+    ).run({
+      now: store.clock(),
+      registration: registrationId,
+      step: seenStep,
+      version: apiVersion,
+    });
   });
 }
 
 // bridgeVersionOf is, in SQL over the sessions alias given, how the API
-// version a session's bridge last stated stands with the server's: NULL while
-// the session is not live, holding no approved registration or stopped by its
-// latest status, which restarting the session does not fix, and before it has
-// stated one; otherwise too_new above the server's version, too_old below the
-// oldest it serves, behind below its own, and current. The server's versions
-// are read here, never stored, so once an upgrade moves them every live
-// session recorded at an old version stands as it now does, before it calls
-// again.
+// version a session's bridge last stated stands with the server's:
+// too_new above the server's version, too_old below the oldest it serves,
+// behind below its own, and current; NULL before it has stated one, and
+// while the session is not live. A live session holds an approved
+// registration and has not stopped, as threadsSeen's stranded test reads it
+// (thread-reads.ts), which restarting the session does not fix. A stopped
+// session whose bridge the server refuses is live again once a refused call
+// came after its stop, since that bridge can report no new state. The
+// server's versions are read here, never stored, so once an upgrade moves
+// them every live session recorded at an old version stands as it now does,
+// before it calls again; a stopped one then waits for a refused call.
 export function bridgeVersionOf(sessions: string): string {
+  const s = sessions;
+  const refused = `(${s}.api_version > ${generalApi.version} OR ${s}.api_version < ${generalApi.oldest})`;
   return `CASE
-    WHEN ${sessions}.api_version IS NULL
+    WHEN ${s}.api_version IS NULL
       OR NOT EXISTS (
-        SELECT 1 FROM registrations r WHERE r.session_id = ${sessions}.id AND r.status = 'approved'
+        SELECT 1 FROM registrations r WHERE r.session_id = ${s}.id AND r.status = 'approved'
       )
       OR (
-        SELECT u.state FROM session_updates u WHERE u.session_id = ${sessions}.id
+        SELECT u.state = 'stopped' AND NOT (${refused} AND COALESCE(${s}.refused_at > u.created_at, 0))
+        FROM session_updates u WHERE u.session_id = ${s}.id
         ORDER BY u.seq DESC LIMIT 1
-      ) IS 'stopped'
+      ) IS 1
       THEN NULL
-    WHEN ${sessions}.api_version > ${generalApi.version} THEN 'too_new'
-    WHEN ${sessions}.api_version < ${generalApi.oldest} THEN 'too_old'
-    WHEN ${sessions}.api_version < ${generalApi.version} THEN 'behind'
+    WHEN ${s}.api_version > ${generalApi.version} THEN 'too_new'
+    WHEN ${s}.api_version < ${generalApi.oldest} THEN 'too_old'
+    WHEN ${s}.api_version < ${generalApi.version} THEN 'behind'
     ELSE 'current'
   END`;
 }

@@ -37,6 +37,14 @@ const row = () =>
     .prepare("SELECT last_seen_at, api_version FROM sessions WHERE id = ?")
     .get(agent.sessionId) as { last_seen_at: number | null; api_version: number | null };
 
+// When a call of the session was last refused for its version.
+const refusedAt = () =>
+  (
+    fixture.db.prepare("SELECT refused_at FROM sessions WHERE id = ?").get(agent.sessionId) as {
+      refused_at: number | null;
+    }
+  ).refused_at;
+
 // How the sessions read says the session's bridge stands.
 const standing = () =>
   listSessions(fixture.store, fixture.operator, sessionsQuery.parse({})).agents[0]?.sessions[0]
@@ -86,14 +94,37 @@ describe("a session's bridge version", () => {
     expect([written(), row().api_version]).toEqual([0, version]);
   });
 
-  it("is recorded on a refused call only when it changes, leaving last seen as it was", () => {
+  it("is recorded on a refused call when it changes or its stamp is due, leaving last seen as it was", () => {
     fixture.seen(agent);
     const seen = fixture.now;
     fixture.advance(2 * seenStep);
     recordRefusedVersion(fixture.store, agent.registrationId, version + 1);
     expect([written(), row()]).toEqual([1, { last_seen_at: seen, api_version: version + 1 }]);
+    const refused = fixture.now;
+    fixture.advance(seenStep - 1);
     recordRefusedVersion(fixture.store, agent.registrationId, version + 1);
-    expect(written()).toBe(0);
+    expect([written(), refusedAt()]).toEqual([0, refused]);
+    fixture.advance(1);
+    recordRefusedVersion(fixture.store, agent.registrationId, version + 1);
+    expect([written(), refusedAt(), row().last_seen_at]).toEqual([1, fixture.now, seen]);
+  });
+
+  it("marks a stopped session once its refused bridge calls after the stop, though it reports nothing", () => {
+    // Recorded while served, then refused once the server's oldest moved on:
+    // the stopped session stays unmarked until its bridge calls again.
+    fixture.seen(agent, oldest - 1);
+    fixture.report(agent, { state: "stopped", outcome: "completed" });
+    expect([standing(), refused()]).toEqual([undefined, 0]);
+    fixture.advance(1);
+    recordRefusedVersion(fixture.store, agent.registrationId, oldest - 1);
+    expect([standing(), refused()]).toEqual(["too_old", 1]);
+  });
+
+  it("leaves a stopped session unmarked when its refused call came before the stop", () => {
+    recordRefusedVersion(fixture.store, agent.registrationId, version + 1);
+    fixture.advance(1);
+    fixture.report(agent, { state: "stopped", outcome: "completed" });
+    expect([row().api_version, standing(), refused()]).toEqual([version + 1, undefined, 0]);
   });
 
   it("is recorded on a refused call only while the registration is approved", () => {

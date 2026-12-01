@@ -671,13 +671,14 @@ describe("a database an earlier release wrote", () => {
   // and the notified mark, which notifications-schema.test.ts checks; and
   // whether a message settles its thread, which no earlier message does, the
   // method it was written with, which no earlier message records, and the
-  // API version a session's bridge stated, which no earlier session records.
+  // API version a session's bridge stated and when one was refused, which no
+  // earlier session records.
   const laterColumns: Readonly<Record<string, readonly string[]>> = {
     instance: ["uid", "vapid_private_key"],
     browser_sessions: ["id"],
     thread_marks: ["notified_seq"],
     messages: ["settles", "method"],
-    sessions: ["api_version"],
+    sessions: ["api_version", "refused_at"],
   };
 
   // earlier keeps the tables of rows that a database had before it was opened
