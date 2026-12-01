@@ -3,6 +3,7 @@
 import {
   type AgentMessageSendInput,
   agentMessageSendInput,
+  generalApi,
   type PublicKey,
   publicKey,
   type SessionUpdateInput,
@@ -222,9 +223,10 @@ export class Fixture {
     };
   }
 
-  // seen marks the agent's session seen now, as each of its calls does.
-  seen(agent: Agent): void {
-    markSeen(this.store, agent.registrationId);
+  // seen marks the agent's session seen now, as each of its calls does,
+  // speaking the general API version given, this release's by default.
+  seen(agent: Agent, generalApiVersion: number = generalApi.version): void {
+    markSeen(this.store, agent.registrationId, generalApiVersion);
   }
 
   // createThread creates a thread from fields the schema parses, by default

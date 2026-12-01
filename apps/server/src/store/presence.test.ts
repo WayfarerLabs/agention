@@ -1,8 +1,9 @@
-import { threadFilters, threadsQuery } from "@wayfarerlabs/agention-api";
+import { generalApi, sessionsQuery, threadFilters, threadsQuery } from "@wayfarerlabs/agention-api";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { markRead } from "./marks.ts";
-import { seenStep } from "./presence.ts";
+import { markSeen, seenStep } from "./presence.ts";
 import { revokeRegistration } from "./registrations.ts";
+import { listSessions } from "./sessions.ts";
 import { defaultQuietAfter } from "./store.ts";
 import { type Agent, Fixture } from "./test-fixture.ts";
 import { countThreads, listThreads } from "./thread-lists.ts";
@@ -56,6 +57,83 @@ describe("last seen", () => {
     revokeRegistration(fixture.store, fixture.operator, agent.registrationId);
     fixture.seen(agent);
     expect(lastSeen()).toBeNull();
+  });
+});
+
+describe("the general API version", () => {
+  const older = generalApi.version - 1;
+
+  const recorded = () =>
+    (
+      fixture.db
+        .prepare("SELECT general_api_version FROM sessions WHERE id = ?")
+        .get(agent.sessionId) as { general_api_version: number | null }
+    ).general_api_version;
+
+  // Whether the sessions read marks the session's bridge behind.
+  const behind = () =>
+    listSessions(fixture.store, fixture.operator, sessionsQuery.parse({})).agents[0]?.sessions[0]
+      ?.bridge_behind;
+
+  // How many rows the last statement on the connection wrote.
+  const written = () => (fixture.db.prepare("SELECT changes() AS n").get() as { n: number }).n;
+
+  it("records none, and marks nothing, for a session never seen", () => {
+    expect([recorded(), behind()]).toEqual([null, false]);
+  });
+
+  it.each([
+    ["an older version", older, true],
+    ["the server's own", generalApi.version, false],
+  ])(
+    "records %s, marking the session behind while it is below the server's",
+    (_, version, marked) => {
+      fixture.seen(agent, version);
+      expect([recorded(), behind()]).toEqual([version, marked]);
+    },
+  );
+
+  it("is recorded whenever it changes, within the minute that holds last seen", () => {
+    fixture.seen(agent, older);
+    const first = fixture.now;
+    fixture.advance(1);
+    fixture.seen(agent);
+    expect([recorded(), lastSeen(), behind()]).toEqual([generalApi.version, first, false]);
+    fixture.advance(1);
+    fixture.seen(agent, older);
+    expect([recorded(), lastSeen(), behind()]).toEqual([older, first, true]);
+  });
+
+  it("writes nothing on a call that changes neither it nor last seen", () => {
+    fixture.seen(agent);
+    expect(written()).toBe(1);
+    fixture.advance(seenStep - 1);
+    markSeen(fixture.store, agent.registrationId, generalApi.version);
+    expect(written()).toBe(0);
+    expect(recorded()).toBe(generalApi.version);
+  });
+
+  it("is recorded only while the registration is approved", () => {
+    revokeRegistration(fixture.store, fixture.operator, agent.registrationId);
+    fixture.seen(agent, older);
+    expect([recorded(), behind()]).toEqual([null, false]);
+  });
+
+  it("marks a session behind only while it has not stopped, and again once it reports working", () => {
+    fixture.seen(agent, older);
+    fixture.report(agent, { state: "working" });
+    expect(behind()).toBe(true);
+    fixture.report(agent, { state: "stopped", outcome: "completed" });
+    expect([recorded(), behind()]).toEqual([older, false]);
+    fixture.report(agent, { state: "working" });
+    expect(behind()).toBe(true);
+  });
+
+  it("marks a session behind only while it holds an approved credential", () => {
+    fixture.seen(agent, older);
+    expect(behind()).toBe(true);
+    revokeRegistration(fixture.store, fixture.operator, agent.registrationId);
+    expect([recorded(), behind()]).toEqual([older, false]);
   });
 });
 

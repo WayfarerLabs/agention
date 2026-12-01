@@ -9,6 +9,7 @@ import { sameSecret } from "../auth/secrets.ts";
 import { unauthenticated } from "../errors.ts";
 import type { Identity } from "../identity.ts";
 import type { Store } from "../store/index.ts";
+import type { GeneralApiEnv } from "./general-api-version.ts";
 import { requestOrigin } from "./origin.ts";
 import type { RateBudgets } from "./rates.ts";
 
@@ -100,14 +101,15 @@ export function bindingOf(c: Context, origin: string): TokenBinding {
 // a session's key, which must belong to an approved registration, its token
 // made for that request. A failed authentication spends the shared
 // failed-authentication budget; a key that verifies spends only its own, and
-// marks its session seen, through seen, before the call's own work, so a call
-// refused later counts too.
+// marks its session seen, speaking the general API version the request
+// states, through seen, before the call's own work, so a call refused later
+// counts too.
 export function signedRequestVerifier(options: {
   store: Store;
   origin: string;
   budgets: RateBudgets;
-  seen: (registrationId: number) => void;
-}): Verifier {
+  seen: (registrationId: number, generalApiVersion: number) => void;
+}): (c: Context<GeneralApiEnv>) => Promise<Identity> {
   const { store, origin, budgets, seen } = options;
   return async (c) => {
     const { identity, publicKey } = await budgets.spendOnFailure("failedAgentAuth", () =>
@@ -121,7 +123,7 @@ export function signedRequestVerifier(options: {
     );
     budgets.spendForKey(publicKey);
     if (identity.credential.kind === "registration") {
-      seen(identity.credential.registrationId);
+      seen(identity.credential.registrationId, c.get("generalApiVersion"));
     }
     return identity;
   };

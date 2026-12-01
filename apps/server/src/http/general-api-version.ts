@@ -11,6 +11,12 @@ import { parse } from "./input.ts";
 // while an older one is still served, an answer to the older one leaves the
 // field out (CONTRIBUTING.md "The general API").
 
+// The variables the general API's routes read from its checks: the version
+// the request states, which requireGeneralApi has checked the server serves.
+export interface GeneralApiEnv {
+  Variables: { generalApiVersion: number };
+}
+
 // The versions this server serves, in words: "version 11", or "versions 11
 // to 12".
 export const servedGeneralApiVersions: string =
@@ -47,7 +53,9 @@ const operatorApiPath = /^\/api\/operator(?:\/|$)/;
 // or one this server does not serve; and one carrying a cookie, so a
 // browser's sign-in never works here. Anyone who reaches the server can read
 // a refusal, so it names the versions the server serves, never its release.
-export const requireGeneralApi: MiddlewareHandler = async (c, next) => {
+// A request it lets through carries the version it states, as
+// generalApiVersion, for the routes to read.
+export const requireGeneralApi: MiddlewareHandler<GeneralApiEnv> = async (c, next) => {
   if (!isGeneralApiPath(c.req.path)) {
     return next();
   }
@@ -88,5 +96,7 @@ export const requireGeneralApi: MiddlewareHandler = async (c, next) => {
       "the general API does not accept cookies; send an API key or a signed request",
     );
   }
+  // A served version is at most the server's own, so it fits a number.
+  c.set("generalApiVersion", Number(version));
   return next();
 };

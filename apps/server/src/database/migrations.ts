@@ -913,4 +913,12 @@ export const migrations: readonly string[] = [
     SELECT RAISE(ABORT, 'a message records the method of the credential it was written with');
   END;
   `,
+  `
+  -- The general API version the session's latest call by an approved key
+  -- stated, from which the sessions read derives whether its bridge is behind
+  -- the server. NULL until its first such call; every earlier session starts
+  -- with NULL and records one on its next call.
+  ALTER TABLE sessions ADD COLUMN general_api_version INTEGER
+    CHECK (general_api_version >= 1);
+  `,
 ];

@@ -9711,6 +9711,10 @@
               "count",
               "blocking_count"
             ]
+          },
+          "bridge_behind": {
+            "type": "boolean",
+            "description": "Whether the session's Agention bridge is older than the server: the session is live, holding an approved registration and not stopped, and its latest call stated an older general API version than the server's, so it cannot use everything the server offers. The fix is to update the Agention plugin, or agention-mcp where it runs on its own, on the agent's host to its newest release and restart the session. False for a session with no call recorded, and for one stopped or with no approved registration until it is live again."
           }
         },
         "required": [
@@ -9721,7 +9725,8 @@
           "registrations",
           "unread_updates",
           "threads",
-          "open_asks"
+          "open_asks",
+          "bridge_behind"
         ]
       },
       "SessionUpdate": {
