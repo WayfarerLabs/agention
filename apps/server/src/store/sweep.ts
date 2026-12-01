@@ -9,6 +9,7 @@ import type { Store } from "./store.ts";
 // completed longer than pendingLifetime ago and those left incomplete that no
 // upload in flight is still filling, which only a crash or a failed Abort
 // leaves. A slow upload is never swept, however long a chunk takes to fill.
+// It also empties the database's log of a removed secret (finishErasing).
 // It runs once as agention serve starts, before it listens, when nothing is
 // in flight, so every incomplete upload goes, and then on a timer.
 
@@ -55,9 +56,11 @@ export async function sweepFiles(store: Store): Promise<number> {
 // and then every sweepInterval on a timer that never holds the process open,
 // until stop, which resolves once a pass under way is done. Each pass prunes
 // the audit log, keeping events for auditRetentionDays, or forever for 0,
-// then sweeps the uploads, whose vacuum returns the pages both freed. A pass
-// that fails is logged, and the next tries again; a pass still running when
-// the timer fires is not run twice.
+// then sweeps the uploads, whose vacuum returns the pages both freed, and
+// last empties the database's log, which finishes erasing a removed secret
+// when another process held that up or the server stopped first
+// (Database.finishErasing). A pass that fails is logged, and the next tries
+// again; a pass still running when the timer fires is not run twice.
 export function sweepRegularly(
   store: Store,
   log: (message: string) => void,
@@ -77,6 +80,15 @@ export function sweepRegularly(
         () => undefined,
         (error: unknown) => {
           log(`cannot sweep expired and unfinished uploads: ${(error as Error).message}`);
+        },
+      )
+      .then(() => {
+        store.db.finishErasing();
+      })
+      .then(
+        () => undefined,
+        (error: unknown) => {
+          log(`cannot empty the database's log: ${(error as Error).message}`);
         },
       )
       .finally(() => {

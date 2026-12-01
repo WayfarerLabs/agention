@@ -77,19 +77,21 @@ only the registration route accepts a key the operator has not approved (`docs/a
 the origin's host. Adding or removing a passkey, and every voice change, needs a recent sign-in; the
 last passkey is never removed; removing one ends the browser sessions it signed in (the **Separate
 authentication** invariant in `SECURITY.md` "Security model"). The transcription provider's key is
-never logged, no answer carries more of it than its last four characters, and it goes only to the
-base URL it was entered for (`SECURITY.md` "Voice"). An API key is stored only as its hash, never
-logged or answered after its creation; creating and revoking one needs a recent sign-in; its
-revocation and expiry are checked inside each operation's transaction, and again on every chunk of a
-file it uploads or reads, and end the waits it holds; and every refusal of a key is the same
-(`SECURITY.md` "API keys"). Turning a device's notifications on, and removing a device by its id,
-this browser's included, need a recent sign-in; turning this device off needs none (`SECURITY.md`
-"Notifications"). Look for identity-header bypasses, an insecure TLS fallback, a first-user-wins
-bootstrap instead of the one-time `passkey-link`, recovery paths that skip ceremony checks, a
-credential's end that leaves a wait it holds running to its bound, a policy rule that opens an
-operator operation to a session or a session's own to a key, a check on the general API that also
-runs on the web mount, and a bridge that sends tokens or message text anywhere but its configured
-HTTPS origin, a followed redirect included (`SECURITY.md` "The agent bridge").
+never logged, no answer carries more of it than its last four characters, it goes only to the base
+URL it was entered for, and a removed or replaced key is erased from the database's files, so every
+write to `voice_settings` runs as an erasing transaction (`SECURITY.md` "Voice";
+`docs/architecture.md` "Erasing secrets"). An API key is stored only as its hash, never logged or
+answered after its creation; creating and revoking one needs a recent sign-in; its revocation and
+expiry are checked inside each operation's transaction, and again on every chunk of a file it
+uploads or reads, and end the waits it holds; and every refusal of a key is the same (`SECURITY.md`
+"API keys"). Turning a device's notifications on, and removing a device by its id, this browser's
+included, need a recent sign-in; turning this device off needs none (`SECURITY.md` "Notifications").
+Look for identity-header bypasses, an insecure TLS fallback, a first-user-wins bootstrap instead of
+the one-time `passkey-link`, recovery paths that skip ceremony checks, a credential's end that
+leaves a wait it holds running to its bound, a policy rule that opens an operator operation to a
+session or a session's own to a key, a check on the general API that also runs on the web mount, and
+a bridge that sends tokens or message text anywhere but its configured HTTPS origin, a followed
+redirect included (`SECURITY.md` "The agent bridge").
 
 ## A5. Roles follow the direction of attention
 

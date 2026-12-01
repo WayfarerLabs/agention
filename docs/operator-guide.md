@@ -731,6 +731,14 @@ on them. Once voice is on, **Try it** records a few words and shows the text, th
 dictation takes, and **Turn off** deletes the settings and the key. Saving and turning off need a
 sign-in within the last 10 minutes.
 
+A key you remove, by turning voice off or by saving another key or a new base URL, is erased from
+the database's files, so only backups made before then still hold it. If a backup is running at that
+moment, the server finishes erasing it at its first [sweep](architecture.md#the-sweep) after the
+backup ends, which also runs as it starts again. A key removed by an earlier version of Agention can
+remain in the database file's free space until SQLite reuses it. Erasing clears the database's
+files, not the blocks the filesystem freed or its snapshots, so rotating a key at the provider is
+the sure way to retire it.
+
 Settings saved by an earlier release that the rules now refuse show as no longer valid, and voice
 ignores them until you clear them, with **Clear saved settings**, or save new ones.
 

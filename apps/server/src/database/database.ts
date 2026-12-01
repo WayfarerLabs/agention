@@ -18,11 +18,22 @@ function isPromiseLike(value: unknown): value is PromiseLike<unknown> {
 // The most the log beside the database keeps once a checkpoint empties it.
 const journalSizeLimit = 16 * 1024 * 1024;
 
+// How long, in milliseconds, a statement waits for another process's lock.
+const busyTimeout = 5000;
+
 // Database is the process's one connection to the Agention database. It owns
 // opening, every DDL statement and migrations. Its API is synchronous, and
 // every store operation, read or write, runs in transaction(): no write can
 // interleave with another in this process, and an operation reads its
 // authorization and its data in one snapshot.
+//
+// Deleting overwrites deleted content with zeros on the pages it writes
+// anyway (secure_delete FAST). An erasing transaction, for one that removes
+// or replaces a secret, also zeroes each page it frees (secure_delete ON),
+// and once it commits, a checkpoint copies the log beside the database, which
+// still holds the earlier versions of those pages, into the database file and
+// truncates it (finishErasing). Voice's saves and clears erase; the push
+// subscriptions' secrets do not yet (#248).
 export class Database {
   readonly #connection: DatabaseSync;
   // The database file's real path, the one SQLite opened.
@@ -52,7 +63,8 @@ export class Database {
       database.#connection.exec(`
         PRAGMA foreign_keys = ON;
         PRAGMA recursive_triggers = ON;
-        PRAGMA busy_timeout = 5000;
+        PRAGMA secure_delete = FAST;
+        PRAGMA busy_timeout = ${busyTimeout};
         PRAGMA synchronous = FULL;
         PRAGMA journal_size_limit = ${journalSizeLimit};
       `);
@@ -71,8 +83,32 @@ export class Database {
   // transaction runs fn between BEGIN IMMEDIATE and COMMIT, and rolls back if
   // it throws. fn must be synchronous: a transaction that awaited would let
   // other work run inside it, so a function that returns a promise is rolled
-  // back and refused.
-  transaction<T>(fn: () => T): T {
+  // back and refused. With erase, for a transaction that removes or replaces a
+  // secret, it also zeroes each page the transaction frees, and once it
+  // commits, finishes erasing; a failure to finish never turns the committed
+  // transaction into an error, since the sweep finishes it.
+  transaction<T>(fn: () => T, options: { erase?: boolean } = {}): T {
+    if (options.erase !== true) {
+      return this.#commit(fn);
+    }
+    this.#connection.exec("PRAGMA secure_delete = ON");
+    let result: T;
+    try {
+      result = this.#commit(fn);
+    } finally {
+      this.#connection.exec("PRAGMA secure_delete = FAST");
+    }
+    try {
+      this.finishErasing();
+    } catch {
+      // Only a hard error lands here, and the sweep logs it when its pass
+      // fails the same way. A checkpoint another process holds up answers
+      // busy rather than throwing, and a later pass of the sweep finishes it.
+    }
+    return result;
+  }
+
+  #commit<T>(fn: () => T): T {
     this.#connection.exec("BEGIN IMMEDIATE");
     try {
       const result = fn();
@@ -89,6 +125,23 @@ export class Database {
         this.#connection.exec("ROLLBACK");
       }
       throw error;
+    }
+  }
+
+  // finishErasing checkpoints the log into the database file and truncates
+  // it, so no earlier version of a page stays in it. Another process that
+  // writes, or reads a snapshot the log still serves, such as agention
+  // backup, keeps it from completing, and it never waits for one, since the
+  // connection, and the server's work with it, would wait too: the log is
+  // left for the next call. An erasing transaction calls it once it commits,
+  // and every pass of the sweep calls it, the first before the server
+  // listens, so a restart finishes it too.
+  finishErasing(): void {
+    this.#connection.exec("PRAGMA busy_timeout = 0");
+    try {
+      this.prepare("PRAGMA wal_checkpoint(TRUNCATE)").get();
+    } finally {
+      this.#connection.exec(`PRAGMA busy_timeout = ${busyTimeout}`);
     }
   }
 

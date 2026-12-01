@@ -393,8 +393,8 @@ are. An index on the key serves the filters, which read the thread and sequence 
 `voice_settings` holds at most one row, what the operator's Settings last saved for voice: the base
 URL and model in effect when it was saved, the environment's included, so the row always records the
 address its key was entered for, an optional prompt (Settings' additional context), and an optional
-key. Turning voice off deletes the row. Which provider it means is worked out from its base URL,
-never stored apart from it.
+key. Turning voice off deletes the row, erasing its key ([Erasing secrets](#erasing-secrets)). Which
+provider it means is worked out from its base URL, never stored apart from it.
 
 `api_keys` holds the operator's API keys: each one's name, its scopes as a JSON array, the SHA-256
 of its secret, which is unique, and when it was created, when it expires (null for a key without an
@@ -446,6 +446,31 @@ open tries again.
 
 Every open also sets `journal_size_limit` to 16 MiB, so a log that a backup's long read let grow is
 truncated.
+
+### Erasing secrets
+
+Every open sets `secure_delete` to `FAST`, so SQLite overwrites deleted content with zeros on the
+pages it writes anyway, which costs no writes; a page a deletion frees whole keeps its content until
+it is reused or the vacuum returns it. An erasing transaction, `transaction(fn, { erase: true })`,
+is for one that removes or replaces a secret: it runs with `secure_delete` `ON`, so each page it
+frees, such as a long voice row's overflow page, is zeroed too, and restores `FAST` however it ends.
+Removing an upload does not erase, so it never writes the upload's size again. Content deleted
+before an open first set `secure_delete` can remain in free space until SQLite reuses that space. A
+backup copies the database's pages as they stand, free space included.
+
+The log beside the database still holds the earlier versions of the pages a deletion touched until a
+checkpoint copies it into the file and empties it. So once an erasing transaction commits,
+`transaction()` runs `finishErasing()`, a `wal_checkpoint(TRUNCATE)` that leaves the log empty.
+Every save and clear of voice's settings erases
+([Voice settings in effect](#voice-settings-in-effect)); the push subscriptions' secrets, removed
+with their devices, do not yet (#248).
+
+The checkpoint cannot complete while another process writes, or reads a snapshot the log still
+serves, such as a backup under way. It runs with a busy timeout of 0 rather than the connection's 5
+seconds, so it never holds the connection, and the server's work with it, waiting for that process,
+and restores the busy timeout however it ends; its failure never fails the committed transaction.
+Every pass of the [sweep](#the-sweep) runs it again, the first before the server listens, so a log
+that another process, a stop, or a crash left holding a removed secret is emptied then.
 
 ### Migration tests
 
@@ -949,8 +974,10 @@ upload goes, and then every 10 minutes; a part that fails is logged and the next
 It leaves drafts as they are, however old.
 
 When a pass freed pages on a database using incremental vacuuming, it returns them to the disk 2,048
-pages, 8 MiB, at a time. The set of uploads in flight is in the process, so one server serves a
-database, as the long poll's notifier already requires.
+pages, 8 MiB, at a time. Last, it empties the database's log, which finishes erasing a removed
+secret when another process held that up or the server stopped first
+([Erasing secrets](#erasing-secrets)). The set of uploads in flight is in the process, so one server
+serves a database, as the long poll's notifier already requires.
 
 ### Marks
 
@@ -1811,6 +1838,10 @@ breaks them or on a key without a base URL.
   base URL and model then in effect, and keeps the stored key only when none is given and the base
   URL written is the stored one, so a changed address, from the request or the environment, never
   receives a saved key. A hosted preset's base URL needs a key in effect.
+- **A removed key.** Every save and clear is an erasing transaction, so a key that turning voice off
+  or a save clears or replaces is gone from the database's files
+  ([Erasing secrets](#erasing-secrets)). Saves are rare, so a save erases whether or not its key
+  changes.
 - **Answers.** No answer carries more of a key than its last four characters: `GET /settings` says
   whether a saved one is set, saved for another address, or missing, gives the key in effect's last
   four as `key_ending`, none of a key shorter than 16, and says which fields the environment
