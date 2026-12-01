@@ -921,5 +921,9 @@ export const migrations: readonly string[] = [
   -- until its first such call; every earlier session starts with NULL and
   -- records one on its next call.
   ALTER TABLE sessions ADD COLUMN api_version INTEGER CHECK (api_version >= 1);
+
+  -- The approved registrations of each session, which the reads ask after
+  -- for every session they show: whether it holds an approved credential.
+  CREATE INDEX registrations_approved ON registrations (session_id) WHERE status = 'approved';
   `,
 ];
