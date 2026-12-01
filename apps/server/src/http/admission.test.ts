@@ -34,7 +34,6 @@ describe("an operation the policy does not name", () => {
     addOperations(api, [declared("unnamed"), declared("bulkRead")], {
       store: harness.fixture.store,
       services: testServices,
-      group: "general",
       shutdown: harness.shutdown.signal,
       log: () => {},
       recordFailure: () => {},

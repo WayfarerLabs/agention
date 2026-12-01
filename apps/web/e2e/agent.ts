@@ -1,7 +1,7 @@
-// An agent for the browser tests: it holds a session key and calls the agent
-// API the way the agent bridge does, with a token it signs for every request,
-// stating the agent API version the bridge of this release speaks.
-import { agentApi, agentApiHeader, generalApi, generalApiHeader } from "@wayfarerlabs/agention-api";
+// An agent for the browser tests: it holds a session key and calls the
+// general API the way the agent bridge does, with a token it signs for every
+// request, stating the general API version this release speaks.
+import { generalApi, generalApiHeader } from "@wayfarerlabs/agention-api";
 import { generateKeyPairSync, type KeyObject, sign } from "node:crypto";
 import { request as httpsRequest } from "node:https";
 
@@ -32,12 +32,19 @@ export class Agent {
     this.#server = server;
   }
 
-  // token is a compact JWS over Ed25519, naming the key and bound to the
-  // server's origin for two minutes.
-  token(): string {
+  // token is a compact JWS over Ed25519, naming the key, made for the
+  // general API and for one request, its method and its path under /api
+  // without the query, for two minutes.
+  token(method: string, path: string): string {
+    const { origin } = this.#server;
     const header = base64url(JSON.stringify({ alg: "EdDSA", kid: this.publicKey }));
     const claims = base64url(
-      JSON.stringify({ aud: this.#server.origin, exp: Math.floor(Date.now() / 1000) + 120 }),
+      JSON.stringify({
+        aud: `${origin}/api/`,
+        htm: method,
+        htu: `${origin}${new URL(path, origin).pathname}`,
+        exp: Math.floor(Date.now() / 1000) + 120,
+      }),
     );
     const signature = sign(null, Buffer.from(`${header}.${claims}`), this.#privateKey);
     return `${header}.${claims}.${base64url(signature)}`;
@@ -47,12 +54,12 @@ export class Agent {
     return callServer(
       this.#server,
       method,
-      `/api/agent${path}`,
-      `Bearer ${this.token()}`,
+      `/api${path}`,
+      `Bearer ${this.token(method, `/api${path}`)}`,
       body === undefined
         ? undefined
         : { type: "application/json", bytes: Buffer.from(JSON.stringify(body)) },
-      agentVersion,
+      generalVersion,
     );
   }
 
@@ -62,17 +69,17 @@ export class Agent {
     return callServer(
       this.#server,
       "POST",
-      `/api/agent${path}`,
-      `Bearer ${this.token()}`,
+      `/api${path}`,
+      `Bearer ${this.token("POST", `/api${path}`)}`,
       { type, bytes },
-      agentVersion,
+      generalVersion,
     );
   }
 }
 
-// The header stating the agent API version, which every request to the agent
-// API carries.
-const agentVersion = { [agentApiHeader]: String(agentApi.version) };
+// The header stating the general API version, which every request to the
+// general API carries.
+const generalVersion = { [generalApiHeader]: String(generalApi.version) };
 
 // callServer sends one request to the server over TLS, trusting its test
 // certificate, with an Authorization header, any other headers given, and no
@@ -137,6 +144,6 @@ export function callWithKey<T>(
     body === undefined
       ? undefined
       : { type: "application/json", bytes: Buffer.from(JSON.stringify(body)) },
-    { [generalApiHeader]: String(generalApi.version) },
+    generalVersion,
   );
 }

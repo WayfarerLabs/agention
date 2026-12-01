@@ -1,8 +1,5 @@
 import {
-  agentApi,
-  agentApiHeader,
   errorBody,
-  errorBody9,
   generalApi,
   generalApiHeader,
   oversizedBodyStatus,
@@ -14,8 +11,6 @@ import {
 } from "@wayfarerlabs/agention-api";
 import { JsonSchemas } from "@wayfarerlabs/agention-api/json-schemas";
 import { maxTokenLifetime } from "../auth/agent-tokens.ts";
-import { agentOperations } from "./agent-operations.ts";
-import { servedAgentApiVersions } from "./agent-api-version.ts";
 import {
   type BytesAnswer,
   type BytesBody,
@@ -26,14 +21,14 @@ import {
 import { generalOperations, registration } from "./general-operations.ts";
 import { servedGeneralApiVersions } from "./general-api-version.ts";
 
-// The API's documentation: one OpenAPI 3.1 document of the general API and
-// the agent API, built from the same declarations the mounts build their
-// routes from, so it cannot describe a route, field or bound the server does
-// not have. Rules a schema enforces only in code (zod refinements) are absent
-// from the JSON Schema, so the document may describe less than the server
-// checks, never more; a request breaking such a rule answers invalid_input,
-// naming the field when the rule concerns one. docs/api/openapi.json holds
-// the document as committed, which a test keeps equal to what this builds.
+// The API's documentation: one OpenAPI 3.1 document of the general API,
+// built from the same declarations the mounts build their routes from, so it
+// cannot describe a route, field or bound the server does not have. Rules a
+// schema enforces only in code (zod refinements) are absent from the JSON
+// Schema, so the document may describe less than the server checks, never
+// more; a request breaking such a rule answers invalid_input, naming the
+// field when the rule concerns one. docs/api/openapi.json holds the document
+// as committed, which a test keeps equal to what this builds.
 
 type JsonObject = Record<string, unknown>;
 
@@ -45,35 +40,14 @@ const generalApiGuide = {
   url: "https://github.com/WayfarerLabs/agention/blob/main/docs/operator-api.md",
 };
 
-// A documented mount: which API it is, which sets how a caller authenticates
-// on it, the version header its requests and answers carry and its error
-// body; where it is; the tag its operations are listed under; and its
-// declarations.
+// A documented mount: where it is, the tag its operations are listed under,
+// and its declarations.
 interface Mount {
-  api: "general" | "agent";
   tag: string;
   description: string;
   prefix: string;
   declarations: readonly Declaration[];
 }
-
-// What each API's operations share in the document: the version parameter and
-// answer header, under components, and the error body and its response.
-const conventions = {
-  general: {
-    version: "generalApiVersion",
-    header: generalApiHeader,
-    errorBody,
-    errorResponse: "error",
-  },
-  // Version 9's error body, whose stale refusal carries version 9's messages.
-  agent: {
-    version: "agentApiVersion",
-    header: agentApiHeader,
-    errorBody: errorBody9,
-    errorResponse: "agentError",
-  },
-} as const;
 
 const mounts: readonly Mount[] = [
   {
@@ -87,21 +61,8 @@ const mounts: readonly Mount[] = [
       `${generalApiHeader} the version its client speaks, and every answer the version the ` +
       "server speaks; every change to the contract is a new version, and an answer leaves out " +
       "the fields added after the version the request states.",
-    api: "general",
     prefix: "/api",
     declarations: [registration, ...generalOperations],
-  },
-  {
-    tag: "agent",
-    description:
-      "The agent API, at version 9, which released Agention bridges call for an agent's " +
-      "session until they move to the general API. Every request and every answer states in " +
-      `${agentApiHeader} the version its sender speaks. It answers a thread's read cursors in ` +
-      "place of its participants, and messages without their method or authority, a stale " +
-      "refusal's included.",
-    api: "agent",
-    prefix: "/api/agent",
-    declarations: [registration, ...agentOperations],
   },
 ];
 
@@ -202,9 +163,8 @@ const rangeHeader = {
 };
 
 function operationOf(schemas: JsonSchemas, mount: Mount, declaration: Declaration): JsonObject {
-  const { version, header, errorBody: error, errorResponse } = conventions[mount.api];
   const parameters = [
-    { $ref: `#/components/parameters/${version}` },
+    { $ref: "#/components/parameters/generalApiVersion" },
     ...(declaration.params === undefined ? [] : parametersOf(schemas, declaration.params, "path")),
     ...(declaration.query === undefined ? [] : parametersOf(schemas, declaration.query, "query")),
     ...(isBytes(declaration.response) ? [rangeHeader] : []),
@@ -216,11 +176,9 @@ function operationOf(schemas: JsonSchemas, mount: Mount, declaration: Declaratio
   // offers both credentials alike: which callers may call one is the server's
   // decision, not the contract's.
   const security =
-    mount.api === "agent"
-      ? [{ agentToken: [] }]
-      : declaration.scope === undefined
-        ? [{ signedRequest: [] }]
-        : [{ apiKey: [declaration.scope] }, { signedRequest: [] }];
+    declaration.scope === undefined
+      ? [{ signedRequest: [] }]
+      : [{ apiKey: [declaration.scope] }, { signedRequest: [] }];
   return {
     operationId: `${mount.tag}${name}`,
     summary: declaration.summary,
@@ -235,10 +193,10 @@ function operationOf(schemas: JsonSchemas, mount: Mount, declaration: Declaratio
       ...answersOf(
         schemas,
         declaration.response,
-        { [header]: { $ref: `#/components/headers/${version}` } },
-        error,
+        { [generalApiHeader]: { $ref: "#/components/headers/generalApiVersion" } },
+        errorBody,
       ),
-      default: { $ref: `#/components/responses/${errorResponse}` },
+      default: { $ref: "#/components/responses/error" },
     },
   };
 }
@@ -274,13 +232,12 @@ export function apiDocument(): JsonObject {
     openapi: "3.1.0",
     info: {
       title: "Agention API",
-      version: `general v${generalApi.version}, agent v${agentApi.version}`,
+      version: `general v${generalApi.version}`,
       description:
-        "The general API, for every client but the web UI, and the agent API, for released " +
-        "Agention bridges until they move to the general API. Every body is JSON but a file's " +
-        "bytes, which an upload sends and a file read answers, and a recording's, which " +
-        "transcribing sends, and every refusal is the shared error shape. The general API " +
-        `serves ${servedGeneralApiVersions}; the agent API serves ${servedAgentApiVersions}.`,
+        "The general API, for every client but the web UI: the operator's programs and " +
+        "Agention's agent bridge. Every body is JSON but a file's bytes, which an upload sends " +
+        "and a file read answers, and a recording's, which transcribing sends, and every " +
+        `refusal is the shared error shape. The general API serves ${servedGeneralApiVersions}.`,
     },
     externalDocs: generalApiGuide,
     tags: mounts.map(({ tag, description }) => ({ name: tag, description })),
@@ -308,16 +265,6 @@ export function apiDocument(): JsonObject {
             "path as sent, percent-encoding included, and whose exp is at most " +
             `${maxTokenLifetime / 1000} seconds away. A request carrying a cookie is refused.`,
         },
-        agentToken: {
-          type: "http",
-          scheme: "bearer",
-          bearerFormat: "JWT",
-          description:
-            "A compact JWS the bridge mints for each request, signed with EdDSA by the " +
-            "session's Ed25519 key, whose kid is that key's base64url public key, whose aud " +
-            "is the server's origin and whose exp is at most " +
-            `${maxTokenLifetime / 1000} seconds away. A request carrying a cookie is refused.`,
-        },
       },
       parameters: {
         generalApiVersion: {
@@ -329,29 +276,15 @@ export function apiDocument(): JsonObject {
             "version the server does not serve, is refused as unsupported_version.",
           schema: { type: "string", pattern: "^[1-9][0-9]*$" },
         },
-        agentApiVersion: {
-          name: agentApiHeader,
-          in: "header",
-          required: false,
-          description:
-            "The agent API version the bridge speaks, 1 when absent; a " +
-            "version the server does not serve is refused as unsupported_version.",
-          schema: { type: "string", pattern: "^[1-9][0-9]*$" },
-        },
       },
       headers: {
         generalApiVersion: {
           description: "The general API version the server speaks.",
           schema: { type: "string", const: String(generalApi.version) },
         },
-        agentApiVersion: {
-          description: "The agent API version the server speaks.",
-          schema: { type: "string", const: String(agentApi.version) },
-        },
       },
       responses: {
-        error: errorOf(conventions.general.errorBody),
-        agentError: errorOf(conventions.agent.errorBody),
+        error: errorOf(errorBody),
       },
       // Last, once every schema above has named the ones it references.
       schemas: schemas.components(),

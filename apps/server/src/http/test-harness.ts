@@ -1,8 +1,6 @@
 // An HTTP application over a fresh store, with an operator signed in on one
 // browser and helpers to sign agent requests, for the HTTP tests.
 import {
-  agentApi,
-  agentApiHeader,
   type ApiKeyCreated,
   type ApiKeyExpiry,
   type ErrorBody,
@@ -79,10 +77,6 @@ export interface Response {
   headers: Headers;
   body: unknown;
 }
-
-// The header a request on the agent mount states the agent API version this
-// release speaks in, for a test calling the mount without agent().
-export const agentHeaders = { [agentApiHeader]: String(agentApi.version) };
 
 // The header stating the general API version this release speaks.
 export const generalHeaders = { [generalApiHeader]: String(generalApi.version) };
@@ -183,7 +177,7 @@ export class Harness {
   // expiring two minutes from now, unless the options say otherwise.
   async token(key: AgentKey, options: TokenOptions = {}): Promise<string> {
     const claims = {
-      aud: origin,
+      aud: `${origin}/api/`,
       exp: Math.floor(this.fixture.now / 1000) + 120,
       ...options.claims,
     };
@@ -220,24 +214,6 @@ export class Harness {
       // Not JSON: the web UI's pages.
     }
     return { status: response.status, headers: response.headers, body: parsed };
-  }
-
-  // agent makes a request on the agent mount with a freshly minted token,
-  // stating the agent API version this release speaks unless the headers
-  // given state another.
-  async agent(
-    key: AgentKey,
-    method: string,
-    path: string,
-    body?: unknown,
-    options: TokenOptions & { headers?: Record<string, string>; signal?: AbortSignal } = {},
-  ): Promise<Response> {
-    const authorization = `Bearer ${await this.token(key, options)}`;
-    return this.request(method, `/api/agent${path}`, {
-      body,
-      headers: { authorization, [agentApiHeader]: String(agentApi.version), ...options.headers },
-      ...(options.signal === undefined ? {} : { signal: options.signal }),
-    });
   }
 
   // web makes a request on the web mount as the signed-in operator's browser:
@@ -289,6 +265,25 @@ export class Harness {
     });
   }
 
+  // signedHeaders are the headers of a request on the general API as an
+  // agent's session, to a path under /api as sent, with a token its key
+  // signed for that request, and the general API version this release
+  // speaks: for a test that makes the request itself.
+  async signedHeaders(
+    key: AgentKey,
+    method: string,
+    path: string,
+    options: TokenOptions = {},
+  ): Promise<Record<string, string>> {
+    const claims = {
+      htm: method,
+      htu: `${origin}${new URL(path, origin).pathname}`,
+      ...options.claims,
+    };
+    const authorization = `Bearer ${await this.token(key, { ...options, claims })}`;
+    return { authorization, ...generalHeaders };
+  }
+
   // signed makes a request on the general API as an agent's session, with a
   // token its key signed for that request, stating the general API version
   // this release speaks unless the headers given state another.
@@ -299,20 +294,10 @@ export class Harness {
     body?: unknown,
     options: TokenOptions & { headers?: Record<string, string>; signal?: AbortSignal } = {},
   ): Promise<Response> {
-    const now = Math.floor(this.fixture.now / 1000);
-    const claims = {
-      aud: `${origin}/api/`,
-      exp: now + 120,
-      htm: method,
-      htu: `${origin}${new URL(`/api${path}`, origin).pathname}`,
-      ...options.claims,
-    };
-    const authorization = `Bearer ${await this.token(key, { ...options, claims })}`;
     return this.request(method, `/api${path}`, {
       body,
       headers: {
-        authorization,
-        ...generalHeaders,
+        ...(await this.signedHeaders(key, method, `/api${path}`, options)),
         ...options.headers,
       },
       ...(options.signal === undefined ? {} : { signal: options.signal }),
@@ -333,9 +318,9 @@ export class Harness {
     return response.body as ApiKeyCreated;
   }
 
-  // register submits a key's registration through the agent mount.
+  // register submits a key's registration through the general API.
   async register(key: AgentKey, agent: string, session: string): Promise<RegistrationState> {
-    const response = await this.agent(key, "POST", "/registrations", { agent, session });
+    const response = await this.signed(key, "POST", "/registrations", { agent, session });
     if (response.status !== 200) {
       throw new Error(`registration failed: ${JSON.stringify(response.body)}`);
     }

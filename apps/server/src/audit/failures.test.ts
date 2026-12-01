@@ -162,7 +162,7 @@ describe("a refused API key", () => {
   it("for a scope is recorded under the operation refused, by its route, answered as before", async () => {
     const { secret } = await harness.createKey(["threads:read"]);
     const agent = await harness.approvedAgent("builder", "main");
-    await harness.agent(agent, "POST", "/s/builder/main/threads", {
+    await harness.signed(agent, "POST", "/s/builder/main/threads", {
       request_id: "r-1",
       title: "A question",
     });
@@ -267,7 +267,7 @@ describe("an agent's refused credential", () => {
   it("records nothing", async () => {
     const agent: AgentKey = newAgentKey();
     const before = lastSeq(harness.fixture.db);
-    expect(codeOf(await harness.agent(agent, "GET", "/s/builder/main/threads"))).toBe(
+    expect(codeOf(await harness.signed(agent, "GET", "/s/builder/main/threads"))).toBe(
       "unauthenticated",
     );
     expect(eventsAfter(harness.fixture.db, before)).toEqual([]);

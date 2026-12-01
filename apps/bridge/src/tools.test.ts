@@ -1,7 +1,7 @@
 import {
-  agentApi,
-  agentApiHeader,
   agentMessageSendInput,
+  generalApi,
+  generalApiHeader,
   includeArchivedFilter,
   markInput,
   sessionUpdateInput,
@@ -230,7 +230,7 @@ describe("a redirect", () => {
   });
 });
 
-describe("the agent API version", () => {
+describe("the general API version", () => {
   // answerWith answers every request in place of the server: Agention's JSON
   // with the status given, stating the version given, or none.
   function answerWith(status: number, body: unknown, version?: string): void {
@@ -239,7 +239,7 @@ describe("the agent API version", () => {
         status,
         headers: {
           "content-type": "application/json",
-          ...(version === undefined ? {} : { [agentApiHeader]: version }),
+          ...(version === undefined ? {} : { [generalApiHeader]: version }),
         },
       });
   }
@@ -250,7 +250,7 @@ describe("the agent API version", () => {
     const stated: (string | null)[] = [];
     const bridge = await approvedBridge();
     harness.beforeRequest = (request) => {
-      stated.push(request.headers.get(agentApiHeader));
+      stated.push(request.headers.get(generalApiHeader));
     };
     await bridge.ok("register");
     await bridge.ok("thread_create", newThread("r1"));
@@ -261,12 +261,12 @@ describe("the agent API version", () => {
     });
     await bridge.ok("session_update", { state: "working" });
     expect(stated.length).toBeGreaterThanOrEqual(5);
-    expect(new Set(stated)).toEqual(new Set([String(agentApi.version)]));
+    expect(new Set(stated)).toEqual(new Set([String(generalApi.version)]));
   });
 
   it.each([
     ["none", undefined],
-    ["an older one", String(agentApi.version - 1)],
+    ["an older one", String(generalApi.version - 1)],
     ["one that is no version", "two"],
   ])("refuses an answer stating %s, its body unused", async (_, version) => {
     const bridge = await harness.bridge();
@@ -278,9 +278,55 @@ describe("the agent API version", () => {
     expect([failed.isError, failed.json]).toEqual([true, undefined]);
   });
 
+  it("sends every request below /api/, with a token made for that request alone", async () => {
+    const sent: { method: string; url: URL; claims: Record<string, unknown> }[] = [];
+    const bridge = await approvedBridge();
+    harness.beforeRequest = (request) => {
+      const token = /^Bearer (.+)$/.exec(request.headers.get("authorization") ?? "")?.[1] ?? "";
+      const payload = token.split(".")[1] ?? "";
+      sent.push({
+        method: request.method,
+        url: new URL(request.url),
+        claims: JSON.parse(Buffer.from(payload, "base64url").toString()) as Record<string, unknown>,
+      });
+    };
+    await bridge.ok("thread_create", newThread("r1"));
+    await bridge.ok("thread_get", { thread_id: harness.threadId("builder", "main", 1) });
+    expect(sent.length).toBeGreaterThanOrEqual(2);
+    for (const { method, url, claims } of sent) {
+      expect(url.pathname.startsWith("/api/")).toBe(true);
+      expect(url.pathname.startsWith("/api/agent/")).toBe(false);
+      expect(claims).toMatchObject({
+        aud: `${url.origin}/api/`,
+        htm: method,
+        htu: `${url.origin}${url.pathname}`,
+      });
+    }
+  });
+
+  it("fails each tool on a server from before the general API, sending nothing further", async () => {
+    const bridge = await harness.bridge();
+    // Every released server's answer to a path under /api/ that it does not serve.
+    answerWith(404, { error: { code: "not_found", message: "not found" } });
+    const answer = harness.beforeRequest;
+    let sent = 0;
+    harness.beforeRequest = (request) => {
+      sent++;
+      return answer?.(request);
+    };
+    for (const [tool, args] of [
+      ["register", {}],
+      ["thread_list", {}],
+    ] as const) {
+      sent = 0;
+      const refused = await bridge.call(tool, args);
+      expect([tool, refused.isError, refused.json, sent]).toEqual([tool, true, undefined, 1]);
+    }
+  });
+
   it("takes an answer stating its own version or a newer one, however long", async () => {
     const bridge = await harness.bridge();
-    for (const version of [agentApi.version, agentApi.version + 1, "99999999999999999999"]) {
+    for (const version of [generalApi.version, generalApi.version + 1, "99999999999999999999"]) {
       answerWith(200, pending, String(version));
       expect(await bridge.ok("register")).toMatchObject({ status: "pending", code: pending.code });
     }
@@ -660,7 +706,14 @@ describe("the thread tools", () => {
         through: seq,
       }),
     ).toEqual({
-      cursors: { requester: seq, audience: seq },
+      participants: [
+        {
+          actor: { kind: "session", agent: "builder", session: "main" },
+          role: "requester",
+          read_through: seq,
+        },
+        { actor: { kind: "person", name: "operator" }, role: "audience", read_through: seq },
+      ],
     });
     expect(
       await bridge.ok("thread_archive", {
@@ -694,6 +747,52 @@ describe("the thread tools", () => {
       limit: 1,
     });
     expect(page.messages).toMatchObject([{ seq: 2, text: "First." }]);
+  });
+
+  it("say how each message was written and with whose authority", async () => {
+    const bridge = await approvedBridge();
+    await bridge.ok("thread_create", newThread("r1"));
+    await harness.operatorWrites(1, { text: "Typed." });
+    const { secret } = await harness.server.createKey(["threads:write"]);
+    const id = harness.threadId("builder", "main", 1);
+    const written = await harness.server.operator(secret, "POST", `/t/${id}/messages`, {
+      request_id: "program-1",
+      seen_through: 2,
+      text: "From a program.",
+    });
+    expect(written.status).toBe(200);
+    const read = await bridge.ok("thread_get", { thread_id: id });
+    const messages = read.messages as Record<string, unknown>[];
+    expect(messages.map((message) => message.method)).toEqual([
+      "signed_request",
+      "passkey",
+      "api_key",
+    ]);
+    expect(messages.map((message) => message.authority)).toEqual([
+      { kind: "session", agent: "builder", session: "main" },
+      { kind: "person", name: "operator" },
+      { kind: "person", name: "operator" },
+    ]);
+    expect(read).toMatchObject({
+      participants: [
+        { role: "requester", read_through: 1 },
+        { role: "audience", read_through: 3 },
+      ],
+    });
+    // A stale write's missed messages are answered the same way.
+    const stale = await bridge.call("message_send", {
+      thread_id: id,
+      request_id: "r2",
+      seen_through: 1,
+      text: "Late.",
+    });
+    const { error } = stale.json as { error: { code: string; missed: Record<string, unknown>[] } };
+    expect(error.code).toBe("stale");
+    expect(error.missed.map((message) => message.method)).toEqual(["passkey", "api_key"]);
+    expect(error.missed.map((message) => message.authority)).toEqual([
+      { kind: "person", name: "operator" },
+      { kind: "person", name: "operator" },
+    ]);
   });
 
   it("list threads, their own new ones included, by filters that combine", async () => {

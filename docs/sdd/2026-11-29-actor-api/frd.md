@@ -1,6 +1,6 @@
 # Actor API: Functional Requirements
 
-- Status: Accepted by the operator on 2026-11-30 (ruling 2), with rulings 3 to 12; C4 amended by
+- Status: Accepted by the operator on 2026-11-30 (ruling 2), with rulings 3 to 13; C4 amended by
   ruling 7, C1 by ruling 8, G2 by ruling 9
 - Date: 2026-11-29
 - Repository: `WayfarerLabs/agention`, which holds this SDD; paths below are relative to its root
@@ -280,3 +280,11 @@ break the API once with this, and then we'll come back and add drafts and other 
 Message 29 answered that 10 continues the agent API's sequence, so no number names two contracts and
 the retired agent path states 10 to give released bridges the right fix, and kept 10 unless the
 operator prefers to restart.
+
+The operator answered in Agention on 2026-11-30 (thread 8, message 33), to the ask of message 31,
+after delivery 4's live run passed on Claude Code and could not run Codex under the live-testing
+rails:
+
+**13.** "How should delivery 4's Codex live run be covered?": "Claude Code is enough", described in
+the ask as "Check the box with Codex recorded as covered by the static check and the shared bridge;
+the plan says so".

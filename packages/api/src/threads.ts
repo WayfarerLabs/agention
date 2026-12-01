@@ -396,10 +396,10 @@ export type MessageSendInput = z.infer<typeof messageSendInput>;
 // A message as a client writes it, before the schema applies its defaults.
 export type MessageSendRequest = z.input<typeof messageSendInput>;
 
-// A message as the general API and the agent API take it: what
-// messageSendInput takes, and what the session reports of its status with it
-// (writeStatusFields), which only a session reports, so the operator's
-// message carrying a status is refused.
+// A message as the general API takes it: what messageSendInput takes, and
+// what the session reports of its status with it (writeStatusFields), which
+// only a session reports, so the operator's message carrying a status is
+// refused.
 export const agentMessageSendInput = messageFields
   .extend(writeStatusFields)
   .superRefine(needsText)

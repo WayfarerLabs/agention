@@ -1,6 +1,7 @@
 import { generalApi, generalApiHeader, generalApiVersion } from "@wayfarerlabs/agention-api";
 import type { MiddlewareHandler } from "hono";
 import { ApiError, unauthenticated } from "../errors.ts";
+import { isAgentApiPath } from "./agent-api-retired.ts";
 import { parse } from "./input.ts";
 
 // The general API's version, as its mount speaks it: every answer states the
@@ -18,11 +19,13 @@ export const servedGeneralApiVersions: string =
     : `versions ${generalApi.oldest} to ${generalApi.version}`;
 
 // isGeneralApiPath says whether a path is the general API's: /api itself or
-// under /api/, but for the web mount's and the agent API's. A path that only
-// starts with the letters, such as /apiary, is the web UI's.
+// under /api/, but for the web mount's and the agent API's place, which
+// stays reserved for the refusal to bridges released before the general API.
+// A path that only starts with the letters, such as /apiary, is the web
+// UI's.
 export function isGeneralApiPath(path: string): boolean {
   const first = /^\/api(?:$|\/([^/]*))/.exec(path);
-  return first !== null && first[1] !== "web" && first[1] !== "agent";
+  return first !== null && first[1] !== "web" && !isAgentApiPath(path);
 }
 
 // stateGeneralApiVersion states this server's version on every answer of the

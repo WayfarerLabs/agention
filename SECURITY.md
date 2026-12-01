@@ -36,38 +36,37 @@ the server's part of them on every request, and the web UI renders content inert
   with its own key pair, generated on the agent's machine. The server stores only the public key,
   which authenticates nothing until the operator approves it by matching a code derived from it.
   Agents sign every request with their key, valid for at most five minutes, so the server issues and
-  stores no agent secret: on the agent API, bound to the server's origin; on the general API, bound
-  to that API's own audience and to the request's method and path, so a token made for one request
-  serves no other, nor the other API. A token covers neither the body nor the query, so whoever
-  captures one in transit could repeat its method and path with another body until it expires, which
-  TLS and the short lifetime bound. Passkeys must verify the user, and the browser session they open
-  lives in a cookie scripts cannot read, with a CSRF token and an exact `Origin` required for every
-  change. A browser sends a host's cookies to every port of that host, so servers sharing a host
-  under different ports receive each other's, and each can replace the others', signing the browser
-  out of one, for example. Each reads only its own, named for its origin's port, and refuses a
-  change from any other origin, but servers on one host should belong to the same operator. Adding a
-  passkey, removing one and every change to voice need a sign-in within the last 10 minutes, and
-  removing a passkey ends the browser sessions it signed in. Passkey links come only from
-  `agention passkey-link` on the server's machine, so holding a passkey never yields one, and access
-  can always be recovered there: a link replaces every passkey, which signs out every browser and
-  revokes every API key, works once within 15 minutes, and issuing one revokes every unused link. A
-  program acting for the operator authenticates with an API key the operator created
-  ([API keys](#api-keys)). Each credential works only where its method is taken: a browser session
-  only on the web mount, which refuses any `Authorization` header, and an API key or an agent's
-  signed request only on the general API and the agent API, which refuse any cookie. What it reaches
-  there is decided by one authorization policy, before any input is read: which actor types and
-  methods may call each operation, and which need a sign-in within the last 10 minutes. An operation
-  it does not name is refused to everyone, and a caller it refuses is answered as for an operation
-  that does not exist. The operator's operations, the thread list across sessions, sessions, groups
-  and tags, registrations and saved views among them, are the person's alone, through a passkey or
-  an API key, so no agent's signed request reaches them, and a session's own status, thread list and
-  wait are its signed requests' alone; a thread's operations are either party's, within its roles
-  and the store's checks. The policy, held by its tests, replaces the boundary separate mounts once
-  drew between an agent and the operator's operations
+  stores no agent secret, each token bound to the general API's own audience and to the request's
+  method and path, so a token made for one request serves no other. A token covers neither the body
+  nor the query, so whoever captures one in transit could repeat its method and path with another
+  body until it expires, which TLS and the short lifetime bound. Passkeys must verify the user, and
+  the browser session they open lives in a cookie scripts cannot read, with a CSRF token and an
+  exact `Origin` required for every change. A browser sends a host's cookies to every port of that
+  host, so servers sharing a host under different ports receive each other's, and each can replace
+  the others', signing the browser out of one, for example. Each reads only its own, named for its
+  origin's port, and refuses a change from any other origin, but servers on one host should belong
+  to the same operator. Adding a passkey, removing one and every change to voice need a sign-in
+  within the last 10 minutes, and removing a passkey ends the browser sessions it signed in. Passkey
+  links come only from `agention passkey-link` on the server's machine, so holding a passkey never
+  yields one, and access can always be recovered there: a link replaces every passkey, which signs
+  out every browser and revokes every API key, works once within 15 minutes, and issuing one revokes
+  every unused link. A program acting for the operator authenticates with an API key the operator
+  created ([API keys](#api-keys)). Each credential works only where its method is taken: a browser
+  session only on the web mount, which refuses any `Authorization` header, and an API key or an
+  agent's signed request only on the general API, which refuses any cookie. What it reaches there is
+  decided by one authorization policy, before any input is read: which actor types and methods may
+  call each operation, and which need a sign-in within the last 10 minutes. An operation it does not
+  name is refused to everyone, and a caller it refuses is answered as for an operation that does not
+  exist. The operator's operations, the thread list across sessions, sessions, groups and tags,
+  registrations and saved views among them, are the person's alone, through a passkey or an API key,
+  so no agent's signed request reaches them, and a session's own status, thread list and wait are
+  its signed requests' alone; a thread's operations are either party's, within its roles and the
+  store's checks. The policy, held by its tests, replaces the boundary separate mounts once drew
+  between an agent and the operator's operations
   ([ADR 0011](docs/adrs/0011-actors-and-the-general-api.md)), so a change to its rules is a change
-  to who may do what. Removing another device's subscription needs a recent sign-in that the policy
-  cannot see, since it depends on which device the request names, so the store checks that one
-  itself.
+  to who may do what. Removing a device's subscription by its id always needs a recent sign-in,
+  which the policy states and the store checks again at the time it removes; turning this browser's
+  own notifications off is a separate browser mechanic that needs none.
 - **Inert content.** A message's text, its detail, its references and the pull requests and branches
   it names are displayed, never executed, fetched or followed by the server: Agention never contacts
   GitHub or any other forge about them, and they say only what their writer declared. Markdown
@@ -257,8 +256,9 @@ operator runs can act for them ([ADR 0003](docs/adrs/0003-operator-api-keys.md))
   notifications shipped in one release, so no key issued before gained this. Renaming a tag with
   `sessions:write` renames it in the saved views naming it too, as it renames it everywhere else. A
   message written with a key is the operator's, and records that a key wrote it, though not which,
-  which the web UI and the general API's readers of the thread see; the agent API, which agents'
-  bridges call, does not answer it. The [audit log](#audit-log) records which key wrote it.
+  which the web UI, the general API's readers of the thread and agents see; agents take it as the
+  operator's words, written by their program, as they take what the operator types. The
+  [audit log](#audit-log) records which key wrote it.
 - **Its life.** A key expires when the operator chose, at most a year after it was created, unless
   they chose no expiry, which Settings warn against. Revocation and expiry take effect at once:
   every operation confirms the key inside its own transaction, and a wait the key holds ends with
@@ -422,8 +422,8 @@ sends only what its tools are given.
   replaces a key only after the server says its registration was rejected, revoked or expired, so it
   never discards an approved key.
 - **Tokens.** Each request carries a token made for it: signed with the session's key, naming that
-  key, bound to the server's origin, and valid for two minutes. The bridge writes no token or key to
-  any log or answer.
+  key, for the general API's audience, `<origin>/api/`, bound to that one request's method and path,
+  and valid for at most two minutes. The bridge writes no token or key to any log or answer.
 - **Where requests go.** Only to the HTTPS origin in `AGENTION_URL`, which must name a domain. A
   redirect is refused, never followed, and the bridge refuses to work at all while
   `NODE_TLS_REJECT_UNAUTHORIZED=0` turns off certificate checks, so tokens and message text never

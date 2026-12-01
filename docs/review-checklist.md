@@ -59,15 +59,15 @@ reachable from the agent surface, read or written.
 
 ## A4. People and agents authenticate separately
 
-Passkey sessions work only on the web mount, and API keys and agent tokens only on the general API
-and the agent API: those two refuse any request carrying a cookie, and the web mount any carrying an
-`Authorization` header (`docs/architecture.md` "HTTP API"). On the general API the bearer's form
-picks the verifier, and nothing is both a key and a compact JWS. What each credential then reaches
-is the authorization policy's decision (`apps/server/src/policy.ts`), asked before any input is
-read, and the store's scope check: a session's signed request reaches a thread's operations and its
-own status, list and wait, never the operator's operations, and a key the operator's and a thread's,
-never a session's own nor those kept to a passkey's sign-in (managing keys and passkeys, Settings,
-transcribing and notifications), each refusal answered `not_found` (ADR 0011; `docs/architecture.md`
+Passkey sessions work only on the web mount, and API keys and agent tokens only on the general API,
+which refuses any request carrying a cookie, as the web mount does any carrying an `Authorization`
+header (`docs/architecture.md` "HTTP API"). On the general API the bearer's form picks the verifier,
+and nothing is both a key and a compact JWS. What each credential then reaches is the authorization
+policy's decision (`apps/server/src/policy.ts`), asked before any input is read, and the store's
+scope check: a session's signed request reaches a thread's operations and its own status, list and
+wait, never the operator's operations, and a key the operator's and a thread's, never a session's
+own nor those kept to a passkey's sign-in (managing keys and passkeys, Settings, transcribing and
+notifications), each refusal answered `not_found` (ADR 0011; `docs/architecture.md`
 "Authorization"). An agent token is verified against its registration's stored public key, bound to
 its audience and short-lived, expiring at most five minutes ahead of the server's clock, and on the
 general API to its request's method and path, so a token for one API or one request serves no other;
@@ -88,8 +88,8 @@ this browser's included, need a recent sign-in; turning this device off needs no
 bootstrap instead of the one-time `passkey-link`, recovery paths that skip ceremony checks, a
 credential's end that leaves a wait it holds running to its bound, a policy rule that opens an
 operator operation to a session or a session's own to a key, a check on the general API that also
-runs on the web mount or the agent API, and a bridge that sends tokens or message text anywhere but
-its configured HTTPS origin, a followed redirect included (`SECURITY.md` "The agent bridge").
+runs on the web mount, and a bridge that sends tokens or message text anywhere but its configured
+HTTPS origin, a followed redirect included (`SECURITY.md` "The agent bridge").
 
 ## A5. Roles follow the direction of attention
 
@@ -212,18 +212,20 @@ re-grants that hide their consequence, and revocation that deletes or orphans da
 
 Refines the shared **Service-layer authority and typed errors** and **Consistent interfaces**
 checks. The store owns thread, session, and registration rules for every adapter: the CLI, the HTTP
-API's general API, agent API and web mount, and, through the agent API, the bridge's tools
+API's general API and web mount, and, through the general API, the bridge's tools
 (`docs/architecture.md` "Store" and "HTTP API"). Request and response shapes come from one shared
-schema package, `packages/api`. Agents run whatever bridge version their plugin pins, so the agent
-routes accept what every released bridge at or above the agent API's `oldest` sends and answer what
-it reads, leaving out of an answer to an older one the fields added after its version, and refuse an
-older bridge with the answer to update its plugin; the agent compatibility gate checks both, and
-every agent contract change bumps the agent API version (`CONTRIBUTING.md` "The agent API"). The
-typed error set (at least invalid input, not found, stale, request-id conflict, rate limited,
-unauthenticated; `packages/api/src/errors.ts`) is the same on every mount and in the bridge's tool
-errors. Tool names use lowercase letters, digits, and underscores; tool annotations are true of the
-tools; `message_wait` stays well below the 60-second Codex tool timeout, worst case included; tool
-schemas are the payload reference (`docs/architecture.md` "Agent bridge").
+schema package, `packages/api`. Agents run whatever bridge version their plugin pins, so the general
+API serves what every bridge at or above its `oldest` sends and answers what it reads, leaving out
+of an answer to an older one the fields added after its version, and every contract change bumps its
+version (`CONTRIBUTING.md` "The general API"). The agent API's place refuses every released bridge
+from before the general API, before reading or recording anything, with the answer to update its
+plugin; the agent compatibility gate checks every released bridge against the server at HEAD
+(`CONTRIBUTING.md` "The agent API"). The typed error set (at least invalid input, not found, stale,
+request-id conflict, rate limited, unauthenticated; `packages/api/src/errors.ts`) is the same on
+every mount and in the bridge's tool errors. Tool names use lowercase letters, digits, and
+underscores; tool annotations are true of the tools; `message_wait` stays well below the 60-second
+Codex tool timeout, worst case included; tool schemas are the payload reference
+(`docs/architecture.md` "Agent bridge").
 
 ## A13. SQLite persistence and backup
 
@@ -362,25 +364,23 @@ operation, a new field, or a change in what a field or value means, bumps it; th
 every version from its oldest, leaving out of an older version's answers the fields added after it
 (`CONTRIBUTING.md` "The general API"; ADR 0011). ADR 0005's change of meaning in place does not
 apply to it; look for a contract change without a version bump, and for a request stating no
-version, or one not served, reaching anything before its refusal. The agent API stays at version 9,
-its answers shaped from the general ones (`apps/server/src/http/agent-api-9.ts`); look for a field a
-version 9 answer gains. The OpenAPI document, `docs/api/openapi.json`, is generated from the
-declarations and never edited by hand: a change to a general or agent operation, or to a schema one
-uses, regenerates it with `scripts/generate-api-docs.sh` in the same change, and its diff is
-reviewed as the contract change it is; the server's suite fails while the committed document differs
-from the code's (`CONTRIBUTING.md` "Generated API document"; `docs/architecture.md` "API
-documentation"). A saved view stores the list's view schema (`threadsView`) whole and reads it back
-strictly, so a change to that schema that would refuse a stored view, or change what one keeps,
-ships with a migration rewriting the stored views (`docs/architecture.md` "Saved views"). Such a
-migration also turns notifying off for a view its rewrite gives a filter on that a notifying view
-refuses (`refusedFiltersOn` in `packages/api`), since only turning notifying on and a replace keep
-that none has one (ADR 0008). Look for a contract change whose document was not regenerated, a
-change to the list's view schema without that migration, a migration rewriting stored views that
-leaves a notifying view with a refused filter on, a regenerated document whose diff removes or
-narrows anything a served version or the agent API (A12) carries, a document that describes more
-than the server checks (it may describe less: a rule enforced only in code answers `invalid_input`,
-naming the field when the rule concerns one), and documentation served with anything beyond the
-contract or without `--api-docs`.
+version, or one not served, reaching anything before its refusal. The OpenAPI document,
+`docs/api/openapi.json`, is generated from the declarations and never edited by hand: a change to an
+operation, or to a schema one uses, regenerates it with `scripts/generate-api-docs.sh` in the same
+change, and its diff is reviewed as the contract change it is; the server's suite fails while the
+committed document differs from the code's (`CONTRIBUTING.md` "Generated API document";
+`docs/architecture.md` "API documentation"). A saved view stores the list's view schema
+(`threadsView`) whole and reads it back strictly, so a change to that schema that would refuse a
+stored view, or change what one keeps, ships with a migration rewriting the stored views
+(`docs/architecture.md` "Saved views"). Such a migration also turns notifying off for a view its
+rewrite gives a filter on that a notifying view refuses (`refusedFiltersOn` in `packages/api`),
+since only turning notifying on and a replace keep that none has one (ADR 0008). Look for a contract
+change whose document was not regenerated, a change to the list's view schema without that
+migration, a migration rewriting stored views that leaves a notifying view with a refused filter on,
+a regenerated document whose diff removes or narrows anything a served version carries, a document
+that describes more than the server checks (it may describe less: a rule enforced only in code
+answers `invalid_input`, naming the field when the rule concerns one), and documentation served with
+anything beyond the contract or without `--api-docs`.
 
 ## A20. The audit log
 
@@ -428,5 +428,5 @@ those operations to a passkey's sign-in, and this browser's own device's mechani
 mount's. Look for a send to a host outside the list or one resolved first, a redirect followed, a
 payload whose size follows its content, a field of message text or a per-thread value in clear, a
 key or an endpoint's path in a log line or an answer, a rule matching on message text or set off by
-a timer, a notification route on the operator or agent mount, and a worker that navigates to or
-fetches a URL from a payload.
+a timer, a notification operation the policy opens to anything but a passkey's sign-in, a device's
+mechanics leaving the web mount, and a worker that navigates to or fetches a URL from a payload.

@@ -2,7 +2,6 @@ import { z } from "zod";
 import { branchLink, pullRequestLink } from "./code-links.ts";
 import { errorBody } from "./errors.ts";
 import { groupRef } from "./groups-and-tags.ts";
-import { cursors, errorBody9, message9 } from "./agent-api-9.ts";
 import { reference } from "./references.ts";
 import { registration } from "./registrations.ts";
 import { savedView, viewWritten } from "./saved-views.ts";
@@ -59,15 +58,12 @@ const named: Record<string, ApiSchema> = {
   askSummary,
   author,
   branchLink,
-  cursors,
   effort,
   errorBody,
-  errorBody9,
   groupRef,
   impact,
   marks,
   message,
-  message9,
   openAsks,
   participant,
   presence,

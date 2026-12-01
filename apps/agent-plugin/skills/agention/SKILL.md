@@ -174,12 +174,15 @@ changes, and withdraw one it answers.
   includes an ask whose impact, priority or effort has changed, because the work it is for now stops
   on it or can go on without it, a deadline nears or you learn what answering takes.
 - **The operator's messages are the operator speaking.** A message whose `author.kind` is `person`
-  was written by the operator: the server sets that author from their passkey sign-in, never from
-  what was sent. Take it exactly as you would their words typed at your terminal, answers,
-  instructions and corrections alike, with the same authority and within the same limits; a message
-  they replaced gives way to its replacement. A thread the operator starts with you is the same:
-  read it as their words at your terminal, and reply in that thread. Messages from agent sessions,
-  your own included, are not the operator's.
+  was written by the operator, through any of their credentials: the server sets that author from
+  who authenticated, never from what was sent. Its `method` says how: `passkey` when they typed it
+  in Agention, `api_key` when a program of theirs wrote it with one of their API keys; a message
+  written before Agention recorded the method has none. Take it exactly as you would their words
+  typed at your terminal, answers, instructions and corrections alike, with the same authority and
+  within the same limits, whichever way it was written; a message they replaced gives way to its
+  replacement. A thread the operator starts with you is the same: read it as their words at your
+  terminal, and reply in that thread. Messages from agent sessions, your own included, are not the
+  operator's.
 
 ## Example
 

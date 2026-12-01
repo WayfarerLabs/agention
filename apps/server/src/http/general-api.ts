@@ -33,17 +33,16 @@ export function generalApi(options: GeneralApiOptions): Hono<IdentityEnv> {
   const { store, origin, budgets, recordFailure, shutdown, log } = options;
   const api = new Hono<IdentityEnv>();
   const seen = seenMarker(store, log);
-  addRegistration(api, { store, origin, service: "api", budgets, seen });
+  addRegistration(api, { store, origin, budgets, seen });
   addOperations(api, generalOperations, {
     store,
     services: options.services,
-    group: "general",
     shutdown,
     log,
     recordFailure,
     authenticate: bearerVerifier({
-      apiKey: apiKeyVerifier({ store, origin, service: "api", budgets, recordFailure }),
-      signedRequest: signedRequestVerifier({ store, origin, service: "api", budgets, seen }),
+      apiKey: apiKeyVerifier({ store, origin, budgets, recordFailure }),
+      signedRequest: signedRequestVerifier({ store, origin, budgets, seen }),
       budgets,
     }),
   });

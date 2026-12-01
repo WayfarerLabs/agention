@@ -1,7 +1,7 @@
 import { readdirSync, realpathSync, writeFileSync } from "node:fs";
 import { open } from "node:fs/promises";
 import path from "node:path";
-import { agentApi, agentApiHeader, maxLinks, maxUrlLength } from "@wayfarerlabs/agention-api";
+import { maxLinks, maxUrlLength } from "@wayfarerlabs/agention-api";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { maxResultBytes } from "./fit.ts";
 import { agent, BridgeHarness, session, type TestBridge } from "./test-harness.ts";
@@ -9,11 +9,15 @@ import { agent, BridgeHarness, session, type TestBridge } from "./test-harness.t
 // The agent compatibility suite, which CONTRIBUTING.md "The agent API"
 // describes: each released bridge that scripts/check-agent-compatibility.sh
 // installs, under its version in AGENTION_RELEASED_BRIDGES, against the
-// server at HEAD. A release stating an agent API version below the oldest
-// the server serves is refused with the answer to update the plugin; every
-// other release works through every tool. The server starts with another
+// server at HEAD, decided by where its first request goes. A release calling
+// the agent API, which the server no longer serves, is refused with the
+// answer to update the plugin, recording nothing; a release calling the
+// general API works through every tool. The server starts with another
 // session's threads, so a thread's number differs from its number within the
 // session.
+
+// isAgentApiPath says whether a path is the agent API's.
+const isAgentApiPath = (pathname: string) => /^\/api\/agent(?:\/|$)/.test(pathname);
 
 const releases = process.env.AGENTION_RELEASED_BRIDGES;
 if (releases === undefined || releases === "") {
@@ -61,34 +65,51 @@ describe.each(versions)("the bridge released as %s", (version) => {
   });
 
   it(
-    "works through every tool against this server, or is refused below the oldest version served",
+    "works through every tool against this server, or is refused calling the agent API",
     { timeout: 60_000 },
     async () => {
       expect(bridge.client.getServerVersion()?.version).toBe(version);
 
-      // The version the release states on its first call, which decides what
-      // the server lets it do.
-      const stated = new Set<string>();
+      // Where the release sends its first request, which decides what the
+      // server lets it do.
+      const paths: string[] = [];
       harness.beforeRequest = (request) => {
-        if (new URL(request.url).pathname.startsWith("/api/agent/")) {
-          stated.add(request.headers.get(agentApiHeader) ?? "1");
-        }
+        paths.push(new URL(request.url).pathname);
       };
+      const before = recorded(harness);
       const registered = await bridge.call("register");
-      harness.beforeRequest = undefined;
-      expect(stated.size).toBe(1);
-      if (BigInt([...stated][0] ?? "1") < agentApi.oldest) {
-        expect(registered.isError).toBe(true);
-        expect((registered.json as { error?: { code: string } }).error?.code).toBe(
-          "unsupported_version",
-        );
-        expect(harness.registrations().filter((each) => each.status === "pending")).toEqual([]);
+      expect(paths.length).toBeGreaterThan(0);
+      if (isAgentApiPath(paths[0] ?? "")) {
+        const listed = await bridge.call("thread_list");
+        // A release relays the refusal as the server's only when the version
+        // the server states is not below its own; otherwise it answers in
+        // its own words, with no code.
+        for (const refused of [registered, listed]) {
+          expect(refused.isError).toBe(true);
+          expect((refused.json as { error?: { code: string } }).error?.code).toBe(
+            "unsupported_version",
+          );
+        }
+        expect(paths.every(isAgentApiPath)).toBe(true);
+        expect(recorded(harness)).toEqual(before);
         return;
       }
+      harness.beforeRequest = undefined;
       await driveEveryTool(harness, bridge, registered.json);
     },
   );
 });
+
+// recorded reads what a call could record: its registrations, its audit
+// events, failures included, and its sessions seen.
+function recorded(harness: BridgeHarness): unknown {
+  const { db } = harness.server.fixture;
+  return {
+    registrations: db.prepare("SELECT * FROM registrations").all(),
+    audit: db.prepare("SELECT count(*) AS n FROM audit_events").get(),
+    seen: db.prepare("SELECT last_seen_at FROM sessions").all(),
+  };
+}
 
 // driveEveryTool works a release that the server serves through every tool
 // it has, with the fields it sends.
@@ -165,8 +186,11 @@ async function driveEveryTool(
       },
     ],
   });
-  expect(await call("thread_read", { thread_id: id(1), through: 2 })).toEqual({
-    cursors: { requester: 2, audience: 2 },
+  expect(await call("thread_read", { thread_id: id(1), through: 2 })).toMatchObject({
+    participants: [
+      { role: "requester", read_through: 2 },
+      { role: "audience", read_through: 2 },
+    ],
   });
 
   // A withdrawal, a replacement that withdraws again, and a stale write,

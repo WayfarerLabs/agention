@@ -57,11 +57,11 @@ it("keeps every secret and all content out of the log", async () => {
 
   // An agent's writes, with a marker in each content field, and its token.
   const agent = await harness.approvedAgent("builder", "main");
-  const file = await uploaded(harness, "agent", agent, Buffer.from(`${marker}-bytes`), {
+  const file = await uploaded(harness, "session", agent, Buffer.from(`${marker}-bytes`), {
     name: `${marker}-file.txt`,
   });
   keep(await harness.token(agent));
-  const created = await harness.agent(
+  const created = await harness.signed(
     agent,
     "POST",
     "/s/builder/main/threads",
@@ -77,7 +77,7 @@ it("keeps every secret and all content out of the log", async () => {
     }),
   );
   expect(codeOf(created)).toBe("ok");
-  await harness.agent(agent, "POST", "/s/builder/main/status", {
+  await harness.signed(agent, "POST", "/s/builder/main/status", {
     title: `${marker}-status-title`,
     goal: `${marker}-goal`,
     note: `${marker}-status-note`,

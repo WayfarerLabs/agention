@@ -1,6 +1,5 @@
 import {
-  type AgentTokenClaims,
-  agentTokenClaims,
+  type BoundTokenClaims,
   boundTokenClaims,
   type PublicKey,
   publicKey,
@@ -13,23 +12,24 @@ import { findRegistrationByKey } from "../store/index.ts";
 
 // Agents authenticate every request with a token they mint themselves: a
 // compact JWS signed with the session's Ed25519 key, whose header names the
-// key (kid, the base64url public key) and whose claims bind it to this
-// server's origin (aud) for a few minutes (exp); on the general API, to the
-// general API's audience and to the one request it was made for (htm, htu).
-// The server issues and stores no token; it checks each one against the
-// public key it was registered with. Each refusal names what to fix: the
-// key, the token or the clock.
+// key (kid, the base64url public key) and whose claims bind it to the
+// general API's audience (aud) and to the one request it was made for (htm,
+// htu) for a few minutes (exp). The server issues and stores no token; it
+// checks each one against the public key it was registered with. Each
+// refusal names what to fix: the key, the token or the clock.
 
 // A token may expire at most this far ahead of the server's clock: the bridge
-// asks for two minutes, which leaves two minutes of clock skew either way.
+// asks for two minutes, so the agent machine's clock may be up to 120
+// seconds behind the server's or 180 seconds ahead.
 export const maxTokenLifetime = 300_000;
 
-// What a token must be made for. The agent API takes a token for its audience,
-// the server's origin, for any request until it expires. The general API takes
-// one only for its own audience and for the request it arrived on: its method
-// and its URL without the query, which a token names as htm and htu.
-export type TokenBinding =
-  { audience: string } | { audience: string; request: { method: string; url: string } };
+// What a token must be made for: the general API's audience and the request
+// it arrived on, its method and its URL without the query, which a token
+// names as htm and htu.
+export interface TokenBinding {
+  audience: string;
+  request: { method: string; url: string };
+}
 
 // keyIdOf reads the token from an Authorization header and returns the key its
 // header names, after checking the shape and that it claims EdDSA.
@@ -70,14 +70,11 @@ async function verifySignedBy(
     throw unauthenticated("the agent token is not signed by the key its kid names");
   }
   const decoded = new TextDecoder().decode(payload);
-  const claims = "request" in binding ? boundClaims(decoded, binding) : agentClaims(decoded);
+  const claims = boundClaims(decoded, binding);
   if (claims.aud !== binding.audience) {
     throw unauthenticated(
-      "request" in binding
-        ? `the agent token is for another audience; this server's general API takes ` +
-            `tokens for ${binding.audience}`
-        : `the agent token is for another server; this server's origin is ${binding.audience}, ` +
-            "so set AGENTION_URL to it",
+      `the agent token is for another audience; this server's general API takes ` +
+        `tokens for ${binding.audience}`,
     );
   }
   const expires = claims.exp * 1000;
@@ -89,21 +86,9 @@ async function verifySignedBy(
   }
 }
 
-// agentClaims reads the claims of a token for the agent API.
-function agentClaims(decoded: string): AgentTokenClaims {
-  try {
-    return agentTokenClaims.parse(JSON.parse(decoded));
-  } catch {
-    throw unauthenticated("the agent token's claims need aud, a string, and exp, a number");
-  }
-}
-
-// boundClaims reads the claims of a token for the general API, which must name
-// the request it arrived on.
-function boundClaims(
-  decoded: string,
-  binding: { request: { method: string; url: string } },
-): AgentTokenClaims {
+// boundClaims reads a token's claims, which must name the request it arrived
+// on.
+function boundClaims(decoded: string, binding: TokenBinding): BoundTokenClaims {
   let claims;
   try {
     claims = boundTokenClaims.parse(JSON.parse(decoded));

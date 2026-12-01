@@ -42,7 +42,7 @@ export interface RequestOrigin {
   method: "GET" | "HEAD" | "POST";
   path: string;
   route: string;
-  service: "web" | "agent" | "api";
+  service: "web" | "api";
   serverOrigin: string;
 }
 

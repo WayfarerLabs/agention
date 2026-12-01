@@ -4,8 +4,8 @@
 import { Client, InMemoryTransport } from "@modelcontextprotocol/client";
 import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
 import {
-  agentApi,
-  agentApiHeader,
+  generalApi,
+  generalApiHeader,
   type PublicKey,
   publicKey,
   type UploadResult,
@@ -25,8 +25,8 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { getCACertificates, setDefaultCACertificates } from "node:tls";
 import { fileURLToPath } from "node:url";
-import { AgentApi } from "./agent-api.ts";
 import { type BridgeEnvironment, createBridge } from "./bridge.ts";
+import { GeneralApi } from "./general-api.ts";
 import { KeyFile, type SessionKey } from "./key-file.ts";
 
 // The server's certificate, made once for the test file, which this process
@@ -42,11 +42,12 @@ export const session = "main";
 export const sourceEntry = fileURLToPath(new URL("main.ts", import.meta.url));
 
 // serverJson answers a request in place of the server, as this release's
-// server would: with the JSON given, stating the agent API version it speaks.
+// server would: with the JSON given, stating the general API version it
+// speaks.
 export function serverJson(body: unknown, status = 200): Response {
   return Response.json(body, {
     status,
-    headers: { [agentApiHeader]: String(agentApi.version) },
+    headers: { [generalApiHeader]: String(generalApi.version) },
   });
 }
 
@@ -305,15 +306,15 @@ export class BridgeHarness {
     }
   }
 
-  // asAgent acts as the agent of the session without a bridge: the agent API,
-  // signing with the key the bridges keep on disk for it and the server's
-  // clock.
-  asAgent(): { api: AgentApi; key: SessionKey } {
+  // asAgent acts as the agent of the session without a bridge: the general
+  // API, signing with the key the bridges keep on disk for it and the
+  // server's clock.
+  asAgent(): { api: GeneralApi; key: SessionKey } {
     const key = new KeyFile(this.home, this.#origin, { agent, session }).read();
     if (key === undefined) {
       throw new Error("the session has no key on disk");
     }
-    const api = new AgentApi({ origin: this.#origin, clock: () => this.server.fixture.now });
+    const api = new GeneralApi({ origin: this.#origin, clock: () => this.server.fixture.now });
     return { api, key };
   }
 

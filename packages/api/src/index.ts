@@ -1,6 +1,3 @@
-export * from "./agent-api.ts";
-// The agent API at version 9, until it is no longer served.
-export * from "./agent-api-9.ts";
 export * from "./api-keys.ts";
 export * from "./attention.ts";
 export * from "./bounds.ts";

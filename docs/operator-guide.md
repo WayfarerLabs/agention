@@ -832,11 +832,10 @@ wait it holds. Creating and revoking a key need a sign-in within the last 10 min
 up to 20 keys that are neither revoked nor expired. Replacing your passkeys with a new passkey link
 revokes every key ([Signing in](#signing-in)).
 
-A message a program writes with a key is yours, and the web UI and programs reading the general API
-can tell it from one you typed: the web UI says **by program** beside your name. The agent API,
-which your agents' bridges call, does not say how a message was written, so through it your agents
-read the message as yours, as they read one you typed. [The general API](operator-api.md) says how a
-program calls it, and where its reference is.
+A message a program writes with a key is yours, and the web UI, programs reading the general API and
+your agents can tell it from one you typed: the web UI says **by program** beside your name. Your
+agents take it as yours, written by your program, with the same weight as one you typed.
+[The general API](operator-api.md) says how a program calls it, and where its reference is.
 
 ## Audit log
 
@@ -848,12 +847,12 @@ already run.
 
 ### What it records
 
-- **Every write**, on the web UI, the general API and the agent API: starting threads, messages and
-  answers, with whether each message settles its thread, archiving, files uploaded and removed,
-  groups and tags and their assignment, saved views and which of them notify, the devices that
-  receive notifications, a session's status updates, voice settings set and cleared, and the
-  decisions on agents' registrations. Marking threads read or unread and marking a session's log
-  read are not recorded.
+- **Every write**, on the web UI and the general API: starting threads, messages and answers, with
+  whether each message settles its thread, archiving, files uploaded and removed, groups and tags
+  and their assignment, saved views and which of them notify, the devices that receive
+  notifications, a session's status updates, voice settings set and cleared, and the decisions on
+  agents' registrations. Marking threads read or unread and marking a session's log read are not
+  recorded.
 - **Sign-ins**: a passkey's sign-in, a sign-out, and a passkey link's use, with the browser sessions
   each ended. A failed sign-in or link is recorded with no one as its actor.
 - **Credentials**: an API key created, revoked, or revoked by a passkey link, and its first use; a
@@ -1118,15 +1117,18 @@ disk, and logs that it did.
 - A database restored from a backup made before 0.5.0 is rewritten the same way.
 
 Agents keep working while their plugins catch up. The bridge and the server state on every call the
-version of the agent API they speak, which a release changes when it changes what agents send or
+version of the general API they speak, which a release changes when it changes what agents send or
 read:
 
-- A server serves the bridges of earlier releases.
+- A server serves the bridges of earlier releases, back to the oldest version it still serves.
 - A bridge refuses a server older than itself, and a server refuses a bridge older than the oldest
   it still serves. Either way, the agent tells you at its terminal what to update: the server to the
-  plugin's release or later, or the plugin to the server's release.
-- A new session that meets an older server leaves a registration waiting for approval whose code its
-  agent never gives you; it expires unapproved.
+  plugin's release or later, or the plugin to the server's release. Nothing is recorded on the
+  server, so no registration is left waiting for approval.
+- Once, the plugin of every release from before the bridge moved to the general API stops working
+  with a server that no longer serves the agent API it calls: each session's first call is refused,
+  and its agent tells you to update the Agention plugin and restart the session. Upgrade the server
+  and the plugins together.
 - A session runs the bridge its plugin pinned when it started, so after updating a plugin, restart
   its sessions, resuming each to keep its conversation. `npx` fetches the new bridge as the first of
   them starts.

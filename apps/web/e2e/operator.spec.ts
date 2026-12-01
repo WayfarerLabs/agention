@@ -50,7 +50,7 @@ import type {
   PublicKey,
   RegistrationState,
   SessionStatus,
-  ThreadGetResult9,
+  ThreadGetResult,
   WriteResult,
 } from "@wayfarerlabs/agention-api";
 import { registrationCode } from "@wayfarerlabs/agention-api/registration-code";
@@ -154,6 +154,11 @@ const tab = (label: string) =>
   });
 
 const showList = () => tab("Threads").click();
+
+// readThrough is how far a thread's party in a role has read, from the
+// thread's participants.
+const readThrough = (read: ThreadGetResult, role: "requester" | "audience") =>
+  read.participants.find((each) => each.role === role)?.read_through;
 // Settings' navigation of its sections.
 const settings = () => page.getByRole("navigation", { name: "Settings" });
 
@@ -320,7 +325,7 @@ test("the operator answers two asks in one message, and the agent reads the answ
   await expect(answered.locator(".event").last()).not.toContainText("Other");
   await expect(tag.getByText("Tag with the next one.")).toBeVisible();
 
-  const read = await agent.send<ThreadGetResult9>("GET", "/t/1");
+  const read = await agent.send<ThreadGetResult>("GET", "/t/1");
   expect(read.body.thread.title).toBe(title);
   expect(read.body.messages[0]).toMatchObject({ text, detail });
   expect(read.body.messages.at(-1)).toMatchObject({
@@ -345,7 +350,7 @@ test("a write the agent overtakes keeps the draft and sends after one action", a
   const draft = "Thanks; holding until Monday.";
   await page.getByLabel("Message", { exact: true }).fill(draft);
 
-  const before = await agent.send<ThreadGetResult9>("GET", "/t/1");
+  const before = await agent.send<ThreadGetResult>("GET", "/t/1");
   const overtaking = await agent.send<WriteResult>("POST", "/t/1/messages", {
     request_id: "agent-note-1",
     seen_through: before.body.thread.last_seq,
@@ -361,9 +366,9 @@ test("a write the agent overtakes keeps the draft and sends after one action", a
   await expect(stale).toHaveCount(0);
   await expect(page.getByRole("region", { name: "Reply" }).getByRole("status")).toBeVisible();
 
-  const read = await agent.send<ThreadGetResult9>("GET", "/t/1");
+  const read = await agent.send<ThreadGetResult>("GET", "/t/1");
   expect(read.body.messages.at(-1)).toMatchObject({ author: { kind: "person" }, text: draft });
-  expect(read.body.cursors.audience).toBe(read.body.thread.last_seq);
+  expect(readThrough(read.body, "audience")).toBe(read.body.thread.last_seq);
 });
 
 test("a draft comes back after the Sessions tab and a reload, until Discard draft forgets it", async () => {
@@ -538,8 +543,11 @@ test("opening a thread reads it, and marking it unread from a message returns it
   await page.getByRole("heading", { name: "Release notes are up" }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("#3 Release notes are up");
   await expect
-    .poll(async () => (await agent.send<ThreadGetResult9>("GET", "/t/3")).body.cursors)
-    .toEqual({ requester: 1, audience: 1 });
+    .poll(async () => {
+      const { body } = await agent.send<ThreadGetResult>("GET", "/t/3");
+      return [readThrough(body, "requester"), readThrough(body, "audience")];
+    })
+    .toEqual([1, 1]);
   await expect(tab("Threads")).toHaveAccessibleName("Threads");
 
   // The message's options open below their button; a tap on the text beside
@@ -564,8 +572,8 @@ test("opening a thread reads it, and marking it unread from a message returns it
   const row = page.getByRole("link", { name: /Release notes are up/ });
   await expect(row.getByTitle("1 of 1 message unread")).toBeVisible();
   await expect(tab("Threads")).toHaveAccessibleName(/^Threads\s*1\b/);
-  const read = await agent.send<ThreadGetResult9>("GET", "/t/3");
-  expect(read.body.cursors.audience).toBe(0);
+  const read = await agent.send<ThreadGetResult>("GET", "/t/3");
+  expect(readThrough(read.body, "audience")).toBe(0);
 });
 
 test("archiving a thread takes it off the list until archived threads are included", async () => {
@@ -1240,7 +1248,7 @@ test("the sessions view shows a session's status and log, and starts a thread th
   const id = Number(new URL(page.url()).pathname.split("/").at(-1));
 
   // The agent reads the thread as the operator's own words.
-  const read = await agent.send<ThreadGetResult9>("GET", `/t/${id}`);
+  const read = await agent.send<ThreadGetResult>("GET", `/t/${id}`);
   expect(read.body.messages[0]?.author.kind).toBe("person");
   expect(read.body.messages[0]?.attachments?.map((each) => each.name)).toEqual(["plan.txt"]);
   expect(read.body.thread.title).toBe("Keep the archive");

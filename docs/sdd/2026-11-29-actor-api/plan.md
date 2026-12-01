@@ -115,25 +115,30 @@ every protection of FRD A4 holds in tests from both mounts.
 
 ## Delivery 4: the bridge on the general API, and the cutover
 
-- [ ] `bridge-lld.md`: the bridge's requests to `/api/` at version 10 with bound tokens, the tools'
-      answers kept, telling an older server by a missing `Agention-API`, the usage skill's rule, and
-      the agent API's removal.
-- [ ] The bridge calling the general API, its tools' names and meaning unchanged, failing clearly
-      against an older server.
-- [ ] The agent API no longer served, `/api/agent/` answering every request with the version refusal
+- [x] `bridge-lld.md`: the bridge's requests to `/api/` at version 10 with bound tokens, the tools'
+      answers passing the general answers through, telling an older server by a missing
+      `Agention-API`, the usage skill's rule, and the agent API's removal (agention#230).
+- [x] The bridge calling the general API, its tools' names and meaning unchanged, failing clearly
+      against an older server (agention#230).
+- [x] The agent API no longer served, `/api/agent/` answering every request with the version refusal
       before anything it sent is recorded, with the fix to update the plugin and restart the session
-      (FRD C1).
-- [ ] The usage skill's rule (FRD P2), keyed on the author with the method said, without "from their
-      passkey sign-in", regenerated into both plugins.
-- [ ] Permanent docs: `docs/architecture.md` "Agent bridge"; the operator guide where it states what
-      agents trust and how to update the plugin; CONTRIBUTING "The agent API";
-      `apps/bridge/README.md`.
-- [ ] Live run on Claude Code and Codex: register, approve, threads, files, the wait, a message
+      (FRD C1) (agention#230).
+- [x] The usage skill's rule (FRD P2), keyed on the author with the method said, without "from their
+      passkey sign-in", regenerated into both plugins (agention#230).
+- [x] Permanent docs: `docs/architecture.md` "Agent bridge", "HTTP API", "Agent operations",
+      "Versions of the APIs" and "Agent tokens"; the operator guide where it states what agents
+      trust and how to update the plugin; CONTRIBUTING "The agent API"; `apps/bridge/README.md`;
+      `SECURITY.md`; `docs/review-checklist.md`; `docs/live-testing.md`;
+      `docs/development-context.md`; `docs/tunnel.md`; `docs/api/openapi.json` (agention#230).
+- [x] Live run on Claude Code and Codex: register, approve, threads, files, the wait, a message
       written with an API key read by the agent as the operator's, written by their program, and a
-      plugin from before this delivery refused with its fix.
+      plugin from before this delivery refused with its fix. Run on Claude Code, the released v0.8.0
+      bridge and plugin refused there too; Codex, which cannot load a plugin for one run without
+      changing the host's installed one, covered by a static check of its rendered plugin and the
+      bridge both hosts share, as the operator ruled (FRD ruling 13) (agention#230).
 
-Done when both hosts drive every tool through the general API live, and an older plugin is refused
-with its fix.
+Done when Claude Code drives every tool through the general API live, Codex is covered as FRD ruling
+13 settles, and an older plugin is refused with its fix.
 
 ## Closeout
 

@@ -5,7 +5,7 @@ import { once } from "node:events";
 import { createServer as createTcpServer, type Socket } from "node:net";
 import { getCACertificates, setDefaultCACertificates } from "node:tls";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { connectTimeout } from "./agent-api.ts";
+import { connectTimeout } from "./general-api.ts";
 import { BridgeHarness, certificate } from "./test-harness.ts";
 
 // Bridges that reach the server through AGENTION_CONNECT, as through a

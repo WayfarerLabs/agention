@@ -1,4 +1,4 @@
-import { agentApi, agentApiHeader, maxFileBytes } from "@wayfarerlabs/agention-api";
+import { generalApi, generalApiHeader, maxFileBytes } from "@wayfarerlabs/agention-api";
 import { Deadlines } from "@wayfarerlabs/agention/src/http/deadlines.ts";
 import { generateKeyPairSync } from "node:crypto";
 import { once } from "node:events";
@@ -12,7 +12,7 @@ import path from "node:path";
 import { PassThrough, Writable } from "node:stream";
 import { setTimeout as delay } from "node:timers/promises";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { AgentApi, answerTimeout, transferIdle, uploadDrainFloor } from "./agent-api.ts";
+import { GeneralApi, answerTimeout, transferIdle, uploadDrainFloor } from "./general-api.ts";
 import { ApiFailure, BridgeError } from "./errors.ts";
 import type { SessionKey } from "./key-file.ts";
 import { certificate } from "./test-harness.ts";
@@ -49,7 +49,7 @@ async function serve(handler: (request: IncomingMessage, response: ServerRespons
   server = createServer({ cert: certificate.cert, key: certificate.key }, handler);
   await new Promise<void>((resolve) => server?.listen(0, "127.0.0.1", resolve));
   const { port } = server.address() as { port: number };
-  return new AgentApi({ origin: `https://localhost:${port}`, clock: Date.now });
+  return new GeneralApi({ origin: `https://localhost:${port}`, clock: Date.now });
 }
 
 // sparseFile opens a file of a size that reads as zeros.
@@ -61,7 +61,7 @@ async function sparseFile(size: number): Promise<{ handle: FileHandle; size: num
   return { handle: file, size };
 }
 
-const upload = (api: AgentApi, handle: FileHandle, size: number) =>
+const upload = (api: GeneralApi, handle: FileHandle, size: number) =>
   api.upload(key, {
     path: "/s/builder/main/uploads",
     query: { name: "upload.bin" },
@@ -114,7 +114,7 @@ describe("a request", () => {
     server?.on("connection", (socket: Socket) => opened.push(socket.remotePort));
     // At an IP address, so a connection the call opened would connect at
     // once, with no lookup first.
-    const api = new AgentApi({
+    const api = new GeneralApi({
       origin: `https://localhost:${port}`,
       connectAddress: { host: "127.0.0.1", port },
       clock: Date.now,
@@ -173,7 +173,7 @@ describe("an upload", () => {
         }
       });
       incoming.on("end", () => {
-        response.writeHead(200, { [agentApiHeader]: String(agentApi.version) });
+        response.writeHead(200, { [generalApiHeader]: String(generalApi.version) });
         response.end(JSON.stringify({ stored: received }));
       });
     });
@@ -252,7 +252,7 @@ describe("a download", () => {
       answer.writeHead(200, {
         "content-type": "text/plain; charset=utf-8",
         "content-length": String(length),
-        [agentApiHeader]: String(agentApi.version),
+        [generalApiHeader]: String(generalApi.version),
       });
       answer.flushHeaders();
       response = answer;
@@ -265,7 +265,7 @@ describe("a download", () => {
     return { api, send };
   }
 
-  const download = (api: AgentApi, into: Writable) =>
+  const download = (api: GeneralApi, into: Writable) =>
     api.download(key, { path: "/t/1/messages/1/files/a.txt" }, into);
 
   it("is abandoned once its bytes stop arriving for the idle limit", async () => {
@@ -301,7 +301,7 @@ describe("a download", () => {
       answer.writeHead(200, {
         "content-type": "text/plain; charset=utf-8",
         "content-length": "10",
-        [agentApiHeader]: String(agentApi.version),
+        [generalApiHeader]: String(generalApi.version),
       });
       // Once the bridge has the answer's start, the connection ends.
       answer.write("short", () => setTimeout(() => answer.socket?.destroy(), 100));
@@ -319,7 +319,7 @@ describe("a download", () => {
       answer.writeHead(200, {
         "content-type": "text/plain; charset=utf-8",
         ...(length === undefined ? {} : { "content-length": length }),
-        [agentApiHeader]: String(agentApi.version),
+        [generalApiHeader]: String(generalApi.version),
       });
       answer.end("bytes");
     });

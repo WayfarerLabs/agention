@@ -4,7 +4,7 @@ import { canonicalOrigin } from "@wayfarerlabs/agention-api";
 import { homedir } from "node:os";
 import path from "node:path";
 import packageJson from "../package.json" with { type: "json" };
-import { AgentApi } from "./agent-api.ts";
+import { GeneralApi } from "./general-api.ts";
 import { type ConnectAddress, parseConnectAddress } from "./connect-address.ts";
 import { settingProblem } from "./errors.ts";
 import { Session, type SessionEnvironment } from "./session.ts";
@@ -112,7 +112,7 @@ function connect(options: BridgeOptions): Connection {
     }
   }
   const clock = options.clock ?? Date.now;
-  const api = new AgentApi({ origin, connectAddress, clock });
+  const api = new GeneralApi({ origin, connectAddress, clock });
   return {
     api,
     session: new Session({ api, home, environment }),

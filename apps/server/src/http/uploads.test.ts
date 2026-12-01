@@ -1,6 +1,6 @@
 import {
-  agentApiHeader,
   type ErrorBody,
+  generalApiHeader,
   maxFileBytes,
   maxPendingFiles,
   type UploadResult,
@@ -9,8 +9,8 @@ import { connect } from "node:net";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { beginUpload } from "../store/index.ts";
 import { maxBodyBytes } from "./app.ts";
-import { codeOf, json, type Mount, mountHeaders, send, upload } from "./file-test-support.ts";
-import { agentHeaders, type AgentKey, Harness, host, newThread } from "./test-harness.ts";
+import { codeOf, json, type Caller, callerHeaders, send, upload } from "./file-test-support.ts";
+import { type AgentKey, generalHeaders, Harness, host, newThread } from "./test-harness.ts";
 import { freeSpaceFloor, isUploadRequest } from "./uploads.ts";
 import { unusedThreadId } from "../store/test-fixture.ts";
 
@@ -34,13 +34,13 @@ afterEach(() => {
   harness.close();
 });
 
-const mounts: Mount[] = ["agent", "web"];
+const callers: Caller[] = ["session", "web"];
 const count = (table: string) =>
   (harness.fixture.db.prepare(`SELECT count(*) AS n FROM ${table}`).get() as { n: number }).n;
 
 describe("an upload", () => {
-  it.each(mounts)("on the %s mount answers with the pending file", async (mount) => {
-    const sent = await upload(harness, mount, agent, Buffer.from("{}"), {
+  it.each(callers)("as the %s caller, answers with the pending file", async (caller) => {
+    const sent = await upload(harness, caller, agent, Buffer.from("{}"), {
       name: "data.json",
       type: "Application/JSON; charset=utf-8",
     });
@@ -57,7 +57,7 @@ describe("an upload", () => {
   });
 
   it("takes an empty file", async () => {
-    const sent = await upload(harness, "agent", agent, new Uint8Array(0));
+    const sent = await upload(harness, "session", agent, new Uint8Array(0));
     expect([sent.status, (json(sent) as UploadResult).size]).toEqual([200, 0]);
   });
 
@@ -70,9 +70,9 @@ describe("an upload", () => {
   });
 
   it("is its writer's alone: the agent cannot name the operator's, though it is of this session", async () => {
-    await harness.agent(agent, "POST", "/s/builder/main/threads", newThread("r-1"));
+    await harness.signed(agent, "POST", "/s/builder/main/threads", newThread("r-1"));
     const operators = json(await upload(harness, "web", agent, Buffer.from("x"))) as UploadResult;
-    const named = await harness.agent(
+    const named = await harness.signed(
       agent,
       "POST",
       `/t/${harness.threadId("builder", "main", 1)}/messages`,
@@ -90,12 +90,12 @@ describe("an upload", () => {
 
   it("refuses a session it does not act for as not_found", async () => {
     await harness.approvedAgent("builder", "nightly");
-    const sent = await upload(harness, "agent", agent, Buffer.from("x"), { session: "nightly" });
+    const sent = await upload(harness, "session", agent, Buffer.from("x"), { session: "nightly" });
     expect(codeOf(sent)).toBe("not_found");
   });
 
   it("over 100 MiB by its Content-Length is 413, before anything is stored", async () => {
-    const sent = await upload(harness, "agent", agent, Buffer.from("x"), {
+    const sent = await upload(harness, "session", agent, Buffer.from("x"), {
       length: maxFileBytes + 1,
     });
     expect([sent.status, codeOf(sent)]).toEqual([413, "invalid_input"]);
@@ -108,7 +108,7 @@ describe("an upload", () => {
       "POST",
       "/api/web/s/builder/main/uploads?name=a.txt",
       {
-        ...(await mountHeaders(harness, "web", agent, "POST")),
+        ...(await callerHeaders(harness, "web", agent, "POST", "/api/web/s/builder/main/uploads")),
         "transfer-encoding": "chunked",
       },
       Buffer.from("x"),
@@ -123,7 +123,7 @@ describe("an upload", () => {
     const sent = await upload(harness, "web", agent, Buffer.from("x"));
     expect([sent.status, codeOf(sent)]).toEqual([400, "invalid_input"]);
     // The agent is another writer, with limits of its own.
-    expect((await upload(harness, "agent", agent, Buffer.from("x"))).status).toBe(200);
+    expect((await upload(harness, "session", agent, Buffer.from("x"))).status).toBe(200);
   });
 
   it("is refused as storage_full under the free-space floor, counting every writer's uploads still arriving", async () => {
@@ -140,10 +140,10 @@ describe("an upload", () => {
     );
     const size = 10;
     disk.free = freeSpaceFloor + arriving + size - 1;
-    const refused = await upload(harness, "agent", agent, Buffer.alloc(size));
+    const refused = await upload(harness, "session", agent, Buffer.alloc(size));
     expect([refused.status, codeOf(refused)]).toEqual([507, "storage_full"]);
     disk.free += 1;
-    expect((await upload(harness, "agent", agent, Buffer.alloc(size))).status).toBe(200);
+    expect((await upload(harness, "session", agent, Buffer.alloc(size))).status).toBe(200);
   });
 
   it("whose bytes differ from its Content-Length is refused, and leaves nothing", async () => {
@@ -154,22 +154,22 @@ describe("an upload", () => {
 });
 
 describe("removing an upload", () => {
-  it.each(mounts)(
-    "on the %s mount removes the writer's own, which another writer cannot",
-    async (mount) => {
-      const other: Mount = mount === "agent" ? "web" : "agent";
-      const own = json(await upload(harness, mount, agent, Buffer.from("x"))) as UploadResult;
+  it.each(callers)(
+    "as the %s caller, removes the writer's own, which another writer cannot",
+    async (caller) => {
+      const other: Caller = caller === "session" ? "web" : "session";
+      const own = json(await upload(harness, caller, agent, Buffer.from("x"))) as UploadResult;
       const others = json(await upload(harness, other, agent, Buffer.from("y"))) as UploadResult;
-      const remove = (as: Mount, ref: string) =>
-        as === "agent"
-          ? harness.agent(agent, "POST", `/s/builder/main/uploads/${ref}/remove`)
+      const remove = (as: Caller, ref: string) =>
+        as === "session"
+          ? harness.signed(agent, "POST", `/s/builder/main/uploads/${ref}/remove`)
           : harness.web("POST", `/s/builder/main/uploads/${ref}/remove`);
-      const refused = await remove(mount, others.upload);
+      const refused = await remove(caller, others.upload);
       expect([refused.status, (refused.body as ErrorBody).error.code]).toEqual([404, "not_found"]);
-      const removed = await remove(mount, own.upload);
+      const removed = await remove(caller, own.upload);
       expect([removed.status, removed.body]).toEqual([200, {}]);
       expect(count("files")).toBe(1);
-      const again = await remove(mount, own.upload);
+      const again = await remove(caller, own.upload);
       expect([again.status, (again.body as ErrorBody).error.code]).toEqual([404, "not_found"]);
     },
   );
@@ -188,7 +188,13 @@ describe("the body bounds", () => {
       "POST",
       `/api/web/t/${unusedThreadId}/read`,
       {
-        ...(await mountHeaders(harness, "web", agent, "POST")),
+        ...(await callerHeaders(
+          harness,
+          "web",
+          agent,
+          "POST",
+          `/api/web/t/${unusedThreadId}/read`,
+        )),
         "content-type": "application/json",
         "content-length": String(maxBodyBytes + 1),
       },
@@ -198,7 +204,7 @@ describe("the body bounds", () => {
   });
 
   it.each([
-    ["POST", "/api/agent/s/builder/main/uploads", true],
+    ["POST", "/api/agent/s/builder/main/uploads", false],
     ["POST", "/api/web/s/builder/main/uploads?name=a.txt", true],
     ["POST", "/api/s/builder/main/uploads?name=a.txt", true],
     ["POST", "/api/s/builder/main/uploads", true],
@@ -236,9 +242,7 @@ describe("a refused upload over a real connection", () => {
       "content-length": String(50 * 1024 * 1024),
       ...headers,
     }).map(([name, value]) => `${name}: ${value}\r\n`);
-    socket.write(
-      `POST /api/agent/s/builder/main/uploads?name=big.bin HTTP/1.1\r\n${lines.join("")}\r\n`,
-    );
+    socket.write(`POST /api/s/builder/main/uploads?name=big.bin HTTP/1.1\r\n${lines.join("")}\r\n`);
     const piece = Buffer.alloc(64 * 1024);
     let open = true;
     void closed.then(() => (open = false));
@@ -258,15 +262,11 @@ describe("a refused upload over a real connection", () => {
     const listening = await harness.listen();
     try {
       const { port } = listening.address;
-      const token = `Bearer ${await harness.token(agent)}`;
-      const unauthenticated = await refusedAfter(port, agentHeaders);
-      const unversioned = await refusedAfter(port, {
-        authorization: token,
-        [agentApiHeader]: "999",
-      });
+      const signed = await harness.signedHeaders(agent, "POST", "/api/s/builder/main/uploads");
+      const unauthenticated = await refusedAfter(port, generalHeaders);
+      const unversioned = await refusedAfter(port, { ...signed, [generalApiHeader]: "999" });
       const oversized = await refusedAfter(port, {
-        ...agentHeaders,
-        authorization: token,
+        ...signed,
         "content-length": String(maxFileBytes + 1),
       });
       expect([unauthenticated.status, unversioned.status, oversized.status]).toEqual([

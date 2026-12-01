@@ -7,7 +7,7 @@ import { authenticateApiKey } from "../auth/api-keys.ts";
 import { resumeBrowserSession } from "../auth/browser-sessions.ts";
 import { sameSecret } from "../auth/secrets.ts";
 import { unauthenticated } from "../errors.ts";
-import type { Identity, RequestOrigin } from "../identity.ts";
+import type { Identity } from "../identity.ts";
 import type { Store } from "../store/index.ts";
 import { requestOrigin } from "./origin.ts";
 import type { RateBudgets } from "./rates.ts";
@@ -48,21 +48,20 @@ export function passkeyVerifier(options: {
   };
 }
 
-// apiKeyVerifier authenticates an API key sent as a bearer token. A failed
-// authentication spends the shared failed-key budget; a live key spends only
-// its own. A key the server found but refused, as revoked or expired, is
-// recorded once it has spent its token; any other failure names no key, and
-// is not.
+// apiKeyVerifier authenticates an API key sent as a bearer token on the
+// general API. A failed authentication spends the shared failed-key budget;
+// a live key spends only its own. A key the server found but refused, as
+// revoked or expired, is recorded once it has spent its token; any other
+// failure names no key, and is not.
 export function apiKeyVerifier(options: {
   store: Store;
   origin: string;
-  service: RequestOrigin["service"];
   budgets: RateBudgets;
   recordFailure: FailureRecorder;
 }): Verifier {
-  const { store, origin: serverOrigin, service, budgets, recordFailure } = options;
+  const { store, origin: serverOrigin, budgets, recordFailure } = options;
   return async (c) => {
-    const origin = requestOrigin(c, service, serverOrigin);
+    const origin = requestOrigin(c, "api", serverOrigin);
     const { identity, keyId } = await budgets.spendOnFailure(
       "failedKeyAuth",
       async () => authenticateApiKey(store, c.req.header("authorization"), origin),
@@ -85,43 +84,39 @@ export function apiKeyVerifier(options: {
 // made for: the general API at the server's origin.
 export const generalApiAudience = (origin: string): string => `${origin}/api/`;
 
-// bindingOf says what a signed request on the service must be made for: on
-// the agent API, its audience alone; on the general API, its audience and the
-// request it arrived on: its method as sent, HEAD included, and its URL at
-// the server's origin without the query, the path as the request sent it,
-// percent-encoding included and never decoded, its dot segments resolved as
-// a URL parser resolves them.
-export function bindingOf(c: Context, service: "agent" | "api", origin: string): TokenBinding {
-  return service === "agent"
-    ? { audience: origin }
-    : {
-        audience: generalApiAudience(origin),
-        request: { method: c.req.raw.method, url: `${origin}${new URL(c.req.url).pathname}` },
-      };
+// bindingOf says what a signed request must be made for: the general API's
+// audience and the request it arrived on: its method as sent, HEAD included,
+// and its URL at the server's origin without the query, the path as the
+// request sent it, percent-encoding included and never decoded, its dot
+// segments resolved as a URL parser resolves them.
+export function bindingOf(c: Context, origin: string): TokenBinding {
+  return {
+    audience: generalApiAudience(origin),
+    request: { method: c.req.raw.method, url: `${origin}${new URL(c.req.url).pathname}` },
+  };
 }
 
-// signedRequestVerifier authenticates a request signed by a session's key,
-// which must belong to an approved registration, its token made as the
-// service binds it. A failed authentication spends the shared
+// signedRequestVerifier authenticates a request on the general API signed by
+// a session's key, which must belong to an approved registration, its token
+// made for that request. A failed authentication spends the shared
 // failed-authentication budget; a key that verifies spends only its own, and
 // marks its session seen, through seen, before the call's own work, so a call
 // refused later counts too.
 export function signedRequestVerifier(options: {
   store: Store;
   origin: string;
-  service: "agent" | "api";
   budgets: RateBudgets;
   seen: (registrationId: number) => void;
 }): Verifier {
-  const { store, origin, service, budgets, seen } = options;
+  const { store, origin, budgets, seen } = options;
   return async (c) => {
     const { identity, publicKey } = await budgets.spendOnFailure("failedAgentAuth", () =>
       authenticateAgent(
         store.db,
         c.req.header("authorization"),
-        bindingOf(c, service, origin),
+        bindingOf(c, origin),
         store.clock(),
-        requestOrigin(c, service, origin),
+        requestOrigin(c, "api", origin),
       ),
     );
     budgets.spendForKey(publicKey);

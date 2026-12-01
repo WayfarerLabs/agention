@@ -13,18 +13,16 @@ export const publicKey = z
   .brand<"PublicKey">();
 export type PublicKey = z.infer<typeof publicKey>;
 
-// The claims of the token an agent signs with its key for every request: the
-// server's canonical origin, and when the token expires, in seconds since the
-// epoch. The token's header names the key as kid and the algorithm as EdDSA.
-export const agentTokenClaims = z.object({ aud: z.string(), exp: z.number() });
-export type AgentTokenClaims = z.infer<typeof agentTokenClaims>;
-
-// The claims of a token bound to the one request it was made for, as the
-// general API takes it: its audience, the general API at the server's origin,
-// when it expires, in seconds since the epoch, and the request's method and
-// the path of its URL as sent, without query or fragment. Any other claim,
-// such as when it was made, is ignored: the expiry alone bounds its life.
-export const boundTokenClaims = agentTokenClaims.extend({
+// The claims of the token an agent signs with its key for every request,
+// bound to the one request it was made for: its audience, the general API at
+// the server's origin, when it expires, in seconds since the epoch, and the
+// request's method and the path of its URL as sent, without query or
+// fragment. The token's header names the key as kid and the algorithm as
+// EdDSA. Any other claim, such as when it was made, is ignored: the expiry
+// alone bounds its life.
+export const boundTokenClaims = z.object({
+  aud: z.string(),
+  exp: z.number(),
   htm: z.string(),
   htu: z.string(),
 });

@@ -724,7 +724,7 @@ export function startThread(
 }
 
 // sendMessage appends a message to a thread, with what it reports of its
-// session's status, which only the agent mount takes.
+// session's status, which only the session itself may send.
 export function sendMessage(
   store: Store,
   identity: Identity,
