@@ -67,7 +67,7 @@ edit to any moved module, and `scripts/check.sh` passes.
       "Upgrading"; `docs/live-testing.md` where it lists surfaces; `docs/review-checklist.md`;
       CONTRIBUTING "The agent API" and the agent compatibility gate; ADR 0012, superseding ADR
       0011's clause on refused requests (agention#241).
-- [ ] Reviewed (project review, complexity pass, correctness lane) and CI green.
+- [x] Reviewed (project review, complexity pass, correctness lane) and CI green (agention#241).
 - [x] Live run on loopback from packed builds, the bridges driven over MCP standard input and output
       and the operator in Chromium: server 0.8.0 upgraded in place under two 0.8.0-plugin sessions,
       one stopped, both marked too old and counted in the badge, and cleared by the head bridge's
