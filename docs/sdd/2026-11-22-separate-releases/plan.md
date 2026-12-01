@@ -42,30 +42,37 @@ split release.
 Done when `docs/api/openapi.json` is unchanged byte for byte, the bridge's bundle is unchanged by an
 edit to any moved module, and `scripts/check.sh` passes.
 
-## Delivery 2: the bridge-is-behind signal
+## Delivery 2: the bridge version signal
 
-- [ ] [`signal-lld.md`](signal-lld.md): the session column and its migration, when it is written,
-      the general API's version move, the sessions read's new field and its name, the web UI's
-      notice, and the bridge's register sentence.
-- [ ] The store: an append-only migration adding the recorded general API version, written on the
-      seen path only when it changes, with tests across an older and the current version (U2).
-- [ ] The sessions read carrying the behind status for live sessions, the general API's version
-      moved for its new field, and the regenerated OpenAPI document (U2).
-- [ ] The web UI: the notice on a behind session's row and open session, with its fix, and nothing
-      on a current one, in the browser tests (U2).
+- [ ] [`signal-lld.md`](signal-lld.md): the session column and its migration, when it is written on
+      served and refused calls, the general API's version move, the sessions read's and the
+      attention read's new fields and their names, the web UI's notices and badge, and the bridge's
+      register sentence.
+- [ ] The store: an append-only migration adding the recorded API version, written on the seen path
+      and on a refused call tied to an approved registration, only when it changes, with tests
+      across every status (U2).
+- [ ] The server recording refused calls on the general API and the retired agent API, the refusals
+      unchanged, with tests of what is and is not recorded (U2, ruling 7).
+- [ ] The sessions read carrying the status and the attention read the refused count, for live
+      sessions, the general API's version moved for them, and the regenerated OpenAPI document (U2).
+- [ ] The web UI: the warning on a behind session and the alarm on a refused one, in its row and
+      open session, with their fixes, nothing on a current one, and the Sessions tab's badge
+      counting refused sessions, in the component and browser tests (U2, ruling 7).
 - [ ] The bridge: a register answer from a newer server carrying the sentence for the operator,
       without failing (U3).
 - [ ] Permanent docs: `docs/architecture.md` "Presence, quiet and stranded", "The sessions view's
-      page", "Versions of the APIs", "Agent bridge" and "Web UI"; `docs/web-ui.md` "The sessions
-      view"; `docs/operator-api.md`; the operator guide's "Upgrading"; `docs/live-testing.md` where
-      it lists surfaces.
+      page", "Versions of the APIs", the retired agent API, "Rate budgets", "Agent bridge" and "Web
+      UI"; `docs/web-ui.md` "The sessions view"; `docs/operator-api.md`; the operator guide's
+      "Upgrading"; `docs/live-testing.md` where it lists surfaces; `docs/review-checklist.md`;
+      CONTRIBUTING "The agent API" and the agent compatibility gate.
 - [ ] Reviewed (project review, complexity pass, correctness lane) and CI green.
-- [ ] Live run on Claude Code against a dev server one general API version ahead of the bridge: the
-      session marked in the sessions view and told at register, and the notice gone once the
-      session's bridge speaks the server's version.
+- [ ] Live run on Claude Code: against a dev server one general API version ahead of the bridge, the
+      session marked behind in the sessions view and told at register, and the mark gone once its
+      bridge speaks the server's version; and a session on a released plugin from before the general
+      API marked too old, and counted in the badge.
 
-Done when the browser tests show the notice for a behind session and none for a current one, the
-general API's sessions read carries the status, and the live run passes.
+Done when the browser and component tests show each mark and none for a current session, the general
+API's reads carry the status and the count, and the live run passes.
 
 ## Delivery 3: release lines
 
