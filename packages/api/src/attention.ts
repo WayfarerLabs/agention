@@ -15,7 +15,7 @@ export const attentionCounts = z.object({
   refused_bridges: sequence
     .optional()
     .describe(
-      "The live sessions whose bridge_version is too_old or too_new, whose calls the server " +
+      "The sessions whose bridge_version is too_old or too_new, whose calls the server " +
         "refuses; absent for a caller without sessions:read.",
     ),
 });

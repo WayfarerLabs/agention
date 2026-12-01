@@ -618,8 +618,9 @@ From the top:
   - its unread updates, such as **2 new updates**;
   - and its latest update's note, cut to fit, with none after the server marked it working.
 
-  Beneath, while the session has not stopped and holds an approved credential, a notice says when
-  its Agention bridge speaks another version of the server's API than the server's own:
+  Beneath, while the session holds an approved credential and has not stopped, or its bridge has
+  been refused since it stopped, a notice says when its Agention bridge speaks another version of
+  the server's API than the server's own:
 
   - **Behind**, in the warning's color: the bridge is older than the server and can't use everything
     it offers, though it works. Update the Agention plugin on that agent's host to its newest

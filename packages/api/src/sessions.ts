@@ -203,8 +203,8 @@ export const bridgeVersion = z
       "calls are refused. Behind and too old are fixed by updating the Agention plugin, or " +
       "agention-mcp where it runs on its own, on the agent's host and restarting the session; " +
       "too new by upgrading the server or pinning the plugin to the server's release. Absent " +
-      "while the session is not live, stopped or without an approved registration, and before " +
-      "its bridge has stated a version.",
+      "while the session is without an approved registration, or stopped unless its bridge has " +
+      "been refused since it stopped, and before its bridge has stated a version.",
   );
 export type BridgeVersion = z.infer<typeof bridgeVersion>;
 

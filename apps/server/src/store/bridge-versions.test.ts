@@ -120,6 +120,18 @@ describe("a session's bridge version", () => {
     expect([standing(), refused()]).toEqual(["too_old", 1]);
   });
 
+  it("leaves a stopped session unmarked once a served call follows its refused one", () => {
+    // Refused after the stop, then served: a later move of oldest past the
+    // served version must not count the old refusal as a call after the stop.
+    fixture.report(agent, { state: "stopped", outcome: "completed" });
+    fixture.advance(1);
+    recordRefusedVersion(fixture.store, agent.registrationId, version + 1);
+    expect(refusedAt()).toBe(fixture.now);
+    fixture.advance(1);
+    fixture.seen(agent, oldest - 1);
+    expect([refusedAt(), row().api_version, standing()]).toEqual([null, oldest - 1, undefined]);
+  });
+
   it("leaves a stopped session unmarked when its refused call came before the stop", () => {
     recordRefusedVersion(fixture.store, agent.registrationId, version + 1);
     fixture.advance(1);

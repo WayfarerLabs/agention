@@ -22,7 +22,9 @@ const approvedSession = `id = (
 // stamps the last seen when that moves it a minute or more, or when the last
 // seen is after now, so a clock stepped back never holds it still, and
 // records the version whenever it differs from the one recorded, whatever
-// the minute; a call that changes neither writes nothing. The general API
+// the minute; a call that changes neither writes nothing. A served call also
+// clears when a call was last refused, which a later refusal of the version
+// it served must not inherit. The general API
 // calls it on every call by an approved key, before the call's own work, in a
 // transaction of its own, so a call refused later still counts. A
 // registration that is not approved as it runs marks nothing.
@@ -33,8 +35,10 @@ export function markSeen(store: Store, registrationId: number, apiVersion: numbe
     db.prepare(
       `UPDATE sessions SET
          last_seen_at = CASE WHEN ${due} THEN :now ELSE last_seen_at END,
-         api_version = :version
-       WHERE ${approvedSession} AND (${due} OR api_version IS NOT :version)`,
+         api_version = :version,
+         refused_at = NULL
+       WHERE ${approvedSession}
+         AND (${due} OR api_version IS NOT :version OR refused_at IS NOT NULL)`,
     ).run({
       now: store.clock(),
       registration: registrationId,
