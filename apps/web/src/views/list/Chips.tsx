@@ -15,6 +15,7 @@ import {
   statusLabel,
   type TerseLabel,
 } from "../../format.tsx";
+import type { ReactNode } from "react";
 import { Icon } from "../../icons.tsx";
 import { Swatch } from "../../organizing.tsx";
 import { SessionPageLink } from "../session-page-link.tsx";
@@ -244,12 +245,21 @@ function chipText(label: string, badged: boolean): string {
 }
 
 // Chips lists the filters that are on, each a button that removes it, in one
-// row that wraps. A chip fits its label, cut short past a generous length,
-// and carries the whole of it in words as its tooltip and in its name. A
-// chip naming one session ends in a link to the session's page, a control
-// of its own beside the button, so the chip still removes its filter.
-export function Chips({ chips, remove }: { chips: Chip[]; remove: (chip: Chip) => void }) {
-  if (chips.length === 0) {
+// row that wraps, with what the list puts at its end (end), which it holds
+// alone while no filter is on. A chip fits its label, cut short past a
+// generous length, and carries the whole of it in words as its tooltip and in
+// its name. A chip naming one session ends in a link to the session's page, a
+// control of its own beside the button, so the chip still removes its filter.
+export function Chips({
+  chips,
+  remove,
+  end,
+}: {
+  chips: Chip[];
+  remove: (chip: Chip) => void;
+  end?: ReactNode;
+}) {
+  if (chips.length === 0 && end === undefined) {
     return null;
   }
   return (
@@ -264,6 +274,7 @@ export function Chips({ chips, remove }: { chips: Chip[]; remove: (chip: Chip) =
           </span>
         ),
       )}
+      {end}
     </div>
   );
 }

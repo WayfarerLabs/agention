@@ -781,28 +781,6 @@ legend {
   gap: var(--space-2);
 }
 
-/* How many threads the filters keep, last in the head's row and pushed to
-   its right end. Where the row has no room left for it, as on a phone or
-   with every word shown by touch, it wraps to a line of its own beneath the
-   controls, at that line's right end, so it never moves or wraps a control.
-   Its box keeps one width, blank while it loads or showing a count, so it
-   wraps the same either way: twelve digits' width, which holds
-   "9999 threads" with room to spare in the fonts measured (Lato, DejaVu
-   Sans, Arial, and Roboto); a count of five digits or more may widen it. It
-   is a line tall even while blank, so the list beneath does not shift: 1lh,
-   after 1.5em, the body's line height, for a browser without the lh unit. */
-.list-total {
-  flex: none;
-  min-width: 12ch;
-  min-height: 1.5em;
-  min-height: 1lh;
-  margin: 0 0 0 auto;
-  color: var(--color-muted);
-  font-size: var(--text-small);
-  font-variant-numeric: tabular-nums;
-  text-align: end;
-}
-
 /* The narrowest phones keep the head's controls closer, and draw Filters'
    count on its corner, as a set control's mark is, so the count takes no
    room from the row and its six touch targets still share one row at 320
@@ -908,6 +886,28 @@ legend {
   align-items: center;
   gap: var(--space-1);
   margin: 0 0 var(--space-3);
+}
+
+/* How many threads the filters keep, last in the row just above the first
+   thread, the chips' or the one holding Select all, and pushed to its right
+   end. Its box keeps one width, blank while it loads or showing a count, so
+   nothing before it moves and the row wraps the same either way: twelve
+   digits' width, which holds "9999 threads" with room to spare in the fonts
+   measured (Lato, DejaVu Sans, Arial, and Roboto); a count of five digits or
+   more may widen it. Where the row has no room left for it, it wraps to the
+   right end of a line of its own. It is a line tall even while blank, so the
+   list beneath does not shift: 1lh, after 1.5em, the body's line height, for
+   a browser without the lh unit. */
+.list-total {
+  flex: none;
+  min-width: 12ch;
+  min-height: 1.5em;
+  min-height: 1lh;
+  margin: 0 0 0 auto;
+  color: var(--color-muted);
+  font-size: var(--text-small);
+  font-variant-numeric: tabular-nums;
+  text-align: end;
 }
 
 button.chip,
@@ -1416,18 +1416,26 @@ button.picker[aria-expanded="true"] .icon {
   }
 }
 
-/* The list's header checkbox, level with the rows', and the offer to select
-   every thread that matches beside it, wrapping below it on a phone. */
+/* The row above the list's first thread: the list's header checkbox, level
+   with the rows', with what the list puts at the end of its line, and the
+   offer to select every thread that matches on a line of its own beneath.
+   It is as tall as the checkbox's line while it holds the count alone, so
+   the list does not shift as the checkbox arrives. */
 .select-head {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   column-gap: var(--space-4);
+  min-height: var(--touch);
   margin-bottom: var(--space-2);
 }
 
 .select-head .select-all {
   padding-left: calc(var(--space-4) + 1px);
+}
+
+.select-banner {
+  flex-basis: 100%;
 }
 
 .select-banner p {

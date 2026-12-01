@@ -10,7 +10,14 @@ import {
   type ThreadSummary,
   type ThreadsView,
 } from "@wayfarerlabs/agention-api";
-import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  type ReactNode,
+  type RefObject,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { ApiFailure, query, request } from "../../api.ts";
 import { BarButton, BarCaption, BarSlots } from "../../action-bar.tsx";
 import { Confirmation, focusLeftWith } from "../../components.tsx";
@@ -27,18 +34,24 @@ import type { Selection } from "./selection.tsx";
 // filters keep; and the actions the bar at the list's foot holds while
 // anything is selected, which act on what is.
 
-// SelectHead is the list's header checkbox, with a mouse or a trackpad, or
-// on a touch screen while anything is selected; and, once every thread shown
-// is selected while the list holds more, the offer to select all of them, or
-// to go back to those shown, in a region that announces it.
+// SelectHead is the row above the list's first thread, with a mouse or a
+// trackpad, or on a touch screen while anything is selected: the list's
+// header checkbox; once every thread shown is selected while the list holds
+// more, the offer to select all of them, or to go back to those shown, in a
+// region that announces it, on the line beneath; and at the end of the
+// checkbox's line what the list puts there (count), which the row holds
+// while the list loads or has no rows too, without the rest.
 export function SelectHead({
   selection,
   total,
   checkbox,
+  count,
 }: {
   selection: Selection;
-  total: number;
+  // How many threads the list holds, while it has rows.
+  total: number | undefined;
   checkbox: RefObject<HTMLInputElement | null>;
+  count?: ReactNode;
 }) {
   const { chosen, everything, wholePage, shown } = selection;
   const indeterminate = chosen.length > 0 && !wholePage;
@@ -52,47 +65,53 @@ export function SelectHead({
   }
   return (
     <div className="select-head">
-      <label className="check select-all">
-        <input
-          ref={checkbox}
-          type="checkbox"
-          checked={wholePage}
-          onChange={() => selection.selectPage(!wholePage)}
-        />
-        Select all
-      </label>
-      <div className="select-banner" aria-live="polite">
-        {everything ? (
-          <p>
-            All {plural(total, "thread")} that match are selected.{" "}
-            <button
-              type="button"
-              className="link"
-              onClick={() => selection.selectEverything(false)}
-            >
-              Select only the {shown} shown
-            </button>
-          </p>
-        ) : (
-          wholePage &&
-          total > shown && (
-            <p>
-              All {plural(shown, "thread")} shown are selected.{" "}
-              {total > maxActionThreads ? (
-                `Narrow the filters to act on all ${total} that match: at most ${maxActionThreads} at once.`
-              ) : (
+      {total !== undefined && (
+        <>
+          <label className="check select-all">
+            <input
+              ref={checkbox}
+              type="checkbox"
+              checked={wholePage}
+              onChange={() => selection.selectPage(!wholePage)}
+            />
+            Select all
+          </label>
+          {count}
+          <div className="select-banner" aria-live="polite">
+            {everything ? (
+              <p>
+                All {plural(total, "thread")} that match are selected.{" "}
                 <button
                   type="button"
                   className="link"
-                  onClick={() => selection.selectEverything(true)}
+                  onClick={() => selection.selectEverything(false)}
                 >
-                  Select all {plural(total, "thread")} that match
+                  Select only the {shown} shown
                 </button>
-              )}
-            </p>
-          )
-        )}
-      </div>
+              </p>
+            ) : (
+              wholePage &&
+              total > shown && (
+                <p>
+                  All {plural(shown, "thread")} shown are selected.{" "}
+                  {total > maxActionThreads ? (
+                    `Narrow the filters to act on all ${total} that match: at most ${maxActionThreads} at once.`
+                  ) : (
+                    <button
+                      type="button"
+                      className="link"
+                      onClick={() => selection.selectEverything(true)}
+                    >
+                      Select all {plural(total, "thread")} that match
+                    </button>
+                  )}
+                </p>
+              )
+            )}
+          </div>
+        </>
+      )}
+      {total === undefined && count}
     </div>
   );
 }

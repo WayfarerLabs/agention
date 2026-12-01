@@ -6,6 +6,7 @@ import {
   type ThreadsView,
 } from "@wayfarerlabs/agention-api";
 import {
+  type ReactNode,
   useCallback,
   useContext,
   useEffect,
@@ -18,7 +19,9 @@ import {
 import { changeLanded, query, request } from "../api.ts";
 import { Loadable, MoreButton, PageHeading, Status, usePageTitle } from "../components.tsx";
 import { useFollowing, usePages, useResource } from "../data.ts";
+import { plural } from "../format.tsx";
 import { openPicker } from "../icon-controls.tsx";
+import { useMedia } from "../media.ts";
 import { takeNotice } from "../notice.ts";
 import { PaletteProvider } from "../organizing.tsx";
 import {
@@ -44,7 +47,7 @@ import { distinct, type ListedThread } from "./list/listing.ts";
 import { ListHead, useHeadSearch } from "./list/ListHead.tsx";
 import { useSearchText } from "./list/search.tsx";
 import { SavedViewsSheet, savedViewsName } from "./list/SavedViews.tsx";
-import { ListSelection, threadKey, useSelection } from "./list/selection.tsx";
+import { ListSelection, threadKey, touch, useSelection } from "./list/selection.tsx";
 import { SelectHead, SelectionActions } from "./list/SelectionControls.tsx";
 import { type ListKeys, useListShortcuts } from "./list/shortcuts.ts";
 import { ThreadRow } from "./list/ThreadRow.tsx";
@@ -57,11 +60,12 @@ import { ThreadRow } from "./list/ThreadRow.tsx";
 // opens the search field in place of the row;
 // Filters, which opens a sheet holding every filter, the search among them,
 // whose box there edits the same text; the order beside the button that
-// reverses it; and how the list is grouped; and at its end, how many threads
-// the filters keep. Each filter that is on shows beneath as a chip that
-// removes it. Grouped, each header's links add its group, and a mark's
-// filter, to the filters on. All of it lives in the address. The head stays
-// put while the list below it loads afresh, so its controls keep focus.
+// reverses it; and how the list is grouped. Each filter that is on shows
+// beneath as a chip that removes it. How many threads the filters keep
+// stands at the right end of the row just above the first thread (ListTotal).
+// Grouped, each header's links add its group, and a mark's filter, to the
+// filters on. All of it lives in the address. The head stays put while the
+// list below it loads afresh, so its controls keep focus.
 
 export function ThreadList() {
   const view = useListView();
@@ -130,6 +134,13 @@ export function ThreadList() {
   );
   const chips = chipsOf(view, known);
   const on = chips.length;
+  // How many threads the filters keep stands at the right end of the row
+  // just above the first thread: with a mouse or a trackpad the row holding
+  // Select all, and on a touch screen, which shows Select all only while
+  // anything is selected, the chips' row, which holds it alone while no
+  // filter is on.
+  const onTouch = useMedia(touch);
+  const count = <ListTotal total={total} />;
   // The operator's saved views, which name the button by those whose list is
   // on screen, and fill its sheet, open while it is mounted.
   const savedViews = useResource(loadSavedViews);
@@ -149,7 +160,6 @@ export function ThreadList() {
         field={field}
         searchId={searchId}
         on={on}
-        total={total}
         opener={opener}
         openSheet={openSheet}
         sorting={sorting}
@@ -162,6 +172,7 @@ export function ThreadList() {
           choose(chip.remove);
           focusHead();
         }}
+        end={onTouch ? count : undefined}
       />
       {savedOpen && (
         <SavedViewsSheet
@@ -200,6 +211,7 @@ export function ThreadList() {
         }}
         empty={on > 0 ? "No threads match these filters." : "No threads to show."}
         onTotal={onTotal}
+        count={onTouch ? undefined : count}
         head={{
           search: field.show,
           // As pressing Filters, the order, and the grouping do, while the
@@ -211,6 +223,13 @@ export function ThreadList() {
       />
     </PaletteProvider>
   );
+}
+
+// ListTotal says how many threads the filters keep, or nothing while that is
+// not known, in plain text read in place, in a box that keeps one width
+// either way (styles.css, .list-total).
+function ListTotal({ total }: { total: number | undefined }) {
+  return <p className="list-total">{total === undefined ? "" : plural(total, "thread")}</p>;
 }
 
 // ListBody is the list as its address names it, a page at a time, flat or
@@ -233,12 +252,15 @@ function ListBody({
   list,
   empty,
   onTotal,
+  count,
   head,
 }: {
   // The list on screen, which a grouped header's links choose changes to.
   list: ListShown;
   empty: string;
   onTotal: (total: number) => void;
+  // What stands at the end of the row holding Select all, as it loads too.
+  count: ReactNode;
   head: Pick<ListKeys, "search" | "filters" | "sort" | "grouping">;
 }) {
   const { view } = list;
@@ -338,6 +360,12 @@ function ListBody({
       }}
     >
       <Status>{said}</Status>
+      <SelectHead
+        selection={selection}
+        total={shown !== undefined && shown.rows.length > 0 ? shown.total : undefined}
+        checkbox={selectAll}
+        count={count}
+      />
       <Loadable data={shown} failure={pages.failure} retry={pages.refresh}>
         {({ rows, next, groups, total, as_of: asOf }) =>
           rows.length === 0 ? (
@@ -345,7 +373,6 @@ function ListBody({
           ) : (
             <ListSelection.Provider value={selection}>
               <RowFocusOwed.Provider value={focusOwed}>
-                <SelectHead selection={selection} total={total} checkbox={selectAll} />
                 {view.group === undefined ? (
                   <ul className="threads">
                     {rows.map((thread) => (

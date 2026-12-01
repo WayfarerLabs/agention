@@ -13,6 +13,7 @@ import { absoluteTime, sinceTime } from "../format.tsx";
 import { Icon, type IconName } from "../icons.tsx";
 import { leaveNotice } from "../notice.ts";
 import { navigate } from "../router.tsx";
+import { longPress } from "./list/selection.tsx";
 import {
   csrf,
   FakeApi,
@@ -597,7 +598,7 @@ describe("the thread list", () => {
     await waitFor(() => expect(show()).toBe(`Show ${total} threads`));
   });
 
-  it("says how many threads the filters keep in the head, keeping it as another order loads and clearing it while other filters' list loads", async () => {
+  it("says how many threads the filters keep above the first thread, keeping it as another order loads and clearing it while other filters' list loads", async () => {
     const held = holdLists((url) => (url.searchParams.has("unread") ? { total: 3 } : {}));
     const kept = () => document.querySelector(".list-total");
     renderAt("/");
@@ -613,6 +614,41 @@ describe("the thread list", () => {
     expect(kept()?.textContent).toBe("");
     held.release();
     await waitFor(() => expect(kept()?.textContent).toContain("3"));
+  });
+
+  it("puts how many threads the filters keep on the row holding Select all with a pointer, and on the chips' row by touch, there alone with no filter on", async () => {
+    serve([threadSummary({ id: 1, title: "One" })]);
+    const rowOf = () => document.querySelector(".list-total")?.parentElement?.className;
+    renderAt("/?unread=true");
+    await screen.findByRole("checkbox", { name: "Select all" });
+    expect(rowOf()).toBe("select-head");
+    cleanup();
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      media: query,
+      matches: query === "(pointer: coarse)",
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    }));
+    for (const path of ["/?unread=true", "/"]) {
+      renderAt(path);
+      await screen.findByRole("heading", { name: titled("One") });
+      expect(rowOf()).toBe("filter-row");
+      expect(chips()).toHaveLength(path === "/" ? 0 : 1);
+      expect(screen.queryByRole("checkbox", { name: "Select all" })).toBeNull();
+      cleanup();
+    }
+    // Selecting by touch shows Select all, and the count stays on the chips'
+    // row, shown once.
+    renderAt("/?unread=true");
+    const row = (await screen.findByRole("heading", { name: titled("One") })).closest("a");
+    fireEvent.pointerDown(row as Element, { pointerType: "touch", isPrimary: true });
+    await new Promise((resolve) => setTimeout(resolve, longPress + 50));
+    fireEvent.pointerUp(row as Element, { pointerType: "touch", isPrimary: true });
+    // The click that follows the lift, which the selecting press swallows.
+    fireEvent.click(row as Element);
+    await screen.findByRole("checkbox", { name: "Select all" });
+    expect(document.querySelectorAll(".list-total")).toHaveLength(1);
+    expect(rowOf()).toBe("filter-row");
   });
 });
 

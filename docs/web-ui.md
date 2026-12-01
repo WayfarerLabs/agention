@@ -161,11 +161,13 @@ button, which acts when pressed or opens a dialog or a menu of things to do, has
   how many threads the list holds with none, and the button at the foot closes the sheet, saying how
   many threads the list holds; so does Escape.
 
-- At the head's right end, the list says how many threads its filters keep, such as **143 threads**,
-  on a line of its own beneath the controls where the row has no room for it, as on a phone. It
-  follows the filters, and threads arriving or leaving; it says nothing while the count is not yet
-  known, stays while another order or grouping loads, and steps aside while the search field takes
-  the head's row. The bar at the foot of the list says how many of them are shown.
+- At the right end of the row just above the first thread, the list says how many threads its
+  filters keep, such as **143 threads**: the row holding **Select all** with a mouse or a trackpad,
+  and on a touch screen, which shows **Select all** only while anything is selected, the row of
+  chips, which holds it alone while no filter is on. It follows the filters, and threads arriving or
+  leaving; it says nothing while the count is not yet known, holding its place so nothing beside or
+  beneath it moves, and stays while another order or grouping loads. The bar at the foot of the list
+  says how many of them are shown.
 - Each filter that is on shows beneath the head as a compact chip, such as **Unread**, **Status:
   Withdrawn**, **Priority: Urgent, High**, or **Settled only** and **Settled hidden**; an agent,
   session or topic shows behind its badge, such as **builder**, a topic as `session/topic`, or **2
@@ -229,7 +231,7 @@ button, which acts when pressed or opens a dialog or a menu of things to do, has
   than opening it or following its pull request or branch. `x` selects or unselects the row holding
   focus, on its link, its checkbox, or its pull request or branch. The checkbox above the list,
   **Select all**, selects every thread shown, leaving out those under a folded header; once it has,
-  while the list holds more, a button beside it, such as **Select all 40 threads that match**,
+  while the list holds more, a button beneath it, such as **Select all 40 threads that match**,
   selects every thread the filters keep, up to 500 at once, and another, such as **Select only the
   25 shown**, goes back. While anything is selected, the bar at the foot of the list says how many
   and offers, after **Clear**, **Read**, which marks them read; **Unread**, which marks each thread
