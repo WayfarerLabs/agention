@@ -1,7 +1,7 @@
 # Audit log: P2 Low-Level Design, reading the log
 
 - Status: Reviewed by the effort lead, who ruled on its [decisions](#decisions) on 2026-12-01, each
-  as recommended.
+  as recommended. [As built](#as-built) records what building settled and the plans measured.
 - Date: 2026-11-30
 - Requirements: [FRD](frd.md) R11, R13, R14 and R16; architecture: [HLA](hla.md) "Viewer (P2)" and
   "The table"; plan item: P2 in [the plan](plan.md). Built on the P1 design,
@@ -64,7 +64,11 @@ reads delivery 3 kept to a passkey sign-in (`listApiKeys`, `listPasskeys`, `read
 - **A program** reads it with a key holding `audit:read`. Since `grantableScopes` makes a scope
   grantable once an operation the policy lets a key call requires it (`S/policy.ts:202-216`,
   `S/http/general-operations.ts:623`), `audit:read` joins the key form's scopes with no other
-  change, and no key holds it unless the operator gives it.
+  change, and no key holds it unless the operator gives it. It reads every event, the history of
+  what only a passkey sign-in may do included (keys' names, scopes and expiries, passkeys' names,
+  which voice settings changed, devices' ids and labels, which views notify), which the operator
+  ruled on 2026-12-01 (FRD rulings). So each statement that no key sees these now excepts a key
+  holding `audit:read`, and SECURITY.md and the operator guide disclose all of it.
 - **An agent's session** never reads it: `operator` names no session, so a signed request is refused
   as `not_found` before its input is read (`S/policy.ts:230-238`), and that refusal records nothing,
   since only a key's refusal names a credential (`S/identity.ts:301-307`).
@@ -114,7 +118,6 @@ action is no change to the contract. There is no time filter
 {
   events: {
     seq: number;            // its place in the log's one order
-    uid: string;            // its metadata.uid
     time: string;           // RFC 3339, as every time the API answers
     action: string;         // its metadata.event_code
     outcome: "success" | "failure";
@@ -157,16 +160,15 @@ Building measures each form on a log of 300,000 events, as P1 measured delivery'
 
 ```ts
 {
-  head: number;                  // the latest sequence taken, 0 for a new log
   sinks: {
     kind: "stdout" | "file";
     configured: boolean;         // this server delivers to it
     delivered_seq?: number;      // its cursor, absent once forgotten
-    behind: number;              // events after its cursor
+    behind?: number;             // events after its cursor, absent with no cursor
     oldest_undelivered?: string; // when the first of them was recorded
     delivered_at?: string;       // when it last delivered
     failing_since?: string;      // since when it has been failing
-    error?: { class: "write"; code?: string };
+    error_code?: string;         // the last failure's error code, while it fails
   }[];
 }
 ```
@@ -183,11 +185,11 @@ empty list, which Settings shows as the log kept in the database alone.
   the voice environment and push key (`S/http/operations.ts:109-113`, `S/http/app.ts:178-182`), as
   delivery 3 gave handlers the server's configuration (`web-features-lld.md` decision Q7). Tests and
   `app.request` give none.
-- **Lag** is exact and constant in cost: `behind` is `head` less the cursor, since sequences are
-  without gaps (the insert trigger, `S/database/migrations.ts:711-717`) and pruning removes only
-  events every cursor has passed; `oldest_undelivered` is the time of the event after the cursor, a
-  primary key lookup. P1's `lagOf` counts the same events (`S/audit/cursors.ts:137-145`) for the
-  stderr lines and may move to the same form.
+- **Lag** is exact and constant in cost: `behind` is the latest sequence taken less the cursor,
+  since sequences are without gaps (the insert trigger, `S/database/migrations.ts:711-717`) and
+  pruning removes only events every cursor has passed; `oldest_undelivered` is the time of the event
+  after the cursor, a primary key lookup. P1's `lagOf` counts the same events
+  (`S/audit/cursors.ts:137-145`) for the stderr lines and may move to the same form.
 - **The rest is the sink's state** in `audit_sinks` (below), which the dispatcher writes and the
   read reads. A delivery stalled under way, which the dispatcher names on stderr from memory, shows
   as a growing `behind` and an old `delivered_at`; it is not stored.
@@ -200,18 +202,20 @@ dispatcher alone, in short transactions of their own outside any request:
 
 - `delivered_at`: when the sink last delivered, set in the statement that advances its cursor
   (`advanceCursor`, `S/audit/cursors.ts:121-128`).
-- `failing_since`: when the current run of failures began, set by the first failure after a success
-  or a start, kept while failures go on.
-- `error_class` and `error_code`: the last failure's class, `write` for P2's sinks, whose failures
-  are failed writes to a stream or file, and its code, the error's `code` when it is a Node system
-  error code (`ENOSPC`, `EACCES`), null otherwise. The dispatcher's reason today is the code or else
-  the message (`S/audit/dispatcher.ts:66-69`); a message can name a path or, from P3's sink, a URL,
-  so only the code is stored, and stderr keeps saying the message as now. Written when a failure's
-  class or code differs from the stored one, not on every retry.
-- **Recovery** clears `failing_since`, `error_class` and `error_code` with the cursor's advance, as
-  `#recovered` ends the failure in memory (`S/audit/dispatcher.ts:228-235`).
-- **Across a restart** the stored state stays until the sink's first result, which overwrites it, as
-  P3's pause already assumes (HLA "Dispatcher and sinks").
+- `failing_since`: when the current run of failures began, set by the first failure after the sink
+  last delivered and kept while failures go on, across a restart too, until it next delivers. The
+  stderr line saying the sink is still failing gives this stored time.
+- `error_code`: the last failure's code, the error's `code` when it is one, such as `ENOSPC` from
+  the system or `ERR_STREAM_DESTROYED` from Node, null otherwise. The dispatcher's reason on stderr
+  is the code or else the message (`S/audit/dispatcher.ts:66-69`); a message can name a path or,
+  from P3's sink, a URL, so only the code is stored.
+- **Every failure is noted**, the sink's own and a failure of reading the database alike, so
+  Settings and stderr agree, on each failed delivery, with `failing_since` kept by `coalesce`.
+- **Recovery** clears `failing_since` and `error_code` with the cursor's advance, as `#recovered`
+  ends the failure in memory (`S/audit/dispatcher.ts:228-235`).
+- **Across a restart** the stored state stays until the sink's next result: a delivery clears it,
+  and a failure keeps `failing_since` and writes its own code, as P3's pause already assumes (HLA
+  "Dispatcher and sinks").
 - **A forgotten cursor**: the dispatcher's writes name the sink's row, so once `forget-sink` has
   removed it they change nothing, as `advanceCursor` answers today.
 
@@ -231,16 +235,15 @@ CREATE INDEX audit_events_failures ON audit_events (seq) WHERE outcome = 'failur
 
 ALTER TABLE audit_sinks ADD COLUMN delivered_at INTEGER;
 ALTER TABLE audit_sinks ADD COLUMN failing_since INTEGER;
-ALTER TABLE audit_sinks ADD COLUMN error_class TEXT CHECK (error_class IN ('write'));
 ALTER TABLE audit_sinks ADD COLUMN error_code TEXT
-  CHECK (error_code IS NULL OR (error_class IS NOT NULL AND length(error_code) BETWEEN 2 AND 32
-    AND error_code GLOB 'E*' AND error_code NOT GLOB '*[^A-Z0-9_]*'));
+  CHECK (error_code IS NULL OR (failing_since IS NOT NULL AND length(error_code) BETWEEN 2 AND 64
+    AND error_code GLOB '[A-Z]*' AND error_code NOT GLOB '*[^A-Z0-9_]*'));
 ```
 
-The `CHECK`s name only what P2's code writes, as P1's do (`audit-lld.md` "The migration"); P3's
-migration rebuilds the table to add `otlp` and its classes. The indexes add three entries to each
-event's insert, in the transaction of the write it records. A `CHECK` on an added column holds for
-the existing rows, whose new columns are null.
+The `CHECK` names only what P2's code writes, as P1's do (`audit-lld.md` "The migration"); P3's
+migration rebuilds the table to add `otlp` and what a pause needs. The indexes add three entries to
+each event's insert, in the transaction of the write it records. A `CHECK` on an added column holds
+for the existing rows, whose new columns are null.
 
 ## Reading records nothing
 
@@ -255,19 +258,23 @@ the log's own included, are not recorded.
 
 - **Settings, Audit log** (`/settings/audit-log`), under Access after API keys
   (`W/views/settings/sections.ts:41-43`):
-  - **Delivery**, from `listAuditSinks`: each sink by its kind, never its destination, with when it
-    last delivered, how many events behind it is and since when, and, while failing, since when and
-    its code; a cursor no sink is configured for, with what to run to forget it; or, with none, that
-    the log is kept in the database alone.
+  - **Delivery**, from `listAuditSinks`, loaded and refreshed with the list's first page: each sink
+    by its kind, never its destination, with when it last delivered, how many events behind it is
+    and since when, and, while failing, since when and its code; a cursor no sink is configured for,
+    with the failure it last had, marked as its last rather than going on, and what to run to forget
+    it; or, with none, that the log is kept in the database alone.
   - **Events**, from `listAuditEvents`: newest first, 50 at a time with Show older; each row its
     time, action, outcome (a failure marked, with its count, and still counting while `open`), and
     its credential by name: the passkey for a browser session, the key's name, the agent and session
     for a registration, the user for the command line. Each name and the address are read from the
-    event's OCSF fields (`audit-lld.md` "The actor and the credential"). Opening a row shows its
-    origin, its target and the event's JSON, which it copies.
+    event's OCSF fields (`audit-lld.md` "The actor and the credential"). Opening a row, its Details,
+    shows its sequence, the address it came from, its path and user agent where it has them, the two
+    ways to narrow the log from it, and the event's JSON.
   - **Filters** are set from a row, Only this credential and Only this action, and a Failures only
-    switch, each shown above the list and removed there, and carried in the address, so a filtered
-    log can be linked ([decision Q6](#q6-filters-set-from-the-events)).
+    switch, each shown above the list and removed there, and carried in the address under the API's
+    own query names, read back through the API's own query schema, so a filtered log can be linked
+    and an address the schema refuses narrows nothing
+    ([decision Q6](#q6-filters-set-from-the-events)).
 - **An API key's recent activity**: each key's entry (`ApiKeyItem`,
   `W/views/settings/ApiKeys.tsx:162-286`) gains a Recent activity disclosure which, once opened,
   loads the key's ten newest events, by its credential, shown as the log's rows, with a link to the
@@ -311,18 +318,20 @@ the log:
 - **Who reads**: through the general API, a key holding `audit:read` reads both; a key without it is
   refused as `not_found` and recorded as one `authorizeScope` failure; a signed request is refused
   as `not_found` and records nothing; through the web mount, the browser session reads both. Reading
-  leaves the log's head where it was, with a key already used.
-- **Filters and paging**: each leading filter and each combination over a seeded log, pages joined
-  with `before` matching one read of the whole, a short page last; `credential_id` required for the
-  three kinds with ids and refused for `cli`, `none` and with no kind; an open failure answered with
-  its count and `open`.
-- **The migration**: its frozen hash; the `CHECK`s refuse another class, a code that is not a system
-  error code, and a code with no class.
-- **The sinks' state**: `delivered_at` with each advance; a failure setting `failing_since` and the
-  error, later failures keeping `failing_since` and writing only a changed code, recovery clearing
-  them; a forgotten cursor's writes changing nothing; state from before a restart kept until the
-  first result; `listAuditSinks` over sinks configured or not with and without cursors, `behind` and
-  `oldest_undelivered` exact.
+  leaves the log's latest sequence where it was, with a key already used.
+- **Filters and paging**: each leading filter and each combination over a seeded log holding two
+  credentials of each kind with ids, so a filter by one leaves the other out, pages joined with
+  `before` matching one read of the whole, a short page last; `credential_id` required for the three
+  kinds with ids and refused for `cli`, `none` and with no kind; an open failure answered with its
+  count and `open`.
+- **The migration**: its frozen hash; the `CHECK` refuses a message for a code, and a code with no
+  `failing_since`.
+- **The sinks' state**: `delivered_at` with each advance; a failure setting `failing_since` and its
+  code, later failures keeping `failing_since` and writing their own code, a failure of reading the
+  database noted as the sink's, recovery clearing them; a forgotten cursor's writes changing
+  nothing; state from before a restart kept until the sink next delivers, and stderr's "still
+  failing" line giving the stored time; `listAuditSinks` over sinks configured or not with and
+  without cursors, `behind` and `oldest_undelivered` exact.
 - **Secrets**: the marker test (`audit-lld.md` "Testing notes") plants a marker in a failing sink's
   error message and path and finds it in no `audit_sinks` column.
 - **The web UI**: unit tests of the section and the key's disclosure; browser tests creating a key,
@@ -420,3 +429,37 @@ Taken: version 10 if P2 merges before a release serves it, else 11 with `oldest`
 merge from the releases, as the version rule and delivery 3 did. Considered: asking the operator to
 hold releases for P2 too, as ruling 12 held them for the drafts effort, which only the operator
 decides and P2 does not need, since either version serves its clients alike.
+
+## As built
+
+What building settled, and where the code differs from the design above:
+
+- **The plans, measured.** On 300,000 events of about 1 KB each, with no `ANALYZE`, in Node's
+  `node:sqlite`, each statement's plan and mean time over 20 reads of a page of 50:
+
+  | Filters                   | Plan                                                                                      | Time    |
+  | ------------------------- | ----------------------------------------------------------------------------------------- | ------- |
+  | one API key               | `SEARCH ... USING INDEX audit_events_credentials (credential_kind=? AND credential_id=?)` | 1.6 ms  |
+  | one API key and an action | the same, the action tested on the key's 5,000 events                                     | 11 ms   |
+  | an action                 | `SEARCH ... USING INDEX audit_events_actions (action=?)`                                  | 0.05 ms |
+  | an action and failures    | the same, the outcome tested on the action's 50,000 events                                | 39 ms   |
+  | failures                  | `SCAN ... USING INDEX audit_events_failures`                                              | 0.05 ms |
+  | successes, or none        | `SCAN audit_events`, the primary key from its end                                         | 0.7 ms  |
+  | `before` alone            | `SEARCH ... USING INTEGER PRIMARY KEY (rowid<?)`                                          | 0.04 ms |
+
+  None sorts. A combination costs what its leading index's rows cost, as designed: the action and
+  failures row matched nothing, so it walked every event of the action. A test holds each form to
+  its index and to no temporary sort.
+
+- **The statement is built from the filters given**, each a plain equality, rather than one
+  statement whose filters a `NULL` parameter turns off, which no index can serve. The outcome is
+  written as its literal, one of two, so the planner matches the failures' partial index; nothing a
+  client sent is written into the text.
+- **A configured sink with no cursor** answers neither `delivered_seq` nor `behind`, since it has no
+  place in the log to be behind from.
+- **The vacuum test's earlier database**, built from every migration but the last, needs no change:
+  its message records the method migration 15 requires since agention#241, so P2's migration leaves
+  it one an earlier database could hold.
+- **The browser tests** run on a server of their own, `Audit`, which delivers to standard output, so
+  Delivery shows a configured sink. The fake API of the web UI's unit tests answers an empty log and
+  no sink by default.

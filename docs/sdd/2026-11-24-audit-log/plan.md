@@ -130,27 +130,26 @@ Design:
 
 Server:
 
-- [ ] `audit:read` in `packages/api/src/scopes.ts`, with its grant, including nothing, and the two
+- [x] `audit:read` in `packages/api/src/scopes.ts`, with its grant, including nothing, and the two
       operations' schemas in `packages/api`. Done when the API key scheme lists it and
       `grantableScopes` answers it beside today's seven.
-- [ ] `listAuditEvents` (`GET /audit/events`) and `listAuditSinks` (`GET /audit/sinks`) in the
+- [x] `listAuditEvents` (`GET /audit/events`) and `listAuditSinks` (`GET /audit/sinks`) in the
       general list under `audit:read`, each with the policy entry `operator` in
       `apps/server/src/policy.ts`, and their store reads confirming the scope inside their
       transactions and writing nothing. Done when a key holding `audit:read` reads both through the
       general API, the browser session through the web mount, a key without it is refused as
       `not_found` and recorded as a scope refusal, and an agent's signed request is refused as
       `not_found`, recording nothing.
-- [ ] `listAuditEvents`: one credential, an action and an outcome as filters, each statement naming
+- [x] `listAuditEvents`: one credential, an action and an outcome as filters, each statement naming
       its index, newest first, paged by `before` and `limit`, each event with its filter columns,
       `open`, and its OCSF object. Done when every filter and combination pages to the same events
       as one read of the whole, and each statement's plan on a 300,000-event log is recorded in the
       LLD.
-- [ ] P2's migration: the indexes by credential, by action, and the failures, each ending in `seq`,
-      and `audit_sinks`' `delivered_at`, `failing_since`, `error_class` and `error_code` with their
-      checks; its frozen hash. Done when the migration tests pass and its checks refuse another
-      class or a code that is not a system error code.
-- [ ] The dispatcher storing each sink's state (last delivery with the cursor, failing since, the
-      last error's class and code only), and `listAuditSinks` answering it with exact lag, from
+- [x] P2's migration: the indexes by credential, by action, and the failures, each ending in `seq`,
+      and `audit_sinks`' `delivered_at`, `failing_since` and `error_code` with its check; its frozen
+      hash. Done when the migration tests pass and its check refuses a message for a code.
+- [x] The dispatcher storing each sink's state (last delivery with the cursor, failing since, the
+      last error's code only), and `listAuditSinks` answering it with exact lag, from
       `Services.auditSinks`, which `agention serve` sets. Done when the state is right across
       failure, recovery, a restart and a forgotten cursor, and a marker in a sink's error message
       reaches no `audit_sinks` column.
@@ -160,16 +159,16 @@ Server:
 
 Web UI:
 
-- [ ] Settings, Audit log (`/settings/audit-log`, under Access): each sink's state, the events
+- [x] Settings, Audit log (`/settings/audit-log`, under Access): each sink's state, the events
       newest first with their detail and JSON, and filters set from an event's row (its credential,
       its action) and Failures only, carried in the address. Done when its unit and browser tests
       pass, at a phone's width too.
-- [ ] An API key's entry in Settings: Recent activity, the key's ten newest events once opened, and
+- [x] An API key's entry in Settings: Recent activity, the key's ten newest events once opened, and
       a link to the log filtered by the key. Done when a browser test finds a key's writes there.
 
 Collateral:
 
-- [ ] The regenerated `docs/api/openapi.json`; the general API's guide (`docs/operator-api.md`) on
+- [x] The regenerated `docs/api/openapi.json`; the general API's guide (`docs/operator-api.md`) on
       reading the log; the operator guide's "API keys" and "Audit log"; `docs/web-ui.md` "Settings";
       `docs/architecture.md` "Audit tables", "Audit log" and its scope table; `SECURITY.md` "Audit
       log" and "API keys", saying what a key holding `audit:read` reads; review check A20;

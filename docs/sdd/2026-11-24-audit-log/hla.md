@@ -167,8 +167,8 @@ Triggers, like the other append-only tables' (`messages_no_update` and `messages
 
 `audit_sinks`, one row per sink: its `name` and `delivered_seq`, its cursor. P2's migration adds its
 state for `listAuditSinks` and Settings: when it last delivered, since when it has been failing, and
-its last error as a class and code, never a message, a response body or a credential, written by the
-dispatcher alone. Until then the dispatcher keeps that state in memory for the stderr lines.
+its last error's code, never a message, a response body or a credential, written by the dispatcher
+alone. Until then the dispatcher keeps that state in memory for the stderr lines.
 
 **Retention** (FRD R8): `--audit-retention-days`, 365 by default, 0 for forever. Pruning runs at
 start and with the upload sweep every 10 minutes (`S/store/file-sweep.ts`), in bounded batches,
@@ -471,8 +471,10 @@ FRD R5 and R16 state the rules; the design adds:
 - **Destinations hold activity metadata**, never content; the operator guide says their access
   controls then apply. Readers in Agention are the operator alone, through a passkey sign-in or a
   program with a key holding `audit:read`, as the authorization policy admits them; never an agent.
-  A key holding `audit:read` reads every event's credential names, addresses and user agents, the
-  operator's sign-ins included, which SECURITY.md says where it describes the scope.
+  A key holding `audit:read` reads every event, the history of what only a passkey sign-in may do
+  included, as the operator ruled on 2026-12-01 (FRD rulings): credential names, addresses and user
+  agents, the operator's sign-ins included, keys' names, scopes and expiries, devices, and which
+  views notify, which SECURITY.md discloses where it describes the scope.
 - **Review checklist:** a new check: every write records its event in its own transaction; nothing
   secret or content-bearing reaches the builder; sink credentials only from the environment.
 
