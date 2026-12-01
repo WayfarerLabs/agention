@@ -49,14 +49,15 @@ delivery on.
 
 Migration 16 adds `sessions.api_version INTEGER CHECK (api_version >= 1)`: the API version the
 session's bridge stated on its latest call that the server could tie to the session, served or
-refused, null until its first one; `sessions.refused_at`, when a refused call last recorded, kept to
-the minute as last seen is (see "How a session stands"); and `registrations_approved`, an index of
-approved registrations by session, without which the attention count scans every registration for
-every session on each poll (about half a second at 10,000 sessions, about 2 ms with it), and which
-the stranded test in `threadsSeen` and the registrations read use too. It is appended to
-`migrations` (`apps/server/src/database/migrations.ts`), and its hash frozen with the others. An
-`ADD COLUMN` gives every existing row null, so a session is unmarked until it calls again. The
-upgrade tests' `laterColumns` lists it, so earlier migrations' rows still compare whole.
+refused, null until its first one; `sessions.refused_at_seq`, the sequence of the session's latest
+status entry when a refused call last recorded, 0 with none, cleared by a served call (see "How a
+session stands"); and `registrations_approved`, an index of approved registrations by session,
+without which the attention count scans every registration for every session on each poll (about
+half a second at 10,000 sessions, about 2 ms with it), and which the stranded test in `threadsSeen`
+and the registrations read use too. It is appended to `migrations`
+(`apps/server/src/database/migrations.ts`), and its hash frozen with the others. An `ADD COLUMN`
+gives every existing row null, so a session is unmarked until it calls again. The upgrade tests'
+`laterColumns` lists it, so earlier migrations' rows still compare whole.
 
 ## When it is written
 
@@ -115,10 +116,11 @@ apart from it, which never throws: once it is spent, the key's refused calls are
 nor recorded until it refills, which bounds both the signature checks and the writes. The key's own
 budget is left alone, since anyone holding the public key could name it and spend that agent's
 working calls, and so is the shared failed-authentication budget, which would let old bridges with
-unknown keys lock out good agents. `recordRefusedVersion` writes when the version differs or
-`refused_at` is due, never `last_seen_at`: a refused call did nothing on the session, so it does not
-make it seem active. A failure to record is logged at most once a minute (`failureLogger`, shared
-with `seenMarker`) and the refusal goes out as ever.
+unknown keys lock out good agents. `recordRefusedVersion` writes when the version differs or a
+status entry has arrived since it last recorded, so refused calls write no more often than served
+calls change the session, with no time bound needed; never `last_seen_at`: a refused call did
+nothing on the session, so it does not make it seem active. A failure to record is logged at most
+once a minute (`failureLogger`, shared with `seenMarker`) and the refusal goes out as ever.
 
 A session two bridges share records whichever called last, which is the session's state.
 
@@ -132,11 +134,13 @@ read and the attention count alike, so the rule exists once:
   started again or approved afresh is marked again while its version still stands. Nor before it has
   stated a version.
 - **A stopped session whose refused bridge calls again** is live: its version is too old or too new
-  and `refused_at` is after its latest status entry. A refused bridge can never report that it
-  started again, so without this the after-upgrade case ruling 7 is about would stay hidden for any
-  session that had stopped, against ruling 5's "a resumed session is marked again". A version
-  recorded while served, which a later upgrade leaves refused, does not count: it was not a refused
-  call after the stop.
+  and `refused_at_seq` is at least its latest status entry's sequence, so the stop was already the
+  latest entry when the refusal recorded. The order comes from the status log, never the clock: a
+  stop and a refusal in the same millisecond keep the order they happened in. A refused bridge can
+  never report that it started again, so without this the after-upgrade case ruling 7 is about would
+  stay hidden for any session that had stopped, against ruling 5's "a resumed session is marked
+  again". A version recorded while served, which a later upgrade leaves refused, does not count: a
+  served call clears `refused_at_seq`.
 - Otherwise **`too_new`** above `generalApi.version`, **`too_old`** below `generalApi.oldest`,
   **`behind`** below `generalApi.version`, and **`current`**.
 
