@@ -117,10 +117,11 @@ nor recorded until it refills, which bounds both the signature checks and the wr
 budget is left alone, since anyone holding the public key could name it and spend that agent's
 working calls, and so is the shared failed-authentication budget, which would let old bridges with
 unknown keys lock out good agents. `recordRefusedVersion` writes when the version differs or a
-status entry has arrived since it last recorded, so refused calls write no more often than served
-calls change the session, with no time bound needed; never `last_seen_at`: a refused call did
-nothing on the session, so it does not make it seem active. A failure to record is logged at most
-once a minute (`failureLogger`, shared with `seenMarker`) and the refusal goes out as ever.
+status entry has arrived since it last recorded: status entries come only from served calls, and
+changes of version only as often as each key's budget for refused calls allows, so no time bound is
+needed; never `last_seen_at`: a refused call did nothing on the session, so it does not make it seem
+active. A failure to record is logged at most once a minute (`failureLogger`, shared with
+`seenMarker`) and the refusal goes out as ever.
 
 A session two bridges share records whichever called last, which is the session's state.
 
@@ -220,8 +221,9 @@ At their boundaries, asserting fields, statuses, counts and the notices' presenc
 - **Store** (`presence.test.ts`, `bridge-versions.test.ts`, the latter mocking a server that serves
   two versions): every status; not marked when never seen, stopped or revoked, and marked again once
   live; a served version written within the minute while `last_seen_at` holds, and an unchanged one
-  writing nothing; a refused version written only on change, never moving `last_seen_at`; the
-  attention count.
+  writing nothing; a refused version written only when it changes or a status entry has arrived
+  since, never moving `last_seen_at`; a stop and a refusal in the same millisecond ordered as they
+  happened, either way; the attention count.
 - **HTTP** (`general-api-older.test.ts`, `agent-api-retired.test.ts`): a signed call and a
   registration at an older served version mark the session and at the current one clear it; refused
   calls from an approved key record too old and too new, with the refusal's body and status those of
