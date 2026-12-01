@@ -139,6 +139,26 @@ describe("a session's bridge version", () => {
     expect([row().api_version, standing(), refused()]).toEqual([version + 1, undefined, 0]);
   });
 
+  it("marks a stopped session when its refused bridge calls again within the minute of its stop", () => {
+    recordRefusedVersion(fixture.store, agent.registrationId, version + 1);
+    const first = fixture.now;
+    fixture.advance(1);
+    fixture.report(agent, { state: "stopped", outcome: "completed" });
+    fixture.advance(1);
+    expect(fixture.now - first).toBeLessThan(seenStep);
+    recordRefusedVersion(fixture.store, agent.registrationId, version + 1);
+    expect([refusedAt(), standing(), refused()]).toEqual([fixture.now, "too_new", 1]);
+  });
+
+  it("counts a refusal in its stop's own millisecond as not after it, and the next one as after", () => {
+    fixture.report(agent, { state: "stopped", outcome: "completed" });
+    recordRefusedVersion(fixture.store, agent.registrationId, oldest - 1);
+    expect([standing(), refused()]).toEqual([undefined, 0]);
+    fixture.advance(1);
+    recordRefusedVersion(fixture.store, agent.registrationId, oldest - 1);
+    expect([standing(), refused()]).toEqual(["too_old", 1]);
+  });
+
   it("is recorded on a refused call only while the registration is approved", () => {
     revokeRegistration(fixture.store, fixture.operator, agent.registrationId);
     recordRefusedVersion(fixture.store, agent.registrationId, oldest - 1);

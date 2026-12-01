@@ -51,8 +51,10 @@ export function markSeen(store: Store, registrationId: number, apiVersion: numbe
 // recordRefusedVersion records the API version a call by a registration
 // stated when the server refused the call for that version, on the session it
 // acts for, and when that happened, kept to the minute as last seen is:
-// writing when the version differs from the one recorded or the stamp is due,
-// and nothing otherwise. A refused call leaves the last seen as it was: it did
+// writing when the version differs from the one recorded, when the stamp is
+// due, or when the session's latest status entry is not before the stamp, so
+// a refused call after a stop always counts, as bridgeVersionOf reads it; and
+// nothing otherwise. A refused call leaves the last seen as it was: it did
 // nothing on the session. A registration that is not approved as it runs
 // records nothing.
 export function recordRefusedVersion(
@@ -62,10 +64,18 @@ export function recordRefusedVersion(
 ): void {
   const { db } = store;
   const due = "(refused_at IS NULL OR refused_at <= :now - :step OR refused_at > :now)";
+  // The latest entry's time, by the log's primary key, the entry
+  // bridgeVersionOf compares the stamp with. An entry in the stamp's own
+  // millisecond does not count as before it there, so it is stamped again.
+  const latest = `(
+    SELECT u.created_at FROM session_updates u WHERE u.session_id = sessions.id
+    ORDER BY u.seq DESC LIMIT 1
+  )`;
   db.transaction(() => {
     db.prepare(
       `UPDATE sessions SET api_version = :version, refused_at = :now
-       WHERE ${approvedSession} AND (api_version IS NOT :version OR ${due})`,
+       WHERE ${approvedSession}
+         AND (api_version IS NOT :version OR ${due} OR ${latest} >= refused_at)`,
     ).run({
       now: store.clock(),
       registration: registrationId,
@@ -83,7 +93,9 @@ export function recordRefusedVersion(
 // registration and has not stopped, as threadsSeen's stranded test reads it
 // (thread-reads.ts), which restarting the session does not fix. A stopped
 // session whose bridge the server refuses is live again once a refused call
-// came after its stop, since that bridge can report no new state. The
+// came after its stop, strictly, since that bridge can report no new state;
+// a refusal in the stop's own millisecond is not after it, and
+// recordRefusedVersion stamps the next one again. The
 // server's versions are read here, never stored, so once an upgrade moves
 // them every live session recorded at an old version stands as it now does,
 // before it calls again; a stopped one then waits for a refused call.

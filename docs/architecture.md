@@ -616,8 +616,9 @@ ones served, and every call to the agent API's place
 - **What it records.** The stated version, for the agent API the `Agention-Agent-API` header, a
   missing one read as 1, as those bridges meant it, and only a version that API had; a version too
   large for an integer is recorded as the largest the column holds. It stamps `refused_at` with it,
-  writing when the version differs or the minute's stamp is due, and records nothing else: no last
-  seen, no audit event and no failure. A failure to record is logged at most once a minute.
+  writing when the version differs, the minute's stamp is due, or the session's latest status entry
+  is not before the stamp, so a refused call after a stop always counts, and records nothing else:
+  no last seen, no audit event and no failure. A failure to record is logged at most once a minute.
 - **Its budget.** No shared budget is spent: the failed-authentication budget is shared, so bridges
   of an old release calling with keys the server does not know could spend it for every agent. An
   approved key's token spends a token of that key's budget for refused calls, at the key's own rate
@@ -633,7 +634,8 @@ its own, and `current` otherwise. A session with no recorded version has none, n
 revoked one, which restarting the session does not fix; one started again reports a state other than
 `stopped`, and one approved afresh holds an approved registration, either of which gives it one
 again. A bridge the server refuses can report no state, so a stopped session whose recorded version
-is refused stands again once a refused call came after its latest status entry (`refused_at`); one
+is refused stands again once a refused call came after its latest status entry (`refused_at`),
+strictly, a refusal in the entry's own millisecond counting only once the next one is stamped; one
 the server's upgrade alone made refused while it is stopped stays without one until its bridge
 calls. The server's versions are read where the reads are built, never stored, so once an upgrade
 moves them, every live session stands as its recorded version now does, before it calls again. A
