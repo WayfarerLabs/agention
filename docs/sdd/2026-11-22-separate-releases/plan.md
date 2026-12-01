@@ -64,7 +64,8 @@ edit to any moved module, and `scripts/check.sh` passes.
       page", "Versions of the APIs", the retired agent API, "Rate budgets", "Agent bridge" and "Web
       UI"; `docs/web-ui.md` "The sessions view"; `docs/operator-api.md`; the operator guide's
       "Upgrading"; `docs/live-testing.md` where it lists surfaces; `docs/review-checklist.md`;
-      CONTRIBUTING "The agent API" and the agent compatibility gate.
+      CONTRIBUTING "The agent API" and the agent compatibility gate; ADR 0012, superseding ADR
+      0011's clause on refused requests.
 - [ ] Reviewed (project review, complexity pass, correctness lane) and CI green.
 - [ ] Live run on Claude Code: against a dev server one general API version ahead of the bridge, the
       session marked behind in the sessions view and told at register, and the mark gone once its

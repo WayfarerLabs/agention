@@ -50,10 +50,14 @@ delivery on.
 
 Migration 16 adds `sessions.api_version INTEGER CHECK (api_version >= 1)`: the API version the
 session's bridge stated on its latest call that the server could tie to the session, served or
-refused, null until its first one. It is appended to `migrations`
-(`apps/server/src/database/migrations.ts`), and its hash frozen with the others. An `ADD COLUMN`
-gives every existing row null, so a session is unmarked until it calls again. The upgrade tests'
-`laterColumns` lists it, so earlier migrations' rows still compare whole.
+refused, null until its first one; `sessions.refused_at`, when a refused call last recorded, kept to
+the minute as last seen is (see "How a session stands"); and `registrations_approved`, an index of
+approved registrations by session, without which the attention count scans every registration for
+every session on each poll (about half a second at 10,000 sessions, about 2 ms with it), and which
+the stranded test in `threadsSeen` and the registrations read use too. It is appended to
+`migrations` (`apps/server/src/database/migrations.ts`), and its hash frozen with the others. An
+`ADD COLUMN` gives every existing row null, so a session is unmarked until it calls again. The
+upgrade tests' `laterColumns` lists it, so earlier migrations' rows still compare whole.
 
 ## When it is written
 
@@ -106,12 +110,16 @@ refusal, which never changes: the same status and body, before the body is read.
   versions, 1 to 9; anything else there records nothing, since no bridge on the agent API states it.
 
 Both look the token's key up first and check the signature only for an approved registration's key,
-so a token naming any other key costs one indexed lookup. `recordRefusedVersion` writes only when
-the version differs, never `last_seen_at`: a refused call did nothing on the session, so it does not
-make it seem active. Neither path spends a rate budget: a key's own budget could turn the refusal
-into `rate_limited`, and the shared failed-authentication budget would let old bridges with unknown
-keys lock out good agents. A failure to record is logged at most once a minute (`failureLogger`,
-shared with `seenMarker`) and the refusal goes out as ever.
+so a token naming any other key costs one indexed lookup. A token naming an approved key then spends
+a token of that key's budget for refused calls (`trySpendForRefusedKey`), at the key's own rate but
+apart from it, which never throws: once it is spent, the key's refused calls are neither verified
+nor recorded until it refills, which bounds both the signature checks and the writes. The key's own
+budget is left alone, since anyone holding the public key could name it and spend that agent's
+working calls, and so is the shared failed-authentication budget, which would let old bridges with
+unknown keys lock out good agents. `recordRefusedVersion` writes when the version differs or
+`refused_at` is due, never `last_seen_at`: a refused call did nothing on the session, so it does not
+make it seem active. A failure to record is logged at most once a minute (`failureLogger`, shared
+with `seenMarker`) and the refusal goes out as ever.
 
 A session two bridges share records whichever called last, which is the session's state.
 
@@ -124,6 +132,12 @@ read and the attention count alike, so the rule exists once:
   latest status (ruling 5): restarting is no fix for one that is not running or cannot call. One
   started again or approved afresh is marked again while its version still stands. Nor before it has
   stated a version.
+- **A stopped session whose refused bridge calls again** is live: its version is too old or too new
+  and `refused_at` is after its latest status entry. A refused bridge can never report that it
+  started again, so without this the after-upgrade case ruling 7 is about would stay hidden for any
+  session that had stopped, against ruling 5's "a resumed session is marked again". A version
+  recorded while served, which a later upgrade leaves refused, does not count: it was not a refused
+  call after the stop.
 - Otherwise **`too_new`** above `generalApi.version`, **`too_old`** below `generalApi.oldest`,
   **`behind`** below `generalApi.version`, and **`current`**.
 
@@ -231,11 +245,13 @@ At their boundaries, asserting fields, statuses, counts and the notices' presenc
 
 - `docs/architecture.md`: "Presence, quiet and stranded" (the recorded version, when it is written,
   how a session stands), "The sessions view's page" and the attention counts, "Versions of the APIs"
-  and "Versions" (11), the HTTP API's retired agent API and "Rate budgets" (recording a refused call
-  spends none), "Agent bridge" (the register sentence) and "Web UI" (the notices and the badge).
+  and "Versions" (11), the HTTP API's refusals and retired agent API and "Rate budgets" (the refused
+  calls' budget), "Agent bridge" (the register sentence) and "Web UI" (the notices and the badge).
 - `docs/web-ui.md` "The sessions view": what each notice means and what to do, and the badge.
 - `docs/operator-api.md`: the version.
 - `docs/operator-guide.md` "Upgrading": the red notice after upgrading the server past a plugin.
-- `docs/live-testing.md` "Surfaces"; `docs/review-checklist.md` where it says what the retired path
-  records; CONTRIBUTING "The agent API", the agent compatibility gate and the checks table's
-  "Browser" row.
+- ADR 0012, superseding ADR 0011's clause that a refused request is refused before anything it sent
+  is read or recorded; ADR 0011 marked superseded in part, as ADR 0003 records one.
+- `docs/live-testing.md` "Surfaces"; `docs/review-checklist.md` A12 and A19, where they say what a
+  refused request may reach; CONTRIBUTING "The agent API", the agent compatibility gate and the
+  checks table's "Browser" row.
