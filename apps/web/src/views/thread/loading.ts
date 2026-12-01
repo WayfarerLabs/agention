@@ -174,19 +174,20 @@ interface Stop extends Place {
 export const threadOrder = (a: Place, b: Place) => a.seq - b.seq || (a.ask ?? 0) - (b.ask ?? 0);
 
 // jumpStops lists the stops of the jump to unread in thread order, and counts
-// the unread messages, those the page marks unread (unreadHere) and those it
-// has not loaded, and the open asks it goes to. Its stops are each unread
-// message the page shows (shown) and each ask the thread's summary lists, the
-// 50 most pressing open to the operator, read or not, the card standing for
-// its message. While the page holds the thread at a point, nothing after it
-// is a stop: the asks are those open at the point on the messages shown, with
-// the summary's before them, and the messages loaded after the point, which
-// the span then holds through the latest, are left out of the count.
+// the unread messages, those the page shows and those it has not loaded, and
+// the open asks it goes to. Unread goes by the thread's marks as they stand,
+// not by the envelope a message shows, so reading moves both the count and
+// the stops. Its stops are each unread message the page shows (shown) and
+// each ask the thread's summary lists, the 50 most pressing open to the
+// operator, read or not, the card standing for its message. While the page
+// holds the thread at a point, nothing after it is a stop: the asks are those
+// open at the point on the messages shown, with the summary's before them,
+// and the messages loaded after the point, which the span then holds through
+// the latest, are left out of the count.
 export function jumpStops(
   data: LoadedThread,
   shown: readonly Message[],
   point: number | undefined,
-  unreadHere: ReadonlySet<number>,
 ): { stops: Stop[]; unread: number; asks: number } {
   const { thread, messages, marks } = data;
   const first = shown[0]?.seq ?? 1;
@@ -200,8 +201,8 @@ export function jumpStops(
           ...openAsksIn(shown).map(({ seq, ask }) => ({ seq, ask })),
         ];
   const asking = new Set(asks.map((ask) => ask.seq));
-  const marked = shown.filter((message) => message.live && unreadHere.has(message.seq));
-  const unread: Stop[] = marked
+  const unreadShown = shown.filter((message) => isUnread(message, marks));
+  const unread: Stop[] = unreadShown
     .filter((message) => !asking.has(message.seq))
     .map((message) => ({ seq: message.seq }));
   // The thread counts the unread messages; those the page has not loaded lie
@@ -225,7 +226,7 @@ export function jumpStops(
         ];
   return {
     stops: [...asks, ...unread, ...unseen].sort(threadOrder),
-    unread: marked.length + hidden,
+    unread: unreadShown.length + hidden,
     asks: asks.length,
   };
 }

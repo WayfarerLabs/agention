@@ -1163,10 +1163,7 @@ describe("the jump to unread", () => {
 
   it("leaves out the messages archived on the page, which are never unread", async () => {
     await page.openWith([message(1), message(2), message(3), message(4)], { unread: 4 });
-    see(1, 2, 3, 4);
-    await waitFor(() => expect(page.reads()).toEqual([4]));
     expect(jumpButton()?.textContent).toMatch(/\b4\b/);
-    await waitFor(() => expect(option(2, "Archive through here").disabled).toBe(false));
     fireEvent.click(option(2, "Archive through here"));
     await waitFor(() =>
       expect(document.activeElement).toBe(screen.getByRole("button", { name: /archived message/ })),
@@ -1178,12 +1175,24 @@ describe("the jump to unread", () => {
   });
 
   it("counts the unread messages, those not yet shown included, as the page reads them", async () => {
-    await page.openLog({ last_seq: 120, unread: 100 });
+    // Read through message 20, so the page opens on 21 to 70.
+    const state = await page.openLog({ last_seq: 120, unread: 100 });
     expect(jumpButton()?.textContent).toMatch(/\b100\b/);
-    see(...range(21, 70));
-    await waitFor(() => expect(page.reads()).toEqual([70]));
-    await waitFor(() => expect(page.api.callsTo("GET", path).length).toBeGreaterThan(2));
-    expect(jumpButton()?.textContent).toMatch(/\b100\b/);
+    // Reading on the page leaves out what it read.
+    see(...range(21, 40));
+    await waitFor(() => expect(page.reads()).toEqual([40]));
+    await waitFor(() => expect(jumpButton()?.textContent).toMatch(/\b80\b/));
+    // So does Mark read, through the newest message shown.
+    const head = screen.getByRole("heading", { level: 1 }).closest("header") as HTMLElement;
+    fireEvent.click(within(head).getByRole("button", { name: "Mark read" }));
+    await waitFor(() => expect(page.reads()).toEqual([40, 70]));
+    await waitFor(() => expect(jumpButton()?.textContent).toMatch(/\b50\b/));
+    // Marked unread again, as from another tab, it counts them again, and
+    // goes to them.
+    state.thread = { ...state.thread, unread: 100 };
+    fireEvent.focus(window);
+    await waitFor(() => expect(jumpButton()?.textContent).toMatch(/\b100\b/));
+    await press(() => messageArticle(21));
   });
 
   it("goes round the open asks the summary lists, the most pressing, once nothing is unread, counting those", async () => {
@@ -1217,12 +1226,12 @@ describe("the jump to unread", () => {
       unread: 1,
     });
     expect(jumpingTo()).toBe("unread");
-    // Read, the thread opens again with only its open ask to go to.
+    // Read on the page, only its open ask is left to go to.
     see(1, 2);
     await waitFor(() => expect(state.thread.unread).toBe(0));
-    cleanup();
-    await page.open(state);
-    expect(jumpingTo()).toBe("open ask");
+    await waitFor(() => expect(jumpingTo()).toBe("open ask"));
+    // The messages read on the page are no longer stops.
+    await press(() => askCard(1));
     // A message arriving on the page is unread.
     state.thread = { ...state.thread, last_seq: 3, unread: 1 };
     state.messages = [...state.messages, message(3, { text: "Agent note" })];
