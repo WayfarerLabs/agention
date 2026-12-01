@@ -22,6 +22,7 @@ import {
 } from "../../test-support.tsx";
 import type { DraftHolder } from "../../drafts/holder.ts";
 import { useHold } from "./hold.ts";
+import { rereadLimit } from "./loading.ts";
 import {
   path,
   range,
@@ -99,6 +100,86 @@ function repliedEarly(): State {
   state.messages[149] = message(150, { text: "Message 150", replaces: 10 });
   return state;
 }
+
+// replaceBetweenReads serves the thread, landing message 151 or the next,
+// which replaces message 20 and closes its ask, between the requests of the
+// first load reading on from message 104, so its first request reads 20 live.
+function replaceBetweenReads(state: State) {
+  page.serve(state);
+  let replaced = false;
+  page.api.on("GET", path, (call) => {
+    if (call.url.searchParams.get("after") === "104" && !replaced) {
+      replaced = true;
+      const seq = state.thread.last_seq + 1;
+      const twenty = state.messages[19] as Message;
+      state.messages[19] = {
+        ...twenty,
+        live: false,
+        replaced_by: seq,
+        asks: (twenty.asks ?? []).map((each) => ({ ...each, open: false })),
+      };
+      state.messages.push(message(seq, { text: `Message ${seq}`, replaces: 20 }));
+      state.thread = { ...state.thread, last_seq: seq };
+    }
+    return page.threadReply(state, call);
+  });
+}
+
+// showLaterThrough shows later messages from the page opened at message 5,
+// 5 to 54, until it shows message last.
+async function showLaterThrough(last: number) {
+  await screen.findByText("Message 54");
+  fireEvent.click(screen.getByRole("button", { name: "Show later messages" }));
+  await screen.findByText("Message 104");
+  if (last > 104) {
+    fireEvent.click(screen.getByRole("button", { name: "Show later messages" }));
+    await screen.findByText(`Message ${last}`);
+  }
+}
+
+// longThread is repliedEarly's thread carried on through message 300.
+function longThread(): State {
+  const state = repliedEarly();
+  state.messages.push(...range(151, 300).map((seq) => message(seq, { text: `Message ${seq}` })));
+  state.thread = { ...state.thread, last_seq: 300 };
+  return state;
+}
+
+// landDuringEveryRead lands a message at the latest during each of the
+// first reads of a span through message 104 the page makes, one more than
+// it reads again, replacing the next of 21 on, and none after.
+function landDuringEveryRead(state: State) {
+  let landed = 0;
+  page.api.on("GET", path, (call) => {
+    if (call.url.searchParams.get("after") === "104" && landed <= rereadLimit) {
+      const seq = state.thread.last_seq + 1;
+      const replaced = 21 + landed++;
+      state.messages[replaced - 1] = {
+        ...(state.messages[replaced - 1] as Message),
+        live: false,
+        replaced_by: seq,
+      };
+      state.messages.push(message(seq, { text: `Message ${seq}`, replaces: replaced }));
+      state.thread = { ...state.thread, last_seq: seq };
+    }
+    return page.threadReply(state, call);
+  });
+}
+
+// replaced says whether a message shows replaced.
+const replaced = (seq: number) =>
+  document.getElementById(`message-${seq}`)?.classList.contains("replaced");
+
+// listed gives the messages as shown, without the offer at their foot, which
+// writing changes.
+const listed = () =>
+  screen.getByRole("region", { name: "Messages" }).querySelector("ol.messages")?.innerHTML;
+
+// reads104 counts the requests reading on from message 104, one for each
+// read of a span through it.
+const reads104 = () =>
+  page.api.callsTo("GET", path).filter((call) => call.url.searchParams.get("after") === "104")
+    .length;
 
 // answering gives an ask's first answer to pick, which its card offers only
 // while the ask is open as the page shows it.
@@ -374,6 +455,73 @@ describe("a thread with a draft", () => {
     await waitFor(() => expect(shownMessages().at(-1)).toBe(151));
     expect(answering(1)).toBeNull();
     expect(answering(2)).toBeNull();
+  });
+
+  it("shows a span loaded in several requests as of one moment, so writing changes nothing", async () => {
+    const state = repliedEarly();
+    replaceBetweenReads(state);
+    renderAt(`${path}.5`);
+    await showLaterThrough(151);
+    // The thread held still through the second read, which the page keeps.
+    expect(reads104()).toBe(2);
+    const log = screen.getByRole("region", { name: "Messages" });
+    const shown = log.innerHTML;
+    fireEvent.change(textBox(), { target: { value: "Half a reply" } });
+    await waitFor(() => expect(savedBasis()).toBe(151));
+    // Writing changes nothing the page shows: message 20 shows replaced, as
+    // it did before, with no answer to give on its ask.
+    expect(log.innerHTML).toBe(shown);
+    expect(answering(2)).toBeNull();
+  });
+
+  it("shows a span short of the latest loaded in several requests as of one moment, so writing changes nothing", async () => {
+    replaceBetweenReads(longThread());
+    renderAt(`${path}.5`);
+    await showLaterThrough(154);
+    expect(reads104()).toBe(2);
+    const shown = listed();
+    expect(answering(2)).toBeNull();
+    fireEvent.change(textBox(), { target: { value: "Half a reply" } });
+    // Writing holds the thread at 154 as of 301, which loads the rest.
+    const button = await offer(147);
+    await waitFor(() => expect(button.getAttribute("aria-disabled")).toBeNull());
+    expect(listed()).toBe(shown);
+    expect(answering(2)).toBeNull();
+  });
+
+  it("keeps what it showed when the thread moves through every read again, and loads afresh once it holds still", async () => {
+    landDuringEveryRead(page.serve(longThread()));
+    renderAt(`${path}.5`);
+    await showLaterThrough(104);
+    fireEvent.click(screen.getByRole("button", { name: "Show later messages" }));
+    await screen.findByText("The thread kept changing as it loaded.");
+    expect(reads104()).toBe(rereadLimit + 1);
+    // The page shows 5 to 104 as before, nothing of the reads that moved.
+    expect(shownMessages().at(-1)).toBe(104);
+    expect([21, 22, 23].map(replaced)).toEqual([false, false, false]);
+    // The thread holds still now, and the next refresh shows it as it stands.
+    fireEvent.focus(window);
+    await screen.findByText("Message 154");
+    expect([21, 22, 23].map(replaced)).toEqual([true, true, true]);
+    expect(screen.queryByText("The thread kept changing as it loaded.")).toBeNull();
+  });
+
+  it("changes nothing it shows as writing starts after the thread moved through every read", async () => {
+    landDuringEveryRead(page.serve(longThread()));
+    renderAt(`${path}.5`);
+    await showLaterThrough(104);
+    fireEvent.click(screen.getByRole("button", { name: "Show later messages" }));
+    await waitFor(() => expect(reads104()).toBe(rereadLimit + 1));
+    // The load settles on what the page then shows.
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    const shown = listed();
+    fireEvent.change(textBox(), { target: { value: "Half a reply" } });
+    // Writing holds the thread at the newest message shown, which loads the
+    // rest, the thread holding still.
+    const button = await screen.findByRole("button", { name: /^Show \d+ new messages$/ });
+    await waitFor(() => expect(button.getAttribute("aria-disabled")).toBeNull());
+    expect(listed()).toBe(shown);
+    expect([21, 22, 23].map(replaced)).toEqual([false, false, false]);
   });
 
   it("keeps the thread as the writing page showed it, opened again once its draft is saved", async () => {
