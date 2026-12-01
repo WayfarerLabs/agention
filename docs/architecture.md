@@ -2833,6 +2833,11 @@ draft was written against, its `basis` (`useHold`, `src/views/thread/hold.ts`).
   keeps its span through the latest message (`useThread`'s `hold`, `src/views/thread/loading.ts`),
   and the rules are exact. The page shows, finds, jumps between, and marks messages from it; the
   thread's head keeps the server's roll-ups as they stand now.
+- **One moment.** A load shows its messages as they stood at one moment, which the view at a point
+  and writing start from. A span loaded in several requests, at most 100 messages each, is read
+  again while the thread's latest moves between them, since every change to a thread's messages is a
+  message, up to `rereadLimit` times (`src/views/thread/loading.ts`). A load still moving then
+  fails, so the page keeps what it showed, offering Try again, and a later refresh loads afresh.
 - **The point** is the page's own, kept in the draft, so a page that opens or loads a draft starts
   at its point, the thread's latest at most, and the draft's basis only ever rises. The view at the
   point, and Showing, wait until the page holds every message from the point through the latest

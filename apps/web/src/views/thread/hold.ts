@@ -200,8 +200,8 @@ export function useHold({
   // replaced by one the page had not loaded showed as replaced, and stays so
   // until the operator shows what arrived. The draft keeps that time beside
   // its point, so a page that opens it, after a reload or on another device,
-  // shows the same. A span loaded in several requests can mix two moments,
-  // which the view as of one of them can then differ from.
+  // shows the same. A load reads its messages at one moment (useThread), so
+  // that time is the one the messages shown stood at.
   //
   // Showing judges every message after the point through the latest, so it
   // waits until the page holds each of them, and so does the view: a span
