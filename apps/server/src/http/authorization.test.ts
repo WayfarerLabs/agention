@@ -1,5 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { type AgentKey, codeOf, Harness, newThread, sessionCookie } from "./test-harness.ts";
+import {
+  type AgentKey,
+  codeOf,
+  generalHeaders,
+  Harness,
+  newThread,
+  sessionCookie,
+} from "./test-harness.ts";
+import { unusedThreadId } from "../store/test-fixture.ts";
 
 let harness: Harness;
 let mine: AgentKey;
@@ -13,7 +21,7 @@ beforeEach(async () => {
     [mine, "builder/main"],
     [theirs, "reviewer/main"],
   ] as const) {
-    const response = await harness.agent(key, "POST", `/s/${session}/threads`, newThread("r-1"));
+    const response = await harness.signed(key, "POST", `/s/${session}/threads`, newThread("r-1"));
     expect(response.status).toBe(200);
   }
 });
@@ -23,19 +31,23 @@ afterEach(() => {
 });
 
 // Every agent route on a session, with a valid body, for the session given:
-// first those only the agent mount has, then the routes on a thread, which
-// both mounts share.
-function agentRoutes(session: string): [string, string, unknown][] {
+// first the session's own, then the routes on a thread, which both mounts
+// share.
+// agentRoutes gives every agent route on a session, its thread routes on
+// the session's first thread, or on id when the session has none.
+function agentRoutes(session: string, id?: number): [string, string, unknown][] {
+  const [agent, name] = session.split("/") as [string, string];
+  const thread = `/t/${id ?? harness.threadId(agent, name, 1)}`;
   return [
     ["POST", `/s/${session}/status`, { state: "working" }],
     ["POST", `/s/${session}/threads`, newThread("r-2")],
     ["GET", `/s/${session}/threads`, undefined],
     ["GET", `/s/${session}/wait?wait=0`, undefined],
-    ["GET", `/s/${session}/threads/1`, undefined],
-    ["POST", `/s/${session}/threads/1/messages`, { request_id: "r-3", seen_through: 1, text: "m" }],
-    ["POST", `/s/${session}/threads/1/read`, { through: 1 }],
-    ["POST", `/s/${session}/threads/1/unread`, { from: 1 }],
-    ["POST", `/s/${session}/threads/1/archive`, { through: 1 }],
+    ["GET", thread, undefined],
+    ["POST", `${thread}/messages`, { request_id: "r-3", seen_through: 1, text: "m" }],
+    ["POST", `${thread}/read`, { through: 1 }],
+    ["POST", `${thread}/unread`, { from: 1 }],
+    ["POST", `${thread}/archive`, { through: 1 }],
   ];
 }
 
@@ -73,17 +85,9 @@ const webRoutes: [string, string, unknown][] = [
   ["POST", "/auth/link/finish", { credential: {} }],
   ["POST", "/auth/signout", undefined],
   ["GET", "/threads", undefined],
-  ["POST", "/reads", { threads: [{ agent: "builder", session: "main", thread: 1, through: 1 }] }],
-  [
-    "POST",
-    "/archives",
-    { threads: [{ agent: "builder", session: "main", thread: 1, through: 1 }] },
-  ],
-  [
-    "POST",
-    "/threads/actions",
-    { action: "read", threads: [{ agent: "builder", session: "main", thread: 1, through: 1 }] },
-  ],
+  ["POST", "/reads", { threads: [{ thread_id: 1, through: 1 }] }],
+  ["POST", "/archives", { threads: [{ thread_id: 1, through: 1 }] }],
+  ["POST", "/threads/actions", { action: "read", threads: [{ thread_id: 1, through: 1 }] }],
   ["POST", "/threads/actions/matching", { action: "read", filters: {}, as_of: "a", expected: 0 }],
   ["GET", "/registrations", undefined],
   ["POST", "/registrations/1/approve", undefined],
@@ -96,12 +100,14 @@ const webRoutes: [string, string, unknown][] = [
   ["POST", "/passkeys/register/finish", { credential: {} }],
   ["POST", "/passkeys/1/name", { name: "Laptop" }],
   ["POST", "/passkeys/1/remove", undefined],
-  ["GET", "/s/builder/main/threads/1", undefined],
-  ["POST", "/s/builder/main/threads/1/messages", { request_id: "r", seen_through: 1, text: "m" }],
-  ["POST", "/s/builder/main/threads/1/read", { through: 1 }],
-  ["POST", "/s/builder/main/threads/1/unread", { from: 1 }],
-  ["POST", "/s/builder/main/threads/1/archive", { through: 1 }],
+  ["GET", `/t/1`, undefined],
+  ["POST", `/t/1/messages`, { request_id: "r", seen_through: 1, text: "m" }],
+  ["POST", `/t/1/read`, { through: 1 }],
+  ["POST", `/t/1/unread`, { from: 1 }],
+  ["POST", `/t/1/archive`, { through: 1 }],
   ["POST", "/s/builder/main/threads", { request_id: "o-1", title: "t", text: "m" }],
+  // Old format (agention#218): the old-address lookup.
+  ["GET", "/s/builder/main/threads/1/id", undefined],
   ["GET", "/s/builder/main/updates", undefined],
   ["POST", "/s/builder/main/updates/read", { through: 0 }],
   ...groupAndTagRoutes,
@@ -122,22 +128,29 @@ function webSessionRoutes(session: string): [string, string, unknown][] {
 describe("authorization over HTTP", () => {
   it("answers every agent route on another session as not_found", async () => {
     for (const [method, path, body] of agentRoutes("reviewer/main")) {
-      const response = await harness.agent(mine, method, path, body);
+      const response = await harness.signed(mine, method, path, body);
       expect([path, codeOf(response)]).toEqual([path, "not_found"]);
     }
     for (const [method, path, body] of agentRoutes("builder/main")) {
-      const response = await harness.agent(mine, method, path, body);
+      const response = await harness.signed(mine, method, path, body);
       expect([path, codeOf(response)]).toEqual([path, "ok"]);
     }
   });
 
   it("answers a session that does not exist as it answers another's", async () => {
-    for (const [method, path, body] of agentRoutes("builder/nowhere")) {
-      const response = await harness.agent(mine, method, path, body);
+    // Each route on a session, and on a thread, that does not exist answers
+    // exactly as the same route on another session's, its whole answer alike.
+    const theirs = agentRoutes("reviewer/main");
+    const missing = agentRoutes("builder/nowhere", unusedThreadId);
+    for (const [index, [method, path, body]] of missing.entries()) {
+      const response = await harness.signed(mine, method, path, body);
       expect([path, codeOf(response)]).toEqual([path, "not_found"]);
+      const [otherMethod, otherPath, otherBody] = theirs[index] as [string, string, unknown];
+      const other = await harness.signed(mine, otherMethod, otherPath, otherBody);
+      expect([path, response.status, response.body]).toEqual([path, other.status, other.body]);
     }
     for (const [method, path, body] of [
-      ...agentRoutes("nobody/main").slice(4),
+      ...agentRoutes("nobody/main", unusedThreadId).slice(4),
       ...webSessionRoutes("nobody/main"),
     ]) {
       const response = await harness.web(method, path, body);
@@ -150,14 +163,19 @@ describe("authorization over HTTP", () => {
   });
 
   it("takes the actor from the token, never from the request", async () => {
-    const response = await harness.agent(mine, "POST", "/s/builder/main/threads/1/messages", {
-      request_id: "r-4",
-      seen_through: 1,
-      text: "from me",
-      actor: { kind: "person", name: "operator" },
-    });
+    const response = await harness.signed(
+      mine,
+      "POST",
+      `/t/${harness.threadId("builder", "main", 1)}/messages`,
+      {
+        request_id: "r-4",
+        seen_through: 1,
+        text: "from me",
+        actor: { kind: "person", name: "operator" },
+      },
+    );
     expect(response.status).toBe(200);
-    const thread = await harness.web("GET", "/s/builder/main/threads/1");
+    const thread = await harness.web("GET", `/t/${harness.threadId("builder", "main", 1)}`);
     expect(thread.body).toMatchObject({
       messages: [{}, { author: { kind: "session", agent: "builder", session: "main" } }],
     });
@@ -165,7 +183,7 @@ describe("authorization over HTTP", () => {
 });
 
 describe("the operator's own routes", () => {
-  it("are none of the agent mount's", async () => {
+  it("are none of a session's", async () => {
     for (const [method, path, body] of [
       ["GET", "/sessions", undefined],
       ["GET", "/attention", undefined],
@@ -174,7 +192,7 @@ describe("the operator's own routes", () => {
       ...groupAndTagRoutes,
       ...settingsRoutes,
     ] as const) {
-      const response = await harness.agent(mine, method, path, body);
+      const response = await harness.signed(mine, method, path, body);
       expect([path, codeOf(response)]).toEqual([path, "not_found"]);
     }
   });
@@ -207,11 +225,11 @@ describe("credentials on the other mount", () => {
       ...agentRoutes("builder/main"),
     ];
     for (const [method, path, body] of routes) {
-      const withToken = await harness.agent(mine, method, path, body, { headers: { cookie } });
+      const withToken = await harness.signed(mine, method, path, body, { headers: { cookie } });
       expect([path, codeOf(withToken)]).toEqual([path, "unauthenticated"]);
-      const alone = await harness.request(method, `/api/agent${path}`, {
+      const alone = await harness.request(method, `/api${path}`, {
         body,
-        headers: { cookie },
+        headers: { ...generalHeaders, cookie },
       });
       expect([path, codeOf(alone)]).toEqual([path, "unauthenticated"]);
     }

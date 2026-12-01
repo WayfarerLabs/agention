@@ -3,7 +3,9 @@ import { AttentionProvider, useAttention } from "./attention.tsx";
 import { ErrorBoundary, PageFailed } from "./boundary.tsx";
 import { Failure, focusLanding, PageHeading } from "./components.tsx";
 import { plural, Spoken } from "./format.tsx";
+import { holdFocusThroughPresses } from "./held-presses.ts";
 import { KeyboardProvider } from "./keyboard.tsx";
+import { moveDrafts } from "./old-format/drafts.ts";
 import { refreshDevice } from "./push/subscription.ts";
 import { Link, navigate, safeReturnPath, useLocation } from "./router.tsx";
 import { matchRoute, type Route } from "./routes.ts";
@@ -65,6 +67,10 @@ function Shell() {
     }
   }, [redirect]);
 
+  // A press on a control beside a resting bar lands where it was pressed
+  // (holdFocusThroughPresses).
+  useEffect(() => holdFocusThroughPresses(), []);
+
   // While this device's notifications are on, its subscription is refreshed
   // with the server once signed in, as the page starts and after each in-app
   // sign-in, each of which brings a new CSRF token. A refresh that fails is
@@ -73,6 +79,7 @@ function Shell() {
   useEffect(() => {
     if (csrf !== undefined) {
       refreshDevice(csrf).catch(() => undefined);
+      void moveDrafts(); // Old format (agention#218): drafts under old keys.
     }
   }, [csrf]);
 
@@ -109,7 +116,7 @@ function Shell() {
       ) : route.name === "link" ? (
         <LinkPage operatorExists={operatorExists} />
       ) : threadsTab ? (
-        <Threads thread={route.name === "thread" ? route : undefined} />
+        <Threads open={route.name === "thread" ? route : undefined} />
       ) : sessionsTab ? (
         <Sessions
           open={route.name === "session" || route.name === "registration" ? route : undefined}

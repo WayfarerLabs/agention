@@ -9,9 +9,11 @@ import { type MouseEvent, type ReactNode, useId, useLayoutEffect, useRef, useSta
 import { fileUrl, query, request, threadPath } from "../../../api.ts";
 import { Loadable, MoreButton } from "../../../components.tsx";
 import { usePages } from "../../../data.ts";
-import { authorName, byteSize, Time } from "../../../format.tsx";
+import { authorName, byteSize, messageName, Time } from "../../../format.tsx";
 import { Icon } from "../../../icons.tsx";
 import type { FileLinks } from "../../../markdown/Markdown.tsx";
+import { plainClick } from "../../../router.tsx";
+import { threadHref } from "../../../routes.ts";
 import type { ThreadTarget } from "../writer.ts";
 import { displayOfFile, FileView, opensOnDemand } from "./FileView.tsx";
 
@@ -223,7 +225,7 @@ function ThreadFileList({
   target: ThreadTarget;
   showMessage: (seq: number) => void;
 }) {
-  const path = threadPath(target.agent, target.session, target.number, "/files");
+  const path = threadPath(target.id, "/files");
   const pages = usePages(async (cursor, signal) => {
     const page = await request<ThreadFilesPage>("GET", `${path}${query({ cursor })}`, { signal });
     return { rows: page.files, next: page.next };
@@ -235,13 +237,17 @@ function ThreadFileList({
           <ul className="files">
             {data.rows.map((file) => {
               const url = fileUrl(target, file.seq, file.name, file.file);
+              // A plain click shows the message on this page; any other, as
+              // for a new tab, opens its address.
               const go = (event: MouseEvent<HTMLAnchorElement>) => {
-                event.preventDefault();
-                showMessage(file.seq);
+                if (plainClick(event)) {
+                  event.preventDefault();
+                  showMessage(file.seq);
+                }
               };
               return (
                 <li key={`${file.seq}/${file.name}`} className="file">
-                  <ThreadFileEntry file={file} url={url} go={go} />
+                  <ThreadFileEntry thread={target.id} file={file} url={url} go={go} />
                 </li>
               );
             })}
@@ -254,10 +260,13 @@ function ThreadFileList({
 }
 
 function ThreadFileEntry({
+  thread,
   file,
   url,
   go,
 }: {
+  // The thread's number, which names the message the file came with.
+  thread: number;
   file: ThreadFilesPage["files"][number];
   url: string;
   go: (event: MouseEvent<HTMLAnchorElement>) => void;
@@ -275,8 +284,8 @@ function ThreadFileEntry({
       </p>
       <p className="file-from muted">
         {authorName(file.author)} · <Time value={file.created_at} /> ·{" "}
-        <a href={`#message-${file.seq}`} onClick={go}>
-          #{file.seq}
+        <a href={threadHref(thread, file.seq)} onClick={go}>
+          {messageName(thread, file.seq)}
         </a>
       </p>
       {file.missing !== true && (

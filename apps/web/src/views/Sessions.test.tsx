@@ -969,14 +969,14 @@ describe("the new-thread sheet", () => {
     fireEvent.change(within(dialog).getByLabelText("Details"), {
       target: { value: "Finance wants one more close." },
     });
-    const thread = threadSummary({ number: 3, title: "Keep the archive", unread: 0 });
-    api.on("POST", "/s/builder/main/threads", { body: { number: 3, seq: 1 } });
-    api.on("GET", "/s/builder/main/threads/3", {
+    const thread = threadSummary({ id: 43, title: "Keep the archive", unread: 0 });
+    api.on("POST", "/s/builder/main/threads", { body: { thread_id: 43, seq: 1 } });
+    api.on("GET", "/t/43", {
       body: threadAnswer(thread, [operatorMessage(1, { text: "Keep it." })]),
     });
     fireEvent.click(send);
     await screen.findByRole("heading", { level: 1, name: titled("Keep the archive") });
-    expect(window.location.pathname).toBe("/s/builder/main/threads/3");
+    expect(window.location.pathname).toBe("/t/43");
     const [sent] = api.callsTo("POST", "/s/builder/main/threads") as [Call];
     expect(sent.body).toEqual({
       title: "Keep the archive",

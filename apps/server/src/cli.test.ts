@@ -12,7 +12,7 @@ import { Database } from "./database/database.ts";
 import { openBrowserSession } from "./auth/browser-sessions.ts";
 import { issuePasskeyLink } from "./auth/passkey-links.ts";
 import { hashOfSecret } from "./auth/secrets.ts";
-import { type AgentKey, newAgentKey } from "./http/test-harness.ts";
+import { type AgentKey, generalHeaders, newAgentKey } from "./http/test-harness.ts";
 import { identityForBrowserSession } from "./identity.ts";
 import { insertTestPasskey, testOrigin } from "./store/test-fixture.ts";
 import { testDirectory } from "./test-directory.ts";
@@ -529,11 +529,11 @@ describe("agention serve and passkey-link", () => {
     const { running, port } = await serving(stop.signal);
     const agent = new Agent({ keepAlive: true });
     try {
-      const token = `Bearer ${await signedToken(key)}`;
+      const token = `Bearer ${await signedToken(key, "GET", "/api/s/builder/main/wait")}`;
       const poll = getJson(
         port,
-        "/api/agent/s/builder/main/wait?wait=25",
-        { authorization: token },
+        "/api/s/builder/main/wait?wait=25",
+        { ...generalHeaders, authorization: token },
         agent,
       );
       await new Promise((resolve) => setTimeout(resolve, 200));
@@ -766,11 +766,16 @@ describe("agention backup", () => {
 });
 
 // signedToken mints a token as the bridge does, for the test origin.
-function signedToken(key: AgentKey | undefined): Promise<string> {
+function signedToken(key: AgentKey | undefined, method: string, path: string): Promise<string> {
   if (key === undefined) {
     throw new Error("no agent key");
   }
-  return new SignJWT({ aud: origin, exp: Math.floor(Date.now() / 1000) + 120 })
+  return new SignJWT({
+    aud: `${origin}/api/`,
+    htm: method,
+    htu: `${origin}${path}`,
+    exp: Math.floor(Date.now() / 1000) + 120,
+  })
     .setProtectedHeader({ alg: "EdDSA", kid: key.publicKey })
     .sign(key.privateKey);
 }

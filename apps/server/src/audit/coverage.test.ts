@@ -1,9 +1,8 @@
-import { agentApiHeader, monitoringAgentApiVersion, scopes } from "@wayfarerlabs/agention-api";
+import { minRecordingBytes } from "@wayfarerlabs/agention-api";
 import { createECDH, randomBytes } from "node:crypto";
 import { afterEach, describe, expect, it } from "vitest";
 import { issuePasskeyLink } from "../auth/passkey-links.ts";
-import { agentOperations, registration } from "../http/agent-operations.ts";
-import { operatorOperations } from "../http/operator-operations.ts";
+import { generalOperations, grantable } from "../http/general-operations.ts";
 import { TestAuthenticator, TestBrowser } from "../http/test-browser.ts";
 import {
   type AgentKey,
@@ -13,37 +12,36 @@ import {
   newThread,
   origin,
   type Response,
+  testServices,
 } from "../http/test-harness.ts";
+import { type Caller as PolicyCaller, decideCall } from "../policy.ts";
+import { findOperator } from "../store/index.ts";
+import { insertTestPasskey } from "../store/test-fixture.ts";
 import { asOf } from "../store/thread-lists.ts";
 import { isAuditAction } from "./actions.ts";
 import { eventsAfter, lastSeq, parsed, problemsOf, type StoredEvent } from "./test-events.ts";
 
-// Every write records its event: each POST declaration on the web, operator
-// and agent mounts, and each POST route of the web mount's own, is driven
-// here, and must record exactly the events listed, with the credential that
-// made it, or none for the read marks and a bridge's reports. A declaration
-// or route without a driver fails, so a new write cannot go unrecorded
-// unnoticed. Every event recorded validates against the pinned OCSF class
-// schemas.
-
-// The declarations that record nothing: the read marks, and a bridge's report
-// of what it observes, which is presence, as a check-in's stamp is.
-const recordsNothing = new Set([
-  "markRead",
-  "markUnread",
-  "bulkRead",
-  "markSessionLogRead",
-  "reportMonitor",
-]);
+// Every write records its event: each POST declaration on the web mount and
+// the general API, and each POST route of the web mount's own, is driven
+// here, and must record exactly the events listed, each an action of the
+// audit log, with the credential that made it, or none, as for the read
+// marks, transcribing and a bridge's reports of what it observes. A
+// declaration or route without a driver fails, so a new write cannot go
+// unrecorded unnoticed. Every event recorded validates against the pinned
+// OCSF class schemas.
 
 type CredentialKind = "browser_session" | "api_key" | "registration";
+
+// Who calls: the operator's browser and API key, and a session's signed
+// requests, whose credential is its registration.
+type CallerKind = "browser_session" | "api_key" | "signed_request";
 
 // A call as a mount takes it: method, path within the mount, body, headers.
 type Call = [string, string, unknown?, Record<string, string>?];
 
-// Who drives a declaration: the operator's browser on the web mount, an API
-// key holding every scope on the operator mount, or the agent's registration
-// on the agent mount.
+// Who drives a declaration: the operator's browser on the web mount, or on
+// the general API an API key holding every scope a key may hold or the
+// agent's registration, through signed requests.
 interface Caller {
   credential: CredentialKind;
   call(...call: Call): Promise<Response>;
@@ -75,22 +73,26 @@ afterEach(() => {
 let requestCounter = 0;
 const requestId = () => `audit-${(requestCounter += 1)}`;
 
-const thread2 = (harness: Harness) =>
-  harness.fixture.lastSeq({ agent: "builder", session: "main", thread: 2 });
+// builder/main's thread, by its number within the session, as its id.
+const threadId = (harness: Harness, number: number) =>
+  harness.fixture.threadTarget({ target: { agent: "builder", session: "main" } }, number).id;
+
+const thread2 = (harness: Harness) => harness.fixture.lastSeq({ id: threadId(harness, 2) });
 
 // A server with an approved agent, builder/main, whose thread 1 asks the
 // operator a question and whose thread 2, "Plain", asks nothing, and a tag.
+// Its transcription provider is the tests' own, which needs no network.
 async function setUp(): Promise<{ harness: Harness; agent: AgentKey }> {
-  const harness = new Harness();
+  const harness = new Harness({ transcription: testServices.transcription });
   allHarnesses.push(harness);
   const agent = await harness.approvedAgent("builder", "main");
-  await harness.agent(
+  await harness.signed(
     agent,
     "POST",
     "/s/builder/main/threads",
     newThread(requestId(), { asks: [{ question: "Ship it?" }] }),
   );
-  await harness.agent(
+  await harness.signed(
     agent,
     "POST",
     "/s/builder/main/threads",
@@ -102,24 +104,24 @@ async function setUp(): Promise<{ harness: Harness; agent: AgentKey }> {
 
 // The callers of each mount. An API key's first use records its activation,
 // so the key is used once first.
-const callers: Record<CredentialKind, (harness: Harness, agent: AgentKey) => Promise<Caller>> = {
+const callers: Record<CallerKind, (harness: Harness, agent: AgentKey) => Promise<Caller>> = {
   browser_session: async (harness) => ({
     credential: "browser_session",
     call: (method, path, body, headers) =>
       harness.web(method, path, body, { headers: headers ?? {} }),
   }),
   api_key: async (harness) => {
-    const { secret } = await harness.createKey([...scopes]);
+    const { secret } = await harness.createKey([...grantable]);
     expect(codeOf(await harness.operator(secret, "GET", "/threads"))).toBe("ok");
     return {
       credential: "api_key",
       call: (method, path, body, headers) => harness.operator(secret, method, path, body, headers),
     };
   },
-  registration: async (harness, agent) => ({
+  signed_request: async (harness, agent) => ({
     credential: "registration",
     call: (method, path, body, headers) =>
-      harness.agent(agent, method, path, body, headers === undefined ? {} : { headers }),
+      harness.signed(agent, method, path, body, headers === undefined ? {} : { headers }),
   }),
 };
 
@@ -146,10 +148,8 @@ async function savedView(context: Context): Promise<number> {
   return (created.body as { id: number }).id;
 }
 
-const target = (thread: number, through: number) => ({
-  agent: "builder",
-  session: "main",
-  thread,
+const target = (harness: Harness, thread: number, through: number) => ({
+  thread_id: threadId(harness, thread),
   through,
 });
 
@@ -160,21 +160,27 @@ const declarations: Record<string, Driver[]> = {
     async ({ harness }) => ({
       call: [
         "POST",
-        "/s/builder/main/threads/2/messages",
+        `/t/${threadId(harness, 2)}/messages`,
         { request_id: requestId(), seen_through: thread2(harness), text: "m" },
       ],
       events: ["sendMessage"],
     }),
   ],
   markRead: [
-    async () => ({ call: ["POST", "/s/builder/main/threads/2/read", { through: 1 }], events: [] }),
+    async ({ harness }) => ({
+      call: ["POST", `/t/${threadId(harness, 2)}/read`, { through: 1 }],
+      events: [],
+    }),
   ],
   markUnread: [
-    async () => ({ call: ["POST", "/s/builder/main/threads/2/unread", { from: 1 }], events: [] }),
+    async ({ harness }) => ({
+      call: ["POST", `/t/${threadId(harness, 2)}/unread`, { from: 1 }],
+      events: [],
+    }),
   ],
   archiveThread: [
     async ({ harness }) => ({
-      call: ["POST", "/s/builder/main/threads/2/archive", { through: thread2(harness) }],
+      call: ["POST", `/t/${threadId(harness, 2)}/archive`, { through: thread2(harness) }],
       events: ["archiveThread"],
     }),
   ],
@@ -213,47 +219,52 @@ const declarations: Record<string, Driver[]> = {
     },
   ],
   reportMonitor: [
+    // A bridge's report of what it observes is presence, as a check-in's
+    // stamp is, and records nothing.
     async () => ({
-      call: [
-        "POST",
-        "/s/builder/main/monitor?bridge=bridge-0123456789&seq=1",
-        { monitored: false },
-        { [agentApiHeader]: String(monitoringAgentApiVersion) },
-      ],
+      call: ["POST", "/s/builder/main/monitor?bridge=bridge-0123456789&seq=1", { monitored: false }],
       events: [],
     }),
   ],
-  bulkRead: [async () => ({ call: ["POST", "/reads", { threads: [target(2, 1)] }], events: [] })],
+  bulkRead: [
+    async ({ harness }) => ({
+      call: ["POST", "/reads", { threads: [target(harness, 2, 1)] }],
+      events: [],
+    }),
+  ],
   bulkArchive: [
     async ({ harness }) => ({
-      call: ["POST", "/archives", { threads: [target(2, thread2(harness))] }],
+      call: ["POST", "/archives", { threads: [target(harness, 2, thread2(harness))] }],
       events: ["bulkArchive"],
     }),
     // A bulk archive that archives no thread records nothing.
-    async () => ({ call: ["POST", "/archives", { threads: [target(1, 1)] }], events: [] }),
-  ],
-  actOnThreads: [
-    async () => ({
-      call: ["POST", "/threads/actions", { action: "read", threads: [target(2, 1)] }],
+    async ({ harness }) => ({
+      call: ["POST", "/archives", { threads: [target(harness, 1, 1)] }],
       events: [],
     }),
-    async () => ({
-      call: ["POST", "/threads/actions", { action: "unread", threads: [target(2, 1)] }],
+  ],
+  actOnThreads: [
+    async ({ harness }) => ({
+      call: ["POST", "/threads/actions", { action: "read", threads: [target(harness, 2, 1)] }],
+      events: [],
+    }),
+    async ({ harness }) => ({
+      call: ["POST", "/threads/actions", { action: "unread", threads: [target(harness, 2, 1)] }],
       events: [],
     }),
     async ({ harness }) => ({
       call: [
         "POST",
         "/threads/actions",
-        { action: "read_and_archive", threads: [target(2, thread2(harness))] },
+        { action: "read_and_archive", threads: [target(harness, 2, thread2(harness))] },
       ],
       events: ["actOnThreads"],
     }),
-    async () => ({
+    async ({ harness }) => ({
       call: [
         "POST",
         "/threads/actions",
-        { action: "decline_read_and_archive", threads: [target(1, 1)] },
+        { action: "decline_read_and_archive", threads: [target(harness, 1, 1)] },
       ],
       events: ["actOnThreads"],
     }),
@@ -396,21 +407,113 @@ const declarations: Record<string, Driver[]> = {
       };
     },
   ],
+  createApiKey: [
+    async () => ({
+      call: ["POST", "/keys", { name: "ci", scopes: ["threads:read"], expiry: { kind: "none" } }],
+      events: ["createApiKey"],
+    }),
+  ],
+  revokeApiKey: [
+    async ({ harness }) => {
+      const { key } = await harness.createKey(["threads:read"]);
+      return { call: ["POST", `/keys/${key.id}/revoke`], events: ["revokeApiKey"] };
+    },
+  ],
+  renamePasskey: [
+    async ({ harness }) => ({
+      call: ["POST", `/passkeys/${passkeyIds(harness)[0]}/name`, { name: "Laptop 2" }],
+      events: ["renamePasskey"],
+    }),
+  ],
+  // A second passkey, which the browser did not sign in with.
+  removePasskey: [
+    async ({ harness }) => {
+      const operator = findOperator(harness.fixture.db);
+      const second = insertTestPasskey(
+        harness.fixture.db,
+        operator?.personId ?? 0,
+        harness.fixture.now,
+      );
+      return { call: ["POST", `/passkeys/${second}/remove`], events: ["removePasskey"] };
+    },
+  ],
+  saveVoiceSettings: [
+    async () => ({
+      call: [
+        "POST",
+        "/settings/voice",
+        { base_url: "https://stt.test/v1", model: "m", api_key: "sk-test-key-1234" },
+      ],
+      events: ["setVoiceSettings"],
+    }),
+  ],
+  clearVoiceSettings: [
+    async () => ({ call: ["POST", "/settings/voice/clear"], events: ["clearVoiceSettings"] }),
+  ],
+  // Transcribing keeps nothing and records nothing.
+  transcribe: [
+    async ({ harness }) => {
+      const saved = await harness.web("POST", "/settings/voice", {
+        base_url: "https://stt.test/v1",
+        model: "m",
+        api_key: "sk-test-key-1234",
+      });
+      expect(codeOf(saved)).toBe("ok");
+      return {
+        call: [
+          "POST",
+          "/transcriptions",
+          Buffer.alloc(minRecordingBytes),
+          { "content-type": "audio/webm" },
+        ],
+        events: [],
+      };
+    },
+  ],
+  removeDevice: [
+    async ({ harness }) => {
+      const added = await harness.web("POST", "/notifications/devices", subscription());
+      const { device } = added.body as { device: { id: number } };
+      return {
+        call: ["POST", `/notifications/devices/${device.id}/remove`],
+        events: ["removePushDevice"],
+      };
+    },
+  ],
+  notifyView: [
+    async (context) => ({
+      call: ["POST", "/notifications/views", { view: await savedView(context) }],
+      events: ["notifyView"],
+    }),
+  ],
+  stopNotifying: [
+    async (context) => {
+      const view = await savedView(context);
+      expect(codeOf(await context.harness.web("POST", "/notifications/views", { view }))).toBe(
+        "ok",
+      );
+      return { call: ["POST", `/notifications/views/${view}/remove`], events: ["stopNotifying"] };
+    },
+  ],
 };
 
 // drive runs a driver against a new server and answers the events its call
 // recorded and those it lists, having checked the call succeeded.
 async function drive(
-  credential: CredentialKind,
+  kind: CallerKind,
   driver: Driver,
-): Promise<{ recorded: StoredEvent[]; listed: string[] }> {
+): Promise<{ recorded: StoredEvent[]; listed: string[]; credential: CredentialKind }> {
   const { harness, agent } = await setUp();
-  const caller = await callers[credential](harness, agent);
+  const caller = await callers[kind](harness, agent);
   const { call, events } = await driver({ harness, agent, caller });
   const before = lastSeq(harness.fixture.db);
   const response = await caller.call(...call);
   expect([call[1], codeOf(response)]).toEqual([call[1], "ok"]);
-  return { recorded: eventsAfter(harness.fixture.db, before), listed: events };
+  return {
+    recorded: eventsAfter(harness.fixture.db, before),
+    listed: events,
+    credential: caller.credential,
+  };
 }
 
 // expectRecorded checks the events a call recorded: those listed, in order,
@@ -432,38 +535,50 @@ function expectRecorded(events: StoredEvent[], actions: string[], credential: st
 }
 
 describe("every write", () => {
-  it("is a declaration with a driver, an action in the table or a read mark", () => {
-    const posts = [...operatorOperations, ...agentOperations, registration].filter(
-      (each) => each.method === "POST",
-    );
+  it("is a declaration with a driver", () => {
+    const posts = generalOperations.filter((each) => each.method === "POST");
     for (const name of new Set(posts.map((each) => each.name))) {
-      expect([name, recordsNothing.has(name) || isAuditAction(name)]).toEqual([name, true]);
-      if (name !== registration.name) {
-        expect([name, declarations[name] !== undefined]).toEqual([name, true]);
-      }
+      expect([name, declarations[name] !== undefined]).toEqual([name, true]);
     }
     expect(posts.length).toBeGreaterThan(0);
   });
 
-  const mounts: [CredentialKind, readonly { name: string; method: string }[]][] = [
-    ["browser_session", operatorOperations],
-    ["api_key", operatorOperations],
-    ["registration", agentOperations],
+  // The general operations the policy lets each kind of caller call: the
+  // operator, by a passkey just signed in with or a key, and a session, by
+  // its signed requests. A session's startThread starts a thread as
+  // createThread does, so it is driven as createThread is.
+  const allowed = (caller: PolicyCaller) =>
+    generalOperations.filter(
+      ({ name }) => decideCall(caller, { group: "general", name }, 0) === "allowed",
+    );
+  const mounts: [CallerKind, readonly { name: string; method: string }[]][] = [
+    ["browser_session", allowed({ actorType: "person", method: "passkey", signedInAt: 0 })],
+    ["api_key", allowed({ actorType: "person", method: "api_key" })],
+    ["signed_request", allowed({ actorType: "session", method: "signed_request" })],
   ];
-  const cases = mounts.flatMap(([credential, operations]) =>
+  const cases = mounts.flatMap(([kind, operations]) =>
     operations
       .filter((each) => each.method === "POST")
-      .flatMap((each) =>
-        (declarations[each.name] ?? []).map((driver, index) => ({
-          label: `${each.name} ${index + 1}, by ${credential}`,
-          credential,
+      .flatMap((each) => {
+        const driven =
+          kind === "signed_request" && each.name === "startThread" ? "createThread" : each.name;
+        return (declarations[driven] ?? []).map((driver, index) => ({
+          label: `${each.name} ${index + 1}, by ${kind}`,
+          kind,
           driver,
-        })),
-      ),
+        }));
+      }),
   );
 
-  it.each(cases)("records exactly its events: $label", async ({ credential, driver }) => {
-    const { recorded, listed } = await drive(credential, driver);
+  it("drives writes for every kind of caller, a session's signed requests included", () => {
+    for (const [kind] of mounts) {
+      expect([kind, cases.some((each) => each.kind === kind)]).toEqual([kind, true]);
+    }
+  });
+
+  it.each(cases)("records exactly its events: $label", async ({ kind, driver }) => {
+    const { recorded, listed, credential } = await drive(kind, driver);
+    expect(listed.filter((action) => !isAuditAction(action))).toEqual([]);
     expectRecorded(recorded, listed, credential);
   });
 
@@ -471,7 +586,7 @@ describe("every write", () => {
     const { harness } = await setUp();
     const key = newAgentKey();
     const submit = () =>
-      harness.agent(key, "POST", "/registrations", { agent: "builder", session: "new" });
+      harness.signed(key, "POST", "/registrations", { agent: "builder", session: "new" });
     const before = lastSeq(harness.fixture.db);
     expect(codeOf(await submit())).toBe("ok");
     const events = eventsAfter(harness.fixture.db, before);
@@ -493,7 +608,7 @@ describe("every write", () => {
       } = await drive("api_key", async ({ harness }) => ({
         call: [
           "POST",
-          "/s/builder/main/threads/2/messages",
+          `/t/${threadId(harness, 2)}/messages`,
           { request_id: requestId(), seen_through: thread2(harness), text: "Done.", settles },
         ],
         events: ["sendMessage"],
@@ -506,21 +621,26 @@ describe("every write", () => {
   });
 
   it("names the message of declines among what an archiving action wrote", async () => {
+    let id = 0;
     const {
       recorded: [event],
-    } = await drive("api_key", async () => ({
-      call: [
-        "POST",
-        "/threads/actions",
-        { action: "decline_read_and_archive", threads: [target(1, 1)] },
-      ],
-      events: [],
-    }));
+    } = await drive("api_key", async ({ harness }) => {
+      id = threadId(harness, 1);
+      return {
+        call: [
+          "POST",
+          "/threads/actions",
+          { action: "decline_read_and_archive", threads: [target(harness, 1, 1)] },
+        ],
+        events: [],
+      };
+    });
+    // Each names its thread by its number, and the message by its own after it.
     expect((parsed(event as StoredEvent).resources as unknown[]).map((each) => each)).toEqual([
-      expect.objectContaining({ type: "thread", name: "builder/main/1", data: { through: 2 } }),
+      expect.objectContaining({ type: "thread", name: `#${id}`, data: { through: 2 } }),
       expect.objectContaining({
         type: "message",
-        name: "builder/main/1/2",
+        name: `#${id}.2`,
         data: expect.objectContaining({ declined: [1], answers: [] }),
       }),
     ]);
@@ -618,51 +738,6 @@ const webRoutes: Record<string, WebDriver> = {
       events: ["addPasskey"],
     };
   },
-  "/api/web/passkeys/:id/name": async ({ harness, browser }) => ({
-    call: () => browser.post(`/passkeys/${passkeyIds(harness)[0]}/name`, { name: "Laptop 2" }),
-    events: ["renamePasskey"],
-  }),
-  "/api/web/passkeys/:id/remove": async ({ harness, browser }) => {
-    expect((await browser.addPasskey(new TestAuthenticator(), "Phone")).status).toBe(200);
-    return {
-      call: () => browser.post(`/passkeys/${passkeyIds(harness).at(-1)}/remove`),
-      events: ["removePasskey"],
-    };
-  },
-  "/api/web/settings/voice": async ({ browser }) => ({
-    call: () =>
-      browser.post("/settings/voice", {
-        base_url: "https://stt.test/v1",
-        model: "m",
-        api_key: "sk-test-key-1234",
-      }),
-    events: ["setVoiceSettings"],
-  }),
-  "/api/web/settings/voice/clear": async ({ browser }) => ({
-    call: () => browser.post("/settings/voice/clear"),
-    events: ["clearVoiceSettings"],
-  }),
-  // Voice is off, so it is refused; it would write nothing either way.
-  "/api/web/transcriptions": async ({ browser }) => ({
-    call: async () => ({
-      status: (await browser.post("/transcriptions")).status === 404 ? 200 : 500,
-    }),
-    events: [],
-  }),
-  "/api/web/keys": async ({ browser }) => ({
-    call: () =>
-      browser.post("/keys", { name: "ci", scopes: ["threads:read"], expiry: { kind: "none" } }),
-    events: ["createApiKey"],
-  }),
-  "/api/web/keys/:id/revoke": async ({ browser }) => {
-    const created = await browser.post("/keys", {
-      name: "ci",
-      scopes: ["threads:read"],
-      expiry: { kind: "none" },
-    });
-    const { key } = created.body as { key: { id: number } };
-    return { call: () => browser.post(`/keys/${key.id}/revoke`), events: ["revokeApiKey"] };
-  },
   "/api/web/notifications/devices": async ({ browser }) => ({
     call: () => browser.post("/notifications/devices", subscription()),
     events: ["addPushDevice"],
@@ -676,26 +751,11 @@ const webRoutes: Record<string, WebDriver> = {
       events: ["refreshPushDevice"],
     };
   },
-  "/api/web/notifications/devices/:id/remove": async ({ browser }) => {
-    const device = await deviceOn(browser);
+  "/api/web/notifications/devices/off": async ({ browser }) => {
+    await deviceOn(browser);
     return {
-      call: () => browser.post(`/notifications/devices/${device}/remove`),
+      call: () => browser.post("/notifications/devices/off"),
       events: ["removePushDevice"],
-    };
-  },
-  "/api/web/notifications/views": async ({ browser }) => {
-    const view = await plainView(browser);
-    return {
-      call: () => browser.post("/notifications/views", { view }),
-      events: ["notifyView"],
-    };
-  },
-  "/api/web/notifications/views/:id/remove": async ({ browser }) => {
-    const view = await plainView(browser);
-    expect((await browser.post("/notifications/views", { view })).status).toBe(200);
-    return {
-      call: () => browser.post(`/notifications/views/${view}/remove`),
-      events: ["stopNotifying"],
     };
   },
 };
@@ -721,15 +781,10 @@ async function deviceOn(browser: TestBrowser): Promise<number> {
   return (added.body as { device: { id: number } }).device.id;
 }
 
-async function plainView(browser: TestBrowser): Promise<number> {
-  const created = await browser.post("/saved-views", { name: "Plain", view: {} });
-  return (created.body as { id: number }).id;
-}
-
 describe("every web-only write", () => {
   const harness = new Harness();
   const operatorPaths = new Set(
-    operatorOperations.map((each) => `${each.method} /api/web${each.path}`),
+    generalOperations.map((each) => `${each.method} /api/web${each.path}`),
   );
   const routes = [
     ...new Set(

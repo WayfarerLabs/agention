@@ -1,6 +1,6 @@
 import {
-  agentApi,
-  agentApiHeader,
+  generalApi,
+  generalApiHeader,
   servedTypes,
   type ThreadFilesPage,
   type ThreadGetResult,
@@ -10,7 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "../errors.ts";
 import { chunkBytes, revokeRegistration } from "../store/index.ts";
 import { contentSecurityPolicy } from "./app.ts";
-import { codeOf, type Mount, readFile, uploaded } from "./file-test-support.ts";
+import { codeOf, type Caller, readFile, uploaded } from "./file-test-support.ts";
 import { contentDisposition, fileCaching, filePolicy, wantedOf } from "./files.ts";
 import { type AgentKey, Harness, host, newThread, origin, sessionCookie } from "./test-harness.ts";
 
@@ -27,7 +27,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-const mounts: Mount[] = ["agent", "web"];
+const callers: Caller[] = ["session", "web"];
 
 // attach uploads files as the agent and starts thread 1 with a message
 // carrying them, answering with their references.
@@ -36,9 +36,9 @@ async function attach(
 ): Promise<string[]> {
   const refs: string[] = [];
   for (const file of files) {
-    refs.push((await uploaded(harness, "agent", agent, file.bytes, file)).upload);
+    refs.push((await uploaded(harness, "session", agent, file.bytes, file)).upload);
   }
-  const created = await harness.agent(
+  const created = await harness.signed(
     agent,
     "POST",
     "/s/builder/main/threads",
@@ -49,30 +49,33 @@ async function attach(
 }
 
 describe("a file read", () => {
-  it.each(mounts)("on the %s mount answers the file with its serving headers", async (mount) => {
-    const bytes = Buffer.from("hello, file");
-    const [ref] = await attach([{ bytes, name: "hello.txt" }]);
-    const sent = await readFile(harness, mount, agent, 1, "hello.txt", { file: ref });
-    expect(sent.status).toBe(200);
-    expect(sent.bytes).toEqual(bytes);
-    expect(Object.fromEntries(sent.headers)).toMatchObject({
-      "content-type": "text/plain; charset=utf-8",
-      "content-length": String(bytes.length),
-      "content-disposition": `inline; filename="hello.txt"; filename*=UTF-8''hello.txt`,
-      "accept-ranges": "bytes",
-      etag: `"${(await import("node:crypto")).createHash("sha256").update(bytes).digest("hex")}"`,
-      "content-security-policy": filePolicy,
-      "cross-origin-resource-policy": "same-origin",
-      "cache-control": fileCaching,
-      "x-content-type-options": "nosniff",
-      "x-frame-options": "DENY",
-      "referrer-policy": "no-referrer",
-      "strict-transport-security": "max-age=31536000",
-    });
-    expect(sent.headers.get(agentApiHeader)).toBe(
-      mount === "agent" ? String(agentApi.version) : null,
-    );
-  });
+  it.each(callers)(
+    "as the %s caller, answers the file with its serving headers",
+    async (caller) => {
+      const bytes = Buffer.from("hello, file");
+      const [ref] = await attach([{ bytes, name: "hello.txt" }]);
+      const sent = await readFile(harness, caller, agent, 1, "hello.txt", { file: ref });
+      expect(sent.status).toBe(200);
+      expect(sent.bytes).toEqual(bytes);
+      expect(Object.fromEntries(sent.headers)).toMatchObject({
+        "content-type": "text/plain; charset=utf-8",
+        "content-length": String(bytes.length),
+        "content-disposition": `inline; filename="hello.txt"; filename*=UTF-8''hello.txt`,
+        "accept-ranges": "bytes",
+        etag: `"${(await import("node:crypto")).createHash("sha256").update(bytes).digest("hex")}"`,
+        "content-security-policy": filePolicy,
+        "cross-origin-resource-policy": "same-origin",
+        "cache-control": fileCaching,
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "referrer-policy": "no-referrer",
+        "strict-transport-security": "max-age=31536000",
+      });
+      expect(sent.headers.get(generalApiHeader)).toBe(
+        caller === "session" ? String(generalApi.version) : null,
+      );
+    },
+  );
 
   it("streams a file of several chunks whole", async () => {
     const bytes = Buffer.alloc(chunkBytes * 2 + 3);
@@ -86,10 +89,10 @@ describe("a file read", () => {
 
   it("stops within a chunk once its credential is revoked", async () => {
     await attach([{ bytes: Buffer.alloc(chunkBytes * 3), name: "big.bin" }]);
-    const response = await harness.app.request(
-      "/api/agent/s/builder/main/threads/1/messages/1/files/big.bin",
-      { headers: { host, authorization: `Bearer ${await harness.token(agent)}` } },
-    );
+    const path = `/api/t/${harness.threadId("builder", "main", 1)}/messages/1/files/big.bin`;
+    const response = await harness.app.request(path, {
+      headers: { host, ...(await harness.signedHeaders(agent, "GET", path)) },
+    });
     expect(response.status).toBe(200);
     const reader = response.body?.getReader();
     expect((await reader?.read())?.value?.length).toBe(chunkBytes);
@@ -108,7 +111,8 @@ describe("a file read", () => {
   // cut it causes comes before the end.
   async function readCutShort(onResponse: () => void = () => undefined) {
     const consoleError = vi.spyOn(console, "error");
-    const authorization = `Bearer ${await harness.token(agent)}`;
+    const path = `/api/t/${harness.threadId("builder", "main", 1)}/messages/1/files/big.bin`;
+    const headers = await harness.signedHeaders(agent, "GET", path);
     const listening = await harness.listen();
     try {
       const read = await new Promise<{
@@ -119,8 +123,8 @@ describe("a file read", () => {
         const request = httpRequest({
           host: "127.0.0.1",
           port: listening.address.port,
-          path: "/api/agent/s/builder/main/threads/1/messages/1/files/big.bin",
-          headers: { host, authorization },
+          path,
+          headers: { host, ...headers },
         });
         request
           .on("response", (answer) => {
@@ -180,7 +184,7 @@ describe("a file read", () => {
         const request = httpRequest({
           host: "127.0.0.1",
           port: listening.address.port,
-          path: "/api/web/s/builder/main/threads/1/messages/1/files/big.bin",
+          path: `/api/web/t/${harness.threadId("builder", "main", 1)}/messages/1/files/big.bin`,
           headers: { host, cookie: `${sessionCookie}=${harness.cookie}` },
         });
         request.on("response", resolve).on("error", reject).end();
@@ -200,9 +204,9 @@ describe("a file read", () => {
   it("is not_found for a thread of another session, an unknown message or name, and another file's ref", async () => {
     const [ref] = await attach([{ bytes: Buffer.from("a"), name: "a.txt" }]);
     const other = await harness.approvedAgent("builder", "nightly");
-    expect(codeOf(await readFile(harness, "agent", other, 1, "a.txt"))).toBe("not_found");
-    expect(codeOf(await readFile(harness, "agent", agent, 2, "a.txt"))).toBe("not_found");
-    expect(codeOf(await readFile(harness, "agent", agent, 1, "b.txt"))).toBe("not_found");
+    expect(codeOf(await readFile(harness, "session", other, 1, "a.txt"))).toBe("not_found");
+    expect(codeOf(await readFile(harness, "session", agent, 2, "a.txt"))).toBe("not_found");
+    expect(codeOf(await readFile(harness, "session", agent, 1, "b.txt"))).toBe("not_found");
     expect(
       codeOf(await readFile(harness, "web", agent, 1, "a.txt", { file: "D".repeat(22) })),
     ).toBe("not_found");
@@ -286,7 +290,7 @@ describe("ranges", () => {
 
   it("answer HEAD as GET, reading no chunk", async () => {
     const prepare = vi.spyOn(harness.fixture.db, "prepare");
-    const head = await readFile(harness, "agent", agent, 1, "digits.txt", { method: "HEAD" });
+    const head = await readFile(harness, "session", agent, 1, "digits.txt", { method: "HEAD" });
     expect([head.status, head.bytes.length, head.headers.get("content-length")]).toEqual([
       200,
       0,
@@ -321,8 +325,8 @@ describe("serving headers", () => {
 
   it.each(cases)("serve %s as %s, %s, inert", async (declared, served, disposition) => {
     await attach([{ bytes: Buffer.from("<script>alert(1)</script>"), name: "f", type: declared }]);
-    for (const mount of mounts) {
-      const sent = await readFile(harness, mount, agent, 1, "f");
+    for (const caller of callers) {
+      const sent = await readFile(harness, caller, agent, 1, "f");
       expect(Object.fromEntries(sent.headers)).toMatchObject({
         "content-type": served,
         "content-disposition": `${disposition}; filename="f"; filename*=UTF-8''f`,
@@ -343,18 +347,22 @@ describe("serving headers", () => {
     const scripting = /html|javascript|ecmascript/;
     // The operator uploads them, whose uploads spend no rate budget, and
     // attaches them ten a message to a thread the agent started.
-    await harness.agent(agent, "POST", "/s/builder/main/threads", newThread("r-hostile"));
+    await harness.signed(agent, "POST", "/s/builder/main/threads", newThread("r-hostile"));
     for (let message = 0; message * 10 < servedTypes.length; message++) {
       const refs: string[] = [];
       for (const type of servedTypes.slice(message * 10, message * 10 + 10)) {
         const name = `page-${servedTypes.indexOf(type)}.html`;
         refs.push((await uploaded(harness, "web", agent, hostile, { name, type })).upload);
       }
-      const sent = await harness.web("POST", "/s/builder/main/threads/1/messages", {
-        request_id: `r-${message}`,
-        seen_through: message + 1,
-        attachments: refs.map((upload) => ({ upload })),
-      });
+      const sent = await harness.web(
+        "POST",
+        `/t/${harness.threadId("builder", "main", 1)}/messages`,
+        {
+          request_id: `r-${message}`,
+          seen_through: message + 1,
+          attachments: refs.map((upload) => ({ upload })),
+        },
+      );
       expect(sent.status).toBe(200);
     }
     for (const [i, type] of servedTypes.entries()) {
@@ -399,31 +407,31 @@ describe("serving headers", () => {
     await attach([{ bytes: Buffer.from("x"), name: "x.txt" }]);
     const file = await readFile(harness, "web", agent, 1, "x.txt");
     expect(file.headers.get("content-security-policy")).toBe(filePolicy);
-    const thread = await harness.web("GET", "/s/builder/main/threads/1");
+    const thread = await harness.web("GET", `/t/${harness.threadId("builder", "main", 1)}`);
     expect(thread.headers.get("content-security-policy")).toBe(contentSecurityPolicy(origin));
     expect(thread.headers.get("cache-control")).toBe("no-store");
   });
 });
 
 describe("a thread's files", () => {
-  it.each(mounts)(
-    "on the %s mount total in the thread and list a page at a time",
-    async (mount) => {
+  it.each(callers)(
+    "as the %s caller, total in the thread and list a page at a time",
+    async (caller) => {
       await attach([
         { bytes: Buffer.from("aa"), name: "a.txt" },
         { bytes: Buffer.from("bbb"), name: "b.txt" },
       ]);
+      const id = harness.threadId("builder", "main", 1);
       const read = (path: string) =>
-        mount === "agent"
-          ? harness.agent(agent, "GET", `/s/builder/main${path}`)
-          : harness.web("GET", `/s/builder/main${path}`);
-      const thread = (await read("/threads/1")).body as ThreadGetResult;
+        caller === "session"
+          ? harness.signed(agent, "GET", `/t/${id}${path}`)
+          : harness.web("GET", `/t/${id}${path}`);
+      const thread = (await read("")).body as ThreadGetResult;
       expect(thread.files).toEqual({ count: 2, bytes: 5 });
       expect(thread.messages[0]?.attachments?.map((each) => each.name)).toEqual(["a.txt", "b.txt"]);
-      const first = (await read("/threads/1/files?limit=1")).body as ThreadFilesPage;
+      const first = (await read("/files?limit=1")).body as ThreadFilesPage;
       expect(first.files.map((each) => [each.seq, each.name])).toEqual([[1, "a.txt"]]);
-      const second = (await read(`/threads/1/files?limit=1&cursor=${first.next}`))
-        .body as ThreadFilesPage;
+      const second = (await read(`/files?limit=1&cursor=${first.next}`)).body as ThreadFilesPage;
       expect(second.files.map((each) => each.name)).toEqual(["b.txt"]);
       expect(second.next).toBeUndefined();
     },

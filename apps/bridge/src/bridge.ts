@@ -4,8 +4,8 @@ import { canonicalOrigin } from "@wayfarerlabs/agention-api";
 import { homedir } from "node:os";
 import path from "node:path";
 import packageJson from "../package.json" with { type: "json" };
-import { AgentApi } from "./agent-api.ts";
 import type { HarnessClient, Pane } from "@wayfarerlabs/agention-harness-observer";
+import { GeneralApi } from "./general-api.ts";
 import { type ConnectAddress, parseConnectAddress } from "./connect-address.ts";
 import { settingProblem } from "./errors.ts";
 import {
@@ -155,7 +155,7 @@ function connect(
     }
   }
   const clock = options.clock ?? Date.now;
-  const api = new AgentApi({ origin, connectAddress, clock });
+  const api = new GeneralApi({ origin, connectAddress, clock });
   const session = new Session({ api, home, environment });
   const monitor = createMonitor({
     settings: monitoringSettings(options.options ?? {}, environment),

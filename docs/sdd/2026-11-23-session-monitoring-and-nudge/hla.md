@@ -3,7 +3,10 @@
 - Requirements: [FRD](frd.md); research and spikes:
   [prior art and host research](prior-art-research.md)
 - Date: 2026-11-25
-- Status: Draft, the lead's response to the FRD the operator accepted on 2026-11-27 (ruling 10)
+- Status: Draft, the lead's response to the FRD the operator accepted on 2026-11-27 (ruling 10);
+  amended 2026-12-01 to build on the general API, which replaced the agent and operator APIs
+  ([the general API LLD](general-api-lld.md)). The amendment assumes the nudge ships inside general
+  API version 10 and drops the older-bridge rule, both open with the operator.
 - Ownership: the effort lead
 
 ## Shape
@@ -32,7 +35,7 @@ flowchart LR
     end
     S["Agention server"]
     R -- "GET /monitor (long poll), POST /monitor (report)" --> S
-    S --> W["web UI and operator API"]
+    S --> W["web UI and the general API's operator reads"]
 ```
 
 Two deliveries, as the FRD's definition of done: monitoring (the observer's reading side, the
@@ -115,7 +118,7 @@ interface Observer {
 
 `Pane` is the seam to the terminal and `Profile` the seam to the harness: supporting a harness, or a
 version whose screens changed, adds a `HarnessProfiles` entry and its captures and touches nothing
-else (M5). The agent API keeps its own spelling of the same facts, one condition (`unknown`,
+else (M5). The general API keeps its own spelling of the same facts, one condition (`unknown`,
 `running`, `at_prompt`, `permission_prompt`, `other_prompt`, `waiting`) beside `stopped_by`, and the
 bridge maps an observation onto it: a stopped-by reason beside a prompt reads as stopped for that
 reason with the prompt beside it, and a prompt with no reason as stopped on the prompt.
@@ -216,12 +219,13 @@ The reporter runs in the bridge beside the agent's own tools, which work as toda
   fixes the bridge to that session; on `register`; and on the first tool call that finds the
   session's credential, as any other restarted bridge does. While the registration is pending it
   reads its state every 15 seconds with the request `register` already makes, marked as background
-  (below), until two minutes before it expires; on approval it starts monitoring without the agent
-  calling a tool (M9). A refused, revoked or expired registration stops it until the next
-  `register`.
-- **The background connection.** It long-polls `GET /api/agent/s/<agent>/<session>/monitor` with an
-  id it drew at start, 25 seconds at a time, one request at a time, at least a second apart, backing
-  off from 1 to 60 seconds while the server is unreachable. Each request keeps the session connected
+  (below); on approval it starts monitoring without the agent calling a tool (M9). A refused,
+  revoked or expired registration stops it until the next `register`, as does a key the server no
+  longer knows once it prunes an expired pending registration, since a background read never
+  registers one.
+- **The background connection.** It long-polls `GET /api/s/<agent>/<session>/monitor` with an id it
+  drew at start, 25 seconds at a time, one request at a time, at least a second apart, backing off
+  from 1 to 60 seconds while the server is unreachable. Each request keeps the session connected
   (M1).
 - **This session's pane.** The bridge acts on a socket only when the pane's first process is one of
   its own ancestors, so a socket set for another session, or for every session at once, reads as
@@ -233,18 +237,20 @@ The reporter runs in the bridge beside the agent's own tools, which work as toda
   stops its reporter until it next handles a tool call, since the bridge the host is using is the
   one that should report. No file and no lock: every bridge already talks to the server.
 - **The report.** On start, on taking over, and whenever an observation changes, it sends
-  `POST /api/agent/s/<agent>/<session>/monitor` with the whole report.
+  `POST /api/s/<agent>/<session>/monitor` with the whole report.
 
 This keeps from agention#67's `push.ts` its loop and pacing (`#run`, `#registration`, `#round`,
-`#pause`: the 15-second pending read, the expiry margin, the floor and the backoff) and their tests
-for starting on approval, recovery and the floor. Its host directory, wake file, notice, lapse line,
-saved cursor and `claude-code` gate do not carry over.
+`#pause`: the 15-second pending read, the floor and the backoff) and their tests for starting on
+approval, recovery and the floor. Its host directory, wake file, notice, lapse line, saved cursor
+and `claude-code` gate do not carry over.
 
-### The agent API, version 9
+### On the general API
 
-Main took version 5 for notes beside an answer, versions 6 and 7 for pull request and branch links,
-and version 8 for settled threads, so monitoring is version 9 and the nudge 10, each bumping by one
-as CONTRIBUTING.md "The agent API" says.
+The bridge calls the general API, which replaced the agent API, so monitoring's routes are
+operations in its one list, each named with its path and scope in
+[the general API LLD](general-api-lld.md): the authorization policy gives them to the session's own
+signed requests alone, so no API key and no other session reaches them. They ship inside general API
+version 10 with no version of their own, assuming the operator's answer to that ask.
 
 - **`GET .../monitor`**, a long poll reusing the wait's machinery: it answers after 25 seconds, or
   at once with `replaced`. It never marks the session checked in.
@@ -256,34 +262,40 @@ as CONTRIBUTING.md "The agent API" says.
   marks the session connected, never checked in, and a background read never creates a registration:
   a key the server does not know is refused, so a restarted bridge never puts an approval in front
   of the operator that no agent asked for.
-- **Every other approved request is the agent checking in** (M2), as today's last seen is.
+- **Every other approved request is the agent checking in** (M2), as today's last seen is. Each
+  operation's declaration says whether it is one of the bridge's background requests, and the
+  general API marks the session by that flag as it authenticates the request.
 
 ### The server
 
-- **Stored**: on the session, the agent's last check-in, with the agent API version of that request,
-  and the time of the latest background request; in a table of its own, the latest report, which a
-  claim by another bridge deletes and which a report numbered no higher than the last accepted one
-  never replaces. Every approved agent request stamps the check-in, so a check-in's order against
-  each message and attempt is exact: a reply to a nudge always shows, and a call after a message
-  always counts as checking in since it. Background requests are stamped on each one, every 25
-  seconds at most. A migration adds the columns.
+- **Stored**: on the session, the agent's last check-in and the time of the latest background
+  request; in a table of its own, the latest report, which a claim by another bridge deletes and
+  which a report numbered no higher than the last accepted one never replaces. Every approved agent
+  request stamps the check-in, so a check-in's order against each message and attempt is exact: a
+  reply to a nudge always shows, and a call after a message always counts as checking in since it.
+  Background requests are stamped on each one, every 25 seconds at most. A migration adds the
+  columns.
 - **Derived in queries**, never stored (review checklist A8): **connected**, a background request
   within the last 60 seconds; **quiet**, no check-in within `--quiet-minutes`; **stranded**, by M6;
   and the condition, shown only while connected, so a dead bridge's last report is never shown as
   current.
-- **Older bridges (C1).** While no background request is fresh and the latest check-in came from a
-  version below 9, the session follows today's presence and stranded rule, never shown disconnected.
-  So a plugin pinned back to an older release reads as it always did.
-- **Shown.** The operator API's session reads carry connection, last check-in, condition with since,
-  stopped-by and the profile's name (delivery 1a); the sessions view shows them, flags the sessions
-  at a prompt or stopped by something with a filter listing them (M4), and names the condition in a
-  stranded thread's reason, for which thread presence carries the same condition while the bridge is
-  connected, on the operator API's thread reads too (delivery 1b). No agent-facing answer carries
-  any of it (M8).
+- **No older-bridge rule.** Every bridge from before the general API is refused at the agent API's
+  place, and every bridge on the general API reports its connection, so no session needs today's
+  presence and stranded rule beside the new one, and a session without a fresh background request
+  shows disconnected. This assumes the operator drops C1's older-bridge clause and M7's last
+  sentence; were they kept, the first bridge on the general API without monitoring would need a
+  version to tell it by.
+- **Shown.** The general API's session reads, the operator's, carry connection, last check-in,
+  condition with since, stopped-by and the profile's name (delivery 1a); the sessions view shows
+  them, flags the sessions at a prompt or stopped by something with a filter listing them (M4), and
+  names the condition in a stranded thread's reason, for which thread presence carries the same
+  condition while the bridge is connected, on the general API's thread reads too, which show
+  presence to the thread's audience alone (delivery 1b). No agent-facing answer carries any of it
+  (M8).
 
 ## The nudge
 
-Delivery 2 bumps the agent API to version 10:
+Delivery 2 adds to the same operations, inside general API version 10:
 
 - **Due.** `GET .../monitor` also answers `nudge`, whether a nudge is due: the latest report says
   the session can be nudged and is at its prompt, not stopped by a usage limit before its reset; the
@@ -329,8 +341,8 @@ Delivery 2 bumps the agent API to version 10:
   `unknown_nudge_type`, `no_socket`, `pane_unreachable`, `not_one_pane`, `unknown_profile`,
   `generic_profile`, `nudge_text_left` and `claims_refused`. The bridge reports a reason as it
   arises, as it reports a condition, so trouble that starts after `register` reaches the operator
-  without the agent (ruling 9). The operator API's session reads carry it and the sessions view
-  shows it; no agent-facing answer does (M8).
+  without the agent (ruling 9). The general API's session reads carry it and the sessions view shows
+  it; no agent-facing answer does (M8).
 
 On a due answer, the reporter calls `observer.nudge()` with the warning and the message, each fixed
 words plus the nudge marker and the attempt's id, drawn from a cryptographic random source (N2), the
@@ -400,8 +412,7 @@ every case.
   prompt, a running turn, a dialog that answers to keys, and an input line, so every guard and every
   abandoned step is exercised.
 - **The bridge and server**: the reporter against the bridge's test server (`test-harness.ts`), for
-  starting on approval, takeover, recovery and older-bridge rules; the derivations in the store's
-  tests.
+  starting on approval, takeover and recovery; the derivations in the store's tests.
 - **tmux in CI and locally**: the tests need `tmux` 3.3 or later; CI installs the distribution's
   package, and CONTRIBUTING's prerequisites list it.
 
@@ -409,16 +420,17 @@ every case.
 
 1. **Monitoring.**
    - **1a**: the observer package's reading side with the Claude Code, Codex and generic profiles
-     and their captures; the reporter; agent API version 9, the migration and the derivations; the
-     operator API's session reads and `docs/api/openapi.json`; the configuration and plugin
-     forwarding; the web UI's "not connected" stranded reason, which 1a's new stranded cause needs;
-     the monitoring ADR; and the collateral E1 names for monitoring outside the sessions view.
+     and their captures; the reporter; the monitor operations on the general API, the migration and
+     the derivations; the general API's session reads and `docs/api/openapi.json`; the configuration
+     and plugin forwarding; the web UI's "not connected" stranded reason, which 1a's new stranded
+     cause needs; the monitoring ADR; and the collateral E1 names for monitoring outside the
+     sessions view.
    - **1b**: the sessions view, its flag and filter, the condition in stranded reasons, and the
      operator guide's account of them.
    - **1c**: usage limits in the Claude Code and Codex profiles, from the captures and samples of
      ruling 5.
-2. **The nudge**: `nudge()`, agent API version 10, the due answer and outcome, M6's nudge branches,
-   T1 and the usage skill, the ADR and the rest of E1.
+2. **The nudge**: `nudge()`, the nudge's operation on the general API, the due answer and outcome,
+   M6's nudge branches, T1 and the usage skill, the ADR and the rest of E1.
 
 ## Risks and open items
 

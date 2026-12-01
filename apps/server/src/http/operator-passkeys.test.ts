@@ -1,10 +1,9 @@
 import type { PasskeyList, PasskeyRemoved } from "@wayfarerlabs/agention-api";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { recentSignIn } from "../auth/browser-sessions.ts";
 import { issuePasskeyLink } from "../auth/passkey-links.ts";
 import { maxPasskeys } from "../auth/passkeys.ts";
+import { recentSignInWindow } from "../policy.ts";
 import { codeOf, TestAuthenticator, TestBrowser, TestServer } from "./test-browser.ts";
-import { sessionCookie } from "./test-harness.ts";
 
 let server: TestServer;
 // The operator's first passkey, and the browser it signed in.
@@ -67,7 +66,7 @@ describe("the passkeys list", () => {
   });
 
   it("renames a passkey at any time, refusing a blank name", async () => {
-    server.now += recentSignIn;
+    server.now += recentSignInWindow;
     const id = await idOf(first, "Laptop");
     expect(codeOf(await first.post(`/passkeys/${id}/name`, { name: "Work laptop" }))).toBe("ok");
     expect(await names(first)).toEqual(["Work laptop"]);
@@ -182,7 +181,7 @@ describe("a passkey link", () => {
 describe("a recent sign-in", () => {
   it("is needed to add a passkey or remove one, until the operator signs in again", async () => {
     await addAndSignIn(first, new TestAuthenticator(), "Phone");
-    server.now += recentSignIn;
+    server.now += recentSignInWindow;
     expect((await listed(first)).recent).toBe(false);
     const phone = await idOf(first, "Phone");
     const refused = [
@@ -198,7 +197,7 @@ describe("a recent sign-in", () => {
   });
 
   it("is needed when a passkey added on this device is finished, not only begun", async () => {
-    server.now += recentSignIn - 1000;
+    server.now += recentSignInWindow - 1000;
     const options = await first.begin("/passkeys/register/begin", { name: "Tablet" });
     server.now += 1000;
     const finished = await first.post("/passkeys/register/finish", {
@@ -235,8 +234,10 @@ describe("removing a passkey", () => {
     expect(codeOf(await first.addPasskey(new TestAuthenticator(), "Phone"))).toBe("ok");
     const removed = await first.post(`/passkeys/${await idOf(first, "Laptop")}/remove`);
     expect(removed.body as PasskeyRemoved).toEqual({ signed_out: true });
-    expect(removed.setCookies).toContainEqual(expect.stringMatching(`^${sessionCookie}=;`));
     expect(await signedIn(first)).toBe(false);
     expect(server.count("passkeys")).toBe(1);
+    // The session ends in the store; the cookie naming it lets nothing in.
+    const session = await first.send("GET", "/session");
+    expect(session.body).toEqual({ signed_in: false, operator_exists: true });
   });
 });

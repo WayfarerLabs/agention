@@ -221,7 +221,7 @@ test("dictation puts its text at the caret, and sends nothing, at a desktop's wi
       title: `Pick a database ${index}`,
       text: "Which database?",
     });
-    await page.goto(`${threads}/${created.body.number}`);
+    await page.goto(`/t/${created.body.thread_id}`);
     const reply = page.getByRole("region", { name: "Reply" });
     const box = reply.getByRole("textbox", { name: "Message" });
     await box.fill("Use it.");
@@ -250,7 +250,7 @@ test("dictation puts its text at the caret, and sends nothing, at a desktop's wi
     await expect(box).toHaveValue("Use SQLite it.");
     await expect(reply.getByRole("button", { name: "Dictate" })).toBeInViewport();
     await expect(box).toBeFocused();
-    const thread = await agent.send<ThreadGetResult>("GET", `${threads}/${created.body.number}`);
+    const thread = await agent.send<ThreadGetResult>("GET", `/t/${created.body.thread_id}`);
     expect(thread.body.messages).toHaveLength(1);
   }
   await resize(page, wide);
@@ -264,7 +264,7 @@ test("on a short phone's screen, typed lines stay clear of the row while recordi
     title: "Short screen",
     text: "Which database?",
   });
-  await page.goto(`${threads}/${created.body.number}`);
+  await page.goto(`/t/${created.body.thread_id}`);
   const reply = page.getByRole("region", { name: "Reply" });
   const box = reply.getByRole("textbox", { name: "Message" });
   const row = reply.locator(".actions");
@@ -319,7 +319,7 @@ test("typing while the microphone opens keeps focus and every key in the message
     title: "Typing while it opens",
     text: "Which database?",
   });
-  await page.goto(`${threads}/${created.body.number}`);
+  await page.goto(`/t/${created.body.thread_id}`);
   const reply = page.getByRole("region", { name: "Reply" });
   const box = reply.getByRole("textbox", { name: "Message" });
   const row = reply.locator(".actions");

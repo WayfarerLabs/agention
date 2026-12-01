@@ -5,16 +5,20 @@ considered, are recorded in [ADR 0001](adrs/0001-agention-v1-architecture.md).
 
 ## Overview
 
-Agention is one server process over one SQLite file. Three kinds of client reach it, each on a mount
-of its own with a credential of its own, and all three mounts are adapters over the same store
-operations, which enforce authorization themselves.
+Agention is one server process over one SQLite file. Three kinds of client reach it, each with a
+credential of its own: the agent bridge, with requests the session's key signs, and the operator's
+programs, with API keys, on the general API at `/api/`, and the web UI on the web mount at
+`/api/web/`. The agent API that bridges before the general API called, at `/api/agent/`, is no
+longer served: every request there is told to update the plugin. Every mount is an adapter over the
+same store operations, which enforce authorization themselves, and one authorization policy decides
+what each credential reaches.
 
 ```mermaid
 flowchart LR
   agent["Agent session"] -- "MCP tools, over stdio" --> bridge["Agent bridge<br>agention-mcp"]
-  bridge -- "/api/agent/<br>token signed with the session's key" --> http
+  bridge -- "/api/<br>token signed with the session's key" --> http
   browser["Web UI<br>in the operator's browser"] -- "/api/web/<br>passkey sign-in, session cookie" --> http
-  program["The operator's programs"] -- "/api/operator/v1/<br>API key" --> http
+  program["The operator's programs"] -- "/api/<br>API key" --> http
   subgraph server["agention serve"]
     http["HTTP API"] --> auth["Authentication"] --> store["Store"] --> db[("SQLite")]
   end
@@ -22,8 +26,9 @@ flowchart LR
 
 An ask travels like this:
 
-1. The agent calls a bridge tool, such as `thread_create`. The bridge signs a short-lived token with
-   the session's key and sends the request to the agent mount ([Agent bridge](#agent-bridge)).
+1. The agent calls a bridge tool, such as `thread_create`. The bridge signs a short-lived token for
+   the request with the session's key and sends it to the general API
+   ([Agent bridge](#agent-bridge)).
 2. The mount turns the token into an identity ([Authentication](#authentication)), then reads the
    request through its schema in `packages/api` ([API contract](#api-contract)), and a
    [store](#store) operation appends the message in one transaction. A message is never edited or
@@ -62,7 +67,7 @@ Agention is TypeScript on Node, in npm workspaces with one lockfile.
 | `packages/private-files`    | The private-file rule the server's database and the bridge's key files obey, which both bundle.                                                                                                                                                     |
 | `packages/harness-observer` | Reads an agent harness's tmux pane and says whether the harness is running and, at rest, what its screen holds and why it stopped, through a profile of the harness's screens; it knows nothing of Agention.                                        |
 | `apps/server`               | The `agention` CLI: `serve` runs the HTTP API, with agent, passkey and API key authentication, over the database, identity and store, and delivers the audit log; `backup` copies the database; `audit forget-sink` removes an audit sink's cursor. |
-| `apps/bridge`               | The `agention-mcp` agent bridge: a stdio MCP server whose tools make requests on the agent API, signed with the session's key.                                                                                                                      |
+| `apps/bridge`               | The `agention-mcp` agent bridge: a stdio MCP server whose tools make requests on the general API, signed with the session's key.                                                                                                                      |
 | `apps/web`                  | The React web UI, built with Vite, which the server package ships and serves: passkey sign-in and the operator's views.                                                                                                                             |
 | `apps/agent-plugin`         | The canonical plugin definition and usage skill, and the generator that renders the Claude Code and Codex plugins.                                                                                                                                  |
 | `scripts/`                  | The checks CI runs, file linting, plugin generation, the generation of the API's OpenAPI document, and the retaking of the README's screenshots.                                                                                                    |
@@ -135,7 +140,6 @@ inferred types the server, the bridge and the web UI share:
 - the operator's saved views (`packages/api/src/saved-views.ts`): a view's id and name, the bound on
   how many an instance holds, a view as read, with its whole thread list, the list of them, and
   saving, renaming and replacing one;
-- the agent API's version, the header that carries it and the oldest version the server serves;
 - monitoring (`packages/api/src/monitoring.ts`): a bridge's id, its background poll's query and
   answer, its report of what it observes (`monitorReport`), and the report as the operator sees it
   (`monitorState`);
@@ -157,8 +161,9 @@ inferred types the server, the bridge and the web UI share:
   branch names; and a thread's roll-up of each;
 - the scopes, `<resource>:<access>`, and which each includes (`holdsScope`); an API key's secret,
   name, scopes and expiry, the key list, a new key with its secret, a revoked key, and the bound on
-  the keys the operator holds ([API keys](#api-keys)); and the operator API's versions;
-- the claims of an agent's token, and the error shape.
+  the keys the operator holds ([API keys](#api-keys));
+- the general API's version and the header that carries it, and a thread's participants;
+- the claims of an agent's token, bound to its request, and the error shape.
 
 ### Bounds
 
@@ -180,7 +185,7 @@ its parameter, once for each, and a parameter repeated where one value is taken 
 dotted path.
 
 Request schemas ignore fields they do not know, so a server still reads what an older bridge sends.
-A newer bridge never relies on that ([Agent API version](#agent-api-version)).
+A newer bridge never relies on that ([General API version](#general-api-version)).
 
 ### Entry points of their own
 
@@ -254,16 +259,39 @@ A message may also settle its thread, a column of its own: a check holds that a 
 text and is never a thread's first, and the store holds that it leaves no ask open
 ([Writing a message](#writing-a-message)).
 
+A message records the method of the credential it was written with, `method`: `passkey` for the
+operator's browser session, `api_key` for one of the operator's API keys, or `signed_request` for an
+agent's registration. The identity supplies it, never the request. A trigger refuses a message
+written without one, or with any other value: no `CHECK` can require a method of new messages while
+those written before the column was added keep `NULL`, which says it was not recorded, and a later
+method then replaces the trigger rather than rebuilding the table. No answer carries it yet.
+
 Two views define once, for every query, which messages are live (`live_messages`: no later message
 replaces them) and which asks are open (`open_asks`: on a live message, and no live message answers
 or withdraws them).
 
+A thread's number is its row id, one across the system, which SQLite gives out one past the largest,
+so in the order threads are created; threads are never deleted, so no number is given twice. A
+thread also keeps a number counting from 1 within its session, which nothing the APIs answer or
+accept carries: a message's stored references name a thread of its session by it, under `thread`,
+and a write's digest hashes it, so a retry across the change to system-wide numbers keeps its
+answer, with the store translating at one write site and one read site; the web mount looks up the
+thread an address from before names by it, and the push payload carries it for older service workers
+([ADR 0010](adrs/0010-threads-numbered-across-the-system.md)).
+
+Those two, and the web UI's readers of old addresses, old draft keys and older service workers'
+notifications, are the old format, which the first release more than 30 days after the one that
+numbered threads across the system removes (agention#218). Each lives in a module of its own,
+removed whole: `packages/api/src/old-format.ts`, `apps/server/src/store/old-format.ts`,
+`apps/server/src/http/old-format.ts` and `apps/web/src/old-format/`, with its tests, and every call
+into them carries a comment naming agention#218.
+
 A thread changes only its latest sequence, which a trigger holds. A session records when its agent
-last checked in, kept to the minute, with the agent API version of that call, and when its bridge
-last made a background request. `monitor_reports` holds each session's latest monitoring report, one
-row each, which the next replaces, its checks holding the report's shape. Checks hold the rest of
-what the store keeps true: one operator, whose id is 1; a registration's session set exactly when it
-is approved or revoked; and a message's detail only beside its text.
+last checked in, kept to the minute, and when its bridge last made a background request.
+`monitor_reports` holds each session's latest monitoring report, one row each, which the next
+replaces, its checks holding the report's shape. Checks hold the rest of what the store keeps true: one operator, whose id
+is 1; a registration's session set exactly when it is approved or revoked; and a message's detail
+only beside its text.
 
 `message_positions` gives every message a position among all messages, in the order they are
 written, which the operator's wait across sessions counts from. A message has no stable integer key
@@ -434,6 +462,29 @@ names, and input its schema has already parsed.
 
 ### Authorization
 
+Who may call an operation is decided first, by one authorization policy (`policy.ts`). Its rules are
+data, keyed by the list an operation belongs to (the general API's operations, which the web mount
+attaches too, or the web mount's own routes) and by its name within that list, and each gives the
+actor types and methods that may call it and whether a sign-in within the last 10 minutes must stand
+behind the call. An operation the rules do not name is refused to every caller as `not_found`, as
+one outside a credential's scopes is, and a call needing a recent sign-in without one is
+`not_allowed`. Every mount asks the policy before reading any input ([Operations](#operations)). The
+work behind each route whose rule needs a recent sign-in asks it again, inside its transaction with
+the time then, so a request admitted just inside the window whose work runs after it is refused; the
+work behind the others confirms that the credential is still live and, for an operation, that it
+holds the operation's scope. The rules give, of the general API's operations, a thread's operations
+and starting one to either party through any method, the session's own status, thread list and wait
+to a session's signed requests, the operator's keys, passkeys, Settings, notifications and
+transcribing to a passkey alone, and the rest to the operator through a passkey or an API key; and
+the web mount's own routes, the browser's mechanics, to a passkey alone. A change to who can act as
+the operator or where their voice goes, and turning a device on or removing one, need a recent
+sign-in. A caller the rules refuse is answered `not_found`, and an API key so refused is recorded in
+the audit log ([Audit log](#audit-log)). No operation's declaration, schema or documentation carries
+any of this, so who may call an operation changes in the rules alone.
+
+Enrollment keeps a rule of its own beside the policy: only a person enrolls a passkey or an API key,
+for their own account, and only a person approves a session's key.
+
 An identity holds scopes, `<resource>:<access>` ([HTTP API](#http-api)): a browser session holds
 every one, an API key those the operator gave it, and an agent's registration `threads:write` over
 its own session.
@@ -442,7 +493,10 @@ Inside the operation's transaction, `authorizeScope` confirms the credential is 
 registration approved, the browser session unexpired, the API key neither revoked nor expired) and
 that it holds the scope the operation requires. To an identity without it the operation does not
 exist. An operation on one session uses `authorize`, which does the same and confirms the credential
-grants the target session, an unknown session and someone else's both failing as `not_found`.
+grants the target session, an unknown session and someone else's both failing as `not_found`. An
+operation on one thread uses `authorizeThread`, which reads the thread by its number with its
+session and authorizes that session before reading any of its content, so an unknown number and
+another session's thread both fail as `not_found`.
 
 The mounts refuse a missing scope too, before reading any input, but every operation confirms its
 own, so each adapter over the store is held to the same scopes.
@@ -497,9 +551,10 @@ The write appends the message with its asks and answers and raises the writer's 
 in the same transaction. A writer for whom the thread is archived keeps it archived, its archive
 mark moving to its own message.
 
-A write answers with the thread number and the message's sequence. A retry of the same request id
-gets that same answer, while a retry with any part changed, its detail or its settling included, is
-a request-id conflict. A stale write appends nothing, so its retry may reuse the id.
+A write answers with the thread's number, `thread_id`, and the message's sequence. A retry of the
+same request id gets that same answer, while a retry with any part changed, its detail or its
+settling included, is a request-id conflict. A stale write appends nothing, so its retry may reuse
+the id.
 
 ### Derived state
 
@@ -530,9 +585,9 @@ earliest.
 
 ### Presence, quiet and stranded
 
-Every authenticated call on the agent mount, and `register` from an approved key, the first call of
-every conversation, marks its session's presence before its own work, in a transaction of its own,
-so a call refused later still counts.
+Every call a session's signed request authenticates on the general API, and `register` from an
+approved key, the first call of every conversation, marks its session's presence before its own
+work, in a transaction of its own, so a call refused later still counts.
 
 - **Background requests.** The bridge's monitoring poll and report (`backgroundOperations` in
   `apps/server/src/http/agent-operations.ts`) and a `register` that says `background`, which the
@@ -592,10 +647,11 @@ bridge that ended never leaves its last report standing as current.
 
 ### Session status
 
-A session reports its status itself, on the agent mount's status route or beside a write. A thread
-it starts or a message it sends may carry a state, with its outcome, and a note, which apply as an
-update with them would, in the write's transaction once the write has passed its checks. A write
-that fails therefore changes no status, and a retry of the same request id applies nothing again.
+A session reports its status itself, on its status route or beside a write, which only a session's
+own signed requests may send. A thread it starts or a message it sends may carry a state, with its
+outcome, and a note, which apply as an update with them would, in the write's transaction once the
+write has passed its checks. A write that fails therefore changes no status, and a retry of the same
+request id applies nothing again.
 
 The server infers one change of its own. A write the session makes to one of its threads (starting
 it, a message, a read or unread mark, archiving) while it is idle and reports nothing of its status
@@ -720,12 +776,13 @@ UI's address names a list by. Listing them needs `saved-views:read` and every ch
 
 ### Threads the operator starts
 
-The operator starts a thread on a session with a title and a first message of text, with its detail
-and its files, uploads of theirs to that session, checked as any first message's are. The session
-stays the thread's requester and the operator its audience, so the operator's request has no field
-for asks or a topic, nor for references, which the web UI does not offer there; a request carrying
-any of them starts a thread without them. The session reads the thread as the operator's words and
-replies in it.
+The operator starts a thread on a session with a title and a first message of text, with its detail,
+its references, pull requests and branches, and its files, uploads of theirs to that session,
+checked as any first message's are. It is the same operation, `startThread`, as a session's start of
+a thread with the operator, its handler choosing by the caller's actor type. The session stays the
+thread's requester and the operator its audience, so a start by the operator without text, or
+carrying asks, a topic or a session's status, is refused, and nothing is started. The session reads
+the thread as the operator's words and replies in it.
 
 The thread starts whatever the session's state or credential, stranded from the start when the
 session is not there to read it; the operator's read mark reaches their message, and the session's
@@ -857,7 +914,11 @@ AND, and the values of one that takes several combine with OR. Both lists take t
 
 `search` quotes each word, so the text is never read as query syntax, and matches messages through
 the index and the view that [Search indexes](#search-indexes) describes, so live keeps its one
-definition.
+definition. Each word matches as the start of a word. In the operator's list, a word naming a thread
+by its number, `#123`, or a message of it, `#123.4`, written alone or in a sentence's punctuation,
+as `(#123)` or `#123.`, matches whole, so `#12` does not find 123, and also keeps thread `#123` when
+the search's other words match it, or when it has no others, so `#123` alone keeps that thread
+beside those whose messages mention it. An agent's title search is unchanged.
 
 The operator's list also takes these:
 
@@ -1047,14 +1108,33 @@ make room.
 
 ## HTTP API
 
-`apps/server/src/http/` serves one Hono application on `@hono/node-server`, with three mounts:
-`/api/agent/` for the agent bridge, `/api/web/` for the web UI, and `/api/operator/v1/` for a client
-acting as the operator with an API key. Each mount authenticates its own credential and refuses the
-others': the agent mount and the operator mount refuse any request carrying a cookie, so a browser's
-sign-in never reaches them, and the web mount refuses any request carrying an `Authorization`
-header, so no token or key rides a cookie's authority. The operator mount takes only an API key, as
-`Authorization: Bearer`, and needs no CSRF token or `Origin`, since a browser never sends a bearer
-key on its own.
+`apps/server/src/http/` serves one Hono application on `@hono/node-server`, with two mounts: the
+general API at `/api/` (`general-api.ts`), for an API key acting as the operator and a request a
+session's key signed, the agent bridge's; and the web mount at `/api/web/`, for the web UI. The
+general API is every path under `/api/` whose first segment is neither `web` nor `agent`.
+
+- **The general API** takes an API key or a signed request, as `Authorization: Bearer`, and the
+  bearer's form chooses the verifier: a key is `agention_` and 43 base64url characters, a signed
+  request a compact JWS, and anything else is refused as `unauthenticated`, spending the failed-key
+  budget. It refuses any request carrying a cookie, so a browser's sign-in never reaches it, and
+  needs no CSRF token or `Origin`, since a browser never sends a bearer on its own. Its checks
+  before any route, the operator API's old address, the version and the cookie, run for its paths
+  alone (`general-api-version.ts`), so they never reach the web mount.
+- **The agent API's place**, `/api/agent` and every path under it, where bridges released before the
+  bridge moved to the general API still call, answers every request `unsupported_version`, right
+  after the host check and before the body checks, authentication or anything else, with the fix to
+  update the Agention plugin and restart the session (`agent-api-retired.ts`). It states
+  `Agention-Agent-API: 10`, the version the line continued to as the general API's, since each such
+  bridge from 0.3.0 takes an answer stating a version below its own for an older server's and would
+  tell the agent to upgrade the server instead. That 10 is a contract with bridges already released,
+  so it stays as the general API's version moves on. The refusal comes before the body is read, so
+  the listener's deadlines never cut a request there in practice; should one, its answer states 10
+  too, as a safeguard. The refusal reads, records and spends nothing.
+- **The web mount** takes only the browser session's cookie, and refuses any request carrying an
+  `Authorization` header, so no token or key rides a cookie's authority.
+
+What each credential then reaches is the authorization policy's decision, not the mount's
+([Authorization](#authorization)).
 
 ### Operations
 
@@ -1066,64 +1146,120 @@ documentation is built from the same lists ([API documentation](#api-documentati
 A mount builds its routes from a list of operations. Each route:
 
 1. authenticates;
-2. refuses an identity without the operation's scope as `not_found`, as if the operation did not
+2. asks the authorization policy whether the identity may call the operation
+   ([Authorization](#authorization));
+3. refuses an identity without the operation's scope as `not_found`, as if the operation did not
    exist, before reading any input;
-3. reads the path, the query and a JSON body through their schemas;
-4. answers what the handler returns, as JSON.
+4. reads the path, the query and a JSON body through their schemas;
+5. answers what the handler returns, as JSON.
 
 The store confirms the scope again inside the operation's transaction
 ([Authorization](#authorization)).
 
-An operation whose body or answer is a file's bytes declares it as bytes (`BytesBody`,
-`BytesAnswer`), with what the documentation says of it: the mount reads no such body, the handler
-reads the bytes from the request, and it answers a response it built, its bytes streamed.
+An operation whose body or answer is bytes, a file's or a recording's, declares it as bytes
+(`BytesBody`, `BytesAnswer`), with what the documentation says of it: the mount reads no such body,
+the handler reads the bytes from the request, and it answers a response it built, its bytes
+streamed.
 
-### Operator operations
+A handler runs with the store and the server's configuration (`Services`): the voice settings the
+environment supplies, the transcription provider and the push public key, which Settings,
+transcribing and notifications read.
 
-Operator operations (`operator-operations.ts`) are every operation an API key may call, each with
-the one scope it requires. Being in the list is what puts an operation on the operator mount, so one
-left out is not there. The web mount serves the same list to the browser session, which holds every
-scope, so both mounts run the same handlers.
+### General operations
 
-| Scope               | Grants                                                                                                                                                                                                                                                                                                                                              |
-| ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `threads:read`      | The thread list (`GET /threads`), its counts (`GET /threads/counts`), the threads above and below one in it (`GET /s/:agent/:session/threads/:thread/neighbors`), the wait across sessions (`GET /wait`), a thread with its messages, a thread's files and the file a message carries                                                               |
-| `threads:write`     | Starting a thread on a session, sending a message, marking a thread read or unread and archiving it, bulk read and archive (`POST /reads` and `POST /archives`), the actions on many threads, named (`POST /threads/actions`) or matching the list's filters (`POST /threads/actions/matching`), and uploading a file and removing a pending upload |
-| `sessions:read`     | The sessions view (`GET /sessions`), a session's log (`GET /s/:agent/:session/updates`), the groups and tags (`GET /groups-and-tags`) and the registrations (`GET /registrations`)                                                                                                                                                                  |
-| `sessions:write`    | The log's read mark and the groups' and tags' writes, each a POST naming its action (`/groups`, `/groups/order`, `/groups/:id/name`, `/groups/:id/color`, `/groups/:id/remove`, `/tags`, `/tags/:tag/name`, `/tags/:tag/color`, `/tags/:tag/remove`, `/s/:agent/:session/group`, `/s/:agent/:session/tags` and `/agents/:agent/tags`)               |
-| `sessions:approve`  | Approving, rejecting and revoking a registration, with `sessions:write` too for an approval that gives the session's group or tags                                                                                                                                                                                                                  |
-| `saved-views:read`  | The saved views (`GET /saved-views`)                                                                                                                                                                                                                                                                                                                |
-| `saved-views:write` | Saving, renaming, replacing and removing a saved view (`POST /saved-views`, `/saved-views/:id/name`, `/saved-views/:id/view` and `/saved-views/:id/remove`), which changes what notifies when the view notifies                                                                                                                                     |
+General operations (`general-operations.ts`) are every operation of the general API, each with the
+one scope it requires. Being in the list is what puts an operation on the general API, so one left
+out is not there, and the authorization policy decides who may call each one in it. The list holds a
+thread's operations (`thread-operations.ts`), starting a thread, the session's own status, thread
+list and wait, and the operator's operations below, with what the web UI's Settings manage, the API
+keys, passkeys, settings, transcribing and notifications, in `settings-operations.ts`. The web mount
+attaches the same list to the browser session, which holds every scope, so the web UI calls each
+operation the general API serves, by the same handler and under the same rule; the policy refuses
+the session's own to it as `not_found`.
 
-A write or approve scope includes its resource's read, and neither includes the other. Two writes
-reach across resources, as intended: renaming a tag, under `sessions:write`, renames it in the saved
-views naming it too, so they keep their meaning; and replacing or removing a view that notifies,
-under `saved-views:write`, changes what notifies, ending its notifying when the new list has a
-filter on that a notifying view refuses or the view goes ([Notifications](#notifications)). A test
-over the list holds every operation a read scope grants to a `GET` without a body whose store work
-writes nothing.
+- **Starting a thread** is one operation, `startThread`, on `POST /s/:agent/:session/threads`: a
+  session starts one with the operator, and the operator starts one on a session
+  ([Threads the operator starts](#threads-the-operator-starts)).
+- **Sending a message** takes the session's status beside it, which only the session itself may
+  send; the operator's message carrying one is refused.
+- **What waits on the operator.** `countAttention` on `GET /attention` counts the threads holding a
+  message the caller has not read, the thread list's total with Unread the only filter on, and, only
+  for a caller holding `sessions:read`, the registrations waiting for approval, which it leaves out
+  otherwise. It is the operator's, through a passkey or an API key.
+- **Two waits.** The session's own, `waitForSessionThreads` on `GET /s/:agent/:session/wait`, beside
+  its thread list, and the operator's across sessions, `waitForThreads` on `GET /wait`, each answer
+  what their own caller reads, so each stays an operation of its own.
+- **A thread's participants.** Reading a thread, marking it read or unread, and bulk read answer its
+  `participants`, each with its actor, its role and its read mark.
+- **A message's provenance.** Each message answers the `method` that wrote it, `passkey`, `api_key`
+  or `signed_request`, leaving it out for one written before it was recorded, and its `authority`,
+  which is its author.
+- **Kept to a passkey's sign-in.** The API keys (`GET /keys`, `POST /keys`,
+  `POST /keys/:id/revoke`), the passkeys (`GET /passkeys`, `POST /passkeys/:id/name`,
+  `POST /passkeys/:id/remove`), the settings (`GET /settings`, which includes the space attachments
+  take, `POST /settings/voice` and `POST /settings/voice/clear`), transcribing
+  (`POST /transcriptions`, whose body is a recording sent as `audio/webm`, `audio/mp4` or
+  `audio/ogg`, at least 1,000 bytes, under the same body cap as every other; [Voice](#voice)), and
+  the notifications (`GET /notifications`, `POST /notifications/devices/:id/remove`,
+  `POST /notifications/views` and `POST /notifications/views/:id/remove`;
+  [Notifications](#notifications)) are operations, documented as every other, which the policy keeps
+  to the browser session, so no key or signed request reaches them whatever its scopes. Removing a
+  passkey ends the browser sessions it signed in in the store, this one's included, and answers
+  `signed_out`; it sets no cookie, and the cookie left naming the ended session lets nothing in
+  until the browser drops it. Transcribing spends no rate budget.
+- **The scopes a key may hold** are those some operation the policy lets an API key call requires
+  (`grantableScopes` in `policy.ts`), which `agention serve` gives the store, since the store cannot
+  reach the operations; the key list answers them as `grantable_scopes` and the key form offers
+  them, and the store refuses creating a key with another as `invalid_input` on `scopes`, so no key
+  holds a scope that grants it nothing today and would widen what it reaches the day the policy
+  opens an operation to keys.
+
+| Scope                   | Grants                                                                                                                                                                                                                                                                                                                                              |
+| ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `threads:read`          | The thread list (`GET /threads`), its counts (`GET /threads/counts`), the threads above and below one in it (`GET /t/:id/neighbors`), the wait across sessions (`GET /wait`), what waits on the operator (`GET /attention`), a thread with its messages, a thread's files and the file a message carries                                            |
+| `threads:write`         | Starting a thread on a session, sending a message, marking a thread read or unread and archiving it, bulk read and archive (`POST /reads` and `POST /archives`), the actions on many threads, named (`POST /threads/actions`) or matching the list's filters (`POST /threads/actions/matching`), and uploading a file and removing a pending upload |
+| `sessions:read`         | The sessions view (`GET /sessions`), a session's log (`GET /s/:agent/:session/updates`), the groups and tags (`GET /groups-and-tags`) and the registrations (`GET /registrations`)                                                                                                                                                                  |
+| `sessions:write`        | The log's read mark and the groups' and tags' writes, each a POST naming its action (`/groups`, `/groups/order`, `/groups/:id/name`, `/groups/:id/color`, `/groups/:id/remove`, `/tags`, `/tags/:tag/name`, `/tags/:tag/color`, `/tags/:tag/remove`, `/s/:agent/:session/group`, `/s/:agent/:session/tags` and `/agents/:agent/tags`)               |
+| `sessions:approve`      | Approving, rejecting and revoking a registration, with `sessions:write` too for an approval that gives the session's group or tags                                                                                                                                                                                                                  |
+| `saved-views:read`      | The saved views (`GET /saved-views`)                                                                                                                                                                                                                                                                                                                |
+| `saved-views:write`     | Saving, renaming, replacing and removing a saved view (`POST /saved-views`, `/saved-views/:id/name`, `/saved-views/:id/view` and `/saved-views/:id/remove`), which changes what notifies when the view notifies                                                                                                                                     |
+| `keys:read`             | The API keys (`GET /keys`), with the scopes a new key may hold                                                                                                                                                                                                                                                                                      |
+| `keys:write`            | Creating and revoking a key                                                                                                                                                                                                                                                                                                                         |
+| `passkeys:read`         | The passkeys (`GET /passkeys`)                                                                                                                                                                                                                                                                                                                      |
+| `passkeys:write`        | Renaming and removing a passkey                                                                                                                                                                                                                                                                                                                     |
+| `settings:read`         | The settings (`GET /settings`), with the space attachments take                                                                                                                                                                                                                                                                                     |
+| `settings:write`        | Saving and clearing the voice settings                                                                                                                                                                                                                                                                                                              |
+| `transcriptions:create` | Transcribing a recording (`POST /transcriptions`)                                                                                                                                                                                                                                                                                                   |
+| `notifications:read`    | The devices that receive notifications and which views notify (`GET /notifications`)                                                                                                                                                                                                                                                                |
+| `notifications:write`   | Removing a device, and turning a view's notifying on and off                                                                                                                                                                                                                                                                                        |
+
+A write or approve scope includes its resource's read, and neither includes the other; no key holds
+the scopes of the operations kept to a passkey's sign-in, which the browser session holds as it
+holds every scope. Two writes reach across resources, as intended: renaming a tag, under
+`sessions:write`, renames it in the saved views naming it too, so they keep their meaning; and
+replacing or removing a view that notifies, under `saved-views:write`, changes what notifies, ending
+its notifying when the new list has a filter on that a notifying view refuses or the view goes
+([Notifications](#notifications)). A test over the list holds every operation a read scope grants to
+a `GET` without a body whose store work writes nothing.
 
 ### Agent operations
 
-Agent operations (`agent-operations.ts`) are the agent mount's: a session's status, starting a
-thread in it, its thread list and its long poll, its bridge's monitoring poll and report (`GET` and
-`POST /s/:agent/:session/monitor`, [Monitoring reports](#monitoring-reports)), and the operations on
-one thread and on its session's uploads (`thread-operations.ts`). Every mount shares those last
-under `/s/:agent/:session`, so the role, message and file checks have one handler each:
+A session's own operations are general operations: its status, starting a thread in it, its thread
+list and its long poll, `waitForSessionThreads`, and its bridge's monitoring poll and report
+(`pollMonitor` and `reportMonitor`, `GET` and `POST /s/:agent/:session/monitor`,
+[Monitoring reports](#monitoring-reports)), which the policy gives to its signed requests alone. The
+operations on one thread and on a session's uploads (`thread-operations.ts`) are shared by both
+mounts, a thread's under `/t/:id`, by its number across the system, and the uploads under
+`/s/:agent/:session`, so the role, message and file checks have one handler each:
 
-- a thread (`/threads/:thread`);
-- a message, whose schema each mount gives, since only the agent mount's carries the session's
-  status;
+- a thread (`/t/:id`);
+- a message, with the session's status beside it;
 - its read and unread marks and archiving;
 - a thread's files, a file a message carries, an upload and removing one ([Files](#files)).
 
 Each names its scope, and an agent's registration holds `threads:write` over its own session, which
-covers every one.
-
-One path can name different operations on different mounts: `POST /s/:agent/:session/threads` is an
-agent's `createThread` on the agent mount and the operator's `startThread` on the others.
-Registration, the one agent route a key not yet approved may call, authenticates against the key its
-token carries, so its route is built by hand from its declaration.
+covers every one. Registration, the one route a key not yet approved may call, authenticates against
+the key its token carries, so its route is built by hand from its declaration.
 
 The long poll answers at once while a thread in the session has unread messages newer than its
 `since`, and otherwise ends when such a message commits, when its credential is revoked, when the
@@ -1133,31 +1269,28 @@ API key or browser session ends or expires ([Waits](#waits)).
 
 ### Web-only routes
 
-Web-only routes are plain routes on the web mount, which no key can call:
+Web-only routes are plain routes on the web mount, which no key or signed request can call: the
+browser's own mechanics, which hold a cookie or the browser's own device, and nothing else. A test
+holds the web mount's routes to the general list and these alone (`admission.test.ts`).
 
-- the browser session, the passkey ceremonies and signing out;
-- the passkeys;
-- the counts of what waits on the operator that the navigation's tabs show (`GET /attention`: the
-  unread threads, the thread list's total with Unread the only filter on, and the registrations
-  waiting for approval);
-- the settings: `GET /settings`, which includes the space attachments take, `POST /settings/voice`
-  and `POST /settings/voice/clear`;
-- `POST /transcriptions`, whose body is a recording sent as `audio/webm`, `audio/mp4` or
-  `audio/ogg`, at least 1,000 bytes, under the same body cap as every other ([Voice](#voice));
-- the API keys: `GET /keys`, `POST /keys` and `POST /keys/:id/revoke`;
-- notifications: `GET /notifications`, the devices' `POST /notifications/devices`,
-  `/notifications/devices/refresh` and `/notifications/devices/:id/remove`, and a view's notifying,
-  `POST /notifications/views` and `/notifications/views/:id/remove`
-  ([Notifications](#notifications)).
+- the browser session (`GET /session`), the sign-in and passkey link ceremonies and signing out;
+- adding a passkey on this browser, a ceremony with its challenge cookie;
+- this browser's own device: turning it on (`POST /notifications/devices`), refreshing its
+  subscription (`POST /notifications/devices/refresh`) and turning it off
+  (`POST /notifications/devices/off`) ([Notifications](#notifications));
+- the lookup from a thread's old web address, while old addresses are served.
 
-`provider_failed` comes only from the web mount, and transcriptions spend no rate budget.
+Each of them that acts with an identity authenticates the browser session, then asks the
+authorization policy, under the route's own name, before reading any input
+([Authorization](#authorization)).
 
 ### Input and errors
 
 Every route reads its path, query and body through the shared schemas, so input outside a bound
 fails as `invalid_input` before any operation runs, and maps failures to the shared error shape and
 its statuses. Anything that is not an API error is logged and answered as `internal`, with no
-details. Unknown API routes answer `not_found`.
+details. Unknown API routes answer `not_found`; on the general API, a request must first state a
+version the server serves ([Versions of the APIs](#versions-of-the-apis)).
 
 A request body on an API route must declare its length, so its size is known before anything is read
 or authenticated: a chunked body is answered with status 411, and one over its bound with
@@ -1191,43 +1324,36 @@ route set, except those the route declared its own for its response with `ownHea
 
 ### Versions of the APIs
 
-The agent mount speaks a version of the agent API, `agentApi` in `packages/api`, serving every
-version from its `oldest`, which only a maintainer's decision moves. Every change to the agent
-contract bumps it ([CONTRIBUTING.md](../CONTRIBUTING.md#the-agent-api)).
+The general API continues the line of versions the agent API began: the agent API's ended at 9, and
+the general API's starts at 10. It serves every version from its `oldest`, which only a maintainer's
+decision moves, and every change to its contract, a change in meaning included, bumps it
+([CONTRIBUTING.md](../CONTRIBUTING.md#the-general-api)).
 
-- **Answers.** Every answer on the agent mount, the refusals of the checks before it included,
-  states the server's version in the `Agention-Agent-API` header, set by the first middleware for
-  the mount's paths.
-- **Requests.** A request states its own there, and a missing one means 1, which every bridge
-  released before the header sends. A version is read whole, however many digits it has, and a
-  header that is not a positive integer written without leading zeros is `invalid_input`, naming it.
-- **Older versions.** An answer to a request stating an older version leaves out the fields added
-  after it, so a bridge never has to fit a field it does not know within its answer cap. The next
-  middleware keeps a list of what each version added and drops those fields: before
-  `codeLinksAgentApiVersion`, a message's `pull_requests` and `branches`, and the thread's roll-up
-  of them, from the thread's answer and a stale write's missed messages; before
-  `summaryLinksAgentApiVersion`, the summaries' `links` from a thread's answer, a list and a wait;
-  before `settledAgentApiVersion`, a message's `settles` from the thread's answer and a stale
-  write's missed messages, and the summaries' `settled_by` from a thread's answer, a list and a
-  wait. A bridge that old cannot settle, reads a settling message as its text, and ends Settled by
-  writing, as any message does.
-- **Refusals.** The mount's first middleware refuses a request stating a version above the server's
-  or below its oldest as `unsupported_version`, status 400, before authentication or any other work,
-  worded for the agent as the bridge's own problems are: a newer bridge is told to have the operator
-  upgrade the server or pin the plugin to a release that matches the server, an older one to have
-  them update the plugin. Anyone who reaches the server can read the refusal, so it names the
-  versions the server serves, never its release.
+The general API speaks `generalApi` in `packages/api`, version 10, the oldest it serves.
+
+- **Answers.** Every answer on the general API, the refusals of the checks before it and `not_found`
+  included, states the server's version in the `Agention-API` header, set by the first middleware
+  for the general API's paths, and so does an answer the listener's deadlines cut off there.
+- **Requests.** A request must state the version its client speaks there; one stating none is
+  refused as `unsupported_version`, naming the header and the versions served. A version is read
+  whole, however many digits it has, and a header that is not a positive integer written without
+  leading zeros is `invalid_input`, naming it.
+- **Older versions.** Only version 10 is served, so every request answers alike. When a version adds
+  a field while an older one is still served, an answer to a request stating the older version
+  leaves the field out, so a bridge never has to fit a field it does not know within its answer cap.
+- **Refusals.** A request stating a version above the server's or below its oldest is refused as
+  `unsupported_version`, status 400, before authentication or any other work, so nothing it sent is
+  read or recorded, naming the versions the server serves, never its release.
+- **The operator API's address.** `/api/operator` and every path under it answer
+  `unsupported_version`, naming the general API and its header, since the operator API it served is
+  no longer served ([ADR 0011](adrs/0011-actors-and-the-general-api.md)).
+
+The agent API is no longer served: its place refuses every request with the fix to update the
+plugin, stating `Agention-Agent-API: 10` ([HTTP API](#http-api)).
 
 The web mount is not versioned: the server serves its own web UI, always in step.
 
-The operator mount's version is in its path, `/api/operator/v1/`. A version changes only additively,
-with new operations, new optional request fields and new response fields, so a client ignores
-response fields it does not know; a change that would break a client is a new version beside the
-old, by a maintainer's decision. Until 1.0, a change in what an existing field or value means may
-land in place by a maintainer's decision, marked breaking
-([ADR 0005](adrs/0005-operator-api-meaning-before-1-0.md)). `GET /api/operator`, which needs no
-credential, answers the versions the server serves, `{"versions":[1]}`, and a version it does not
-serve is unknown, as any unknown API route is.
+The audit log names each mount's service: `api` for the general API, and `web`.
 
 ### The web UI's files
 
@@ -1271,11 +1397,11 @@ under `assets/` are ([The web UI's files](#the-web-uis-files)).
 
 ### Files
 
-The routes on files are among the operations every mount shares under `/s/:agent/:session`
+The routes on files are among the operations both mounts share under `/s/:agent/:session`
 ([Agent operations](#agent-operations)), behind each mount's own authentication and the scopes in
-the table under [Operator operations](#operator-operations). An API key's uploads are the
-operator's, as its messages are, so they share the operator's pending limits ([Uploads](#uploads)),
-and the web UI can name one in a message.
+the table under [General operations](#general-operations). An API key's uploads are the operator's,
+as its messages are, so they share the operator's pending limits ([Uploads](#uploads)), and the web
+UI can name one in a message.
 
 #### Uploading
 
@@ -1317,12 +1443,11 @@ has no tool for it.
 
 #### Reading a file
 
-`GET /threads/:thread/files?cursor=&limit=` lists the files a thread's live messages carry, each
-once with the message that carries it, its author and its time, newest first, up to 50 a page by
-default.
+`GET /t/:id/files?cursor=&limit=` lists the files a thread's live messages carry, each once with the
+message that carries it, its author and its time, newest first, up to 50 a page by default.
 
-`GET` and `HEAD /threads/:thread/messages/:seq/files/:name?file=<reference>` read the file a message
-carries under a name, percent-encoded in the path and compared after NFC normalization
+`GET` and `HEAD /t/:id/messages/:seq/files/:name?file=<reference>` read the file a message carries
+under a name, percent-encoded in the path and compared after NFC normalization
 (`apps/server/src/http/files.ts`).
 
 - **What it names.** The thread must be the session's, the message the thread's and the name the
@@ -1368,7 +1493,7 @@ Beside `Content-Length`, a file answers with `Accept-Ranges: bytes`, a strong `E
 in hex, `Cross-Origin-Resource-Policy: same-origin`,
 `Content-Security-Policy: sandbox; default-src 'none'; frame-ancestors 'none'` and
 `Cache-Control: private, max-age=31536000, immutable`, the last two declared its own, and the other
-security headers, the agent API version on the agent mount included.
+security headers, the general API's version on the general API included.
 
 #### Refusals on bodies and files
 
@@ -1387,16 +1512,17 @@ security headers, the agent API version on the agent mount included.
 
 ## API documentation
 
-`apps/server/src/http/openapi.ts` builds one OpenAPI 3.1 document of the operator API and the agent
+`apps/server/src/http/openapi.ts` builds one OpenAPI 3.1 document of the general API and the agent
 API from the operation lists the mounts build their routes from, so it cannot describe a route,
 field or bound the server does not have.
 
-- **Operations.** Each operation has its path, an `operationId` of its mount's name and its own,
-  such as `operatorListThreads`, its summary, its parameters and body described as input and its
-  answer as output, and its authentication: on the operator mount the `apiKey` bearer scheme, whose
-  description lists every scope with what it grants, with the scope the operation requires, and on
-  the agent mount the `agentToken` scheme and the agent API's version header. `GET /api/operator` is
-  in it too.
+- **Operations.** Each operation has its path, an `operationId` of its API's name and its own, such
+  as `apiListThreads`, its summary, its parameters and body described as input and its answer as
+  output, its API's version header on the request and the answer, and its authentication. On the
+  general API, every operation offers the `apiKey` bearer scheme, whose description lists every
+  scope with what it grants, with the scope the operation requires, and the `signedRequest` scheme
+  alike, so the document says nothing of which callers the policy lets call what; registration
+  offers the signed request alone.
 - **Files.** An upload's body is described as any media type, `*/*`, with what its `Content-Type`
   declares, and a file read's answer as its served types, with the `Range` header, 206 and 416.
 - **Refusals.** Every refusal is one shared `error` response, whose description gives each error
@@ -1434,17 +1560,41 @@ every path under `/docs/api` answers the JSON `not_found`, never the web UI's pa
 `apps/server/src/auth/` turns credentials into the identities the store takes. Every operation's
 transaction then confirms the credential is still live ([Authorization](#authorization)).
 
+An identity (`identity.ts`) names its actor and whether that actor is a person or a session, the
+method its credential was verified by (a passkey, through the browser session its sign-in opened, an
+API key, or a request signed by a session's key), the credential itself, what it may reach, and the
+request it arrived as. Only a passkey has a sign-in, so only its identity carries when the sign-in
+opened the browser session, which is what a recent sign-in is measured from. One builder per method
+makes each identity, so the method, the credential and the sign-in time always agree.
+
+A mount authenticates through one verifier (`http/verifiers.ts`) per method: the passkey verifier on
+the web mount, and on the general API the API key verifier or the signed-request verifier, chosen by
+the bearer's form ([HTTP API](#http-api)). A verifier knows its method alone and spends its method's
+rate budgets ([Rate budgets](#rate-budgets)). What a mount checks of every request, those that act
+before any identity exists included, stays the mount's: the refusal of a cookie or of
+`Authorization`, the web mount's `Origin`, and each API's version.
+
 ### Agent tokens
 
 Each request carries a compact JWS signed with the session's Ed25519 key. Its header names the key
-as `kid` and the algorithm as `EdDSA`, the only one accepted; its claims bind it to the canonical
-origin (`aud`) and expire within 300 seconds of the server's clock (`exp`). The server finds the
-registration by key, verifies the signature against the key, checks the claims, and admits only an
-approved registration.
+as `kid` and the algorithm as `EdDSA`, the only one accepted; its claims bind it to its audience
+(`aud`), the general API's own, `<origin>/api/`, and to its request, and expire within 300 seconds
+of the server's clock (`exp`). The server finds the registration by key, verifies the signature
+against the key, checks the claims, and admits only an approved registration.
+
+- **Its request.** `htm` is its method as sent, `HEAD` included, and `htu` its URL without the
+  query, its path as sent, percent-encoding included and dot segments resolved as a URL parser
+  resolves them, each compared with the request it arrived on. A token missing either is refused;
+  any other claim, such as `iat`, is ignored, since the expiry alone bounds a token's life.
+- **Registration** (`POST /api/registrations`) takes a token bound the same way, checked against the
+  key it submits.
+- **What it covers.** A token covers neither the body nor the query, so whoever captures one in
+  transit can repeat that method and path with another body until it expires, which TLS and the
+  short lifetime bound.
 
 Every refusal of an agent's credential, including one inside the operation, such as a long poll a
 revocation ends, tells the agent to call `register`, which reports what the operator still has to
-do. A token for another audience is refused with a message naming the expected origin. The
+do. A token for another audience is refused with a message naming the general API's. The
 registration route verifies the token against the key it names, which may be new; a `register` that
 says `background` only reads, so for a key no registration has it records nothing and answers
 `not_found`.
@@ -1491,10 +1641,10 @@ authenticator overwrites the old passkey instead of keeping it.
 
 ### API keys
 
-The operator creates a key on the web mount, with a name, one or more scopes and an expiry: 7, 30,
-60 or 90 days, a time after now and at most 365 days away, or none. Its secret, `agention_` and 256
-random bits in unpadded base64url, so people and secret scanners recognize one, is answered once, as
-the key is created.
+The operator creates a key in Settings, with a name, one or more of the scopes a key may hold
+([General operations](#general-operations)) and an expiry: 7, 30, 60 or 90 days, a time after now
+and at most 365 days away, or none. Its secret, `agention_` and 256 random bits in unpadded
+base64url, so people and secret scanners recognize one, is answered once, as the key is created.
 
 - **Recent sign-in.** Creating and revoking a key need a session opened within the last 10 minutes,
   as passkey changes do; listing them does not, and the list says whether the sign-in is recent, as
@@ -1503,16 +1653,17 @@ the key is created.
   creating transaction.
 - **The list** holds every key, newest first, with its scopes, its status and its times, a revoked
   or expired one included until it is deleted, as below.
-- **On the operator mount,** the key must exist, unrevoked and unexpired, so a revoked key is
-  refused from its next request, a wait it holds ends at once, and a file it is uploading or reading
-  stops within a chunk ([Uploads](#uploads), [Reading a file](#reading-a-file)).
+- **On the general API,** the key must exist, unrevoked and unexpired, so a revoked key is refused
+  from its next request, a wait it holds ends at once, and a file it is uploading or reading stops
+  within a chunk ([Uploads](#uploads), [Reading a file](#reading-a-file)).
 - **Refusals.** Every refusal of a key is the same `unauthenticated`, telling the client to check
   the key or create a new one in Settings, so it never says whether a key existed.
 - **Use.** A key's use is recorded at most hourly, and its first use in the audit log too, in the
   same transaction.
-- **Reach.** A key acts as the operator over every session, within its scopes; the API keys,
-  passkeys, settings and transcription are [web-only routes](#web-only-routes), so no key reaches
-  them.
+- **Reach.** A key acts as the operator over every session, within its scopes and what the
+  authorization policy lets a key call ([Authorization](#authorization)): never a session's own
+  status, thread list or wait, which answer it `not_found`. The policy keeps the API keys, passkeys,
+  settings, transcribing and notifications to a passkey's sign-in, so no key reaches them.
 
 ### Browser sessions, stored secrets and cleanup
 
@@ -1544,7 +1695,8 @@ identity provider, would change Agention in these places:
   column that is never null.
 - **The signals.** Whether a session holds a working credential (`credential_active`, in the thread
   list and the registrations' queries) and its presence stamps (`markCheckedIn` and
-  `markBackground`, which the agent mount calls for a registration) are both keyed on registrations.
+  `markBackground`, which the general API calls for a signed request, as its operation's
+  declaration says) are both keyed on registrations.
 
 Everything else keys on agents and sessions themselves, not on the credential that let them in.
 
@@ -1610,9 +1762,9 @@ A failure, `fetch`'s own included, becomes a `ProviderFailure` of one kind:
 - another status;
 - an answer that is not a transcript.
 
-`POST /transcriptions` answers it as `provider_failed`, status 502, with a message naming the kind
-and never the provider's body, and logs only the kind and status. An upload the browser abandons
-before it arrives whole is logged as cancelled too.
+`transcribe` (`POST /transcriptions`) answers it as `provider_failed`, status 502, with a message
+naming the kind and never the provider's body, and logs only the kind and status. An upload the
+browser abandons before it arrives whole is logged as cancelled too.
 
 A transcript that is the prompt sent, ignoring case, punctuation and the spacing between words, is
 answered as empty, since Whisper sometimes answers silence with its prompt.
@@ -1638,10 +1790,10 @@ the impact filter alone, numbered past a name already taken and skipped beside 2
   refuses a view with one on, naming it, and `replaceSavedView` turns `notifies` off in its own
   update when the new list has one on, so no notifying view ever has one. A migration that rewrites
   stored views does the same for a view its rewrite gives one.
-- **Who sets them.** Only the web mount's `POST /notifications/views` and its remove; no saved views
-  operation reads `notifies`, so the operator API never says which views notify. A key holding
-  `saved-views:write` changes what notifies only by replacing or removing a view, the second write
-  across resources of [Operator operations](#operator-operations).
+- **Who sets them.** Only `notifyView` (`POST /notifications/views`) and `stopNotifying`, which the
+  policy keeps to a passkey's sign-in; no saved views operation reads `notifies`, so no key learns
+  which views notify. A key holding `saved-views:write` changes what notifies only by replacing or
+  removing a view, the second write across resources of [General operations](#general-operations).
 
 ### The check
 
@@ -1665,7 +1817,7 @@ The payload is the thread's agent, session and number, its title, and why it nee
 instance row, where a trigger stops it changing, and derives its public half, which browsers
 subscribe with. It signs each push service's token (RFC 8292) with `jose`, whose subject is the
 project's URL, reusing it for 11 of its 12 hours. `push/encryption.ts` encrypts with `aes128gcm`
-(RFC 8291) on `node:crypto`, padding every record to 1024 octets, so every body is 1126 bytes; its
+(RFC 8291) on `node:crypto`, padding every record to 1088 octets, so every body is 1190 bytes; its
 test matches RFC 8291's worked example byte for byte, and an independent implementation, `http_ece`,
 decrypts what it makes.
 
@@ -1694,8 +1846,12 @@ and platform, when it was turned on, and when a push service last accepted a sen
 - **Refresh** (`POST /notifications/devices/refresh`), which the web UI sends as it starts and after
   an in-app sign-in, updates only an endpoint the server holds, moving it to this browser session;
   any other is `not_found`, and the web UI shows the device as stopped.
-- **Remove** (`POST /notifications/devices/:id/remove`) needs a recent sign-in for another device's,
-  not for this browser's own, which is turning it off.
+- **Off** (`POST /notifications/devices/off`), on the web mount, removes the device this browser
+  session holds, with no recent sign-in, since it is turning this device off, and is `not_found`
+  when it holds none.
+- **Remove** (`removeDevice`, `POST /notifications/devices/:id/remove`) removes any device by its
+  id, this browser's included, and needs a recent sign-in, which the policy decides before reading
+  the id.
 - Signing out removes the device its session holds; a new sign-in on the same browser does not, and
   its next refresh moves it. Removing a passkey removes its devices by the cascade.
 
@@ -1705,16 +1861,25 @@ The web UI's service worker (`apps/web/src/service-worker/service-worker.ts`), b
 its own to `/service-worker.js` and registered at every start, is push-only: no `fetch` handler and
 no cache. Its script keeps one name in every release, since a browser keeps one registration per
 script address, and browsers fetch it whole as the web UI starts, to look for a new release, so it
-loads no schema library and stays a few kilobytes: it checks a push's payload by hand, its thread by
-the route the web UI has for it. It shows each push with the thread's title, why in words ("Blocking
-ask", "Urgent ask", "Open ask", "New message"), and a tag of the thread, so a later one replaces it;
-one it cannot read shows a generic notification. A click focuses a window on a route of the web UI,
-the focused one first, and posts it the thread to open, which `apps/web/src/push/open-thread.ts`
-navigates to; with none, it opens a window at the thread's route. The route is built from the
-identifiers with the router's own `threadHref`, and windows are judged by its `matchRoute`
-(`apps/web/src/routes.ts`), so another page of the origin, such as the API's documentation, is never
-chosen. The web UI keeps whether the operator turned this device on in the browser's storage, and
-refreshes only while it is set.
+loads no schema library and stays a few kilobytes: it checks a push's payload, and the thread's
+identifiers in it, by hand. It shows each push with the thread's number and title, as in "#123
+Release checklist", why in words ("Blocking ask", "Urgent ask", "Open ask", "New message"), and a
+tag of the thread, so a later one replaces it; one it cannot read shows a generic notification. A
+click focuses a window on a route of the web UI, the focused one first, and posts it the thread to
+open, which `apps/web/src/push/open-thread.ts` navigates to; with none, it opens a window at the
+thread's route. The route is built from the thread's number with the router's own `threadHref`, and
+windows are judged by its `matchRoute` (`apps/web/src/routes.ts`), so another page of the origin,
+such as the API's documentation, is never chosen. A payload naming the thread by its session and its
+number within it alone, as a server before threads were numbered across the system sent, and a
+notification an older worker showed, whose data names it so, still show and open: the worker opens
+the old route, and posts the old message shape (`sessionOpenThreadMessage`), which the page accepts
+as well and opens at the old route; the web UI resolves that route through the web mount's lookup
+(`GET /s/:agent/:session/threads/:number/id`) and replaces the address with the thread's own, all in
+`apps/web/src/old-format/`. Older workers live on beside a new page until every window closes, since
+the web UI never calls `skipWaiting`, so the payload keeps the per-session fields they read until
+the first release more than 30 days after the one that numbered threads across the system. The web
+UI keeps whether the operator turned this device on in the browser's storage, and refreshes only
+while it is set.
 
 ## Rate budgets
 
@@ -1723,14 +1888,15 @@ none is keyed on the source address.
 
 - **A key's own budget.** A request signed by a key the server has a registration for spends that
   key's own budget, whether it is a pending agent checking its registration or an approved agent's
-  session call, and a request on the operator mount carrying a live API key spends that key's own
-  (`apiKey`). A key's bucket that has refilled is dropped when another key's is added, so the server
-  holds buckets only for keys that spent recently, however many it has ever seen.
+  session call, on either API, and a request on the general API carrying a live API key spends that
+  key's own (`apiKey`). A key's bucket that has refilled is dropped when another key's is added, so
+  the server holds buckets only for keys that spent recently, however many it has ever seen.
 - **One budget per class.** Everything else spends one budget per class: registrations of new keys,
-  failed agent authentication, failed API key authentication (`failedKeyAuth`), failed passkey
-  sign-ins and failed passkey links. Every class but new registrations is charged only for a request
-  that failed, after it was checked, so draining one never refuses a valid key, passkey or link, and
-  beginning a ceremony costs nothing.
+  failed agent authentication, failed API key authentication, a bearer of neither a key's nor a
+  signed request's form on the general API included (`failedKeyAuth`), failed passkey sign-ins and
+  failed passkey links. Every class but new registrations is charged only for a request that failed,
+  after it was checked, so draining one never refuses a valid key, passkey or link, and beginning a
+  ceremony costs nothing.
 
 An exhausted budget answers `rate_limited`, with a `Retry-After` header, as does a wait across
 sessions past its credential's limit ([Waits](#waits)). The
@@ -1768,7 +1934,8 @@ what never is.
 - **Failures in a transaction of their own.** A failed sign-in or link, and a refusal of an API key
   the server found, are recorded by `recordFailure` once the refusal has spent its rate budget:
   `spendOnFailure` passes it to a recorder once its token is spent, and `addOperations` catches the
-  refusals of a known key after authentication, a scope refused at the mount or in the store, or a
+  refusals of a known key after authentication, a scope refused at the mount or in the store
+  (`authorizeScope`), the authorization policy refusing the call at the mount (`admitCall`), or a
   key revoked or expired since it authenticated, as `ApiError`s that name the key and why beside
   their code, which no answer shows. A key refused partway through a download, once its answer has
   started, is recorded through the operation's `refused`, with no `http_response`, since its client
@@ -1777,11 +1944,12 @@ what never is.
   with a count of 1, open until the minute ends; a later one raises that event's count and moves its
   `end_time` on, unless delivery has taken that event, which starts a new one. A failure that cannot
   be recorded is logged at most once a minute, and the answer is unchanged.
-- **Every write is covered.** `audit/coverage.test.ts` drives every `POST` declaration on the three
-  mounts and every `POST` route of the web mount's own, fails on one without a driver, holds the one
-  list of those that record nothing, the read marks and a bridge's monitor reports (ADR 0010), and
-  finds exactly the events each records, each valid against the pinned OCSF class schemas in
-  `audit/fixtures/`.
+- **Every write is covered.** `audit/coverage.test.ts` drives every `POST` declaration of the
+  general API, by the browser session, an API key and a registration wherever the policy lets each
+  call it, and every `POST` route of the web mount's own, fails on one without a driver, and finds
+  exactly the events each driver lists, each an action of the audit log and valid against the pinned
+  OCSF class schemas in `audit/fixtures/`, or none, as for the read marks, transcribing and a bridge's monitor reports
+  ([ADR 0013](adrs/0013-session-monitoring.md)).
 
 ### Delivery
 
@@ -1869,10 +2037,10 @@ tracked). It checks every request whose body is still arriving once a second.
   its wait.
 
 A request cut off before its answer started is answered 408 `invalid_input` with
-`Connection: close`, carrying the security headers and, on agent paths, the agent API version,
+`Connection: close`, carrying the security headers and the version of the API its path is on,
 without which a bridge would take the answer for an older server's
-([Agent API version](#agent-api-version)). An upload cut off removes what arrived. A request cut off
-after its answer started, or after it finished, has its connection destroyed.
+([General API version](#general-api-version)). An upload cut off removes what arrived. A request cut
+off after its answer started, or after it finished, has its connection destroyed.
 
 ### Stopping
 
@@ -1947,7 +2115,10 @@ on disk still pending, and the operator revokes the stray registration.
 
 ### Tokens and bodies
 
-`jose` mints a token for each request, signed with the session's key.
+`jose` mints a token for each request, signed with the session's key and made for the general API at
+the server's origin and for that request alone: its method and its URL without the query, the path
+exactly as the bridge sends it ([Agent tokens](#agent-tokens)). `AGENTION_CONNECT` changes where a
+connection opens, never the URL, so a token through a tunnel names the origin.
 
 A JSON body is sent whole, as a string, so it declares its length. A file's bytes stream from the
 open file with its `Content-Length`, the size the file had when it was opened, so Node never sends
@@ -1956,19 +2127,18 @@ upload, saying the file changed. A download streams into its file, and an answer
 a length of at most 100 MiB is refused before any of it is written; Node then holds the body to that
 length.
 
-### Agent API version
+### General API version
 
-Every request states the version the bridge speaks in the `Agention-Agent-API` header
-([Versions of the APIs](#versions-of-the-apis)). An answer in Agention's JSON that states an older
-version, or none, as every server before the header does, is refused before anything uses it, as a
-problem only the operator can fix: they upgrade the server to the bridge's release or pin the plugin
-to the server's. Such a server ignores what it does not know of a request, so a field the bridge
-sent could otherwise go missing without a word.
+Every request goes below `/api/` and states the version the bridge speaks in the `Agention-API`
+header ([Versions of the APIs](#versions-of-the-apis)). An answer in Agention's JSON that states an
+older version, or none, is refused before anything uses it, as a problem only the operator can fix:
+they upgrade the server to the bridge's release or pin the plugin to the server's. Every server from
+before the general API answers a path under `/api/` that it does not serve with `not_found` and no
+`Agention-API`, so the bridge tells such a server by that answer.
 
-Every session calls `register` first, so a bridge meets an older server there: for a key the server
-knows, on a call that changes nothing; for a new key, the server records a pending registration
-before the bridge refuses its answer, so the agent never relays its code, and the registration
-expires unapproved.
+Every session calls `register` first, so a bridge meets an older server there. No server from before
+the general API serves `/api/registrations` or a session's paths under `/api/`, so the bridge's call
+records nothing on it.
 
 A newer server's answers are used: it serves the bridge's version, or refuses it in words of its
 own. An answer that is not Agention's JSON, such as a proxy's, keeps its own problem.
@@ -2002,18 +2172,17 @@ a bridge whose host has gone exits even while a call waits.
 
 ### Registration and granted names
 
-`register` submits the key to `POST /api/agent/registrations`, which for a key the server knows
-creates nothing and reports its state. It answers with that state, keeping its `expires_at` only
-while the registration is pending, so an agent never reads it as the credential's; `replaced` when
-it replaced the key; and a `message` saying what to do next: the code to relay, to carry on
-meanwhile with work that does not need Agention, and the names to pass when the agent calls again.
-Once the server has pruned a key's expired pending registration, the same key is registered afresh
-and keeps its code.
+`register` submits the key to `POST /api/registrations`, which for a key the server knows creates
+nothing and reports its state. It answers with that state, keeping its `expires_at` only while the
+registration is pending, so an agent never reads it as the credential's; `replaced` when it replaced
+the key; and a `message` saying what to do next: the code to relay, to carry on meanwhile with work
+that does not need Agention, and the names to pass when the agent calls again. Once the server has
+pruned a key's expired pending registration, the same key is registered afresh and keeps its code.
 
 The bridge keeps the names the operator granted, with the key they were granted to. A thread tool
 that does not know them for the key on disk first makes the request `register` makes, and answers
 `unauthenticated` with what the operator still has to do unless the key is approved. Thread requests
-go to `/api/agent/s/<agent>/<session>/` under the granted names.
+go to `/api/s/<agent>/<session>/` under the granted names, and to `/api/t/<id>` for one thread.
 
 ### Tools
 
@@ -2041,10 +2210,12 @@ the session's status; and the two file tools, `file_upload` and `file_get`
   the bridge parses the arguments itself, so input outside a bound is `invalid_input` naming the
   field, as the server would answer it. A tool also refuses a field it does not know, at any depth,
   as `invalid_input` naming it, so a misspelled field never drops silently, while the server's
-  request schemas ignore unknown fields ([Agent API version](#agent-api-version) keeps a newer
+  request schemas ignore unknown fields ([General API version](#general-api-version) keeps a newer
   bridge from relying on that against an older server).
 - **Answers.** An answer is the API's JSON as text, followed by the status reminder when one is due,
-  and a call the server refuses is an error result holding the API's error JSON.
+  and a call the server refuses is an error result holding the API's error JSON. Each is the general
+  API's shape as it is: `thread_get` and `thread_read` answer the thread's participants, and each
+  message, a stale refusal's missed ones included, carries its `method` and `authority`.
 - **The bridge's own problems.** A problem the bridge finds itself, such as its configuration, an
   unreachable server, missing names or a cancelled call, is an error result in plain text, worded
   for the agent: what to do, or, for what only the operator can fix, to tell them at the terminal
@@ -2143,10 +2314,10 @@ sends the calls that carry a status one at a time.
   bridge knew, or its first. A write's answer carries no status, so for a write the bridge applies
   the server's rule to the status it last knew, and the two must agree: a write that reports neither
   a state nor a note restarts the count only when it ends an idle status.
-- **Its limits.** The bridge knows only its own updates, since the agent API offers no reading of
-  the status: a bridge started anew counts from its own first answer, one sharing a session with
-  another bridge does not see that bridge's updates, and a key revoked and approved again keeps the
-  count it had.
+- **Its limits.** The bridge knows only its own updates, since the general API gives a session no
+  reading of its status: a bridge started anew counts from its own first answer, one sharing a
+  session with another bridge does not see that bridge's updates, and a key revoked and approved
+  again keeps the count it had.
 
 ### File tools
 
@@ -2209,7 +2380,8 @@ in and every field it may leave out. Each tool also declares the result size to 
 The bridge's tests run the server from `apps/server` in process, over TLS with a certificate made at
 test time, and drive bridges through the MCP SDK's client, in memory or as a process over stdio
 (`apps/bridge/src/test-harness.ts`). The agent compatibility gate runs each released bridge's
-published bundle the same way against the server at HEAD
+published bundle the same way against the server at HEAD, a release calling the agent API refused
+with the fix and nothing recorded, and one calling the general API driven through every tool
 ([CONTRIBUTING.md](../CONTRIBUTING.md#the-agent-api) "The agent API"). The reporter's tests pace it
 in milliseconds, record the requests bridges make, and read monitoring from a pane they draw
 themselves or from the harness observer's scripted harness in a tmux server of their own.
@@ -2239,6 +2411,7 @@ that file does and why.
 | `src/diagram-frame/`  | The diagram frame's script, which only the frame runs, and the messages it exchanges with the page                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | `src/service-worker/` | The service worker's script, push-only, which shows a notification and opens its thread, and its hand checks of what it reads                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | `src/push/`           | This device's push subscription, turned on, refreshed and stopped, and the page's side of opening a notification's thread                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| `src/old-format/`     | The old format, a thread by its session and its number within it: old addresses, drafts kept under old keys, and older service workers' notifications, removed whole with the old format (agention#218)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | `src/views/`          | One view per route, but for the thread list and a thread, which share the Threads tab's (`Threads.tsx`), and the sessions' rows and a session, which share the Sessions tab's (`Sessions.tsx`), each over the two panes of `side-by-side.tsx`; `views/list/` holds the thread list's head, search, sheet, chips, rows, groups, and selection, `views/thread/` the thread page and its writes, with `views/thread/files/` its attachments, `views/sessions/` the sessions view's arrangement, folds, rows, log, registrations, groups and tags, and new-thread sheet, `views/settings/` the Settings sections, declared in `sections.ts`, with passkeys, API keys, groups and tags, saved views, voice, storage, keyboard, signing out and the recent sign-in they share |
 | `src/icons.tsx`       | The icons, Material Symbols copied as path data, as its header describes; filled in the text's color, they follow forced colors as text does                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | `src/styles.css`      | The design tokens and styles                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
@@ -2251,6 +2424,11 @@ brand and after each page's own name in its title.
 
 A tab opened before the server is upgraded keeps running the UI it loaded, so it may need a reload
 to work with the new server.
+
+The web UI calls the web mount alone, which attaches the general API's operations beside its own
+routes ([General operations](#general-operations)), so it reads what any client of the general API
+reads: a thread's participants, from which it takes the agent's read mark, and each message's
+method, by which it marks a message the operator's program wrote with an API key.
 
 ### The thread list
 
@@ -2340,9 +2518,11 @@ Both bars at the foot of a pane, the list's and the thread page's
 (`src/views/thread/ThreadBar.tsx`), are one component (`src/action-bar.tsx`, whose header comment
 describes it). Each gives the root its height (`useScrollClearOf`, as the composer's Send row does),
 which the page's and the list pane's `scroll-padding-bottom` keep clear, and where a bar rests
-instead of floating is the stylesheet's to decide (`:has(:focus)`), with no script. A button that
-waits on something the operator must do first, as Archive all does while an ask is open to the
-operator, is `aria-disabled` rather than disabled, so it keeps focus and a press, or `e`, shows why.
+instead of floating is the stylesheet's to decide (`:has(:focus)`). A press on a control in a pane
+whose bar rests keeps focus in the text field until its click lands (`src/held-presses.ts`), since
+moving focus at the press would float the bar in under the pointer. A button that waits on something
+the operator must do first, as Archive all does while an ask is open to the operator, is
+`aria-disabled` rather than disabled, so it keeps focus and a press, or `e`, shows why.
 
 ### Leaving a thread
 
@@ -2355,13 +2535,13 @@ describes them for the operator.
   stands when the operator asks: the list its history entry names, or the list with no filters for a
   thread opened from a link. Side by side it is the list on screen, and a phone, showing no list,
   gets the same answer.
-- **The server answers it** (`GET /s/:agent/:session/threads/:thread/neighbors`,
-  `findThreadNeighbors` in `src/store/thread-lists.ts`), ranking the list once, as the list's pages
-  rank it, grouping included, with the thread kept at its own place though the filters would leave
-  it out, as they do a thread just archived or read out of a list kept to the unread, and answering
-  the rows on either side. A kept thread stands within its own group, and the groups stay where the
-  list shows them, so it never moves one; only a group it alone would hold takes its place from it.
-  The request costs about what one page of the list does.
+- **The server answers it** (`GET /t/:id/neighbors`, `findThreadNeighbors` in
+  `src/store/thread-lists.ts`), ranking the list once, as the list's pages rank it, grouping
+  included, with the thread kept at its own place though the filters would leave it out, as they do
+  a thread just archived or read out of a list kept to the unread, and answering the rows on either
+  side. A kept thread stands within its own group, and the groups stay where the list shows them, so
+  it never moves one; only a group it alone would hold takes its place from it. The request costs
+  about what one page of the list does.
 - **Asking.** The page asks on each press, and Archive all asks once the archive has landed, so
   archiving never waits on the list. Should the operator change the list while the server answers,
   the page asks again in the list as it then stands; should the list change three times running, it
@@ -2542,13 +2722,24 @@ comments give the document's handler and its rules, among them `modified`, for A
 
 - **Binding.** While it is mounted, each place's view gives every shortcut of its place its action,
   through a hook typed by the place (`useShortcuts` for the thread list, a thread, the sessions'
-  rows and a session, `useFieldShortcuts` for the composer, whose keys act within its fields from
-  its form's key handler, and the provider for those that act anywhere), so a place binds exactly
-  its declared shortcuts, and no shortcut listed goes without an action. Only one component holds a
-  shortcut's action at a time; a second registering one throws. The actions, and the document's
-  handler, go on in layout effects, in the commit that shows the page, so a key pressed once the
-  page shows always reaches its action. Each action does what a control on the page does, only while
-  that control could, and otherwise nothing.
+  rows and a session, `useFieldShortcuts` for the composer and an ask's card, whose keys act within
+  their text fields from a key handler on them, and the provider for those that act anywhere), so a
+  place binds exactly its declared shortcuts, and no shortcut listed goes without an action. An
+  ask's card sends through the composer, which keeps what its Send shortcut does in a ref the thread
+  page passes to the cards (`sendByKey`), since the answer goes with the composer's message. Only
+  one component holds a shortcut's action at a time; a second registering one throws. The actions,
+  and the document's handler, go on in layout effects, in the commit that shows the page, so a key
+  pressed once the page shows always reaches its action. Each action does what a control on the page
+  does, only while that control could, and otherwise nothing.
+- **What the switch turns off.** The Keyboard shortcuts switch exists because single keys and
+  `Escape` collide with screen readers and voice control, which take such keys for their own. A
+  chord, a key with Ctrl or Meta held, pressed in a text field does not, so exactly one exception
+  stays on with the switch off (`staysOn`): a shortcut of a field place whose every key is a chord,
+  pressed in one of that place's text fields, as Send is from the composer's boxes and an ask's
+  field. Everything else follows the switch: single keys, `Escape`, and a chord pressed anywhere but
+  a text field, such as on the composer's buttons, where with the switch on the chord acts too. That
+  is the rule for classifying any new shortcut. It is derived from the shortcut's place and keys and
+  from where the key was pressed, so a new shortcut needs no flag of its own.
 - **The browser's keys.** A matching key is always taken from the browser: no key bound does
   anything of the browser's own where it acts, apart from `/` on the thread list, which takes
   Firefox's Quick Find, deliberately; `Enter` on a row is left out, since the row is a link the
@@ -2598,23 +2789,31 @@ the comments of the files in `src/views/thread/` how each part does it.
 What the operator keeps on one device is in the browser's local storage, through `src/device.ts`,
 the origin separating servers.
 
-- **Choices:** whether the shortcuts are on and whether Enter sends (`src/keyboard.tsx`);
-  Auto-advance (`useAutoAdvance` in `src/views/thread/neighbor-thread.ts`); and After sending's two
-  choices (`useAfterSending` in `src/views/thread/Composer.tsx`), where, without a destination kept,
-  the choice an earlier release kept, going back or staying, stands in its place.
+- **Choices:** whether the shortcuts are on (`src/keyboard.tsx`); Auto-advance (`useAutoAdvance` in
+  `src/views/thread/neighbor-thread.ts`); and After sending's two choices (`useAfterSending` in
+  `src/views/thread/Composer.tsx`), where, without a destination kept, the choice an earlier release
+  kept, going back or staying, stands in its place.
 - **Folds:** the thread list's headers and the sessions view's groups and agents, and whether it
   shows the past requests. A group's fold is kept by the group's id, and an agent's under a group by
   the group's id and the agent's name, and by its name alone otherwise. Every part of a page that
   folds under one key shares one set of names (`useFolds`), so the folds of one group never
   overwrite another's.
-- **Drafts:** a thread's draft (`src/views/thread/kept-draft.ts`), under the thread's agent, session
-  and number: its text and details, and the message the draft was started from, which the
-  stale-write check counts from. The thread list marks a thread with a kept draft from the same
-  storage. A draft is kept for 30 days, and the latest 50, which caps the storage drafts take.
-  Signing out, from Settings or by removing the passkey this browser signed in with, forgets every
-  draft, then writes a fresh random mark, which a page reads as it opens: a page whose mark has
-  changed since keeps none again. [A thread](web-ui.md#a-thread) says what the operator sees of a
-  draft, and the comments of the two files give each case.
+- **Drafts:** a thread's draft (`src/views/thread/kept-draft.ts`), under the thread's number: its
+  text and details, and the message the draft was started from, which the stale-write check counts
+  from. A draft kept under its thread's agent, session and number within the session, as pages from
+  before threads were numbered across the system keep them, moves to the thread's number at each
+  start of the web UI, at most 50 in a pass, through the web mount's lookup (`moveDrafts` in
+  `src/old-format/drafts.ts`), until the old format's removal: a lookup that answers `not_found`
+  forgets the draft, and any other failure keeps it for the next start, since a page left open
+  across the upgrade keeps writing such drafts until it is reloaded. The pass looks its drafts'
+  threads up together, and while it moves them a thread's page waits to show, for at most 3 seconds,
+  so it opens with its moved draft rather than without it; past the wait the page shows and the pass
+  goes on, a draft typed since staying as the later one. The thread list marks a thread with a kept
+  draft from the same storage. A draft is kept for 30 days, and the latest 50, which caps the
+  storage drafts take. Signing out, from Settings or by removing the passkey this browser signed in
+  with, forgets every draft, then writes a fresh random mark, which a page reads as it opens: a page
+  whose mark has changed since keeps none again. [A thread](web-ui.md#a-thread) says what the
+  operator sees of a draft, and the comments of the two files give each case.
 
 ### Settings
 
@@ -2659,8 +2858,8 @@ file's upload.
 - **Send waits**, wherever it is, until the message's files have uploaded and while a recording for
   it opens the microphone, records, transcribes or awaits Retry, saying why on Send's
   `aria-describedby` (`sendWait` in `src/attach/attach.ts`); a recording on an ask's card counts for
-  the composer's Send, which sends that answer, and the composer's Ctrl or Cmd+Enter, and its Enter
-  while Enter sends, wait as its Send does.
+  the composer's Send, which sends that answer, and Ctrl or Cmd+Enter, in the composer or on an
+  ask's card, wait as its Send does.
 - **Refusals.** A file whose name cannot be a file's (`fileName`), one over 100 MiB, or an eleventh,
   is refused in the list, saying why, without uploading.
 - **Uploading.** The others upload one at a time, in the order added. `uploadFile` in `src/api.ts`
@@ -2780,5 +2979,5 @@ the generated outputs stay current without regeneration. A `v*` tag runs
 `.github/workflows/release.yml`, which publishes both packages through npm's trusted publishing, as
 [CONTRIBUTING.md](../CONTRIBUTING.md#releasing) describes.
 
-The agent API has a version of its own, which a release bumps only when it changes the agent
+The general API has a version of its own, which a release bumps only when it changes the API's
 contract, as [Versions of the APIs](#versions-of-the-apis) describes.

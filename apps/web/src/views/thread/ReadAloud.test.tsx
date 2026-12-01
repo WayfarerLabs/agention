@@ -141,6 +141,6 @@ describe("reading a message aloud", () => {
     expect(replaced).not.toBeNull();
     fireEvent.click(replaced as Element);
     await waitFor(() => optionsButton(1));
-    expect(optionNames(1)).toEqual(["Read aloud"]);
+    expect(optionNames(1)).toEqual(["Read aloud", "Copy address"]);
   });
 });

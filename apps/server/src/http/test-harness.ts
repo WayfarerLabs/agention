@@ -4,6 +4,8 @@ import {
   type ApiKeyCreated,
   type ApiKeyExpiry,
   type ErrorBody,
+  generalApi,
+  generalApiHeader,
   type PublicKey,
   publicKey,
   type RegistrationState,
@@ -19,11 +21,20 @@ import type { TranscriptionProvider } from "../transcription/provider.ts";
 import { Fixture } from "../store/test-fixture.ts";
 import { createApp, securityHeaderValues } from "./app.ts";
 import { type ListenAddress, type Listening, listen } from "./listener.ts";
+import type { Services } from "./operations.ts";
 import type { Rates } from "./rates.ts";
 import { cookieNames } from "./web-api.ts";
 
 export const origin = "https://agention.test";
 export const host = "agention.test";
+
+// The server's configuration for a test calling operations outside an app:
+// voice off, a provider that hears nothing and a push key no device holds.
+export const testServices: Services = {
+  voiceEnvironment: {},
+  transcription: { transcribe: () => Promise.resolve("") },
+  pushPublicKey: "",
+};
 
 // The cookies a server at the test origin sets.
 export const { session: sessionCookie, challenge: challengeCookie } = cookieNames(origin);
@@ -44,6 +55,8 @@ export function newAgentKey(): AgentKey {
 export interface Claims {
   aud?: unknown;
   exp?: unknown;
+  htm?: unknown;
+  htu?: unknown;
 }
 
 export interface TokenOptions {
@@ -65,6 +78,9 @@ export interface Response {
   body: unknown;
 }
 
+// The header stating the general API version this release speaks.
+export const generalHeaders = { [generalApiHeader]: String(generalApi.version) };
+
 export class Harness {
   readonly origin = origin;
   readonly fixture: Fixture;
@@ -85,9 +101,14 @@ export class Harness {
       voiceEnvironment?: VoiceEnvironment;
       transcription?: TranscriptionProvider;
       apiDocs?: boolean;
+      // How many threads another session holds first (Fixture).
+      otherThreads?: number;
     } = {},
   ) {
-    this.fixture = new Fixture({ name: options.name ?? "Agention" });
+    this.fixture = new Fixture({
+      name: options.name ?? "Agention",
+      ...(options.otherThreads === undefined ? {} : { otherThreads: options.otherThreads }),
+    });
     try {
       this.pushKey = settlePushKey(this.fixture.db);
       this.app = createApp({
@@ -156,7 +177,7 @@ export class Harness {
   // expiring two minutes from now, unless the options say otherwise.
   async token(key: AgentKey, options: TokenOptions = {}): Promise<string> {
     const claims = {
-      aud: origin,
+      aud: `${origin}/api/`,
       exp: Math.floor(this.fixture.now / 1000) + 120,
       ...options.claims,
     };
@@ -195,22 +216,6 @@ export class Harness {
     return { status: response.status, headers: response.headers, body: parsed };
   }
 
-  // agent makes a request on the agent mount with a freshly minted token.
-  async agent(
-    key: AgentKey,
-    method: string,
-    path: string,
-    body?: unknown,
-    options: TokenOptions & { headers?: Record<string, string>; signal?: AbortSignal } = {},
-  ): Promise<Response> {
-    const authorization = `Bearer ${await this.token(key, options)}`;
-    return this.request(method, `/api/agent${path}`, {
-      body,
-      headers: { authorization, ...options.headers },
-      ...(options.signal === undefined ? {} : { signal: options.signal }),
-    });
-  }
-
   // web makes a request on the web mount as the signed-in operator's browser:
   // with the session cookie, and for a change the CSRF token and origin.
   async web(
@@ -240,8 +245,9 @@ export class Harness {
     });
   }
 
-  // operator makes a request on the operator mount with an API key's secret
-  // as its bearer token.
+  // operator makes a request on the general API as the operator's program,
+  // with an API key's secret as its bearer token, stating the general API
+  // version this release speaks unless the headers given state another.
   async operator(
     secret: string,
     method: string,
@@ -249,9 +255,52 @@ export class Harness {
     body?: unknown,
     headers: Record<string, string> = {},
   ): Promise<Response> {
-    return this.request(method, `/api/operator/v1${path}`, {
+    return this.request(method, `/api${path}`, {
       body,
-      headers: { authorization: `Bearer ${secret}`, ...headers },
+      headers: {
+        authorization: `Bearer ${secret}`,
+        ...generalHeaders,
+        ...headers,
+      },
+    });
+  }
+
+  // signedHeaders are the headers of a request on the general API as an
+  // agent's session, to a path under /api as sent, with a token its key
+  // signed for that request, and the general API version this release
+  // speaks: for a test that makes the request itself.
+  async signedHeaders(
+    key: AgentKey,
+    method: string,
+    path: string,
+    options: TokenOptions = {},
+  ): Promise<Record<string, string>> {
+    const claims = {
+      htm: method,
+      htu: `${origin}${new URL(path, origin).pathname}`,
+      ...options.claims,
+    };
+    const authorization = `Bearer ${await this.token(key, { ...options, claims })}`;
+    return { authorization, ...generalHeaders };
+  }
+
+  // signed makes a request on the general API as an agent's session, with a
+  // token its key signed for that request, stating the general API version
+  // this release speaks unless the headers given state another.
+  async signed(
+    key: AgentKey,
+    method: string,
+    path: string,
+    body?: unknown,
+    options: TokenOptions & { headers?: Record<string, string>; signal?: AbortSignal } = {},
+  ): Promise<Response> {
+    return this.request(method, `/api${path}`, {
+      body,
+      headers: {
+        ...(await this.signedHeaders(key, method, `/api${path}`, options)),
+        ...options.headers,
+      },
+      ...(options.signal === undefined ? {} : { signal: options.signal }),
     });
   }
 
@@ -269,13 +318,20 @@ export class Harness {
     return response.body as ApiKeyCreated;
   }
 
-  // register submits a key's registration through the agent mount.
+  // register submits a key's registration through the general API.
   async register(key: AgentKey, agent: string, session: string): Promise<RegistrationState> {
-    const response = await this.agent(key, "POST", "/registrations", { agent, session });
+    const response = await this.signed(key, "POST", "/registrations", { agent, session });
     if (response.status !== 200) {
       throw new Error(`registration failed: ${JSON.stringify(response.body)}`);
     }
     return response.body as RegistrationState;
+  }
+
+  // threadId finds a session's thread by its number within the session, the
+  // nth thread the session holds, and answers its id, the number the API
+  // names it by, or an id no thread has when there is no such thread.
+  threadId(agent: string, session: string, number: number): number {
+    return this.fixture.threadTarget({ target: { agent, session } }, number).id;
   }
 
   // registrationId finds the registration of a key, given as an agent key or

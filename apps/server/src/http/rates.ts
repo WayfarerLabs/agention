@@ -20,15 +20,16 @@ export interface Rates {
   // Each registered key's requests: its registration checks while pending,
   // and its session's calls once approved.
   key: Rate;
-  // Each API key's requests on the operator mount.
+  // Each API key's requests on the general API.
   apiKey: Rate;
   // Registration requests that submit a key the server has not seen.
   submit: Rate;
   // Agent requests that fail authentication: no token, an unknown key, a bad
   // signature or claims, or a session call from a key that is not approved.
   failedAgentAuth: Rate;
-  // Operator mount requests that fail authentication: no API key, or one that
-  // is malformed, unknown, revoked or expired.
+  // General API requests that fail authentication by an API key: one that is
+  // unknown, revoked or expired, or a bearer that is neither a key nor a
+  // signed request's token.
   failedKeyAuth: Rate;
   // Passkey sign-ins that fail at their finish.
   failedSignIn: Rate;

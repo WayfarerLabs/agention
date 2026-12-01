@@ -120,7 +120,7 @@ const checked = (legend: string) =>
     ?.closest("label")?.textContent;
 
 const asking = threadSummary({
-  number: 4,
+  id: 44,
   title: "Pick a database",
   topic: "storage",
   unread: 2,
@@ -152,7 +152,7 @@ describe("the thread list", () => {
     serve([
       asking,
       threadSummary({
-        number: 2,
+        id: 2,
         title: "Notes",
         unread: 0,
         credential_active: false,
@@ -178,10 +178,10 @@ describe("the thread list", () => {
     await screen.findByText("Pick a database");
     expect(titles()).toEqual(["Pick a database", "Notes"]);
     const first = screen.getByRole("link", { name: /Pick a database/ });
-    expect(first.getAttribute("href")).toBe("/s/builder/main/threads/4");
+    expect(first.getAttribute("href")).toBe("/t/44");
     // The thread's number leads its title in the heading.
     const heading = within(first).getByRole("heading", { name: titled("Pick a database") });
-    expect(heading.querySelector(".thread-number")?.textContent).toBe("#4");
+    expect(heading.querySelector(".thread-number")?.textContent).toBe("#44");
     expect(within(first).getByText("SQLite or Postgres?")).toBeTruthy();
     expect(
       within(first)
@@ -226,14 +226,14 @@ describe("the thread list", () => {
   it("says, muted, that a thread's asks were answered or withdrawn, and why, once none is open", async () => {
     const reason = "Merged at 14:02 by the release job";
     serve([
-      threadSummary({ number: 1, title: "Answered", status: "answered" }),
+      threadSummary({ id: 1, title: "Answered", status: "answered" }),
       threadSummary({
-        number: 2,
+        id: 2,
         title: "Withdrawn",
         status: "withdrawn",
         withdrawal: { ask: 3, seq: 4, reason },
       }),
-      threadSummary({ number: 3, title: "Nothing asked", status: "none" }),
+      threadSummary({ id: 3, title: "Nothing asked", status: "none" }),
       threadSummary({ ...asking, status: "open" }),
     ]);
     renderAt("/");
@@ -249,23 +249,23 @@ describe("the thread list", () => {
   it("marks a Settled thread's row in words naming who settled it, ahead of how its asks ended", async () => {
     serve([
       threadSummary({
-        number: 1,
+        id: 1,
         title: "By the session",
         status: "answered",
         settled_by: { kind: "session", agent: "builder", session: "main" },
       }),
       threadSummary({
-        number: 2,
+        id: 2,
         title: "By another session",
         settled_by: { kind: "session", agent: "reviewer", session: "nightly" },
       }),
       threadSummary({
-        number: 3,
+        id: 3,
         title: "By the operator",
         settled_by: { kind: "person", name: "operator" },
       }),
-      threadSummary({ number: 4, title: "Answered only", status: "answered" }),
-      threadSummary({ number: 5, title: "Open", status: "none" }),
+      threadSummary({ id: 4, title: "Answered only", status: "answered" }),
+      threadSummary({ id: 5, title: "Open", status: "none" }),
     ]);
     renderAt("/");
     await screen.findByText("By the session");
@@ -287,19 +287,19 @@ describe("the thread list", () => {
     const lastSeen = "2026-10-27T09:00:00.000Z";
     const quiet = { last_seen_at: lastSeen, quiet: true };
     serve([
-      threadSummary({ number: 1, title: "Quiet", stranded: true, presence: quiet }),
-      threadSummary({ number: 2, title: "Never seen", stranded: true, presence: { quiet: true } }),
-      threadSummary({ number: 3, title: "Just revoked", stranded: true, credential_active: false }),
-      threadSummary({ number: 4, title: "Fine", stranded: false, presence: quiet }),
+      threadSummary({ id: 1, title: "Quiet", stranded: true, presence: quiet }),
+      threadSummary({ id: 2, title: "Never seen", stranded: true, presence: { quiet: true } }),
+      threadSummary({ id: 3, title: "Just revoked", stranded: true, credential_active: false }),
+      threadSummary({ id: 4, title: "Fine", stranded: false, presence: quiet }),
       threadSummary({
-        number: 5,
+        id: 5,
         title: "Revoked long ago",
         stranded: true,
         credential_active: false,
         presence: quiet,
       }),
       threadSummary({
-        number: 6,
+        id: 6,
         title: "Stalled",
         stranded: true,
         presence: { ...quiet, state: "stopped", outcome: "stalled" },
@@ -362,9 +362,9 @@ describe("the thread list", () => {
   it("marks each thread read or unread with its messages, its title bold while unread, and archived", async () => {
     serve([
       // Seven messages, two of them replaced, so five live.
-      threadSummary({ number: 1, title: "Unread", last_seq: 7, message_count: 5, unread: 2 }),
-      threadSummary({ number: 2, title: "Read", last_seq: 7, message_count: 5, unread: 0 }),
-      threadSummary({ number: 3, title: "Archived", unread: 0, archived: true }),
+      threadSummary({ id: 1, title: "Unread", last_seq: 7, message_count: 5, unread: 2 }),
+      threadSummary({ id: 2, title: "Read", last_seq: 7, message_count: 5, unread: 0 }),
+      threadSummary({ id: 3, title: "Archived", unread: 0, archived: true }),
     ]);
     renderAt("/?include_archived=true");
     await screen.findByRole("heading", { level: 2, name: titled("Unread") });
@@ -392,10 +392,10 @@ describe("the thread list", () => {
 
   it("marks the threads this browser keeps a draft of a reply to", async () => {
     const draft = { text: "Half a reply", detail: "", basis: 1, leftBehind: false };
-    keepDraft({ agent: "builder", session: "main", number: 2 }, draft, signOutMark());
+    keepDraft({ id: 2 }, draft, signOutMark());
     serve([
-      threadSummary({ number: 1, title: "Untouched" }),
-      threadSummary({ number: 2, title: "Drafted" }),
+      threadSummary({ id: 1, title: "Untouched" }),
+      threadSummary({ id: 2, title: "Drafted" }),
     ]);
     renderAt("/");
     await screen.findByRole("heading", { level: 2, name: titled("Drafted") });
@@ -625,7 +625,7 @@ function dueThread(
   lead: Pick<AskSummary, "answer_by" | "overdue"> = { overdue: false },
 ): ThreadSummary {
   return threadSummary({
-    number,
+    id: number,
     title,
     open_asks: {
       asks: [
@@ -1846,10 +1846,10 @@ describe("paging", () => {
   it("loads the next page from the cursor, and keeps it on refresh", async () => {
     api.on("GET", "/threads", (call) =>
       call.url.searchParams.get("cursor") === "page-2"
-        ? { body: { threads: [threadSummary({ number: 2, title: "Second page" })], total } }
+        ? { body: { threads: [threadSummary({ id: 2, title: "Second page" })], total } }
         : {
             body: {
-              threads: [threadSummary({ number: 1, title: "First page" })],
+              threads: [threadSummary({ id: 1, title: "First page" })],
               next: "page-2",
               total,
             },
@@ -1865,7 +1865,7 @@ describe("paging", () => {
   });
 
   it("shows a thread that moved between two pages once", async () => {
-    const thread = (number: number) => threadSummary({ number, title: `Thread ${number}` });
+    const thread = (number: number) => threadSummary({ id: number, title: `Thread ${number}` });
     api.on("GET", "/threads", (call) =>
       call.url.searchParams.get("cursor") === "page-2"
         ? { body: { threads: [thread(2), thread(3)], total } }
@@ -1878,7 +1878,7 @@ describe("paging", () => {
   });
 
   it("shows on the next refresh a thread that moved ahead of the cursor as the pages loaded", async () => {
-    const thread = (number: number) => threadSummary({ number, title: `Thread ${number}` });
+    const thread = (number: number) => threadSummary({ id: number, title: `Thread ${number}` });
     let moved = false;
     api.on("GET", "/threads", (call) =>
       call.url.searchParams.get("cursor") === "page-2"
@@ -1919,9 +1919,9 @@ describe("bulk marks", () => {
             ? [asking]
             : [
                 asking,
-                threadSummary({ number: 2, title: "Read", unread: 0, last_seq: 4 }),
+                threadSummary({ id: 2, title: "Read", unread: 0, last_seq: 4 }),
                 threadSummary({
-                  number: 3,
+                  id: 3,
                   title: "Read, with an ask",
                   unread: 0,
                   last_seq: 2,
@@ -1935,9 +1935,9 @@ describe("bulk marks", () => {
         archived = true;
         return {
           body: {
-            acted: [{ agent: "builder", session: "main", thread: 2 }],
+            acted: [{ thread_id: 2 }],
             declined: [],
-            kept: [{ agent: "builder", session: "main", thread: 3, open_asks: [2] }],
+            kept: [{ thread_id: 3, open_asks: [2] }],
           },
         };
       });
@@ -1949,8 +1949,8 @@ describe("bulk marks", () => {
     expect(call?.body).toEqual({
       action: "read_and_archive",
       threads: [
-        { agent: "builder", session: "main", thread: 2, through: 4 },
-        { agent: "builder", session: "main", thread: 3, through: 2 },
+        { thread_id: 2, through: 4 },
+        { thread_id: 3, through: 2 },
       ],
     });
     await waitFor(() => expect(titles()).toEqual(["Pick a database"]));
@@ -1966,7 +1966,7 @@ describe("bulk marks", () => {
   ])(
     "offer no archiving of read threads while %s keeps open asks or archived threads",
     async (address) => {
-      serve([threadSummary({ number: 2, title: "Read", unread: 0 })]);
+      serve([threadSummary({ id: 2, title: "Read", unread: 0 })]);
       renderAt(address);
       await waitFor(() => expect(titles()).toEqual(["Read"]));
       expect(bulk("Archive all read").disabled).toBe(true);
@@ -1976,8 +1976,8 @@ describe("bulk marks", () => {
   it("mark every unread thread read through its latest message, leaving read ones out", async () => {
     serve([
       asking,
-      threadSummary({ number: 2, title: "Notes", last_seq: 6 }),
-      threadSummary({ number: 3, title: "Read", unread: 0, last_seq: 3 }),
+      threadSummary({ id: 2, title: "Notes", last_seq: 6 }),
+      threadSummary({ id: 3, title: "Read", unread: 0, last_seq: 3 }),
     ]);
     api.on("POST", "/threads/actions", { body: { acted: [], declined: [], kept: [] } });
     renderAt("/");
@@ -1986,8 +1986,8 @@ describe("bulk marks", () => {
     expect(api.callsTo("POST", "/threads/actions")[0]?.body).toEqual({
       action: "read",
       threads: [
-        { agent: "builder", session: "main", thread: 4, through: 1 },
-        { agent: "builder", session: "main", thread: 2, through: 6 },
+        { thread_id: 44, through: 1 },
+        { thread_id: 2, through: 6 },
       ],
     });
   });
@@ -1995,10 +1995,10 @@ describe("bulk marks", () => {
   it("caption how many threads are shown, of how many match, then what the last action did", async () => {
     api
       .on("GET", "/threads", {
-        body: { threads: [threadSummary({ number: 2, last_seq: 6 })], next: "page-2", total },
+        body: { threads: [threadSummary({ id: 2, last_seq: 6 })], next: "page-2", total },
       })
       .on("POST", "/threads/actions", {
-        body: { acted: [{ agent: "builder", session: "main", thread: 2 }], declined: [], kept: [] },
+        body: { acted: [{ thread_id: 2 }], declined: [], kept: [] },
       });
     renderAt("/");
     await waitFor(() => expect(caption()?.textContent).toContain(String(total)));
@@ -2016,7 +2016,7 @@ describe("bulk marks", () => {
   it("move focus that the action pressed left to Select all once it cannot act again, never to the other", async () => {
     let step = 0;
     const withAsk = threadSummary({
-      number: 3,
+      id: 3,
       title: "Read, with an ask",
       unread: 0,
       last_seq: 2,
@@ -2027,7 +2027,7 @@ describe("bulk marks", () => {
         body: {
           threads: [
             ...(step < 2
-              ? [threadSummary({ number: 1, title: "Notes", unread: step === 0 ? 1 : 0 })]
+              ? [threadSummary({ id: 1, title: "Notes", unread: step === 0 ? 1 : 0 })]
               : []),
             withAsk,
           ],
@@ -2056,7 +2056,7 @@ describe("bulk marks", () => {
   });
 
   it("keep focus on the action pressed while it can act again", async () => {
-    serve([threadSummary({ number: 1, title: "Notes", unread: 1 })]);
+    serve([threadSummary({ id: 1, title: "Notes", unread: 1 })]);
     api.on("POST", "/threads/actions", { body: { acted: [], declined: [], kept: [] } });
     renderAt("/");
     await screen.findByText("Notes");
@@ -2070,7 +2070,7 @@ describe("bulk marks", () => {
   it("offer no archiving while every read thread shown holds an ask open, which it would keep", async () => {
     serve([
       threadSummary({
-        number: 3,
+        id: 3,
         title: "Read, with an ask",
         unread: 0,
         open_asks: { ...asking.open_asks, asks: [{ number: 1, seq: 1 }], count: 1 },
@@ -2082,7 +2082,7 @@ describe("bulk marks", () => {
   });
 
   it("keep the bar, its buttons disabled in place, when there is nothing to mark read or archive", async () => {
-    serve([threadSummary({ number: 2, title: "Read", unread: 0 })]);
+    serve([threadSummary({ id: 2, title: "Read", unread: 0 })]);
     renderAt("/?include_archived=true");
     await waitFor(() => expect(titles()).toEqual(["Read"]));
     expect(buttons()).toEqual([
@@ -2101,7 +2101,7 @@ describe("bulk marks", () => {
   it("act on the threads loaded while more remain to load", async () => {
     api
       .on("GET", "/threads", {
-        body: { threads: [threadSummary({ number: 2, last_seq: 6 })], next: "page-2", total },
+        body: { threads: [threadSummary({ id: 2, last_seq: 6 })], next: "page-2", total },
       })
       .on("POST", "/threads/actions", { body: { acted: [], declined: [], kept: [] } });
     renderAt("/?unread=true");
@@ -2109,7 +2109,7 @@ describe("bulk marks", () => {
     await said();
     expect(api.callsTo("POST", "/threads/actions")[0]?.body).toEqual({
       action: "read",
-      threads: [{ agent: "builder", session: "main", thread: 2, through: 6 }],
+      threads: [{ thread_id: 2, through: 6 }],
     });
   });
 });

@@ -1,11 +1,15 @@
 # Session monitoring and nudge: Plan
 
-- Requirements: [FRD](frd.md); architecture: [HLA](hla.md)
+- Requirements: [FRD](frd.md); architecture: [HLA](hla.md); the move onto the general API:
+  [general API LLD](general-api-lld.md)
 - Vehicles: the SDD is agention#120, at the base of the stack. The pull requests below stack on it
   in order (1a on the SDD, 1b on 1a, 2 on 1b), so the stack merges from the top down and reaches
   `main` at once, and each checks its boxes when they are built, reviewed and green. 1b and 1c each
-  need only 1a merged, so 1c runs whenever its captures arrive; pull request 2 needs 1b. None of
-  them merges before the first releases on the split release lines (C1, ruling 9).
+  need only 1a merged, so 1c runs whenever its captures arrive; pull request 2 needs 1b. The stack
+  merges ahead of the split release lines (ruling 13, superseding ruling 9's hold). Assumed pending
+  the operator (ask 43): no release is cut from `main` until the whole stack has merged, since
+  monitoring and the nudge ship inside general API version 10 and no released bridge may speak it
+  without monitoring ([LLD](general-api-lld.md#what-changes-if-the-assumptions-fail)).
 
 ## Delivery 1: monitoring
 
@@ -61,6 +65,14 @@
 - [x] Monitor reports are presence and leave no audit event, as the last-seen stamp does; the
       monitoring ADR amends the audit log's ADR to say so. Done when the audit log's coverage test
       lists the report among the writes that record nothing, with a driver showing none.
+- [ ] `general-api-lld.md`: the move onto the general API, which replaced the agent and operator
+      APIs. Done when the effort lead accepts it and the operator has answered its two assumptions.
+- [ ] Moved onto the general API: `pollMonitor` and `reportMonitor` in the one list under the
+      `agent` rule, the registration's `background` flag, presence marked by each declaration's
+      `background` flag, the older-bridge rule and `last_seen_version` dropped (assumed, pending the
+      operator), monitoring's migration 17 and ADR 0013, and `docs/api/openapi.json` regenerated.
+      Done when the store's, HTTP, bridge and coverage tests pass on signed requests and the gates
+      pass on the pull request brought up to date with main.
 
 ### Pull request 1b (#152): the sessions view
 
@@ -80,6 +92,9 @@
       Needs you flag, the header count and the `needs_you` filter list rows in either layout, and
       the session's pane or page carries the condition and the profile. Done when the browser tests
       show each at desktop and phone width and the web UI guide describes them.
+- [ ] Brought onto the general API: the browser tests' agent on signed requests, and threads named
+      by their ids across the system. Done when the browser tests pass on the pull request brought
+      up to date with main.
 
 ### Pull request 1c: usage limits
 
@@ -109,19 +124,20 @@
       nudge's ADR, superseding ADR 0001's "No push" for agents and amending "No permissions, no
       harness control"; review checklist A1 and A6; and the rest of E1. Done when the drift check
       passes and the project review finds none stale.
-- [ ] Renumbered as 1a was: the nudge is agent API version 9 and migration 12. Done when the gates
-      pass on the pull request brought up to date with main.
-- [ ] Renumbered again as 1a was: the nudge's ADR is 0011, its migration 16 and its agent API
-      version 10. Done when the gates pass on the pull request brought up to date with main.
+- [ ] Moved onto the general API: `recordNudge` in the one list under the `agent` rule, `nudge` in
+      the poll's answer inside general API version 10 (assumed, pending the operator), the agent
+      API's downgrade dropped, and the nudge's migration 18 and ADR 0014. Done when the store's,
+      HTTP, bridge and coverage tests pass on signed requests and the gates pass on the pull request
+      brought up to date with main.
 - [ ] A nudge that settles sent, stopped or failed is one audit event naming the session, with its
       attempt id and outcome and no text; a claim, a deferred outcome and the server's own
       settlement of an orphaned claim record nothing. Done when the audit log's coverage test shows
       a driver for each.
 - [ ] M6's ignored status (ruling 8): a thread whose agent checked in at or after the operator's
       earliest unread message without reading it, the quiet time past, is ignored rather than
-      stranded, on the operator API's thread summary, agent-read filter and session counts and in
-      the web UI. Done when the store's, HTTP and web tests show such a thread ignored and not
-      stranded, and neither once the agent reads it.
+      stranded, on the general API's thread summary, agent-read filter and session counts and in the
+      web UI. Done when the store's, HTTP and web tests show such a thread ignored and not stranded,
+      and neither once the agent reads it.
 - [ ] Ruling 9's nudge: both texts carry N2's marker and an attempt id, which the claim records and
       the operator sees on the latest nudge; each attempt ends deferred, stopped, failed or sent
       (N6), a deferred one releasing its claim and the warning's check comparing only the input
@@ -138,7 +154,8 @@
       ruling 9). Done when the project review finds none that assumes it.
 - [ ] Live on the same bed on Claude Code and Codex: the nudge cases of the definition of done. Done
       when the pull request records the live evidence as `docs/live-testing.md` describes.
-- [ ] The release lines split: the first releases on both lines are out before this stack merges
-      (C1, ruling 9). Done when they are, and the stack is brought up to date with main on top of
-      them.
 - [ ] `locked.md` in this directory, with the final merge.
+
+The move onto the general API superseded two renumbering items of this delivery, never done, to
+agent API versions 9 and 10, migrations 12 and 16 and ADR 0011, and ruling 13 superseded the item
+holding the stack until the split release lines' first releases.

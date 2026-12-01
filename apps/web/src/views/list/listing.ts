@@ -28,11 +28,10 @@ export type ListedThread = ThreadList["threads"][number];
 // distinct keeps each thread once: one that moved between two pages as they
 // loaded comes back on both.
 export function distinct<T extends ThreadSummary>(threads: T[]): T[] {
-  const seen = new Set<string>();
+  const seen = new Set<number>();
   return threads.filter((thread) => {
-    const key = `${thread.agent}/${thread.session}/${thread.number}`;
-    const first = !seen.has(key);
-    seen.add(key);
+    const first = !seen.has(thread.id);
+    seen.add(thread.id);
     return first;
   });
 }

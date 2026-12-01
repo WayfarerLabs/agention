@@ -293,12 +293,7 @@ function headsOf(groups: ThreadGroups | undefined) {
 const rowsOf = (threads: ListedThread[], level: FoldLevel, list: ListShown) => (
   <ul className="threads">
     {threads.map((thread) => (
-      <ThreadRow
-        key={`${thread.agent}/${thread.session}/${thread.number}`}
-        thread={thread}
-        level={level}
-        list={list}
-      />
+      <ThreadRow key={thread.id} thread={thread} level={level} list={list} />
     ))}
   </ul>
 );

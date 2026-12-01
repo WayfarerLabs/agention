@@ -10,7 +10,9 @@ Accepted. Supersedes "No push" in "Not doing" of [ADR 0001](0001-agention-v1-arc
 the operator: the server may notify the operator's devices through Web Push to the web UI, and only
 that way. Reaching an agent only when it checks stays. Amends "One crossing is intended" in
 [ADR 0007](0007-saved-views.md) with a second crossing: replacing or removing a view that notifies,
-under `saved-views:write`, changes what notifies.
+under `saved-views:write`, changes what notifies. Its "managed only from the web UI" stands through
+the authorization policy of [ADR 0011](0011-actors-and-the-general-api.md), which keeps
+notifications to a passkey's sign-in, rather than through routes on the web mount alone.
 
 ## Context
 

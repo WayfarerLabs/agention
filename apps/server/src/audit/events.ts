@@ -210,6 +210,7 @@ const refusedStatus = {
   usePasskeyLink: statusByErrorCode.unauthenticated,
   authenticateApiKey: statusByErrorCode.unauthenticated,
   authorizeScope: statusByErrorCode.not_found,
+  admitCall: statusByErrorCode.not_found,
 } as const;
 
 // failureDetail is a failure's status_detail: a key's refusal's fixed code,
@@ -220,6 +221,8 @@ export function failureDetail(failure: AuditFailure): string | undefined {
       return failure.code;
     case "authorizeScope":
       return "scope";
+    case "admitCall":
+      return "policy";
     default:
       return undefined;
   }
@@ -236,11 +239,12 @@ export function failureAnswer(failure: AuditFailure): number | undefined {
 
 // buildFailure builds the first event of a coalesced failure, open for more
 // of its kind until its minute ends: its count is 1, and its window starts
-// and ends at its time. A scope refusal is API Activity, under the refused
-// operation's activity, and any other failure an Authentication Logon.
+// and ends at its time. A refusal for a scope or by the authorization policy
+// is API Activity, under the refused operation's activity, and any other
+// failure an Authentication Logon.
 export function buildFailure(frame: EventFrame, failure: AuditFailure): BuiltEvent {
   const [classUid, activity, own]: [AuditClass, number, JsonObject] =
-    failure.action === "authorizeScope"
+    failure.action === "authorizeScope" || failure.action === "admitCall"
       ? [6003, failure.activity, { api: apiPart(frame.by, failure.operation) }]
       : [
           3002,

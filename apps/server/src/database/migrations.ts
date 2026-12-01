@@ -900,6 +900,20 @@ export const migrations: readonly string[] = [
     CHECK (settles IN (0, 1) AND (settles = 0 OR (seq > 1 AND text IS NOT NULL)));
   `,
   `
+  -- The method of the credential each message was written with: passkey (the
+  -- operator's browser session), api_key, or signed_request (an agent's
+  -- registration). Every message from this migration on records one; earlier
+  -- messages keep NULL, which says it was not recorded. A trigger holds it,
+  -- since no CHECK can require a method of new rows while older rows stay
+  -- NULL; allowing another method later replaces the trigger, not the table.
+  ALTER TABLE messages ADD COLUMN method TEXT;
+  CREATE TRIGGER messages_method BEFORE INSERT ON messages
+  WHEN new.method IS NULL OR new.method NOT IN ('passkey', 'api_key', 'signed_request')
+  BEGIN
+    SELECT RAISE(ABORT, 'a message records the method of the credential it was written with');
+  END;
+  `,
+  `
   -- Monitoring. last_seen_at is now when the session's agent last checked
   -- in, any call but its bridge's background ones, and last_seen_version the
   -- agent API version of the call that stamped it, null for a stamp made

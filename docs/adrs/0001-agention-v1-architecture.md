@@ -24,7 +24,11 @@ their retention. Its "No push" is superseded for the operator by
 Push to the web UI when a saved view that notifies matches an agent's message; it still reaches an
 agent only when the agent checks. Its "A thread's status only rolls up its asks and is no lifecycle"
 is narrowed by [ADR 0009](0009-settled-threads.md): a thread is also Settled while its latest
-message, either party's, settles it, a claim any later message ends.
+message, either party's, settles it, a claim any later message ends. Its two mounts "each accepting
+only its own kind of credential", and the operator's start of a thread having "no place for asks or
+a topic", are superseded by [ADR 0011](0011-actors-and-the-general-api.md): one general API serves
+agents' sessions and the operator's programs, one authorization policy decides what each credential
+reaches, and the general API refuses the operator's asks and topic.
 
 ## Context
 

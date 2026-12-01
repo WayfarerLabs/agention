@@ -236,7 +236,7 @@ describe("messages, asks, answers and withdrawals", () => {
   }
 
   // insertMessage writes a message to thread 1, by the session unless the
-  // columns say otherwise.
+  // columns say otherwise, with the method its writer signs in with.
   function insertMessage(seq: number, columns: Record<string, string | number> = {}): void {
     insert("messages", {
       thread_id: 1,
@@ -244,6 +244,7 @@ describe("messages, asks, answers and withdrawals", () => {
       session_id: 1,
       session_pos: seq,
       actor_id: 2,
+      method: columns.actor_id === 1 ? "passkey" : "signed_request",
       created_at: 1,
       request_id: `r${seq}`,
       digest: Buffer.alloc(32),
@@ -292,8 +293,9 @@ describe("messages, asks, answers and withdrawals", () => {
     insert("answers", { thread_id: 1, seq: 2, ask: 1, declined: 1 });
     insertMessage(3);
     insert("withdrawals", { thread_id: 1, seq: 3, ask: 1, reason: "r" });
-    const message = `(thread_id, seq, session_id, session_pos, actor_id, created_at, request_id,
-      digest, text) VALUES (1, 1, 1, 1, 2, 1, 'r', x'${"00".repeat(32)}', 'replaced')`;
+    const message = `(thread_id, seq, session_id, session_pos, actor_id, method, created_at,
+      request_id, digest, text)
+      VALUES (1, 1, 1, 1, 2, 'signed_request', 1, 'r', x'${"00".repeat(32)}', 'replaced')`;
     const ask = `(thread_id, number, seq, question, suggestions, multiple, impact, priority)
       VALUES (1, 1, 1, 'replaced', '[]', 0, 'none', 'normal')`;
     const answer = "(thread_id, seq, ask, declined, text) VALUES (1, 2, 1, 0, 'replaced')";
@@ -324,6 +326,27 @@ describe("messages, asks, answers and withdrawals", () => {
     expect(database.prepare("SELECT question FROM asks").all()).toEqual([{ question: "q" }]);
     expect(database.prepare("SELECT declined FROM answers").all()).toEqual([{ declined: 1 }]);
     expect(database.prepare("SELECT reason FROM withdrawals").all()).toEqual([{ reason: "r" }]);
+  });
+
+  it("record the method each was written with, refusing none or an unknown one", () => {
+    expect(database.prepare("SELECT method FROM messages ORDER BY seq").all()).toEqual([
+      { method: "signed_request" },
+      { method: "passkey" },
+    ]);
+    insertMessage(3, { method: "api_key" });
+    expect(() => insertMessage(4, { method: "cookie" })).toThrow();
+    expect(() =>
+      database
+        .prepare(
+          `INSERT INTO messages (thread_id, seq, session_id, session_pos, actor_id, created_at,
+             request_id, digest) VALUES (1, 4, 1, 4, 2, 1, 'r4', zeroblob(32))`,
+        )
+        .run(),
+    ).toThrow();
+    // The same message with a method is written, so neither refusal was for anything else.
+    expect(database.prepare("SELECT count(*) AS count FROM messages").get()).toEqual({ count: 3 });
+    insertMessage(4, { method: "api_key" });
+    expect(database.prepare("SELECT count(*) AS count FROM messages").get()).toEqual({ count: 4 });
   });
 
   it("are replaced at most once each", () => {
@@ -711,12 +734,13 @@ describe("a database an earlier release wrote", () => {
   // test cannot know, the instance's id and each browser session's, which
   // audit-schema.test.ts checks; those notifications add empty, the push key
   // and the notified mark, which notifications-schema.test.ts checks; and
-  // whether a message settles its thread, which no earlier message does.
+  // whether a message settles its thread, which no earlier message does, and
+  // the method it was written with, which no earlier message records.
   const laterColumns: Readonly<Record<string, readonly string[]>> = {
     instance: ["uid", "vapid_private_key"],
     browser_sessions: ["id"],
     thread_marks: ["notified_seq"],
-    messages: ["settles"],
+    messages: ["settles", "method"],
   };
 
   // earlier keeps the tables of rows that a database had before it was opened
@@ -807,8 +831,8 @@ describe("a database an earlier release wrote", () => {
       const after = rowsOf(database);
       expect(earlier(after, before)).toEqual(unmonitored(before));
       expect([after.session_marks, after.session_updates]).toEqual([[], []]);
-      expect(database.prepare("SELECT DISTINCT settles FROM messages").all()).toEqual([
-        { settles: 0 },
+      expect(database.prepare("SELECT DISTINCT settles, method FROM messages").all()).toEqual([
+        { settles: 0, method: null },
       ]);
       expect(
         database.prepare("SELECT rowid FROM thread_titles WHERE thread_titles MATCH 'ship*'").all(),

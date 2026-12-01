@@ -1,8 +1,8 @@
 import {
-  agentApi,
-  agentApiHeader,
-  agentApiVersion,
   type ErrorBody,
+  generalApi,
+  generalApiHeader,
+  generalApiVersion,
   maxFileBytes,
 } from "@wayfarerlabs/agention-api";
 import { SignJWT } from "jose";
@@ -18,9 +18,10 @@ import { type ConnectAddress, formatAddress } from "./connect-address.ts";
 import { ApiFailure, BridgeError, detailOf, operatorProblem, settingProblem } from "./errors.ts";
 import type { SessionKey } from "./key-file.ts";
 
-// How long a token the bridge mints stays valid. The server accepts tokens
-// expiring up to five minutes ahead of its clock, so this leaves two minutes
-// of clock skew either way.
+// How long a token the bridge mints stays valid. The server accepts a token
+// until it expires and refuses one expiring more than five minutes ahead of
+// its clock, so the agent machine's clock may be up to 120 seconds behind the
+// server's or 180 seconds ahead.
 export const tokenLifetimeSeconds = 120;
 
 // How long the server has to answer, beyond any time the request asks it to
@@ -48,20 +49,28 @@ function uploadAnswerTimeout(size: number): number {
   return answerTimeout + Math.ceil((size / uploadDrainFloor) * 1000);
 }
 
-// agentToken mints the token for one request: a compact JWS signed with the
-// session's key, naming the key and bound to the server's origin for two
+// requestToken mints the token for one request: a compact JWS signed with
+// the session's key, naming the key, made for the general API at the server's
+// origin and for this request alone, its method as htm and its URL without
+// the query as htu, the path exactly as the request sends it, for two
 // minutes.
-export async function agentToken(key: SessionKey, origin: string, now: number): Promise<string> {
-  return new SignJWT({})
+export async function requestToken(
+  key: SessionKey,
+  origin: string,
+  method: string,
+  url: URL,
+  now: number,
+): Promise<string> {
+  return new SignJWT({ htm: method, htu: `${origin}${url.pathname}` })
     .setProtectedHeader({ alg: "EdDSA", kid: key.publicKey })
-    .setAudience(origin)
+    .setAudience(`${origin}/api/`)
     .setExpirationTime(Math.floor(now / 1000) + tokenLifetimeSeconds)
     .sign(key.privateKey);
 }
 
 export interface ApiRequest {
   method: "GET" | "POST";
-  // The path below /api/agent.
+  // The path below /api.
   path: string;
   query?: Record<string, string | number | boolean | undefined>;
   body?: unknown;
@@ -98,7 +107,7 @@ export interface Downloaded {
   servedType: string;
 }
 
-export interface AgentApiOptions {
+export interface GeneralApiOptions {
   // The server's canonical origin.
   origin: string;
   // Where the bridge opens its connections when that is not the origin's own
@@ -107,19 +116,19 @@ export interface AgentApiOptions {
   clock: () => number;
 }
 
-// AgentApi makes requests on the server's agent API, each signed by a token
-// minted for it and stating the agent API version the bridge speaks. Requests
-// go only to the origin: a redirect is answered as an error, never followed,
-// and nothing the bridge writes includes a token. Every body states its
-// length, so Node never sends one chunked: a JSON body is sent whole, as a
-// string, and a file's bytes stream with the length its upload declares.
-export class AgentApi {
+// GeneralApi makes requests on the server's general API, each signed by a
+// token minted for it and stating the general API version the bridge speaks.
+// Requests go only to the origin: a redirect is answered as an error, never
+// followed, and nothing the bridge writes includes a token. Every body states
+// its length, so Node never sends one chunked: a JSON body is sent whole, as
+// a string, and a file's bytes stream with the length its upload declares.
+export class GeneralApi {
   readonly origin: string;
   readonly #connectAddress: ConnectAddress | undefined;
   readonly #agent: OriginAgent;
   readonly #clock: () => number;
 
-  constructor(options: AgentApiOptions) {
+  constructor(options: GeneralApiOptions) {
     this.origin = options.origin;
     this.#connectAddress = options.connectAddress;
     const { hostname, port } = new URL(options.origin);
@@ -139,6 +148,8 @@ export class AgentApi {
     const sent = request.body === undefined ? undefined : JSON.stringify(request.body);
     const headers = await this.#headers(
       key,
+      request.method,
+      url,
       sent === undefined ? {} : { "content-type": "application/json" },
     );
     const watchdog = new Watchdog();
@@ -165,7 +176,7 @@ export class AgentApi {
   // limit, and its answer then has uploadAnswerTimeout to arrive.
   async upload(key: SessionKey, upload: UploadRequest): Promise<unknown> {
     const url = this.#url(upload.path, upload.query);
-    const headers = await this.#headers(key, {
+    const headers = await this.#headers(key, "POST", url, {
       "content-type": upload.type,
       "content-length": String(upload.size),
     });
@@ -227,7 +238,7 @@ export class AgentApi {
   // stream under the transfer's idle limit.
   async download(key: SessionKey, request: DownloadRequest, into: Writable): Promise<Downloaded> {
     const url = this.#url(request.path, request.query);
-    const headers = await this.#headers(key, { accept: "*/*" });
+    const headers = await this.#headers(key, "GET", url, { accept: "*/*" });
     const watchdog = new Watchdog();
     const signals = [watchdog.signal, ...(request.signal === undefined ? [] : [request.signal])];
     let receiving = false;
@@ -307,9 +318,9 @@ export class AgentApi {
     return result;
   }
 
-  // url is a path below /api/agent on the origin, with its query.
+  // url is a path below /api on the origin, with its query.
   #url(path: string, query: ApiRequest["query"]): URL {
-    const url = new URL(`/api/agent${path}`, this.origin);
+    const url = new URL(`/api${path}`, this.origin);
     for (const [name, value] of Object.entries(query ?? {})) {
       if (value !== undefined) {
         url.searchParams.set(name, String(value));
@@ -318,14 +329,19 @@ export class AgentApi {
     return url;
   }
 
-  // headers are a request's headers: a token minted for it, the agent API
+  // headers are a request's headers: a token minted for it, the general API
   // version, and those given.
-  async #headers(key: SessionKey, given: OutgoingHttpHeaders): Promise<OutgoingHttpHeaders> {
-    const token = await agentToken(key, this.origin, this.#clock());
+  async #headers(
+    key: SessionKey,
+    method: string,
+    url: URL,
+    given: OutgoingHttpHeaders,
+  ): Promise<OutgoingHttpHeaders> {
+    const token = await requestToken(key, this.origin, method, url, this.#clock());
     return {
       accept: "application/json",
       authorization: `Bearer ${token}`,
-      [agentApiHeader]: String(agentApi.version),
+      [generalApiHeader]: String(generalApi.version),
       ...given,
     };
   }
@@ -372,19 +388,20 @@ export class AgentApi {
   }
 
   // requireVersion refuses an answer in Agention's JSON from a server that
-  // states an older agent API version than the bridge's, or none, before
-  // anything uses the answer: such a server ignores what it does not know of
-  // a request, so a field the bridge sent could go missing without a word. A
-  // newer server's answers are used: it serves this bridge's version, or
-  // refuses it in words of its own.
+  // states an older general API version than the bridge's, or none, as every
+  // server from before the general API does, before anything uses the answer:
+  // such a server does not serve what the bridge asks for, or ignores what it
+  // does not know of a request, so a field the bridge sent could go missing
+  // without a word. A newer server's answers are used: it serves this
+  // bridge's version, or refuses it in words of its own.
   #requireVersion(version: string | undefined): void {
-    const stated = agentApiVersion.safeParse(version);
-    if (stated.success && stated.data >= agentApi.version) {
+    const stated = generalApiVersion.safeParse(version);
+    if (stated.success && stated.data >= generalApi.version) {
       return;
     }
     throw operatorProblem(
       `The Agention server at ${this.origin} is older than this bridge, ` +
-        `${packageJson.version}, and does not speak its version of the agent API`,
+        `${packageJson.version}, and does not serve its version of the general API`,
       `upgrade the server to ${packageJson.version} or later, or pin the Agention plugin to ` +
         "the server's release and restart this session, resuming it to keep this conversation",
     );
@@ -481,8 +498,8 @@ export class AgentApi {
   }
 }
 
-// An answer that is not a file's bytes: its status, the agent API version it
-// states, if any, and its body.
+// An answer that is not a file's bytes: its status, the general API version
+// it states, if any, and its body.
 interface Answer {
   status: number;
   version: string | undefined;
@@ -498,7 +515,7 @@ function parsedJson(text: string): unknown {
 }
 
 function versionOf(response: IncomingMessage): string | undefined {
-  const stated = response.headers[agentApiHeader.toLowerCase()];
+  const stated = response.headers[generalApiHeader.toLowerCase()];
   return typeof stated === "string" ? stated : undefined;
 }
 

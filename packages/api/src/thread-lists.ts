@@ -18,18 +18,18 @@ import {
   queryList,
   queryNumber,
   sequence,
-  threadNumber,
+  threadId,
 } from "./bounds.ts";
 import { groupId, groupRef, maxGroups, tagName } from "./groups-and-tags.ts";
 import { name, sessionPathPattern, topicPathPattern } from "./names.ts";
 import { type Presence, presence } from "./sessions.ts";
 import { singleLineText } from "./text.ts";
 import {
-  cursors,
   effort,
   impact,
   marks,
   maxAnswers,
+  participants,
   type Priority,
   priority,
   type ThreadStatus,
@@ -559,7 +559,7 @@ export const operatorWaitResult = z.object({
 });
 export type OperatorWaitResult = z.infer<typeof operatorWaitResult>;
 
-const threadTarget = z.object({ agent: name, session: name, thread: threadNumber });
+const threadTarget = z.object({ thread_id: threadId });
 
 // Many threads marked at once, each through the message the list showed, so a
 // message that arrived since stays unread and keeps its thread out of the archive.
@@ -571,7 +571,9 @@ export const bulkMarkInput = z.object({
 });
 export type BulkMarkInput = z.infer<typeof bulkMarkInput>;
 
-export const bulkReadResult = z.object({ threads: z.array(threadTarget.extend({ cursors })) });
+export const bulkReadResult = z.object({
+  threads: z.array(threadTarget.extend({ participants })),
+});
 export type BulkReadResult = z.infer<typeof bulkReadResult>;
 
 // Bulk archive skips each thread holding an ask open to the caller, naming
@@ -612,9 +614,7 @@ export const threadActionInput = z.object({
     .min(1)
     .max(maxActionThreads)
     .refine(
-      (threads) =>
-        new Set(threads.map(({ agent, session, thread }) => `${agent}/${session}/${thread}`))
-          .size === threads.length,
+      (threads) => new Set(threads.map(({ thread_id: id }) => id)).size === threads.length,
       "names a thread twice",
     )
     .describe(

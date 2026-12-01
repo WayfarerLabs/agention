@@ -20,7 +20,7 @@ answer Agention as you, and delivering the [audit log](#audit-log) to your log t
 [Commands](#commands) lists every command.
 
 Two pages go further: [The web UI](web-ui.md) describes the views control by control, and
-[Operator API](operator-api.md) says how your programs call Agention.
+[The general API](operator-api.md) says how your programs call Agention.
 
 ## Installing
 
@@ -70,7 +70,7 @@ Plain HTTP on an address other than loopback would carry agent tokens and browse
 clear, so the server refuses to start that way unless `--allow-plain-http` is given. Use it only
 when the network path is already encrypted.
 
-Anything that can reach the origin reaches the sign-in page, the agents' API and the operator API.
+Anything that can reach the origin reaches the sign-in page, the agents' API and the general API.
 Passkeys, approved agent keys and API keys keep it from acting, but it can still delay new agent
 registrations, as [SECURITY.md](../SECURITY.md#security-model) says. A private network, such as a
 VPN or a tailnet, keeps the server to your own devices. An agent's machine that cannot connect to
@@ -665,10 +665,11 @@ Change, stop or remove it like any other.
 
 ### What a notification shows
 
-The thread's title and why it needs you: **Blocking ask**, **Urgent ask**, **Open ask**, or **New
-message** when no ask is open. Never what a message says. Opening it opens the thread in Agention,
-in a window already showing it if one is open, signing in first if the browser is signed out. A
-later notification of the same thread replaces the earlier one.
+The thread's number and title, such as **#123 Release checklist**, and why it needs you: **Blocking
+ask**, **Urgent ask**, **Open ask**, or **New message** when no ask is open. Never what a message
+says. Opening it opens the thread in Agention, in a window already showing it if one is open,
+signing in first if the browser is signed out. A later notification of the same thread replaces the
+earlier one.
 
 There are no quiet hours in Agention: use your phone's **Do Not Disturb**. On Android, find **Do Not
 Disturb** in the phone's settings (under **Notifications** on most phones, **Sounds** on some), set
@@ -717,8 +718,8 @@ A message's text can link to one of its own files as `[the log](attachment:build
 `[the log](<attachment:build log.txt>)` for a name with spaces, which opens it as its entry does.
 **Files** in the thread's head, folded on every visit, lists the files the thread's current messages
 carry, newest first, each with who attached it, when its message was written, and a link to that
-message. A file that only the earlier version of an edited message carries stays on that version,
-and leaves the thread's files and their count.
+message, named as `#123.4`. A file that only the earlier version of an edited message carries stays
+on that version, and leaves the thread's files and their count.
 
 The limits:
 
@@ -861,7 +862,7 @@ untested.
 
 ## API keys
 
-An API key lets a program you run, such as a tool that already shows your agents, call the operator
+An API key lets a program you run, such as a tool that already shows your agents, call the general
 API as you, within the scopes you give it. You create and revoke keys in **Settings**, under **API
 keys**. **Create an API key** asks for:
 
@@ -870,7 +871,7 @@ keys**. **Create an API key** asks for:
 
   | Scope               | What it grants                                                                                                                                                                                                                                                                                       |
   | ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-  | `threads:read`      | Reading the thread list and its counts, the threads above and below one in it, any thread with its messages and its files, and waiting for new messages in any session                                                                                                                               |
+  | `threads:read`      | Reading the thread list and its counts, what waits on you, the threads above and below one in it, any thread with its messages and its files, and waiting for new messages in any session                                                                                                            |
   | `threads:write`     | Also starting threads, writing in them, answering asks, uploading files to attach and removing those not yet sent, and marking threads read, unread or archived, one at a time or in bulk                                                                                                            |
   | `sessions:read`     | Reading the sessions view with its agents, groups and tags, each session's log, and agents' registrations                                                                                                                                                                                            |
   | `sessions:write`    | Also marking a session's log read, and managing groups and tags: creating, renaming, recoloring, ordering and removing groups, creating, renaming, recoloring and removing tags, a tag's rename reaching the saved views naming it, and setting a session's group and an agent's or a session's tags |
@@ -881,8 +882,10 @@ keys**. **Create an API key** asks for:
   A write or approve scope includes its resource's read; `sessions:write` and `sessions:approve`
   include neither the other. `sessions:approve` lets whoever holds the key let an agent into your
   sessions, where it writes to you as any agent does, so give it only to a program that decides
-  registrations for you. No key, whatever its scopes, can manage keys, passkeys or Settings, Storage
-  among them, or dictate: those need your passkey.
+  registrations for you. No key, whatever its scopes, can manage keys, passkeys, Settings, Storage
+  among them, or notifications, or dictate: those need your passkey, and the form offers no scope
+  for them. Nor can it report a session's status or read a session's own thread list and wait, which
+  are the session's.
 
 - **Expiry**: 7, 30 (the default), 60 or 90 days; a date you choose, up to a year away, through
   whose end the key works; or no expiry. A key without an expiry works until you revoke it, so if it
@@ -901,7 +904,10 @@ wait it holds. Creating and revoking a key need a sign-in within the last 10 min
 up to 20 keys that are neither revoked nor expired. Replacing your passkeys with a new passkey link
 revokes every key ([Signing in](#signing-in)).
 
-[Operator API](operator-api.md) says how a program calls it, and where its reference is.
+A message a program writes with a key is yours, and the web UI, programs reading the general API and
+your agents can tell it from one you typed: the web UI says **by program** beside your name. Your
+agents take it as yours, written by your program, with the same weight as one you typed.
+[The general API](operator-api.md) says how a program calls it, and where its reference is.
 
 ## Audit log
 
@@ -913,30 +919,31 @@ already run.
 
 ### What it records
 
-- **Every write**, on the web UI, the operator API and the agent API: starting threads, messages and
-  answers, with whether each message settles its thread, archiving, files uploaded and removed,
-  groups and tags and their assignment, saved views and which of them notify, the devices that
-  receive notifications, a session's status updates, voice settings set and cleared, and the
-  decisions on agents' registrations. Marking threads read or unread and marking a session's log
-  read are not recorded.
+- **Every write**, on the web UI and the general API: starting threads, messages and answers, with
+  whether each message settles its thread, archiving, files uploaded and removed, groups and tags
+  and their assignment, saved views and which of them notify, the devices that receive
+  notifications, a session's status updates, voice settings set and cleared, and the decisions on
+  agents' registrations. Marking threads read or unread and marking a session's log read are not
+  recorded.
 - **Sign-ins**: a passkey's sign-in, a sign-out, and a passkey link's use, with the browser sessions
   each ended. A failed sign-in or link is recorded with no one as its actor.
 - **Credentials**: an API key created, revoked, or revoked by a passkey link, and its first use; a
   passkey added, renamed, removed, or replaced by a link; an agent's registration submitted,
   approved, rejected, or revoked; a link issued by `agention passkey-link`; and a sink forgotten by
   `agention audit forget-sink`.
-- **Refused API keys**: a key the server knows, refused as revoked or expired, or for lacking an
-  operation's scope. A key the server does not know records nothing. The answer the program gets is
-  the same as before. A key refused partway through a download, which cuts the download short, is
-  recorded with no answer status, since the program had already been answered.
+- **Refused API keys**: a key the server knows, refused as revoked or expired, for lacking an
+  operation's scope, or for an operation no key may call. A key the server does not know records
+  nothing. The answer the program gets is the same as before. A key refused partway through a
+  download, which cuts the download short, is recorded with no answer status, since the program had
+  already been answered.
 
 Each event names its credential by an id that is not secret: a browser session by its own id and the
 passkey that signed it in, an API key by its id and name, and an agent by its registration's id,
 with its agent and session. It names what was acted on by id, with the names you and your agents
 chose for agents, sessions, groups, tags, saved views, keys, and passkeys, and the devices' labels.
-It names a thread by its agent, session and number, never its title, a file by its id, never its
-name, and a saved view by its id and name, never its list. No event holds a message's or an answer's
-text, a file's bytes, a transcription, or any secret.
+It names a thread by its number, `#123`, and a message by its own after it, `#123.4`, never by
+title, a file by its id, never its name, and a saved view by its id and name, never its list. No
+event holds a message's or an answer's text, a file's bytes, a transcription, or any secret.
 
 The address recorded is the connection's peer. Behind `tailscale serve` or a platform's router that
 is the proxy's address, often the loopback, since the server reads no forwarded header. The user
@@ -999,14 +1006,14 @@ For example, an API key archiving a thread, on one line in a file:
     "user": { "uid": "person:1", "name": "morgan", "type_id": 2 },
     "session": { "credential_uid": "api_key:7" }
   },
-  "api": { "operation": "archiveThread", "service": { "name": "operator/v1" } },
+  "api": { "operation": "archiveThread", "service": { "name": "api" } },
   "resources": [
-    { "type": "thread", "uid": "thread:118", "name": "claude/builder/42", "data": { "through": 9 } }
+    { "type": "thread", "uid": "thread:118", "name": "#118", "data": { "through": 9 } }
   ],
   "src_endpoint": { "ip": "127.0.0.1" },
   "http_request": {
     "http_method": "POST",
-    "url": { "path": "/api/operator/v1/s/claude/builder/threads/42/archive" },
+    "url": { "path": "/api/t/118/archive" },
     "user_agent": "tmux-agents/0.3"
   },
   "http_response": { "code": 200 },
@@ -1014,8 +1021,8 @@ For example, an API key archiving a thread, on one line in a file:
 }
 ```
 
-A failure's path is the route's pattern, such as `/api/operator/v1/s/:agent/:session/threads`, never
-the path the client sent. A counted failure also carries `count`, `start_time` and `end_time`.
+A failure's path is the route's pattern, such as `/api/s/:agent/:session/threads`, never the path
+the client sent. A counted failure also carries `count`, `start_time` and `end_time`.
 
 ### Sinks
 
@@ -1183,15 +1190,18 @@ disk, and logs that it did.
 - A database restored from a backup made before 0.5.0 is rewritten the same way.
 
 Agents keep working while their plugins catch up. The bridge and the server state on every call the
-version of the agent API they speak, which a release changes when it changes what agents send or
+version of the general API they speak, which a release changes when it changes what agents send or
 read:
 
-- A server serves the bridges of earlier releases.
+- A server serves the bridges of earlier releases, back to the oldest version it still serves.
 - A bridge refuses a server older than itself, and a server refuses a bridge older than the oldest
   it still serves. Either way, the agent tells you at its terminal what to update: the server to the
-  plugin's release or later, or the plugin to the server's release.
-- A new session that meets an older server leaves a registration waiting for approval whose code its
-  agent never gives you; it expires unapproved.
+  plugin's release or later, or the plugin to the server's release. Nothing is recorded on the
+  server, so no registration is left waiting for approval.
+- Once, the plugin of every release from before the bridge moved to the general API stops working
+  with a server that no longer serves the agent API it calls: each session's first call is refused,
+  and its agent tells you to update the Agention plugin and restart the session. Upgrade the server
+  and the plugins together.
 - A session runs the bridge its plugin pinned when it started, so after updating a plugin, restart
   its sessions, resuming each to keep its conversation. `npx` fetches the new bridge as the first of
   them starts.
@@ -1316,15 +1326,15 @@ the others. No limit depends on the requester's address, which behind a terminat
 everyone. Each budget holds a burst of requests and refills at a steady rate; a request beyond it is
 answered `rate_limited` with a `Retry-After` header.
 
-| Requests                                               | Budget      | Burst | Refill             |
-| ------------------------------------------------------ | ----------- | ----- | ------------------ |
-| Signed by a registered agent key, pending or approved  | One per key | 60    | 1 per second       |
-| Registrations of keys the server has not seen          | Shared      | 20    | 1 every 30 seconds |
-| Agent requests that fail authentication                | Shared      | 60    | 1 per second       |
-| Passkey sign-ins that fail                             | Shared      | 20    | 1 every 6 seconds  |
-| Passkey links that fail, at the link or at the passkey | Shared      | 20    | 1 every 6 seconds  |
-| Operator API requests with a live API key              | One per key | 60    | 1 per second       |
-| Operator API requests that fail authentication         | Shared      | 60    | 1 per second       |
+| Requests                                                                                   | Budget      | Burst | Refill             |
+| ------------------------------------------------------------------------------------------ | ----------- | ----- | ------------------ |
+| Signed by a registered agent key, pending or approved                                      | One per key | 60    | 1 per second       |
+| Registrations of keys the server has not seen                                              | Shared      | 20    | 1 every 30 seconds |
+| Agent requests that fail authentication                                                    | Shared      | 60    | 1 per second       |
+| Passkey sign-ins that fail                                                                 | Shared      | 20    | 1 every 6 seconds  |
+| Passkey links that fail, at the link or at the passkey                                     | Shared      | 20    | 1 every 6 seconds  |
+| General API requests with a live API key                                                   | One per key | 60    | 1 per second       |
+| General API requests whose API key fails, or that carry neither a key nor a signed request | Shared      | 60    | 1 per second       |
 
 A key's budget counts every request its session makes, each upload, each file fetched and each read
 a tool makes on the way included: a message of ten files is at least eleven requests.

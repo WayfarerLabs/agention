@@ -3,6 +3,9 @@ import { issuePasskeyLink } from "../auth/passkey-links.ts";
 import { Fixture } from "../store/test-fixture.ts";
 import { eventsAfter, parsed, problemsOf } from "./test-events.ts";
 
+// Its subject is every event the server records, so it starts with no other session's threads
+// (otherThreads).
+
 // A user with no entry in the system's user database, as a container started
 // with a bare uid runs as, makes os.userInfo throw.
 vi.mock("node:os", async (original) => ({
@@ -15,7 +18,7 @@ vi.mock("node:os", async (original) => ({
 let fixture: Fixture;
 
 beforeEach(() => {
-  fixture = new Fixture();
+  fixture = new Fixture({ otherThreads: 0 });
 });
 
 afterEach(() => {

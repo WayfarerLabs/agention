@@ -9,12 +9,13 @@ import type {
 import { fireEvent, screen, within } from "@testing-library/react";
 import {
   type Call,
-  FakeApi,
   failure,
+  FakeApi,
   message,
   operatorMessage,
-  type Reply,
+  participants,
   renderAt,
+  type Reply,
   threadAnswer,
   threadSummary,
 } from "../../test-support.tsx";
@@ -22,7 +23,9 @@ import { afterSendingChoice } from "./Composer.tsx";
 import { mine } from "./Messages.tsx";
 import { autoAdvanceChoice } from "./neighbor-thread.ts";
 
-export const path = "/s/builder/main/threads/1";
+// The thread the page serves, thread 41, as though other sessions' threads
+// came first, so its number differs from its number within the session.
+export const path = "/t/41";
 
 export interface State {
   thread: ThreadSummary;
@@ -41,7 +44,7 @@ export const range = (from: number, to: number) =>
 
 // written answers a write as landed at seq.
 export const written = (seq: number): Reply => ({
-  body: { number: 1, seq } satisfies WriteResult,
+  body: { thread_id: 41, seq } satisfies WriteResult,
 });
 
 // The composer's message box, whatever it is labelled.
@@ -109,7 +112,7 @@ export const shownMessages = (
     .filter((text) => text !== undefined)
     .map(Number);
 
-// ThreadPageTest serves one thread, builder/main #1, to the thread page,
+// ThreadPageTest serves one thread, builder/main #41, to the thread page,
 // which stays open after sending, to show what sending did, and goes back to
 // the list after archiving, unless a test chooses otherwise.
 export class ThreadPageTest {
@@ -129,7 +132,7 @@ export class ThreadPageTest {
       const { through } = call.body as { through: number };
       const cursor = Math.max(state.thread.last_seq - state.thread.unread, through);
       state.thread = { ...state.thread, unread: state.thread.last_seq - cursor };
-      return { body: { cursors: { requester: state.thread.last_seq, audience: cursor } } };
+      return { body: { participants: participants(state.thread.last_seq, cursor) } };
     });
     this.api.on("POST", `${path}/archive`, (call) => {
       const { through } = call.body as { through: number };
@@ -149,12 +152,18 @@ export class ThreadPageTest {
     const after = Number(call.url.searchParams.get("after") ?? "0");
     const limit = Number(call.url.searchParams.get("limit") ?? "50");
     const messages = state.messages.filter((m) => m.seq > after).slice(0, limit);
-    const answer = threadAnswer(state.thread, messages);
+    const answer = threadAnswer(
+      state.thread,
+      messages,
+      participants(
+        state.requester ?? state.thread.last_seq,
+        state.thread.last_seq - state.thread.unread,
+      ),
+    );
     return {
       body: {
         ...answer,
         ...state.rollup,
-        cursors: { ...answer.cursors, requester: state.requester ?? state.thread.last_seq },
         marks: { ...answer.marks, archived_through: state.archived ?? 0 },
       },
     };
@@ -210,9 +219,11 @@ export class ThreadPageTest {
       .map((call) => (call.body as { through: number }).through);
   }
 
-  async open(state: State, historyState: unknown = null): Promise<State> {
+  // open opens the thread, in StrictMode where strict says, as main.tsx
+  // renders it.
+  async open(state: State, historyState: unknown = null, { strict = false } = {}): Promise<State> {
     this.serve(state);
-    renderAt(path, historyState);
+    renderAt(path, historyState, { strict });
     await screen.findByRole("heading", { level: 1 });
     return state;
   }
@@ -227,14 +238,22 @@ export class ThreadPageTest {
 
   // openWith opens a thread of the given messages, which the operator has
   // read unless the overrides say otherwise.
-  openWith(messages: Message[], overrides: Partial<ThreadSummary> = {}): Promise<State> {
-    return this.open({
-      thread: threadSummary({
-        last_seq: messages.at(-1)?.seq ?? 1,
-        unread: 0,
-        ...overrides,
-      }),
-      messages,
-    });
+  openWith(
+    messages: Message[],
+    overrides: Partial<ThreadSummary> = {},
+    options: { strict?: boolean } = {},
+  ): Promise<State> {
+    return this.open(
+      {
+        thread: threadSummary({
+          last_seq: messages.at(-1)?.seq ?? 1,
+          unread: 0,
+          ...overrides,
+        }),
+        messages,
+      },
+      null,
+      options,
+    );
   }
 }

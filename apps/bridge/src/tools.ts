@@ -23,7 +23,7 @@ import {
   sessionUpdateInput,
   statusFilter,
   threadCreateInput,
-  threadNumber,
+  threadId,
   titleSearchFilter,
   topic,
   unreadFilter,
@@ -32,10 +32,10 @@ import {
   type WriteStatus,
 } from "@wayfarerlabs/agention-api";
 import { z } from "zod";
-import { type AgentApi, type ApiRequest, answerTimeout } from "./agent-api.ts";
 import { ApiFailure, BridgeError } from "./errors.ts";
 import { registerFileTools } from "./file-tools.ts";
 import { answerThatFits, maxResultBytes, trimMissed } from "./fit.ts";
+import { type ApiRequest, answerTimeout, type GeneralApi } from "./general-api.ts";
 import type { SessionKey } from "./key-file.ts";
 import { unknownField, unknownFieldBody } from "./known-fields.ts";
 import type { Reporter } from "./reporter.ts";
@@ -48,7 +48,7 @@ import { maxReminderBytes, type StatusReminder } from "./status-reminder.ts";
 // background, or why the bridge cannot reach them.
 export type Connection =
   | {
-      api: AgentApi;
+      api: GeneralApi;
       session: Session;
       home: string;
       statusReminder: StatusReminder;
@@ -61,7 +61,7 @@ export type Connected = Exclude<Connection, { problem: BridgeError }>;
 // disk, and the path of the session the operator granted it, below which the
 // session's routes are.
 export interface InSession {
-  api: AgentApi;
+  api: GeneralApi;
   key: SessionKey;
   sessionPath: string;
 }
@@ -106,7 +106,13 @@ export const toolMeta = {
 };
 
 // Inputs several tools share, in the API's own bounds.
-const thread = threadNumber.describe("The thread's number in this session.");
+// A thread of the session, by its number, which names it across every
+// session; the tool's input calls it thread_id.
+const threadInput = threadId.describe(
+  "One of this session's threads, by its number: thread #123 is 123.",
+);
+// The path of a thread's operations.
+const threadPath = (id: number) => `/t/${id}`;
 const limit = pageLimit.describe("The most elements to return, 1 to 100; by default 50.");
 
 const registerInput = z.object({
@@ -144,8 +150,8 @@ const linkingText =
   "thread_list finds its threads by them.";
 
 // registerTools defines the bridge's tools on the MCP server. Each thread tool
-// is one request on the agent API, apart from asking again for a smaller page
-// to stay within the cap.
+// is one request on the general API, apart from asking again for a smaller
+// page to stay within the cap.
 export function registerTools(server: McpServer, connection: Connection): void {
   // reminderBlocks gives the blocks a successful answer ends with: a
   // reminder to send a status update, in plain text after the answer, when
@@ -295,7 +301,7 @@ export function registerTools(server: McpServer, connection: Connection): void {
       "ask without suggested answers, their own words alone. They may also decline it. The title, " +
       "questions, suggested answers, fallbacks and references are plain text. " +
       `${linkingText} ${attachingText} ${priorityText} ${writeStatusText} ${requestIdText} ` +
-      "Answers with the thread's number and its first message's sequence.",
+      "Answers with the thread's number, thread_id, and its first message's sequence.",
     threadCreateInput,
     (input, signal) =>
       writeInSession(signal, input, (path) => ({
@@ -331,14 +337,14 @@ export function registerTools(server: McpServer, connection: Connection): void {
       "Answers with the new message's sequence.",
     messageFields
       .omit({ answers: true })
-      .extend({ thread, ...writeStatusFields })
+      .extend({ thread_id: threadInput, ...writeStatusFields })
       .superRefine(needsText)
       .superRefine(needsAPart)
       .superRefine(outcomeGoesWithStopped),
-    ({ thread: number, ...body }, signal) =>
-      writeInSession(signal, body, (path) => ({
+    ({ thread_id: id, ...body }, signal) =>
+      writeInSession(signal, body, () => ({
         method: "POST",
-        path: `${path}/threads/${number}/messages`,
+        path: `${threadPath(id)}/messages`,
         body,
       })),
   );
@@ -346,9 +352,16 @@ export function registerTools(server: McpServer, connection: Connection): void {
   tool(
     "thread_get",
     "Read one of this session's threads: its topic, status and open asks, who settled it " +
-      "while it is Settled, in settled_by, a page of its messages after after, both parties' " +
-      "read cursors and your own marks. A message's text and detail are Markdown. Each " +
-      "message says whether it is live and what replaced it, and settles when it settles the " +
+      "while it is Settled, in settled_by, a page of its messages after after, its " +
+      "participants, each with its role, requester or audience, and the seq it has read " +
+      "through, and your own marks. A message's text and detail are Markdown. Each message " +
+      "names its author and how it was written, as method: passkey when the operator typed " +
+      "it, api_key when their program wrote it with one of their API keys, and " +
+      "signed_request for an agent's, left out for one written before Agention recorded it: " +
+      "method says how a message was written, not whose it is, so a message whose author is " +
+      "a person carries that person's authority however it was written. Its authority is " +
+      "whose authority it speaks with, for now always its author. " +
+      "Each says whether it is live and what replaced it, and settles when it settles the " +
       "thread; each of its asks its number and whether it is open, with its live answer or " +
       "its withdrawal; each of its answers the number and question of the ask it answers, and " +
       "whether that ask is still live; each of its withdrawals the ask it withdrew and why. " +
@@ -364,7 +377,7 @@ export function registerTools(server: McpServer, connection: Connection): void {
       "lists still name its entries), and then comes back with fewer messages; " +
       tooLongText,
     z.object({
-      thread,
+      thread_id: threadInput,
       after: sequence
         .default(0)
         .describe("Return the messages after this sequence; 0, the default, starts at the first."),
@@ -372,9 +385,9 @@ export function registerTools(server: McpServer, connection: Connection): void {
     }),
     (input, signal) =>
       answerThatFits(input.limit, "messages", (pageSize) =>
-        onSession(signal, (path) => ({
+        onSession(signal, () => ({
           method: "GET",
-          path: `${path}/threads/${input.thread}`,
+          path: threadPath(input.thread_id),
           query: { after: input.after, limit: pageSize },
         })),
       ),
@@ -433,12 +446,13 @@ export function registerTools(server: McpServer, connection: Connection): void {
     "thread_read",
     "Mark one of this session's threads read through a message, without sending one, so the " +
       "operator sees how far you have read. A message of your own reads through itself. " +
-      `${marksWorkingText} Answers with both parties' read cursors.`,
-    markInput.extend({ thread }),
-    ({ thread: number, ...body }, signal) =>
-      writeInSession(signal, {}, (path) => ({
+      `${marksWorkingText} Answers with the thread's participants, each with its role and the ` +
+      "seq it has read through.",
+    markInput.extend({ thread_id: threadInput }),
+    ({ thread_id: id, ...body }, signal) =>
+      writeInSession(signal, {}, () => ({
         method: "POST",
-        path: `${path}/threads/${number}/read`,
+        path: `${threadPath(id)}/read`,
         body,
       })),
   );
@@ -450,11 +464,11 @@ export function registerTools(server: McpServer, connection: Connection): void {
       "messages no longer count as unread or wake message_wait, read or not, and your own later " +
       "messages keep the thread archived. Only you see your archive mark. " +
       `${marksWorkingText} Answers with your marks.`,
-    markInput.extend({ thread }),
-    ({ thread: number, ...body }, signal) =>
-      writeInSession(signal, {}, (path) => ({
+    markInput.extend({ thread_id: threadInput }),
+    ({ thread_id: id, ...body }, signal) =>
+      writeInSession(signal, {}, () => ({
         method: "POST",
-        path: `${path}/threads/${number}/archive`,
+        path: `${threadPath(id)}/archive`,
         body,
       })),
   );

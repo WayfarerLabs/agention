@@ -1,11 +1,13 @@
 import {
   holdsScope,
+  minRecordingBytes,
   type Scope,
   scopes,
   threadsQuery,
   threadsView,
 } from "@wayfarerlabs/agention-api";
-import { createHash } from "node:crypto";
+import { createECDH, createHash, randomBytes } from "node:crypto";
+import { createApiKey } from "../auth/api-keys.ts";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ApiError } from "../errors.ts";
 import type { Identity } from "../identity.ts";
@@ -14,16 +16,28 @@ import {
   completeUpload,
   createGroup,
   createSavedView,
+  findOperator,
+  saveVoiceSettings,
   setSessionTags,
   submitRegistration,
   writeChunk,
 } from "../store/index.ts";
-import { type Agent, Fixture, newPublicKey, testOrigin } from "../store/test-fixture.ts";
+import { turnOnDevice } from "../store/notifications.ts";
+import {
+  type Agent,
+  Fixture,
+  insertTestPasskey,
+  newPublicKey,
+  testOrigin,
+} from "../store/test-fixture.ts";
 import { asOf, listThreads } from "../store/thread-lists.ts";
-import { agentOperations, registration } from "./agent-operations.ts";
 import { parse } from "./input.ts";
 import { isBytes, type Operation } from "./operations.ts";
-import { operatorOperations } from "./operator-operations.ts";
+import { generalOperations, registration, sessionOperations } from "./general-operations.ts";
+import { testServices } from "./test-harness.ts";
+
+// Its subject is every registration and its id, so it starts with no other session's threads
+// (otherThreads).
 
 let fixture: Fixture;
 let agent: Agent;
@@ -45,7 +59,7 @@ function pendingUpload(identity: Identity): string {
 }
 
 beforeEach(() => {
-  fixture = new Fixture();
+  fixture = new Fixture({ otherThreads: 0 });
   agent = fixture.registerAgent("builder", "main");
   fixture.createThread(agent);
   // Thread 2 starts with a file, which a file read reads.
@@ -71,7 +85,6 @@ const changes = () =>
 const pathValues: Record<string, string> = {
   agent: "builder",
   session: "main",
-  thread: "1",
   id: "1",
   tag: "infra",
   upload: "A".repeat(22),
@@ -79,26 +92,41 @@ const pathValues: Record<string, string> = {
   name: "notes.txt",
 };
 
-// The path values an operation takes in place of those above: the thread
-// whose first message carries a file, for a file read.
-const pathsOf: Record<string, Record<string, string>> = {
-  readFile: { thread: "2" },
-};
+// The path values an operation takes in place of those above, read as it
+// runs: an operation on a thread names the agent's thread 1, and a file read
+// thread 2, whose first message carries a file.
+const threadOperationNames = new Set(
+  generalOperations.filter((each) => each.path.startsWith("/t/")).map((each) => each.name),
+);
+function pathOf(name: string): Record<string, string> {
+  const thread = (number: number) => ({ id: String(fixture.threadTarget(agent, number).id) });
+  if (name === "readFile") {
+    return { ...pathValues, ...thread(2) };
+  }
+  return threadOperationNames.has(name) ? { ...pathValues, ...thread(1) } : pathValues;
+}
 
 // requestFor is the request itself, which only an operation whose body or
-// answer is bytes reads: an upload's body is a small file.
+// answer is bytes reads: an upload's body is a small file, and a
+// transcription's a recording just long enough.
 const requestFor = (operation: Operation): Request =>
-  operation.body !== undefined && isBytes(operation.body)
+  operation.name === "transcribe"
     ? new Request("https://agention.test/", {
         method: "POST",
-        headers: { "content-type": "text/plain", "content-length": "5" },
-        body: "notes",
+        headers: { "content-type": "audio/webm" },
+        body: new Uint8Array(minRecordingBytes),
       })
-    : new Request("https://agention.test/", { method: operation.method });
+    : operation.body !== undefined && isBytes(operation.body)
+      ? new Request("https://agention.test/", {
+          method: "POST",
+          headers: { "content-type": "text/plain", "content-length": "5" },
+          body: "notes",
+        })
+      : new Request("https://agention.test/", { method: operation.method });
 
 const log = () => undefined;
 
-const reads = operatorOperations.filter((each) => each.scope.endsWith(":read"));
+const reads = generalOperations.filter((each) => each.scope.endsWith(":read"));
 
 describe("an operation a read scope grants", () => {
   it.each(reads.map((each) => [each.name, each] as const))(
@@ -107,9 +135,10 @@ describe("an operation a read scope grants", () => {
       expect(operation.method).toBe("GET");
       expect(operation.body).toBeUndefined();
       const before = changes();
-      const path = { ...pathValues, ...pathsOf[operation.name] };
+      const path = pathOf(operation.name);
       await operation.handler({
         store: fixture.store,
+        services: testServices,
         identity: fixture.operator,
         params: operation.params === undefined ? undefined : parse(operation.params, path),
         query: operation.query === undefined ? undefined : parse(operation.query, {}),
@@ -126,10 +155,8 @@ describe("an operation a read scope grants", () => {
 });
 
 describe("the declarations", () => {
-  it.each([
-    ["operator", operatorOperations],
-    ["agent", [registration, ...agentOperations]],
-  ] as const)("name each %s operation once, and each method and path once", (_, list) => {
+  it("name each operation once, and each method and path once", () => {
+    const list = [registration, ...generalOperations];
     const names = list.map((each) => each.name);
     const routes = list.map((each) => `${each.method} ${each.path}`);
     expect(new Set(names).size).toBe(names.length);
@@ -137,7 +164,7 @@ describe("the declarations", () => {
   });
 
   it("declare each path parameter in the path's schema", () => {
-    for (const each of [...operatorOperations, ...agentOperations]) {
+    for (const each of generalOperations) {
       const inPath = [...each.path.matchAll(/:([a-z]+)/g)].map((match) => match[1]);
       const declared =
         each.params === undefined ? [] : Object.keys(parse(each.params, pathValues) as object);
@@ -156,11 +183,18 @@ const bodies: Record<string, unknown> = {
   markRead: { through: 1 },
   markUnread: { from: 1 },
   archiveThread: { through: 1 },
-  bulkRead: { threads: [{ agent: "builder", session: "main", thread: 1, through: 1 }] },
-  bulkArchive: { threads: [{ agent: "builder", session: "main", thread: 1, through: 1 }] },
-  actOnThreads: {
-    action: "read",
-    threads: [{ agent: "builder", session: "main", thread: 1, through: 1 }],
+  // The thread targets name the agent's thread 1, read as the operation runs.
+  get bulkRead() {
+    return { threads: [{ thread_id: fixture.threadTarget(agent, 1).id, through: 1 }] };
+  },
+  get bulkArchive() {
+    return { threads: [{ thread_id: fixture.threadTarget(agent, 1).id, through: 1 }] };
+  },
+  get actOnThreads() {
+    return {
+      action: "read",
+      threads: [{ thread_id: fixture.threadTarget(agent, 1).id, through: 1 }],
+    };
   },
   // A list read now, when the operation runs.
   get actOnMatchingThreads() {
@@ -185,6 +219,10 @@ const bodies: Record<string, unknown> = {
   createSavedView: { name: "Overdue", view: { overdue: true } },
   renameSavedView: { name: "Blocked" },
   replaceSavedView: { view: { unread: true } },
+  createApiKey: { name: "ci", scopes: ["threads:read"], expiry: { kind: "none" } },
+  renamePasskey: { name: "Laptop" },
+  saveVoiceSettings: { base_url: "http://127.0.0.1:8000/v1", model: "whisper" },
+  notifyView: { view: 1 },
   approveRegistration: {
     agent: { name: "builder", existing: true },
     session: { name: "second", existing: false },
@@ -206,15 +244,16 @@ const pendingRegistration: Record<string, string> = {
 
 // run calls the operation's handler, and so its store work, as identity.
 async function run(operation: Operation, identity: Identity): Promise<string> {
+  const named = pathOf(operation.name);
   const path = {
-    ...pathValues,
-    ...pathsOf[operation.name],
-    id: pendingRegistration[operation.name] ?? pathValues.id,
+    ...named,
+    id: pendingRegistration[operation.name] ?? named.id,
     upload: pendingUploads.get(identity.actor) ?? pathValues.upload,
   };
   try {
     await operation.handler({
       store: fixture.store,
+      services: testServices,
       identity,
       params: operation.params === undefined ? undefined : parse(operation.params, path),
       query:
@@ -265,18 +304,46 @@ describe("the store work of an operation", () => {
       { agent: "builder", session: "second" },
       testOrigin,
     );
+    // Key 1 to revoke, a second passkey, so the first is the operator's to
+    // remove, voice on, to transcribe with, and device 1 to remove.
+    createApiKey(fixture.store, fixture.operator, {
+      name: "script",
+      scopes: ["threads:read"],
+      expiry: { kind: "none" },
+    });
+    insertTestPasskey(fixture.db, findOperator(fixture.db)?.personId ?? 0, fixture.now);
+    saveVoiceSettings(
+      fixture.store,
+      fixture.operator,
+      {},
+      { base_url: "http://127.0.0.1:8000/v1", model: "whisper" },
+    );
+    const ecdh = createECDH("prime256v1");
+    ecdh.generateKeys();
+    turnOnDevice(fixture.store, fixture.operator, {
+      endpoint: "https://fcm.googleapis.com/fcm/send/device-1",
+      keys: {
+        p256dh: ecdh.getPublicKey().toString("base64url"),
+        auth: randomBytes(16).toString("base64url"),
+      },
+      label: "Chrome on Android",
+    });
   });
 
-  it.each([
-    ...operatorOperations.map((each) => ["operator", each.name, each] as const),
-    ...agentOperations.map((each) => ["agent", each.name, each] as const),
-  ])("on the %s mount, %s, refuses an identity without its scope", async (mount, _, operation) => {
-    const { scope } = operation;
-    const identity = mount === "operator" ? fixture.operator : agent.identity;
-    const before = changes();
-    const lacking = scopes.filter((each) => !holdsScope([each], scope));
-    expect(await run(operation, holding(identity, lacking))).toBe("not_found");
-    expect(changes()).toBe(before);
-    expect(await run(operation, holding(identity, [scope]))).toBe("ok");
-  });
+  it.each(generalOperations.map((each) => [each.name, each] as const))(
+    "%s refuses an identity without its scope",
+    async (_, operation) => {
+      const { scope } = operation;
+      // The session's own operations are the session's to call; the rest, the
+      // operator's.
+      const identity = sessionOperations.some((each) => each.name === operation.name)
+        ? agent.identity
+        : fixture.operator;
+      const before = changes();
+      const lacking = scopes.filter((each) => !holdsScope([each], scope));
+      expect(await run(operation, holding(identity, lacking))).toBe("not_found");
+      expect(changes()).toBe(before);
+      expect(await run(operation, holding(identity, [scope]))).toBe("ok");
+    },
+  );
 });

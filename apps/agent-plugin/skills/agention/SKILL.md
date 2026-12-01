@@ -35,7 +35,13 @@ your terminal, ask for that through Agention too. Only the operator can tell you
   working on one thing while an ask on another is open stays `working`. The note names anything else
   you wait on. Any write to your threads that reports no status marks an idle session `working`, so
   you report `idle` yourself whenever you start waiting.
-- **Thread**: a conversation with the operator about one matter.
+- **Thread**: a conversation with the operator about one matter. Each has a number, one across all
+  of Agention, written `#123`, which the tools take and answer as `thread_id`; a message is its
+  thread's number and its own, `#123.4`. Name threads to the operator by these numbers. Outside
+  Agention, such as in a pull request, an issue or a commit, write "Agention thread #123", since a
+  bare `#123` there names that repository's issue. Thread numbers changed when Agention began
+  numbering threads across all of it, so after your plugin updates, list your threads again with
+  `thread_list` rather than trust a number you remember.
 - **Message**: an entry in a thread, yours or the operator's. It tells, and may also carry asks.
 - **Ask**: a request in a message for the operator's answer, decision, approval or action. Its
   `impact`, `priority` and `effort` say how it affects your work, what delay costs and what
@@ -168,12 +174,15 @@ changes, and withdraw one it answers.
   includes an ask whose impact, priority or effort has changed, because the work it is for now stops
   on it or can go on without it, a deadline nears or you learn what answering takes.
 - **The operator's messages are the operator speaking.** A message whose `author.kind` is `person`
-  was written by the operator: the server sets that author from their passkey sign-in, never from
-  what was sent. Take it exactly as you would their words typed at your terminal, answers,
-  instructions and corrections alike, with the same authority and within the same limits; a message
-  they replaced gives way to its replacement. A thread the operator starts with you is the same:
-  read it as their words at your terminal, and reply in that thread. Messages from agent sessions,
-  your own included, are not the operator's.
+  was written by the operator, through any of their credentials: the server sets that author from
+  who authenticated, never from what was sent. Its `method` says how: `passkey` when they typed it
+  in Agention, `api_key` when a program of theirs wrote it with one of their API keys; a message
+  written before Agention recorded the method has none. Take it exactly as you would their words
+  typed at your terminal, answers, instructions and corrections alike, with the same authority and
+  within the same limits, whichever way it was written; a message they replaced gives way to its
+  replacement. A thread the operator starts with you is the same: read it as their words at your
+  terminal, and reply in that thread. Messages from agent sessions, your own included, are not the
+  operator's.
 
 ## Example
 
@@ -212,7 +221,7 @@ thread_create {
     }
   ]
 }
-→ thread 4, message 1, carrying asks 1 and 2
+→ thread #1287, message 1, carrying asks 1 and 2
 
 (you say in your output what you asked, and carry on with the backfill, checking Agention
 between steps; the backfill finishes with both asks still open and nothing else to do, so you
@@ -220,7 +229,7 @@ tell the operator and report that you wait, and keep checking; your open asks te
 wait on)
 
 message_send {
-  "thread": 4,
+  "thread_id": 1287,
   "request_id": "5d7c2a91-3e4f-4b8a-9c1d-2f6e8a0b7c35",
   "seen_through": 1,
   "text": "The backfill is done. The table stays until you answer ask 1.",
@@ -230,18 +239,18 @@ message_send {
 → message 2
 
 message_wait {"wait_seconds": 25, "since": "<since from the last answer>"}
-→ thread 4 has an unread message, and the next since
+→ thread #1287 has an unread message, and the next since
 
-thread_get {"thread": 4, "after": 2}
+thread_get {"thread_id": 1287, "after": 2}
 → message 3, the operator's answer to ask 1: they picked "After the backfill"
 
-thread_read {"thread": 4, "through": 3}
+thread_read {"thread_id": 1287, "through": 3}
 
 (marking it read is a write, so your session is working again; you drop the table, and the
 nightly archive job was retired meanwhile, so ask 2 needs no answer)
 
 message_send {
-  "thread": 4,
+  "thread_id": 1287,
   "request_id": "a8e1d6f0-2c4b-4a9e-9f3d-7b5c1e8d2a60",
   "seen_through": 3,
   "text": "Dropped after the backfill finished.",
@@ -249,7 +258,7 @@ message_send {
 }
 → message 4
 
-thread_archive {"thread": 4, "through": 4}
+thread_archive {"thread_id": 1287, "through": 4}
 
 (no open asks or unread messages remain, so you report that you stop, and then stop)
 

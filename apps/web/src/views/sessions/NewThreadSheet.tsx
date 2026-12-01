@@ -1,6 +1,6 @@
 import {
   type SessionSummary,
-  type ThreadStartInput,
+  type ThreadCreateInput,
   threadTitle,
   type WriteResult,
 } from "@wayfarerlabs/agention-api";
@@ -138,7 +138,7 @@ export function NewThreadSheet({
     if (!ready) {
       return;
     }
-    const content: Omit<ThreadStartInput, "request_id"> = {
+    const content: Omit<ThreadCreateInput, "request_id"> = {
       title,
       text,
       ...(blank(detail) ? {} : { detail }),
@@ -148,7 +148,7 @@ export function NewThreadSheet({
     if (attempt.current?.content !== written) {
       attempt.current = { content: written, requestId: newRequestId() };
     }
-    const body: ThreadStartInput = { ...content, request_id: attempt.current.requestId };
+    const body: ThreadCreateInput = { ...content, request_id: attempt.current.requestId };
     // Leaving the sheet keeps the files the start carries.
     const result = await files.carry(
       fileIds,
@@ -168,7 +168,7 @@ export function NewThreadSheet({
       (result) => result !== undefined,
     );
     if (result !== undefined && stillOpen()) {
-      navigate(threadHref(agent, session.session, result.number));
+      navigate(threadHref(result.thread_id));
     }
   };
 

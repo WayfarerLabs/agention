@@ -10,9 +10,16 @@ import { chunkBytes } from "../store/index.ts";
 import { hour } from "../store/test-fixture.ts";
 import { codeOf, json, send, type Sent } from "./file-test-support.ts";
 import { filePolicy } from "./files.ts";
-import { type AgentKey, codeOf as answerCodeOf, Harness, host, newThread } from "./test-harness.ts";
+import {
+  type AgentKey,
+  codeOf as answerCodeOf,
+  generalHeaders,
+  Harness,
+  host,
+  newThread,
+} from "./test-harness.ts";
 
-// Files on the operator mount, with API keys: uploads and file reads run the
+// Files on the general API, with API keys: uploads and file reads run the
 // same operations the agent and web mounts do, under the threads scopes.
 
 let harness: Harness;
@@ -21,15 +28,16 @@ let agent: AgentKey;
 beforeEach(async () => {
   harness = new Harness();
   agent = await harness.approvedAgent("builder", "main");
-  await harness.agent(agent, "POST", "/s/builder/main/threads", newThread("r-1"));
+  await harness.signed(agent, "POST", "/s/builder/main/threads", newThread("r-1"));
 });
 
 afterEach(() => {
   harness.close();
 });
 
-const prefix = "/api/operator/v1/s/builder/main";
-const bearer = (secret: string) => ({ authorization: `Bearer ${secret}` });
+const prefix = "/api/s/builder/main";
+// A key's credential, with the general API version this release speaks.
+const bearer = (secret: string) => ({ authorization: `Bearer ${secret}`, ...generalHeaders });
 const count = (table: string) =>
   (harness.fixture.db.prepare(`SELECT count(*) AS n FROM ${table}`).get() as { n: number }).n;
 
@@ -49,23 +57,33 @@ const upload = (secret: string, bytes: Buffer, name = "notes.txt"): Promise<Sent
 
 // readFile reads a file that message seq of thread 1 carries, with a key.
 const readFile = (secret: string, seq: number, name: string, headers = {}): Promise<Sent> =>
-  send(harness, "GET", `${prefix}/threads/1/messages/${seq}/files/${name}`, {
-    ...bearer(secret),
-    ...headers,
-  });
+  send(
+    harness,
+    "GET",
+    `/api/t/${harness.threadId("builder", "main", 1)}/messages/${seq}/files/${name}`,
+    {
+      ...bearer(secret),
+      ...headers,
+    },
+  );
 
 // attach sends a message in thread 1 with a key, carrying an upload.
 async function attach(secret: string, ref: string, requestId = "o-1"): Promise<number> {
-  const sent = await harness.operator(secret, "POST", "/s/builder/main/threads/1/messages", {
-    request_id: requestId,
-    seen_through: 1,
-    attachments: [{ upload: ref }],
-  });
+  const sent = await harness.operator(
+    secret,
+    "POST",
+    `/t/${harness.threadId("builder", "main", 1)}/messages`,
+    {
+      request_id: requestId,
+      seen_through: 1,
+      attachments: [{ upload: ref }],
+    },
+  );
   expect(answerCodeOf(sent)).toBe("ok");
   return (sent.body as { seq: number }).seq;
 }
 
-describe("files on the operator mount", () => {
+describe("files on the general API", () => {
   it("a threads:write key uploads and attaches, and a threads:read key lists and reads", async () => {
     const writer = await harness.createKey(["threads:write"]);
     const reader = await harness.createKey(["threads:read"]);
@@ -75,7 +93,11 @@ describe("files on the operator mount", () => {
     const { upload: ref } = json(sent) as UploadResult;
     const seq = await attach(writer.secret, ref);
 
-    const files = await harness.operator(reader.secret, "GET", "/s/builder/main/threads/1/files");
+    const files = await harness.operator(
+      reader.secret,
+      "GET",
+      `/t/${harness.threadId("builder", "main", 1)}/files`,
+    );
     expect((files.body as ThreadFilesPage).files.map((each) => [each.seq, each.name])).toEqual([
       [seq, "digits.txt"],
     ]);
@@ -91,7 +113,7 @@ describe("files on the operator mount", () => {
     const outside = await readFile(reader.secret, seq, "digits.txt", { range: "bytes=10-" });
     expect([outside.status, outside.headers.get("content-range")]).toEqual([416, "bytes */10"]);
     // The file is the operator's, as the message is.
-    const thread = await harness.web("GET", "/s/builder/main/threads/1");
+    const thread = await harness.web("GET", `/t/${harness.threadId("builder", "main", 1)}`);
     const message = (thread.body as ThreadGetResult).messages.find((each) => each.seq === seq);
     expect(message?.author).toEqual({ kind: "person", name: "operator" });
   });
@@ -114,11 +136,15 @@ describe("files on the operator mount", () => {
   it("holds a key's pending upload as the operator's, which the web session can attach", async () => {
     const writer = await harness.createKey(["threads:write"]);
     const { upload: ref } = json(await upload(writer.secret, Buffer.from("x"))) as UploadResult;
-    const sent = await harness.web("POST", "/s/builder/main/threads/1/messages", {
-      request_id: "w-1",
-      seen_through: 1,
-      attachments: [{ upload: ref }],
-    });
+    const sent = await harness.web(
+      "POST",
+      `/t/${harness.threadId("builder", "main", 1)}/messages`,
+      {
+        request_id: "w-1",
+        seen_through: 1,
+        attachments: [{ upload: ref }],
+      },
+    );
     expect(answerCodeOf(sent)).toBe("ok");
   });
 
@@ -134,12 +160,8 @@ describe("files on the operator mount", () => {
       attachments: [{ upload: ref }],
     });
     expect(answerCodeOf(started)).toBe("ok");
-    const { number } = started.body as { number: number };
-    const thread = harness.fixture.thread(harness.fixture.operator, {
-      agent: "builder",
-      session: "main",
-      thread: number,
-    });
+    const { thread_id: id } = started.body as { thread_id: number };
+    const thread = harness.fixture.thread(harness.fixture.operator, { id });
     expect(thread.messages[0]?.attachments?.map((each) => [each.name, each.file])).toEqual([
       ["plan.txt", ref],
     ]);
@@ -184,7 +206,7 @@ describe("a key's file transfer", () => {
     const { upload: ref } = json(await upload(secret, big, "big.bin")) as UploadResult;
     const seq = await attach(secret, ref);
     const response = await harness.app.request(
-      `${prefix}/threads/1/messages/${seq}/files/big.bin`,
+      `/api/t/${harness.threadId("builder", "main", 1)}/messages/${seq}/files/big.bin`,
       { headers: { host, ...bearer(secret) } },
     );
     expect(response.status).toBe(200);
@@ -212,7 +234,7 @@ describe("a key's file transfer", () => {
     const { upload: ref } = json(await upload(secret, big, "big.bin")) as UploadResult;
     const seq = await attach(secret, ref);
     const response = await harness.app.request(
-      `${prefix}/threads/1/messages/${seq}/files/big.bin`,
+      `/api/t/${harness.threadId("builder", "main", 1)}/messages/${seq}/files/big.bin`,
       { headers: { host, ...bearer(secret) } },
     );
     const reader = response.body?.getReader();

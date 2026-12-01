@@ -53,33 +53,43 @@ reports reach only the operator, and the operator's session groups, tags, and sa
 operator-only and grant nothing. Look for distinguishable errors, counts, timing paths, identifiers,
 or list positions that reveal another session's threads; references or topics that cross sessions;
 an archive mark visible to the other party; authorization not rechecked on each `message_wait` wake;
-and presence signals, groups, tags, or saved views reachable from the agent surface, read or
-written.
+a route taking a thread's number that reads any of the thread's content before authorizing its
+session, or answers another session's number otherwise than a number never given; and presence
+signals, groups, tags, or saved views reachable from the agent surface, read or written.
 
 ## A4. People and agents authenticate separately
 
-Passkey sessions work only on the web mount, agent tokens only on the agent mount and API keys only
-on the operator mount: the agent mount and the operator mount refuse any request carrying a cookie,
-and the web mount any carrying an `Authorization` header (`docs/architecture.md` "HTTP API"). An
-agent token is verified against its registration's stored public key, bound to the origin and
-short-lived; approval and revocation are checked inside each operation's transaction and during long
-polls, and only the registration route accepts a key the operator has not approved
-(`docs/architecture.md` "Authentication"). Web mutations require the CSRF token and the exact
-origin, and `Host` must equal the origin's host. Adding or removing a passkey, and every voice
-change, needs a recent sign-in; the last passkey is never removed; removing one ends the browser
-sessions it signed in (the **Separate authentication** invariant in `SECURITY.md` "Security model").
-The transcription provider's key is never logged, no answer carries more of it than its last four
-characters, and it goes only to the base URL it was entered for (`SECURITY.md` "Voice"). An API key
-is stored only as its hash, never logged or answered after its creation; creating and revoking one
-needs a recent sign-in; its revocation and expiry are checked inside each operation's transaction,
-and again on every chunk of a file it uploads or reads, and end the waits it holds; and every
-refusal of a key is the same (`SECURITY.md` "API keys"). Turning a device's notifications on, and
-removing another device from the list, need a recent sign-in; turning this device off needs none
-(`SECURITY.md` "Notifications"). Look for identity-header bypasses, an insecure TLS fallback, a
-first-user-wins bootstrap instead of the one-time `passkey-link`, recovery paths that skip ceremony
-checks, a credential's end that leaves a wait it holds running to its bound, and a bridge that sends
-tokens or message text anywhere but its configured HTTPS origin, a followed redirect included
-(`SECURITY.md` "The agent bridge").
+Passkey sessions work only on the web mount, and API keys and agent tokens only on the general API,
+which refuses any request carrying a cookie, as the web mount does any carrying an `Authorization`
+header (`docs/architecture.md` "HTTP API"). On the general API the bearer's form picks the verifier,
+and nothing is both a key and a compact JWS. What each credential then reaches is the authorization
+policy's decision (`apps/server/src/policy.ts`), asked before any input is read, and the store's
+scope check: a session's signed request reaches a thread's operations and its own status, list and
+wait, never the operator's operations, and a key the operator's and a thread's, never a session's
+own nor those kept to a passkey's sign-in (managing keys and passkeys, Settings, transcribing and
+notifications), each refusal answered `not_found` (ADR 0011; `docs/architecture.md`
+"Authorization"). An agent token is verified against its registration's stored public key, bound to
+its audience and short-lived, expiring at most five minutes ahead of the server's clock, and on the
+general API to its request's method and path, so a token for one API or one request serves no other;
+approval and revocation are checked inside each operation's transaction and during long polls, and
+only the registration route accepts a key the operator has not approved (`docs/architecture.md`
+"Authentication"). Web mutations require the CSRF token and the exact origin, and `Host` must equal
+the origin's host. Adding or removing a passkey, and every voice change, needs a recent sign-in; the
+last passkey is never removed; removing one ends the browser sessions it signed in (the **Separate
+authentication** invariant in `SECURITY.md` "Security model"). The transcription provider's key is
+never logged, no answer carries more of it than its last four characters, and it goes only to the
+base URL it was entered for (`SECURITY.md` "Voice"). An API key is stored only as its hash, never
+logged or answered after its creation; creating and revoking one needs a recent sign-in; its
+revocation and expiry are checked inside each operation's transaction, and again on every chunk of a
+file it uploads or reads, and end the waits it holds; and every refusal of a key is the same
+(`SECURITY.md` "API keys"). Turning a device's notifications on, and removing a device by its id,
+this browser's included, need a recent sign-in; turning this device off needs none (`SECURITY.md`
+"Notifications"). Look for identity-header bypasses, an insecure TLS fallback, a first-user-wins
+bootstrap instead of the one-time `passkey-link`, recovery paths that skip ceremony checks, a
+credential's end that leaves a wait it holds running to its bound, a policy rule that opens an
+operator operation to a session or a session's own to a key, a check on the general API that also
+runs on the web mount, and a bridge that sends tokens or message text anywhere but its configured
+HTTPS origin, a followed redirect included (`SECURITY.md` "The agent bridge").
 
 ## A5. Roles follow the direction of attention
 
@@ -209,18 +219,20 @@ that hide their consequence, and revocation that deletes or orphans data.
 
 Refines the shared **Service-layer authority and typed errors** and **Consistent interfaces**
 checks. The store owns thread, session, and registration rules for every adapter: the CLI, the HTTP
-API's agent, web and operator mounts, and, through the agent mount, the bridge's tools
+API's general API and web mount, and, through the general API, the bridge's tools
 (`docs/architecture.md` "Store" and "HTTP API"). Request and response shapes come from one shared
-schema package, `packages/api`. Once a bridge is released, agent routes only grow: each release's
-agent routes accept what earlier released bridges send and answer what they read, leaving out of an
-answer to an older bridge the fields added after its version, because agents run whatever bridge
-version their plugin pins; the agent compatibility gate holds this, and every agent contract change
-bumps the agent API version (`CONTRIBUTING.md` "The agent API"). The typed error set (at least
-invalid input, not found, stale, request-id conflict, rate limited, unauthenticated;
-`packages/api/src/errors.ts`) is the same on every mount and in the bridge's tool errors. Tool names
-use lowercase letters, digits, and underscores; tool annotations are true of the tools;
-`message_wait` stays well below the 60-second Codex tool timeout, worst case included; tool schemas
-are the payload reference (`docs/architecture.md` "Agent bridge").
+schema package, `packages/api`. Agents run whatever bridge version their plugin pins, so the general
+API serves what every bridge at or above its `oldest` sends and answers what it reads, leaving out
+of an answer to an older one the fields added after its version, and every contract change bumps its
+version (`CONTRIBUTING.md` "The general API"). The agent API's place refuses every released bridge
+from before the general API, before reading or recording anything, with the answer to update its
+plugin; the agent compatibility gate checks every released bridge against the server at HEAD
+(`CONTRIBUTING.md` "The agent API"). The typed error set (at least invalid input, not found, stale,
+request-id conflict, rate limited, unauthenticated; `packages/api/src/errors.ts`) is the same on
+every mount and in the bridge's tool errors. Tool names use lowercase letters, digits, and
+underscores; tool annotations are true of the tools; `message_wait` stays well below the 60-second
+Codex tool timeout, worst case included; tool schemas are the payload reference
+(`docs/architecture.md` "Agent bridge").
 
 ## A13. SQLite persistence and backup
 
@@ -302,14 +314,19 @@ larger body bound or no total deadline, a refused upload whose body is read beyo
 bounded drain, a fetched file named from the sender's name or written outside its directory, and a
 file's contents treated as the operator's direction.
 
-## A18. Operator operations and their scopes
+## A18. General operations and their scopes
 
-Every operation an API key may call is declared once, with the one scope it requires, in the
-operator operations list (`apps/server/src/http/operator-operations.ts`). Being in that list is what
-puts an operation on the operator mount, so one left out stays off it and nothing fails open, and
-the web mount serves the same list, so no operation has a second handler (`docs/architecture.md`
-"HTTP API"). What no key may call, such as managing keys, passkeys or Settings, and transcription,
-stays a web-only route. Each operation requires the narrowest scope that covers it: an operation a
+Every operation of the general API is declared once, with the one scope it requires, in the general
+operations list (`apps/server/src/http/general-operations.ts`). Being in that list is what puts an
+operation on the general API, so one left out stays off it and nothing fails open, and the web mount
+attaches the same list, so no operation has a second handler (`docs/architecture.md` "HTTP API");
+the test over the web mount's routes (`apps/server/src/http/admission.test.ts`) holds its own routes
+to the named browser mechanics, which hold a cookie or the browser's own device. Who may call each
+operation is the authorization policy's, never the declaration's. What no key may call, such as
+managing keys, passkeys, Settings and notifications, and transcribing, is an operation under a scope
+of its own that the policy keeps to a passkey's sign-in, and a key holds only the scopes some
+operation a key may call requires, so `createApiKey` refuses the rest and no key holds a scope that
+grants it nothing today. Each operation requires the narrowest scope that covers it: an operation a
 read scope grants is a `GET` without a body whose store work writes nothing, which the test over the
 list in `apps/server/src/http/operations.test.ts` holds, and approving, rejecting or revoking a
 registration needs `sessions:approve`, which no other scope includes. One operation needs a second
@@ -332,29 +349,30 @@ too, and confirm it as every other does. Each chunk also re-checks the credentia
 transaction, so a transfer stops within one chunk once its credential is revoked or expires (one
 check for both), which the store's `apps/server/src/store/files.test.ts` ("stops within a chunk once
 its credential is revoked") and the HTTP tests in `apps/server/src/http/files.test.ts` (the same,
-for a read) and `apps/server/src/http/operator-files.test.ts` (an API key's upload and read) hold. A
+for a read) and `apps/server/src/http/general-files.test.ts` (an API key's upload and read) hold. A
 later resource adds scopes of the form `<resource>:<access>` to `packages/api/src/scopes.ts` and
 never changes what an existing scope grants (`SECURITY.md` "API keys"). What each scope grants is
 written once, in `scopeGrants` in `packages/api/src/scopes.ts`, which the API key form and the API
 reference's API key scheme take it from; where `SECURITY.md`, `docs/operator-guide.md`, and
 `docs/architecture.md` say what each scope grants, they say it again for their readers, and change
-with it. Look for an operator route added outside the list, an operation with a scope wider or
-narrower than what it does, a write across resources beyond the tag rename's and a notifying view's
-replace and removal, a saved views read that shows whether a view notifies, a read-scoped operation
-that writes or takes a body, a store operation or a file's chunk read or write that leaves its scope
-to the mount, an operation whose body or answer is bytes but not declared so, a key-reachable route
-that manages credentials or Settings, a scope whose meaning changes, and a grant written outside
-`scopeGrants` or a doc's account of the scopes that disagrees with it.
+with it. Look for a route added to the web mount outside the list and the named routes, an operation
+with a scope wider or narrower than what it does, a write across resources beyond the tag rename's
+and a notifying view's replace and removal, a saved views read that shows whether a view notifies, a
+read-scoped operation that writes or takes a body, a store operation or a file's chunk read or write
+that leaves its scope to the mount, an operation whose body or answer is bytes but not declared so,
+a policy rule that opens managing credentials, Settings or notifications to a key, a key created
+with a scope no operation a key may call requires, a scope whose meaning changes, and a grant
+written outside `scopeGrants` or a doc's account of the scopes that disagrees with it.
 
-## A19. The operator API contract and its document
+## A19. The general API contract and its document
 
-The operator API's version is in its path, and a version changes only additively: a new operation, a
-new optional request field, a new response field. A change that would break a client, such as a
-field removed, renamed, narrowed or made required, is a new version beside the old, by a
-maintainer's decision (`docs/architecture.md` "HTTP API"). Until 1.0, a change in what an existing
-field or value means may land in place (`docs/architecture.md` "HTTP API"); look for one without a
-maintainer's decision or a `BREAKING CHANGE:` footer. The OpenAPI document, `docs/api/openapi.json`,
-is generated from the declarations and never edited by hand: a change to an operator or agent
+The general API's version is in the `Agention-API` header, and every change to its contract, a new
+operation, a new field, or a change in what a field or value means, bumps it; the server serves
+every version from its oldest, leaving out of an older version's answers the fields added after it
+(`CONTRIBUTING.md` "The general API"; ADR 0011). ADR 0005's change of meaning in place does not
+apply to it; look for a contract change without a version bump, and for a request stating no
+version, or one not served, reaching anything before its refusal. The OpenAPI document,
+`docs/api/openapi.json`, is generated from the declarations and never edited by hand: a change to an
 operation, or to a schema one uses, regenerates it with `scripts/generate-api-docs.sh` in the same
 change, and its diff is reviewed as the contract change it is; the server's suite fails while the
 committed document differs from the code's (`CONTRIBUTING.md` "Generated API document";
@@ -366,10 +384,10 @@ rewrite gives a filter on that a notifying view refuses (`refusedFiltersOn` in `
 since only turning notifying on and a replace keep that none has one (ADR 0008). Look for a contract
 change whose document was not regenerated, a change to the list's view schema without that
 migration, a migration rewriting stored views that leaves a notifying view with a refused filter on,
-a regenerated document whose diff removes or narrows anything a served version or the agent API
-(A12) carries, a document that describes more than the server checks (it may describe less: a rule
-enforced only in code answers `invalid_input`, naming the field when the rule concerns one), and
-documentation served with anything beyond the contract or without `--api-docs`.
+a regenerated document whose diff removes or narrows anything a served version carries, a document
+that describes more than the server checks (it may describe less: a rule enforced only in code
+answers `invalid_input`, naming the field when the rule concerns one), and documentation served with
+anything beyond the contract or without `--api-docs`.
 
 ## A20. The audit log
 
@@ -404,15 +422,18 @@ the default port, following no redirect, within a timeout, checking the endpoint
 registers and again before each send (`apps/server/src/push/endpoint.ts`). Every payload is padded
 to one size, no `Topic` header is sent, the token's subject is the project's URL, and nothing a push
 service sees in clear names a thread or links one notification to another. A payload holds a
-thread's agent, session, number, title, and why it needs the operator, never a message's text, and
-what notifies is a saved view's filters with search, overdue, and the agent's reading refused, so
-nothing notifies on what messages say or on time passing. The push key and the subscriptions are
-secrets the server holds: never logged, never answered but the public key, and a log line names a
-device by its id and its push service's host, never its endpoint's path. The service worker has no
-fetch handler and caches nothing, builds a thread's route from the payload's identifiers, never a
-URL, and posts the thread to open only to a window on a route of the web UI. Only the web mount
-manages devices and which views notify. Look for a send to a host outside the list or one resolved
-first, a redirect followed, a payload whose size follows its content, a field of message text or a
-per-thread value in clear, a key or an endpoint's path in a log line or an answer, a rule matching
-on message text or set off by a timer, a notification route on the operator or agent mount, and a
-worker that navigates to or fetches a URL from a payload.
+thread's number, its title, and why it needs the operator, never a message's text, and, for service
+workers older than threads numbered across the system, its agent, session, and number within the
+session, and what notifies is a saved view's filters with search, overdue, and the agent's reading
+refused, so nothing notifies on what messages say or on time passing. The push key and the
+subscriptions are secrets the server holds: never logged, never answered but the public key, and a
+log line names a device by its id and its push service's host, never its endpoint's path. The
+service worker has no fetch handler and caches nothing, builds a thread's route from the payload's
+identifiers, never a URL, and posts the thread to open only to a window on a route of the web UI.
+Only the browser session manages devices and which views notify: the authorization policy keeps
+those operations to a passkey's sign-in, and this browser's own device's mechanics are the web
+mount's. Look for a send to a host outside the list or one resolved first, a redirect followed, a
+payload whose size follows its content, a field of message text or a per-thread value in clear, a
+key or an endpoint's path in a log line or an answer, a rule matching on message text or set off by
+a timer, a notification operation the policy opens to anything but a passkey's sign-in, a device's
+mechanics leaving the web mount, and a worker that navigates to or fetches a URL from a payload.

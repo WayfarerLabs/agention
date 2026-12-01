@@ -13,13 +13,16 @@ import { seenStep } from "./presence.ts";
 import { revokeRegistration } from "./registrations.ts";
 import { listSessions, readSessionLog, sessionLog, updateSession } from "./sessions.ts";
 import { defaultQuietAfter } from "./store.ts";
-import { type Agent, Fixture, hour, threadTarget } from "./test-fixture.ts";
+import { type Agent, Fixture, hour } from "./test-fixture.ts";
+
+// Its subject is every session and its counts, so it starts with no other session's threads
+// (otherThreads).
 
 let fixture: Fixture;
 let agent: Agent;
 
 beforeEach(() => {
-  fixture = new Fixture();
+  fixture = new Fixture({ otherThreads: 0 });
   agent = fixture.registerAgent("builder", "main");
 });
 
@@ -272,7 +275,7 @@ describe("the session log", () => {
 });
 
 describe("a stopped session", () => {
-  const target = (number = 1) => threadTarget(agent, number);
+  const target = (number = 1) => fixture.threadTarget(agent, number);
   const thread = (number = 1) => fixture.thread(fixture.operator, target(number)).thread;
 
   beforeEach(() => {
@@ -427,10 +430,12 @@ describe("listSessions", () => {
     const other = fixture.registerAgent("reviewer", "main");
     for (let number = 1; number <= 3; number++) {
       fixture.createThread(agent);
-      fixture.write(fixture.operator, threadTarget(agent, number), { text: "Over to you." });
+      fixture.write(fixture.operator, fixture.threadTarget(agent, number), {
+        text: "Over to you.",
+      });
     }
     fixture.createThread(other);
-    archiveThread(fixture.store, fixture.operator, threadTarget(agent, 3), { through: 2 });
+    archiveThread(fixture.store, fixture.operator, fixture.threadTarget(agent, 3), { through: 2 });
     fixture.seen(agent);
     fixture.seen(other);
     fixture.connect(agent);
@@ -438,25 +443,28 @@ describe("listSessions", () => {
     expect(summary().threads).toEqual({ total: 2, unread: 0, stranded: 0 });
     fixture.advance(defaultQuietAfter + seenStep + 1);
     expect(summary().threads).toEqual({ total: 2, unread: 0, stranded: 2 });
-    fixture.thread(agent.identity, threadTarget(agent, 1));
-    fixture.write(agent.identity, threadTarget(agent, 1), { text: "Read." });
+    fixture.thread(agent.identity, fixture.threadTarget(agent, 1));
+    fixture.write(agent.identity, fixture.threadTarget(agent, 1), { text: "Read." });
     // The session's answer is unread by the operator.
     expect(summary().threads).toEqual({ total: 2, unread: 1, stranded: 1 });
     const page = listSessions(fixture.store, fixture.operator, sessionsQuery.parse({}));
     expect(page.agents[1]?.sessions[0]?.threads).toEqual({ total: 1, unread: 1, stranded: 0 });
     // Reading it, or archiving a thread, leaves nothing unread there.
-    markRead(fixture.store, fixture.operator, threadTarget(agent, 1), { through: 3 });
+    markRead(fixture.store, fixture.operator, fixture.threadTarget(agent, 1), { through: 3 });
     expect(summary().threads.unread).toBe(0);
   });
 
   it("counts each session's open asks in all its threads, and the blocking among them", () => {
     const side = fixture.registerAgent("builder", "side");
-    const first = threadTarget(agent, 1);
-    const second = threadTarget(agent, 2);
-    fixture.createThread(agent, {
-      asks: [{ question: "Ship it?", impact: "blocking" }, { question: "Tag it?" }],
-    });
-    fixture.createThread(agent, { asks: [{ question: "Which host?", impact: "blocking" }] });
+    const first = {
+      id: fixture.createThread(agent, {
+        asks: [{ question: "Ship it?", impact: "blocking" }, { question: "Tag it?" }],
+      }).thread_id,
+    };
+    const second = {
+      id: fixture.createThread(agent, { asks: [{ question: "Which host?", impact: "blocking" }] })
+        .thread_id,
+    };
     fixture.createThread(side, { asks: [{ question: "Rename it?", impact: "blocking" }] });
     expect(summary().open_asks).toEqual({ count: 3, blocking_count: 2 });
     expect(summary("side").open_asks).toEqual({ count: 1, blocking_count: 1 });

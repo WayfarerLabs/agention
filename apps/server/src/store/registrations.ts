@@ -20,6 +20,7 @@ import {
   holds,
   type Identity,
   type RequestOrigin,
+  requirePerson,
   scopeRefused,
 } from "../identity.ts";
 import { findAgentId, findSessionId, insertAgent, insertSession } from "./directory.ts";
@@ -288,7 +289,8 @@ function decide<A extends "approveRegistration" | "rejectRegistration" | "revoke
 // without them. They need sessions:write beside sessions:approve, and to an
 // identity without it they do not exist. A group is named by its id, so a
 // new one is created first; a tag by its name, which creates it, as setting a
-// session's tags does.
+// session's tags does. Only a person approves a session's key, whichever
+// callers the authorization policy admits.
 export function approveRegistration(
   store: Store,
   identity: Identity,
@@ -297,6 +299,7 @@ export function approveRegistration(
 ): RegistrationResult {
   const decision = { from: "pending", action: "approveRegistration" } as const;
   const row = decide(store, identity, id, decision, (db, _, now) => {
+    requirePerson(identity);
     const existingAgent = findAgentId(db, input.agent.name);
     if (input.agent.existing !== (existingAgent !== undefined)) {
       throw invalidInput(

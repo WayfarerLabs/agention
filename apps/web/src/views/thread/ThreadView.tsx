@@ -1,9 +1,9 @@
 import type {
-  CursorsResult,
   MarkInput,
   Marks,
   MarksResult,
   Message,
+  ParticipantsResult,
   ThreadGetResult,
   ThreadSummary,
   ThreadsView,
@@ -50,6 +50,7 @@ import {
 import { Icon, Mark } from "../../icons.tsx";
 import { useShortcuts } from "../../keyboard.tsx";
 import { takeNotice } from "../../notice.ts";
+import { useDraftsMoved } from "../../old-format/drafts.ts";
 import {
   Link,
   listHref,
@@ -111,14 +112,21 @@ const readThrough = (marks: Marks) => Math.max(marks.read_through, marks.archive
 const isUnread = (message: Message, marks: Marks) =>
   message.seq > readThrough(marks) && message.live && !mine(message);
 
-// openingSpan picks the page the view opens on: the newest page, unless the
-// operator's first unread message after those they archived comes before
-// it, when the page starts there.
-function openingSpan(answer: ThreadGetResult): Span {
+// openingSpan picks the page the view opens on: for an address naming a
+// message of the thread (at), the page starting at it, or the newest page
+// when that holds it; otherwise the newest page, unless the operator's first
+// unread message after those they archived comes before it, when the page
+// starts there.
+function openingSpan(answer: ThreadGetResult, at: number | undefined): Span {
   const { last_seq: last } = answer.thread;
   const newest = Math.max(1, last - pageSize + 1);
   const firstUnread = readThrough(answer.marks) + 1;
-  const start = firstUnread <= last ? Math.min(newest, firstUnread) : newest;
+  const start =
+    at !== undefined && at <= last
+      ? Math.min(newest, at)
+      : firstUnread <= last
+        ? Math.min(newest, firstUnread)
+        : newest;
   const end = start + pageSize - 1;
   return { start, end: end >= last ? "latest" : end };
 }
@@ -136,8 +144,8 @@ interface LoadedThread extends ThreadGetResult {
 // messages or as their own write, so the log never stops short of what was
 // read; show extends it to hold a message, such as an open ask, and says
 // whether it had to.
-function useThread(target: ThreadTarget) {
-  const path = threadPath(target.agent, target.session, target.number);
+function useThread(id: number, at: number | undefined) {
+  const path = threadPath(id);
   const span = useRef<Span>(undefined);
   // The thread's latest message, as loaded.
   const latest = useRef(0);
@@ -148,6 +156,7 @@ function useThread(target: ThreadTarget) {
     if (span.current === undefined) {
       span.current = openingSpan(
         await request<ThreadGetResult>("GET", `${path}${query({ limit: 1 })}`, { signal }),
+        at,
       );
     }
     const { start, end } = span.current;
@@ -268,16 +277,9 @@ function jumpStops(
   };
 }
 
-export function ThreadView({
-  agent,
-  session,
-  thread: number,
-}: {
-  agent: string;
-  session: string;
-  thread: number;
-}) {
-  const target = useMemo(() => ({ agent, session, number }), [agent, session, number]);
+// ThreadView is a thread's page, by the thread's number, opened at a message
+// when its address names one (at).
+export function ThreadView({ id, at }: { id: number; at?: number | undefined }) {
   // The list the page returns to, which the list beside it side by side can
   // change while it is open.
   const origin = useListView();
@@ -291,9 +293,20 @@ export function ThreadView({
       setArrived(notice);
     }
   }, []);
-  const loaded = useThread(target);
+  const loaded = useThread(id, at);
   // Whether the messages the operator archived are unfolded.
   const [unfolded, setUnfolded] = useState(false);
+  // The page first shows once the thread loads, and then stays shown.
+  // Reading waits for the same decision, so nothing is read while the page
+  // still shows it loading.
+  // Old format (agention#218): it waits for drafts under old keys to move too (useDraftsMoved).
+  const draftsMoved = useDraftsMoved();
+  const opened = useRef(false);
+  // Old format (agention#218): the condition's draftsMoved.
+  if (loaded.data !== undefined && draftsMoved) {
+    opened.current = true;
+  }
+  const revealed = opened.current;
   // The page never claims to have seen what it has not shown: every write
   // states the last message loaded, or a later one the operator read or wrote
   // before the log caught up with it, those folded away included, since the
@@ -304,11 +317,14 @@ export function ThreadView({
   const { data } = loaded;
   const reading = useReading(
     useMemo(
-      () => (data === undefined ? undefined : { through: onScreen, read: data.marks.read_through }),
-      [data, onScreen],
+      () =>
+        data === undefined || !revealed
+          ? undefined
+          : { through: onScreen, read: data.marks.read_through },
+      [data, onScreen, revealed],
     ),
     (through, csrf) =>
-      request<CursorsResult>("POST", threadPath(agent, session, number, "/read"), {
+      request<ParticipantsResult>("POST", threadPath(id, "/read"), {
         csrf,
         body: { through },
       }),
@@ -325,13 +341,17 @@ export function ThreadView({
       [data],
     ),
   );
-  usePageTitle(loaded.data?.thread.title ?? `Thread ${number}`);
+  usePageTitle(loaded.data === undefined ? `#${id}` : `#${id} ${loaded.data.thread.title}`);
   return (
-    <Loadable data={loaded.data} failure={loaded.failure} retry={loaded.refresh}>
+    <Loadable
+      data={revealed ? loaded.data : undefined}
+      failure={loaded.failure}
+      retry={loaded.refresh}
+    >
       {(data) => (
         <ThreadPage
           data={data}
-          target={target}
+          at={at}
           origin={origin}
           shown={shown}
           reading={reading}
@@ -348,7 +368,7 @@ export function ThreadView({
 
 function ThreadPage({
   data,
-  target,
+  at,
   origin,
   shown,
   reading,
@@ -359,7 +379,7 @@ function ThreadPage({
   arrived,
 }: {
   data: LoadedThread;
-  target: ThreadTarget;
+  at: number | undefined;
   origin: ThreadsView;
   shown: number;
   reading: Reading;
@@ -369,8 +389,12 @@ function ThreadPage({
   setUnfolded: (unfolded: boolean) => void;
   arrived: string | undefined;
 }) {
-  const { thread, messages, cursors, marks } = data;
+  const { thread, messages, participants, marks } = data;
   const { reach, refresh, show } = loaded;
+  const target: ThreadTarget = useMemo(
+    () => ({ id: thread.id, agent: thread.agent, session: thread.session }),
+    [thread.id, thread.agent, thread.session],
+  );
   const written = useCallback(
     (through?: number) => {
       if (through !== undefined) {
@@ -413,6 +437,8 @@ function ThreadPage({
   const voiceOn = useVoiceOn();
   // How many drafts have ended, sent or discarded, which the composer counts.
   const draftsEnded = useRef(0);
+  // What the composer's Send shortcut does, which the composer keeps current.
+  const sendByKey = useRef(() => {});
   const files = useDraftFiles(target);
   // Kept files belong to the replacement staged, which loaded them, so they
   // go once none is staged: removed, sent, or dropped by what landed since.
@@ -465,11 +491,10 @@ function ThreadPage({
     onward: () => void = returnToList,
   ) => {
     const done = await action.run((csrf) =>
-      request<CursorsResult | MarksResult>(
-        "POST",
-        threadPath(target.agent, target.session, target.number, route),
-        { csrf, body },
-      ),
+      request<ParticipantsResult | MarksResult>("POST", threadPath(target.id, route), {
+        csrf,
+        body,
+      }),
     );
     if (done !== undefined && stillOpen()) {
       onward();
@@ -502,14 +527,10 @@ function ThreadPage({
   const archiveThrough = async (message: Message) => {
     setMarkedFrom({ seq: message.seq, mark: "archive" });
     const done = await archive.run((csrf) =>
-      request<MarksResult>(
-        "POST",
-        threadPath(target.agent, target.session, target.number, "/archive"),
-        {
-          csrf,
-          body: { through: message.seq } satisfies MarkInput,
-        },
-      ),
+      request<MarksResult>("POST", threadPath(target.id, "/archive"), {
+        csrf,
+        body: { through: message.seq } satisfies MarkInput,
+      }),
     );
     if (done !== undefined) {
       setUnfolded(false);
@@ -556,9 +577,10 @@ function ThreadPage({
   const firstAfterArchived =
     unfolded && folding ? listed.find((message) => message.seq > archivedThrough)?.seq : undefined;
 
-  // focusOn shows a message, loading its page when needed, then moves focus
-  // to it, or to an ask's card on it. When that load fails, focus stays
-  // where it is, and a later load never moves it.
+  // focusOn shows a message, loading its page when needed and unfolding the
+  // messages archived when it is among them, which leaves the archive mark as
+  // it is, then moves focus to it, or to an ask's card on it. When that load
+  // fails, focus stays where it is, and a later load never moves it.
   const [focusing, setFocusing] = useState<{ place: Place; failedBefore: unknown }>();
   const focusOn = useCallback(
     (place: Place) => {
@@ -574,13 +596,30 @@ function ThreadPage({
     const { place, failedBefore } = focusing;
     if (loaded.failure !== undefined && loaded.failure !== failedBefore) {
       setFocusing(undefined);
-    } else if (messages.some((message) => message.seq === place.seq)) {
+    } else if (listed.some((message) => message.seq === place.seq)) {
       document
         .getElementById(place.ask === undefined ? `message-${place.seq}` : `ask-${place.ask}`)
         ?.focus();
       setFocusing(undefined);
+    } else if (messages.some((message) => message.seq === place.seq)) {
+      // Loaded but folded away: focus waits for it to show.
+      setUnfolded(true);
     }
-  }, [focusing, messages, loaded.failure]);
+  }, [focusing, messages, listed, loaded.failure, setUnfolded]);
+
+  // An address naming a message, /t/123.4, moves focus to it as it opens,
+  // which brings it into view, and again each time the address comes to name
+  // another; one naming a message past the thread's latest opens the thread
+  // as usual.
+  const openedAt = useRef<number>(undefined);
+  useEffect(() => {
+    if (at !== openedAt.current) {
+      openedAt.current = at;
+      if (at !== undefined && at <= thread.last_seq) {
+        focusOn({ seq: at });
+      }
+    }
+  }, [at, thread.last_seq, focusOn]);
 
   // The jump to unread goes to its next stop after the last it went to,
   // starting after what the operator had read when the page opened and
@@ -700,7 +739,7 @@ function ThreadPage({
         missing.map(async (seq) => {
           const answer = await request<ThreadGetResult>(
             "GET",
-            `${threadPath(target.agent, target.session, target.number)}${query({ after: seq - 1, limit: 1 })}`,
+            `${threadPath(target.id)}${query({ after: seq - 1, limit: 1 })}`,
           );
           const [message] = answer.messages;
           if (message?.seq !== seq) {
@@ -793,10 +832,6 @@ function ThreadPage({
     if (first === undefined) {
       return;
     }
-    // A card among the archived messages shows once they unfold.
-    if (cards.some((each) => each.seq <= marks.archived_through)) {
-      setUnfolded(true);
-    }
     focusOn({ seq: first.seq, ask: first.ask });
   };
   // unstage drops what is staged; a change or an edit takes the text,
@@ -815,6 +850,7 @@ function ThreadPage({
     target,
     origin,
     find,
+    addressed: at,
     actions: {
       staged,
       stage: setStaged,
@@ -827,6 +863,7 @@ function ThreadPage({
       voiceOn,
       writing: writer.pending,
       draftsEnded: () => draftsEnded.current,
+      send: () => sendByKey.current(),
       recording: (ask, active) =>
         setAnswersRecording((current) => {
           if (current.has(ask) === active) {
@@ -857,7 +894,8 @@ function ThreadPage({
               failure: markFailure,
             },
     },
-    agentRead: cursors.requester,
+    // The agent's read mark: the session is the thread's requester.
+    agentRead: participants.find((each) => each.role === "requester")?.read_through ?? 0,
   };
 
   // Archive all, by its button or e: nothing while the page is leaving,
@@ -1022,6 +1060,7 @@ function ThreadPage({
         files={files}
         restored={restored}
         box={composerBox}
+        sendByKey={sendByKey}
         recordingAnswer={answersRecording.size > 0}
         voiceOn={voiceOn}
         draftsEnded={draftsEnded}

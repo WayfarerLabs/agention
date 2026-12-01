@@ -2,7 +2,14 @@ import type { ErrorBody, OperatorWaitResult } from "@wayfarerlabs/agention-api";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { everySession, maxOperatorWaits } from "../store/index.ts";
 import { hour } from "../store/test-fixture.ts";
-import { type AgentKey, codeOf, Harness, newThread, type Response } from "./test-harness.ts";
+import {
+  type AgentKey,
+  codeOf,
+  generalHeaders,
+  Harness,
+  newThread,
+  type Response,
+} from "./test-harness.ts";
 
 let harness: Harness;
 let builder: AgentKey;
@@ -26,7 +33,7 @@ const wait = (query = "", key = secret) => harness.operator(key, "GET", `/wait?$
 function threadsOf(response: Response): string[] {
   expect(response.status).toBe(200);
   return (response.body as OperatorWaitResult).threads.map(
-    (thread) => `${thread.agent}/${thread.session}/${thread.number}`,
+    (thread) => `${thread.agent}/${thread.session}/${harness.fixture.numberOf(thread.id)}`,
   );
 }
 
@@ -35,7 +42,7 @@ const sinceOf = (response: Response) => (response.body as OperatorWaitResult).si
 // An agent starts a thread in its own session, whose first message the
 // operator has not read.
 async function started(key: AgentKey, path: string, requestId: string): Promise<void> {
-  const response = await harness.agent(key, "POST", `${path}/threads`, newThread(requestId));
+  const response = await harness.signed(key, "POST", `${path}/threads`, newThread(requestId));
   expect(response.status).toBe(200);
 }
 
@@ -116,7 +123,7 @@ describe("the operator's wait", () => {
   it("does not report threads the operator has read", async () => {
     await started(builder, "/s/builder/main", "b-1");
     await started(reviewer, "/s/reviewer/other", "r-1");
-    await harness.web("POST", "/s/builder/main/threads/1/read", { through: 1 });
+    await harness.web("POST", `/t/${harness.threadId("builder", "main", 1)}/read`, { through: 1 });
     expect(threadsOf(await wait())).toEqual(["reviewer/other/1"]);
   });
 
@@ -200,8 +207,8 @@ describe("the waits one credential holds", () => {
     const leaving = new AbortController();
     const pending = await holdAll((index) =>
       harness
-        .request("GET", `/api/operator/v1/wait?wait=${index === 0 ? 1 : 25}`, {
-          headers: { authorization: `Bearer ${held}` },
+        .request("GET", `/api/wait?wait=${index === 0 ? 1 : 25}`, {
+          headers: { authorization: `Bearer ${held}`, ...generalHeaders },
           ...(index === 1 ? { signal: leaving.signal } : {}),
         })
         .catch(() => undefined),

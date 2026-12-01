@@ -80,9 +80,9 @@ describe("draining one budget", () => {
 
   // Each class's request, and what it answers while its budget lasts.
   const classes = {
-    failedAgentAuth: () => harness.agent(newAgentKey(), "GET", "/s/builder/main/threads"),
+    failedAgentAuth: () => harness.signed(newAgentKey(), "GET", "/s/builder/main/threads"),
     submit: () =>
-      harness.agent(newAgentKey(), "POST", "/registrations", { agent: "a", session: "s" }),
+      harness.signed(newAgentKey(), "POST", "/registrations", { agent: "a", session: "s" }),
     failedSignIn: () =>
       harness.web("POST", "/auth/signin/finish", strayAssertion, { cookie: null }),
     failedLink: () =>
@@ -119,8 +119,8 @@ describe("draining one budget", () => {
         expect([name, codeOf(await classes[name]())]).toEqual([name, unlimited[name]]);
       }
     }
-    expect(codeOf(await harness.agent(approved, "GET", "/s/builder/main/threads"))).toBe("ok");
-    const check = await harness.agent(pending, "POST", "/registrations", {
+    expect(codeOf(await harness.signed(approved, "GET", "/s/builder/main/threads"))).toBe("ok");
+    const check = await harness.signed(pending, "POST", "/registrations", {
       agent: "builder",
       session: "main",
     });
@@ -145,34 +145,34 @@ describe("draining one budget", () => {
     const forger = newAgentKey().privateKey;
     let refused = false;
     for (let i = 0; i < defaultRates.key.burst + defaultRates.failedAgentAuth.burst; i++) {
-      const forged = await harness.agent(approved, "GET", "/s/builder/main/threads", undefined, {
+      const forged = await harness.signed(approved, "GET", "/s/builder/main/threads", undefined, {
         signWith: forger,
       });
       refused ||= codeOf(forged) === "rate_limited";
     }
     expect(refused).toBe(true);
-    expect(codeOf(await harness.agent(approved, "GET", "/s/builder/main/threads"))).toBe("ok");
+    expect(codeOf(await harness.signed(approved, "GET", "/s/builder/main/threads"))).toBe("ok");
   });
 
   it("of an approved key leaves other keys answering", async () => {
     for (let i = 0; i < defaultRates.key.burst; i++) {
-      expect(codeOf(await harness.agent(approved, "GET", "/s/builder/main/threads"))).toBe("ok");
+      expect(codeOf(await harness.signed(approved, "GET", "/s/builder/main/threads"))).toBe("ok");
     }
-    const refused = await harness.agent(approved, "GET", "/s/builder/main/threads");
+    const refused = await harness.signed(approved, "GET", "/s/builder/main/threads");
     expect(codeOf(refused)).toBe("rate_limited");
     const other = await harness.approvedAgent("reviewer", "main");
-    expect(codeOf(await harness.agent(other, "GET", "/s/reviewer/main/threads"))).toBe("ok");
+    expect(codeOf(await harness.signed(other, "GET", "/s/reviewer/main/threads"))).toBe("ok");
     expect(codeOf(await classes.failedAgentAuth())).toBe("unauthenticated");
   });
 
   it("of a pending key leaves the approved keys answering", async () => {
     // Its first registration spent the submit budget; its checks spend its own.
     const check = () =>
-      harness.agent(pending, "POST", "/registrations", { agent: "builder", session: "main" });
+      harness.signed(pending, "POST", "/registrations", { agent: "builder", session: "main" });
     for (let i = 0; i < defaultRates.key.burst; i++) {
       expect(codeOf(await check())).toBe("ok");
     }
     expect(codeOf(await check())).toBe("rate_limited");
-    expect(codeOf(await harness.agent(approved, "GET", "/s/builder/main/threads"))).toBe("ok");
+    expect(codeOf(await harness.signed(approved, "GET", "/s/builder/main/threads"))).toBe("ok");
   });
 });

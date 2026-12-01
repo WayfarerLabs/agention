@@ -20,18 +20,12 @@ import { openSavedViews } from "./saved-views.ts";
 // a dialog, and never with Ctrl, Alt or Meta held unless the key itself needs
 // them. Every shortcut is declared once, in shortcuts below, which the help
 // overlay lists whole. While it is mounted, the view of each place gives every
-// shortcut of that place its action (useShortcuts), and the composer takes its
-// own, which act within its fields, from its form's key handler
-// (useFieldShortcuts); each must give exactly its place's shortcuts, so none
-// listed goes without an action. The operator turns them all off in
-// Settings, and this browser keeps the choice.
-//
-// Enter in the composer's text boxes is a choice of its own, off unless the
-// operator turns it on in Settings, which this browser keeps: on, Enter sends
-// and Shift+Enter starts a new line, as in a terminal. It is not a shortcut,
-// so turning the shortcuts off leaves it as chosen: someone who turns them
-// off for their screen reader or voice control and turns it on still wants
-// Enter to send. The composer's boxes say so in their hints while it is on.
+// shortcut of that place its action (useShortcuts), and the composer and an
+// ask's card take their own, which act within their text fields, from a key
+// handler on those fields (useFieldShortcuts); each must give exactly its
+// place's shortcuts, so none listed goes without an action. The operator
+// turns them off in Settings, and this browser keeps the choice; staysOn
+// says which stay on regardless.
 //
 // The handler listens on the document, after the page's own handlers, so a
 // control that handles a key itself, such as a menu's Escape, keeps it. A
@@ -54,8 +48,9 @@ import { openSavedViews } from "./saved-views.ts";
 // that holds focus, and the session's keys do not.
 
 // Where a shortcut acts: anywhere, on the thread list, on a thread's page,
-// on the sessions' rows, on a session's page, or within the composer's text
-// fields.
+// on the sessions' rows, on a session's page, within the composer's text
+// fields, or within an ask card's field for the operator's own words, its
+// Notes or Your answer.
 const shortcutPlaces = [
   "Anywhere",
   "Thread list",
@@ -63,8 +58,24 @@ const shortcutPlaces = [
   "Session list",
   "Session",
   "Composer",
+  "Ask card",
 ] as const;
 export type ShortcutPlace = (typeof shortcutPlaces)[number];
+
+// The places whose shortcuts act within their text fields.
+const fieldPlaces = ["Composer", "Ask card"] as const satisfies readonly ShortcutPlace[];
+type FieldPlace = (typeof fieldPlaces)[number];
+
+// What the switch in Settings turns off, and what stays on. The switch is
+// there because single keys, and Escape, collide with screen readers, voice
+// control, and the like, which take such keys for their own. A chord, a key
+// with Ctrl or Meta held, pressed in a text field does not, so one exception
+// stays on with the switch off: a shortcut of a field place whose every key
+// is a chord, pressed in one of that place's text fields, as Send is from the
+// composer's boxes and an ask's field. Everything else follows the switch:
+// single keys, Escape, and a chord pressed anywhere but a text field, such as
+// on the composer's buttons. Classify any new shortcut by this rule
+// (staysOn).
 
 // Whether a place's keys act while focus is in another place's area.
 const reachesAcross: Record<ShortcutPlace, boolean> = {
@@ -74,6 +85,7 @@ const reachesAcross: Record<ShortcutPlace, boolean> = {
   "Session list": true,
   Session: false,
   Composer: false,
+  "Ask card": false,
 };
 
 // A key is a KeyboardEvent key value, such as "j", "?" or "Escape"; one with
@@ -86,10 +98,15 @@ export interface Shortcut {
   description: string;
   // Whether a key held down acts once, not again as it repeats: those that
   // leave the page, which would otherwise go on past where the operator
-  // meant to stop, and those that mark threads, which would otherwise mark
-  // the selection and then, as it clears, the current row's thread too.
+  // meant to stop; those that mark threads, which would otherwise mark the
+  // selection and then, as it clears, the current row's thread too; and
+  // those that send, which would otherwise send again after a send that
+  // failed.
   once?: true;
 }
+
+// The keys that send, from the composer and from an ask's card alike.
+const sendKeys = ["Control+Enter", "Meta+Enter"] as const;
 
 export const shortcuts = {
   help: { place: "Anywhere", keys: ["?"], description: "Show the keyboard shortcuts" },
@@ -193,8 +210,14 @@ export const shortcuts = {
     keys: ["u", "Escape"],
     description: "Back to the sessions",
   },
-  send: { place: "Composer", keys: ["Control+Enter", "Meta+Enter"], description: "Send" },
+  send: { place: "Composer", keys: sendKeys, description: "Send", once: true },
   leaveComposer: { place: "Composer", keys: ["Escape"], description: "Leave the composer" },
+  sendFromAsk: {
+    place: "Ask card",
+    keys: sendKeys,
+    description: "Send, as the composer's Send does",
+    once: true,
+  },
 } as const satisfies Record<string, Shortcut>;
 
 export type ShortcutId = keyof typeof shortcuts;
@@ -220,9 +243,6 @@ export const prefixTimeout = 1500;
 // Where this browser keeps whether the shortcuts are on.
 export const shortcutsChoice = "agention.keyboard-shortcuts";
 
-// Where this browser keeps whether Enter sends from the composer.
-export const enterSendsChoice = "agention.enter-sends";
-
 // Where the shortcuts are turned on and off.
 const keyboardSettingsHref = "/settings/keyboard";
 
@@ -241,9 +261,19 @@ function modified(event: KeyboardEvent | ReactKeyboardEvent): boolean {
   return event.metaKey || (!typedByAltGr && (event.ctrlKey || event.altKey));
 }
 
+// chord says whether one key of a shortcut needs a modifier held.
+const chord = (step: string) => step.includes("+") && step.length > 1;
+
+// staysOn says whether a shortcut acts, as pressed, with the shortcuts off:
+// one of a field place, every key of it a chord, pressed in a text field.
+const staysOn = (shortcut: Shortcut, event: ReactKeyboardEvent) =>
+  fieldPlaces.some((place) => place === shortcut.place) &&
+  shortcut.keys.every(chord) &&
+  textField(event.target);
+
 // stepMatches says whether one key of a shortcut is the key pressed.
 function stepMatches(step: string, event: KeyboardEvent | ReactKeyboardEvent): boolean {
-  const [modifier, key] = step.includes("+") && step.length > 1 ? step.split("+") : [];
+  const [modifier, key] = chord(step) ? step.split("+") : [];
   if (modifier !== undefined && key !== undefined) {
     const held = modifier === "Control" ? event.ctrlKey : event.metaKey;
     const other = modifier === "Control" ? event.metaKey : event.ctrlKey;
@@ -273,15 +303,25 @@ function typing(target: EventTarget | null): boolean {
   if (!(target instanceof Element)) {
     return false;
   }
-  if (target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement) {
+  return (
+    textField(target) ||
+    target instanceof HTMLSelectElement ||
+    target.closest('[contenteditable]:not([contenteditable="false"])') !== null
+  );
+}
+
+// textField says whether a key goes to a text field: a text area, or an input
+// that takes text rather than a check, a choice, a file, or a press.
+function textField(target: EventTarget | null): boolean {
+  if (target instanceof HTMLTextAreaElement) {
     return true;
   }
-  if (target instanceof HTMLInputElement) {
-    return !["checkbox", "radio", "button", "submit", "reset", "file", "image", "range"].includes(
+  return (
+    target instanceof HTMLInputElement &&
+    !["checkbox", "radio", "button", "submit", "reset", "file", "image", "range"].includes(
       target.type,
-    );
-  }
-  return target.closest('[contenteditable]:not([contenteditable="false"])') !== null;
+    )
+  );
 }
 
 // composing says whether a key is an input method's, while it composes text:
@@ -290,18 +330,6 @@ function typing(target: EventTarget | null): boolean {
 // browser does while composing.
 export const composing = (event: ReactKeyboardEvent) =>
   event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229;
-
-// sendsByEnter says whether a key is Enter alone, typed into one of the
-// composer's text boxes, which sends while the operator chose that it does,
-// though not as it repeats (useFieldShortcuts). Shift+Enter, like Enter
-// elsewhere in its form, such as on a button, is the browser's.
-const sendsByEnter = (event: ReactKeyboardEvent) =>
-  event.key === "Enter" &&
-  !event.shiftKey &&
-  !event.ctrlKey &&
-  !event.altKey &&
-  !event.metaKey &&
-  event.target instanceof HTMLTextAreaElement;
 
 // overlaid says whether a dialog or an options menu is open, which takes the
 // keys for itself, the composer's own included.
@@ -316,9 +344,6 @@ const heldBack = (event: KeyboardEvent) =>
 interface Keyboard {
   on: boolean;
   setOn: (on: boolean) => void;
-  // Whether Enter sends from the composer, and a way to choose it.
-  enterSends: boolean;
-  setEnterSends: (enterSends: boolean) => void;
   showHelp: () => void;
   // register gives a shortcut its action, through a getter of the latest,
   // in the area of the page its place holds, if it names one, until the
@@ -344,19 +369,15 @@ function useKeyboardContext(): Keyboard {
 }
 
 // useKeyboard gives whether the shortcuts are on, a way to turn them on or
-// off, whether Enter sends from the composer, a way to choose it, and a way
-// to show their overlay.
-export function useKeyboard(): Pick<
-  Keyboard,
-  "on" | "setOn" | "enterSends" | "setEnterSends" | "showHelp"
-> {
+// off, and a way to show their overlay.
+export function useKeyboard(): Pick<Keyboard, "on" | "setOn" | "showHelp"> {
   return useKeyboardContext();
 }
 
 // useShortcuts gives a place's shortcuts their actions, all of them, while
 // the calling component, the place's view, is mounted. The actions may change
 // on every render; the latest given acts.
-export function useShortcuts<P extends Exclude<ShortcutPlace, "Anywhere" | "Composer">>(
+export function useShortcuts<P extends Exclude<ShortcutPlace, "Anywhere" | FieldPlace>>(
   _place: P,
   actions: PlaceActions<P>,
 ): void {
@@ -381,38 +402,30 @@ function useRegistered<P extends ShortcutPlace>(
   }, [register, ids, area]);
 }
 
-// useFieldShortcuts gives the composer's form a key handler for the
-// shortcuts that act within its fields, all of them, while the shortcuts are
-// on and no dialog or menu is open, such as Attach's within the form; and,
-// while the operator chose that Enter sends, for Enter in its text boxes,
-// which does what its Send shortcut does, the shortcuts on or off.
-export function useFieldShortcuts(
-  _place: "Composer",
-  actions: PlaceActions<"Composer">,
+// useFieldShortcuts gives a place whose shortcuts act within its text
+// fields, the composer's form or an ask card's field, a key handler for those
+// shortcuts, all of them, while no dialog or menu is open, such as Attach's
+// within the composer's form: each while the shortcuts are on, anywhere in
+// the place, and with them off only as staysOn allows.
+export function useFieldShortcuts<P extends FieldPlace>(
+  _place: P,
+  actions: PlaceActions<P>,
 ): (event: ReactKeyboardEvent) => void {
-  const { on, enterSends } = useKeyboardContext();
+  const { on } = useKeyboardContext();
   return (event) => {
     if (event.defaultPrevented || composing(event) || overlaid()) {
       return;
     }
-    if (enterSends && sendsByEnter(event)) {
-      // A held Enter sends once, and its repeats type nothing: one that
-      // began as Shift+Enter, Shift then let go, or one after a send that
-      // failed, would otherwise send.
-      event.preventDefault();
-      if (!event.repeat) {
-        actions.send(event.key);
-      }
-      return;
-    }
-    if (!on) {
-      return;
-    }
     for (const [id, action] of Object.entries(actions) as [ShortcutId, ShortcutAction][]) {
       const shortcut: Shortcut = shortcuts[id];
-      if (shortcut.keys.some((key) => stepMatches(key, event))) {
+      if (
+        (on || staysOn(shortcut, event)) &&
+        shortcut.keys.some((key) => stepMatches(key, event))
+      ) {
         event.preventDefault();
-        action(event.key);
+        if (!(shortcut.once === true && event.repeat)) {
+          action(event.key);
+        }
         return;
       }
     }
@@ -424,7 +437,6 @@ export function useFieldShortcuts(
 // the help overlay, which shows the shortcuts whether or not they are on.
 export function KeyboardProvider({ children }: { children: ReactNode }) {
   const [on, setOn] = useDeviceChoice(shortcutsChoice, true);
-  const [enterSends, setEnterSends] = useDeviceChoice(enterSendsChoice, false);
   // Each shortcut's action, and its place's area, by its id.
   const actions = useRef(new Map<ShortcutId, { action: () => ShortcutAction; area?: Area }>());
   const [helpOpen, setHelpOpen] = useState(false);
@@ -515,7 +527,7 @@ export function KeyboardProvider({ children }: { children: ReactNode }) {
   }, [on]);
 
   return (
-    <KeyboardContext.Provider value={{ on, setOn, enterSends, setEnterSends, showHelp, register }}>
+    <KeyboardContext.Provider value={{ on, setOn, showHelp, register }}>
       {children}
       {helpOpen && <ShortcutsHelp on={on} onClose={() => setHelpOpen(false)} />}
     </KeyboardContext.Provider>
@@ -580,7 +592,7 @@ function ShortcutsHelp({ on, onClose }: { on: boolean; onClose: () => void }) {
       <p>
         {on
           ? "Single keys act while focus is outside a text field. Turn them off in "
-          : "Keyboard shortcuts are off in this browser. Turn them on in "}
+          : "Keyboard shortcuts are off in this browser, apart from Ctrl+Enter or Cmd+Enter to send. Turn them on in "}
         <Link to={keyboardSettingsHref}>Settings, under Keyboard</Link>.
       </p>
       {shortcutPlaces.map((place) => (

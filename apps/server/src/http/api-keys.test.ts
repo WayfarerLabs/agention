@@ -5,13 +5,19 @@ import {
   type ApiKeySummary,
   formatTimestamp,
   maxApiKeys,
+  type Scope,
 } from "@wayfarerlabs/agention-api";
 import { createHash } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { createApiKey } from "../auth/api-keys.ts";
+import { ApiError } from "../errors.ts";
+import { createStore, type Store } from "../store/index.ts";
 import { hour } from "../store/test-fixture.ts";
+import { grantable } from "./general-operations.ts";
 import { codeOf, Harness } from "./test-harness.ts";
 
 const day = 24 * hour;
+const grantable_scopes = [...grantable];
 
 let harness: Harness;
 
@@ -38,8 +44,28 @@ describe("creating a key", () => {
       created_at: formatTimestamp(harness.fixture.now),
     } satisfies ApiKeySummary);
     const listed = await list();
-    expect(listed).toEqual({ keys: [created.key], recent: true });
+    expect(listed).toEqual({ keys: [created.key], recent: true, grantable_scopes });
     expect(JSON.stringify(listed)).not.toContain(created.secret);
+  });
+
+  it("holds a key to the store's grantable scopes, and a store given none creates no key", () => {
+    const create = (store: Store, scopes: Scope[]) => {
+      try {
+        createApiKey(store, harness.fixture.operator, {
+          name: "store",
+          scopes,
+          expiry: { kind: "none" },
+        });
+        return "ok";
+      } catch (error) {
+        return error instanceof ApiError ? [error.code, error.field] : error;
+      }
+    };
+    const { store } = harness.fixture;
+    expect(create(store, ["keys:write"])).toEqual(["invalid_input", "scopes"]);
+    expect(create(store, ["threads:read"])).toBe("ok");
+    const givenNone = createStore(harness.fixture.db, { clock: () => harness.fixture.now });
+    expect(create(givenNone, ["threads:read"])).toEqual(["invalid_input", "scopes"]);
   });
 
   it("stores only the secret's hash", async () => {
@@ -117,7 +143,7 @@ describe("creating a key", () => {
     expect(codeOf(await revoke(key.id))).toBe("not_allowed");
     // Without a recent sign-in, revoking tells nothing of which keys exist.
     expect(codeOf(await revoke(key.id + 1))).toBe("not_allowed");
-    expect(await list()).toEqual({ keys: [key], recent: false });
+    expect(await list()).toEqual({ keys: [key], recent: false, grantable_scopes });
     harness.signIn();
     expect(codeOf(await revoke(key.id))).toBe("ok");
   });
@@ -168,7 +194,7 @@ describe("expired keys", () => {
 });
 
 describe("key management", () => {
-  it("is only on the web mount, which no key can call", async () => {
+  it("is a general operation the policy refuses to every key", async () => {
     const { secret } = await harness.createKey(["threads:write", "sessions:write"]);
     for (const [method, path] of [
       ["GET", "/keys"],

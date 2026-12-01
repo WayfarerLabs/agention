@@ -57,11 +57,11 @@ it("keeps every secret and all content out of the log", async () => {
 
   // An agent's writes, with a marker in each content field, and its token.
   const agent = await harness.approvedAgent("builder", "main");
-  const file = await uploaded(harness, "agent", agent, Buffer.from(`${marker}-bytes`), {
+  const file = await uploaded(harness, "session", agent, Buffer.from(`${marker}-bytes`), {
     name: `${marker}-file.txt`,
   });
   keep(await harness.token(agent));
-  const created = await harness.agent(
+  const created = await harness.signed(
     agent,
     "POST",
     "/s/builder/main/threads",
@@ -77,18 +77,22 @@ it("keeps every secret and all content out of the log", async () => {
     }),
   );
   expect(codeOf(created)).toBe("ok");
-  await harness.agent(agent, "POST", "/s/builder/main/status", {
+  await harness.signed(agent, "POST", "/s/builder/main/status", {
     title: `${marker}-status-title`,
     goal: `${marker}-goal`,
     note: `${marker}-status-note`,
   });
 
   // The operator's, through the browser and a key.
-  const answered = await harness.web("POST", "/s/builder/main/threads/1/messages", {
-    request_id: "o-1",
-    seen_through: 1,
-    answers: [{ ask: 1, text: `${marker}-answer` }],
-  });
+  const answered = await harness.web(
+    "POST",
+    `/t/${harness.threadId("builder", "main", 1)}/messages`,
+    {
+      request_id: "o-1",
+      seen_through: 1,
+      answers: [{ ask: 1, text: `${marker}-answer` }],
+    },
+  );
   expect(codeOf(answered)).toBe("ok");
   const { secret } = await harness.createKey(["threads:write"]);
   keep(secret, hashOfSecret(secret));
@@ -156,7 +160,7 @@ it("keeps every secret and all content out of the log", async () => {
   // A key's refusal, which the log records, with a marker in its path and
   // its body.
   const { secret: reader } = await harness.createKey(["threads:read"]);
-  const refused = await harness.operator(reader, "POST", `/s/${marker}/main/threads/1/read`, {
+  const refused = await harness.operator(reader, "POST", `/t/${marker}/read`, {
     through: 1,
     x: marker,
   });

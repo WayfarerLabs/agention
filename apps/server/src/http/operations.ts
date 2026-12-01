@@ -6,7 +6,9 @@ import { refusedActivity } from "../audit/actions.ts";
 import type { FailureRecorder } from "../audit/record.ts";
 import { ApiError } from "../errors.ts";
 import { holds, type Identity, scopeRefused } from "../identity.ts";
-import type { Store } from "../store/index.ts";
+import { admitCall } from "../policy.ts";
+import type { Store, VoiceEnvironment } from "../store/index.ts";
+import type { TranscriptionProvider } from "../transcription/provider.ts";
 import { parse, parseBody, parseQuery, type Schema } from "./input.ts";
 
 // An operation is a route declared once, with its schemas, so that both the
@@ -32,6 +34,9 @@ export interface BytesBody {
   bytes: "body";
   // What the request's bytes and headers are, for the documentation.
   description: string;
+  // The media types the bytes may be sent as, for the documentation; any type
+  // at all when left out.
+  types?: readonly string[];
 }
 
 // An answer of bytes, which a request may ask for one range of, with Range,
@@ -72,20 +77,21 @@ export interface Declaration {
   response: DescribedSchema<unknown> | BytesAnswer;
 }
 
-// What an operation's handler runs with: the store, who is calling, and the
-// input its schemas parsed. signal aborts when the client goes away or the
-// server shuts down, for an operation that waits. request is the request
-// itself, which only an operation whose body or answer is bytes reads, and
-// log is where it writes a failure it carries on past. dropConnection ends
-// the connection the request arrived on at once, for an answer of bytes that
-// fails after it started, so its client sees the answer cut short rather
-// than ended; it is undefined when the app answers in process, through
-// app.request, with no connection. refused records a refusal of a known API
-// key that such an answer meets once it has started, as a download's later
-// chunk meets a key revoked since, which its client sees only as the answer
-// cut short.
+// What an operation's handler runs with: the store, the server's configuration,
+// who is calling, and the input its schemas parsed. signal aborts when the
+// client goes away or the server shuts down, for an operation that waits.
+// request is the request itself, which only an operation whose body or answer
+// is bytes reads, and log is where it writes a failure it carries on past.
+// dropConnection ends the connection the request arrived on at once, for an
+// answer of bytes that fails after it started, so its client sees the answer
+// cut short rather than ended; it is undefined when the app answers in process,
+// through app.request, with no connection. refused records a refusal of a known
+// API key that such an answer meets once it has started, as a download's later
+// chunk meets a key revoked since, which its client sees only as the answer cut
+// short.
 export interface OperationInput<P, Q, B> {
   store: Store;
+  services: Services;
   identity: Identity;
   params: P;
   query: Q;
@@ -95,6 +101,15 @@ export interface OperationInput<P, Q, B> {
   log: (message: string) => void;
   dropConnection: (() => void) | undefined;
   refused: (error: unknown) => void;
+}
+
+// The server's configuration the operations read, beside the store: the voice
+// settings its environment supplies, the transcription provider's client, and
+// its push public key, base64url, which a browser subscribes with.
+export interface Services {
+  voiceEnvironment: VoiceEnvironment;
+  transcription: TranscriptionProvider;
+  pushPublicKey: string;
 }
 
 // Operation is a declaration with the handler that answers it.
@@ -132,6 +147,8 @@ export function operation<P, Q, B, R, S extends Scope | undefined = undefined>(
 
 export interface MountOptions<E extends IdentityEnv = IdentityEnv> {
   store: Store;
+  // The server's configuration, which some operations read.
+  services: Services;
   // Aborts when the server shuts down, ending the operations that wait.
   shutdown: AbortSignal;
   // Where a failure an operation carries on past is written.
@@ -144,8 +161,10 @@ export interface MountOptions<E extends IdentityEnv = IdentityEnv> {
 }
 
 // addOperations adds a route for each operation to a mount. Each
-// authenticates first, then refuses an identity without the operation's scope
-// as not_found, as if the operation did not exist, before reading any input;
+// authenticates first, then asks the authorization policy whether the
+// identity may call the operation, and refuses an identity without the
+// operation's scope as not_found, as if the operation did not exist, before
+// reading any input;
 // then it reads the path, the query and a JSON body through their schemas, in
 // that order, and answers what the handler returns, as JSON unless the
 // operation answers bytes. A GET route answers HEAD too, without a body. A
@@ -170,8 +189,9 @@ export function addOperations<E extends IdentityEnv>(
   }
 }
 
-// recordRefusal records a refusal of a known API key, for a scope or as
-// revoked or expired since it authenticated, within the key's own budget,
+// recordRefusal records a refusal of a known API key, for a scope, by the
+// authorization policy, or as revoked or expired since it authenticated,
+// within the key's own budget,
 // which authenticating spent. One met once the answer started was answered
 // with no status of its own.
 function recordRefusal(
@@ -187,9 +207,9 @@ function recordRefusal(
   const { code } = error.refusal;
   recordFailure(
     { kind: "identity", identity },
-    code === "scope"
+    code === "scope" || code === "policy"
       ? {
-          action: "authorizeScope",
+          action: code === "scope" ? "authorizeScope" : "admitCall",
           operation: each.name,
           activity: refusedActivity(each.name, identity.origin.method),
         }
@@ -199,8 +219,8 @@ function recordRefusal(
   );
 }
 
-// answer runs an operation for an authenticated identity: the scope, then
-// the input, then the handler.
+// answer runs an operation for an authenticated identity: the policy, the
+// scope, then the input, then the handler.
 async function answer<E extends IdentityEnv>(
   c: Context<E>,
   each: Operation,
@@ -208,6 +228,7 @@ async function answer<E extends IdentityEnv>(
   options: MountOptions<E>,
 ): Promise<Response> {
   const { store, shutdown, log } = options;
+  admitCall(identity, { group: "general", name: each.name }, store.clock());
   if (each.scope !== undefined && !holds(identity, each.scope)) {
     throw scopeRefused(identity);
   }
@@ -220,6 +241,7 @@ async function answer<E extends IdentityEnv>(
   const outgoing = (c.env as HttpBindings | undefined)?.outgoing;
   const result = await each.handler({
     store,
+    services: options.services,
     identity,
     params,
     query,

@@ -2,8 +2,9 @@
 
 # ============================================================================
 # check-agent-compatibility.sh: the agent compatibility gate, every released
-# bridge against the agent routes at HEAD, as CONTRIBUTING.md "The agent API"
-# describes. It needs the release tags and network access.
+# bridge against the server at HEAD, refused if it calls the agent API and
+# driven through every tool if it calls the general API, as CONTRIBUTING.md
+# "The agent API" describes. It needs the release tags and network access.
 # ============================================================================
 
 set -euo pipefail

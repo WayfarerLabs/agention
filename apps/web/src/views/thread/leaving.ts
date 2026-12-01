@@ -50,10 +50,7 @@ function goToNeighbor(
     if (sent !== undefined) {
       leaveNotice(sent, "thread");
     }
-    navigate(threadHref(thread.agent, thread.session, thread.number), {
-      replace,
-      state: { from },
-    });
+    navigate(threadHref(thread.id), { replace, state: { from } });
   }
 }
 
@@ -179,7 +176,7 @@ export function useLeaving({
     const found = await finding.run(async () => {
       let view = currentListView();
       for (let asked = 1; ; asked += 1) {
-        const thread = await neighborIn(view, target, direction);
+        const thread = await neighborIn(view, target.id, direction);
         const now = currentListView();
         if (!stillOpen() || listHref(now) === listHref(view)) {
           return { thread, from: listHref(view) };

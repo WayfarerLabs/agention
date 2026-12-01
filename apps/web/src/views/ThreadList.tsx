@@ -347,12 +347,7 @@ function ListBody({
                 {view.group === undefined ? (
                   <ul className="threads">
                     {rows.map((thread) => (
-                      <ThreadRow
-                        key={`${thread.agent}/${thread.session}/${thread.number}`}
-                        thread={thread}
-                        level={2}
-                        list={list}
-                      />
+                      <ThreadRow key={thread.id} thread={thread} level={2} list={list} />
                     ))}
                   </ul>
                 ) : (

@@ -13,7 +13,7 @@ everything else still names the origin.
 TLS stays end to end. The tunnel carries the bridge's TLS connection to whatever serves the origin,
 and the bridge checks the certificate against the origin's host name, as it does without a tunnel.
 Authentication is unchanged: agents register, and you approve them, as anywhere else. While the
-tunnel is up, every user on the agent machine can reach the server's sign-in page and agent API
+tunnel is up, every user on the agent machine can reach the server's sign-in page and general API
 through its port, even a server otherwise reachable only on a private network; as from anywhere
 else, a registration still waits for your approval, and nothing can be read without an approved key
 or your passkey. While the tunnel is down, anyone on the agent machine can listen at its port, but

@@ -22,7 +22,7 @@ import { needingRecent, RecentSignIn } from "./RecentSignIn.tsx";
 import type { SectionProps } from "./sections.ts";
 
 // Settings' API keys: the keys a program the operator runs holds to call the
-// operator API as them, within each key's scopes. The section lists every
+// general API as them, within each key's scopes. The section lists every
 // key, with its scopes, when it was created, expires and was last used, and
 // any the server still lists revoked or expired. The operator creates a key,
 // whose secret shows once, in this page's memory only, until they dismiss
@@ -99,8 +99,8 @@ function ApiKeys({
   return (
     <>
       <p>
-        An API key lets a program you run call Agention&apos;s operator API as you, within the
-        scopes you give it.
+        An API key lets a program you run call Agention&apos;s general API as you, within the scopes
+        you give it.
       </p>
       {data.keys.length === 0 ? (
         <p className="empty">No API keys yet.</p>
@@ -121,6 +121,7 @@ function ApiKeys({
       )}
       {creating ? (
         <ApiKeyForm
+          grantable={data.grantable_scopes}
           recent={data.recent}
           recentHint={recentHint}
           refresh={refresh}

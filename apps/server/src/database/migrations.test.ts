@@ -38,7 +38,9 @@ const frozen = [
   "6134294d0cb9659e8681219e44023e5de4baf275e9eb32c7cc71e05d1d66c345",
   // 14, messages that settle their thread.
   "d185ca9425557a32af92c492a90b51a4bd7ca93d7abd2718b7861f8acc460994",
-  // 15, monitoring: check-in versions, background requests and monitor reports.
+  // 15, the method each message was written with.
+  "e04c76c16d9d8a0f9dec71a55e7472f55a5a7b6df3fc264dec68f26afb32667c",
+  // 16, monitoring: check-in versions, background requests and monitor reports.
   "b958e1ecf5095efe77bd51722d8a6a58daaa32a7e840211067d9f98733415aa8",
 ];
 

@@ -4,8 +4,7 @@
 // built from its identifiers, on the worker's own origin. It loads no schema
 // library, so it stays a few kilobytes, which browsers fetch whole at each
 // start of the web UI: it checks what it reads by hand, in push-data.ts.
-import type { OpenThreadMessage } from "@wayfarerlabs/agention-api";
-import { matchRoute, threadHref } from "../routes.ts";
+import { matchRoute } from "../routes.ts";
 import { payloadOf, reasonWords, threadOf } from "./push-data.ts";
 
 declare const self: ServiceWorkerGlobalScope;
@@ -20,18 +19,18 @@ async function show(data: PushMessageData | null): Promise<void> {
     // A push must always show something, or browsers revoke the permission.
     return self.registration.showNotification("Agention", { body: "Something needs you" });
   }
-  const { agent, session, thread, title, why } = payload;
+  const { thread, title, why } = payload;
   // The tag is the thread, so a later notification of it replaces this one
   // where the browser honors tags; it alerts again, since a thread notifies
   // again only once it was read.
   const options: ReplacingOptions = {
     body: reasonWords[why],
-    tag: `${agent}/${session}/${thread}`,
+    tag: thread.tag,
     renotify: true,
-    data: { agent, session, thread },
+    data: thread.data,
     icon: "/icons/192.png",
   };
-  return self.registration.showNotification(title, options);
+  return self.registration.showNotification(thread.heading(title), options);
 }
 
 // The Notifications API's renotify, which TypeScript's library leaves out:
@@ -55,7 +54,7 @@ const showsWebUi = (client: WindowClient) =>
 // first, by telling it which, or else in a new window at the thread's route.
 async function open(data: unknown): Promise<void> {
   const target = threadOf(data);
-  const path = target === undefined ? "/" : threadHref(target.agent, target.session, target.thread);
+  const path = target === undefined ? "/" : target.href;
   const windows = (await self.clients.matchAll({ type: "window", includeUncontrolled: true }))
     .filter((client): client is WindowClient => "focus" in client)
     .filter(showsWebUi);
@@ -66,7 +65,6 @@ async function open(data: unknown): Promise<void> {
   }
   await client.focus();
   if (target !== undefined) {
-    const message: OpenThreadMessage = { type: "open-thread", ...target };
-    client.postMessage(message);
+    client.postMessage(target.message);
   }
 }

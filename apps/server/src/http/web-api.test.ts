@@ -31,10 +31,13 @@ const day = 24 * hour;
 let harness: Harness;
 let agent: AgentKey;
 
+// Its subject is the operator's whole list, its counts, and every session and
+// registration, so it starts with no other session's threads (otherThreads);
+// a test of addressing threads makes another session's threads itself.
 beforeEach(async () => {
-  harness = new Harness();
+  harness = new Harness({ otherThreads: 0 });
   agent = await harness.approvedAgent("builder", "main");
-  await harness.agent(agent, "POST", "/s/builder/main/threads", newThread("r-1"));
+  await harness.signed(agent, "POST", "/s/builder/main/threads", newThread("r-1"));
 });
 
 afterEach(() => {
@@ -42,7 +45,7 @@ afterEach(() => {
 });
 
 const markRead = (options = {}) =>
-  harness.web("POST", "/s/builder/main/threads/1/read", { through: 1 }, options);
+  harness.web("POST", `/t/${harness.threadId("builder", "main", 1)}/read`, { through: 1 }, options);
 
 describe("the browser session", () => {
   it("reports the signed-in operator and the CSRF token", async () => {
@@ -131,7 +134,7 @@ describe("changes from the browser", () => {
     ["two Origin values", { origin: `${origin}, ${origin}` }],
   ])("are refused with %s", async (_, options) => {
     const changes: [string, unknown][] = [
-      ["/s/builder/main/threads/1/read", { through: 1 }],
+      [`/t/${harness.threadId("builder", "main", 1)}/read`, { through: 1 }],
       ["/groups", { name: "Work" }],
       ["/s/builder/main/tags", { tags: ["infra"] }],
       ["/agents/builder/tags", { tags: ["infra"] }],
@@ -155,7 +158,7 @@ describe("changes from the browser", () => {
   });
 
   it("do not need a CSRF token to read", async () => {
-    for (const path of ["/s/builder/main/threads/1", "/passkeys"]) {
+    for (const path of [`/t/${harness.threadId("builder", "main", 1)}`, "/passkeys"]) {
       const response = await harness.web("GET", path, undefined, { csrf: null, origin: null });
       expect([path, codeOf(response)]).toEqual([path, "ok"]);
     }
@@ -164,12 +167,26 @@ describe("changes from the browser", () => {
 
 describe("marking a thread unread", () => {
   const markUnread = (options = {}) =>
-    harness.web("POST", "/s/builder/main/threads/1/unread", { from: 1 }, options);
+    harness.web(
+      "POST",
+      `/t/${harness.threadId("builder", "main", 1)}/unread`,
+      { from: 1 },
+      options,
+    );
 
-  it("lowers the operator's cursor and answers both cursors", async () => {
+  it("lowers the operator's read mark and answers both participants'", async () => {
     expect(codeOf(await markRead())).toBe("ok");
     const response = await markUnread();
-    expect(response.body).toEqual({ cursors: { requester: 1, audience: 0 } });
+    expect(response.body).toEqual({
+      participants: [
+        {
+          actor: { kind: "session", agent: "builder", session: "main" },
+          role: "requester",
+          read_through: 1,
+        },
+        { actor: { kind: "person", name: "operator" }, role: "audience", read_through: 0 },
+      ],
+    });
   });
 
   it("needs the CSRF token, as every change does", async () => {
@@ -178,24 +195,27 @@ describe("marking a thread unread", () => {
 });
 
 describe("acting on many threads", () => {
-  const named = { agent: "builder", session: "main", thread: 1 };
+  // builder/main's thread, by its number within the session.
+  const named = (number: number, agent = "builder") => ({
+    thread_id: harness.threadId(agent, "main", number),
+  });
 
   it("declines the asks open to the operator, marks read and archives, and reports what it kept", async () => {
-    await harness.agent(
+    await harness.signed(
       agent,
       "POST",
       "/s/builder/main/threads",
       newThread("r-2", { asks: [{ question: "Ship it?" }] }),
     );
-    await harness.agent(
+    await harness.signed(
       agent,
       "POST",
       "/s/builder/main/threads",
       newThread("r-3", { asks: [{ question: "Merge it?" }] }),
     );
-    const thread = (number: number, through: number) => ({ ...named, thread: number, through });
+    const thread = (number: number, through: number) => ({ ...named(number), through });
     // Thread 3 moved on since the list showed it.
-    await harness.agent(agent, "POST", "/s/builder/main/threads/3/messages", {
+    await harness.signed(agent, "POST", `/t/${harness.threadId("builder", "main", 3)}/messages`, {
       request_id: "r-4",
       seen_through: 1,
       text: "Or not?",
@@ -205,28 +225,28 @@ describe("acting on many threads", () => {
       threads: [thread(1, 1), thread(2, 1)],
     });
     expect(archived.body).toEqual({
-      acted: [named],
+      acted: [named(1)],
       declined: [],
-      kept: [{ ...named, thread: 2, open_asks: [1] }],
+      kept: [{ ...named(2), open_asks: [1] }],
     });
     const declined = await harness.web("POST", "/threads/actions", {
       action: "decline_read_and_archive",
       threads: [thread(2, 1), thread(3, 1)],
     });
     expect(declined.body).toEqual({
-      acted: [{ ...named, thread: 2 }],
-      declined: [{ ...named, thread: 2, asks: [1] }],
-      kept: [{ ...named, thread: 3, open_asks: [1] }],
+      acted: [named(2)],
+      declined: [{ ...named(2), asks: [1] }],
+      kept: [{ ...named(3), open_asks: [1] }],
     });
     // The agent reads the operator's decline.
-    const read = await harness.agent(agent, "GET", "/s/builder/main/threads/2");
+    const read = await harness.signed(agent, "GET", `/t/${harness.threadId("builder", "main", 2)}`);
     expect((read.body as ThreadGetResult).messages.at(-1)).toMatchObject({
       seq: 2,
       author: { kind: "person" },
       answers: [{ ask: 1, declined: true }],
     });
     expect((await harness.web("GET", "/threads")).body).toMatchObject({
-      threads: [{ number: 3 }],
+      threads: [{ id: harness.threadId("builder", "main", 3) }],
       total: 1,
     });
     // Each thread is named once, through a message.
@@ -260,12 +280,12 @@ describe("acting on many threads", () => {
     expect(codeOf(stale)).toBe("stale");
     expect((stale.body as ErrorBody).error.field).toBe("expected");
     expect((await matching({ agent: ["reviewer"], unread: true }, {}, 1)).body).toEqual({
-      acted: [{ ...named, agent: "reviewer" }],
+      acted: [named(1, "reviewer")],
       declined: [],
       kept: [],
     });
     expect((await harness.web("GET", "/threads?unread=true")).body).toMatchObject({
-      threads: [{ agent: "builder", number: 1 }],
+      threads: [{ agent: "builder", id: harness.threadId("builder", "main", 1) }],
     });
     expect(codeOf(await matching({}, { csrf: null }))).toBe("unauthenticated");
     const refused = await matching({ priority: ["high", "high"] });
@@ -284,8 +304,8 @@ describe("acting on many threads", () => {
 });
 
 describe("the operator's views", () => {
-  const named = { agent: "builder", session: "main", thread: 1 };
-  const shown = { ...named, through: 1 };
+  // builder/main's thread 1, read as the test runs.
+  const id = () => harness.threadId("builder", "main", 1);
 
   it("list threads with their total, and mark them read and archive them in bulk", async () => {
     const list = await harness.web(
@@ -293,7 +313,7 @@ describe("the operator's views", () => {
       "/threads?unread=true&agent=builder&session=builder/main&sort=latest&reverse=true",
     );
     expect(list.body).toEqual({
-      threads: [expect.objectContaining({ number: 1 })],
+      threads: [expect.objectContaining({ id: id() })],
       total: 1,
       as_of: expect.any(String),
     });
@@ -302,7 +322,7 @@ describe("the operator's views", () => {
       "GET",
       "/threads?agent=reviewer&agent=builder&session=builder/main&session=builder/side",
     );
-    expect(several.body).toMatchObject({ threads: [{ number: 1 }], total: 1 });
+    expect(several.body).toMatchObject({ threads: [{ id: id() }], total: 1 });
     // So do topics, each with its session.
     const topics = await harness.web(
       "GET",
@@ -312,7 +332,7 @@ describe("the operator's views", () => {
     // Status and read by agent filter by the thread's roll-up and its
     // session's reading and presence.
     const none = await harness.web("GET", "/threads?status=none");
-    expect(none.body).toMatchObject({ threads: [{ number: 1, status: "none" }], total: 1 });
+    expect(none.body).toMatchObject({ threads: [{ id: id(), status: "none" }], total: 1 });
     expect((await harness.web("GET", "/threads?status=open")).body).toMatchObject({ total: 0 });
     expect((await harness.web("GET", "/threads?agent_read=stranded")).body).toMatchObject({
       total: 0,
@@ -339,13 +359,26 @@ describe("the operator's views", () => {
       expect(codeOf(refused)).toBe("invalid_input");
       expect((refused.body as ErrorBody).error.field).toBe(field);
     }
+    const shown = { thread_id: id(), through: 1 };
     const reads = await harness.web("POST", "/reads", { threads: [shown] });
     expect(reads.body).toEqual({
-      threads: [{ ...named, cursors: { requester: 1, audience: 1 } }],
+      threads: [
+        {
+          thread_id: id(),
+          participants: [
+            {
+              actor: { kind: "session", agent: "builder", session: "main" },
+              role: "requester",
+              read_through: 1,
+            },
+            { actor: { kind: "person", name: "operator" }, role: "audience", read_through: 1 },
+          ],
+        },
+      ],
     });
     const archives = await harness.web("POST", "/archives", { threads: [shown] });
     expect(archives.body).toEqual({
-      archived: [{ ...named, marks: { read_through: 1, archived_through: 1 } }],
+      archived: [{ thread_id: id(), marks: { read_through: 1, archived_through: 1 } }],
       skipped: [],
     });
     expect((await harness.web("GET", "/threads")).body).toMatchObject({ threads: [] });
@@ -365,7 +398,7 @@ describe("the operator's views", () => {
       harness.web("GET", `/threads?session=builder/main&sort=due&group=${group}`);
     const rollup = { threads: 1, unread: 1, blocked: false, archived: false };
     expect((await grouped("topic")).body).toMatchObject({
-      threads: [{ number: 1 }],
+      threads: [{ id: id() }],
       total: 1,
       groups: {
         sessions: [
@@ -408,7 +441,7 @@ describe("the operator's views", () => {
 });
 
 describe("the sessions view", () => {
-  const report = (body: unknown) => harness.agent(agent, "POST", "/s/builder/main/status", body);
+  const report = (body: unknown) => harness.signed(agent, "POST", "/s/builder/main/status", body);
 
   it("lists each agent's sessions with their status and unread updates", async () => {
     await report({ state: "working", title: "Retire invoices", goal: "Drop the table" });
@@ -489,7 +522,7 @@ describe("the sessions view", () => {
   it("starts the operator's thread on a session, which the session's next wait reports", async () => {
     const start = { request_id: "o-1", title: "Rebase onto main", text: "Main moved." };
     const started = await harness.web("POST", "/s/builder/main/threads", start);
-    expect(started.body).toEqual({ number: 2, seq: 1 });
+    expect(started.body).toEqual({ thread_id: harness.threadId("builder", "main", 2), seq: 1 });
     expect((await harness.web("POST", "/s/builder/main/threads", start)).body).toEqual(
       started.body,
     );
@@ -498,9 +531,9 @@ describe("the sessions view", () => {
       text: "Main moved again.",
     });
     expect(codeOf(conflict)).toBe("request_id_conflict");
-    const waited = await harness.agent(agent, "GET", "/s/builder/main/wait?wait=0");
+    const waited = await harness.signed(agent, "GET", "/s/builder/main/wait?wait=0");
     expect((waited.body as WaitResult).threads).toMatchObject([
-      { number: 2, title: "Rebase onto main", unread: 1 },
+      { id: harness.threadId("builder", "main", 2), title: "Rebase onto main", unread: 1 },
     ]);
     const refused = await harness.web("POST", "/s/builder/main/threads", {
       ...start,
@@ -513,24 +546,34 @@ describe("the sessions view", () => {
     ]);
   });
 
-  it("starts the operator's thread with no asks, topic or references, whatever its body carries", async () => {
+  it("starts the operator's thread with its references, refusing the requester's asks and topic", async () => {
+    const start = { request_id: "o-parts", title: "Look at this", text: "Please look." };
+    for (const [field, value] of [
+      ["asks", [{ question: "Ship it?" }]],
+      ["topic", "release"],
+    ] as const) {
+      const refused = await harness.web("POST", "/s/builder/main/threads", {
+        ...start,
+        [field]: value,
+      });
+      expect([field, codeOf(refused)]).toEqual([field, "not_allowed"]);
+    }
+    const reference = { label: "The pull request", url: "https://example.com/pull/1" };
     const started = await harness.web("POST", "/s/builder/main/threads", {
-      request_id: "o-parts",
-      title: "Look at this",
-      text: "Please look.",
-      asks: [{ question: "Ship it?" }],
-      topic: "release",
-      references: [{ label: "The pull request", url: "https://example.com/pull/1" }],
+      ...start,
+      references: [reference],
     });
     expect(codeOf(started)).toBe("ok");
-    const { number } = started.body as WriteResult;
-    const read = (await harness.web("GET", `/s/builder/main/threads/${number}`))
-      .body as ThreadGetResult;
+    const { thread_id: id } = started.body as WriteResult;
+    const read = (await harness.web("GET", `/t/${id}`)).body as ThreadGetResult;
     expect(read.thread).not.toHaveProperty("topic");
     expect(read.thread.open_asks.count).toBe(0);
-    expect(read.messages[0]).toMatchObject({ seq: 1, text: "Please look." });
-    expect(read.messages[0]).not.toHaveProperty("asks");
-    expect(read.messages[0]).not.toHaveProperty("references");
+    expect(read.messages[0]).toMatchObject({
+      seq: 1,
+      text: "Please look.",
+      references: [reference],
+      method: "passkey",
+    });
   });
 });
 
@@ -617,5 +660,24 @@ describe("groups and tags", () => {
         field,
       ]);
     }
+  });
+});
+
+describe("addresses from before threads were numbered across the system", () => {
+  it("no longer route a thread's operations, nor take a thread in a target by them", async () => {
+    for (const [method, path, body] of [
+      ["GET", "/s/builder/main/threads/1", undefined],
+      ["POST", "/s/builder/main/threads/1/read", { through: 1 }],
+      ["GET", "/s/builder/main/threads/1/neighbors", undefined],
+    ] as const) {
+      expect([path, codeOf(await harness.web(method, path, body))]).toEqual([path, "not_found"]);
+    }
+    const old = await harness.web("POST", "/reads", {
+      threads: [{ agent: "builder", session: "main", thread: 1, through: 1 }],
+    });
+    expect([codeOf(old), (old.body as ErrorBody).error.field]).toEqual([
+      "invalid_input",
+      "threads.0.thread_id",
+    ]);
   });
 });

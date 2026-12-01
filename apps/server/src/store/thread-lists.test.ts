@@ -17,14 +17,23 @@ import { createGroup, setAgentTags, setSessionGroup, setSessionTags } from "./gr
 import { archiveThread, markRead } from "./marks.ts";
 import { encodeCursor } from "./opaque-cursors.ts";
 import { revokeRegistration } from "./registrations.ts";
-import { type Agent, Fixture, hour, start as began, threadTarget } from "./test-fixture.ts";
-import { countThreads, ftsQuery, listSessionThreads, listThreads } from "./thread-lists.ts";
+import { type Agent, Fixture, hour, start as began, unusedThreadId } from "./test-fixture.ts";
+import {
+  countThreads,
+  ftsQuery,
+  listSessionThreads,
+  listThreads,
+  searchNumbers,
+} from "./thread-lists.ts";
+
+// Its subject is the operator's whole list, so it starts with no other session's threads
+// (otherThreads).
 
 let fixture: Fixture;
 let agent: Agent;
 
 beforeEach(() => {
-  fixture = new Fixture();
+  fixture = new Fixture({ otherThreads: 0 });
   agent = fixture.registerAgent("builder", "main");
 });
 
@@ -59,16 +68,17 @@ type ListedThread = ThreadList["threads"][number];
 
 // start begins a thread titled title in the agent's session, a millisecond
 // after the last, so newest-first order is the order of creation reversed.
+// It answers the thread's id.
 function start(title: string, fields: Record<string, unknown> = {}, from: Agent = agent) {
   fixture.advance(1);
-  return fixture.createThread(from, { title, ...fields }).number;
+  return fixture.createThread(from, { title, ...fields }).thread_id;
 }
 
 describe("the priority order", () => {
   it("ranks by highest priority, then blocking, then earliest answer-by, then oldest ask", () => {
     const at = (hours: number) => new Date(fixture.now + hours * hour).toISOString();
     start("normal, none");
-    fixture.write(agent.identity, threadTarget(agent, 1), { asks: [{ question: "q" }] });
+    fixture.write(agent.identity, fixture.threadTarget(agent, 1), { asks: [{ question: "q" }] });
     start("normal, late", { asks: [{ question: "q", answer_by: at(5) }] });
     start("normal, soon", { asks: [{ question: "q", answer_by: at(3) }] });
     start("normal, overdue", { asks: [{ question: "q", answer_by: at(1) }] });
@@ -76,7 +86,7 @@ describe("the priority order", () => {
     start("low, blocked", { asks: [{ question: "q", impact: "blocking", priority: "low" }] });
     start("urgent", { asks: [{ question: "q", priority: "urgent" }] });
     start("high, and a low ask", { asks: [{ question: "q", priority: "high" }] });
-    fixture.write(agent.identity, threadTarget(agent, 8), {
+    fixture.write(agent.identity, fixture.threadTarget(agent, 8), {
       asks: [{ question: "q", priority: "low", impact: "blocking" }],
     });
     start("nothing asked");
@@ -100,7 +110,7 @@ describe("the priority order", () => {
 
   it("ranks a thread by its most pressing open ask, not by its asks together", () => {
     start("urgent, and a low blocking ask", { asks: [{ question: "q", priority: "urgent" }] });
-    fixture.write(agent.identity, threadTarget(agent, 1), {
+    fixture.write(agent.identity, fixture.threadTarget(agent, 1), {
       asks: [{ question: "q", priority: "low", impact: "blocking" }],
     });
     start("urgent, blocking", {
@@ -114,7 +124,7 @@ describe("the priority order", () => {
     start("urgent", { asks: [{ question: "q", priority: "urgent", effort: "quick" }] });
     start("archived");
     start("latest");
-    archiveThread(fixture.store, fixture.operator, threadTarget(agent, 3), { through: 1 });
+    archiveThread(fixture.store, fixture.operator, fixture.threadTarget(agent, 3), { through: 1 });
     expect(titles(list({ effort: "quick" }))).toEqual(["urgent", "low"]);
     expect(titles(list())).toEqual(["urgent", "low", "latest"]);
     expect(titles(list({ include_archived: "true" }))).toEqual([
@@ -128,7 +138,7 @@ describe("the priority order", () => {
   it("pages in the same order as one page", () => {
     const at = (hours: number) => new Date(fixture.now + hours * hour).toISOString();
     for (let i = 0; i < 7; i++) {
-      const number = start(`thread ${i}`, {
+      const id = start(`thread ${i}`, {
         asks: [
           {
             question: "q",
@@ -140,21 +150,25 @@ describe("the priority order", () => {
       });
       // A second ask on some, which leads under some orders and filters.
       if ([0, 2, 3, 5].includes(i)) {
-        fixture.write(agent.identity, threadTarget(agent, number), {
-          asks: [
-            {
-              question: "q2",
-              priority: i % 2 === 0 ? "urgent" : "low",
-              effort: i === 0 ? "longer" : "quick",
-              ...(i === 0 ? {} : { answer_by: at(i + 1) }),
-            },
-          ],
-        });
+        fixture.write(
+          agent.identity,
+          { id },
+          {
+            asks: [
+              {
+                question: "q2",
+                priority: i % 2 === 0 ? "urgent" : "low",
+                effort: i === 0 ? "longer" : "quick",
+                ...(i === 0 ? {} : { answer_by: at(i + 1) }),
+              },
+            ],
+          },
+        );
       }
     }
     start("no ask 1");
     start("no ask 2");
-    archiveThread(fixture.store, fixture.operator, threadTarget(agent, 8), { through: 1 });
+    archiveThread(fixture.store, fixture.operator, fixture.threadTarget(agent, 8), { through: 1 });
     for (const query of [
       {},
       { status: "open" },
@@ -203,13 +217,15 @@ describe("what a list holds, and its filters", () => {
     start("unread");
     start("asking", { asks: [{ question: "q", effort: "quick" }] });
     start("answered", { asks: [{ question: "q" }] });
-    fixture.write(fixture.operator, threadTarget(agent, 4), {
+    fixture.write(fixture.operator, fixture.threadTarget(agent, 4), {
       answers: [{ ask: 1, declined: true }],
     });
     start("archived unread");
-    markRead(fixture.store, fixture.operator, threadTarget(agent, 1), { through: 1 });
+    markRead(fixture.store, fixture.operator, fixture.threadTarget(agent, 1), { through: 1 });
     for (const number of [1, 5]) {
-      archiveThread(fixture.store, fixture.operator, threadTarget(agent, number), { through: 1 });
+      archiveThread(fixture.store, fixture.operator, fixture.threadTarget(agent, number), {
+        through: 1,
+      });
     }
   });
 
@@ -273,7 +289,7 @@ describe("what a list holds, and its filters", () => {
     expect(agentList({ status: "answered" })).toEqual(["answered"]);
     expect(agentList({ unread: "true" })).toEqual(["answered"]);
     expect(agentList({ search: "ANSWER" })).toEqual(["answered"]);
-    archiveThread(fixture.store, agent.identity, threadTarget(agent, 2), { through: 1 });
+    archiveThread(fixture.store, agent.identity, fixture.threadTarget(agent, 2), { through: 1 });
     expect(agentList()).not.toContain("unread");
     expect(agentList({ include_archived: "true" })).toContain("unread");
   });
@@ -323,7 +339,7 @@ describe("the signals of open asks", () => {
 
   it("keep a thread only for one open ask that meets them all, which it leads with", () => {
     start("urgent, and a low blocking ask", { asks: [{ question: "q", priority: "urgent" }] });
-    fixture.write(agent.identity, threadTarget(agent, 7), {
+    fixture.write(agent.identity, fixture.threadTarget(agent, 7), {
       asks: [{ question: "low and blocking", priority: "low", impact: "blocking" }],
     });
     const both = { impact: "blocking", priority: "urgent" };
@@ -333,20 +349,27 @@ describe("the signals of open asks", () => {
     expect(titles(blocking)).toEqual(["urgent blocking", "urgent, and a low blocking ask"]);
     // The thread leads with the ask the filters kept, not its most pressing.
     expect(blocking.threads[1]?.open_asks.lead?.question).toBe("low and blocking");
-    expect(list().threads.find((thread) => thread.number === 7)?.open_asks.lead?.number).toBe(1);
+    expect(
+      list().threads.find((thread) => thread.id === fixture.threadTarget(agent, 7).id)?.open_asks
+        .lead?.number,
+    ).toBe(1);
   });
 
   it("roll up the earliest answer-by and overdue over every open ask, whatever the filters keep", () => {
     const at = (hours: number) => new Date(fixture.now + hours * hour).toISOString();
     const [soon, later] = [at(1), at(5)];
-    const number = start("high, and a low ask due sooner", {
+    const id = start("high, and a low ask due sooner", {
       asks: [{ question: "high", priority: "high", answer_by: later }],
     });
-    fixture.write(agent.identity, threadTarget(agent, number), {
-      asks: [{ question: "low", priority: "low", answer_by: soon }],
-    });
+    fixture.write(
+      agent.identity,
+      { id },
+      {
+        asks: [{ question: "low", priority: "low", answer_by: soon }],
+      },
+    );
     fixture.advance(2 * hour);
-    const row = list({ priority: "high" }).threads.find((thread) => thread.number === number);
+    const row = list({ priority: "high" }).threads.find((thread) => thread.id === id);
     expect(row?.open_asks).toMatchObject({
       lead: { question: "high", answer_by: later, overdue: false },
       answer_by: soon,
@@ -432,7 +455,7 @@ describe("the orders", () => {
 
   it("list by when each thread was created, whatever came since", () => {
     fixture.advance(1);
-    fixture.write(agent.identity, threadTarget(agent, 1), { text: "More." });
+    fixture.write(agent.identity, fixture.threadTarget(agent, 1), { text: "More." });
     expect(titles(list({ sort: "latest" }))[0]).toBe("urgent, no answer-by");
     expect(titles(list({ sort: "created" }))).toEqual(orders.created);
   });
@@ -440,7 +463,9 @@ describe("the orders", () => {
   it.each(Object.keys(orders))(
     "order archived threads, when included, as any other by %s",
     (sort) => {
-      archiveThread(fixture.store, fixture.operator, threadTarget(agent, 3), { through: 1 });
+      archiveThread(fixture.store, fixture.operator, fixture.threadTarget(agent, 3), {
+        through: 1,
+      });
       const kept = orders[sort]?.filter((title) => title !== "nothing asked, older");
       expect(titles(list({ sort }))).toEqual(kept);
       expect(titles(list({ sort, include_archived: "true" }))).toEqual(orders[sort]);
@@ -448,7 +473,7 @@ describe("the orders", () => {
   );
 
   it("count an effort of an hour or more as stated, after the quicker ones", () => {
-    fixture.write(agent.identity, threadTarget(agent, 5), {
+    fixture.write(agent.identity, fixture.threadTarget(agent, 5), {
       asks: [{ question: "low, longer", priority: "low", effort: "longer" }],
     });
     start("low, longer, alone", { asks: [{ question: "q", priority: "low", effort: "longer" }] });
@@ -463,18 +488,21 @@ describe("the orders", () => {
       "nothing asked, older",
     ]);
     const leadOf = (sort: string) =>
-      list({ sort }).threads.find((thread) => thread.number === 5)?.open_asks.lead?.number;
+      list({ sort }).threads.find((thread) => thread.id === fixture.threadTarget(agent, 5).id)
+        ?.open_asks.lead?.number;
     expect(leadOf("effort")).toBe(2);
     expect(leadOf("priority")).toBe(1);
   });
 
   it("lead each thread with the ask that ranks first under the order", () => {
     const at = (hours: number) => new Date(fixture.now + hours * hour).toISOString();
-    fixture.write(agent.identity, threadTarget(agent, 1), {
+    fixture.write(agent.identity, fixture.threadTarget(agent, 1), {
       asks: [{ question: "low but due", priority: "low", answer_by: at(1), effort: "under_15m" }],
     });
     const leadOf = (sort: string, reverse = "false") =>
-      list({ sort, reverse }).threads.find((thread) => thread.number === 1)?.open_asks.lead?.number;
+      list({ sort, reverse }).threads.find(
+        (thread) => thread.id === fixture.threadTarget(agent, 1).id,
+      )?.open_asks.lead?.number;
     const leads = { priority: 1, due: 2, effort: 2, latest: 1, created: 1 };
     for (const [sort, lead] of Object.entries(leads)) {
       expect([sort, leadOf(sort), leadOf(sort, "true")]).toEqual([sort, lead, lead]);
@@ -543,7 +571,7 @@ describe("reversed orders", () => {
       }
     }
     fixture.advance(1);
-    archiveThread(fixture.store, fixture.operator, threadTarget(agent, 9), { through: 1 });
+    archiveThread(fixture.store, fixture.operator, fixture.threadTarget(agent, 9), { through: 1 });
   });
 
   // Which threads each order ranks, as the list shows them.
@@ -554,7 +582,7 @@ describe("reversed orders", () => {
     latest: () => true,
     created: () => true,
   };
-  const key = (thread: ThreadSummary) => `${thread.agent}/${thread.session}/${thread.number}`;
+  const key = (thread: ThreadSummary) => thread.id;
   const leads = (threads: ThreadSummary[]) =>
     new Map(threads.map((thread) => [key(thread), thread.open_asks.lead?.number]));
 
@@ -598,7 +626,8 @@ describe("the created order", () => {
       "main 3",
       "reviewer 2",
     ]);
-    const numbers = (query: Query) => list(query).threads.map((thread) => thread.number);
+    const numbers = (query: Query) =>
+      list(query).threads.map((thread) => fixture.numberOf(thread.id));
     expect(numbers({ sort: "created", session: "builder/main" })).toEqual([3, 2, 1]);
     expect(numbers({ sort: "created", reverse: "true", session: "builder/main" })).toEqual([
       1, 2, 3,
@@ -613,24 +642,26 @@ describe("unread by the agent", () => {
     start("retracted");
     start("not written");
     for (const number of [1, 2, 3]) {
-      fixture.write(fixture.operator, threadTarget(agent, number), { text: "Noted." });
+      fixture.write(fixture.operator, fixture.threadTarget(agent, number), { text: "Noted." });
     }
-    markRead(fixture.store, agent.identity, threadTarget(agent, 2), { through: 2 });
-    markRead(fixture.store, agent.identity, threadTarget(agent, 3), { through: 1 });
-    fixture.write(fixture.operator, threadTarget(agent, 3), { replaces: 2 });
+    markRead(fixture.store, agent.identity, fixture.threadTarget(agent, 2), { through: 2 });
+    markRead(fixture.store, agent.identity, fixture.threadTarget(agent, 3), { through: 1 });
+    fixture.write(fixture.operator, fixture.threadTarget(agent, 3), { replaces: 2 });
     expect(titles(list({ agent_read: "unread" }))).toEqual(["retracted", "written, unread"]);
-    markRead(fixture.store, agent.identity, threadTarget(agent, 3), { through: 3 });
+    markRead(fixture.store, agent.identity, fixture.threadTarget(agent, 3), { through: 3 });
     expect(titles(list({ agent_read: "unread" }))).toEqual(["written, unread"]);
   });
 });
 
 describe("search", () => {
-  beforeEach(() => {
+  // startAll starts the threads every search test reads.
+  const startAll = () => {
     start("Asked to review", { asks: [{ question: "q" }] });
     start("Release notes are up");
     start("Café notes");
     start('C++ build "fails" (NEAR the end)');
-  });
+  };
+  beforeEach(startAll);
 
   it.each([
     ["a word's start", "rel", ["Release notes are up"]],
@@ -649,13 +680,13 @@ describe("search", () => {
   });
 
   it("reaches the text and detail of live messages in the operator's list alone", () => {
-    const releaseNotes = threadTarget(agent, 2);
+    const releaseNotes = fixture.threadTarget(agent, 2);
     fixture.write(agent.identity, releaseNotes, {
       text: "Drafted the changelog.",
       detail: "It covers the Postgres migration.",
     });
     fixture.write(fixture.operator, releaseNotes, { text: "Mention Kubernetes too." });
-    fixture.write(agent.identity, threadTarget(agent, 3), { text: "Ordered beans." });
+    fixture.write(agent.identity, fixture.threadTarget(agent, 3), { text: "Ordered beans." });
     expect(titles(list({ search: "changelog" }))).toEqual(["Release notes are up"]);
     // Text and detail of one message together, case ignored.
     expect(titles(list({ search: "DRAFTED postgres" }))).toEqual(["Release notes are up"]);
@@ -670,7 +701,7 @@ describe("search", () => {
   });
 
   it("finds a replacement's words and no longer the message it replaced", () => {
-    const target = threadTarget(agent, 3);
+    const target = fixture.threadTarget(agent, 3);
     const { seq } = fixture.write(agent.identity, target, { text: "Ordered beans." });
     expect(titles(list({ search: "beans" }))).toEqual(["Café notes"]);
     fixture.write(agent.identity, target, { text: "Ordered tea instead.", replaces: seq });
@@ -678,8 +709,59 @@ describe("search", () => {
     expect(titles(list({ search: "tea" }))).toEqual(["Café notes"]);
   });
 
-  it("quotes each word as a prefix term, doubling its quotes", () => {
+  it("finds a thread by its number, or a message's, beside the threads mentioning it, in the operator's list alone", () => {
+    // Its own fixture, where another session's threads come first, so a
+    // thread's number is not its number within its session.
+    fixture.close();
+    fixture = new Fixture();
+    agent = fixture.registerAgent("builder", "main");
+    startAll();
+    const notes = fixture.threadTarget(agent, 2).id;
+    expect(notes).not.toBe(2);
+    fixture.advance(1);
+    fixture.write(agent.identity, fixture.threadTarget(agent, 3), {
+      text: `The plan is in #${notes}.`,
+    });
+    // A number that starts with the thread's, and a word that does, are not
+    // the thread's number.
+    start("Build log", { text: `See #${notes}3, ${notes}00px wide.` });
+    // Alone, the number keeps its thread and those whose messages mention it,
+    // written in a sentence's punctuation too.
+    for (const search of [`#${notes}`, `(#${notes})`, `#${notes}.`, `#${notes},`]) {
+      expect(titles(list({ search }))).toEqual(["Café notes", "Release notes are up"]);
+    }
+    expect(titles(list({ search: `#${notes}.1` }))).toEqual(["Release notes are up"]);
+    // With other words, its thread when they match it, and any thread all the
+    // words match.
+    expect(titles(list({ search: `release #${notes}` }))).toEqual(["Release notes are up"]);
+    expect(titles(list({ search: `#${notes} plan` }))).toEqual(["Café notes"]);
+    expect(titles(list({ search: `#${notes} beans` }))).toEqual([]);
+    expect(titles(list({ search: `#${unusedThreadId}` }))).toEqual([]);
+    // The agent's own list searches titles only, as before, each word a
+    // prefix term, a number's too.
+    expect(agentList({ search: `#${notes}` })).toEqual([]);
+    start(`Release #${notes}3`);
+    expect(agentList({ search: `#${notes}` })).toEqual([`Release #${notes}3`]);
+    expect(titles(list({ search: `#${notes}` }))).not.toContain(`Release #${notes}3`);
+  });
+
+  it("reads which words of a search name a thread by its number, each an exact term", () => {
+    expect(JSON.parse(searchNumbers("#12 notes #3.4 #0 #x 12"))).toEqual([
+      [12, '"notes"* "#3.4" "#0"* "#x"* "12"*'],
+      [3, '"#12" "notes"* "#0"* "#x"* "12"*'],
+    ]);
+    expect(JSON.parse(searchNumbers("#12"))).toEqual([[12, null]]);
+    expect(JSON.parse(searchNumbers("(#12) #3. #4, #5.6; #7)."))).toEqual(
+      [12, 3, 4, 5, 7].map((id) => [id, expect.any(String)]),
+    );
+    expect(JSON.parse(searchNumbers("#12x x#12 ((#12 #12.3.4 #99999999999999999"))).toEqual([]);
+  });
+
+  it("quotes each word as a prefix term, doubling its quotes, and a number as an exact one for the operator", () => {
     expect(ftsQuery('  one "two"  AND* ')).toBe('"one"* """two"""* "AND*"*');
+    expect(ftsQuery("#12 (#3)", { exactNumbers: true })).toBe('"#12" "(#3)"');
+    // The agent's title search keeps every word a prefix term.
+    expect(ftsQuery("#12 (#3)")).toBe('"#12"* "(#3)"*');
   });
 
   it("relies on titles that never change", () => {
@@ -704,7 +786,7 @@ describe("narrowing", () => {
     start("auth one", { topic: "auth" });
     start("billing", { topic: "billing" });
     start("auth two");
-    fixture.write(agent.identity, threadTarget(agent, 3), { topic: "auth" });
+    fixture.write(agent.identity, fixture.threadTarget(agent, 3), { topic: "auth" });
     start("side", { topic: "auth" }, side);
     start("reviewer", {}, reviewer);
   });
@@ -756,8 +838,8 @@ describe("narrowing", () => {
   });
 
   it("combines with the filters and archived threads", () => {
-    fixture.write(fixture.operator, threadTarget(agent, 1), { text: "Seen." });
-    archiveThread(fixture.store, fixture.operator, threadTarget(agent, 3), { through: 2 });
+    fixture.write(fixture.operator, fixture.threadTarget(agent, 1), { text: "Seen." });
+    archiveThread(fixture.store, fixture.operator, fixture.threadTarget(agent, 3), { through: 2 });
     const narrowed = { agent: "builder", topic: "builder/main/auth" };
     expect(titles(list({ ...narrowed, unread: "true" }))).toEqual([]);
     // Archived without being read, auth two holds nothing unread.
@@ -770,7 +852,7 @@ describe("narrowing", () => {
   });
 
   it("keeps a topic as the threads carry it now", () => {
-    fixture.write(agent.identity, threadTarget(agent, 2), { topic: "auth" });
+    fixture.write(agent.identity, fixture.threadTarget(agent, 2), { topic: "auth" });
     expect(titles(list({ topic: "builder/main/auth" }))).toEqual([
       "billing",
       "auth two",
@@ -800,7 +882,7 @@ describe("positions", () => {
   // instance where another session started the given number of threads
   // first, and collects the positions it is given.
   function agentCursors(elsewhere: number, query: Record<string, string>): string[] {
-    const instance = new Fixture();
+    const instance = new Fixture({ otherThreads: 0 });
     try {
       if (elsewhere > 0) {
         const other = instance.registerAgent("reviewer", "main");
@@ -871,7 +953,7 @@ describe("counts and groups", () => {
     // Sessions go quiet only after a month here, so the hours that pass
     // between pages leave every session's presence as it was.
     fixture.close();
-    fixture = new Fixture({ quietAfter: 30 * 24 * hour });
+    fixture = new Fixture({ quietAfter: 30 * 24 * hour, otherThreads: 0 });
     agent = fixture.registerAgent("builder", "main");
     const side = fixture.registerAgent("builder", "side");
     const reviewer = fixture.registerAgent("reviewer", "main");
@@ -895,34 +977,34 @@ describe("counts and groups", () => {
         { question: "q2", priority: "low", impact: "blocking" },
       ],
     });
-    fixture.write(agent.identity, threadTarget(agent, 3), {
+    fixture.write(agent.identity, fixture.threadTarget(agent, 3), {
       asks: [{ question: "q3", priority: "high", effort: "longer" }],
     });
     start("plain");
     start("answered", { topic: "billing", asks: [{ question: "q" }] });
-    fixture.write(fixture.operator, threadTarget(agent, 5), {
+    fixture.write(fixture.operator, fixture.threadTarget(agent, 5), {
       answers: [{ ask: 1, declined: true }],
     });
     start("withdrawn", { asks: [{ question: "q", priority: "urgent" }] });
-    fixture.write(agent.identity, threadTarget(agent, 6), {
+    fixture.write(agent.identity, fixture.threadTarget(agent, 6), {
       withdrawals: [{ ask: 1, reason: "Answered elsewhere." }],
     });
     // Unread by a session that is not quiet, so not stranded.
     start("main written to");
-    fixture.write(fixture.operator, threadTarget(agent, 7), { text: "Noted." });
+    fixture.write(fixture.operator, fixture.threadTarget(agent, 7), { text: "Noted." });
     start("side ask", { topic: "auth", asks: [{ question: "q", effort: "longer" }] }, side);
     start("side archived", {}, side);
-    archiveThread(fixture.store, fixture.operator, threadTarget(side, 2), { through: 1 });
+    archiveThread(fixture.store, fixture.operator, fixture.threadTarget(side, 2), { through: 1 });
     // A topic holding an archived thread beside one that is not.
     start("side auth archived", { topic: "auth" }, side);
-    archiveThread(fixture.store, fixture.operator, threadTarget(side, 3), { through: 1 });
+    archiveThread(fixture.store, fixture.operator, fixture.threadTarget(side, 3), { through: 1 });
     start("reviewer read", {}, reviewer);
-    markRead(fixture.store, fixture.operator, threadTarget(reviewer, 1), { through: 1 });
+    markRead(fixture.store, fixture.operator, fixture.threadTarget(reviewer, 1), { through: 1 });
     // Stranded, by a session never seen.
     start("reviewer written to", {}, reviewer);
-    fixture.write(fixture.operator, threadTarget(reviewer, 2), { text: "Noted." });
+    fixture.write(fixture.operator, fixture.threadTarget(reviewer, 2), { text: "Noted." });
     // Stranded, by a session with no active credential.
-    fixture.write(fixture.operator, threadTarget(side, 1), { text: "Over to you." });
+    fixture.write(fixture.operator, fixture.threadTarget(side, 1), { text: "Over to you." });
     revokeRegistration(fixture.store, fixture.operator, side.registrationId);
     // builder/side and reviewer/main in one group, its id 1, and builder/main
     // in none; builder's tag counting for both its sessions, and the
@@ -1207,7 +1289,7 @@ describe("counts and groups", () => {
     const { group, ...flat } = query;
     const folded = fold(list({ ...flat, limit: "100" }).threads, group);
     const grouped = pages(query);
-    const key = (thread: ThreadSummary) => `${thread.agent}/${thread.session}/${thread.number}`;
+    const key = (thread: ThreadSummary) => thread.id;
     expect(grouped.threads.map(key)).toEqual(folded.threads.map(key));
     for (const each of grouped.groups) {
       expect(each).toEqual({ sessions: folded.sessions, truncated: false });
@@ -1321,8 +1403,8 @@ describe("grouped pages as the list changes", () => {
   // builder/main by m1, behind it.
   const change = () => {
     fixture.advance(1);
-    fixture.write(reviewer.identity, threadTarget(reviewer, 1), { text: "More." });
-    archiveThread(fixture.store, fixture.operator, threadTarget(agent, 2), { through: 1 });
+    fixture.write(reviewer.identity, fixture.threadTarget(reviewer, 1), { text: "More." });
+    archiveThread(fixture.store, fixture.operator, fixture.threadTarget(agent, 2), { through: 1 });
   };
 
   it("continue the cursor's group as changes move other groups around it, and are whole again from the first", () => {

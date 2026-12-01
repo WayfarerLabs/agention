@@ -11,21 +11,24 @@ import {
   type ReactNode,
   type RefObject,
   type SetStateAction,
+  useCallback,
   useEffect,
-  useLayoutEffect,
   useId,
+  useLayoutEffect,
   useRef,
   useState,
 } from "react";
 import { describeFailure } from "../../api.ts";
-import { MenuItem, OptionsMenu, Status } from "../../components.tsx";
+import { MenuItem, OptionsMenu, Status, ThreadTitle } from "../../components.tsx";
 import { CopyButton, useCopy } from "../../copy.tsx";
 import { Icon, Mark } from "../../icons.tsx";
+import { useFieldShortcuts } from "../../keyboard.tsx";
 import {
   absoluteTime,
   authorName,
   effortLabel,
   impactLabel,
+  messageName,
   otherLabel,
   priorityLabel,
   quoted,
@@ -34,6 +37,7 @@ import {
 } from "../../format.tsx";
 import { ExternalLink, type FileLinks, liveUrl, Markdown } from "../../markdown/Markdown.tsx";
 import { ThreadLink } from "../../router.tsx";
+import { threadHref } from "../../routes.ts";
 import { useDictationInto } from "../../voice/Dictation.tsx";
 import {
   speak,
@@ -85,6 +89,10 @@ export interface MessageActions {
   // How many drafts the composer has ended, sent or discarded, so a
   // transcript for a draft that ended while it was recorded goes nowhere.
   draftsEnded(): number;
+  // send does what the composer's Send shortcut does: sends what the
+  // composer holds, the answers on the asks' cards with it, while its Send
+  // can.
+  send(): void;
   // Told when an ask's card starts recording its own words, and when it has
   // none left, which holds the composer's draft open as its own does.
   recording(ask: number, active: boolean): void;
@@ -125,6 +133,8 @@ export interface MessageContext {
   actions?: MessageActions | undefined;
   // The latest message the agent has read, when known.
   agentRead?: number | undefined;
+  // The message the page's address names, which is marked as its target.
+  addressed?: number | undefined;
 }
 
 // MessageDetail is a message's detail, folded into one Details line under
@@ -168,14 +178,9 @@ function MessageDetail({
 }
 
 // References lists links to things outside Agention and to other threads of
-// the session. Only a URL that passes the link rule is live.
-export function References({
-  references,
-  target,
-}: {
-  references: Reference[];
-  target: ThreadTarget;
-}) {
+// the session, each led by its number, as in "#123 Release checklist". Only a
+// URL that passes the link rule is live.
+export function References({ references }: { references: Reference[] }) {
   return (
     <ul className="references">
       {references.map((reference, index) => {
@@ -186,9 +191,9 @@ export function References({
               <ExternalLink url={url} text={reference.label}>
                 {reference.label}
               </ExternalLink>
-            ) : reference.thread !== undefined ? (
-              <ThreadLink agent={target.agent} session={target.session} thread={reference.thread}>
-                {reference.label}
+            ) : reference.thread_id !== undefined ? (
+              <ThreadLink id={reference.thread_id}>
+                <ThreadTitle thread={{ id: reference.thread_id, title: reference.label }} />
               </ThreadLink>
             ) : (
               reference.label
@@ -199,12 +204,10 @@ export function References({
                 <code>{reference.identifier}</code>
               </>
             )}
-            {url !== undefined && reference.thread !== undefined && (
+            {url !== undefined && reference.thread_id !== undefined && (
               <>
                 {" "}
-                <ThreadLink agent={target.agent} session={target.session} thread={reference.thread}>
-                  #{reference.thread}
-                </ThreadLink>
+                <ThreadLink id={reference.thread_id}>#{reference.thread_id}</ThreadLink>
               </>
             )}
             {url === undefined && reference.url !== undefined && <> {reference.url}</>}
@@ -335,8 +338,19 @@ function AskCard({
     words: useRef<HTMLTextAreaElement>(null),
   };
   const focusNext = useRef<keyof typeof targets>(undefined);
+  // The own-words field going away with focus in it, as it does once a send
+  // takes the answer it held, leaves focus on the card. The field says so
+  // from its layout cleanup, which StrictMode also runs, in simulation, as
+  // the field first mounts; only a field really gone has had its ref
+  // detached by the time the card's layout effect runs.
+  const wordsLeftWithFocus = useRef(false);
+  const wordsGone = useCallback(() => {
+    wordsLeftWithFocus.current = true;
+  }, []);
   useLayoutEffect(() => {
-    const next = focusNext.current;
+    const gone = wordsLeftWithFocus.current && targets.words.current === null;
+    wordsLeftWithFocus.current = false;
+    const next = focusNext.current ?? (gone ? "card" : undefined);
     focusNext.current = undefined;
     if (next !== undefined) {
       targets[next].current?.focus();
@@ -429,22 +443,25 @@ function AskCard({
   // A withdrawn ask says where and why first, whatever became of its message
   // since; then one whose message was replaced says whether the replacement
   // revised it, retracted the message, or replaced it otherwise.
+  const name = (seq: number) => messageName(context.target.id, seq);
+  const replacedBy =
+    message.live || message.replaced_by === undefined ? undefined : name(message.replaced_by);
   const state =
     ask.withdrawal !== undefined
-      ? `Withdrawn in #${ask.withdrawal.seq}: ${ask.withdrawal.reason}`
-      : !message.live
+      ? `Withdrawn in ${name(ask.withdrawal.seq)}: ${ask.withdrawal.reason}`
+      : replacedBy !== undefined
         ? replacement?.asks !== undefined
-          ? `Revised in #${message.replaced_by}.`
+          ? `Revised in ${replacedBy}.`
           : replacement !== undefined && !carriesAPart(replacement)
-            ? `Retracted in #${message.replaced_by}.`
-            : `Replaced by #${message.replaced_by}.`
+            ? `Retracted in ${replacedBy}.`
+            : `Replaced by ${replacedBy}.`
         : ask.open
           ? "Open."
           : ask.answer === undefined
             ? "Answered."
             : ask.answer.declined
-              ? `Declined in #${ask.answer.seq}.`
-              : `Answered in #${ask.answer.seq}.`;
+              ? `Declined in ${name(ask.answer.seq)}.`
+              : `Answered in ${name(ask.answer.seq)}.`;
   const facts = (
     <>
       <p className="ask-state">{state}</p>
@@ -489,6 +506,8 @@ function AskCard({
       writing={actions?.writing === true}
       draftsEnded={() => actions?.draftsEnded() ?? 0}
       onRecording={(active) => actions?.recording(ask.number, active)}
+      onSend={() => actions?.send()}
+      onGone={wordsGone}
     />
   );
 
@@ -646,7 +665,10 @@ function AskCard({
 // and dictation while voice is on, which puts its text at the field's caret
 // unless the composer's draft was discarded since the recording started, and
 // waits while the composer's message is on its way. It tells the card as a
-// recording starts and once none is left, its going away included.
+// recording starts and once none is left, its going away included. Its Send
+// shortcut sends as the composer's does, since the answer goes with the
+// composer's message. Going away with focus in it, it tells the card, from
+// its layout cleanup, which runs before React removes it from the page.
 function OwnWords({
   box,
   id,
@@ -660,6 +682,8 @@ function OwnWords({
   writing,
   draftsEnded,
   onRecording,
+  onSend,
+  onGone,
 }: {
   box: RefObject<HTMLTextAreaElement | null>;
   id: string;
@@ -673,8 +697,21 @@ function OwnWords({
   writing: boolean;
   draftsEnded: () => number;
   onRecording: (active: boolean) => void;
+  onSend: () => void;
+  // Stable across renders, since a new one would tell the card on every
+  // render while the field has focus.
+  onGone: () => void;
 }) {
   const tools = useRef<HTMLDivElement>(null);
+  const keys = useFieldShortcuts("Ask card", { sendFromAsk: onSend });
+  useLayoutEffect(() => {
+    const field = box.current;
+    return () => {
+      if (field !== null && field === document.activeElement) {
+        onGone();
+      }
+    };
+  }, [box, onGone]);
   // How many drafts had ended as a recording started.
   const endedAtRecording = useRef(0);
   const { dictation } = useDictationInto({
@@ -703,6 +740,7 @@ function OwnWords({
         aria-invalid={error === undefined ? undefined : true}
         aria-describedby={error === undefined ? undefined : `${id}-error`}
         onChange={(event) => onChange(event.target.value)}
+        onKeyDown={keys}
         onBlur={(event) => {
           // Moving to Dictate is not leaving the field.
           const to = event.relatedTarget;
@@ -757,24 +795,18 @@ function AnswerEvent({
 
 // What a message does besides its text: replace or retract another, answer
 // asks, withdraw asks, set the topic, settle the thread.
-function Events({
-  message,
-  find,
-}: {
-  message: Message;
-  find: (seq: number) => Message | undefined;
-}) {
+function Events({ message, context }: { message: Message; context: MessageContext }) {
+  const replaces =
+    message.replaces === undefined ? undefined : messageName(context.target.id, message.replaces);
   return (
     <>
-      {message.replaces !== undefined && (
+      {replaces !== undefined && (
         <p className="event">
-          {!carriesAPart(message)
-            ? `Retracted #${message.replaces}.`
-            : `Replaces #${message.replaces}.`}
+          {!carriesAPart(message) ? `Retracted ${replaces}.` : `Replaces ${replaces}.`}
         </p>
       )}
       {message.answers?.map((answer) => (
-        <AnswerEvent key={answer.ask} answer={answer} find={find} />
+        <AnswerEvent key={answer.ask} answer={answer} find={context.find} />
       ))}
       {message.withdrawals?.map((withdrawal) => (
         <p key={withdrawal.ask} className="event">
@@ -867,7 +899,7 @@ function useReadAloud(
   if (!speechSupported()) {
     return { options: [], failed: false };
   }
-  const key = `${target.agent}/${target.session}/${target.number}#${message.seq}`;
+  const key = messageName(target.id, message.seq);
   const options: Option[] = [
     speaking === key
       ? { label: "Stop", disabled: false, replaces: false, choose: stopSpeaking }
@@ -999,18 +1031,32 @@ function MessageBody({
   // open.
   const [detailOpen, setDetailOpen] = useState(false);
   const copying = useCopy();
+  const copyingLink = useCopy();
+  const name = messageName(context.target.id, message.seq);
+  // The message's address, which opens its thread at it.
+  const link = new URL(threadHref(context.target.id, message.seq), window.location.origin).href;
   const markdown = markdownOf(message, detailOpen);
-  const options = [
+  const options: Option[] = [
     ...(actions !== undefined && message.live ? optionsOf(message, actions) : []),
     ...readAloud.options,
+    {
+      label: "Copy address",
+      disabled: false,
+      replaces: false,
+      choose: () => copyingLink.copy(link),
+    },
   ];
   return (
     <>
       <div className="message-head">
         <p>
           <MessageReadMark message={message} unread={unread} />{" "}
-          <span className="author">{authorName(message.author)}</span> ·{" "}
-          <Time value={message.created_at} /> · #{message.seq}
+          <span className="author">{authorName(message.author)}</span>
+          {/* The operator's program wrote it, with one of their API keys. */}
+          {message.method === "api_key" && (
+            <span title="Written by a program with one of your API keys"> by program</span>
+          )}{" "}
+          · <Time value={message.created_at} /> · {name}
           {actions !== undefined && message.seq <= actions.archivedThrough && (
             <>
               {" "}
@@ -1045,8 +1091,14 @@ function MessageBody({
       {copying.outcome === "refused" && (
         <Status>This browser refused to copy this message: select it to copy it by hand.</Status>
       )}
+      {copyingLink.outcome === "copied" && <Status>Copied the address of {name}.</Status>}
+      {copyingLink.outcome === "refused" && (
+        <Status>
+          This browser refused to copy the address of {name}: it is {link}
+        </Status>
+      )}
       {message.seq === 1 && <p className="event">Started this thread.</p>}
-      <Events message={message} find={context.find} />
+      <Events message={message} context={context} />
       {message.text !== undefined && <Markdown text={message.text} files={files.links} />}
       {message.detail !== undefined && (
         <MessageDetail
@@ -1057,9 +1109,7 @@ function MessageBody({
           setOpen={setDetailOpen}
         />
       )}
-      {message.references !== undefined && (
-        <References references={message.references} target={context.target} />
-      )}
+      {message.references !== undefined && <References references={message.references} />}
       <MessageCodeLinks
         pullRequests={message.pull_requests}
         branches={message.branches}
@@ -1087,6 +1137,11 @@ export function MessageView({
   menu?: OpenMenu | undefined;
 }) {
   const label = `Message ${message.seq} by ${authorName(message.author)}`;
+  const name = (seq: number) => messageName(context.target.id, seq);
+  // The message the page's address names is marked as its target, and takes
+  // focus from script as the page opens at it, replaced or not.
+  const addressed = context.addressed === message.seq;
+  const current = addressed ? "location" : undefined;
   if (!message.live) {
     // A replacement carrying nothing retracts the message.
     const replacement =
@@ -1096,13 +1151,19 @@ export function MessageView({
       <article
         id={`message-${message.seq}`}
         data-seq={message.seq}
+        tabIndex={addressed ? -1 : undefined}
         className="message replaced"
         aria-label={label}
+        aria-current={current}
       >
         <details>
           <summary>
-            #{message.seq} by {authorName(message.author)},{" "}
-            {retracted ? "retracted in" : "replaced by"} #{message.replaced_by}
+            {name(message.seq)} by {authorName(message.author)}
+            {message.replaced_by !== undefined && (
+              <>
+                , {retracted ? "retracted in" : "replaced by"} {name(message.replaced_by)}
+              </>
+            )}
             {context.actions !== undefined && message.seq <= context.actions.archivedThrough && (
               <>
                 {" "}
@@ -1123,6 +1184,7 @@ export function MessageView({
       tabIndex={-1}
       className={unread ? "message unread" : "message"}
       aria-label={label}
+      aria-current={current}
     >
       <MessageBody message={message} context={context} unread={unread} menu={menu} />
     </article>

@@ -16,6 +16,9 @@ import { testCertificate } from "./test-certificate.ts";
 import { maxBodyBytes } from "./app.ts";
 import { Harness, host, newAgentKey } from "./test-harness.ts";
 
+// Its subject is every registration, so it starts with no other session's threads
+// (otherThreads).
+
 const flags = (listen: string, changes: Partial<ListenerFlags> = {}): ListenerFlags => ({
   listen,
   tlsCert: undefined,
@@ -80,7 +83,7 @@ describe("a real listener", () => {
   let listening: Listening | undefined;
 
   beforeEach(() => {
-    harness = new Harness();
+    harness = new Harness({ otherThreads: 0 });
   });
 
   afterEach(async () => {
@@ -215,13 +218,13 @@ describe("a real listener", () => {
     expect(await send(port, "/api/web/auth/signin/begin", browser)).toBe(200);
     const key = newAgentKey();
     const agent = {
-      authorization: `Bearer ${await harness.token(key)}`,
+      ...(await harness.signedHeaders(key, "POST", "/api/registrations")),
       "content-type": "application/json",
     };
     const registration = JSON.stringify({ agent: "builder", session: "main" });
-    expect(await send(port, "/api/agent/registrations", agent, registration)).toBe(200);
+    expect(await send(port, "/api/registrations", agent, registration)).toBe(200);
     const oversized = `{"pad":"${"x".repeat(maxBodyBytes)}"}`;
-    expect(await send(port, "/api/agent/registrations", agent, oversized)).toBe(413);
+    expect(await send(port, "/api/registrations", agent, oversized)).toBe(413);
   });
 
   it("refuses a body without a length before authenticating it", async () => {
@@ -229,14 +232,14 @@ describe("a real listener", () => {
     const { port } = listening.address;
     const registration = JSON.stringify({ agent: "builder", session: "main" });
     const signed = {
-      authorization: `Bearer ${await harness.token(newAgentKey())}`,
+      ...(await harness.signedHeaders(newAgentKey(), "POST", "/api/registrations")),
       "content-type": "application/json",
     };
-    expect(await send(port, "/api/agent/registrations", signed, registration, true)).toBe(411);
+    expect(await send(port, "/api/registrations", signed, registration, true)).toBe(411);
     const unsigned = { "content-type": "application/json" };
-    expect(await send(port, "/api/agent/registrations", unsigned, registration, true)).toBe(411);
+    expect(await send(port, "/api/registrations", unsigned, registration, true)).toBe(411);
     const oversized = `{"pad":"${"x".repeat(maxBodyBytes)}"}`;
-    expect(await send(port, "/api/agent/registrations", signed, oversized, true)).toBe(411);
+    expect(await send(port, "/api/registrations", signed, oversized, true)).toBe(411);
     expect(harness.fixture.db.prepare("SELECT 1 FROM registrations").get()).toBeUndefined();
   });
 
@@ -256,10 +259,13 @@ describe("a real listener", () => {
     const poll = httpsRequest({
       host: "127.0.0.1",
       port,
-      path: "/api/agent/s/builder/main/wait?wait=25",
+      path: "/api/s/builder/main/wait?wait=25",
       ca: certificate.cert,
       servername: "localhost",
-      headers: { host, authorization: `Bearer ${await harness.token(agent)}` },
+      headers: {
+        host,
+        ...(await harness.signedHeaders(agent, "GET", "/api/s/builder/main/wait")),
+      },
     });
     poll.on("error", () => undefined);
     poll.end();
@@ -281,12 +287,12 @@ describe("a real listener", () => {
   it("ends a long poll when its client disconnects", async () => {
     const agent = await harness.approvedAgent("builder", "main");
     listening = await harness.listen(parseListenAddress("127.0.0.1:0"));
-    const token = await harness.token(agent);
+    const headers = await harness.signedHeaders(agent, "GET", "/api/s/builder/main/wait");
     const request = httpRequest({
       host: "127.0.0.1",
       port: listening.address.port,
-      path: "/api/agent/s/builder/main/wait?wait=25",
-      headers: { host, authorization: `Bearer ${token}` },
+      path: "/api/s/builder/main/wait?wait=25",
+      headers: { host, ...headers },
     });
     request.on("error", () => undefined);
     request.end();

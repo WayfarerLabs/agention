@@ -2,7 +2,7 @@ import {
   type AnswerRead,
   type AskRead,
   type AskSummary,
-  type Cursors,
+  type Participants,
   type Effort,
   effort,
   formatTimestamp,
@@ -23,6 +23,7 @@ import {
   type WorkState,
 } from "@wayfarerlabs/agention-api";
 import type { Database } from "../database/database.ts";
+import type { Method } from "../identity.ts";
 import { readAttachments } from "./attachments.ts";
 import { readLinks, summaryLinksFor } from "./code-links.ts";
 import { authorFrom, authorOf } from "./directory.ts";
@@ -357,7 +358,7 @@ export function toThreadSummary(row: ThreadRow, now: number, links: SummaryLinks
   return {
     agent: row.agent_name,
     session: row.session_name,
-    number: row.number,
+    id: row.id,
     title: row.title,
     created_at: formatTimestamp(row.created_at),
     updated_at: formatTimestamp(row.updated_at),
@@ -443,10 +444,10 @@ export interface ThreadParties {
   audience_actor_id: number;
 }
 
-// partyCursors reads how far the thread's requester and audience have each
-// read it.
-export function partyCursors(db: Database, thread: ThreadParties): Cursors {
-  return db
+// participantsOf reads the thread's parties, its requester first, with how
+// far each has read it.
+export function participantsOf(db: Database, thread: ThreadParties): Participants {
+  const read = db
     .prepare(
       `SELECT
          COALESCE((SELECT read_seq FROM thread_marks WHERE actor_id = :requester
@@ -459,6 +460,18 @@ export function partyCursors(db: Database, thread: ThreadParties): Cursors {
       requester: thread.requester_actor_id,
       audience: thread.audience_actor_id,
     }) as { requester: number; audience: number };
+  return [
+    {
+      actor: authorOf(db, thread.requester_actor_id),
+      role: "requester",
+      read_through: read.requester,
+    },
+    {
+      actor: authorOf(db, thread.audience_actor_id),
+      role: "audience",
+      read_through: read.audience,
+    },
+  ];
 }
 
 // marksOf reads an actor's own marks on a thread.
@@ -472,6 +485,7 @@ export function marksOf(db: Database, actor: number, threadId: number): Marks {
 interface MessageRow {
   seq: number;
   actor_id: number;
+  method: Method | null;
   created_at: number;
   text: string | null;
   detail: string | null;
@@ -597,7 +611,7 @@ export function readMessages(
 ): Message[] {
   const rows = db
     .prepare(
-      `SELECT m.seq, m.actor_id, m.created_at, m.text, m.detail, m.message_references,
+      `SELECT m.seq, m.actor_id, m.method, m.created_at, m.text, m.detail, m.message_references,
          m.replaces_seq, m.topic, m.settles,
          EXISTS (SELECT 1 FROM live_messages l
            WHERE l.thread_id = m.thread_id AND l.seq = m.seq) AS live,
@@ -656,14 +670,19 @@ export function readMessages(
   );
   const files = readAttachments(db, span);
   const links = readLinks(db, span);
+  const references = answeredReferences(db, threadId);
   return rows.map((row) => {
     const attached = files.get(row.seq);
     const own = asks.get(row.seq);
     const answered = answers.get(row.seq);
     const withdrew = withdrawals.get(row.seq);
+    const author = authorOf(db, row.actor_id);
     return {
       seq: row.seq,
-      author: authorOf(db, row.actor_id),
+      author,
+      ...(row.method === null ? {} : { method: row.method }),
+      // Until delegation, every message speaks with its author's authority.
+      authority: author,
       created_at: formatTimestamp(row.created_at),
       live: row.live === 1,
       ...(row.replaced_by === null ? {} : { replaced_by: row.replaced_by }),
@@ -672,7 +691,7 @@ export function readMessages(
       ...(row.detail === null ? {} : { detail: row.detail }),
       ...(row.message_references === null
         ? {}
-        : { references: JSON.parse(row.message_references) as Reference[] }),
+        : { references: references(JSON.parse(row.message_references) as StoredReference[]) }),
       ...links.get(row.seq),
       ...(attached === undefined ? {} : { attachments: attached }),
       ...(row.topic === null ? {} : { topic: row.topic }),
@@ -684,6 +703,40 @@ export function readMessages(
       ...(row.settles === 1 ? { settles: true as const } : {}),
     };
   });
+}
+
+// A reference as a message stores it: a thread of the message's session by
+// the thread's number within it, under thread, which is how every message
+// has stored one (storedReferences in threads.ts, answeredReferences).
+export type StoredReference = Omit<Reference, "thread_id"> & { thread?: number };
+
+// answeredReferences turns a thread's messages' stored references into the
+// form the API answers: each thread they name, by its number within the
+// thread's session as messages store it (storedReferences), named by its id.
+// A stored reference names a thread of the session, since threads are never
+// deleted; one that names no thread there, which only a database changed by
+// hand holds, keeps its URL or identifier without the thread, or is left out
+// when it has neither, rather than failing the read.
+function answeredReferences(
+  db: Database,
+  threadId: number,
+): (stored: StoredReference[]) => Reference[] {
+  const find = db.prepare(
+    `SELECT named.id FROM threads t
+     JOIN threads named ON named.session_id = t.session_id AND named.number = ?
+     WHERE t.id = ?`,
+  );
+  return (stored) =>
+    stored.flatMap(({ thread, ...reference }) => {
+      if (thread === undefined) {
+        return [reference];
+      }
+      const named = find.get(thread, threadId) as { id: number } | undefined;
+      if (named !== undefined) {
+        return [{ ...reference, thread_id: named.id }];
+      }
+      return reference.url !== undefined || reference.identifier !== undefined ? [reference] : [];
+    });
 }
 
 // pageOf splits rows read with one extra past the limit into a page and

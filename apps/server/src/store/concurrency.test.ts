@@ -2,7 +2,7 @@ import { messageSendInput } from "@wayfarerlabs/agention-api";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ApiError } from "../errors.ts";
 import { archiveThread, markRead, markUnread } from "./marks.ts";
-import { type Agent, Fixture, requestId, threadTarget } from "./test-fixture.ts";
+import { type Agent, Fixture, readMarksByRole, requestId } from "./test-fixture.ts";
 import { sendMessage } from "./threads.ts";
 
 let fixture: Fixture;
@@ -20,7 +20,7 @@ afterEach(() => {
   fixture.close();
 });
 
-const target = () => threadTarget(agent, 1);
+const target = () => fixture.threadTarget(agent, 1);
 
 function thread() {
   return fixture.thread(fixture.operator, target());
@@ -143,7 +143,7 @@ describe("marks", () => {
     markUnread(fixture.store, fixture.operator, target(), { from: 2 });
     archiveThread(fixture.store, agent.identity, target(), { through: 2 });
     fixture.write(agent.identity, target(), { text: "after the marks", seen_through: 2 });
-    expect(thread().cursors).toEqual({ requester: 3, audience: 1 });
+    expect(readMarksByRole(thread().participants)).toEqual({ requester: 3, audience: 1 });
     expect(thread().thread.last_seq).toBe(3);
   });
 });
@@ -166,9 +166,9 @@ describe("request ids", () => {
   it("replay a create without starting a second thread", () => {
     const id = requestId();
     const first = fixture.createThread(agent, { request_id: id, title: "Once" });
-    expect(first).toEqual({ number: 2, seq: 1 });
+    expect(first).toEqual({ thread_id: fixture.threadTarget(agent, 2).id, seq: 1 });
     expect(fixture.createThread(agent, { request_id: id, title: "Once" })).toEqual(first);
-    expect(fixture.createThread(agent).number).toBe(3);
+    expect(fixture.createThread(agent).thread_id).toBe(first.thread_id + 1);
   });
 
   it("refuse a reused id with different content", () => {
@@ -205,7 +205,10 @@ describe("request ids", () => {
     const id = requestId();
     fixture.write(fixture.operator, target(), { request_id: id, text: "same" });
     const error = caught(() =>
-      fixture.write(fixture.operator, threadTarget(agent, 2), { request_id: id, text: "same" }),
+      fixture.write(fixture.operator, fixture.threadTarget(agent, 2), {
+        request_id: id,
+        text: "same",
+      }),
     );
     expect(error.code).toBe("request_id_conflict");
   });
@@ -214,7 +217,7 @@ describe("request ids", () => {
     const id = requestId();
     fixture.createThread(agent, { request_id: id });
     const error = caught(() =>
-      fixture.write(agent.identity, threadTarget(agent, 2), { request_id: id, text: "m" }),
+      fixture.write(agent.identity, fixture.threadTarget(agent, 2), { request_id: id, text: "m" }),
     );
     expect(error.code).toBe("request_id_conflict");
   });

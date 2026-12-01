@@ -2,12 +2,12 @@ import type { ThreadGroups, ThreadSummary } from "@wayfarerlabs/agention-api";
 import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { changeLanded } from "../api.ts";
-import { enterSendsChoice } from "../keyboard.tsx";
 import { leaveNotice } from "../notice.ts";
 import {
-  FakeApi,
   failure,
+  FakeApi,
   message,
+  participants,
   renderAt,
   stubWidth,
   threadAnswer,
@@ -34,24 +34,25 @@ afterEach(() => {
   expect(api.unhandled).toEqual([]);
 });
 
+// Threads 41 to 43, as though other sessions' threads came first.
 const rows: [ThreadSummary, ThreadSummary, ThreadSummary] = [
-  threadSummary({ number: 1, title: "First", unread: 0 }),
-  threadSummary({ number: 2, title: "Second", unread: 0 }),
-  threadSummary({ number: 3, title: "Third", unread: 1 }),
+  threadSummary({ id: 41, title: "First", unread: 0 }),
+  threadSummary({ id: 42, title: "Second", unread: 0 }),
+  threadSummary({ id: 43, title: "Third", unread: 1 }),
 ];
 
-const threadPath = (number: number) => `/s/builder/main/threads/${number}`;
+const threadPath = (id: number) => `/t/${id}`;
 
 // serve answers the list with rows, and each of their threads with one
 // message.
 function serve(threads: ThreadSummary[] = rows) {
   api.on("GET", "/threads", { body: { threads, total: threads.length } });
   for (const thread of threads) {
-    api.on("GET", threadPath(thread.number), {
+    api.on("GET", threadPath(thread.id), {
       body: threadAnswer(thread, [message(1, { text: `In ${thread.title}` })]),
     });
-    api.on("POST", `${threadPath(thread.number)}/read`, {
-      body: { cursors: { requester: 1, audience: 1 } },
+    api.on("POST", `${threadPath(thread.id)}/read`, {
+      body: { participants: participants(1, 1) },
     });
   }
 }
@@ -77,7 +78,7 @@ function press(key: string): void {
 function holdThread(thread: ThreadSummary): () => void {
   let release = () => {};
   const held = new Promise<void>((resolve) => (release = resolve));
-  api.on("GET", threadPath(thread.number), async () => {
+  api.on("GET", threadPath(thread.id), async () => {
     await held;
     return { body: threadAnswer(thread, [message(1, { text: `In ${thread.title}` })]) };
   });
@@ -101,9 +102,9 @@ describe("side by side", () => {
     await openList();
     expect(noThread()).toBe(true);
     await openFromList("Second");
-    expect(window.location.pathname).toBe(threadPath(2));
+    expect(window.location.pathname).toBe(threadPath(42));
     expect(within(listPane()).getAllByRole("heading", { level: 2 })).toHaveLength(3);
-    expect(document.title).toMatch(/^Second · /);
+    expect(document.title).toMatch(/^#42 Second · /);
   });
 
   it("keeps the list mounted while threads open beside it, loading it no more than it follows", async () => {
@@ -123,10 +124,10 @@ describe("side by side", () => {
     await openList();
     const list = listPane().querySelector("ul.threads");
     await openFromList("First");
-    api.on("GET", `${threadPath(1)}/neighbors`, { body: { below: rows[1] } });
+    api.on("GET", `${threadPath(41)}/neighbors`, { body: { below: rows[1] } });
     fireEvent.click(within(threadPane()).getByRole("button", { name: "Thread below" }));
     await waitFor(() => expect(titleOf(threadHeading())).toBe("Second"));
-    expect(window.location.pathname).toBe(threadPath(2));
+    expect(window.location.pathname).toBe(threadPath(42));
     expect(listPane().querySelector("ul.threads")).toBe(list);
     expect(rowLink("Second").getAttribute("aria-current")).toBe("page");
     expect(rowLink("First").getAttribute("aria-current")).toBeNull();
@@ -153,6 +154,14 @@ describe("side by side", () => {
     expect(rowLink("Second").getAttribute("aria-current")).toBeNull();
   });
 
+  it("marks the open thread's row current at a message's address too", async () => {
+    serve();
+    renderAt(`${threadPath(42)}.1`);
+    await waitFor(() => expect(threadHeading().textContent).toMatch(/Second/));
+    await waitFor(() => expect(rowLink("Second").getAttribute("aria-current")).toBe("page"));
+    expect(rowLink("First").getAttribute("aria-current")).toBeNull();
+  });
+
   it("moves focus to the thread's heading on opening it, the list first in the page", async () => {
     await openList();
     await openFromList("Second");
@@ -166,7 +175,7 @@ describe("side by side", () => {
     await openList();
     const release = holdThread(rows[1]);
     fireEvent.click(rowLink("Second"));
-    await waitFor(() => expect(window.location.pathname).toBe(threadPath(2)));
+    await waitFor(() => expect(window.location.pathname).toBe(threadPath(42)));
     expect(document.activeElement).toBe(threadPane());
     release();
     await waitFor(() => expect(titleOf(threadHeading())).toBe("Second"));
@@ -186,11 +195,11 @@ describe("side by side", () => {
 
   it("lands on the thread's heading once a load that failed is tried again from its pane", async () => {
     await openList();
-    api.on("GET", threadPath(2), failure("internal", "the thread broke"));
+    api.on("GET", threadPath(42), failure("internal", "the thread broke"));
     fireEvent.click(rowLink("Second"));
     const again = await within(threadPane()).findByRole("button", { name: "Try again" });
     again.focus();
-    api.on("GET", threadPath(2), {
+    api.on("GET", threadPath(42), {
       body: threadAnswer(rows[1], [message(1, { text: "In Second" })]),
     });
     fireEvent.click(again);
@@ -217,13 +226,12 @@ describe("side by side", () => {
     expect(document.activeElement).toBe(rowLink("First"));
   });
 
-  it("returns to the list on the row of the thread left, not the first, once Enter sends", async () => {
-    window.localStorage.setItem(enterSendsChoice, "true");
+  it("returns to the list on the row of the thread left, not the first, once Ctrl+Enter sends", async () => {
     await openList();
     await openFromList("Third");
-    api.on("POST", `${threadPath(3)}/messages`, written(2));
+    api.on("POST", `${threadPath(43)}/messages`, written(2));
     fireEvent.change(textBox(), { target: { value: "Seen." } });
-    fireEvent.keyDown(textBox(), { key: "Enter" });
+    fireEvent.keyDown(textBox(), { key: "Enter", ctrlKey: true });
     await waitFor(() => expect(window.location.pathname).toBe("/"));
     expect(document.activeElement).toBe(rowLink("Third"));
   });
@@ -234,7 +242,7 @@ describe("side by side", () => {
     await openFromList("Second");
     window.history.back();
     await waitFor(() => expect(titleOf(threadHeading())).toBe("First"));
-    expect(window.location.pathname).toBe(threadPath(1));
+    expect(window.location.pathname).toBe(threadPath(41));
     expect(document.activeElement).toBe(threadHeading());
   });
 
@@ -246,7 +254,7 @@ describe("side by side", () => {
     press("k");
     press("k");
     expect(document.activeElement).toBe(rowLink("First"));
-    expect(window.location.pathname).toBe(threadPath(2));
+    expect(window.location.pathname).toBe(threadPath(42));
     press("o");
     await waitFor(() => expect(titleOf(threadHeading())).toBe("First"));
   });
@@ -258,10 +266,10 @@ describe("side by side", () => {
     archiveAll.focus();
     press("o");
     expect(document.activeElement).toBe(archiveAll);
-    expect(window.location.pathname).toBe(threadPath(2));
+    expect(window.location.pathname).toBe(threadPath(42));
     // From anywhere in a row, its checkbox too, o opens that row's thread.
     within(listPane())
-      .getByRole("checkbox", { name: /^#3 Third/ })
+      .getByRole("checkbox", { name: /^#43 Third/ })
       .focus();
     press("o");
     await waitFor(() => expect(titleOf(threadHeading())).toBe("Third"));
@@ -276,7 +284,7 @@ describe("side by side", () => {
     rowLink("Second").focus();
     fireEvent.click(rowLink("Second"));
     expect(document.activeElement).toBe(threadHeading());
-    expect(window.location.pathname).toBe(threadPath(2));
+    expect(window.location.pathname).toBe(threadPath(42));
   });
 
   it("holds back the thread's own keys while focus is in the list", async () => {
@@ -285,8 +293,8 @@ describe("side by side", () => {
     rowLink("Second").focus();
     press("e");
     press("u");
-    expect(api.callsTo("POST", `${threadPath(1)}/archive`)).toEqual([]);
-    expect(window.location.pathname).toBe(threadPath(1));
+    expect(api.callsTo("POST", `${threadPath(41)}/archive`)).toEqual([]);
+    expect(window.location.pathname).toBe(threadPath(41));
     expect(document.activeElement).toBe(rowLink("Second"));
   });
 
@@ -309,7 +317,9 @@ describe("side by side", () => {
   it("gives U to the pane that holds focus, marking unread the list's row or the thread", async () => {
     await openList();
     api.on("POST", "/threads/actions", { body: { acted: [], declined: [], kept: [] } });
-    api.on("POST", `${threadPath(1)}/unread`, { body: { cursors: { requester: 1, audience: 0 } } });
+    api.on("POST", `${threadPath(41)}/unread`, {
+      body: { participants: participants(1, 0) },
+    });
     await openFromList("First");
     // In the list, the row's thread, through the list's actions.
     rowLink("Second").focus();
@@ -317,14 +327,14 @@ describe("side by side", () => {
     await waitFor(() => expect(api.callsTo("POST", "/threads/actions")).toHaveLength(1));
     expect(api.callsTo("POST", "/threads/actions")[0]?.body).toEqual({
       action: "unread",
-      threads: [{ agent: "builder", session: "main", thread: 2, through: rows[1].last_seq }],
+      threads: [{ thread_id: 42, through: rows[1].last_seq }],
     });
-    expect(api.callsTo("POST", `${threadPath(1)}/unread`)).toEqual([]);
+    expect(api.callsTo("POST", `${threadPath(41)}/unread`)).toEqual([]);
     // In the thread, the thread open, as Mark unread from here does.
     threadHeading().focus();
     press("U");
     await waitFor(() =>
-      expect(api.callsTo("POST", `${threadPath(1)}/unread`).map((call) => call.body)).toEqual([
+      expect(api.callsTo("POST", `${threadPath(41)}/unread`).map((call) => call.body)).toEqual([
         { from: 1 },
       ]),
     );
@@ -336,8 +346,8 @@ describe("side by side", () => {
     serve();
     api.on("GET", "/threads", () => ({ body: { threads: listed, total: listed.length } }));
     api.on("POST", "/threads/actions", (call) => {
-      const { threads: marked } = call.body as { threads: { thread: number }[] };
-      listed = listed.filter((each) => !marked.some((one) => one.thread === each.number));
+      const { threads: marked } = call.body as { threads: { thread_id: number }[] };
+      listed = listed.filter((each) => !marked.some((one) => one.thread_id === each.id));
       return { body: { acted: [], declined: [], kept: [] } };
     });
     renderAt("/?unread=true");
@@ -365,8 +375,8 @@ describe("side by side", () => {
       return { body: { threads: listed, total: listed.length } };
     });
     api.on("POST", "/threads/actions", (call) => {
-      const { threads: marked } = call.body as { threads: { thread: number }[] };
-      listed = listed.filter((each) => !marked.some((one) => one.thread === each.number));
+      const { threads: marked } = call.body as { threads: { thread_id: number }[] };
+      listed = listed.filter((each) => !marked.some((one) => one.thread_id === each.id));
       return { body: { acted: [], declined: [], kept: [] } };
     });
     renderAt("/?unread=true");
@@ -399,7 +409,7 @@ describe("side by side", () => {
     await waitFor(() => expect(listLoads().length).toBeGreaterThan(loads));
     expect(api.callsTo("POST", "/threads/actions")[0]?.body).toEqual({
       action: "read",
-      threads: [{ agent: "builder", session: "main", thread: 1, through: rows[0].last_seq }],
+      threads: [{ thread_id: 41, through: rows[0].last_seq }],
     });
     await act(() => Promise.resolve());
     expect(document.activeElement).toBe(threadHeading());
@@ -435,7 +445,7 @@ describe("side by side", () => {
         from: "/?unread=true&session=builder/main&group=session",
       }),
     );
-    expect(window.location.pathname).toBe(threadPath(1));
+    expect(window.location.pathname).toBe(threadPath(41));
     expect(titleOf(threadHeading())).toBe("First");
     await waitFor(() => expect(listLoads().at(-1)?.url.searchParams.get("unread")).toBe("true"));
   });
@@ -447,7 +457,7 @@ describe("side by side", () => {
       target: { value: "latest" },
     });
     await waitFor(() => expect(listLoads().at(-1)?.url.searchParams.get("sort")).toBe("latest"));
-    expect(window.location.pathname).toBe(threadPath(2));
+    expect(window.location.pathname).toBe(threadPath(42));
     expect(titleOf(threadHeading())).toBe("Second");
     press("u");
     await waitFor(() => expect(window.location.search).toBe("?sort=latest"));
@@ -497,14 +507,14 @@ describe("side by side", () => {
     let land = () => {};
     api.on(
       "POST",
-      `${threadPath(1)}/archive`,
+      `${threadPath(41)}/archive`,
       () =>
         new Promise((resolve) => {
           land = () => resolve({ body: { marks: { read_through: 1, archived_through: 1 } } });
         }),
     );
     fireEvent.click(within(threadPane()).getByRole("button", { name: "Archive all" }));
-    await waitFor(() => expect(api.callsTo("POST", `${threadPath(1)}/archive`)).toHaveLength(1));
+    await waitFor(() => expect(api.callsTo("POST", `${threadPath(41)}/archive`)).toHaveLength(1));
     // The list beside changes while the archive waits.
     fireEvent.change(within(listPane()).getByRole("combobox", { name: "Sort" }), {
       target: { value: "latest" },
@@ -588,14 +598,14 @@ describe("across the breakpoint", () => {
     expect(screen.queryByRole("region", { name: "Thread list" })).toBeNull();
     expect(textBox()).toBe(box);
     expect(document.activeElement).toBe(box);
-    expect(document.title).toMatch(/^Second · /);
+    expect(document.title).toMatch(/^#42 Second · /);
     resize(true);
     expect(textBox()).toBe(box);
     expect(box.value).toBe("Half typed");
     expect(document.activeElement).toBe(box);
     expect(await within(listPane()).findAllByRole("heading", { level: 2 })).toHaveLength(3);
     // The list come back leaves the page named after the thread.
-    expect(document.title).toMatch(/^Second · /);
+    expect(document.title).toMatch(/^#42 Second · /);
   });
 
   it("moves focus to the thread when the list that held it goes", async () => {
@@ -622,7 +632,7 @@ describe("one at a time, below a desktop's width", () => {
     serve();
     renderAt("/");
     await screen.findByRole("heading", { level: 2, name: /First/ });
-    fireEvent.click(screen.getByRole("link", { name: /^#2 Second/ }));
+    fireEvent.click(screen.getByRole("link", { name: /^#42 Second/ }));
     await waitFor(() => expect(titleOf(screen.getByRole("heading", { level: 1 }))).toBe("Second"));
     expect(screen.queryByRole("region", { name: "Thread list" })).toBeNull();
     expect(screen.queryByRole("heading", { level: 2, name: /First/ })).toBeNull();
@@ -639,8 +649,8 @@ describe("one at a time, below a desktop's width", () => {
     renderAt("/");
     await screen.findByRole("heading", { level: 2, name: /First/ });
     const release = holdThread(rows[1]);
-    fireEvent.click(screen.getByRole("link", { name: /^#2 Second/ }));
-    await waitFor(() => expect(window.location.pathname).toBe(threadPath(2)));
+    fireEvent.click(screen.getByRole("link", { name: /^#42 Second/ }));
+    await waitFor(() => expect(window.location.pathname).toBe(threadPath(42)));
     expect(document.activeElement).toBe(screen.getByRole("main"));
     release();
     await waitFor(() => expect(titleOf(screen.getByRole("heading", { level: 1 }))).toBe("Second"));
@@ -653,7 +663,7 @@ describe("one at a time, below a desktop's width", () => {
     renderAt("/");
     await screen.findByRole("heading", { level: 2, name: /First/ });
     const release = holdThread(rows[1]);
-    fireEvent.click(screen.getByRole("link", { name: /^#2 Second/ }));
+    fireEvent.click(screen.getByRole("link", { name: /^#42 Second/ }));
     await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("main")));
     const brand = screen.getByRole("link", { name: "Agention" });
     brand.focus();
@@ -668,10 +678,10 @@ describe("one at a time, below a desktop's width", () => {
     renderAt("/");
     await screen.findByRole("heading", { level: 2, name: /First/ });
     const release = holdThread(rows[1]);
-    fireEvent.click(screen.getByRole("link", { name: /^#2 Second/ }));
+    fireEvent.click(screen.getByRole("link", { name: /^#42 Second/ }));
     await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("main")));
     resize(true);
-    const row = await screen.findByRole("link", { name: /^#3 Third/ });
+    const row = await screen.findByRole("link", { name: /^#43 Third/ });
     row.focus();
     release();
     await waitFor(() => expect(titleOf(screen.getByRole("heading", { level: 1 }))).toBe("Second"));
@@ -681,9 +691,9 @@ describe("one at a time, below a desktop's width", () => {
   it("opens the thread above alone, focus on its heading", async () => {
     resize(false);
     serve();
-    renderAt(threadPath(2));
+    renderAt(threadPath(42));
     await waitFor(() => expect(titleOf(screen.getByRole("heading", { level: 1 }))).toBe("Second"));
-    api.on("GET", `${threadPath(2)}/neighbors`, { body: { above: rows[0], below: rows[2] } });
+    api.on("GET", `${threadPath(42)}/neighbors`, { body: { above: rows[0], below: rows[2] } });
     fireEvent.click(screen.getByRole("button", { name: "Thread above" }));
     await waitFor(() => expect(titleOf(screen.getByRole("heading", { level: 1 }))).toBe("First"));
     expect(screen.queryByRole("region", { name: "Thread list" })).toBeNull();
@@ -698,7 +708,7 @@ describe("one at a time, below a desktop's width", () => {
     await screen.findByRole("heading", { level: 2, name: /First/ });
     press("j");
     press("j");
-    const second = screen.getByRole("link", { name: /^#2 Second/ });
+    const second = screen.getByRole("link", { name: /^#42 Second/ });
     expect(document.activeElement).toBe(second);
     api.on("GET", "/threads", { body: { threads: [rows[0], rows[2]], total: 2 } });
     act(() => {

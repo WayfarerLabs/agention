@@ -2,7 +2,13 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { issuePasskeyLink } from "../auth/passkey-links.ts";
 import { defaultRates } from "../http/rates.ts";
 import { TestAuthenticator, TestBrowser } from "../http/test-browser.ts";
-import { type AgentKey, codeOf, Harness, newAgentKey } from "../http/test-harness.ts";
+import {
+  type AgentKey,
+  codeOf,
+  generalHeaders,
+  Harness,
+  newAgentKey,
+} from "../http/test-harness.ts";
 import { everySession } from "../store/index.ts";
 import { hour } from "../store/test-fixture.ts";
 import { eventsAfter, lastSeq, type OcsfEvent, parsed, problemsOf } from "./test-events.ts";
@@ -126,15 +132,15 @@ describe("a refused API key", () => {
     for (const each of recorded) {
       expect(problemsOf(each.event)).toEqual([]);
       expect(fields(each).service?.name).toBe("Work");
-      expect(fields(each).http_request.url.path).toBe("/api/operator/v1/threads");
+      expect(fields(each).http_request.url.path).toBe("/api/threads");
     }
   });
 
   it("unknown or malformed records nothing", async () => {
     const before = lastSeq(harness.fixture.db);
     for (const authorization of ["Bearer agk_unknown", "Bearer", "Basic x"]) {
-      const response = await harness.request("GET", "/api/operator/v1/threads", {
-        headers: { authorization },
+      const response = await harness.request("GET", "/api/threads", {
+        headers: { authorization, ...generalHeaders },
       });
       expect(codeOf(response)).toBe("unauthenticated");
     }
@@ -156,16 +162,21 @@ describe("a refused API key", () => {
   it("for a scope is recorded under the operation refused, by its route, answered as before", async () => {
     const { secret } = await harness.createKey(["threads:read"]);
     const agent = await harness.approvedAgent("builder", "main");
-    await harness.agent(agent, "POST", "/s/builder/main/threads", {
+    await harness.signed(agent, "POST", "/s/builder/main/threads", {
       request_id: "r-1",
       title: "A question",
     });
     const before = lastSeq(harness.fixture.db);
-    const refused = await harness.operator(secret, "POST", "/s/builder/main/threads/1/messages", {
-      request_id: "o-1",
-      seen_through: 1,
-      text: "m",
-    });
+    const refused = await harness.operator(
+      secret,
+      "POST",
+      `/t/${harness.threadId("builder", "main", 1)}/messages`,
+      {
+        request_id: "o-1",
+        seen_through: 1,
+        text: "m",
+      },
+    );
     expect(codeOf(refused)).toBe("not_found");
     expect(refused.body).toEqual({ error: { code: "not_found", message: "not found" } });
     const [event, ...rest] = failures(before);
@@ -178,14 +189,33 @@ describe("a refused API key", () => {
       "sendMessage",
       1,
     ]);
-    expect(ocsf.http_request.url.path).toBe(
-      "/api/operator/v1/s/:agent/:session/threads/:thread/messages",
-    );
+    expect(ocsf.http_request.url.path).toBe("/api/t/:id/messages");
     // A read refused is a Read.
     const { secret: sessionsOnly } = await harness.createKey(["sessions:read"]);
     await harness.operator(sessionsOnly, "GET", "/threads");
     const read = failures(before).at(-1);
     expect([read?.action, fields(read as never).activity_id]).toEqual(["authorizeScope", 2]);
+  });
+
+  it("for the policy is recorded under the operation refused, by its route, answered as for a scope", async () => {
+    const { key, secret } = await harness.createKey(["threads:write"]);
+    await harness.approvedAgent("builder", "main");
+    const before = lastSeq(harness.fixture.db);
+    const refused = await harness.operator(secret, "POST", "/s/builder/main/status", {
+      state: "working",
+    });
+    expect(refused.body).toEqual({ error: { code: "not_found", message: "not found" } });
+    const [event, ...rest] = failures(before);
+    expect(rest).toEqual([]);
+    expect(problemsOf(event?.event ?? "")).toEqual([]);
+    expect([event?.action, event?.credential_id]).toEqual(["admitCall", String(key.id)]);
+    const ocsf = fields(event as never);
+    expect([ocsf.metadata.event_code, ocsf.api?.operation, ocsf.status_detail]).toEqual([
+      "admitCall",
+      "updateSession",
+      "policy",
+    ]);
+    expect(ocsf.http_request.url.path).toBe("/api/s/:agent/:session/status");
   });
 
   it("for an approval's group or tags is recorded once the approval has rolled back", async () => {
@@ -237,7 +267,7 @@ describe("an agent's refused credential", () => {
   it("records nothing", async () => {
     const agent: AgentKey = newAgentKey();
     const before = lastSeq(harness.fixture.db);
-    expect(codeOf(await harness.agent(agent, "GET", "/s/builder/main/threads"))).toBe(
+    expect(codeOf(await harness.signed(agent, "GET", "/s/builder/main/threads"))).toBe(
       "unauthenticated",
     );
     expect(eventsAfter(harness.fixture.db, before)).toEqual([]);

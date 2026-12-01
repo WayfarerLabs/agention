@@ -55,7 +55,7 @@ import {
 } from "./thread-reads.ts";
 import {
   authorizeSession,
-  requireThread,
+  authorizeThread,
   type SessionTarget,
   type ThreadTarget,
 } from "./threads.ts";
@@ -90,11 +90,27 @@ const namedBy = (kind: LinkKind) => `th.id IN (
 // its text and detail together. A replaced message's words stay in the
 // index, which keeps no copy of them, so its rows join the live messages.
 const searching = (query: ThreadFilters) => query.search !== undefined;
-const titleSearch = "th.id IN (SELECT rowid FROM thread_titles WHERE thread_titles MATCH :search)";
-const messageSearch = `th.id IN (
+const titleMatch = (terms: string) =>
+  `th.id IN (SELECT rowid FROM thread_titles WHERE thread_titles MATCH ${terms})`;
+const messageMatch = (terms: string) => `th.id IN (
   SELECT message_texts.thread_id FROM message_texts
   JOIN live_messages l ON l.thread_id = message_texts.thread_id AND l.seq = message_texts.seq
-  WHERE message_texts MATCH :search
+  WHERE message_texts MATCH ${terms}
+)`;
+// The agent's title search binds search, every word a prefix term; the
+// operator's search binds operator_search, where a thread's number is an
+// exact term (ftsQuery).
+const titleSearch = titleMatch(":search");
+const operatorTitleSearch = titleMatch(":operator_search");
+const operatorMessageSearch = messageMatch(":operator_search");
+
+// Searching what messages say, a word naming a thread by its number, #123, or
+// a message of it, #123.4, also keeps that thread when the search's other
+// words match it as above, or when it has no others (searchNumbers).
+const numberSearch = `EXISTS (
+  SELECT 1 FROM json_each(:search_numbers) n
+  WHERE n.value ->> 0 = th.id AND (n.value ->> 1 IS NULL
+    OR ${titleMatch("n.value ->> 1")} OR ${messageMatch("n.value ->> 1")})
 )`;
 
 // The parts of the operator's list. A list keeps the threads not archived for
@@ -104,7 +120,10 @@ const messageSearch = `th.id IN (
 // be, and so only open threads.
 const listParts = {
   not_archived: { keeps: "NOT th.archived", on: (query) => !query.include_archived },
-  search: { keeps: `${titleSearch} OR ${messageSearch}`, on: searching },
+  search: {
+    keeps: `${operatorTitleSearch} OR ${operatorMessageSearch} OR ${numberSearch}`,
+    on: searching,
+  },
   status: { keeps: "th.status = :status", on: (query) => query.status !== undefined },
   settled: {
     keeps: "IIF(:settled = 'only', th.settled, NOT th.settled)",
@@ -200,17 +219,50 @@ function leadOf(query: ThreadFilters, sort: ThreadSort): Lead {
   return { keeps: askConditions(asksOn(query)), order: leadOrders[sort] };
 }
 
+// numberWord reads the thread a word of search text names by its number,
+// #123, or by a message of it, #123.4, written in a sentence's punctuation
+// as (#123) or #123. are, or nothing for any other word. A number past any
+// thread's is no thread's.
+function numberWord(word: string): number | undefined {
+  const digits = /^\(?#(\d{1,16})(?:\.\d{1,16})?\)?[.,;:!?]*$/u.exec(word)?.[1];
+  const id = Number(digits);
+  return digits !== undefined && Number.isSafeInteger(id) && id >= 1 ? id : undefined;
+}
+
 // ftsQuery writes search text as a full-text query that holds no syntax of
 // its own: each word, split on white space, quoted as a prefix term, and all
-// of them required. The search filter refuses text without a character other
+// of them required. For the operator's search (exactNumbers), a word naming
+// a thread or a message by its number (numberWord) is an exact term instead,
+// so #12 does not find 123; the agent's title search keeps every word a
+// prefix term. The search filter refuses text without a character other
 // than white space, so the query holds a word: one with none is a syntax
 // error to the full-text index.
-export function ftsQuery(text: string): string {
+export function ftsQuery(text: string, { exactNumbers = false } = {}): string {
   return text
     .split(/\s+/u)
     .filter((word) => word !== "")
-    .map((word) => `"${word.replaceAll('"', '""')}"*`)
+    .map((word) => {
+      const exact = exactNumbers && numberWord(word) !== undefined;
+      return `"${word.replaceAll('"', '""')}"${exact ? "" : "*"}`;
+    })
     .join(" ");
+}
+
+// searchNumbers finds the words of search text that name a thread by its
+// number (numberWord), and binds them as a JSON array of each thread's
+// number with the text's other words as a full-text query, or null when it
+// has none.
+export function searchNumbers(text: string): string {
+  const words = text.split(/\s+/u).filter((word) => word !== "");
+  const numbers = words.flatMap((word, index) => {
+    const id = numberWord(word);
+    if (id === undefined) {
+      return [];
+    }
+    const others = words.filter((_, other) => other !== index).join(" ");
+    return [[id, others === "" ? null : ftsQuery(others, { exactNumbers: true })]];
+  });
+  return JSON.stringify(numbers);
 }
 
 type Parameters = Record<string, string | number | null>;
@@ -238,6 +290,9 @@ function parametersOf(query: ThreadFilters, viewing: ViewerAndCutoff, now: numbe
     ...viewing,
     now,
     search: query.search === undefined ? null : ftsQuery(query.search),
+    operator_search:
+      query.search === undefined ? null : ftsQuery(query.search, { exactNumbers: true }),
+    search_numbers: searchNumbers(query.search ?? ""),
     status: query.status ?? null,
     settled: query.settled ?? null,
     agent_read: query.agent_read ?? null,
@@ -625,12 +680,12 @@ export function matchingThreads(
     reach.db,
     `${threadsSeen(reached, leadOf(filters, defaultSort))}
      SELECT * FROM (
-       SELECT th.agent_name AS agent, th.session_name AS session, th.number AS thread,
+       SELECT th.id AS thread_id,
          (SELECT max(p.seq) FROM message_positions p WHERE p.thread_id = th.id AND p.pos <= :as_of)
            AS through
        FROM seen th WHERE ${where(filters)}
      ) WHERE through IS NOT NULL
-     ORDER BY agent, session, thread LIMIT :limit`,
+     ORDER BY thread_id LIMIT :limit`,
   ).all({
     ...reach.scope,
     ...parametersOf(filters, reach.viewing, now),
@@ -696,8 +751,7 @@ export function findThreadNeighbors(
   const { db } = store;
   return db.transaction(() => {
     const now = store.clock();
-    const sessionId = authorizeSession(db, identity, "threads:read", target, now);
-    const { id } = requireThread(db, sessionId, target.thread);
+    const { id } = authorizeThread(db, identity, "threads:read", target.id, now);
     const reach = reachOf(store, identity, now);
     const order = keysOf(view.group).join(", ");
     const kept = placing(view, listParts, view.group, "th.id = :thread_id");

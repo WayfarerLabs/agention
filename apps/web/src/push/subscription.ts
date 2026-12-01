@@ -214,13 +214,13 @@ function browserReason(failure: unknown): string {
   return String(failure);
 }
 
-// turnOff turns this device's notifications off: the server forgets its
-// subscription, which needs no recent sign-in, then the browser ends it and
-// the device forgets the choice. With no device the server lists as this
-// one, as after a new sign-in on this browser before the refresh moved its
-// subscription to it, the browser's subscription is refreshed first, which
-// moves it here, so it is removed all the same. One the server does not
-// know is off already.
+// turnOff turns this device's notifications off: the server forgets the
+// subscription this browser's session holds, which needs no recent sign-in,
+// then the browser ends it and the device forgets the choice. With no device
+// the server lists as this one, as after a new sign-in on this browser before
+// the refresh moved its subscription to it, the browser's subscription is
+// refreshed first, which moves it here, so it is turned off all the same. One
+// the server does not know is off already.
 export async function turnOff(device: PushDevice | undefined, csrf: string | undefined) {
   const notFound = (failure: unknown) =>
     failure instanceof ApiFailure && failure.code === "not_found";
@@ -243,7 +243,7 @@ export async function turnOff(device: PushDevice | undefined, csrf: string | und
   }
   if (current !== undefined) {
     try {
-      await request("POST", `/notifications/devices/${current.id}/remove`, { csrf });
+      await request("POST", "/notifications/devices/off", { csrf });
     } catch (failure) {
       if (!notFound(failure)) {
         throw failure;

@@ -44,8 +44,10 @@ HTTP proxy settings, such as `HTTPS_PROXY`.
 The bridge also reads `AGENTWORKS_AGENT` and `AGENTWORKS_SESSION`, which Agentworks sets, for a name
 whose `AGENTION_` variable is unset or empty.
 
-The bridge needs Node.js 24 or later. It keeps each session's key under `~/.config/agention/`, and
-you approve a new key with the code the agent relays to you.
+The bridge needs Node.js 24 or later, and an Agention server serving the general API at version 10
+or later; against an older server each tool fails, saying to upgrade the server. It keeps each
+session's key under `~/.config/agention/`, and you approve a new key with the code the agent relays
+to you.
 
 [monitoring]:
   https://github.com/WayfarerLabs/agention/blob/main/docs/operator-guide.md#monitoring-a-sessions-terminal

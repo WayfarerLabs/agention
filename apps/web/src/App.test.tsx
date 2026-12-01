@@ -48,20 +48,22 @@ describe("routes", () => {
     ["/passkeys", { name: "moved", to: "/settings/passkeys" }],
     ["/sign-in", { name: "sign-in" }],
     ["/link", { name: "link" }],
-    [
-      "/s/builder/main/threads/12",
-      { name: "thread", agent: "builder", session: "main", thread: 12 },
-    ],
-    ["/s/Builder/main/threads/12", { name: "not-found" }],
-    ["/s/builder/main/threads/0", { name: "not-found" }],
-    ["/s/builder/main/threads/12/", { name: "not-found" }],
+    // A thread by its number, and a message of it.
+    ["/t/12", { name: "thread", id: 12 }],
+    ["/t/12.4", { name: "thread", id: 12, seq: 4 }],
+    ["/t/0", { name: "not-found" }],
+    ["/t/12.0", { name: "not-found" }],
+    ["/t/12.", { name: "not-found" }],
+    ["/t/12.4.1", { name: "not-found" }],
+    ["/t/12/", { name: "not-found" }],
+    ["/t/x", { name: "not-found" }],
     ["/elsewhere", { name: "not-found" }],
   ])("read %s", (path, route) => {
     expect(matchRoute(path)).toEqual(route);
   });
 
   it.each([
-    ["/s/builder/main/threads/3?x=1", "/s/builder/main/threads/3?x=1"],
+    ["/t/3.2?x=1", "/t/3.2?x=1"],
     [
       "/?status=open&effort=quick&include_archived=true&sort=due",
       "/?status=open&effort=quick&include_archived=true&sort=due",
@@ -80,10 +82,10 @@ describe("routes", () => {
 describe("signing in", () => {
   it("sends a signed-out browser from a private route to sign-in, keeping the route", async () => {
     api.on("GET", "/session", { body: signedOut });
-    renderAt("/s/builder/main/threads/3");
+    renderAt("/t/3.2");
     await screen.findByRole("heading", { name: "Sign in" });
     expect(window.location.pathname + window.location.search).toBe(
-      `/sign-in?next=${encodeURIComponent("/s/builder/main/threads/3")}`,
+      `/sign-in?next=${encodeURIComponent("/t/3.2")}`,
     );
   });
 
@@ -194,7 +196,7 @@ describe("signing in", () => {
   });
 
   // A thread's draft, as this browser keeps it.
-  const thread = { agent: "builder", session: "main", number: 1 };
+  const thread = { id: 41 };
   const keepADraft = () =>
     keepDraft(
       thread,
@@ -473,9 +475,9 @@ describe("the shell", () => {
   );
 
   it("marks Threads as the current section on a thread page, which keeps its heading", async () => {
-    const thread = threadSummary({ number: 7, unread: 0, last_seq: 1 });
-    api.on("GET", "/s/builder/main/threads/7", { body: threadAnswer(thread, [message(1)]) });
-    renderAt("/s/builder/main/threads/7");
+    const thread = threadSummary({ id: 47, unread: 0, last_seq: 1 });
+    api.on("GET", "/t/47", { body: threadAnswer(thread, [message(1)]) });
+    renderAt("/t/47");
     const heading = await screen.findByRole("heading", { level: 1, name: titled(thread.title) });
     const views = screen.getByRole("navigation", { name: "Views" });
     expect(
@@ -505,6 +507,15 @@ describe("the shell", () => {
     await within(views).findByRole("link", { name: /^Sessions\s*2\b/ });
     expect(within(views).getByRole("link", { name: "Threads" }).textContent).toBe("Threads");
     expect(within(views).getByRole("link", { name: "Settings" }).textContent).toBe("Settings");
+  });
+
+  it("counts no registrations when the answer leaves them out", async () => {
+    // As the general API answers a caller without sessions:read.
+    api.on("GET", "/attention", { body: { unread_threads: 2 } });
+    renderAt("/");
+    const views = await screen.findByRole("navigation", { name: "Views" });
+    await within(views).findByRole("link", { name: /^Threads\s*2\b/ });
+    expect(within(views).getByRole("link", { name: "Sessions" }).textContent).toBe("Sessions");
   });
 
   it("reads the counts again once a change lands, and not after a read, a refusal or signing out", async () => {
