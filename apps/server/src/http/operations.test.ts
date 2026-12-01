@@ -128,6 +128,11 @@ const log = () => undefined;
 
 const reads = generalOperations.filter((each) => each.scope.endsWith(":read"));
 
+// The identity a read runs as: the session for its own operations, and the
+// operator for the rest.
+const readerOf = (name: string): Identity =>
+  sessionOperations.some((each) => each.name === name) ? agent.identity : fixture.operator;
+
 describe("an operation a read scope grants", () => {
   it.each(reads.map((each) => [each.name, each] as const))(
     "%s is a GET whose store work writes nothing",
@@ -139,9 +144,12 @@ describe("an operation a read scope grants", () => {
       await operation.handler({
         store: fixture.store,
         services: testServices,
-        identity: fixture.operator,
+        identity: readerOf(operation.name),
         params: operation.params === undefined ? undefined : parse(operation.params, path),
-        query: operation.query === undefined ? undefined : parse(operation.query, {}),
+        query:
+          operation.query === undefined
+            ? undefined
+            : parse(operation.query, queries[operation.name] ?? {}),
         body: undefined,
         signal: new AbortController().signal,
         request: requestFor(operation),

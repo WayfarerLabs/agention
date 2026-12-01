@@ -285,10 +285,15 @@ describe("the thread list", () => {
 
   it("marks every stranded thread with why: its session stopped, is quiet, has no credential or is not connected", async () => {
     const lastSeen = "2026-10-27T09:00:00.000Z";
-    const quiet = { last_seen_at: lastSeen, quiet: true };
+    const quiet = { last_seen_at: lastSeen, quiet: true, connected: true };
     serve([
       threadSummary({ id: 1, title: "Quiet", stranded: true, presence: quiet }),
-      threadSummary({ id: 2, title: "Never seen", stranded: true, presence: { quiet: true } }),
+      threadSummary({
+        id: 2,
+        title: "Never seen",
+        stranded: true,
+        presence: { quiet: true, connected: true },
+      }),
       threadSummary({ id: 3, title: "Just revoked", stranded: true, credential_active: false }),
       threadSummary({ id: 4, title: "Fine", stranded: false, presence: quiet }),
       threadSummary({
@@ -305,7 +310,7 @@ describe("the thread list", () => {
         presence: { ...quiet, state: "stopped", outcome: "stalled" },
       }),
       threadSummary({
-        number: 7,
+        id: 7,
         title: "Disconnected",
         stranded: true,
         presence: { last_seen_at: lastSeen, quiet: false, connected: false },

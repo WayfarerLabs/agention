@@ -136,7 +136,7 @@ async function* unmonitored(signal: AbortSignal): AsyncIterable<MonitorReport> {
 
 // reportOf is the report of an observation: the profile's name, the
 // condition, since when, and what stopped the harness. A reset time the
-// agent API would not take, which a profile reads from the screen, is left
+// general API would not take, which a profile reads from the screen, is left
 // out rather than failing the report.
 export function reportOf(profile: string, observation: Observation): MonitorReport {
   const { stoppedBy } = observation;
@@ -149,7 +149,7 @@ export function reportOf(profile: string, observation: Observation): MonitorRepo
   };
 }
 
-// conditionOf spells an observation's activity and screen as the agent API's
+// conditionOf spells an observation's activity and screen as the general API's
 // one condition. The stopped-by reason goes beside it, so a reason with a
 // prompt reads as stopped for that reason with the prompt on screen, and a
 // prompt without one as stopped on it.

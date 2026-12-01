@@ -40,31 +40,23 @@ const generalApiGuide = {
   url: "https://github.com/WayfarerLabs/agention/blob/main/docs/operator-api.md",
 };
 
-// A documented mount: where it is, the tag its operations are listed under,
-// and its declarations.
-interface Mount {
-  tag: string;
-  description: string;
-  prefix: string;
-  declarations: readonly Declaration[];
-}
-
-const mounts: readonly Mount[] = [
-  {
-    tag: "api",
-    description:
-      "The general API, which every client but the web UI calls: a program the operator runs, " +
-      "with an API key the operator created in Settings, and an agent's session, with " +
-      "requests its key signs. Each operation requires one scope, which " +
-      "the credential must hold, and the server decides which callers may call each; one a " +
-      "caller may not call, or whose scope it lacks, answers not_found. Every request states in " +
-      `${generalApiHeader} the version its client speaks, and every answer the version the ` +
-      "server speaks; every change to the contract is a new version, and an answer leaves out " +
-      "the fields added after the version the request states.",
-    prefix: "/api",
-    declarations: [registration, ...generalOperations],
-  },
-];
+// The general API, which the document describes: the tag its operations are
+// listed under, with its description, where it is mounted, and its
+// declarations.
+const tag = {
+  name: "api",
+  description:
+    "The general API, which every client but the web UI calls: a program the operator runs, " +
+    "with an API key the operator created in Settings, and an agent's session, with " +
+    "requests its key signs. Each operation requires one scope, which " +
+    "the credential must hold, and the server decides which callers may call each; one a " +
+    "caller may not call, or whose scope it lacks, answers not_found. Every request states in " +
+    `${generalApiHeader} the version its client speaks, and every answer the version the ` +
+    "server speaks; every change to the contract is a new version, and an answer leaves out " +
+    "the fields added after the version the request states.",
+};
+const prefix = "/api";
+const declarations: readonly Declaration[] = [registration, ...generalOperations];
 
 // parametersOf describes each property of a path or query schema as an
 // OpenAPI parameter, its description lifted from the property's schema.
@@ -91,8 +83,8 @@ function parametersOf(
 }
 
 // pathOf writes a declared path as OpenAPI's path template.
-const pathOf = (mount: Mount, declaration: Declaration) =>
-  mount.prefix + declaration.path.replace(/:([a-z]+)/g, "{$1}");
+const pathOf = (declaration: Declaration) =>
+  prefix + declaration.path.replace(/:([a-z]+)/g, "{$1}");
 
 // requestBodyOf describes a body: JSON its schema reads, or bytes as they
 // are, which the body's description says how to send.
@@ -162,7 +154,7 @@ const rangeHeader = {
   schema: { type: "string" },
 };
 
-function operationOf(schemas: JsonSchemas, mount: Mount, declaration: Declaration): JsonObject {
+function operationOf(schemas: JsonSchemas, declaration: Declaration): JsonObject {
   const parameters = [
     { $ref: "#/components/parameters/generalApiVersion" },
     ...(declaration.params === undefined ? [] : parametersOf(schemas, declaration.params, "path")),
@@ -180,10 +172,10 @@ function operationOf(schemas: JsonSchemas, mount: Mount, declaration: Declaratio
       ? [{ signedRequest: [] }]
       : [{ apiKey: [declaration.scope] }, { signedRequest: [] }];
   return {
-    operationId: `${mount.tag}${name}`,
+    operationId: `${tag.name}${name}`,
     summary: declaration.summary,
     ...(declaration.description === undefined ? {} : { description: declaration.description }),
-    tags: [mount.tag],
+    tags: [tag.name],
     security,
     ...(parameters.length === 0 ? {} : { parameters }),
     ...(declaration.body === undefined
@@ -215,14 +207,12 @@ const statuses =
 export function apiDocument(): JsonObject {
   const schemas = new JsonSchemas();
   const paths: Record<string, JsonObject> = {};
-  for (const mount of mounts) {
-    for (const declaration of mount.declarations) {
-      const path = pathOf(mount, declaration);
-      paths[path] = {
-        ...paths[path],
-        [declaration.method.toLowerCase()]: operationOf(schemas, mount, declaration),
-      };
-    }
+  for (const declaration of declarations) {
+    const path = pathOf(declaration);
+    paths[path] = {
+      ...paths[path],
+      [declaration.method.toLowerCase()]: operationOf(schemas, declaration),
+    };
   }
   const errorOf = (body: DescribedSchema<unknown>) => ({
     description: `Refused. The status follows error.code: ${statuses}.`,
@@ -240,7 +230,7 @@ export function apiDocument(): JsonObject {
         `refusal is the shared error shape. The general API serves ${servedGeneralApiVersions}.`,
     },
     externalDocs: generalApiGuide,
-    tags: mounts.map(({ tag, description }) => ({ name: tag, description })),
+    tags: [tag],
     paths,
     components: {
       securitySchemes: {

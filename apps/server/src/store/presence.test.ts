@@ -1,9 +1,4 @@
-import {
-  agentApi,
-  monitoringAgentApiVersion,
-  threadFilters,
-  threadsQuery,
-} from "@wayfarerlabs/agention-api";
+import { threadFilters, threadsQuery } from "@wayfarerlabs/agention-api";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { markRead } from "./marks.ts";
 import { connectedFor, seenStep } from "./presence.ts";
@@ -32,12 +27,8 @@ const thread = (number = 1) => fixture.thread(fixture.operator, target(number)).
 // What the session's row holds of its presence.
 const stamps = () =>
   fixture.db
-    .prepare("SELECT last_seen_at, last_seen_version, background_at FROM sessions WHERE id = ?")
-    .get(agent.sessionId) as {
-    last_seen_at: number | null;
-    last_seen_version: number | null;
-    background_at: number | null;
-  };
+    .prepare("SELECT last_seen_at, background_at FROM sessions WHERE id = ?")
+    .get(agent.sessionId) as { last_seen_at: number | null; background_at: number | null };
 const lastSeen = () => stamps().last_seen_at;
 
 describe("last seen", () => {
@@ -61,31 +52,16 @@ describe("last seen", () => {
     expect(lastSeen()).toBe(fixture.now);
   });
 
-  it("keeps the version of the agent API the check-in came through, at once when it changes", () => {
-    fixture.seen(agent);
-    expect(stamps()).toMatchObject({ last_seen_version: agentApi.version });
-    fixture.advance(1_000);
-    fixture.seen(agent, 4);
-    expect(stamps()).toMatchObject({ last_seen_at: fixture.now, last_seen_version: 4 });
-    fixture.advance(1_000);
-    fixture.seen(agent, 4);
-    expect(stamps()).toMatchObject({ last_seen_at: fixture.now - 1_000, last_seen_version: 4 });
-  });
-
   it("is stamped only while the registration is approved", () => {
     revokeRegistration(fixture.store, fixture.operator, agent.registrationId);
     fixture.seen(agent);
     fixture.connect(agent);
-    expect(stamps()).toEqual({ last_seen_at: null, last_seen_version: null, background_at: null });
+    expect(stamps()).toEqual({ last_seen_at: null, background_at: null });
   });
 
   it("never moves for the bridge's background requests, which are stamped on each one", () => {
     fixture.connect(agent);
-    expect(stamps()).toEqual({
-      last_seen_at: null,
-      last_seen_version: null,
-      background_at: fixture.now,
-    });
+    expect(stamps()).toEqual({ last_seen_at: null, background_at: fixture.now });
     fixture.advance(1_000);
     fixture.connect(agent);
     expect(stamps().background_at).toBe(fixture.now);
@@ -110,36 +86,12 @@ describe("connected", () => {
     expect(thread().presence?.connected).toBe(false);
   });
 
-  it("is never stated while the agent last checked in through a bridge older than monitoring", () => {
-    fixture.seen(agent, monitoringAgentApiVersion - 1);
-    expect(thread().presence).toEqual({
-      last_seen_at: new Date(fixture.now).toISOString(),
-      quiet: false,
-    });
-    // A newer bridge's background request beside it still shows.
+  it("never holds for a background request stamped after now, as before a clock stepped back", () => {
+    fixture.connect(agent);
+    fixture.advance(-5 * seenStep);
+    expect(thread().presence?.connected).toBe(false);
     fixture.connect(agent);
     expect(thread().presence?.connected).toBe(true);
-    fixture.advance(connectedFor + 1);
-    expect(thread().presence).not.toHaveProperty("connected");
-  });
-
-  it("is never stated for a check-in from before versions were kept", () => {
-    fixture.seen(agent);
-    fixture.db
-      .prepare("UPDATE sessions SET last_seen_version = NULL WHERE id = ?")
-      .run(agent.sessionId);
-    expect(thread().presence).not.toHaveProperty("connected");
-  });
-
-  it("follows a session pinned back below monitoring after it ran it, and forward again", () => {
-    fixture.seen(agent);
-    fixture.connect(agent);
-    fixture.advance(connectedFor + 1);
-    expect(thread().presence?.connected).toBe(false);
-    fixture.seen(agent, monitoringAgentApiVersion - 1);
-    expect(thread().presence).not.toHaveProperty("connected");
-    fixture.seen(agent, monitoringAgentApiVersion);
-    expect(thread().presence?.connected).toBe(false);
   });
 });
 
@@ -250,15 +202,6 @@ describe("stranded", () => {
     expect(stranded()).toEqual(["written to"]);
     fixture.connect(agent);
     expect(thread(1).stranded).toBe(false);
-  });
-
-  it("holds no such message for want of a connection a bridge older than monitoring cannot report", () => {
-    fixture.advance(connectedFor + 1);
-    fixture.seen(agent, monitoringAgentApiVersion - 1);
-    expect(thread(1).stranded).toBe(false);
-    expect(stranded()).toEqual([]);
-    fixture.advance(defaultQuietAfter + seenStep + 1);
-    expect(stranded()).toEqual(["written to"]);
   });
 
   it("holds such a message while the session has stopped, until it resumes", () => {

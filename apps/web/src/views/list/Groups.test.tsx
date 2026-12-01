@@ -54,7 +54,7 @@ const groups: ThreadGroups = {
       agent: "builder",
       session: "main",
       rollup: rollup(3, { unread: 1, blocked: true, priority: "urgent" }),
-      presence: { last_seen_at: "2026-10-27T12:00:00.000Z", quiet: false },
+      presence: { last_seen_at: "2026-10-27T12:00:00.000Z", quiet: false, connected: true },
       topics: [
         { topic: "auth", rollup: rollup(2, { unread: 1, blocked: true, priority: "urgent" }) },
         { rollup: rollup(1) },
@@ -64,14 +64,14 @@ const groups: ThreadGroups = {
       agent: "reviewer",
       session: "main",
       rollup: rollup(1, { unread: 1 }),
-      presence: { quiet: true },
+      presence: { quiet: true, connected: true },
       topics: [{ rollup: rollup(1, { unread: 1 }) }],
     },
     {
       agent: "builder",
       session: "side",
       rollup: rollup(1, { archived: true, priority: "high" }),
-      presence: { last_seen_at: lastSeen, quiet: true },
+      presence: { last_seen_at: lastSeen, quiet: true, connected: true },
       topics: [{ rollup: rollup(1, { archived: true, priority: "high" }) }],
     },
   ],
@@ -529,7 +529,9 @@ describe("grouped by agent", () => {
     const later = "2026-10-27T10:00:00.000Z";
     const [main, ...rest] = groups.sessions;
     const quiet =
-      main === undefined ? [] : [{ ...main, presence: { last_seen_at: later, quiet: true } }];
+      main === undefined
+        ? []
+        : [{ ...main, presence: { last_seen_at: later, quiet: true, connected: true } }];
     serve(byAgent, [], { sessions: [...quiet, ...rest], truncated: false });
     renderAt("/?group=agent");
     await screen.findByRole("heading", { name: titled("Side") });

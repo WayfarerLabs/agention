@@ -210,7 +210,6 @@ describe("the reporter", () => {
       api,
       session: reporting,
       monitor,
-      clock: () => harness.server.fixture.now,
       timing,
       log: () => undefined,
     });
@@ -239,9 +238,10 @@ describe("the reporter", () => {
     expect(polls).toBeLessThanOrEqual(Math.ceil(seconds) + 1);
   });
 
-  it("stops at a pending registration's expiry, so it never registers the key again", async () => {
+  it("stops once its pending registration expires and is pruned, never registering the key again", async () => {
     // Reads come 1.5 seconds apart, so the registration expires and is
-    // pruned between two of them.
+    // pruned between two of them, and the server answers the next that it
+    // knows no such key.
     const bridge = await harness.bridge({}, harness.home, {
       reporterTiming: { ...timing, stateEvery: 1500 },
     });
@@ -260,9 +260,7 @@ describe("the reporter", () => {
     // read of the same key would then register afresh.
     const other = await harness.bridge({ AGENTION_SESSION: "other" });
     await other.ok("register");
-    const before = reads();
     await delay(2500);
-    expect(reads()).toBe(before);
     expect(harness.registrations().map((row) => row.public_key)).not.toContain(expired);
   });
 
@@ -284,20 +282,22 @@ describe("the reporter", () => {
     expect(harness.seen).toHaveLength(before);
   });
 
+  // The polls of one bridge, by the id it draws.
+  const pollsOf = (id: string | null | undefined) =>
+    harness.polls().filter((seen) => seen.query.get("bridge") === id);
+  // standsDown waits until a bridge has learnt from a poll that another
+  // claimed the session, its open poll woken or its next answered at once,
+  // and then sees it poll no more.
+  const standsDown = async (id: string | null | undefined) => {
+    await delay(timing.waitSeconds * 1000 + 500);
+    const polls = pollsOf(id).length;
+    await delay(1500);
+    expect(pollsOf(id)).toHaveLength(polls);
+  };
+
   it("lets one bridge of a session act, the latest to start or handle a tool call", async () => {
     const first = await harness.registered();
     const firstId = harness.claims()[0]?.query.get("bridge");
-    const pollsOf = (id: string | null | undefined) =>
-      harness.polls().filter((seen) => seen.query.get("bridge") === id);
-    // standsDown waits until a bridge has learnt from a poll that another
-    // claimed the session, its open poll woken or its next answered at once,
-    // and then sees it poll no more.
-    const standsDown = async (id: string | null | undefined) => {
-      await delay(timing.waitSeconds * 1000 + 500);
-      const polls = pollsOf(id).length;
-      await delay(1500);
-      expect(pollsOf(id)).toHaveLength(polls);
-    };
     // A second bridge for the session, as Codex starts, takes over as it
     // starts, its key on disk, and the first stands down.
     await harness.monitored();
@@ -319,6 +319,24 @@ describe("the reporter", () => {
       "the first bridge's claim",
     );
     await standsDown(secondId);
+  });
+
+  it("keeps the session connected through no bridge another replaced, once the one acting ends", async () => {
+    await harness.registered();
+    const firstId = harness.claims()[0]?.query.get("bridge");
+    const second = await harness.monitored();
+    await eventually(
+      () => harness.claims().find((seen) => seen.query.get("bridge") !== firstId),
+      "the second bridge's claim",
+    );
+    await standsDown(firstId);
+    await second.close();
+    // The server's clock moves only when a test moves it, so a background
+    // request from here on would stamp the session after the close.
+    const closed = harness.server.fixture.now;
+    harness.server.fixture.advance(1000);
+    await delay(timing.waitSeconds * 1000 + 1500);
+    expect(harness.presence()?.background_at).toBeLessThanOrEqual(closed);
   });
 
   it("puts nothing of monitoring in any tool's answer", async () => {
@@ -403,7 +421,8 @@ describe("the reporter at bridge start", () => {
     await harness.approve(key);
     await eventually(() => harness.held(), "the report");
     expect(harness.keyOnDisk()).toBe(key);
-    expect(harness.registrations()).toHaveLength(1);
+    // The key holds one registration; the server's other session holds its own.
+    expect(harness.registrations().filter((each) => each.public_key === key)).toHaveLength(1);
   });
 
   it("does nothing without the session's key until register", async () => {

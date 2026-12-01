@@ -14,6 +14,10 @@ import {
   groupRead,
   groupsAndTags,
   matchingThreadActionInput,
+  monitorAnswer,
+  monitorPollQuery,
+  monitorReport,
+  monitorReportQuery,
   operatorWaitQuery,
   operatorWaitResult,
   registrationParams,
@@ -81,6 +85,7 @@ import {
   listThreads,
   maxOperatorWaits,
   orderGroups,
+  pollMonitor,
   readSessionLog,
   recolorGroup,
   recolorTag,
@@ -92,6 +97,7 @@ import {
   renameSavedView,
   renameTag,
   replaceSavedView,
+  reportMonitor,
   revokeRegistration,
   sessionLog as readLog,
   setAgentTags,
@@ -114,7 +120,9 @@ import { threadOperations } from "./thread-operations.ts";
 const operatorWaitRetry = 1000;
 
 // The session's own operations, which only the session reaches: reporting
-// its status, its own list of threads, and its own wait.
+// its status, its own list of threads, its own wait, and its bridge's
+// background connection and report of what it observes, which never mark
+// its agent checked in.
 export const updateSessionOperation = operation({
   name: "updateSession",
   method: "POST",
@@ -155,10 +163,41 @@ export const waitForSessionThreadsOperation = operation({
     waitForThreads(store, identity, params, query, signal),
 });
 
+export const pollMonitorOperation = operation({
+  name: "pollMonitor",
+  method: "GET",
+  path: "/s/:agent/:session/monitor",
+  summary: "Hold the session's background connection until the wait ends or another bridge acts",
+  scope: "threads:read",
+  background: true,
+  params: sessionParams,
+  query: monitorPollQuery,
+  response: monitorAnswer,
+  handler: ({ store, identity, params, query, signal }) =>
+    pollMonitor(store, identity, params, query, signal),
+});
+
+export const reportMonitorOperation = operation({
+  name: "reportMonitor",
+  method: "POST",
+  path: "/s/:agent/:session/monitor",
+  summary: "Report what the bridge observes of the session, replacing its latest report",
+  scope: "threads:write",
+  background: true,
+  params: sessionParams,
+  query: monitorReportQuery,
+  body: monitorReport,
+  response: monitorAnswer,
+  handler: ({ store, identity, params, query, body }) =>
+    reportMonitor(store, identity, params, query, body),
+});
+
 export const sessionOperations = [
   updateSessionOperation,
   listSessionThreadsOperation,
   waitForSessionThreadsOperation,
+  pollMonitorOperation,
+  reportMonitorOperation,
 ];
 
 // GeneralOperation is an operation of the general API, which always names the

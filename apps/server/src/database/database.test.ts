@@ -771,14 +771,13 @@ describe("a database an earlier release wrote", () => {
   }
 
   // unmonitored is the rows before, each session with the columns monitoring
-  // added, empty: no check-in's version is known and no bridge connected.
+  // added, empty: no bridge connected.
   function unmonitored(before: Record<string, string[]>): Record<string, string[]> {
     return {
       ...before,
       sessions: (before.sessions ?? []).map((row) =>
         JSON.stringify({
           ...(JSON.parse(row) as object),
-          last_seen_version: null,
           background_at: null,
         }),
       ),

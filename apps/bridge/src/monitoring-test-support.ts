@@ -7,7 +7,13 @@ import type { Pane, Snapshot } from "@wayfarerlabs/agention-harness-observer";
 import { performance } from "node:perf_hooks";
 import { setTimeout as delay } from "node:timers/promises";
 import type { ReporterTiming } from "./reporter.ts";
-import { BridgeHarness, type BridgeTestOptions, type TestBridge } from "./test-harness.ts";
+import {
+  agent,
+  BridgeHarness,
+  type BridgeTestOptions,
+  session,
+  type TestBridge,
+} from "./test-harness.ts";
 
 // Fast enough for tests, and a poll that ends within a second.
 export const timing: ReporterTiming = {
@@ -91,11 +97,17 @@ export class MonitorHarness extends BridgeHarness {
   }
 
   // When the session's bridge last made a background request, and its agent
-  // last checked in, as the session's row has them.
+  // last checked in, as the session's row has them. The server holds another
+  // session first, so the row is found by its names.
   presence(): { background_at: number | null; last_seen_at: number | null } | undefined {
     return this.server.fixture.db
-      .prepare("SELECT background_at, last_seen_at FROM sessions")
-      .get() as { background_at: number | null; last_seen_at: number | null } | undefined;
+      .prepare(
+        `SELECT s.background_at, s.last_seen_at
+         FROM sessions s JOIN agents a ON a.id = s.agent_id
+         WHERE a.name = ? AND s.name = ?`,
+      )
+      .get(agent, session) as
+      { background_at: number | null; last_seen_at: number | null } | undefined;
   }
 
   // monitored starts a bridge whose reporter is paced for tests.

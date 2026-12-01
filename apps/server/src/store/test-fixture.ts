@@ -2,7 +2,6 @@
 // agents and write to threads, for the store's tests.
 import {
   type AgentMessageSendInput,
-  agentApi,
   agentMessageSendInput,
   type PublicKey,
   publicKey,
@@ -27,9 +26,9 @@ import {
   type RequestOrigin,
 } from "../identity.ts";
 import { insertOperator } from "./directory.ts";
+import { archiveThread, markRead } from "./marks.ts";
 import { markBackground, markCheckedIn } from "./presence.ts";
 import { storeName } from "./server-name.ts";
-import { archiveThread, markRead } from "./marks.ts";
 import { approveRegistration, submitRegistration } from "./registrations.ts";
 import { updateSession } from "./sessions.ts";
 import { type AgentMessage, createStore, type Store } from "./store.ts";
@@ -223,10 +222,9 @@ export class Fixture {
     };
   }
 
-  // seen marks the agent checked in now, as each of its calls does, through
-  // a bridge speaking the agent API's version unless it names another.
-  seen(agent: Agent, version: number = agentApi.version): void {
-    markCheckedIn(this.store, agent.registrationId, version);
+  // seen marks the agent checked in now, as each of its calls does.
+  seen(agent: Agent): void {
+    markCheckedIn(this.store, agent.registrationId);
   }
 
   // connect marks the agent's session connected now, as each of its bridge's

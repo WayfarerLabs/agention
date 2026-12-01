@@ -4,7 +4,7 @@ import type { Store } from "../store/index.ts";
 import { generalOperations } from "./general-operations.ts";
 import { addOperations, type IdentityEnv, type Services } from "./operations.ts";
 import type { RateBudgets } from "./rates.ts";
-import { addRegistration, seenMarker } from "./registration.ts";
+import { addRegistration, presenceMarker } from "./registration.ts";
 import { apiKeyVerifier, bearerVerifier, signedRequestVerifier } from "./verifiers.ts";
 
 export interface GeneralApiOptions {
@@ -32,19 +32,30 @@ export interface GeneralApiOptions {
 export function generalApi(options: GeneralApiOptions): Hono<IdentityEnv> {
   const { store, origin, budgets, recordFailure, shutdown, log } = options;
   const api = new Hono<IdentityEnv>();
-  const seen = seenMarker(store, log);
-  addRegistration(api, { store, origin, budgets, seen });
+  const markPresence = presenceMarker(store, log);
+  addRegistration(api, { store, origin, budgets, markPresence });
+  const verify = bearerVerifier({
+    apiKey: apiKeyVerifier({ store, origin, budgets, recordFailure }),
+    signedRequest: signedRequestVerifier({ store, origin, budgets }),
+    budgets,
+  });
   addOperations(api, generalOperations, {
     store,
     services: options.services,
     shutdown,
     log,
     recordFailure,
-    authenticate: bearerVerifier({
-      apiKey: apiKeyVerifier({ store, origin, budgets, recordFailure }),
-      signedRequest: signedRequestVerifier({ store, origin, budgets, seen }),
-      budgets,
-    }),
+    // A session's signed request marks its presence, connected for an
+    // operation its bridge makes in the background and otherwise its agent
+    // checked in, before the call's own work, so a call refused later counts
+    // too.
+    authenticate: async (c, operation) => {
+      const identity = await verify(c);
+      if (identity.credential.kind === "registration") {
+        markPresence(identity.credential.registrationId, operation.background === true);
+      }
+      return identity;
+    },
   });
   return api;
 }

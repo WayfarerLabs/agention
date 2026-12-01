@@ -149,20 +149,19 @@ describe("statusKept", () => {
 
 describe("composePresence", () => {
   it("is quiet only when every part is, and was last seen when the latest part was", () => {
-    const early = { last_seen_at: "2026-11-05T09:00:00.000Z", quiet: true };
-    const late = { last_seen_at: "2026-11-05T14:02:00.000Z", quiet: false };
-    expect(composePresence([early, late, { quiet: true }])).toEqual(late);
-    expect(composePresence([early, { quiet: true }])).toEqual(early);
-    expect(composePresence([{ quiet: true }, { quiet: true }])).toEqual({ quiet: true });
+    const early = { last_seen_at: "2026-11-05T09:00:00.000Z", quiet: true, connected: false };
+    const late = { last_seen_at: "2026-11-05T14:02:00.000Z", quiet: false, connected: false };
+    const never = { quiet: true, connected: false };
+    expect(composePresence([early, late, never])).toEqual(late);
+    expect(composePresence([early, never])).toEqual(early);
+    expect(composePresence([never, never])).toEqual(never);
   });
 
-  it("is connected when any part is, and states it only when some part does", () => {
+  it("is connected when any part is", () => {
     const on = { quiet: true, connected: true };
     const off = { quiet: true, connected: false };
-    const unstated = { quiet: true };
-    expect(composePresence([off, unstated, on]).connected).toBe(true);
-    expect(composePresence([off, unstated]).connected).toBe(false);
-    expect(composePresence([unstated, unstated])).not.toHaveProperty("connected");
+    expect(composePresence([off, on]).connected).toBe(true);
+    expect(composePresence([off, off]).connected).toBe(false);
   });
 });
 

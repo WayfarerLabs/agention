@@ -14,10 +14,7 @@ import { singleLineText } from "./text.ts";
 // Agention through any route but its bridge's background ones, kept to the
 // minute and absent until it first does; whether it is quiet, not seen within
 // the server's quiet threshold, or never; and whether its bridge is
-// connected, having made a background request within the last minute. Whether
-// it is connected is absent while the session follows the rule of bridges
-// that predate monitoring, which cannot report a connection: no bridge is
-// connected and the agent last checked in through one of them.
+// connected, having made a background request within the last minute.
 export const presence = z.object({
   last_seen_at: z
     .string()
@@ -33,12 +30,7 @@ export const presence = z.object({
     ),
   connected: z
     .boolean()
-    .optional()
-    .describe(
-      "Whether the session's bridge made a background request within the last minute. Absent " +
-        "while no bridge is connected and the agent last checked in through a bridge from " +
-        "before monitoring, which cannot report a connection.",
-    ),
+    .describe("Whether the session's bridge made a background request within the last minute."),
 });
 export type Presence = z.infer<typeof presence>;
 

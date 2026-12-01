@@ -915,11 +915,8 @@ export const migrations: readonly string[] = [
   `,
   `
   -- Monitoring. last_seen_at is now when the session's agent last checked
-  -- in, any call but its bridge's background ones, and last_seen_version the
-  -- agent API version of the call that stamped it, null for a stamp made
-  -- before this migration, which came from a version below 9. background_at
-  -- is when its bridge last made a background request, null until one does.
-  ALTER TABLE sessions ADD COLUMN last_seen_version INTEGER CHECK (last_seen_version >= 1);
+  -- in, any call but its bridge's background ones, and background_at when its
+  -- bridge last made a background request, null until one does.
   ALTER TABLE sessions ADD COLUMN background_at INTEGER;
 
   -- The latest report of a session's bridge, which replaces the one before

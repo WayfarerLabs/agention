@@ -262,11 +262,11 @@ to the thread. Beneath, a Settled thread says **Settled by** whom, you or its se
 [Settling a thread](#settling-a-thread) describes; then, muted, a thread whose asks were answered or
 withdrawn says so, as its row does, and a stranded thread says why its session has not read your
 latest messages: it stopped, and how, its agent was last seen when, or never, or its bridge is not
-connected; a session with no active credential says so in a notice under the head, its name opening the session's page.
-**Threads** stays marked in the navigation. The head holds **Jump to unread** while anything is
-unread or an ask is open to you. The messages open on the newest ones, or on the first one you had
-not read after those you archived when that comes before them, and show earlier and later ones when
-you ask.
+connected; a session with no active credential says so in a notice under the head, its name opening
+the session's page. **Threads** stays marked in the navigation. The head holds **Jump to unread**
+while anything is unread or an ask is open to you. The messages open on the newest ones, or on the
+first one you had not read after those you archived when that comes before them, and show earlier
+and later ones when you ask.
 
 Every thread has a number of its own, counted across all your sessions in the order threads begin,
 and each message a number within its thread, so a message is named by both: message 4 of thread

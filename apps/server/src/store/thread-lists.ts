@@ -1000,7 +1000,7 @@ interface GroupRow {
   archived: number;
   last_seen_at: number | null;
   quiet: number;
-  connected: number | null;
+  connected: number;
   // The place of the group's first thread in the list.
   place: number;
 }
@@ -1083,9 +1083,7 @@ function rollUpGroups(reach: Reach, query: ThreadsQuery, grouping: ThreadGroupin
           ? {}
           : { last_seen_at: formatTimestamp(first.last_seen_at) }),
         quiet: first?.quiet === 1,
-        ...(first === undefined || first.connected === null
-          ? {}
-          : { connected: first.connected === 1 }),
+        connected: first?.connected === 1,
       },
     };
     if (!byTopic) {

@@ -143,16 +143,14 @@ A session's agent checks in each time it calls Agention, and its session is seen
 agent has not checked in within `--quiet-minutes`, plus the minute that may take to show, or never,
 is quiet: it has stopped, or is busy elsewhere. A session's bridge may also hold a background
 connection to the server, which is not the agent checking in; while it does, the session is
-**connected**, and it stops being so within a minute of the bridge ending. A bridge from before the
-background connection cannot report one, so a session whose agent last checked in through such a
-bridge, with no newer one connected, is never shown disconnected. A thread is **stranded** when its
-agent has not read your latest messages and its session is quiet, not connected, stopped or without
-an active credential. A session that reports it stopped says how, as **completed**, **withdrawn**
-(you called it off) or **stalled** (it cannot go on), and stays stopped until it reports working or
-idle. An idle session that writes to its threads without reporting a state or note, by a message, a
-new thread, or marking one read, unread or archived, is working from then on: the server marks it so
-itself and logs that it did, with no note. Checking for your answers changes nothing, and neither
-does anything you write.
+**connected**, and it stops being so within a minute of the bridge ending. A thread is **stranded**
+when its agent has not read your latest messages and its session is quiet, not connected, stopped or
+without an active credential. A session that reports it stopped says how, as **completed**,
+**withdrawn** (you called it off) or **stalled** (it cannot go on), and stays stopped until it
+reports working or idle. An idle session that writes to its threads without reporting a state or
+note, by a message, a new thread, or marking one read, unread or archived, is working from then on:
+the server marks it so itself and logs that it did, with no note. Checking for your answers changes
+nothing, and neither does anything you write.
 
 The data directory and the database must be private to the user running Agention, under the rule in
 [SECURITY.md](../SECURITY.md#private-files). `agention serve` creates a missing data directory, and
@@ -461,9 +459,9 @@ keeps and sends.
 
 ### Monitoring a session's terminal
 
-Once you approve a session, its bridge holds a background connection to the server, so the operator
+Once you approve a session, its bridge holds a background connection to the server, so the general
 API's session reads say whether the session's bridge is connected, apart from when its agent last
-checked in ([Operator API](operator-api.md#reading-and-waiting)). Given the tmux server its agent
+checked in ([the general API](operator-api.md#reading-and-waiting)). Given the tmux server its agent
 host runs in, the bridge also monitors the session's terminal and reports its condition: unknown, at
 a permission prompt or another prompt, running, at its prompt, or waiting, and since when. It reads
 the screen of that server's one pane on the agent's machine and sends only the condition and its

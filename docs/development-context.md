@@ -49,7 +49,7 @@ index of those docs.
   notifications to, with no account, only once the operator turns notifications on for a device
   (`docs/operator-guide.md` "Notifications", ADR 0008), and tmux on the agent's machine, whose pane
   the bridge reads a session's condition from where it is given the socket, on Linux with tmux 3.3
-  or later (`docs/operator-guide.md` "Monitoring a session's terminal", ADR 0010)
+  or later (`docs/operator-guide.md` "Monitoring a session's terminal", ADR 0013)
 - Product shape, which selects the `project-review` conditional checks: long-lived managed entities
   agents, sessions, registrations and threads (ADR 0001 "Agents, sessions and threads";
   `docs/architecture.md` "Store"; `docs/operator-guide.md` "Approving agents"); persisted state and

@@ -10,7 +10,7 @@ import { pollMonitor, reportMonitor } from "./monitors.ts";
 import { connectedFor } from "./presence.ts";
 import { revokeRegistration } from "./registrations.ts";
 import { listSessions } from "./sessions.ts";
-import { type Agent, Fixture, threadTarget } from "./test-fixture.ts";
+import { type Agent, Fixture } from "./test-fixture.ts";
 
 let fixture: Fixture;
 let agent: Agent;
@@ -88,7 +88,7 @@ describe("the background poll", () => {
     fixture.createThread(agent);
     const controller = new AbortController();
     const pending = poll(first, { wait: "20" }, controller.signal);
-    fixture.write(fixture.operator, threadTarget(agent, 1), { text: "Over to you." });
+    fixture.write(fixture.operator, fixture.threadTarget(agent, 1), { text: "Over to you." });
     expect(await settled(pending)).toBe(false);
     controller.abort();
     expect(await pending).toEqual({ replaced: false });
@@ -215,12 +215,6 @@ describe("the report", () => {
     expect(presence()).toEqual({ quiet: true, connected: false });
     fixture.connect(agent);
     expect(presence()?.monitor).toEqual(running);
-  });
-
-  it("is never shown for a session following the older bridges' rule", () => {
-    report(first, running);
-    fixture.seen(agent, 4);
-    expect(presence()).not.toHaveProperty("monitor");
   });
 
   it("is deleted when another bridge claims the session, and kept from the bridge it replaced", async () => {

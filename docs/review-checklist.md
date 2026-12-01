@@ -140,21 +140,21 @@ conflict with a write, and never answer an ask; how they move, and what counts a
 archived, is in `docs/architecture.md` "Store". A session's presence is stamped in a transaction of
 its own before the call's work, so a call refused later still counts: the bridge's background
 requests stamp its connection and never a check-in, and every other call by an approved key is the
-agent checking in, with the agent API version it states. A registration's stamp follows its body's
-parse, since the body says whether it is a background request, so a registration whose body fails to
-parse stamps nothing. A background registration only reads: it never registers a key the server does
-not know, which only the agent's own requests, `register` and a tool call's lookup of its
-credential, can. A session's status changes only through its own reports, with its status tool or
-beside a thread it starts or a message it sends, and the one inference A6 names: an update merges
-into the current status and appends the result to the session log, appending nothing when it changes
-nothing and carries no note, so it needs no request id; updates are last-writer-wins and exempt from
-the stale rule, since only the session writes its own status. A report beside a write, and the
-inference from a write, apply in the write's transaction once its checks pass, so a write that fails
-changes no status, and the report is part of the write's digest, so a replay applies nothing again.
-The UI keeps the draft on a stale write (`docs/web-ui.md` "A thread"). Look for marks or derived
-counts that depart from those definitions, check-then-write races outside one immediate transaction,
-writes that skip the sequence check, a status a write changes outside its transaction, and
-request-id handling that replays a different payload.
+agent checking in. A registration's stamp follows its body's parse, since the body says whether it
+is a background request, so a registration whose body fails to parse stamps nothing. A background
+registration only reads: it never registers a key the server does not know, which only the agent's
+own requests, `register` and a tool call's lookup of its credential, can. A session's status changes
+only through its own reports, with its status tool or beside a thread it starts or a message it
+sends, and the one inference A6 names: an update merges into the current status and appends the
+result to the session log, appending nothing when it changes nothing and carries no note, so it
+needs no request id; updates are last-writer-wins and exempt from the stale rule, since only the
+session writes its own status. A report beside a write, and the inference from a write, apply in the
+write's transaction once its checks pass, so a write that fails changes no status, and the report is
+part of the write's digest, so a replay applies nothing again. The UI keeps the draft on a stale
+write (`docs/web-ui.md` "A thread"). Look for marks or derived counts that depart from those
+definitions, check-then-write races outside one immediate transaction, writes that skip the sequence
+check, a status a write changes outside its transaction, and request-id handling that replays a
+different payload.
 
 ## A8. Append-only, attributed history
 
@@ -403,9 +403,9 @@ free-form client text is only the user agent, cut to 256 units, and a notificati
 one line of at most 60 characters; a failure names its route's pattern, never the path the client
 sent. A new write joins the coverage test, `apps/server/src/audit/coverage.test.ts`, which fails on
 a `POST` declaration or a web route without a driver, and its event validates against the pinned
-OCSF schemas; an action that records nothing joins its one list, the read marks and a bridge's
-monitor reports (ADR 0010), only by a maintainer's decision. The log stays append-only: its triggers
-allow only an open failure's count to change and only the oldest event, once every sink's cursor has
+OCSF schemas; a driver that expects no event, as for the read marks and a bridge's monitor reports
+(ADR 0013), stands only by a maintainer's decision. The log stays append-only: its triggers allow
+only an open failure's count to change and only the oldest event, once every sink's cursor has
 passed it, to be removed. Sinks are configured only by `serve` options, none of which takes a
 secret, and no API key, agent or browser can change one; a sink's stderr lines name it by its kind,
 never its destination. Reads record nothing, the log's own included (A18). Look for a write without

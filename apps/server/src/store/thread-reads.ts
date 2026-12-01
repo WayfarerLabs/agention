@@ -10,7 +10,6 @@ import {
   type Marks,
   maxListedAsks,
   type Message,
-  monitoringAgentApiVersion,
   type Priority,
   priority,
   type Reference,
@@ -72,12 +71,13 @@ const mostPressing: Lead = { keeps: "1", order: askOrder };
 
 // The parameters every query threadsSeen starts binds: the viewer's actor;
 // the quiet cut-off, the time before which a session last seen is quiet; and
-// the connected cut-off, the time from which a background request keeps a
-// session connected.
+// the connected window, from the time a background request keeps a session
+// connected until now.
 export interface ViewerAndCutoff {
   viewer: number;
   quiet_before: number;
   connected_from: number;
+  connected_until: number;
 }
 
 // viewerAndCutoff gives the viewer and the cut-offs now. A session is quiet
@@ -88,6 +88,7 @@ export function viewerAndCutoff(store: Store, viewer: number, now: number): View
     viewer,
     quiet_before: now - store.quietAfter - seenStep,
     connected_from: now - connectedFor,
+    connected_until: now,
   };
 }
 
@@ -98,18 +99,12 @@ export function quietOf(sessions: string): string {
 }
 
 // connectedOf says whether the sessions read as sessions are connected: 1
-// when their bridge made a background request since the connected cut-off a
-// ViewerAndCutoff binds; otherwise null when their agent last checked in
-// through a bridge older than monitoring, whose rule never shows a session
-// disconnected, a check-in from before versions were kept being one; and 0
-// for any other, one that never checked in among them.
+// when their bridge made a background request within the connected window a
+// ViewerAndCutoff binds, and 0 otherwise. One stamped after now, by a clock
+// since stepped back, keeps nothing connected; otherwise a bridge that ended
+// would show connected for as long as the step.
 export function connectedOf(sessions: string): string {
-  return `(CASE
-    WHEN ${sessions}.background_at >= :connected_from THEN 1
-    WHEN ${sessions}.last_seen_at IS NOT NULL
-      AND COALESCE(${sessions}.last_seen_version, 1) < ${monitoringAgentApiVersion} THEN NULL
-    ELSE 0
-  END)`;
+  return `(${sessions}.background_at IS NOT NULL AND ${sessions}.background_at BETWEEN :connected_from AND :connected_until)`;
 }
 
 // threadsSeen starts a query over the threads that scope admits, as the
@@ -298,7 +293,7 @@ export interface ThreadRow {
   credential_active: number;
   last_seen_at: number | null;
   quiet: number;
-  connected: number | null;
+  connected: number;
   session_state: WorkState | null;
   session_outcome: WorkOutcome | null;
   group_id: number | null;
@@ -405,7 +400,7 @@ export function toThreadSummary(row: ThreadRow, now: number, links: SummaryLinks
               ? {}
               : { last_seen_at: formatTimestamp(row.last_seen_at) }),
             quiet: row.quiet === 1,
-            ...(row.connected === null ? {} : { connected: row.connected === 1 }),
+            connected: row.connected === 1,
             ...(row.session_state === null ? {} : { state: row.session_state }),
             ...(row.session_outcome === null ? {} : { outcome: row.session_outcome }),
           },

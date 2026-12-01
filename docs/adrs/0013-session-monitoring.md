@@ -1,4 +1,4 @@
-# 10. Session monitoring from the harness's terminal
+# 13. Session monitoring from the harness's terminal
 
 Date: 2026-11-24
 
@@ -33,8 +33,7 @@ without any access it lacks.
   session connected; every other call is the agent checking in, as before. Connected, quiet and
   stranded are derived when read, never stored: a session is connected while its bridge made a
   background request within the last minute, and a thread is stranded, too, while its session is
-  not. A bridge from before the background connection cannot be connected, so a session whose agent
-  last checked in through one follows the earlier rule and is never shown disconnected.
+  not.
 - **The bridge reads its harness's terminal and reports only derived conditions.** Given the socket
   of the session's tmux server in the session's own environment, never inferred from the tmux it
   runs in, the bridge reads that server's one pane once a second and reports the session's
@@ -44,7 +43,7 @@ without any access it lacks.
   memory and never reaches the server, the operator, the agent or the bridge's log.
 - **Reading a terminal stands on its own.** `packages/harness-observer` turns a pane into an
   observation in its own terms (whether the harness is running and, at rest, what its screen holds
-  and why it stopped), which the bridge spells as the agent API's condition and stopped-by reason;
+  and why it stopped), which the bridge spells as the general API's condition and stopped-by reason;
   it knows nothing of Agention, so it can become a package of its own. A profile per harness says
   what that harness's screens mean, from screens captured from it and checked into the repository;
   supporting another harness, or a version whose screens changed, is a change to the profiles alone.
@@ -64,7 +63,7 @@ without any access it lacks.
   host is under ADR 0001's trust model. Whatever runs in the pane draws the screen, so a screen can
   imitate a dialog, and any holder of the session's key, its agent included, can send a report or
   keep the session connected, as it can report its status. So monitoring reaches only the operator,
-  through the web UI and the operator API's session reads, never an agent, and informs without
+  through the web UI and the general API's operator reads, never an agent, and informs without
   authorizing or triggering anything.
 - **Reports are presence, which the audit log does not record.** A bridge's report replaces the one
   before it, as a check-in replaces the session's last-seen time, and arrives as often as its
@@ -79,8 +78,8 @@ without any access it lacks.
   sessions waiting at a prompt for the person at their terminal.
 - A stranded thread also means its session's bridge is not connected, so a thread waiting on a
   session whose host ended shows as stranded within a minute, not only once it turns quiet. This,
-  and `presence.last_seen_at` no longer counting background requests, change operator API v1 in
-  place under [ADR 0005](0005-operator-api-meaning-before-1-0.md), marked breaking.
+  and `presence.last_seen_at` no longer counting background requests, are part of the general API's
+  version 10 from its first release, so no client sees the meaning change.
 - Monitoring never changes what an agent sees or can do, and a bridge that cannot monitor still
   serves every tool, so a host Agention has no profile for, or a machine without tmux, loses only
   the condition.

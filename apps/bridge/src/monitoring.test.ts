@@ -99,7 +99,7 @@ describe("a report", () => {
     }
   });
 
-  it("writes the reset time of a usage limit as the agent API takes it", () => {
+  it("writes the reset time of a usage limit as the general API takes it", () => {
     const report = reportOf("claude-code", {
       activity: "at_rest",
       screen: "permission_prompt",

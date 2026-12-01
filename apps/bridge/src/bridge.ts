@@ -5,9 +5,9 @@ import { homedir } from "node:os";
 import path from "node:path";
 import packageJson from "../package.json" with { type: "json" };
 import type { HarnessClient, Pane } from "@wayfarerlabs/agention-harness-observer";
-import { GeneralApi } from "./general-api.ts";
 import { type ConnectAddress, parseConnectAddress } from "./connect-address.ts";
 import { settingProblem } from "./errors.ts";
+import { GeneralApi } from "./general-api.ts";
 import {
   createMonitor,
   harnessClient,
@@ -172,7 +172,6 @@ function connect(
       api,
       session,
       monitor,
-      clock,
       timing: options.reporterTiming ?? reporterTiming,
       log,
     }),

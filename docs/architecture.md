@@ -67,7 +67,7 @@ Agention is TypeScript on Node, in npm workspaces with one lockfile.
 | `packages/private-files`    | The private-file rule the server's database and the bridge's key files obey, which both bundle.                                                                                                                                                     |
 | `packages/harness-observer` | Reads an agent harness's tmux pane and says whether the harness is running and, at rest, what its screen holds and why it stopped, through a profile of the harness's screens; it knows nothing of Agention.                                        |
 | `apps/server`               | The `agention` CLI: `serve` runs the HTTP API, with agent, passkey and API key authentication, over the database, identity and store, and delivers the audit log; `backup` copies the database; `audit forget-sink` removes an audit sink's cursor. |
-| `apps/bridge`               | The `agention-mcp` agent bridge: a stdio MCP server whose tools make requests on the general API, signed with the session's key.                                                                                                                      |
+| `apps/bridge`               | The `agention-mcp` agent bridge: a stdio MCP server whose tools make requests on the general API, signed with the session's key.                                                                                                                    |
 | `apps/web`                  | The React web UI, built with Vite, which the server package ships and serves: passkey sign-in and the operator's views.                                                                                                                             |
 | `apps/agent-plugin`         | The canonical plugin definition and usage skill, and the generator that renders the Claude Code and Codex plugins.                                                                                                                                  |
 | `scripts/`                  | The checks CI runs, file linting, plugin generation, the generation of the API's OpenAPI document, and the retaking of the README's screenshots.                                                                                                    |
@@ -289,9 +289,9 @@ into them carries a comment naming agention#218.
 A thread changes only its latest sequence, which a trigger holds. A session records when its agent
 last checked in, kept to the minute, and when its bridge last made a background request.
 `monitor_reports` holds each session's latest monitoring report, one row each, which the next
-replaces, its checks holding the report's shape. Checks hold the rest of what the store keeps true: one operator, whose id
-is 1; a registration's session set exactly when it is approved or revoked; and a message's detail
-only beside its text.
+replaces, its checks holding the report's shape. Checks hold the rest of what the store keeps true:
+one operator, whose id is 1; a registration's session set exactly when it is approved or revoked;
+and a message's detail only beside its text.
 
 `message_positions` gives every message a position among all messages, in the order they are
 written, which the operator's wait across sessions counts from. A message has no stable integer key
@@ -589,15 +589,14 @@ Every call a session's signed request authenticates on the general API, and `reg
 approved key, the first call of every conversation, marks its session's presence before its own
 work, in a transaction of its own, so a call refused later still counts.
 
-- **Background requests.** The bridge's monitoring poll and report (`backgroundOperations` in
-  `apps/server/src/http/agent-operations.ts`) and a `register` that says `background`, which the
-  registration route reads from its body, stamp when the session's bridge last made one, on every
-  one, and never mark the agent checked in. A registration's stamp follows its body's parse, so a
-  body that fails to parse stamps nothing.
-- **Checking in.** Every other call is the agent checking in, stamped with the agent API version the
-  call states, and only when that moves the last check-in a minute or more, when the last check-in
-  is after now, so a clock stepped back never holds it still, or when the version differs from the
-  last one's.
+- **Background requests.** The bridge's monitoring poll and report, whose declarations say
+  `background` (`apps/server/src/http/general-operations.ts`), and a `register` that says
+  `background`, which the registration route reads from its body, stamp when the session's bridge
+  last made one, on every one, and never mark the agent checked in. A registration's stamp follows
+  its body's parse, so a body that fails to parse stamps nothing.
+- **Checking in.** Every other call is the agent checking in, stamped only when that moves the last
+  check-in a minute or more, or when the last check-in is after now, so a clock stepped back never
+  holds it still.
 - A stamp writes only while the registration is still approved, so a revocation that commits as a
   token is verified stamps nothing.
 - A stamp that fails is logged and the call carries on, since presence is advisory.
@@ -607,10 +606,10 @@ From those the reads derive, against the request's clock and never stored:
 
 - **Quiet**: the agent never checked in, or has not within `agention serve --quiet-minutes`, 15 by
   default, and the minute a stamp may lag, so an agent that keeps calling never is quiet.
-- **Connected**: the bridge made a background request within the last minute. A bridge older than
-  agent API version 9 cannot report a connection, so while no bridge is connected and the agent last
-  checked in through such a bridge, as every check-in from before versions were kept did, the
-  session follows their rule: connected is not stated and never counts against it.
+- **Connected**: the bridge made a background request within the last minute, and not after now, so
+  a stamp a clock stepped back leaves in the future keeps nothing connected. Every bridge that
+  speaks the general API holds that connection, and every bridge before it is refused, so a session
+  without one is not connected, whatever its agent last did.
 - **Stranded**: a thread holding a live message of the operator's that the session has not read
   while the session is quiet, has no active credential, is not connected or has stopped: the agent
   is not there to read it.
@@ -1695,8 +1694,8 @@ identity provider, would change Agention in these places:
   column that is never null.
 - **The signals.** Whether a session holds a working credential (`credential_active`, in the thread
   list and the registrations' queries) and its presence stamps (`markCheckedIn` and
-  `markBackground`, which the general API calls for a signed request, as its operation's
-  declaration says) are both keyed on registrations.
+  `markBackground`, which the general API calls for a signed request, as its operation's declaration
+  says) are both keyed on registrations.
 
 Everything else keys on agents and sessions themselves, not on the credential that let them in.
 
@@ -1948,8 +1947,8 @@ what never is.
   general API, by the browser session, an API key and a registration wherever the policy lets each
   call it, and every `POST` route of the web mount's own, fails on one without a driver, and finds
   exactly the events each driver lists, each an action of the audit log and valid against the pinned
-  OCSF class schemas in `audit/fixtures/`, or none, as for the read marks, transcribing and a bridge's monitor reports
-  ([ADR 0013](adrs/0013-session-monitoring.md)).
+  OCSF class schemas in `audit/fixtures/`, or none, as for the read marks, transcribing and a
+  bridge's monitor reports ([ADR 0013](adrs/0013-session-monitoring.md)).
 
 ### Delivery
 
@@ -2239,13 +2238,14 @@ of it.
   too, whatever it answers, and so does the first tool call that finds the session's credential
   while it is not running, as in a bridge started before the key was on disk.
 - **Pending.** While the registration is pending it reads its state every 15 seconds with the
-  request `register` makes, marked `background`, until two minutes before it expires by the bridge's
-  clock, the clock skew tokens allow; once the operator approves, it starts with no tool call.
-- **Ending.** A registration that is rejected, revoked or expired, a pending one past that margin,
-  or a key the server does not know, as once it has pruned the key's expired pending registration,
-  which a background read answers `not_found` and never registers, ends it, logging nothing, until
-  the next `register`, or a tool call that finds the credential.
-- **Polling.** Approved, it long-polls `GET /api/agent/s/<agent>/<session>/monitor` with an id of 16
+  request `register` makes, marked `background`; once the operator approves, it starts with no tool
+  call.
+- **Ending.** A registration that is rejected, revoked or expired, or a key the server does not
+  know, as once it has pruned the key's expired pending registration, which a background read
+  answers `not_found` and never registers, ends it, logging nothing, until the next `register`, or a
+  tool call that finds the credential. The server's refusal is the whole guard: the bridge keeps no
+  expiry of its own.
+- **Polling.** Approved, it long-polls `GET /api/s/<agent>/<session>/monitor` with an id of 16
   random bytes it drew when the bridge started, one poll at a time, each waiting 25 seconds, the
   next starting at least a second after the last began, and backing off from 1 to 60 seconds,
   doubling, while requests fail; a key the server no longer accepts has its registration read again.
@@ -2264,8 +2264,8 @@ of it.
   tool call that finds the credential, when it claims the session again.
 - **Its requests.** They sign with the key on disk and act in the names granted to it, and a request
   it makes to learn them is marked `background` too, so none marks the agent checked in. Against a
-  server older than the bridge's agent API version, they fail as every tool's do and it backs off to
-  a minute between them.
+  server older than the bridge, they fail as every tool's do and it backs off to a minute between
+  them.
 
 ### Monitoring
 

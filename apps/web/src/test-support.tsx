@@ -363,7 +363,7 @@ export function threadSummary(overrides: Partial<ThreadSummary> = {}): ThreadSum
     status: "none",
     links: { pull_requests: 0, branches: 0 },
     credential_active: true,
-    presence: { last_seen_at: time, quiet: false },
+    presence: { last_seen_at: time, quiet: false, connected: true },
     stranded: false,
     ...overrides,
   };
@@ -476,7 +476,7 @@ export function sessionSummary(overrides: Partial<SessionSummary> = {}): Session
     session: "main",
     created_at: time,
     tags: [],
-    presence: { last_seen_at: time, quiet: false },
+    presence: { last_seen_at: time, quiet: false, connected: true },
     registrations: [{ id: 1, code: "7KQ2M-X9DPA" }],
     unread_updates: 0,
     threads: { total: 0, unread: 0, stranded: 0 },

@@ -222,7 +222,11 @@ const declarations: Record<string, Driver[]> = {
     // A bridge's report of what it observes is presence, as a check-in's
     // stamp is, and records nothing.
     async () => ({
-      call: ["POST", "/s/builder/main/monitor?bridge=bridge-0123456789&seq=1", { monitored: false }],
+      call: [
+        "POST",
+        "/s/builder/main/monitor?bridge=bridge-0123456789&seq=1",
+        { monitored: false },
+      ],
       events: [],
     }),
   ],

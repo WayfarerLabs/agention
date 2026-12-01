@@ -327,7 +327,7 @@ interface SessionRow extends MonitorRow {
   created_at: number;
   last_seen_at: number | null;
   quiet: number;
-  connected: number | null;
+  connected: number;
   latest_seq: number | null;
   state: WorkState | null;
   outcome: WorkOutcome | null;
@@ -475,7 +475,7 @@ export function listSessions(store: Store, identity: Identity, query: SessionsQu
       presence: {
         ...(row.last_seen_at === null ? {} : { last_seen_at: formatTimestamp(row.last_seen_at) }),
         quiet: row.quiet === 1,
-        ...(row.connected === null ? {} : { connected: row.connected === 1 }),
+        connected: row.connected === 1,
         // A report shows only while its bridge is connected, so a bridge
         // that ended never leaves its last one standing as current.
         ...(row.connected === 1 && row.monitored !== null ? { monitor: monitorStateOf(row) } : {}),

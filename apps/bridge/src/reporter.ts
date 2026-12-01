@@ -3,14 +3,13 @@ import {
   monitorAnswer,
   type MonitorAnswer,
   type MonitorReport,
-  type PublicKey,
   type RegistrationState,
   statusByErrorCode,
 } from "@wayfarerlabs/agention-api";
 import { randomBytes } from "node:crypto";
 import { performance } from "node:perf_hooks";
 import { setTimeout as delay } from "node:timers/promises";
-import { type AgentApi, type ApiRequest, tokenLifetimeSeconds } from "./agent-api.ts";
+import { type ApiRequest, type GeneralApi } from "./general-api.ts";
 import { ApiFailure, BridgeError } from "./errors.ts";
 import type { Log, Monitor } from "./monitoring.ts";
 import type { Session } from "./session.ts";
@@ -50,33 +49,21 @@ export const reporterTiming: ReporterTiming = {
 // server or a proxy that answers at once is not asked in a tight loop.
 export const pollFloor = 1_000;
 
-// How long before a pending registration's expiry, by the bridge's clock,
-// the reporter reads it last, in milliseconds: the clock skew the agent API
-// tolerates, a token's lifetime, so a bridge whose clock is behind the
-// server's by up to that never reads one past its expiry, which the server
-// may have pruned and would register afresh.
-const expiryMargin = tokenLifetimeSeconds * 1000;
-
 export interface ReporterOptions {
-  api: AgentApi;
+  api: GeneralApi;
   session: Session;
   monitor: Monitor;
-  // The clock pending registrations expire by, in Unix milliseconds.
-  clock: () => number;
   timing: ReporterTiming;
   log: Log;
 }
 
-// What reading the registration found: approved, ended, or pending, with the
-// key it read and when that key's registration expires.
-type Registration =
-  { state: "approved" | "ended" } | { state: "pending"; key: PublicKey; expires: number };
+// What reading the registration found: approved, ended, or pending.
+type Registration = { state: "approved" | "ended" | "pending" };
 
 export class Reporter {
-  readonly #api: AgentApi;
+  readonly #api: GeneralApi;
   readonly #session: Session;
   readonly #monitor: Monitor;
-  readonly #clock: () => number;
   readonly #timing: ReporterTiming;
   readonly #log: Log;
   // The id the server tells this bridge from the session's others by, drawn
@@ -109,16 +96,14 @@ export class Reporter {
     this.#api = options.api;
     this.#session = options.session;
     this.#monitor = options.monitor;
-    this.#clock = options.clock;
     this.#timing = options.timing;
     this.#log = options.log;
   }
 
   // start runs the reporter, which reads the registration until it is
   // approved and then claims the session, or has it read the registration at
-  // once if it runs already, as it is, without the expiry of a pending one it
-  // read before. register calls it, whatever its answer, and so does a bridge
-  // that starts with its default session's key on disk.
+  // once if it runs already. register calls it, whatever its answer, and so
+  // does a bridge that starts with its default session's key on disk.
   start(): void {
     if (this.#closed.signal.aborted) {
       return;
@@ -150,8 +135,9 @@ export class Reporter {
   // run is the loop: it reads the registration until it is approved, then
   // polls round after round, the first claiming the session. A failure is
   // retried after a pause that doubles. The loop ends once the registration
-  // can never be approved, a pending one expires, or another bridge acts for
-  // the session; only register or a tool call starts it anew.
+  // can never be approved, a pending one past its expiry included, or
+  // another bridge acts for the session; only register or a tool call starts
+  // it anew.
   //
   // The loop decides to end and clears #running in one step, with nothing
   // awaited between, so a start that comes while it runs is never lost: it
@@ -162,9 +148,6 @@ export class Reporter {
     let retry = this.#timing.retryFirst;
     let approved = false;
     let claim = true;
-    // The pending registration the loop last read, while the last reading
-    // was pending.
-    let pending: { key: PublicKey; expires: number } | undefined;
     for (;;) {
       if (signal.aborted) {
         this.#end();
@@ -172,11 +155,8 @@ export class Reporter {
       }
       try {
         if (!approved) {
-          if (this.#restart) {
-            pending = undefined;
-          }
           this.#restart = false;
-          const registration = await this.#registration(signal, pending);
+          const registration = await this.#registration(signal);
           if (registration.state === "ended") {
             if (this.#restart || signal.aborted) {
               continue;
@@ -185,14 +165,9 @@ export class Reporter {
             return;
           }
           if (registration.state === "pending") {
-            // The last reading comes just before the expiry, so an approval
-            // given then is still seen.
-            pending = registration;
-            const left = registration.expires - expiryMargin - this.#clock();
-            await this.#pause(Math.min(this.#timing.stateEvery, left), signal);
+            await this.#pause(this.#timing.stateEvery, signal);
             continue;
           }
-          pending = undefined;
           approved = true;
           claim = true;
         }
@@ -245,20 +220,13 @@ export class Reporter {
 
   // registration reads the state of the key on disk with the request register
   // makes, as a background request, which registers no key the server does
-  // not know. It never creates a key, and never submits one that is not on
-  // disk, or one whose last reading was pending, given, once past the expiry
-  // it gave, since the server has likely pruned it. The loop ends there, as it
-  // does at a key the server does not know and at a registration that can
+  // not know, a pending registration it pruned past its expiry included. It
+  // never creates a key, and never submits one that is not on disk. The loop
+  // ends at a key the server does not know and at a registration that can
   // never be approved.
-  async #registration(
-    signal: AbortSignal,
-    pending: { key: PublicKey; expires: number } | undefined,
-  ): Promise<Registration> {
+  async #registration(signal: AbortSignal): Promise<Registration> {
     const key = this.#session.storedKey();
     if (key === undefined) {
-      return { state: "ended" };
-    }
-    if (pending?.key === key.publicKey && !(this.#clock() < pending.expires - expiryMargin)) {
       return { state: "ended" };
     }
     let state: RegistrationState;
@@ -274,7 +242,7 @@ export class Reporter {
       return { state: "approved" };
     }
     if (state.status === "pending") {
-      return { state: "pending", key: key.publicKey, expires: Date.parse(state.expires_at) };
+      return { state: "pending" };
     }
     return { state: "ended" };
   }

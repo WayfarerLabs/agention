@@ -423,7 +423,7 @@ describe("side by side", () => {
           agent: "builder",
           session: "main",
           rollup: { threads: 3, unread: 1, blocked: false, archived: false },
-          presence: { quiet: false },
+          presence: { quiet: false, connected: true },
           topics: [{ rollup: { threads: 3, unread: 1, blocked: false, archived: false } }],
         },
       ],

@@ -103,10 +103,8 @@ export function DueTime({ value }: { value: string }) {
 
 // lastSeenWords says when a session was last seen: "last seen 14:02", or
 // "never seen".
-function lastSeenWords(presence: Presence): string {
-  return presence.last_seen_at === undefined
-    ? "never seen"
-    : `last seen ${sinceTime(presence.last_seen_at)}`;
+function lastSeenWords(lastSeenAt: string | undefined): string {
+  return lastSeenAt === undefined ? "never seen" : `last seen ${sinceTime(lastSeenAt)}`;
 }
 
 // What a session reports it is doing, in a word.
@@ -144,8 +142,6 @@ export type Absence =
 // until something starts it again, if it is not: it stopped, with its
 // outcome; or it is quiet, with when it was last seen; or it has no active
 // credential; or its bridge is not connected, the first of them that holds.
-// A bridge from before monitoring never says whether it is connected, so its
-// session is never disconnected.
 export function absenceOf(session: Whereabouts): Absence | undefined {
   if (session.state === "stopped") {
     return { kind: "stopped", outcome: session.outcome };
@@ -156,7 +152,7 @@ export function absenceOf(session: Whereabouts): Absence | undefined {
   if (!session.credential_active) {
     return { kind: "credential" };
   }
-  return session.presence.connected === false ? { kind: "disconnected" } : undefined;
+  return session.presence.connected ? undefined : { kind: "disconnected" };
 }
 
 // absenceWords says briefly why a session is not likely to see what the
@@ -167,7 +163,7 @@ export function absenceWords(absence: Absence): string {
     case "stopped":
       return absence.outcome === undefined ? "stopped" : `stopped, ${absence.outcome}`;
     case "quiet":
-      return lastSeenWords({ quiet: true, last_seen_at: absence.last_seen_at });
+      return lastSeenWords(absence.last_seen_at);
     case "credential":
       return "no active credential";
     case "disconnected":
@@ -203,7 +199,7 @@ export function threadWhereabouts(thread: ThreadSummary): Whereabouts {
   return {
     state: thread.presence?.state,
     outcome: thread.presence?.outcome,
-    presence: thread.presence ?? { quiet: false },
+    presence: thread.presence ?? { quiet: false, connected: true },
     credential_active: thread.credential_active,
   };
 }
