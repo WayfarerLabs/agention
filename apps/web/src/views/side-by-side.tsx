@@ -3,6 +3,7 @@ import {
   type ReactNode,
   type RefObject,
   useEffect,
+  useId,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -12,6 +13,7 @@ import { ErrorBoundary, PageFailed } from "../boundary.tsx";
 import { focusLanding } from "../components.tsx";
 import { ShortcutArea } from "../keyboard.tsx";
 import { useMedia } from "../media.ts";
+import { listWidthStyle, PaneDivider, useListWidth } from "./pane-divider.tsx";
 
 // A tab's list and what is open from it, side by side at a desktop's width
 // and one at a time on a narrower screen, as on a phone: the Threads tab's
@@ -64,7 +66,8 @@ export function landFrom(element: Element | null): void {
 // its shortcuts, and fails on its own. A navigation to something lands in
 // its pane, as on a phone in the page's content, and one back to the list on
 // the row of what it left (focusLanding). Clicking within a pane gives it
-// focus, so a key both bind acts where the operator is.
+// focus, so a key both bind acts where the operator is. Side by side, a
+// divider between the panes sets the list's width (pane-divider.tsx).
 export function Panes({
   sideBySide,
   open,
@@ -89,14 +92,20 @@ export function Panes({
   const layout = useRef<HTMLDivElement>(null);
   const listPane = useRef<HTMLElement>(null);
   const detailPane = useRef<HTMLElement>(null);
+  const listId = useId();
+  const listWidth = useListWidth();
   useFocusKept(sideBySide, layout);
   usePaneTop(sideBySide, listPane);
   // A pane's own name and focus, side by side alone.
   const pane = (name: string) => (sideBySide ? { "aria-label": name, tabIndex: -1 } : {});
   return (
-    <div ref={layout} className={sideBySide ? "side-by-side" : undefined}>
+    <div
+      ref={layout}
+      className={sideBySide ? "side-by-side" : undefined}
+      style={sideBySide ? listWidthStyle(listWidth.width) : undefined}
+    >
       {(sideBySide || open === undefined) && (
-        <section ref={listPane} className="list-pane" {...pane(list.label)}>
+        <section ref={listPane} id={listId} className="list-pane" {...pane(list.label)}>
           <ShortcutArea.Provider value={listPane}>
             <ListBeside.Provider value={beside}>
               {/* A list that fails to render leaves the other pane
@@ -106,6 +115,7 @@ export function Panes({
           </ShortcutArea.Provider>
         </section>
       )}
+      {sideBySide && <PaneDivider list={listId} label={`${list.label} width`} width={listWidth} />}
       {(sideBySide || open !== undefined) && (
         <section
           ref={detailPane}

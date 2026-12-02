@@ -24,6 +24,15 @@ thread, from the list, with **Thread above** or **Thread below**, or as archivin
 you on, puts focus on its heading once it has loaded, on a phone too, unless you have moved focus
 elsewhere while it loaded.
 
+Side by side, a divider between the list and the thread sets how wide the list is. Drag it to give
+the list more or less of the window's width, or focus it with `Tab` and move it with the left and
+right arrow keys, `Home` to make the list its narrowest and `End` its widest; double-click it, or
+press `Enter` while it has focus, to return the list to its usual width. The pointer turns into a
+resize arrow over it, and it shows as a line while the pointer rests on it or it has focus from the
+keyboard. The list stays at least as wide as a phone shows it and leaves the thread room to read, as
+the window narrows too. This browser keeps the width you choose, for the sessions' rows beside a
+session as well, and a phone's single pane has no divider.
+
 Where a thread is, its agent, its session and its topic, shows each part behind a small badge: **A**
 for the agent, **S** for the session and **T** for the topic; holding the pointer over a badge names
 it. A topic is a name like an agent's or a session's, such as `auth`, and belongs to its session:

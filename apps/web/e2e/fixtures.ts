@@ -3,8 +3,8 @@
 // A second server on another port of the same host starts for the tests that
 // ask for it, presenting the same certificate, as servers sharing a host may,
 // and so do servers of the diagram, voice, API key, attachment, selection,
-// session link, saved views, notifications, settled threads, thread number
-// and bridge version tests' own.
+// session link, saved views, notifications, settled threads, thread number,
+// bridge version, and list width tests' own.
 //
 // Passkeys need a secure context whose certificate the browser accepts and a
 // relying party that is a domain name; the server refuses an IP address as
@@ -79,6 +79,9 @@ export const draftsServerName = "Drafts";
 // The name of the server the tests of holding a thread still and of reading
 // start for themselves.
 export const holdingServerName = "Holding";
+
+// The name of the server the list width tests start for themselves.
+export const listWidthServerName = "List width";
 
 // The name of the server the README's screenshots are taken of.
 export const screenshotsServerName = "Agention";
@@ -252,6 +255,7 @@ export const test = base.extend<
     bridgeVersionsServer: Agention;
     draftsServer: Agention;
     holdingServer: Agention;
+    listWidthServer: Agention;
     screenshotsServer: Agention;
   }
 >({
@@ -277,6 +281,7 @@ export const test = base.extend<
   bridgeVersionsServer: [serving(bridgeVersionsServerName), { scope: "worker" }],
   draftsServer: [serving(draftsServerName), { scope: "worker" }],
   holdingServer: [serving(holdingServerName), { scope: "worker" }],
+  listWidthServer: [serving(listWidthServerName), { scope: "worker" }],
   screenshotsServer: [serving(screenshotsServerName), { scope: "worker" }],
   launchOptions: [
     async ({ certificate }, use) => {

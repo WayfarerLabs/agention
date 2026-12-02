@@ -503,7 +503,7 @@ The web UI has four views:
   open to you lead, by priority, then by whether they block the agent's work. You can sort, group,
   filter and search it, by pull request and branch among the filters, and select several threads to
   mark or archive together. The page's address keeps what you chose, so a bookmark reopens it. On a
-  desktop's screen the list stays beside the thread you open.
+  desktop's screen the list stays beside the thread you open, as wide as you drag it.
 - **A thread** reads like an email. Each ask is a card you answer on, by picking its suggested
   answers, writing your own words or declining. You can edit what you sent, attach files, name the
   GitHub pull requests and branches a message is about by pasting their URLs, and archive what you
@@ -515,7 +515,7 @@ The web UI has four views:
   [waiting for your approval](#approving-agents), and is where you sort sessions into groups and
   give them tags, and where you start a thread with a session, its first message holding text,
   files, pull requests, or branches. On a desktop's screen the sessions' rows stay beside the
-  session you open.
+  session you open, as wide as you drag them.
 - **Settings** holds your passkeys, [API keys](#api-keys), your
   [groups and tags](web-ui.md#groups-and-tags), your [saved views](web-ui.md#saved-views),
   [notifications](#notifications), [voice](#voice), storage and the
