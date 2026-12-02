@@ -20,6 +20,7 @@ import { definitionPath, loadSources, skillsPath, unscopedName } from "./definit
 import { check, write } from "./output.ts";
 import {
   claudeCatalogPath,
+  antigravityPluginDir,
   claudePluginDir,
   codexCatalogPath,
   codexPluginDir,
@@ -261,6 +262,13 @@ describe("generation", () => {
     });
     const codexSource = (codex["plugins"] as [{ source: { path: string } }])[0].source.path;
     expect(statSync(join(root, codexSource, ".codex-plugin", "plugin.json")).isFile()).toBe(true);
+
+    // Antigravity reads its manifest at the plugin's root and its skills from
+    // the plugin's skills directory alone, so its manifest names none.
+    const antigravity = readJSON(join(root, antigravityPluginDir, "plugin.json"));
+    expect(antigravity).toMatchObject({ name: "example", version: "1.2.3" });
+    expect(antigravity).not.toHaveProperty("skills");
+    expect(statSync(join(root, antigravityPluginDir, "skills")).isDirectory()).toBe(true);
   });
 
   // Each host reads .mcp.json at the plugin root. Claude Code passes a server
@@ -275,11 +283,15 @@ describe("generation", () => {
     expect(readJSON(join(root, codexPluginDir, ".mcp.json"))).toEqual({
       mcpServers: { "example-server": { ...launch, env_vars: ["EXAMPLE_URL", "EXAMPLE_NAME"] } },
     });
+    // Antigravity reads mcp_config.json, and ignores .mcp.json.
+    expect(readJSON(join(root, antigravityPluginDir, "mcp_config.json"))).toEqual({
+      mcpServers: { "example-server": launch },
+    });
   });
 
-  // Codex reads a limit on each tool call's time from the plugin; Claude
-  // Code's plugin format has no such field.
-  it("gives Codex the tool timeout the definition sets", () => {
+  // Codex and Antigravity read a limit on each tool call's time from the
+  // plugin; Claude Code's plugin format has no such field.
+  it("gives Codex and Antigravity the tool timeout the definition sets", () => {
     const root = newRepo(
       validDefinition.replace(
         `"environment": ["EXAMPLE_URL", "EXAMPLE_NAME"]`,
@@ -299,6 +311,9 @@ describe("generation", () => {
           tool_timeout_sec: 600,
         },
       },
+    });
+    expect(readJSON(join(root, antigravityPluginDir, "mcp_config.json"))).toEqual({
+      mcpServers: { "example-server": { ...launch, timeoutSeconds: 600 } },
     });
   });
 });
@@ -442,7 +457,13 @@ describe("development render", () => {
         },
       },
     });
-    const mcpFiles = [claudePluginDir, codexPluginDir].map((dir) => join(dir, ".mcp.json"));
+    expect(readJSON(join(out, antigravityPluginDir, "mcp_config.json"))).toEqual({
+      mcpServers: { "example-server": { command: "npx", args: local } },
+    });
+    const mcpFiles = [
+      ...[claudePluginDir, codexPluginDir].map((dir) => join(dir, ".mcp.json")),
+      join(antigravityPluginDir, "mcp_config.json"),
+    ];
     expect(check(out, generate(root)).sort()).toEqual(
       mcpFiles.map((path) => `changed: ${path}`).sort(),
     );

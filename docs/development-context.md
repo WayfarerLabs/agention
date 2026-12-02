@@ -33,9 +33,9 @@ index of those docs.
   `docs/live-testing.md`, and this file
 - Opinionated or deliberately plural (for the `project-review` principles-and-fit check):
   opinionated in the deliberate limits of ADR 0001 "Not doing"; plural in its agent hosts, Claude
-  Code and Codex, each with a plugin generated from one definition (ADR 0001 "Distribution:
-  generated agent plugins"), and in its network path, since nothing depends on Tailscale (ADR 0001
-  "Transport independence")
+  Code, Codex, Antigravity and Grok Build, each with a plugin generated from one definition (ADR
+  0001 "Distribution: generated agent plugins"), and in its network path, since nothing depends on
+  Tailscale (ADR 0001 "Transport independence")
 - Load-bearing dependencies and optional integrations: ADR 0001 "Repository and supply chain", and
   `docs/architecture.md` "API contract" and "Web UI"; optional: Tailscale, one documented way to
   publish the server (`docs/operator-guide.md` "Publishing it with `tailscale serve`", ADR 0001
@@ -62,8 +62,8 @@ index of those docs.
   its opening and "Linux: a systemd user unit"; the macOS launchd setup is documented as untested in
   "macOS: a launchd agent"), mobile and desktop browsers with WebAuthn's JSON helpers
   (`docs/operator-guide.md` "Signing in"; `docs/web-ui.md`), and Claude Code and Codex as agent
-  hosts, with Node.js 24 or later for the bridge (`docs/operator-guide.md` "Agents" and "Installing
-  the plugins")
+  hosts, with Antigravity and Grok Build documented but untested, with Node.js 24 or later for the
+  bridge (`docs/operator-guide.md` "Agents" and "Installing the plugins")
 
 ## Contribution and gates
 
@@ -89,18 +89,19 @@ index of those docs.
   each released bridge in the "Agent compatibility" gate, and `npm audit --audit-level=high` in the
   "Vulnerabilities" gate of `scripts/check.sh`
 - Generated outputs, their generator configuration, and drift check: `out/claude-plugin/`,
-  `out/codex-plugin/`, `.claude-plugin/marketplace.json` and `.agents/plugins/marketplace.json`,
-  generated from `apps/agent-plugin/plugin.json` and `apps/agent-plugin/skills/` by
-  `apps/agent-plugin/gen/`; `scripts/generate-plugins.sh`, and `scripts/generate-plugins.sh --check`
-  in the "Plugin drift" gate (`CONTRIBUTING.md` "Generated plugins"); and `docs/api/openapi.json`,
-  generated from the server's operation declarations and the `packages/api` schemas they use by
-  `apps/server/generate-api-docs.ts`, through `scripts/generate-api-docs.sh`, with the parity test
-  `apps/server/src/http/api-docs.test.ts` in the "Tests" gate (`CONTRIBUTING.md` "Generated API
-  document"); the screenshots in `docs/images/`, retaken by `apps/web/e2e/readme-screenshots.ts`
-  through `scripts/generate-screenshots.sh`, with no drift check (`CONTRIBUTING.md` "README
-  screenshots"); and the app icons in `apps/web/public/icons/`, drawn from
-  `apps/web/public/favicon.svg` and `apps/web/icons/maskable.svg` by `apps/web/generate-icons.ts`
-  through `scripts/generate-icons.sh`, with no drift check (`CONTRIBUTING.md` "App icons")
+  `out/codex-plugin/`, `out/antigravity-plugin/`, `.claude-plugin/marketplace.json` and
+  `.agents/plugins/marketplace.json`, generated from `apps/agent-plugin/plugin.json` and
+  `apps/agent-plugin/skills/` by `apps/agent-plugin/gen/`; `scripts/generate-plugins.sh`, and
+  `scripts/generate-plugins.sh --check` in the "Plugin drift" gate (`CONTRIBUTING.md` "Generated
+  plugins"); and `docs/api/openapi.json`, generated from the server's operation declarations and the
+  `packages/api` schemas they use by `apps/server/generate-api-docs.ts`, through
+  `scripts/generate-api-docs.sh`, with the parity test `apps/server/src/http/api-docs.test.ts` in
+  the "Tests" gate (`CONTRIBUTING.md` "Generated API document"); the screenshots in `docs/images/`,
+  retaken by `apps/web/e2e/readme-screenshots.ts` through `scripts/generate-screenshots.sh`, with no
+  drift check (`CONTRIBUTING.md` "README screenshots"); and the app icons in
+  `apps/web/public/icons/`, drawn from `apps/web/public/favicon.svg` and
+  `apps/web/icons/maskable.svg` by `apps/web/generate-icons.ts` through `scripts/generate-icons.sh`,
+  with no drift check (`CONTRIBUTING.md` "App icons")
 - Everything CI requires on a pull request, in order: `.github/workflows/ci.yml`: the `check` job
   runs `scripts/check.sh`, whose gates `CONTRIBUTING.md` "Checks" lists in order; then `ci-success`,
   the one required check, which passes only when `check` succeeded

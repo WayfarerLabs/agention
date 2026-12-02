@@ -3236,10 +3236,12 @@ they reach the server, and its "Checks" what the Browser gate covers.
 
 `apps/agent-plugin/plugin.json` and `apps/agent-plugin/skills/` are the only plugin sources.
 `scripts/generate-plugins.sh` renders them into `out/claude-plugin/`, `out/codex-plugin/`,
-`.claude-plugin/marketplace.json` and `.agents/plugins/marketplace.json`. The outputs are committed,
-and CI fails if they drift from their sources. Installing the plugins from the repository's
-marketplace is in daily use on Claude Code; on Codex, the live tests' basic plugin-integration
-prompts exercise it.
+`out/antigravity-plugin/`, `.claude-plugin/marketplace.json` and `.agents/plugins/marketplace.json`.
+Grok Build installs the Claude Code plugin as it is, reading its manifest, `.mcp.json` and skills.
+Antigravity has no catalog of a repository's, so it installs its plugin from a checkout. The outputs
+are committed, and CI fails if they drift from their sources. Installing the plugins from the
+repository's marketplace is in daily use on Claude Code; on Codex, the live tests' basic
+plugin-integration prompts exercise it.
 
 Each plugin carries the usage skill and declares one MCP server, the bridge, in `.mcp.json` at the
 plugin root. The definition names the bridge's package, and the generator pins it to the plugin's
@@ -3249,7 +3251,11 @@ the server lists, so the Codex declaration lists the bridge's configuration vari
 `AGENTION_AGENT`, `AGENTION_CONNECT`, `AGENTION_SESSION`, `AGENTION_URL`, `AGENTWORKS_AGENT`,
 `AGENTWORKS_SESSION` and `NODE_EXTRA_CA_CERTS`. The definition's `toolTimeoutSeconds`, 600, becomes
 the Codex declaration's `tool_timeout_sec`, since Codex ends a tool call after 60 seconds by default
-and a file's transfer can take longer; Claude Code's plugin format has no such setting.
+and a file's transfer can take longer; Claude Code's plugin format has no such setting. Antigravity
+reads a plugin's MCP servers from `mcp_config.json` at its root rather than `.mcp.json`, where the
+same 600 becomes the server's `timeoutSeconds`, above its default of 180 seconds; it finds a
+plugin's skills in its `skills` directory, so its manifest names none, which would add that
+directory a second time.
 
 The generator owns those output paths and replaces them wholesale, never writing through a symlink.
 For development it also renders plugins that run the bridge from a packed tarball instead, into a
@@ -3259,7 +3265,7 @@ new directory that it creates, so they cannot overwrite the committed plugins or
 
 One version covers the server, the bridge and the plugins. A release sets it, in the same pull
 request, in the root and published `package.json` files, the lockfile, the plugin definition and
-both generated manifests, and in the bridge's package spec in both generated MCP declarations, so
+every generated manifest, and in the bridge's package spec in every generated MCP declaration, so
 the generated outputs stay current without regeneration. A `v*` tag runs
 `.github/workflows/release.yml`, which publishes both packages through npm's trusted publishing, as
 [CONTRIBUTING.md](../CONTRIBUTING.md#releasing) describes.

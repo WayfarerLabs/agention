@@ -4,9 +4,10 @@
 # generate-plugins.sh: render the agent plugins from their canonical source.
 #
 # Reads apps/agent-plugin/plugin.json and apps/agent-plugin/skills/, and writes
-# out/claude-plugin/, out/codex-plugin/, .claude-plugin/marketplace.json and
-# .agents/plugins/marketplace.json. Run it after changing the sources or the
-# generator, then commit the outputs with the change. With --check it writes
+# out/claude-plugin/, out/codex-plugin/, out/antigravity-plugin/,
+# .claude-plugin/marketplace.json and .agents/plugins/marketplace.json. Run it
+# after changing the sources or the generator, then commit the outputs with
+# the change. With --check it writes
 # nothing and fails if the outputs differ from what generation would write.
 # With --bridge-package and --out it writes plugins that run a packed bridge
 # into a new directory instead, for trying an unreleased bridge on a host.

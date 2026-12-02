@@ -170,8 +170,8 @@ context rather than one that bypasses a certificate error.
 
 ### Generated plugins
 
-The Claude Code and Codex plugins under `out/` and the catalogs in `.claude-plugin/` and
-`.agents/plugins/` are generated from `apps/agent-plugin/plugin.json` and
+The Claude Code, Codex and Antigravity plugins under `out/` and the catalogs in `.claude-plugin/`
+and `.agents/plugins/` are generated from `apps/agent-plugin/plugin.json` and
 `apps/agent-plugin/skills/` by `apps/agent-plugin/gen/`, which Node runs directly. Never edit the
 outputs by hand. After changing the sources or the generator, regenerate and commit the outputs in
 the same change:
