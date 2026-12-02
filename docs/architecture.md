@@ -2003,6 +2003,28 @@ the first release more than 30 days after the one that numbered threads across t
 UI keeps whether the operator turned this device on in the browser's storage, and refreshes only
 while it is set.
 
+### Closing notifications
+
+A push cannot close a notification, since every push must show one, so the web UI closes its own
+device's notifications while it is open (`apps/web/src/push/clearing.ts`): those of a thread with
+nothing unread for the operator, which covers reading and archiving, and those of a Settled thread,
+the settling's own included, even while the thread stays unread in the list. While signed in, the
+page lists the notifications shown, reads each one's thread number from its data, and asks each
+thread's state once (`GET /t/:id?limit=1`), closing those no longer needed; a failed request leaves
+its notification showing. It looks as the page starts, on the views' refresh interval while the page
+is visible, when the window regains focus or the page becomes visible, and after each change the
+page makes lands; a trigger during a look runs one more look after it, never two at once. It asks
+nothing while none is shown. The worker keeps when it showed each notification in its data
+(`shown_at`), and the page closes only one shown before it asked for the state it judges by, so a
+push that arrives meanwhile stays until the next look, and the page lists them again before closing,
+since a browser may close by tag and a notification listed before the requests may since have been
+replaced under it. A notification an older worker showed keeps no time, so nothing says it was shown
+before the state the page asked for: the page leaves it, asking nothing for it, and it stays until
+opened, dismissed, or replaced by one from the current worker. After an upgrade the older worker
+serves until every window of the web UI closes. Whether a thread still matches a notifying view is
+not judged: the page has only the thread's summary. Other devices keep their notifications until
+opened, or until the operator opens Agention there.
+
 ## Rate budgets
 
 Token buckets in `apps/server/src/http/rates.ts` keep one kind of traffic from starving another, and

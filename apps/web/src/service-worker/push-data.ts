@@ -3,7 +3,8 @@ import { notifiedSessionThread } from "../old-format/session-thread.ts";
 import { threadHref } from "../routes.ts";
 
 // What the service worker reads, checked by hand, since it loads no schema
-// library: a push's data, and the thread a notification it showed names.
+// library: a push's data, and the thread a notification it showed names,
+// which the page reads too as it closes notifications (push/clearing.ts).
 // This module does nothing as it loads, so the worker's checks are tested
 // apart from the worker.
 
@@ -44,17 +45,35 @@ function numberedThread(id: number): NotifiedThread {
   };
 }
 
-// threadOf reads the thread a value names, or nothing when it names none: a
-// thread's number, a whole number from 1 that JavaScript represents exactly.
-export function threadOf(value: unknown): NotifiedThread | undefined {
+// notifiedThreadId reads the number of the thread a value names by its
+// number, if it names one: a whole number from 1 that JavaScript represents
+// exactly.
+export function notifiedThreadId(value: unknown): number | undefined {
   if (typeof value !== "object" || value === null) {
     return undefined;
   }
   const { thread_id: id } = value as Record<string, unknown>;
-  if (typeof id === "number" && Number.isSafeInteger(id) && id >= 1) {
+  return typeof id === "number" && Number.isSafeInteger(id) && id >= 1 ? id : undefined;
+}
+
+// threadOf reads the thread a value names, or nothing when it names none.
+export function threadOf(value: unknown): NotifiedThread | undefined {
+  const id = notifiedThreadId(value);
+  if (id !== undefined) {
     return numberedThread(id);
   }
   return notifiedSessionThread(value); // Old format (agention#218): older pushes and workers.
+}
+
+// shownAtOf reads when the worker showed a notification, by this device's
+// clock, from what the notification keeps, or nothing for one that keeps no
+// time, as a worker from before closing notifications shows them.
+export function shownAtOf(value: unknown): number | undefined {
+  if (typeof value !== "object" || value === null) {
+    return undefined;
+  }
+  const { shown_at: at } = value as Record<string, unknown>;
+  return typeof at === "number" && Number.isFinite(at) ? at : undefined;
 }
 
 // A push's data as the worker shows it: the thread, its title, and why it
@@ -67,7 +86,9 @@ export interface Notified {
 
 // payloadOf reads a push's data as a notification: a thread, its title, and
 // why it needs the operator. A field it does not know is ignored.
-export function payloadOf(data: Pick<PushMessageData, "text"> | null): Notified | undefined {
+// data is a PushMessageData, typed by the one method read, since the page,
+// which shares this module, has no worker types.
+export function payloadOf(data: { text(): string } | null): Notified | undefined {
   let value: unknown;
   try {
     value = data === null ? undefined : JSON.parse(data.text());

@@ -22,12 +22,14 @@ async function show(data: PushMessageData | null): Promise<void> {
   const { thread, title, why } = payload;
   // The tag is the thread, so a later notification of it replaces this one
   // where the browser honors tags; it alerts again, since a thread notifies
-  // again only once it was read.
+  // again only once it was read. It keeps when it was shown, so the page
+  // closes it only by what the thread's state said after then
+  // (push/clearing.ts).
   const options: ReplacingOptions = {
     body: reasonWords[why],
     tag: thread.tag,
     renotify: true,
-    data: thread.data,
+    data: { ...thread.data, shown_at: Date.now() },
     icon: "/icons/192.png",
   };
   return self.registration.showNotification(thread.heading(title), options);
