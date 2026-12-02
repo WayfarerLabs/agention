@@ -184,7 +184,11 @@ test("Settings at a phone's width lists the sections alone, and a section leads 
       await expect(page).toHaveURL(/\/settings$/);
       await expect(settings()).toBeVisible();
     }
-    await expect(page.getByRole("banner").getByRole("button")).toHaveCount(0);
+    // Signing out is Settings' own, never the banner's, whose one button is
+    // New thread.
+    await expect(page.getByRole("banner").getByRole("button", { name: /sign out/i })).toHaveCount(
+      0,
+    );
   } finally {
     await resize(page, wide);
   }
