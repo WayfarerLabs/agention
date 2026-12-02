@@ -1,0 +1,137 @@
+# Closing notifications elsewhere: High-Level Architecture
+
+<!-- cspell:ignore deprioritizing -->
+
+- Status: Draft, with the [FRD](frd.md).
+- Date: 2026-12-02
+- Builds on: the notifications design as shipped (`docs/architecture.md` "Notifications" and
+  "Closing notifications", ADR 0008), and agention#243's closing on the device.
+
+## Decisions at a glance
+
+| Decision                   | Choice                                                                     |
+| -------------------------- | -------------------------------------------------------------------------- |
+| What closes a notification | A second kind of push, a close, naming the thread and the notified message |
+| Who is sent a close        | Every device whose worker can close, once per notification                 |
+| When                       | The operator's notified mark leaves, after the write commits               |
+| Old workers                | Never sent a close: a device states its worker's ability on turn-on        |
+| A newer notification       | Never closed by an older close, on the server or the device                |
+| On the wire                | The same headers and padded size as a notification; no `Topic`             |
+| The last notification      | Per FRD Q1, one behavior built                                             |
+| Agents and the general API | No new route; an API key's read or archive closes, as a recorded crossing  |
+
+## Server
+
+### The mark carries the promise
+
+The notified mark (`thread_marks.notified_seq`) already says a thread notified, at which message,
+and that the operator has not since read or archived it. A close is sent when the mark leaves, so
+each notification gets at most one close (FRD C3) with no record of its own. Closes go to every
+device whose worker can close, not only those that accepted the notification: the server cannot know
+which notifications are still on screen anyway, since the operator may have swiped one away or the
+page's own clearing may have closed it, so a close where nothing shows is a cost the design already
+accepts (FRD Q1).
+
+### Where the mark leaves
+
+1. **Read or archived.** `raiseReadMark` (`apps/server/src/store/threads.ts`) and `archiveFound`
+   (`apps/server/src/store/marks.ts`) clear the mark inside their callers' transactions: marking
+   read, archiving, the bulk operations, thread actions, and the operator's own message. Their
+   statements return the threads whose mark they cleared, with its sequence, and add them to a list
+   the database flushes only after its transaction commits, so a rolled-back bulk action sends
+   nothing. One place drains that list to the sender. API keys reach the same writes, which is the
+   crossing FRD E3 records.
+2. **Fallen out.** An agent's later message reaches the notification check, which today returns
+   early while the mark is set. It now runs the check's existing `threadKept` loop for a marked
+   thread too, and when no notifying view keeps it, clears the mark and returns a close. By FRD Q2,
+   a later matching message then notifies again.
+3. **Settled.** By FRD Q3: either the check treats a settling message as closing its thread (and
+   never as notifying), or Settled is only ever a case of falling out, where every notifying view
+   hides Settled threads.
+
+`clearNotified`, the sender's own clearing when no device accepted a notification, never sends a
+close. On shutdown the sender now clears only a notification no device has accepted yet, so a mark
+whose notification reached a device stays until a read or archive closes it.
+
+### The close
+
+A close's payload names the thread and the notified message's sequence, never a title or text, and
+is padded to the one size every push has. It carries the same headers as a notification: Urgency
+`high` and the same TTL, with no `Topic`. Identical headers keep what the push service sees in clear
+unchanged (ADR 0008's rule and review check A21; FRD E2). FCM documents deprioritizing high-priority
+app messages that show nothing; whether it does so for Web Push is unverified. If it does, it is
+Chrome on Android whose pushes arrive late, notifications as well as closes, so the device check
+times both.
+
+A close for sequence `s` is still wanted, before each try, while the mark is clear or names a
+sequence at or below `s`; a newer notification of the thread cancels it (FRD C4). A notification
+whose push service accepts it only after its mark has left (the operator read it while the request
+was in flight) is followed at once by its close to that device. Tries, outcomes, the retry schedule,
+and removing a gone device are the sender's, as for a notification.
+
+### Devices that can close
+
+A device's record gains whether its worker can close. The page states it on turning a device on and
+on every refresh (both take one input, `pushSubscriptionInput`), by asking the active service
+worker. A worker from before this effort has no message listener and never answers, so the page
+waits a short while and states that it cannot. A device that never loads the web UI again keeps its
+old worker and is never sent a close (FRD E1). The routes are the web UI's own, so neither agents
+nor the general API see a change.
+
+## The service worker
+
+A notification's data gains its message's sequence. On a close, the worker finds its notifications
+with the thread's tag whose sequence is at or below the close's, and closes them, within the push
+event's `waitUntil`. Then, by FRD Q1, either nothing more (the browser's allowance covers a push
+that leaves nothing showing), or, where none remains, a silent notification with the same tag saying
+the thread no longer needs the operator. Only the ruled behavior is built.
+
+A notification from a worker that predates sequences carries none; a close treats it as older. One
+shown by a worker from before thread numbers is tagged by session and number
+(`apps/web/src/old-format/session-thread.ts`), which a close naming the thread cannot match; such a
+notification stays until tapped or dismissed, as today, until that format is retired (agention#218).
+
+## The web UI
+
+The page's own clearing (agention#243) stays as it is: it closes this device's notifications while
+the web UI is open, and a visible Agention tab is what exempts a device from showing anything on a
+close. Turning on and refreshing a device state the worker's answer.
+
+## Security model additions
+
+A close tells the operator's own devices that a thread stopped needing them, through the push
+services already in use, encrypted, padded, and with the headers of any push, so the push service
+cannot tell a close from a notification. An API key that reads or archives now also closes the
+operator's notifications: a new crossing, recorded in a new ADR beside ADR 0008 and in review check
+A18 with a test.
+
+## Testing
+
+- Store: each way the mark leaves (read, archive, bulk operations, thread actions, the operator's
+  message, an API key's write, an agent's message leaving the thread unkept, and Q3's settling)
+  names a close after commit; a rolled-back bulk action names none; `clearNotified` names none.
+- Sender: a close's payload and headers match a notification's shape and size; a newer notification
+  cancels an older close; an open accepted after its mark left is followed by its close; shutdown
+  keeps a mark some device accepted.
+- Worker: reading a close, closing by tag at or below its sequence, an older notification without a
+  sequence, and the ruled Q1 behavior, with a stubbed registration; the page's question timing out
+  against a worker that never answers.
+- Browser: with notifications stubbed as today, a close push closes the thread's notification and
+  leaves a newer one.
+- On the operator's devices: the FRD's definition of done, since no emulation shows a real
+  platform's allowance or rendering.
+
+## Decision record
+
+- **A close push, not a data-only push.** Browsers require a push to leave something visible, so a
+  close is designed around that rule (prior art, "Chromium").
+- **The mark, not a record per device.** The server cannot know what is still on screen, so a record
+  of where a notification was accepted buys little, and a record written on accept races a read made
+  while the request is in flight. The mark already promises one close per notification.
+- **No `Topic`.** A shared topic would let a device offline for both a notification and its close
+  receive only the close, but it is a value in clear that links a thread's pushes, which ADR 0008
+  rules out. A device offline for both may show the notification after its close if the push service
+  delivers them out of order; once the web UI is opened, the page's own clearing closes it if the
+  thread was read, archived, or Settled, though not one that only fell out of the notifying views.
+- **Same headers as a notification.** Urgency `normal` would cost a close less with FCM but would
+  tell the push service which pushes are closes, and so when the operator reads.
