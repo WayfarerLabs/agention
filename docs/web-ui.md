@@ -24,6 +24,16 @@ thread, from the list, with **Thread above** or **Thread below**, or as archivin
 you on, puts focus on its heading once it has loaded, on a phone too, unless you have moved focus
 elsewhere while it loaded.
 
+**New thread**, at the right of the top bar beside the views' tabs, and above them beside the
+server's name on a phone, starts a thread on any session from wherever you are. It opens a list of
+every session to pick from, under its group in your order with no group last, each agent's sessions
+by name, as the sessions view arranges them, with each session's title; typing narrows it by agent,
+session, group or title. While the thread list on screen has a filter on that narrows sessions, by
+agent, session, group, tag or topic, the sessions it keeps come first, under **Matching the list's
+filters**, and every other session after them, under **Other sessions**. Picking a session opens the
+same new thread sheet as its **New thread** option in the sessions view
+([The sessions view](#the-sessions-view)), with its draft.
+
 Where a thread is, its agent, its session and its topic, shows each part behind a small badge: **A**
 for the agent, **S** for the session and **T** for the topic; holding the pointer over a badge names
 it. A topic is a name like an agent's or a session's, such as `auth`, and belongs to its session:

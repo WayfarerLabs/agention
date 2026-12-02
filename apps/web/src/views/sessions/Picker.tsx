@@ -11,14 +11,18 @@ import {
 import { Icon } from "../../icons.tsx";
 import { composing } from "../../keyboard.tsx";
 
-// Picker chooses among the operator's groups or tags, as a labels picker
-// does: a popover beside the control that opened it on a wide screen, and a
+// Picker chooses among the operator's groups or tags, or among sessions, as
+// a labels picker does: a popover beside the control that opened it on a wide screen, and a
 // sheet rising from the bottom on a phone, each a modal dialog. A search box
 // leads, a combobox owning the list beneath it, which narrows as it is typed
 // in: each item is a group or a tag, checked while chosen, or an action, such
 // as clearing the choice or creating what was typed. The arrow keys move
 // through the list from the search box, Enter picks the item, and a click or
-// a tap picks one too. Picking applies at once, which the caller does; there
+// a tap picks one too. Items may fall under headings, such as the group and
+// agent of a session, shown before the first of each, and a divider with
+// words of its own may part the list, such as the sessions a filter keeps
+// from the rest; both are for the eye, since each item's own name says where
+// it is. Picking applies at once, which the caller does; there
 // is no Save. One pick is under way at a time, the items unavailable until it
 // settles. Escape clears the search, or, with nothing typed, closes the
 // picker, as a tap outside or its own Done does, and the caller returns focus
@@ -38,6 +42,11 @@ export interface PickerItem {
   chosen?: boolean | undefined;
   disabled?: boolean | undefined;
   describedBy?: string | undefined;
+  // The heading it falls under, shown before it when the item before it
+  // falls under another, or a divider comes between them.
+  heading?: string | undefined;
+  // The words of a divider shown before it, parting it from the items above.
+  divided?: string | undefined;
   pick: () => Promise<Picked> | Picked;
 }
 
@@ -213,7 +222,30 @@ export function Picker({
           aria-multiselectable={multiple || undefined}
           aria-busy={busy || undefined}
         >
-          {items.map((item, index) => (
+          {items.flatMap((item, index) => [
+            ...(item.divided === undefined
+              ? []
+              : [
+                  <li
+                    key={`${item.key}-divider`}
+                    role="presentation"
+                    className="labels-picker-divider"
+                  >
+                    {item.divided}
+                  </li>,
+                ]),
+            ...(item.heading === undefined ||
+            (item.divided === undefined && items[index - 1]?.heading === item.heading)
+              ? []
+              : [
+                  <li
+                    key={`${item.key}-heading`}
+                    role="presentation"
+                    className="labels-picker-heading"
+                  >
+                    {item.heading}
+                  </li>,
+                ]),
             // The search box takes the keys, naming the item it is on as
             // its active descendant, so the items take clicks alone.
             <li
@@ -231,8 +263,8 @@ export function Picker({
                 {item.chosen === true && <Icon name="check" />}
               </span>
               {item.content}
-            </li>
-          ))}
+            </li>,
+          ])}
         </ul>
         {items.length === 0 && <p className="muted">{empty}</p>}
         {notes}

@@ -20,6 +20,7 @@ import { Settings } from "./views/Settings.tsx";
 import { sectionBySlug } from "./views/settings/sections.ts";
 import { SignIn } from "./views/SignIn.tsx";
 import { Threads } from "./views/Threads.tsx";
+import { NewThreadLauncher } from "./views/new-thread/NewThreadLauncher.tsx";
 
 // The application: the browser's session, and the route's view.
 export function App() {
@@ -120,7 +121,12 @@ function Shell() {
     return <Frame>{null}</Frame>;
   }
   const operatorExists = state.signed_in || state.operator_exists;
-  const nav = state.signed_in ? <Navigation route={route} /> : undefined;
+  const nav = state.signed_in ? (
+    <>
+      <Navigation route={route} />
+      <NewThreadLauncher />
+    </>
+  ) : undefined;
   // Each route gets a view of its own, loaded afresh, except that the thread
   // list and the threads share one, the Threads tab, and the sessions' rows
   // and the sessions another, the Sessions tab, each mounting afresh what it

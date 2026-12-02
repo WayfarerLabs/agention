@@ -1,0 +1,115 @@
+import type { GroupsAndTags, SessionsPage, SessionSummary } from "@wayfarerlabs/agention-api";
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, expect, it } from "vitest";
+import { navigate } from "../../router.tsx";
+import { FakeApi, noGroupsOrTags, renderAt, sessionSummary } from "../../test-support.tsx";
+
+// New thread in the banner: a session picked from every session, grouped as
+// the sessions view groups them, those the thread list's filters keep first,
+// then the new-thread sheet on it.
+
+let api: FakeApi;
+
+const billing = { id: 4, name: "Billing" };
+const archive = { id: 7, name: "archive" };
+
+const agent = (name: string, sessions: SessionSummary[]) => ({
+  agent: name,
+  tags: [],
+  sessions,
+  truncated: false,
+});
+
+// builder has a session in Billing and one in no group, reviewer one in
+// archive; the operator orders Billing before archive.
+const agents: SessionsPage["agents"] = [
+  agent("builder", [
+    sessionSummary({
+      session: "main",
+      group: billing,
+      status: { state: "working", title: "Ship it", updated_at: "2026-10-27T12:00:00.000Z" },
+    }),
+    sessionSummary({ session: "side" }),
+  ]),
+  agent("reviewer", [sessionSummary({ session: "main", group: archive })]),
+];
+const groups: GroupsAndTags = {
+  ...noGroupsOrTags,
+  groups: [
+    { ...billing, color: "blue", sessions: 1 },
+    { ...archive, color: "gray", sessions: 1 },
+  ],
+};
+
+beforeEach(() => {
+  api = new FakeApi();
+  api.on("GET", "/sessions", { body: { agents } });
+  api.on("GET", "/groups-and-tags", { body: groups });
+});
+
+afterEach(() => {
+  cleanup();
+});
+
+const launch = () => screen.getByRole("button", { name: "New thread on a session" });
+
+it("offers every session under its group, in the operator's order, no group last", async () => {
+  renderAt("/sessions");
+  fireEvent.click(await screen.findByRole("button", { name: "New thread on a session" }));
+  const picker = await screen.findByRole("dialog", { name: "New thread on a session" });
+  const options = await within(picker).findAllByRole("option");
+  const headings = Array.from(picker.querySelectorAll(".labels-picker-heading")).map(
+    (each) => each.textContent,
+  );
+  expect(headings).toEqual(["Billing", "archive", "No group"]);
+  expect(options.map((each) => each.textContent?.replace(/\s+/g, " ").trim())).toEqual([
+    expect.stringMatching(/builder.*main.*Ship it/),
+    expect.stringMatching(/reviewer.*main/),
+    expect.stringMatching(/builder.*side/),
+  ]);
+  expect(picker.querySelector(".labels-picker-divider")).toBeNull();
+  // The search narrows them by agent, session, group or title.
+  fireEvent.change(within(picker).getByRole("combobox"), { target: { value: "ship" } });
+  expect(within(picker).getAllByRole("option")).toHaveLength(1);
+});
+
+it("leads with the sessions the thread list's filters keep, a divider parting the rest", async () => {
+  api.on("GET", "/threads", { body: { threads: [], next: undefined } });
+  renderAt("/?agent=reviewer");
+  fireEvent.click(await screen.findByRole("button", { name: "New thread on a session" }));
+  const picker = await screen.findByRole("dialog", { name: "New thread on a session" });
+  const options = await within(picker).findAllByRole("option");
+  const dividers = Array.from(picker.querySelectorAll(".labels-picker-divider")).map(
+    (each) => each.textContent,
+  );
+  expect(dividers).toEqual(["Matching the list's filters", "Other sessions"]);
+  expect(options[0]?.textContent).toMatch(/reviewer.*main/);
+  expect(options.slice(1).map((each) => each.textContent)).toEqual([
+    expect.stringMatching(/builder.*main/),
+    expect.stringMatching(/builder.*side/),
+  ]);
+});
+
+it("opens the new-thread sheet on the session picked, and returns to the button once it closes", async () => {
+  renderAt("/sessions");
+  fireEvent.click(await screen.findByRole("button", { name: "New thread on a session" }));
+  const picker = await screen.findByRole("dialog", { name: "New thread on a session" });
+  const options = await within(picker).findAllByRole("option");
+  fireEvent.click(options[2] as HTMLElement);
+  const sheet = await screen.findByRole("dialog", { name: "New thread" });
+  expect(within(sheet).getByText("side")).toBeTruthy();
+  fireEvent.click(within(sheet).getByRole("button", { name: "Close" }));
+  await waitFor(() => expect(screen.queryByRole("dialog", { name: "New thread" })).toBeNull());
+  await waitFor(() => expect(document.activeElement).toBe(launch()));
+});
+
+it("ends the sheet once the page goes elsewhere, as a started thread takes it", async () => {
+  api.on("GET", "/threads", { body: { threads: [], next: undefined } });
+  renderAt("/sessions");
+  fireEvent.click(await screen.findByRole("button", { name: "New thread on a session" }));
+  const picker = await screen.findByRole("dialog", { name: "New thread on a session" });
+  fireEvent.click((await within(picker).findAllByRole("option"))[0] as HTMLElement);
+  await screen.findByRole("dialog", { name: "New thread" });
+  act(() => navigate("/"));
+  await waitFor(() => expect(screen.queryByRole("dialog", { name: "New thread" })).toBeNull());
+});

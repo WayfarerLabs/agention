@@ -2737,6 +2737,18 @@ that signed this browser in, the page asks nothing more that needs the session o
 refreshes, no count is read and a load under way stops before it asks again, since the server may
 sign the browser out before anything sent meanwhile arrives and would refuse it.
 
+### New thread from the banner
+
+The banner's New thread (`src/views/new-thread/NewThreadLauncher.tsx`) reads the sessions and the
+groups' order only once it is chosen, offers every session in the session picker
+(`src/views/sessions/Picker.tsx`, whose items may carry a heading and a divider) arranged as the
+sessions view's default arrangement arranges them (`arrange` in
+`src/views/sessions/arrangement.ts`), and opens the sessions view's new-thread sheet on the session
+picked. While the thread list or a thread from it is on screen, the list's filters that describe
+sessions (`src/views/new-thread/matching.ts`: agent, session, group, tag and topic) decide which
+sessions lead, by the same rules the server applies to threads, each filter keeping a session one of
+its values names; the filters that describe threads alone play no part.
+
 ### Diagrams
 
 A fenced `mermaid` block renders as a diagram. Mermaid never runs in the page and is not in its

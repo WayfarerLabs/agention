@@ -1275,7 +1275,7 @@ test("the sessions view shows a session's status and log, and starts a thread th
 
   const options = page.getByRole("button", { name: "Session options" });
   await options.click();
-  await page.getByRole("button", { name: "New thread" }).click();
+  await page.getByRole("button", { name: "New thread", exact: true }).click();
   const sheet = page.getByRole("dialog", { name: "New thread" });
   await expect(sheet).toBeVisible();
   expect(await scrollsSideways()).toBe(false);
@@ -1325,6 +1325,53 @@ test("the sessions view shows a session's status and log, and starts a thread th
     /Stranded.*completed/,
   );
   await agent.send("POST", "/s/builder/main/status", { state: "working" });
+});
+
+test("New thread in the banner picks a session, the list's filters' first, and starts a thread", async () => {
+  const launch = page.getByRole("button", { name: "New thread on a session" });
+  const picker = page.getByRole("dialog", { name: "New thread on a session" });
+  // From a list narrowed to builder, its session leads, under the filters'
+  // divider.
+  await page.goto("/?agent=builder");
+  await launch.click();
+  await expect(picker.locator(".labels-picker-divider").first()).toHaveText(
+    "Matching the list's filters",
+  );
+  await expect(picker.getByRole("option").first()).toContainText(/builder.*main/);
+  await page.keyboard.press("Escape");
+  await expect(picker).toHaveCount(0);
+  await expect(launch).toBeFocused();
+  // A list narrowed to an agent with no session leads with none.
+  await page.goto("/?agent=nobody");
+  await launch.click();
+  await expect(picker.locator(".labels-picker-divider").first()).toHaveText(
+    "No session matches the list's filters",
+  );
+  await page.keyboard.press("Escape");
+
+  // At a phone's width, it stands beside the server's name above the tabs,
+  // the page scrolling only up and down, and picking a session opens the
+  // new-thread sheet, which starts the thread.
+  const wide = page.viewportSize();
+  await resize(page, { width: 320, height: 640 });
+  await expect(launch).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)).toBe(
+    false,
+  );
+  await launch.click();
+  await picker.getByRole("combobox").fill("main");
+  await picker.getByRole("option").first().click();
+  const sheet = page.getByRole("dialog", { name: "New thread" });
+  await sheet.getByLabel("Title").fill("Started from the banner");
+  await sheet.getByLabel("Message").fill("Any session, from anywhere.");
+  await sheet.getByRole("button", { name: "Send" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(/Started from the banner$/);
+  if (wide !== null) {
+    await resize(page, wide);
+  }
+  const id = Number(new URL(page.url()).pathname.split("/").at(-1));
+  const read = await agent.send<ThreadGetResult>("GET", `/t/${id}`);
+  expect([read.body.thread.agent, read.body.thread.session]).toEqual(["builder", "main"]);
 });
 
 test("a session's options menu lies over the next agent's header, at a phone's width too", async ({
