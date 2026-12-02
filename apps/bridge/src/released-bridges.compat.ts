@@ -546,8 +546,63 @@ async function driveEveryTool(
   await harness.operatorWrites(2, { text: "Thanks." });
   expect((await call("thread_get", { thread_id: id(2) })).thread).not.toHaveProperty("settled_by");
 
+  await testMessages(
+    harness,
+    bridge,
+    call,
+    tools.some((tool) => tool.name === "message_test"),
+  );
+
   expect(
     await call("session_update", { state: "stopped", outcome: "completed", note: "Shipped." }),
   ).toMatchObject({ state: "stopped", outcome: "completed" });
   expect([...called].sort()).toEqual(tools.map((tool) => tool.name).sort());
+}
+
+// testMessages checks test messages, which version 11 of the general API
+// added. A release with message_test schedules one, which reaches it through
+// its wait marked as a test. A release from before them, whose session's
+// newer bridge schedules one through the API, never sees the test thread:
+// not in its wait, its list, or a read of the thread.
+async function testMessages(
+  harness: BridgeHarness,
+  bridge: TestBridge,
+  call: (tool: string, args?: Record<string, unknown>) => Promise<Record<string, unknown>>,
+  hasTool: boolean,
+): Promise<void> {
+  const caughtUp = await call("message_wait", { wait_seconds: 0 });
+  let thread: number;
+  if (hasTool) {
+    const scheduled = await call("message_test", { delay_seconds: 0, text: "Testing." });
+    expect(scheduled).toMatchObject({ waiting: 1 });
+    thread = scheduled.thread_id as number;
+  } else {
+    const { api, key } = harness.asAgent();
+    const scheduled = (await api.request(key, {
+      method: "POST",
+      path: `/s/${agent}/${session}/tests`,
+      body: { delay_seconds: 0, text: "Testing." },
+    })) as { thread_id: number };
+    thread = scheduled.thread_id;
+  }
+  expect(harness.deliverTests()).toBe(1);
+  const waited = await call("message_wait", { since: caughtUp.since, wait_seconds: 1 });
+  const listed = await call("thread_list", { include_archived: true, limit: 100 });
+  const ids = (threads: unknown) => (threads as { id: number }[]).map((each) => each.id);
+  if (hasTool) {
+    expect(waited.threads).toMatchObject([{ id: thread, test: true, unread: 1 }]);
+    expect(ids(listed.threads)).toContain(thread);
+    expect(await call("thread_get", { thread_id: thread })).toMatchObject({
+      messages: [
+        { seq: 1, author: { kind: "test" } },
+        { seq: 2, author: { kind: "test" }, text: "Testing." },
+      ],
+    });
+  } else {
+    expect(waited.threads).toEqual([]);
+    expect(ids(listed.threads)).not.toContain(thread);
+    expect(await bridge.error("thread_get", { thread_id: thread })).toMatchObject({
+      code: "not_found",
+    });
+  }
 }

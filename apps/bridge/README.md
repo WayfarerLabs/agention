@@ -7,7 +7,7 @@ you answer from one list.
 The bridge is a standard MCP server on standard input and output, so any harness that speaks MCP can
 use Agention: Claude Code, Codex or your own. The harness starts one for each agent session. Through
 it the session registers its key, starts threads, writes and reads their messages, attaches and
-fetches files, checks for answers, and reports its state.
+fetches files, checks for answers, tests that messages reach it, and reports its state.
 
 ## Use
 
@@ -42,7 +42,7 @@ HTTP proxy settings, such as `HTTPS_PROXY`.
 The bridge also reads `AGENTWORKS_AGENT` and `AGENTWORKS_SESSION`, which Agentworks sets, for a name
 whose `AGENTION_` variable is unset or empty.
 
-The bridge needs Node.js 24 or later, and an Agention server serving the general API at version 10
+The bridge needs Node.js 24 or later, and an Agention server serving the general API at version 11
 or later; against an older server each tool fails, saying to upgrade the server, and against a newer
 one `register` asks the agent to have you update the bridge and restart the session. It keeps each
 session's key under `~/.config/agention/`, and you approve a new key with the code the agent relays
