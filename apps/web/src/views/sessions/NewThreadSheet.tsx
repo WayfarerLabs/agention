@@ -81,14 +81,19 @@ function titleProblem(title: string): string | undefined {
 // NewThreadSheet opens as it mounts, with focus on its heading, so a phone's
 // keyboard does not rise over the warning; onClose runs once it closes
 // without sending, by Close or Escape. What is typed before the draft is
-// read meets it as any copy does (useDraft).
+// read meets it as any copy does (useDraft). unlisted says the latest list
+// of sessions left the session out, so session is only as it last was and
+// the sheet says its current state is not known, rather than vouching for
+// it.
 export function NewThreadSheet({
   agent,
   session,
+  unlisted = false,
   onClose,
 }: {
   agent: string;
   session: SessionSummary;
+  unlisted?: boolean;
   onClose: () => void;
 }) {
   const id = useId();
@@ -319,12 +324,19 @@ export function NewThreadSheet({
         />
         {session.status?.title !== undefined && ` · ${session.status.title}`}
       </p>
-      {absence !== undefined && (
+      {unlisted ? (
         <p className="notice warning">
-          This session is not likely to see the thread {awaited[absence.kind]}:{" "}
-          <AbsenceReason absence={absence} />. The thread shows as stranded until the session reads
-          it.
+          The latest list of sessions leaves this session out, so whether it will see the thread
+          soon is not known.
         </p>
+      ) : (
+        absence !== undefined && (
+          <p className="notice warning">
+            This session is not likely to see the thread {awaited[absence.kind]}:{" "}
+            <AbsenceReason absence={absence} />. The thread shows as stranded until the session
+            reads it.
+          </p>
+        )
       )}
       <Field
         id={`${id}-title`}

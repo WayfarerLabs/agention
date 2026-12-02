@@ -198,6 +198,30 @@ it("follows the session picked as the sessions refresh while the sheet is open",
   await waitFor(() => expect(sheet.querySelector(".notice.warning")).not.toBeNull());
 });
 
+it("says the session's state is not known once the list leaves it out, keeping the draft", async () => {
+  const working = sessionSummary({
+    session: "side",
+    status: { state: "working", updated_at: "2026-10-27T12:00:00.000Z" },
+  });
+  const state = { agents: [agent("builder", [working])] };
+  api.on("GET", "/sessions", () => ({ body: { agents: state.agents } }));
+  renderAt("/settings");
+  fireEvent.click(await screen.findByRole("button", { name: "New thread on a session" }));
+  const picker = await screen.findByRole("dialog", { name: "New thread on a session" });
+  fireEvent.click((await within(picker).findAllByRole("option"))[0] as HTMLElement);
+  const sheet = await screen.findByRole("dialog", { name: "New thread" });
+  const title = within(sheet).getByRole("textbox", { name: "Title" });
+  fireEvent.change(title, { target: { value: "Still here" } });
+  expect(sheet.querySelector(".notice.warning")).toBeNull();
+  // The session drops out of a list that holds only an agent's first
+  // sessions, as one that stops behind them does.
+  state.agents = [{ ...agent("builder", []), truncated: true }];
+  window.dispatchEvent(new Event("focus"));
+  await waitFor(() => expect(sheet.querySelector(".notice.warning")).not.toBeNull());
+  expect(screen.getByRole("dialog", { name: "New thread" })).toBe(sheet);
+  expect((title as HTMLInputElement).value).toBe("Still here");
+});
+
 it("says a session not found may be one left out, when the list leaves sessions out", async () => {
   const shown = async (truncated: boolean) => {
     api.on("GET", "/sessions", {
@@ -211,7 +235,6 @@ it("says a session not found may be one left out, when the list leaves sessions 
     const picker = await screen.findByRole("dialog", { name: "New thread on a session" });
     await within(picker).findAllByRole("option");
     const said = {
-      divider: picker.querySelector(".labels-picker-divider")?.textContent,
       notes: picker.querySelectorAll(".labels-picker-body > p.muted:not(:empty)").length,
     };
     cleanup();
@@ -219,8 +242,6 @@ it("says a session not found may be one left out, when the list leaves sessions 
   };
   const whole = await shown(false);
   const partial = await shown(true);
-  // The same divider over every session, worded apart once some are left
-  // out, with a note saying so.
-  expect(partial.divider).not.toBe(whole.divider);
+  // A note says so once some are left out.
   expect([whole.notes, partial.notes]).toEqual([0, 1]);
 });

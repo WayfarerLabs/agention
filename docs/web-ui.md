@@ -31,8 +31,12 @@ by name, as the sessions view arranges them, with each session's title; typing n
 session, group or title. While the thread list, or a thread opened from it, is on screen and the
 list has a filter on that narrows sessions, by agent, session, group, tag or topic, the sessions it
 keeps come first, under **Current filter**, and every other session after them, under **Other
-sessions**. Picking a session opens the same new thread sheet as its **New thread** option in the
-sessions view ([The sessions view](#the-sessions-view)), with its draft.
+sessions**. When the server's list of sessions leaves some out, as it does past its first agents or
+an agent's first sessions, the list says so, and finding no match means no listed session matches.
+Picking a session opens the same new thread sheet as its **New thread** option in the sessions view
+([The sessions view](#the-sessions-view)), with its draft, following the session as the list
+refreshes; if a later list leaves the session out, the sheet says it cannot tell whether the session
+will see the thread soon.
 
 Where a thread is, its agent, its session and its topic, shows each part behind a small badge: **A**
 for the agent, **S** for the session and **T** for the topic; holding the pointer over a badge names

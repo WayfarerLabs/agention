@@ -80,8 +80,9 @@ export function NewThreadLauncher() {
 // views refresh, through picking and writing alike, so the sheet follows the
 // session picked as the sessions view's own does: stopping, or losing its
 // last credential, while the operator writes says so, and coming back clears
-// it (findSession, falling back to the summary picked once the session is
-// gone from the list).
+// it. Once a list leaves the session out, as one that holds only its first
+// sessions may, the sheet keeps the summary picked and says the session's
+// current state is not known.
 function Launch({
   step,
   anchor,
@@ -96,6 +97,10 @@ function Launch({
   onClose: () => void;
 }) {
   const sessions = useResource<AgentList>(listSessions);
+  const current =
+    step.kind === "writing"
+      ? findSession(sessions.data?.agents, step.agent, step.session.session)
+      : undefined;
   return step.kind === "picking" ? (
     <SessionPicker
       sessions={sessions}
@@ -107,7 +112,8 @@ function Launch({
   ) : (
     <NewThreadSheet
       agent={step.agent}
-      session={findSession(sessions.data?.agents, step.agent, step.session.session) ?? step.session}
+      session={current ?? step.session}
+      unlisted={sessions.data !== undefined && current === undefined}
       onClose={onClose}
     />
   );
