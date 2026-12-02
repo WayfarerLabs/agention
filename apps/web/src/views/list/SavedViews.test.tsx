@@ -75,7 +75,7 @@ describe("Saved views in the list's head", () => {
     expect(button().getAttribute("title")).toBe("Saved views, Billing, by session");
     expect(button().getAttribute("aria-haspopup")).toBe("dialog");
     // Nothing set, it holds no choice, so it carries no mark.
-    expect(button().querySelector(".set-mark, .badge")).toBeNull();
+    expect(button().querySelector(".set-mark, .control-count")).toBeNull();
   });
 
   it("names no view once the list on screen changes from its list", async () => {

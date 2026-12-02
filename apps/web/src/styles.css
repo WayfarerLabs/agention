@@ -695,6 +695,13 @@ legend {
   cursor: default;
 }
 
+/* How many a head's button has set, such as Filters' count of filters on: a
+   plain number in the control's own words' color, unlike the navigation's
+   filled badge, which counts what waits on the operator. */
+.control-count {
+  font-variant-numeric: tabular-nums;
+}
+
 /* The corner that says a control's kind, drawn within its box, so it takes
    no room from the row: a pick list's caret, pointing down at the choices it
    opens. */
@@ -798,14 +805,13 @@ legend {
     gap: var(--space-1);
   }
 
-  .list-head .icon-control .badge {
+  .list-head .icon-control .control-count {
     position: absolute;
-    top: -0.375rem;
-    right: -0.375rem;
-    min-width: 1.125rem;
-    padding: 0 0.1875rem;
-    line-height: 1.125rem;
-    box-shadow: 0 0 0 2px var(--color-bg);
+    top: -0.5rem;
+    right: -0.25rem;
+    padding: 0 0.125rem;
+    background: var(--color-bg);
+    line-height: 1rem;
   }
 }
 
