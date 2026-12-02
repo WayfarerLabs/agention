@@ -1,8 +1,14 @@
 import { pendingLifetime } from "@wayfarerlabs/agention-api";
 import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { Database } from "../database/database.ts";
+import { grantable } from "../http/general-operations.ts";
 import { sweepInterval, sweepRegularly } from "./sweep.ts";
 import { beginUpload, completeUpload } from "./files.ts";
+import { createStore } from "./store.ts";
+import { clearVoiceSettings, saveVoiceSettings } from "./voice-settings.ts";
 import { type Agent, Fixture } from "./test-fixture.ts";
 
 let fixture: Fixture;
@@ -115,5 +121,45 @@ describe("the sweep's schedule", () => {
     await sweeps.first;
     expect([logged.length, files()]).toEqual([1, 0]);
     await sweeps.stop();
+  });
+
+  it("finishes erasing a removed key that another process held up, after a restart", async () => {
+    const key = "sk-swept-9d1f3b7e5c2a8046";
+    const file = fixture.db.file;
+    const onDisk = () =>
+      [file, `${file}-wal`].some((each) => readFileSync(each).toString("latin1").includes(key));
+    saveVoiceSettings(
+      fixture.store,
+      fixture.operator,
+      {},
+      {
+        base_url: "http://127.0.0.1:8000/v1",
+        model: "whisper",
+        api_key: key,
+      },
+    );
+    const reader = new DatabaseSync(fixture.db.file, { readOnly: true });
+    let reopened: Database | undefined;
+    try {
+      reader.exec("BEGIN");
+      reader.prepare("SELECT api_key FROM voice_settings").get();
+      clearVoiceSettings(fixture.store, fixture.operator, {});
+      expect(onDisk()).toBe(true);
+      // The server stops and starts again while the read goes on, so its
+      // closing leaves the log as it is.
+      fixture.db.close();
+      reopened = Database.open(file);
+      expect(onDisk()).toBe(true);
+      reader.exec("COMMIT");
+      const store = createStore(reopened, { clock: () => fixture.now, grantableScopes: grantable });
+      const sweeps = sweepRegularly(store, log, { auditRetentionDays: 365 });
+      await sweeps.first;
+      await sweeps.stop();
+      expect(onDisk()).toBe(false);
+      expect(logged).toEqual([]);
+    } finally {
+      reader.close();
+      reopened?.close();
+    }
   });
 });

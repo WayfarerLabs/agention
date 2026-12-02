@@ -63,6 +63,11 @@ function storedRow(db: Database): VoiceRow | undefined {
     .get() as VoiceRow | undefined;
 }
 
+// Every write of the row may remove or replace a key, and voice's settings
+// change rarely, so each erases, rather than first reading whether its key
+// changes.
+const eraseKey = { erase: true } as const;
+
 function readRow(db: Database): Saved {
   const row = storedRow(db);
   if (row === undefined) {
@@ -150,7 +155,8 @@ export function readSettings(
 // only if it was entered for the base URL written; else none. So a changed
 // base URL clears the key, and the environment's key is never written. A
 // preset's base URL needs a key in effect. A save replaces a row the rules
-// refuse, keeping nothing of it.
+// refuse, keeping nothing of it. It erases a key it replaces or clears from
+// the database's files (Database.transaction).
 export function saveVoiceSettings(
   store: Store,
   identity: Identity,
@@ -210,11 +216,12 @@ export function saveVoiceSettings(
     );
     recordAudit(store, now, { kind: "identity", identity }, "setVoiceSettings", { changed });
     return settingsOf(db, environment);
-  });
+  }, eraseKey);
 }
 
 // clearVoiceSettings deletes the saved settings and any saved key, which
-// needs a recent sign-in. Voice stays on only while the environment supplies
+// needs a recent sign-in, and erases the key from the database's files
+// (Database.transaction). Voice stays on only while the environment supplies
 // a base URL and a model.
 export function clearVoiceSettings(
   store: Store,
@@ -229,7 +236,7 @@ export function clearVoiceSettings(
     db.prepare("DELETE FROM voice_settings").run();
     recordAudit(store, now, { kind: "identity", identity }, "clearVoiceSettings", {});
     return settingsOf(db, environment);
-  });
+  }, eraseKey);
 }
 
 // transcriptionConfig reads the configuration a transcription uses, or
