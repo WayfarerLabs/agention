@@ -197,7 +197,7 @@ function sessionChoices(
             <span className="session-choice-title">{session.status.title}</span>
           )}
           {grouped && <span className="visually-hidden">, in {group ?? "no group"}</span>}
-          {matching && <span className="visually-hidden">, matching the list's filters</span>}
+          {matching && <span className="visually-hidden">, matching the current filter</span>}
         </span>
       ),
       // Picking moves on to writing, which takes the picker's place, so the
@@ -210,9 +210,7 @@ function sessionChoices(
   };
   const items = narrowed
     ? [
-        ...lead.map((each, index) =>
-          item(each, true, index === 0 ? "Matching the list's filters" : undefined),
-        ),
+        ...lead.map((each, index) => item(each, true, index === 0 ? "Current filter" : undefined)),
         ...rest.map((each, index) =>
           item(
             each,
@@ -221,7 +219,7 @@ function sessionChoices(
               ? undefined
               : keepsAny
                 ? "Other sessions"
-                : "No session matches the list's filters",
+                : "No session matches the current filter",
           ),
         ),
       ]
