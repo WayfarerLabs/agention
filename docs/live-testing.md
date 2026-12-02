@@ -233,7 +233,7 @@ disagreement is the finding.
   dragging, and the arrangement kept in the address through a reload, Back and a shared link; a
   thread the operator starts there, with the warning for a session not there to see it, and the
   agent's reply in it; registration approval, with a group and tags picked, rejection, and
-  revocation from past requests and a session's options; diagrams, drawn in light and dark, with
+  revocation of its credential from a session's options; diagrams, drawn in light and dark, with
   their Source toggle, their fallback, and the viewer's gestures, buttons and keys, on a phone's
   width too; Settings in sections, listed beside the open one on a wide screen and listed first on a
   phone with each section's way back, with `/passkeys` leading to Passkeys; API keys: one created

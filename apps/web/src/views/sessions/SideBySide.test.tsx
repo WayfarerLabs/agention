@@ -98,8 +98,6 @@ describe("side by side, at a desktop's width", () => {
     expect(rowLink("builder/main").getAttribute("aria-current")).toBeNull();
     expect(logShown()).toBe(false);
     expect(within(sessionPane()).queryByRole("heading")).toBeNull();
-    // The past requests stay with the rows.
-    expect(within(listPane()).getByRole("button", { name: /^Credentials and past requests/ }));
     expect(logsAsked("builder/main")).toBe(0);
   });
 

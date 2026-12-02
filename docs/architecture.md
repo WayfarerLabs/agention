@@ -2751,9 +2751,8 @@ Settings' lists.
   label and beside the fold's button, the link always standing beside the other control so neither
   holds the other; the thread page's notice of a session without a credential links the session's
   name. These carry no arrangement, since another view's query is not the tab's, and the rows open
-  as by default. Within the view, a registration's existing session and a past request's granted
-  session link by name, carrying the arrangement as every link in the view does (`useArranged` in
-  `arrangement.ts`).
+  as by default. Within the view, a registration's existing session links by name, carrying the
+  arrangement as every link in the view does (`useArranged` in `arrangement.ts`).
 - **Loading.** It loads the agents whole, at most 500 in pages of 100, since the approval form
   chooses among them, and a session's log only while the session is open, one entry more than it
   shows, so what the oldest entry shown changed can be read against the one before it.
@@ -3003,11 +3002,10 @@ the origin separating servers: choices and folds in `src/device.ts`, and copies 
   `src/views/thread/neighbor-thread.ts`); and After sending's two choices (`useAfterSending` in
   `src/views/thread/Composer.tsx`), where, without a destination kept, the choice an earlier release
   kept, going back or staying, stands in its place.
-- **Folds:** the thread list's headers and the sessions view's groups and agents, and whether it
-  shows the past requests. A group's fold is kept by the group's id, and an agent's under a group by
-  the group's id and the agent's name, and by its name alone otherwise. Every part of a page that
-  folds under one key shares one set of names (`useFolds`), so the folds of one group never
-  overwrite another's.
+- **Folds:** the thread list's headers and the sessions view's groups and agents. A group's fold is
+  kept by the group's id, and an agent's under a group by the group's id and the agent's name, and
+  by its name alone otherwise. Every part of a page that folds under one key shares one set of names
+  (`useFolds`), so the folds of one group never overwrite another's.
 - **Copies of drafts:** a draft the server has not yet confirmed, one for each page holding it,
   under `agention.draft-pending.<key>@<page>`, the key `t.<id>` for a thread's and
   `s.<agent>/<session>` for a new thread's, and the page a random name its draft's holder takes as

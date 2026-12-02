@@ -1338,7 +1338,6 @@ button.picker[aria-expanded="true"] .icon {
 }
 
 .threads,
-.registrations,
 .passkeys,
 .api-keys,
 .audit-sinks,
@@ -3343,9 +3342,8 @@ button.older[aria-disabled="true"] {
   opacity: 0.6;
 }
 
-/* Registrations, passkeys, API keys, audit sinks and devices */
+/* Passkeys, API keys, audit sinks, devices, and credentials' codes */
 
-.registration,
 .passkey,
 .api-key,
 .audit-sink,
@@ -3431,31 +3429,6 @@ button.older[aria-disabled="true"] {
 
 .decision .actions button {
   overflow-wrap: anywhere;
-}
-
-.registration-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: var(--space-2);
-}
-
-.state {
-  padding: 0.125rem var(--space-2);
-  border-radius: 999px;
-  background: var(--color-surface-2);
-  font-size: var(--text-tag);
-}
-
-.state.success {
-  background: var(--color-success-bg);
-  color: var(--color-success);
-}
-
-.state.danger {
-  background: var(--color-danger-bg);
-  color: var(--color-danger);
 }
 
 /* Markdown */

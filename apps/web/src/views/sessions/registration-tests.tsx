@@ -10,8 +10,6 @@ import { FakeApi, renderAt, sessionSummary } from "../../test-support.tsx";
 export let api: FakeApi;
 
 beforeEach(() => {
-  // The credentials and past requests unfolded, as these tests read them.
-  window.localStorage.setItem("agention.sessions.unfolded-sections", '["past-requests"]');
   api = new FakeApi();
 });
 
@@ -72,8 +70,6 @@ export function open(state: Parameters<typeof serve>[0], at = "/registrations/1"
   renderAt(at);
   return state;
 }
-
-export const card = (code: string) => screen.getByRole("article", { name: `Registration ${code}` });
 
 // pendingCard is the registration waiting on its page, its choice of
 // another agent or session shown.

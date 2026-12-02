@@ -59,8 +59,8 @@ export function RegistrationPane({
               <PageHeading>Registration</PageHeading>
               <p className="empty">
                 {truncated
-                  ? "No registration among those loaded has this address. More wait than the list holds, so it may be one left out, or it may have been approved, rejected or expired since; Credentials and past requests, under the sessions, lists those."
-                  : "No registration waiting for approval has this address. It may have been approved, rejected or expired since; Credentials and past requests, under the sessions, lists those."}
+                  ? "No registration among those loaded has this address. More wait than the list holds, so it may be one left out, or it may have been approved, rejected, or expired since. One approved shows its code on its session's page, as that session's credential."
+                  : "No registration waiting for approval has this address. It may have been approved, rejected, or expired since. One approved shows its code on its session's page, as that session's credential."}
               </p>
             </>
           ) : (

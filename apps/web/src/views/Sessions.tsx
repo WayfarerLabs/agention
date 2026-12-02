@@ -1,9 +1,8 @@
-import type { Registration, SessionSummary } from "@wayfarerlabs/agention-api";
-import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState } from "react";
+import type { SessionSummary } from "@wayfarerlabs/agention-api";
+import { useCallback, useLayoutEffect, useState } from "react";
 import { type AgentList, describeFailure, listSessions } from "../api.ts";
-import { Fold, LeftOut, Loadable, MoreButton, PageHeading, usePageTitle } from "../components.tsx";
-import { usePages, useResource } from "../data.ts";
-import { useFolds } from "../device.ts";
+import { LeftOut, Loadable, PageHeading, usePageTitle } from "../components.tsx";
+import { useResource } from "../data.ts";
 import { loadGroupsAndTags, PaletteProvider } from "../organizing.tsx";
 import { useShortcuts } from "../keyboard.tsx";
 import { correctPoppedEntry, navigate, useLocation } from "../router.tsx";
@@ -12,12 +11,7 @@ import { openRow, stepRow } from "./row-keys.ts";
 import { type SessionsView, sessionsQuery, sessionsViewOf } from "./sessions/arrangement.ts";
 import { SessionGroupPicker, TagsSetter } from "./sessions/GroupsAndTags.tsx";
 import { NewThreadSheet } from "./sessions/NewThreadSheet.tsx";
-import {
-  DecidedRegistration,
-  listWaiting,
-  loadRegistrations,
-  type WaitingList,
-} from "./sessions/Registrations.tsx";
+import { listWaiting, type WaitingList } from "./sessions/Registrations.tsx";
 import { RegistrationPane } from "./sessions/RegistrationPane.tsx";
 import {
   type Organizing,
@@ -48,16 +42,15 @@ import { Panes, useSideBySide } from "./side-by-side.tsx";
 // sessions, under a head choosing how they are grouped and sorted
 // (sessions/arrangement.ts), as the thread list's head does, which the
 // address keeps, a session's row leading to any registration waiting to be
-// approved onto it (WaitingRegistrations); and, folded, the credentials and
-// past requests. By default, once some session is in a group, the agents
-// fold under their groups, in the operator's order, which each group's head
-// moves, and no group last, an agent with sessions in two groups coming
-// under each with that group's sessions alone; until then, and grouped by
-// agent, each agent folds under its header, rolling up its sessions'
-// threads, open asks, unread updates, and stranded and Settled threads, with
-// links to its threads and its stranded and Settled threads, its tags and a
-// menu setting them, over a row for each of its sessions; grouped by
-// session, the rows stand alone.
+// approved onto it (WaitingRegistrations). By default, once some session is
+// in a group, the agents fold under their groups, in the operator's order,
+// which each group's head moves, and no group last, an agent with sessions
+// in two groups coming under each with that group's sessions alone; until
+// then, and grouped by agent, each agent folds under its header, rolling up
+// its sessions' threads, open asks, unread updates, and stranded and Settled
+// threads, with links to its threads and its stranded and Settled threads,
+// its tags and a menu setting them, over a row for each of its sessions;
+// grouped by session, the rows stand alone.
 // Every chip that stands for threads, the names of groups, agents and
 // sessions among them, links to those threads on the thread list, and
 // following one never folds anything; a header's chevron folds it, as a
@@ -67,14 +60,8 @@ import { Panes, useSideBySide } from "./side-by-side.tsx";
 // the sessions, for their colors and the groups' order; a session's group
 // and an agent's or a session's tags are picked from their options menus,
 // each pick applied at once. This browser keeps the groups and agents it
-// folds and whether the past requests are shown. What a fold hides is not
-// loaded, so a session's log loads and is read only while the session is
-// open.
-
-// Where this browser keeps its folds: the groups and agents folded, and the
-// sections unfolded.
-const unfoldedSections = "agention.sessions.unfolded-sections";
-const pastRequests = "past-requests";
+// folds. What a fold hides is not loaded, so a session's log loads and is
+// read only while the session is open.
 
 // What is open from the rows: a session, or a registration waiting.
 export type OpenFromRows =
@@ -112,24 +99,21 @@ export function Sessions({
           ? "Registration"
           : `Registration ${openRegistration.code}`,
   );
-  // Each decision or read the view makes reloads it, and the past requests
-  // too, settling once the registrations waiting and the sessions have.
-  const [changes, changed] = useReducer((count: number) => count + 1, 0);
   // The operator's groups and tags, for their colors and the groups' order,
   // which a change to a session's group or tags can add to.
   const known = useResource(loadGroupsAndTags);
   const { refresh: refreshWaiting } = waiting;
   const { refresh: refreshSessions } = sessions;
   const { refresh: refreshKnown } = known;
+  // Each decision or read the view makes reloads it, settling once the
+  // registrations waiting and the sessions have.
   const refresh = useCallback(async () => {
-    changed();
     await Promise.all([refreshWaiting(), refreshSessions(), refreshKnown()]);
   }, [refreshWaiting, refreshSessions, refreshKnown]);
   const organized = () => {
     refreshSessions();
     refreshKnown();
   };
-  const sections = useFolds(unfoldedSections);
   // The session the new-thread sheet is open on, as it was when it opened,
   // and the control focus returns to when it closes. The sheet follows the
   // session as the view refreshes.
@@ -228,15 +212,6 @@ export function Sessions({
           }
         </Loadable>
       </section>
-      <Fold
-        level={2}
-        depth="outer"
-        label="Credentials and past requests"
-        folded={!sections.has(pastRequests)}
-        toggle={() => sections.toggle(pastRequests)}
-      >
-        <PastRequests changes={changes} refresh={refresh} />
-      </Fold>
     </>
   );
   return (
@@ -353,42 +328,4 @@ function RowKeys() {
     openSession: () => openRow(rowLeads(), row),
   });
   return null;
-}
-
-// PastRequests lists the registrations already decided, loading them only
-// while shown. A change the view makes elsewhere, which may decide one, as
-// approving or revoking does, reloads them at once.
-function PastRequests({ changes, refresh }: { changes: number; refresh: () => void }) {
-  const all = usePages<Registration>(loadRegistrations);
-  const { refresh: reload } = all;
-  const seen = useRef(changes);
-  useEffect(() => {
-    if (changes !== seen.current) {
-      seen.current = changes;
-      reload();
-    }
-  }, [changes, reload]);
-  return (
-    <Loadable data={all.data} failure={all.failure} retry={all.refresh}>
-      {({ rows, next }) => {
-        const decided = rows.filter((registration) => registration.status !== "pending");
-        return (
-          <>
-            {decided.length === 0 ? (
-              <p className="empty">No registration has been decided yet.</p>
-            ) : (
-              <ul className="registrations">
-                {decided.map((registration) => (
-                  <li key={registration.id}>
-                    <DecidedRegistration registration={registration} onDecided={refresh} />
-                  </li>
-                ))}
-              </ul>
-            )}
-            <MoreButton next={next} loading={all.loading} more={all.more} />
-          </>
-        );
-      }}
-    </Loadable>
-  );
 }

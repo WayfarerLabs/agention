@@ -490,10 +490,10 @@ otherwise, starts your choices over; a new session keeps them however you name i
 beside **Approve**, refuses a registration and returns to the rows. While an approval or a rejection
 is on its way, neither can be sent again.
 
-**Revoke**, in a session's options or under **Credentials and past requests**, ends an approved
-credential at once. The session and its threads stay for you to read, answer and archive. The
-session shows that it has no active credential until you approve another registration for it, and
-its threads holding a message of yours it has not read are stranded.
+**Revoke**, in a session's options, ends an approved credential at once. The session and its threads
+stay for you to read, answer and archive. The session shows that it has no active credential until
+you approve another registration for it, and its threads holding a message of yours it has not read
+are stranded.
 
 ## Using the web UI
 

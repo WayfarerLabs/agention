@@ -802,10 +802,6 @@ From the top:
   [Groups and tags](#groups-and-tags) does in Settings. While a move is under way, the groups take
   no other; one another browser made stale is refused, and the groups show as they are.
 
-- **Credentials and past requests**, folded until you open it, holds every registration already
-  decided, each one approved, revoked or not, naming the session it granted, which opens that
-  session.
-
 ## Settings
 
 **Settings** is in sections, each at its own address under `/settings/`: under **Access**, your
