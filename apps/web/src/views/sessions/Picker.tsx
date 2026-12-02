@@ -86,12 +86,16 @@ export function Picker({
   const dialog = useRef<HTMLDialogElement>(null);
   const search = useRef<HTMLInputElement>(null);
   const [text, setText] = useState("");
-  const [active, setActive] = useState(0);
+  // The item the keys are on, by its key, so a list that changes as it
+  // reloads keeps the keys on the same item; the first while it is gone.
+  const [activeKey, setActiveKey] = useState<string>();
   // Whether a pick is under way, which the ref says before its render lands.
   const [busy, setBusy] = useState(false);
   const picking = useRef(false);
   const { items, empty, notes } = list(text.trim());
-  const current = Math.min(active, items.length - 1);
+  const found = items.findIndex((item) => item.key === activeKey);
+  const current = found < 0 ? Math.min(0, items.length - 1) : found;
+  const setActive = (index: number) => setActiveKey(items[index]?.key);
   const optionId = (index: number) => `${id}-option-${index}`;
 
   useLayoutEffect(() => {
@@ -129,10 +133,11 @@ export function Picker({
     return () => window.removeEventListener("resize", place);
   }, [anchor]);
 
-  // The item moved to stays in view as the list scrolls.
+  // The item moved to stays in view as the keys move, and only then, so a
+  // reload leaves the list where the pointer scrolled it.
   useEffect(() => {
     document.getElementById(optionId(current))?.scrollIntoView?.({ block: "nearest" });
-  });
+  }, [current]);
 
   const close = () => dialog.current?.close();
   const pick = async (item: PickerItem | undefined) => {
@@ -152,7 +157,7 @@ export function Picker({
       close();
     } else if (then === "clear") {
       setText("");
-      setActive(0);
+      setActiveKey(undefined);
     }
   };
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
@@ -175,7 +180,7 @@ export function Picker({
       // Escape clears the search first, leaving the picker open.
       event.preventDefault();
       setText("");
-      setActive(0);
+      setActiveKey(undefined);
     }
   };
   // A click on the backdrop, outside the dialog's box, closes it.
@@ -210,7 +215,7 @@ export function Picker({
           value={text}
           onChange={(event) => {
             setText(event.target.value);
-            setActive(0);
+            setActiveKey(undefined);
           }}
           onKeyDown={onKeyDown}
         />
@@ -227,8 +232,9 @@ export function Picker({
               ? []
               : [
                   <li
-                    key={`${item.key}-divider`}
+                    key={`divider:${item.key}`}
                     role="presentation"
+                    aria-hidden="true"
                     className="labels-picker-divider"
                   >
                     {item.divided}
@@ -239,8 +245,9 @@ export function Picker({
               ? []
               : [
                   <li
-                    key={`${item.key}-heading`}
+                    key={`heading:${item.key}`}
                     role="presentation"
+                    aria-hidden="true"
                     className="labels-picker-heading"
                   >
                     {item.heading}
@@ -249,7 +256,7 @@ export function Picker({
             // The search box takes the keys, naming the item it is on as
             // its active descendant, so the items take clicks alone.
             <li
-              key={item.key}
+              key={`option:${item.key}`}
               id={optionId(index)}
               role="option"
               className={index === current ? "labels-picker-item active" : "labels-picker-item"}
@@ -266,7 +273,11 @@ export function Picker({
             </li>,
           ])}
         </ul>
-        {items.length === 0 && <p className="muted">{empty}</p>}
+        {items.length === 0 && (
+          <p className="muted" aria-live="polite">
+            {empty}
+          </p>
+        )}
         {notes}
       </div>
       <div className="labels-picker-foot">

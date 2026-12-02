@@ -113,3 +113,28 @@ it("ends the sheet once the page goes elsewhere, as a started thread takes it", 
   act(() => navigate("/"));
   await waitFor(() => expect(screen.queryByRole("dialog", { name: "New thread" })).toBeNull());
 });
+
+it("leads, on a thread's page, with the sessions the list it returns to keeps", async () => {
+  renderAt("/t/7", { from: "/?agent=reviewer" });
+  fireEvent.click(await screen.findByRole("button", { name: "New thread on a session" }));
+  const picker = await screen.findByRole("dialog", { name: "New thread on a session" });
+  const options = await within(picker).findAllByRole("option");
+  expect(picker.querySelector(".labels-picker-divider")?.textContent).toBe(
+    "Matching the list's filters",
+  );
+  expect(options[0]?.textContent).toMatch(/reviewer.*main/);
+});
+
+it("says no session matches the filters only when none does, whatever is typed", async () => {
+  api.on("GET", "/threads", { body: { threads: [], next: undefined } });
+  renderAt("/?agent=reviewer");
+  fireEvent.click(await screen.findByRole("button", { name: "New thread on a session" }));
+  const picker = await screen.findByRole("dialog", { name: "New thread on a session" });
+  await within(picker).findAllByRole("option");
+  // A search that leaves out reviewer's session leaves the rest under
+  // Other sessions.
+  fireEvent.change(within(picker).getByRole("combobox"), { target: { value: "side" } });
+  expect(
+    Array.from(picker.querySelectorAll(".labels-picker-divider")).map((each) => each.textContent),
+  ).toEqual(["Other sessions"]);
+});

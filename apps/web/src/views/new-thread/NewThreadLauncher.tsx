@@ -4,7 +4,7 @@ import { type AgentList, describeFailure, listSessions } from "../../api.ts";
 import { PathParts } from "../../components.tsx";
 import { type Resource, useResource } from "../../data.ts";
 import { loadGroupsAndTags } from "../../organizing.tsx";
-import { listViewOf, useLocation } from "../../router.tsx";
+import { useListView, useLocation } from "../../router.tsx";
 import { matchRoute } from "../../routes.ts";
 import { arrange, sessionsViewOf } from "../sessions/arrangement.ts";
 import { NewThreadSheet } from "../sessions/NewThreadSheet.tsx";
@@ -30,12 +30,15 @@ type Step =
 export function NewThreadLauncher() {
   const button = useRef<HTMLButtonElement>(null);
   const [step, setStep] = useState<Step>({ kind: "idle" });
-  const { pathname, search } = useLocation();
-  // The thread list's filters, while the list or a thread from it is on
-  // screen.
+  // The step as it now stands, for the picker's close, which follows a pick.
+  const current = useRef(step);
+  current.current = step;
+  const { pathname } = useLocation();
+  // The thread list's filters, while the list is on screen, or a thread with
+  // the list it returns to (useListView).
   const route = matchRoute(pathname).name;
-  const view =
-    route === "threads" || route === "thread" ? listViewOf(new URLSearchParams(search)) : undefined;
+  const listView = useListView();
+  const view = route === "threads" || route === "thread" ? listView : undefined;
   const back = () => button.current?.focus({ preventScroll: true });
   // The banner stays as the page moves, so the sheet ends once the page goes
   // elsewhere, as it does to the thread a start opens, keeping its draft
@@ -67,13 +70,10 @@ export function NewThreadLauncher() {
           onClose={() => {
             // Picking a session moves on to writing; closing without one
             // returns to the button.
-            setStep((current) => {
-              if (current.kind === "picking") {
-                back();
-                return { kind: "idle" };
-              }
-              return current;
-            });
+            if (current.current.kind === "picking") {
+              setStep({ kind: "idle" });
+              back();
+            }
           }}
         />
       )}
@@ -127,7 +127,10 @@ function sessionChoices(
   onPick: (agent: string, session: SessionSummary) => void,
 ): PickerList {
   const loaded = sessions.data;
-  if (loaded === undefined) {
+  // The groups' order comes in a load of its own, which the list waits for,
+  // so its sections never move under the pointer; once that load fails, the
+  // groups go by name.
+  if (loaded === undefined || (groups.data === undefined && groups.failure === undefined)) {
     return {
       items: [],
       empty:
@@ -167,6 +170,8 @@ function sessionChoices(
   const kept = (each: (typeof found)[number]) =>
     narrowed && keepsSession(view, each.entry, each.session);
   const lead = found.filter(kept);
+  // Whether the filters keep any session at all, whatever is typed.
+  const keepsAny = listed.some(kept);
   const rest = found.filter((each) => !kept(each));
   const item = (
     { entry, session, group }: (typeof found)[number],
@@ -210,9 +215,9 @@ function sessionChoices(
             false,
             index > 0
               ? undefined
-              : lead.length === 0
-                ? "No session matches the list's filters"
-                : "Other sessions",
+              : keepsAny
+                ? "Other sessions"
+                : "No session matches the list's filters",
           ),
         ),
       ]
