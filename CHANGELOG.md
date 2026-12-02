@@ -6,6 +6,7 @@
 ### Bug Fixes
 
 * **server:** erase a removed voice key from the database's files ([14ac65a](https://github.com/WayfarerLabs/agention/commit/14ac65a655ce2bb5ce889955a74a013f60c20e18)), closes [#226](https://github.com/WayfarerLabs/agention/issues/226)
+* **web:** count only messages still unread in the jump to unread ([7e649d2](https://github.com/WayfarerLabs/agention/commit/7e649d2f8f150c627794c622fc091215b875e8dc)), closes [#236](https://github.com/WayfarerLabs/agention/issues/236)
 * **web:** keep a picker's checks clear of its list's edges ([f4c43ef](https://github.com/WayfarerLabs/agention/commit/f4c43ef05ba9e8c2281ed32cb29d2e3e33401c40))
 * **web:** read a thread's span at one moment ([e9cbac1](https://github.com/WayfarerLabs/agention/commit/e9cbac10f99042398507aaaebe608d2fa82aca8e)), closes [#246](https://github.com/WayfarerLabs/agention/issues/246)
 
