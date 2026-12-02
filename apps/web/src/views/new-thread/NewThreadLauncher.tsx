@@ -30,9 +30,6 @@ type Step =
 export function NewThreadLauncher() {
   const button = useRef<HTMLButtonElement>(null);
   const [step, setStep] = useState<Step>({ kind: "idle" });
-  // The step as it now stands, for the picker's close, which follows a pick.
-  const current = useRef(step);
-  current.current = step;
   const { pathname } = useLocation();
   // The thread list's filters, while the list is on screen, or a thread with
   // the list it returns to (useListView).
@@ -68,12 +65,8 @@ export function NewThreadLauncher() {
           view={view}
           onPick={(agent, session) => setStep({ kind: "writing", agent, session, at: pathname })}
           onClose={() => {
-            // Picking a session moves on to writing; closing without one
-            // returns to the button.
-            if (current.current.kind === "picking") {
-              setStep({ kind: "idle" });
-              back();
-            }
+            setStep({ kind: "idle" });
+            back();
           }}
         />
       )}
@@ -198,9 +191,11 @@ function sessionChoices(
           {matching && <span className="visually-hidden">, matching the list's filters</span>}
         </span>
       ),
+      // Picking moves on to writing, which takes the picker's place, so the
+      // picker never closes on its own then.
       pick: () => {
         onPick(entry.agent, session);
-        return "close";
+        return undefined;
       },
     };
   };

@@ -12,21 +12,21 @@ import { Icon } from "../../icons.tsx";
 import { composing } from "../../keyboard.tsx";
 
 // Picker chooses among the operator's groups or tags, or among sessions, as
-// a labels picker does: a popover beside the control that opened it on a wide screen, and a
-// sheet rising from the bottom on a phone, each a modal dialog. A search box
-// leads, a combobox owning the list beneath it, which narrows as it is typed
-// in: each item is a group or a tag, checked while chosen, or an action, such
-// as clearing the choice or creating what was typed. The arrow keys move
-// through the list from the search box, Enter picks the item, and a click or
-// a tap picks one too. Items may fall under headings, such as the group and
-// agent of a session, shown before the first of each, and a divider with
-// words of its own may part the list, such as the sessions a filter keeps
-// from the rest; both are for the eye, since each item's own name says where
-// it is. Picking applies at once, which the caller does; there
-// is no Save. One pick is under way at a time, the items unavailable until it
-// settles. Escape clears the search, or, with nothing typed, closes the
-// picker, as a tap outside or its own Done does, and the caller returns focus
-// to what opened it.
+// a labels picker does: a popover beside the control that opened it on a
+// wide screen, and a sheet rising from the bottom on a phone, each a modal
+// dialog. A search box leads, a combobox owning the list beneath it, which
+// narrows as it is typed in: each item is a group, a tag or a session, checked
+// while chosen, or an action, such as clearing the choice or creating what
+// was typed. The arrow keys move through the list from the search box, Enter
+// picks the item, and a click or a tap picks one too. Items may fall under
+// headings, such as a session's group, each shown before the first item under
+// it and again after a divider, and a divider with words of its own may part
+// the list, such as the sessions a filter keeps from the rest; both are for
+// the eye, since each item's own name says where it is. Picking applies at
+// once, which the caller does; there is no Save. One pick is under way at a
+// time, the items unavailable until it settles. Escape clears the search, or,
+// with nothing typed, closes the picker, as a tap outside or its own Done
+// does, and the caller returns focus to what opened it.
 
 // What a picked item asks of the picker once it has done its part: to
 // close, or to clear the search, as after creating what was typed.

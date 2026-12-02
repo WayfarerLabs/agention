@@ -138,3 +138,32 @@ it("says no session matches the filters only when none does, whatever is typed",
     Array.from(picker.querySelectorAll(".labels-picker-divider")).map((each) => each.textContent),
   ).toEqual(["Other sessions"]);
 });
+
+it("heads a group again after the divider, when the filters part its sessions", async () => {
+  api.on("GET", "/sessions", {
+    body: {
+      agents: [
+        agent("builder", [
+          sessionSummary({ session: "main", group: billing }),
+          sessionSummary({ session: "side", group: billing }),
+        ]),
+      ],
+    },
+  });
+  api.on("GET", "/threads", { body: { threads: [], next: undefined } });
+  renderAt("/?session=builder/side");
+  fireEvent.click(await screen.findByRole("button", { name: "New thread on a session" }));
+  const picker = await screen.findByRole("dialog", { name: "New thread on a session" });
+  await within(picker).findAllByRole("option");
+  const rows = Array.from(picker.querySelectorAll(".labels-picker-list > li")).map((each) =>
+    each.getAttribute("role") === "option" ? "option" : each.className,
+  );
+  expect(rows).toEqual([
+    "labels-picker-divider",
+    "labels-picker-heading",
+    "option",
+    "labels-picker-divider",
+    "labels-picker-heading",
+    "option",
+  ]);
+});
