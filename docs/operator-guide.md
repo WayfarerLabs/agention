@@ -358,14 +358,14 @@ To pin it to a release, the latest in this example, in Claude Code:
 <!-- x-release-please-start-version -->
 
 ```bash
-claude plugin marketplace add WayfarerLabs/agention#v0.9.0
+claude plugin marketplace add WayfarerLabs/agention#v0.9.1
 claude plugin install agention@agention
 ```
 
 In Codex:
 
 ```bash
-codex plugin marketplace add WayfarerLabs/agention --ref v0.9.0
+codex plugin marketplace add WayfarerLabs/agention --ref v0.9.1
 codex plugin add agention@agention
 ```
 
@@ -418,11 +418,11 @@ server over standard input and output, one process for each agent session, on a 
 <!-- x-release-please-start-version -->
 
 ```bash
-npx -y @wayfarerlabs/agention-mcp@0.9.0
+npx -y @wayfarerlabs/agention-mcp@0.9.1
 ```
 
 [skill]:
-  https://github.com/WayfarerLabs/agention/blob/v0.9.0/apps/agent-plugin/skills/agention/SKILL.md
+  https://github.com/WayfarerLabs/agention/blob/v0.9.1/apps/agent-plugin/skills/agention/SKILL.md
 
 <!-- x-release-please-end -->
 
@@ -605,6 +605,16 @@ says. Opening it opens the thread in Agention, in a window already showing it if
 signing in first if the browser is signed out. A later notification of the same thread replaces the
 earlier one.
 
+While Agention is open on a device, it closes that device's notifications of threads you have read
+or archived, on that device or another. It looks as it starts, every 10 seconds while it is on
+screen, when you come back to it, and after each change you make. A device where Agention is not
+open keeps its notifications until you open Agention there or open them. A thread an agent settled
+has its notification closed too, though the thread stays unread in the list for you to check. A
+notification an earlier version of Agention showed, which it may still do after an update until
+every Agention window on the device closes, stays until you open or dismiss it or a later one of its
+thread replaces it. A thread that only stopped matching the view that notified, as when its agent
+withdrew its blocking ask, keeps its notification until you read it.
+
 There are no quiet hours in Agention: use your phone's **Do Not Disturb**. On Android, find **Do Not
 Disturb** in the phone's settings (under **Notifications** on most phones, **Sounds** on some), set
 a schedule for the hours you want quiet, and add Chrome, or the installed Agention app, to its
@@ -730,6 +740,14 @@ Below the form, Settings link to what OpenAI or Groq say about keeping your reco
 on them. Once voice is on, **Try it** records a few words and shows the text, through the same path
 dictation takes, and **Turn off** deletes the settings and the key. Saving and turning off need a
 sign-in within the last 10 minutes.
+
+A key you remove, by turning voice off or by saving another key or a new base URL, is erased from
+the database's files, so only backups made before then still hold it. If a backup is running at that
+moment, the server finishes erasing it at its first [sweep](architecture.md#the-sweep) after the
+backup ends, which also runs as it starts again. A key removed by an earlier version of Agention can
+remain in the database file's free space until SQLite reuses it. Erasing clears the database's
+files, not the blocks the filesystem freed or its snapshots, so rotating a key at the provider is
+the sure way to retire it.
 
 Settings saved by an earlier release that the rules now refuse show as no longer valid, and voice
 ignores them until you clear them, with **Clear saved settings**, or save new ones.
@@ -1157,7 +1175,7 @@ uninstalls the plugin, then add it and install the plugin again:
 
 ```bash
 claude plugin marketplace remove agention
-claude plugin marketplace add WayfarerLabs/agention#v0.9.0
+claude plugin marketplace add WayfarerLabs/agention#v0.9.1
 claude plugin install agention@agention
 ```
 
@@ -1165,7 +1183,7 @@ In Codex:
 
 ```bash
 codex plugin marketplace remove agention
-codex plugin marketplace add WayfarerLabs/agention --ref v0.9.0
+codex plugin marketplace add WayfarerLabs/agention --ref v0.9.1
 codex plugin add agention@agention
 ```
 

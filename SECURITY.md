@@ -141,10 +141,18 @@ device, and involves no server.
   effect; a key shorter than 16 characters shows none, so the four are never more than a quarter of
   it. A key saved in Settings goes only to the base URL it was entered for: changing the base URL
   clears it, and a base URL the environment changes leaves it unused until the operator enters it
-  again. A backup holds a key saved in Settings, which is one reason backups are private files. A
-  key from `AGENTION_TRANSCRIPTION_KEY` needs `AGENTION_TRANSCRIPTION_URL` too, so it only goes to
-  an address from the environment; it is never written to the database, and belongs in an
-  environment file only the server's user can read.
+  again. A key the operator removes, by turning voice off or by a save that clears or replaces it,
+  is erased from the database's files before the request answers, and the backups made afterwards
+  hold none of it ([Erasing secrets](docs/architecture.md#erasing-secrets)). While another process,
+  such as `agention backup`, is using the database at that moment, the log beside it keeps the key
+  until the server's first [sweep](docs/architecture.md#the-sweep) after that process lets go, which
+  also runs as the server starts again after a stop or a crash. A key removed by an earlier version
+  of Agention can remain in the database file's free space until SQLite reuses it. Erasing clears
+  the database's files, not the blocks the filesystem freed or its snapshots, so rotating a key at
+  the provider is the sure way to retire it. A backup holds a key saved in Settings, which is one
+  reason backups are private files. A key from `AGENTION_TRANSCRIPTION_KEY` needs
+  `AGENTION_TRANSCRIPTION_URL` too, so it only goes to an address from the environment; it is never
+  written to the database, and belongs in an environment file only the server's user can read.
 - **The base URL.** Changing it needs a recent sign-in, so a browser left signed in cannot redirect
   the recordings or the key. It is absolute, with no user, password, query or fragment; `https`
   reaches any host, and plain `http` only `localhost` and IP addresses on the operator's own network

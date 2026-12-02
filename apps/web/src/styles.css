@@ -1258,8 +1258,11 @@ button.picker[aria-expanded="true"] .icon {
 
 .picks {
   max-height: 18rem;
-  margin: var(--space-2) 0;
-  padding: 0;
+  /* A scroller clips its sides too, so the list keeps a focus ring's reach
+     clear inside its edges, and gives it back outside them so the checks
+     stay in line with the search box above. */
+  margin: var(--space-2) calc(-1 * var(--ring-reach));
+  padding: 0 var(--ring-reach);
   overflow-y: auto;
   list-style: none;
 }

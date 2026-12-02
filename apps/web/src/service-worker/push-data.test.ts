@@ -1,6 +1,6 @@
 import { pushPayload } from "@wayfarerlabs/agention-api";
 import { describe, expect, it } from "vitest";
-import { isReason, type Notified, payloadOf, threadOf } from "./push-data.ts";
+import { isReason, type Notified, payloadOf, shownAtOf, threadOf } from "./push-data.ts";
 
 // The service worker's hand checks of what it reads, at their boundaries.
 
@@ -150,6 +150,21 @@ describe("payloadOf", () => {
   it("reads nothing from fields only under __proto__, which JSON makes an own field", () => {
     const text = `{"__proto__":${JSON.stringify(payload)}}`;
     expect(read(data(text))).toBeUndefined();
+  });
+});
+
+describe("shownAtOf", () => {
+  it("reads when the worker showed a notification", () => {
+    expect(shownAtOf({ thread_id: 1, shown_at: 1_764_000_000_000 })).toBe(1_764_000_000_000);
+  });
+
+  it.each([
+    ["a notification that keeps no time", { thread_id: 1 }],
+    ["a time that is not a number", { shown_at: "1764000000000" }],
+    ["a time that is not finite", { shown_at: Number.POSITIVE_INFINITY }],
+    ["no data", null],
+  ])("reads no time from %s", (_, value) => {
+    expect(shownAtOf(value)).toBeUndefined();
   });
 });
 

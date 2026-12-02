@@ -165,6 +165,20 @@ Android phone, installed and with its screen off for a while, and opens the thre
 same on Windows in Edge and Chrome; Apple browsers are stated as untested; gates and CI pass, and
 the effort ships in the same release as saved views.
 
+## Closing notifications on the device
+
+Follows agention#234, its first part: the web UI closing its own device's notifications. Its second
+part, reaching other devices with a push, is separate.
+
+- [x] The web UI closes this device's notifications of threads read or archived while it is open, by
+      each shown thread's state on start, the refresh interval while visible, focus, becoming
+      visible, and each change landing; a Settled thread's closed while still unread; only one shown
+      before the state was asked for, by the time the worker keeps in its data; filter membership
+      left out; unit tests with a stubbed registration and a browser test with stubbed
+      notifications; `docs/architecture.md`, `docs/web-ui.md`, the operator guide, the live testing
+      guide, the browser gate in `CONTRIBUTING.md`, and the development contract's acceptance gap
+      (`push-lld.md` "Closing notifications on the device"; agention#234; #243).
+
 ## Closeout
 
 - [ ] Permanent docs carry everything the codebase relies on; nothing points into this directory.

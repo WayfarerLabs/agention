@@ -9,7 +9,7 @@ import {
 } from "node:fs";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { testDirectory } from "../test-directory.ts";
 import { Database, DatabaseOpenError, type DatabaseOpenReason } from "./database.ts";
 import { applicationId, migrations } from "./migrations.ts";
@@ -219,6 +219,94 @@ describe("Database.transaction", () => {
     ).toThrow(TypeError);
     expect(names()).toEqual([]);
     expect(database.transaction(() => (insert("b"), true))).toBe(true);
+  });
+});
+
+describe("an erasing transaction", () => {
+  let file: string;
+  let database: Database;
+  const secret = "sk-erased-4c2e8a0f6b1d9357";
+
+  beforeEach(() => {
+    file = path.join(root, "agention.db");
+    database = Database.open(file);
+    database.transaction(() =>
+      database
+        .prepare(
+          "INSERT INTO voice_settings (id, base_url, model, api_key) VALUES (1, 'u', 'm', ?)",
+        )
+        .run(secret),
+    );
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    database.close();
+  });
+
+  const onDisk = () =>
+    [file, `${file}-wal`].some((each) => readFileSync(each).toString("latin1").includes(secret));
+  const pragma = (name: string) => Object.values(database.prepare(`PRAGMA ${name}`).get() ?? {})[0];
+  const remove = () => database.prepare("DELETE FROM voice_settings").run();
+
+  it("erases what it deleted from the database file and its log", () => {
+    expect(onDisk()).toBe(true);
+    database.transaction(remove, { erase: true });
+    expect(onDisk()).toBe(false);
+    expect(statSync(`${file}-wal`).size).toBe(0);
+  });
+
+  it("never waits for another process's read, and a later finishErasing completes it", () => {
+    const reader = new DatabaseSync(file, { readOnly: true });
+    try {
+      reader.exec("BEGIN");
+      reader.prepare("SELECT api_key FROM voice_settings").get();
+      const started = performance.now();
+      database.transaction(remove, { erase: true });
+      // Far below the 5-second busy timeout the connection's other statements
+      // wait for, with room for a slow machine.
+      expect(performance.now() - started).toBeLessThan(1000);
+      expect(onDisk()).toBe(true);
+      expect(pragma("busy_timeout")).toBe(5000);
+      reader.exec("COMMIT");
+    } finally {
+      reader.close();
+    }
+    database.finishErasing();
+    expect(onDisk()).toBe(false);
+  });
+
+  it("commits when the checkpoint fails, keeping the busy timeout", () => {
+    const prepare = database.prepare.bind(database);
+    vi.spyOn(database, "prepare").mockImplementation((sql) => {
+      if (sql.includes("wal_checkpoint")) {
+        throw new Error("disk I/O error");
+      }
+      return prepare(sql);
+    });
+    database.transaction(remove, { erase: true });
+    vi.restoreAllMocks();
+    expect(database.prepare("SELECT count(*) AS n FROM voice_settings").get()).toEqual({ n: 0 });
+    expect(pragma("busy_timeout")).toBe(5000);
+    expect(onDisk()).toBe(true);
+    database.finishErasing();
+    expect(onDisk()).toBe(false);
+  });
+
+  it("zeroes freed pages only while it runs, even one that throws", () => {
+    // secure_delete reads 2 for FAST and 1 for ON.
+    expect(pragma("secure_delete")).toBe(2);
+    let during: unknown;
+    expect(() =>
+      database.transaction(
+        () => {
+          during = pragma("secure_delete");
+          throw new Error("boom");
+        },
+        { erase: true },
+      ),
+    ).toThrow("boom");
+    expect([during, pragma("secure_delete")]).toEqual([1, 2]);
   });
 });
 
