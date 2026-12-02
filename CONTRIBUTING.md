@@ -201,8 +201,9 @@ generator also refuses an `--out` that already exists.
 or Codex as a local plugin marketplace and install `agention` from it. Grok Build and Antigravity,
 not yet tried this way, install a plugin's directory itself:
 `grok plugin install "$render/plugins/out/claude-plugin" --trust` and
-`agy plugin install "$render/plugins/out/antigravity-plugin"`. When you are done, uninstall the
-plugin and remove the marketplace from the host, then delete the directory.
+`agy plugin install "$render/plugins/out/antigravity-plugin"`, after uninstalling any release of the
+plugin there, since both go by the name `agention`. When you are done, uninstall the plugin and
+remove the marketplace from the host, then delete the directory.
 
 The committed plugins run `npx -y @wayfarerlabs/agention-mcp@<version>`. A host started inside a
 checkout of this repository runs that command in the checkout, where npx finds the workspace package

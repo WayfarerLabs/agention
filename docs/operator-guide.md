@@ -377,11 +377,12 @@ plugin's MCP server, the bridge, which it otherwise holds back:
 grok plugin install WayfarerLabs/agention@v0.9.1#out/claude-plugin --trust
 ```
 
-In Antigravity, which installs a plugin from a directory, from a checkout of the release:
+In Antigravity, which installs a plugin from a directory, from a checkout of the release, in a
+directory named after it:
 
 ```bash
-git clone --depth 1 --branch v0.9.1 https://github.com/WayfarerLabs/agention.git agention
-agy plugin install ./agention/out/antigravity-plugin
+git clone --depth 1 --branch v0.9.1 https://github.com/WayfarerLabs/agention.git agention-v0.9.1
+agy plugin install ./agention-v0.9.1/out/antigravity-plugin
 ```
 
 <!-- x-release-please-end -->
@@ -1214,14 +1215,13 @@ grok plugin uninstall agention
 grok plugin install WayfarerLabs/agention@v0.9.1#out/claude-plugin --trust
 ```
 
-In Antigravity, install it again from a fresh checkout of that release; whether Antigravity replaces
-the plugin it has, or needs it removed first in its plugin settings, is for its first live run to
-say:
+In Antigravity, install it again from a checkout of that release, in a directory named after it.
+Whether Antigravity replaces the plugin it has, or needs it removed first in its plugin settings,
+and whether an older release's checkout can then be deleted, are for its first live run to say:
 
 ```bash
-rm -rf agention
-git clone --depth 1 --branch v0.9.1 https://github.com/WayfarerLabs/agention.git agention
-agy plugin install ./agention/out/antigravity-plugin
+git clone --depth 1 --branch v0.9.1 https://github.com/WayfarerLabs/agention.git agention-v0.9.1
+agy plugin install ./agention-v0.9.1/out/antigravity-plugin
 ```
 
 Neither way has been tried yet on Grok Build or Antigravity.
@@ -1244,6 +1244,13 @@ In Codex:
 codex plugin marketplace upgrade agention
 codex plugin remove agention@agention
 codex plugin add agention@agention
+```
+
+In Grok Build, which updates a plugin not pinned to a tag, and in Antigravity, which takes a fresh
+checkout of `main` installed as above, neither yet tried:
+
+```bash
+grok plugin update agention
 ```
 
 ## Backing up

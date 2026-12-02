@@ -46,11 +46,11 @@ export function render({ definition: def, skills }: Sources, packageFile?: strin
   };
   const manifest = encodeJSON(manifestFields);
   // Claude Code and Codex read a plugin's MCP servers from .mcp.json at its
-  // root, as Grok Build does the Claude Code plugin's. Claude
-  // Code passes a server its whole environment; Codex passes only a few
-  // common variables, such as HOME and PATH, and those the server lists.
-  // Codex also reads a limit on each tool call's time there, which Claude
-  // Code's plugin format has no field for.
+  // root, as Grok Build does the Claude Code plugin's. Claude Code passes a
+  // server its whole environment; Codex passes only a few common variables,
+  // such as HOME and PATH, and those the server lists. Codex also reads a
+  // limit on each tool call's time there, which Claude Code's plugin format
+  // has no field for.
   const server = def.mcpServer;
   const launch = { command: "npx", args: npxArgs(def, packageFile) };
   const claudeMcp = encodeJSON({ mcpServers: { [server.name]: launch } });
