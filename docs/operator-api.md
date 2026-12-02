@@ -12,7 +12,7 @@ This page says how to call it. Every operation, with its scope, parameters and a
 
 The general API is at your origin under `/api/`.
 
-- **Every request states the version** your program speaks, in the header `Agention-API: 10`, and
+- **Every request states the version** your program speaks, in the header `Agention-API: 11`, and
   every answer states the version the server speaks in the same header. A request stating none, or a
   version the server does not serve, is refused as `unsupported_version`, status 400, before the
   server reads anything else of it, naming the versions it serves.
@@ -28,7 +28,7 @@ The general API is at your origin under `/api/`.
   and so does one no key may call: the reference lists managing keys and passkeys, Settings,
   transcribing, notifications and your drafts, which the web UI calls with your passkey and no key
   may call, whatever its scopes; and the general API also serves agents' sessions, whose own status,
-  thread list and wait are theirs alone.
+  thread list, wait and test messages are theirs alone.
 - **A thread is named by its number**, one across all of Agention, as the web UI shows it: thread
   `#123` is `/t/123`, its object's `id` is `123`, and a field pointing at a thread, such as a
   reference's or a bulk action's, is `thread_id`. Searching the thread list for `#123` keeps that
@@ -37,7 +37,8 @@ The general API is at your origin under `/api/`.
   included, is a new version, and the server serves every version from its oldest, which moves only
   by a maintainer's decision, leaving out of an older version's answers the fields added after it. A
   program written against version 10 so keeps working when the server is upgraded, for as long as
-  the server serves version 10.
+  the server serves version 10. Version 11 added the test messages an agent's session schedules to
+  itself, which no key ever sees.
 - **A message says how it was written.** Each message answers its `method`, `passkey` for one you
   typed in the web UI, `api_key` for one a program wrote with a key, and `signed_request` for an
   agent's, and leaves it out for one written before Agention recorded it. Its `authority`, for now,
@@ -64,7 +65,7 @@ you can read so it stays out of your shell's history:
 ```bash
 origin=https://agention.example.com
 key="$(cat ~/.config/my-tool/agention-key)"
-auth() { printf 'Authorization: Bearer %s\nAgention-API: 10\n' "$key"; }
+auth() { printf 'Authorization: Bearer %s\nAgention-API: 11\n' "$key"; }
 curl -sS -H @<(auth) "$origin/api/sessions"
 curl -sS -H @<(auth) "$origin/api/wait?wait=25"
 ```
@@ -133,7 +134,7 @@ everything else stays as it was.
 
 | Operator API version 2                                                      | General API                                                                                                          |
 | --------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| `https://<origin>/api/operator/v2/<path>`                                   | `https://<origin>/api/<path>`, with `Agention-API: 10`                                                               |
+| `https://<origin>/api/operator/v2/<path>`                                   | `https://<origin>/api/<path>`, with `Agention-API: 11`                                                               |
 | `GET /api/operator`, the versions served                                    | the `Agention-API` header every answer states                                                                        |
 | every operation but those below                                             | the same name, path, scope and body                                                                                  |
 | an operation's `operationId` in the OpenAPI document, `operatorListThreads` | `apiListThreads`: the prefix is `api`                                                                                |

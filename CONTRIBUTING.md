@@ -312,10 +312,13 @@ which wakes its wait, and one of its own it replaces without keeping the file, w
 names pull requests and branches, replaces them and lists its threads by them, and reads the summary
 of a thread naming one pull request, which the operator settles, from a thread read, a list, and a
 wait, with its `links` and `settled_by`, and the settling message's `settles`; it settles a thread
-of its own, which the operator's reply ends. Any refusal of valid input fails it, and so does any
-answer the release cannot read. A tag whose version npm does not have yet, as for a minute after a
-release, fails it too, named with npm's own error, and so does a clone without tags. A new tool or
-field joins the suite. `scripts/check.sh --fast` skips the gate, which needs the network.
+of its own, which the operator's reply ends. A release with `message_test` schedules a test message,
+which reaches its wait marked as a test; a release from before test messages never sees the test
+thread its session's current bridge starts, in its wait, its list or a read. Any refusal of valid
+input fails it, and so does any answer the release cannot read. A tag whose version npm does not
+have yet, as for a minute after a release, fails it too, named with npm's own error, and so does a
+clone without tags. A new tool or field joins the suite. `scripts/check.sh --fast` skips the gate,
+which needs the network.
 
 ## Dependencies
 

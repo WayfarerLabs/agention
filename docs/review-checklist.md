@@ -15,7 +15,7 @@ Agention is a standalone, self-hosted attention inbox on an honor system. It enf
 honor system cannot provide (identity and provenance, isolation, append-only attributed history,
 role checks, inert content) and makes everything else easy and visible (`SECURITY.md` "Security
 model"; ADR 0001 "Trust model: enforce provenance, not behavior"). Hold changes to both halves:
-enforcement must not be missing where the trust model requires it (A2 to A9, A17, A18, A20 to A22),
+enforcement must not be missing where the trust model requires it (A2 to A9, A17, A18, A20 to A23),
 and must not be built where the trust model says it does not belong (A6).
 
 ## A1. Standalone and runtime-neutral
@@ -103,14 +103,16 @@ model"); settling has no role check by design. What makes an ask, an answer, a w
 replacement valid, and what derives from them, is the thread semantics in `docs/architecture.md`
 "Database" and "Store" and ADR 0001 "Threads are append-only logs of messages, with asks": check the
 code against them rather than against a copy here. Sessions are always requesters and the operator
-is always the audience, so these checks also keep an agent from speaking as the operator, and a
-thread the operator starts on a session keeps the session its requester, so it carries no asks or
-topic from them. Look for role checks keyed on anything but the roles stored on the thread, an ask
-or answer mutated in place, a withdrawal undone, a derived state that counts a replaced message, and
-a derived next action, a per-kind lifecycle, or items that open and close creeping back in (ADR 0001
-"Not doing" and "Alternatives considered"); Settled is none of them, a claim read from the latest
-message that any later message ends ([ADR 0009](adrs/0009-settled-threads.md)), so look too for it
-gaining stored state, refusing a write, or surviving a later message.
+is always the audience, but for a session's own hidden test thread, whose audience is its test actor
+([ADR 0015](adrs/0015-test-messages.md), A23), so these checks also keep an agent from speaking as
+the operator, and a thread the operator starts on a session keeps the session its requester, so it
+carries no asks or topic from them. Look for role checks keyed on anything but the roles stored on
+the thread, an ask or answer mutated in place, a withdrawal undone, a derived state that counts a
+replaced message, and a derived next action, a per-kind lifecycle, or items that open and close
+creeping back in (ADR 0001 "Not doing" and "Alternatives considered"); Settled is none of them, a
+claim read from the latest message that any later message ends
+([ADR 0009](adrs/0009-settled-threads.md)), so look too for it gaining stored state, refusing a
+write, or surviving a later message.
 
 ## A6. Nothing built beyond the trust model
 
@@ -123,37 +125,41 @@ its own write to a thread while idle, reporting no status, makes it working, log
 a stopped session stays stopped (ADR 0001 "Sessions report what they are doing"). Notifications
 inform the operator and never act on an agent's work: a saved view that notifies may match on open
 asks, a derived signal, because a notification only tells the operator, and only an agent's message
-sets one off, never time passing (ADR 0008). Look for timers or jobs that change threads or a
-session's status, inferred goals, progress or any other state, automatic withdrawals, archives, or
-escalations, a notification that changes a thread or a session or is sent on a timer, and validation
-that second-guesses what the agent reports.
+sets one off, never time passing (ADR 0008). The one timer that writes to threads is the delivery
+pass, which writes only the test messages a session scheduled to itself, into its own hidden test
+thread ([ADR 0015](adrs/0015-test-messages.md), A23). Look for any other timers or jobs that change
+threads or a session's status, inferred goals, progress or any other state, automatic withdrawals,
+archives, or escalations, a notification that changes a thread or a session or is sent on a timer,
+and validation that second-guesses what the agent reports.
 
 ## A7. Stale writes, request ids, and read cursors
 
 Refines the shared **Lifecycle, idempotency, and convergence** and **Ordering and enforcement
 ownership** checks. Every message states the latest sequence its writer has seen (`seen_through`),
 and a stale write fails and returns the missed messages; the server's declines in the operator's
-action on many threads are the one exception, which ADR 0001 "Read and archive marks, and optimistic
-concurrency" records with its bounds. A retried request id with the same content returns the
-original result, and with different content is rejected (ADR 0001 "Read and archive marks, and
-optimistic concurrency"). Marks move only the caller's own cursors, never change the thread or
-conflict with a write, and never answer an ask; how they move, and what counts as unread and as
-archived, is in `docs/architecture.md` "Store". A session's presence is stamped in a transaction of
-its own before the call's work, so a call refused later still counts. A session's status changes
-only through its own reports, with its status tool or beside a thread it starts or a message it
-sends, and the one inference A6 names: an update merges into the current status and appends the
-result to the session log, appending nothing when it changes nothing and carries no note, so it
-needs no request id; updates are last-writer-wins and exempt from the stale rule, since only the
-session writes its own status. A report beside a write, and the inference from a write, apply in the
-write's transaction once its checks pass, so a write that fails changes no status, and the report is
-part of the write's digest, so a replay applies nothing again. The UI keeps the draft on a stale
-write and offers what arrived (`docs/web-ui.md` "A thread"), and moves the operator's read mark only
-through messages they have seen, never on showing them, and through what they act on: a reply, an
-archive, and Mark read each read through the message they act on (`docs/architecture.md` "Reading a
-thread"), since agents read that mark as how far the operator has read. Look for marks or derived
-counts that depart from those definitions, check-then-write races outside one immediate transaction,
-writes that skip the sequence check, a status a write changes outside its transaction, and
-request-id handling that replays a different payload.
+action on many threads are one exception, which ADR 0001 "Read and archive marks, and optimistic
+concurrency" records with its bounds, and a delivered test message, written by the server under a
+request id it makes from its scheduled row, is the other ([ADR 0015](adrs/0015-test-messages.md)
+"Bounded exceptions"). A retried request id with the same content returns the original result, and
+with different content is rejected (ADR 0001 "Read and archive marks, and optimistic concurrency").
+Marks move only the caller's own cursors, never change the thread or conflict with a write, and
+never answer an ask; how they move, and what counts as unread and as archived, is in
+`docs/architecture.md` "Store". A session's presence is stamped in a transaction of its own before
+the call's work, so a call refused later still counts. A session's status changes only through its
+own reports, with its status tool or beside a thread it starts or a message it sends, and the one
+inference A6 names: an update merges into the current status and appends the result to the session
+log, appending nothing when it changes nothing and carries no note, so it needs no request id;
+updates are last-writer-wins and exempt from the stale rule, since only the session writes its own
+status. A report beside a write, and the inference from a write, apply in the write's transaction
+once its checks pass, so a write that fails changes no status, and the report is part of the write's
+digest, so a replay applies nothing again. The UI keeps the draft on a stale write and offers what
+arrived (`docs/web-ui.md` "A thread"), and moves the operator's read mark only through messages they
+have seen, never on showing them, and through what they act on: a reply, an archive, and Mark read
+each read through the message they act on (`docs/architecture.md` "Reading a thread"), since agents
+read that mark as how far the operator has read. Look for marks or derived counts that depart from
+those definitions, check-then-write races outside one immediate transaction, writes that skip the
+sequence check, a status a write changes outside its transaction, and request-id handling that
+replays a different payload.
 
 ## A8. Append-only, attributed history
 
@@ -392,29 +398,29 @@ concerns one), and documentation served with anything beyond the contract or wit
 
 ## A20. The audit log
 
-Every write but the operator's drafts, every sign-in and every credential change records its event
-in the same transaction as the change, through `recordAudit` in the store function that makes it, so
-neither exists without the other and a failed insert fails the write; a failure is recorded in a
-transaction of its own, only once it has spent its rate budget, and coalesced per kind and minute
-(`docs/architecture.md` "Audit log"; `SECURITY.md` "Audit log"). Nothing secret or content-bearing
-reaches the builder: its inputs are typed ids, numbers, flags and the names the operator and agents
-chose, read from rows the store holds, with no field for a request body, message or answer text, a
-title, a file name or a secret. What clients chose reaches an event only as bounded, grammar-checked
-names and media types, and the free-form client text is only the user agent, cut to 256 units, and a
-notification device's label, one line of at most 60 characters; a failure names its route's pattern,
-never the path the client sent. A new write joins the coverage test,
-`apps/server/src/audit/coverage.test.ts`, which fails on a `POST` declaration or a web route without
-a driver, and its event validates against the pinned OCSF schemas; an action that records nothing
-joins its one list of read marks only by a maintainer's decision, and the draft operations' drivers
-record no events, by the decision ADR 0014 records: a draft changes nothing anyone else sees. The
-log stays append-only: its triggers allow only an open failure's count to change and only the oldest
-event, once every sink's cursor has passed it, to be removed. Sinks are configured only by `serve`
-options, none of which takes a secret, and no API key, agent or browser can change one; a sink's
-stderr lines name it by its kind, never its destination. Reads record nothing, the log's own
-included (A18). Look for a write without its `recordAudit`, an event recorded outside its change's
-transaction, an input field that could carry text a client chose or a secret, a failure recorded
-before its budget is spent or twice, a sink that can block a write, and a delivery that can skip or
-reorder events.
+Every write but the operator's drafts and a session's test messages to itself (A23), every sign-in
+and every credential change records its event in the same transaction as the change, through
+`recordAudit` in the store function that makes it, so neither exists without the other and a failed
+insert fails the write; a failure is recorded in a transaction of its own, only once it has spent
+its rate budget, and coalesced per kind and minute (`docs/architecture.md` "Audit log";
+`SECURITY.md` "Audit log"). Nothing secret or content-bearing reaches the builder: its inputs are
+typed ids, numbers, flags and the names the operator and agents chose, read from rows the store
+holds, with no field for a request body, message or answer text, a title, a file name or a secret.
+What clients chose reaches an event only as bounded, grammar-checked names and media types, and the
+free-form client text is only the user agent, cut to 256 units, and a notification device's label,
+one line of at most 60 characters; a failure names its route's pattern, never the path the client
+sent. A new write joins the coverage test, `apps/server/src/audit/coverage.test.ts`, which fails on
+a `POST` declaration or a web route without a driver, and its event validates against the pinned
+OCSF schemas; an action that records nothing joins its one list of read marks only by a maintainer's
+decision, and the draft operations' drivers record no events, by the decision ADR 0014 records: a
+draft changes nothing anyone else sees. The log stays append-only: its triggers allow only an open
+failure's count to change and only the oldest event, once every sink's cursor has passed it, to be
+removed. Sinks are configured only by `serve` options, none of which takes a secret, and no API key,
+agent or browser can change one; a sink's stderr lines name it by its kind, never its destination.
+Reads record nothing, the log's own included (A18). Look for a write without its `recordAudit`, an
+event recorded outside its change's transaction, an input field that could carry text a client chose
+or a secret, a failure recorded before its budget is spent or twice, a sink that can block a write,
+and a delivery that can skip or reorder events.
 
 ## A21. Web Push to the operator
 
@@ -474,3 +480,24 @@ a save that spends it or a draft it ended, a read at a page's own base taken as 
 doubt, an empty copy taken over as no end, a copy of words the server already confirmed that names
 no send yet to be spent, a page gone or restored writing a copy another page took up, an end that
 leaves the revision where it was, and an upload a draft holds removed while a draft still names it.
+
+## A23. Test messages
+
+A session schedules test messages to itself, which the server delivers later into its test threads,
+written by its test actor (ADR 0015; `SECURITY.md` "Security model"; `docs/architecture.md` "Test
+messages"). Only the session's own signed requests schedule one, through general API version 11 or
+later; the authorization policy keeps the operation from every key and the browser. A test thread is
+one whose audience is its session's test actor, and the schema's triggers hold that only that actor
+writes into it, each message text alone, and that it writes nowhere else. Delivery deletes each due
+row and appends its message in one transaction, and wakes the session's waits once it commits; a
+message falls due within a minute, and the first pass as the server starts delivers what fell due
+while it was down. The operator never sees a test thread: `threadsSeen`, through which every read of
+threads goes, holds one only for its own session, `authorizeThread` answers one as a thread that
+does not exist, and the positions the operator's list and wait answer with count no test message.
+Nothing about one notifies, counts, infers the session's status, or is recorded in the audit log,
+and no message references one. A request stating version 10 is answered without them. Look for a new
+operator read of threads that does not leave out test threads, a test thread's id or count reaching
+the operator, a write path that lets a session, the operator or another session write into a test
+thread or the test actor write elsewhere, a delivery outside a transaction or that could deliver
+twice, an audit event for a test message, and a test message carrying anything but text or taken
+anywhere as the operator's words.

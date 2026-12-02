@@ -44,16 +44,16 @@ one file does and why is in that file's header comment, and this document names 
 
 The rest of this document uses these terms:
 
-| Term                   | Meaning                                                                                                                                            |
-| ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Requester and audience | A thread's two roles: the agent session it belongs to, which alone asks, and the operator, who alone answers                                       |
-| Live message           | A message no later one replaces ([Messages and asks](#messages-and-asks))                                                                          |
-| Open ask               | An ask still waiting for its answer ([Messages and asks](#messages-and-asks))                                                                      |
-| Thread status          | A thread's roll-up of its asks ([Derived state](#derived-state))                                                                                   |
-| Settled                | A thread whose latest message settles it: either party's claim, in a message saying why, that its matter is over ([Derived state](#derived-state)) |
-| Marks                  | Each party's own read and archive marks on a thread ([Marks](#marks))                                                                              |
-| Quiet                  | A session the server has not heard from lately ([Presence, quiet and stranded](#presence-quiet-and-stranded))                                      |
-| Stranded               | A thread whose session is not there to read what the operator wrote ([Presence, quiet and stranded](#presence-quiet-and-stranded))                 |
+| Term                   | Meaning                                                                                                                                                                                                                                          |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Requester and audience | A thread's two roles: the agent session it belongs to, which alone asks, and the operator, who alone answers; the one exception is a session's own hidden test thread, whose audience is its test actor ([ADR 0015](adrs/0015-test-messages.md)) |
+| Live message           | A message no later one replaces ([Messages and asks](#messages-and-asks))                                                                                                                                                                        |
+| Open ask               | An ask still waiting for its answer ([Messages and asks](#messages-and-asks))                                                                                                                                                                    |
+| Thread status          | A thread's roll-up of its asks ([Derived state](#derived-state))                                                                                                                                                                                 |
+| Settled                | A thread whose latest message settles it: either party's claim, in a message saying why, that its matter is over ([Derived state](#derived-state))                                                                                               |
+| Marks                  | Each party's own read and archive marks on a thread ([Marks](#marks))                                                                                                                                                                            |
+| Quiet                  | A session the server has not heard from lately ([Presence, quiet and stranded](#presence-quiet-and-stranded))                                                                                                                                    |
+| Stranded               | A thread whose session is not there to read what the operator wrote ([Presence, quiet and stranded](#presence-quiet-and-stranded))                                                                                                               |
 
 ## Components
 
@@ -281,6 +281,16 @@ numbered threads across the system removes (agention#218). Each lives in a modul
 removed whole: `packages/api/src/old-format.ts`, `apps/server/src/store/old-format.ts`,
 `apps/server/src/http/old-format.ts` and `apps/web/src/old-format/`, with its tests, and every call
 into them carries a comment naming agention#218.
+
+Messages, marks and a thread's roles name actors. An actor is exactly one of three kinds, which a
+check holds: a session, a person, or a session's test actor, the author of the test messages that
+session schedules to itself ([Test messages](#test-messages)). A test thread is a thread whose
+audience is its session's test actor, with the session its requester; triggers hold that roles, that
+only the test actor writes into a test thread, each message text alone, and that it writes nowhere
+else. `test_messages` holds the test messages scheduled and not yet delivered, each in a test
+thread, which a trigger holds, and never changed; delivering one deletes its row. The migration that
+added the test actor rebuilt `actors` inside its transaction, where foreign keys cannot be turned
+off, by deferring them, so the commit fails unless every row naming an actor finds it again.
 
 A thread changes only its latest sequence, which a trigger holds. A session records when it was last
 seen, kept to the minute. Checks hold the rest of what the store keeps true: one operator, whose id
@@ -514,13 +524,14 @@ the time then, so a request admitted just inside the window whose work runs afte
 work behind the others confirms that the credential is still live and, for an operation, that it
 holds the operation's scope. The rules give, of the general API's operations, a thread's operations
 and starting one to either party through any method, the session's own status, thread list and wait
-to a session's signed requests, the operator's keys, passkeys, Settings, notifications, transcribing
-and drafts to a passkey alone, and the rest to the operator through a passkey or an API key; and the
-web mount's own routes, the browser's mechanics, to a passkey alone. A change to who can act as the
-operator or where their voice goes, and turning a device on or removing one, need a recent sign-in.
-A caller the rules refuse is answered `not_found`, and an API key so refused is recorded in the
-audit log ([Audit log](#audit-log)). No operation's declaration, schema or documentation carries any
-of this, so who may call an operation changes in the rules alone.
+and scheduling its test messages to a session's signed requests, the operator's keys, passkeys,
+Settings, notifications, transcribing and drafts to a passkey alone, and the rest to the operator
+through a passkey or an API key; and the web mount's own routes, the browser's mechanics, to a
+passkey alone. A change to who can act as the operator or where their voice goes, and turning a
+device on or removing one, need a recent sign-in. A caller the rules refuse is answered `not_found`,
+and an API key so refused is recorded in the audit log ([Audit log](#audit-log)). No operation's
+declaration, schema or documentation carries any of this, so who may call an operation changes in
+the rules alone.
 
 Enrollment keeps a rule of its own beside the policy: only a person enrolls a passkey or an API key,
 for their own account, and only a person approves a session's key.
@@ -536,7 +547,9 @@ exist. An operation on one session uses `authorize`, which does the same and con
 grants the target session, an unknown session and someone else's both failing as `not_found`. An
 operation on one thread uses `authorizeThread`, which reads the thread by its number with its
 session and authorizes that session before reading any of its content, so an unknown number and
-another session's thread both fail as `not_found`.
+another session's thread both fail as `not_found`, as does a test thread to any identity that does
+not see test threads: the operator's, through any credential, and a session's through a version of
+the general API from before them ([Test messages](#test-messages)).
 
 The mounts refuse a missing scope too, before reading any input, but every operation confirms its
 own, so each adapter over the store is held to the same scopes.
@@ -979,6 +992,42 @@ secret when another process held that up or the server stopped first
 ([Erasing secrets](#erasing-secrets)). The set of uploads in flight is in the process, so one server
 serves a database, as the long poll's notifier already requires.
 
+### Test messages
+
+A session schedules a test message to itself (`store/test-messages.ts`), so it can find out whether
+a message reaches it the way the operator's would, which depends on how its agent runs.
+
+- **Scheduling.** `scheduleTest` takes a delay of 0 to 3,600 seconds, the message's text, a test
+  message saying it is one without it, and one of the session's test threads; naming none, it starts
+  a test thread, whose first message, from the test actor, the session has already read, so it wakes
+  nothing. It refuses a thread that is not one of the session's test threads, unknown and another
+  session's alike, and a sixth message while 5 of the session's wait, scheduling nothing. It answers
+  the thread, when the message is due, and how many wait. Only a session's own signed requests reach
+  it, and only through version 11 of the general API or later. It reports no status.
+- **Delivery.** `agention serve` runs a pass once as it starts, before it listens, and every 15
+  seconds after. Each pass delivers every row due by then, oldest due first, each in a transaction
+  of its own: it deletes the row and appends the message as the test actor, recording the
+  registration that scheduled it and `signed_request`, under a request id holding the row's id,
+  which `AUTOINCREMENT` never reuses. Once the pass is done it wakes the waits of each session it
+  wrote to. A message is so delivered within a minute of its due time, and one that fell due while
+  the server was down as it starts. A delivery that fails is logged and stays for the next pass.
+- **Reading.** Once delivered, a test message is an ordinary message of the session's thread:
+  unread, waking the session's wait and moving its `since`, read, marked unread and archived as any
+  other. A thread's summary says `test: true` for a test thread.
+- **Only the session sees them.** `threadsSeen`, the one query every read of threads goes through,
+  holds a test thread only for the viewer that is its requester, the session itself, so the
+  operator's lists, counts, roll-ups, waits, search, neighbors and actions on matching threads, the
+  session list's thread counts and the check of whether a thread notifies never meet one. The reads
+  that do not go through it hold the same: `authorizeThread` answers a test thread to the operator
+  as not found, and so does the lookup of old addresses. Where the operator's list and wait stand
+  among every message, `as_of` and an empty wait's `since`, counts no test message, so comparing two
+  tells nothing of one. A session's own list and wait leave its test threads out for a request
+  stating a version of the general API from before them. No message may reference a test thread. A
+  session's marks on a test thread infer no status, and nothing about one notifies: delivery is no
+  agent credential's write.
+- **No audit events.** Scheduling, delivery and archiving a test thread record nothing in the audit
+  log; a refused schedule is recorded as any refusal is ([Audit log](#audit-log)).
+
 ### Marks
 
 Marking read, marking unread and archiving move only the caller's own marks on a thread; they write
@@ -1361,7 +1410,8 @@ a `GET` without a body whose store work writes nothing.
 ### Agent operations
 
 A session's own operations are general operations: its status, starting a thread in it, its thread
-list and its long poll, `waitForSessionThreads`, which the policy gives to its signed requests
+list, its long poll, `waitForSessionThreads`, and scheduling a test message to itself,
+`scheduleTest` ([Test messages](#test-messages)), which the policy gives to its signed requests
 alone. The operations on one thread and on a session's uploads (`thread-operations.ts`) are shared
 by both mounts, a thread's under `/t/:id`, by its number across the system, and the uploads under
 `/s/:agent/:session`, so the role, message and file checks have one handler each:
@@ -1444,7 +1494,9 @@ decision moves, and a released version never changes: the first change to its co
 release, a change in meaning included, bumps it, and later changes before the next release join that
 version ([CONTRIBUTING.md](../CONTRIBUTING.md#the-general-api)).
 
-The general API speaks `generalApi` in `packages/api`, version 10, the oldest it serves.
+The general API speaks `generalApi` in `packages/api`, version 11, and serves version 10 too.
+`generalApiAddedIn` there names the version each addition since the oldest arrived in: test
+messages, in 11.
 
 - **Answers.** Every answer on the general API, the refusals of the checks before it and `not_found`
   included, states the server's version in the `Agention-API` header, set by the first middleware
@@ -1456,9 +1508,11 @@ The general API speaks `generalApi` in `packages/api`, version 10, the oldest it
   it states on its context, where a session's call is recorded as speaking it, which is how the
   sessions view tells how a session's bridge stands
   ([Presence, quiet and stranded](#presence-quiet-and-stranded)).
-- **Older versions.** Only version 10 is served, so every request answers alike. When a version adds
-  a field while an older one is still served, an answer to a request stating the older version
-  leaves the field out, so a bridge never has to fit a field it does not know within its answer cap.
+- **Older versions.** When a version adds a field while an older one is still served, an answer to a
+  request stating the older version leaves the field out, so a bridge never has to fit a field it
+  does not know within its answer cap. The version a request states reaches the store on its
+  identity's origin. A request stating version 10 is answered without test threads, so it never
+  meets a `test` mark or author, and `scheduleTest` does not exist for it.
 - **Refusals.** A request stating a version above the server's or below its oldest is refused as
   `unsupported_version`, status 400, before its body is read or the call's own authentication,
   naming the versions the server serves, never its release. Before refusing, the server reads only
@@ -2052,20 +2106,22 @@ sessions past its credential's limit ([Waits](#waits)). The
 
 ## Audit log
 
-Every write, sign-in and credential change records an event, an OCSF 1.9.0 JSON object, in
-`audit_events` ([Audit tables](#audit-tables)), which is both the log's system of record and every
-sink's outbox. The operator guide's "Audit log" says what is recorded, and SECURITY.md "Audit log"
-what never is.
+Every write, sign-in and credential change but the test messages a session schedules to itself
+([Test messages](#test-messages)) records an event, an OCSF 1.9.0 JSON object, in `audit_events`
+([Audit tables](#audit-tables)), which is both the log's system of record and every sink's outbox.
+The operator guide's "Audit log" says what is recorded, and SECURITY.md "Audit log" what never is.
 
 ### Recording
 
 - **An identity carries its request.** `Identity` (`apps/server/src/identity.ts`) carries the
   request it arrived as, `RequestOrigin`, which `requestOrigin` (`http/origin.ts`) reads where each
   mount authenticates: the connection's peer address, the user agent cut to 256 code units, the
-  method, the routed path, the matched route's pattern, the mount, and the server's origin, which a
-  sign-in's event names as its service with the server's stored name. A browser session's credential
-  carries its id and passkey beside its hash, which only the store's lookups use. The writes with no
-  identity yet, a sign-in, a link and an agent's registration, take an origin of their own.
+  method, the routed path, the matched route's pattern, the mount, the server's origin, which a
+  sign-in's event names as its service with the server's stored name, and, on the general API, the
+  version the request states, which decides what the store's answers leave out
+  ([Versions of the APIs](#versions-of-the-apis)). A browser session's credential carries its id and
+  passkey beside its hash, which only the store's lookups use. The writes with no identity yet, a
+  sign-in, a link and an agent's registration, take an origin of their own.
 - **In the change's transaction.** Every store function that writes calls `recordAudit`
   (`audit/record.ts`) inside its transaction, after its change, with the action and its typed input,
   so neither the change nor its event exists without the other, and a failed insert fails the write.
@@ -2167,8 +2223,9 @@ The server listens on `--listen`, an IP address and port. With `--tls-cert` and 
 terminates TLS 1.3 itself; without them it serves plain HTTP, which it refuses on a non-loopback
 address unless `--allow-plain-http` is given. Before it listens, it runs the first sweep of uploads
 ([The sweep](#the-sweep)), once the [audit log's dispatcher](#delivery) has started with the sinks
-its options configure. A client gets 10 seconds to send its request headers, checked every second,
-and an idle keep-alive connection closes after 120 seconds.
+its options configure, and then the first delivery of test messages due
+([Test messages](#test-messages)). A client gets 10 seconds to send its request headers, checked
+every second, and an idle keep-alive connection closes after 120 seconds.
 
 ### Request deadlines
 
@@ -2197,10 +2254,10 @@ after it starts stopping it closes every connection still open, whatever its sta
 that never finished included. Push sends under way are aborted, and the mark of each notification
 they were sending is cleared, so the thread's next agent message notifies. The audit log's sinks
 then have 5 seconds to deliver what is pending; what is still undelivered waits in the database for
-the next start. The dispatcher's loops stop, then the sweep and the database close, and the sinks
-close last. A file sink's close waits for its write under way, so a write a stalled disk holds keeps
-the process from exiting until the service manager kills it; the database is closed by then, and
-since that write's cursor never moved, no event is lost.
+the next start. The dispatcher's loops stop, then the delivery of test messages and the sweep, the
+database closes, and the sinks close last. A file sink's close waits for its write under way, so a
+write a stalled disk holds keeps the process from exiting until the service manager kills it; the
+database is closed by then, and since that write's cursor never moved, no event is lost.
 
 ## Agent bridge
 
@@ -2329,10 +2386,11 @@ go to `/api/s/<agent>/<session>/` under the granted names, and to `/api/t/<id>` 
 
 ### Tools
 
-There are eleven tools, each annotated neither read-only nor destructive and as acting on a closed
+There are twelve tools, each annotated neither read-only nor destructive and as acting on a closed
 world: `register`; the seven thread tools, `thread_create`, `message_send`, `thread_get`,
-`thread_list`, `thread_read`, `thread_archive` and `message_wait`; `session_update`, which reports
-the session's status; and the two file tools, `file_upload` and `file_get`
+`thread_list`, `thread_read`, `thread_archive` and `message_wait`; `message_test`, which schedules a
+test message to the session itself ([Test messages](#test-messages)); `session_update`, which
+reports the session's status; and the two file tools, `file_upload` and `file_get`
 ([File tools](#file-tools)).
 
 - **Writes.** `thread_create` and `message_send` take a message's detail beside its text, refusing
