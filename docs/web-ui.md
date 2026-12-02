@@ -24,6 +24,15 @@ thread, from the list, with **Thread above** or **Thread below**, or as archivin
 you on, puts focus on its heading once it has loaded, on a phone too, unless you have moved focus
 elsewhere while it loaded.
 
+Side by side, a divider between the list and the thread sets how wide the list is. Drag it to give
+the list more or less of the window's width, or focus it with `Tab` and move it with the left and
+right arrow keys, `Home` to make the list its narrowest and `End` its widest; double-click it, or
+press `Enter` while it has focus, to return the list to its usual width. The pointer turns into a
+resize arrow over it, and it shows as a line while the pointer rests on it or it has focus from the
+keyboard. The list stays at least as wide as a phone shows it and leaves the thread room to read, as
+the window narrows too. This browser keeps the width you choose, for the sessions' rows beside a
+session as well, and a phone's single pane has no divider.
+
 **New thread**, at the right of the top bar beside the views' tabs, and above them beside the
 server's name on a phone, starts a thread on any session from wherever you are. It opens a list of
 every session to pick from, under its group in your order with no group last, each agent's sessions
