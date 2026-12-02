@@ -568,7 +568,7 @@ describe("the thread list", () => {
     await waitFor(() => expect(lastQuery()?.get("sort")).toBe("due"));
     expect(lastQuery()?.get("unread")).toBe("true");
     expect(document.activeElement).toBe(sortSelect());
-    // The order is no filter: no chip, and the badge counts only Unread.
+    // The order is no filter: no chip, and the count is Unread's alone.
     expect(chips().map(chipText)).toEqual(["Unread"]);
     expect(filtersButton().getAttribute("aria-label")).toBe("Filters, 1 on");
     fireEvent.change(sortSelect(), { target: { value: "priority" } });
@@ -1813,7 +1813,7 @@ describe("the head's search field", () => {
 });
 
 describe("the chips", () => {
-  it("show each filter that is on, each removing its own, with a badge counting them", async () => {
+  it("show each filter that is on, each removing its own, with the count of them", async () => {
     serve([]);
     // Every filter on, in the order the sheet gives them, an order and a
     // grouping.
@@ -1835,7 +1835,7 @@ describe("the chips", () => {
     renderAt(`/?${on.join("&")}&sort=effort&group=agent`);
     await screen.findByRole("heading", { level: 1 });
     // One chip for each filter on, none for the order or grouping, and the
-    // badge counts them.
+    // count shows how many.
     expect(chips()).toHaveLength(on.length);
     expect(filtersButton().querySelector(".control-count")?.textContent).toBe(String(on.length));
     expect(filtersButton().getAttribute("aria-label")).toContain(String(on.length));
