@@ -46,7 +46,7 @@ export interface PickerItem {
   // falls under another, or a divider comes between them.
   heading?: string | undefined;
   // The words of a divider shown before it, parting it from the items above.
-  divided?: string | undefined;
+  divider?: string | undefined;
   pick: () => Promise<Picked> | Picked;
 }
 
@@ -228,7 +228,7 @@ export function Picker({
           aria-busy={busy || undefined}
         >
           {items.flatMap((item, index) => [
-            ...(item.divided === undefined
+            ...(item.divider === undefined
               ? []
               : [
                   <li
@@ -237,11 +237,11 @@ export function Picker({
                     aria-hidden="true"
                     className="labels-picker-divider"
                   >
-                    {item.divided}
+                    {item.divider}
                   </li>,
                 ]),
             ...(item.heading === undefined ||
-            (item.divided === undefined && items[index - 1]?.heading === item.heading)
+            (item.divider === undefined && items[index - 1]?.heading === item.heading)
               ? []
               : [
                   <li

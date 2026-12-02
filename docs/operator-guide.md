@@ -514,8 +514,8 @@ The web UI has four views:
 - **Sessions** shows every agent and session with what it reports, holds the registrations
   [waiting for your approval](#approving-agents), and is where you sort sessions into groups and
   give them tags, and where you start a thread with a session, its first message holding text,
-  files, pull requests, or branches. On a desktop's screen the sessions' rows stay beside the
-  session you open.
+  files, pull requests, or branches; **New thread** in the top bar starts one on any session from
+  wherever you are. On a desktop's screen the sessions' rows stay beside the session you open.
 - **Settings** holds your passkeys, [API keys](#api-keys), your
   [groups and tags](web-ui.md#groups-and-tags), your [saved views](web-ui.md#saved-views),
   [notifications](#notifications), [voice](#voice), storage and the

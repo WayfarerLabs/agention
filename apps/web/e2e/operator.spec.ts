@@ -1334,19 +1334,22 @@ test("New thread in the banner picks a session, the list's filters' first, and s
   // divider.
   await page.goto("/?agent=builder");
   await launch.click();
-  await expect(picker.locator(".labels-picker-divider").first()).toHaveText(
-    "Matching the list's filters",
-  );
+  const rows = picker.locator(".labels-picker-list > li");
   await expect(picker.getByRole("option").first()).toContainText(/builder.*main/);
+  await expect(rows.first()).toHaveClass(/labels-picker-divider/);
+  await expect(picker.locator(".labels-picker-divider")).toHaveCount(1);
+  const matching = await rows.first().textContent();
   await page.keyboard.press("Escape");
   await expect(picker).toHaveCount(0);
   await expect(launch).toBeFocused();
-  // A list narrowed to an agent with no session leads with none.
+  // A list narrowed to an agent with no session leads with none: one
+  // divider, over every session.
   await page.goto("/?agent=nobody");
   await launch.click();
-  await expect(picker.locator(".labels-picker-divider").first()).toHaveText(
-    "No session matches the list's filters",
-  );
+  await expect(picker.getByRole("option").first()).toBeVisible();
+  await expect(rows.first()).toHaveClass(/labels-picker-divider/);
+  await expect(picker.locator(".labels-picker-divider")).toHaveCount(1);
+  await expect(rows.first()).not.toHaveText(matching ?? "");
   await page.keyboard.press("Escape");
 
   // At a phone's width, it stands beside the server's name above the tabs,

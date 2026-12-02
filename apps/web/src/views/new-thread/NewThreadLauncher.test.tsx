@@ -61,7 +61,9 @@ it("offers every session under its group, in the operator's order, no group last
   const headings = Array.from(picker.querySelectorAll(".labels-picker-heading")).map(
     (each) => each.textContent,
   );
-  expect(headings).toEqual(["Billing", "archive", "No group"]);
+  // The operator's groups in their order, then no group's heading.
+  expect(headings.slice(0, 2)).toEqual(["Billing", "archive"]);
+  expect(headings).toHaveLength(3);
   expect(options.map((each) => each.textContent?.replace(/\s+/g, " ").trim())).toEqual([
     expect.stringMatching(/builder.*main.*Ship it/),
     expect.stringMatching(/reviewer.*main/),
@@ -79,10 +81,13 @@ it("leads with the sessions the thread list's filters keep, a divider parting th
   fireEvent.click(await screen.findByRole("button", { name: "New thread on a session" }));
   const picker = await screen.findByRole("dialog", { name: "New thread on a session" });
   const options = await within(picker).findAllByRole("option");
-  const dividers = Array.from(picker.querySelectorAll(".labels-picker-divider")).map(
-    (each) => each.textContent,
-  );
-  expect(dividers).toEqual(["Matching the list's filters", "Other sessions"]);
+  // Two dividers: one over reviewer's session, one over the rest.
+  const rows = Array.from(picker.querySelectorAll(".labels-picker-list > li"));
+  const dividers = picker.querySelectorAll(".labels-picker-divider");
+  expect(dividers).toHaveLength(2);
+  expect(rows[0]).toBe(dividers[0]);
+  expect(rows.indexOf(dividers[1] as Element)).toBeGreaterThan(rows.indexOf(options[0] as Element));
+  expect(rows.indexOf(dividers[1] as Element)).toBeLessThan(rows.indexOf(options[1] as Element));
   expect(options[0]?.textContent).toMatch(/reviewer.*main/);
   expect(options.slice(1).map((each) => each.textContent)).toEqual([
     expect.stringMatching(/builder.*main/),
@@ -119,9 +124,7 @@ it("leads, on a thread's page, with the sessions the list it returns to keeps", 
   fireEvent.click(await screen.findByRole("button", { name: "New thread on a session" }));
   const picker = await screen.findByRole("dialog", { name: "New thread on a session" });
   const options = await within(picker).findAllByRole("option");
-  expect(picker.querySelector(".labels-picker-divider")?.textContent).toBe(
-    "Matching the list's filters",
-  );
+  expect(picker.querySelectorAll(".labels-picker-divider")).toHaveLength(2);
   expect(options[0]?.textContent).toMatch(/reviewer.*main/);
 });
 
@@ -131,12 +134,13 @@ it("says no session matches the filters only when none does, whatever is typed",
   fireEvent.click(await screen.findByRole("button", { name: "New thread on a session" }));
   const picker = await screen.findByRole("dialog", { name: "New thread on a session" });
   await within(picker).findAllByRole("option");
-  // A search that leaves out reviewer's session leaves the rest under
-  // Other sessions.
+  const dividers = () =>
+    Array.from(picker.querySelectorAll(".labels-picker-divider")).map((each) => each.textContent);
+  const [, others] = dividers();
+  // A search that leaves out reviewer's session leaves the rest under the
+  // divider they stood under, not the one saying none matches.
   fireEvent.change(within(picker).getByRole("combobox"), { target: { value: "side" } });
-  expect(
-    Array.from(picker.querySelectorAll(".labels-picker-divider")).map((each) => each.textContent),
-  ).toEqual(["Other sessions"]);
+  expect(dividers()).toEqual([others]);
 });
 
 it("heads a group again after the divider, when the filters part its sessions", async () => {

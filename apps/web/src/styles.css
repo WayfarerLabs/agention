@@ -351,7 +351,6 @@ pre.command {
    phone, above the tabs' own row, and after the tabs on a wide screen. */
 .new-thread-launch {
   order: 1;
-  min-height: 2.25rem;
   padding: 0 var(--space-3);
 }
 

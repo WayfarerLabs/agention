@@ -145,7 +145,16 @@ function sessionChoices(
         ? arranged.agents.flatMap((entry) =>
             entry.sessions.map((session) => ({ entry, session, group: undefined })),
           )
-        : [];
+        : // Grouped by session, which the default arrangement never is, each
+          // session stands alone, its agent's tags found among the agents.
+          arranged.sessions.map(({ agent, session }) => ({
+            entry: {
+              agent,
+              tags: loaded.agents.find((each) => each.agent === agent)?.tags ?? [],
+            },
+            session,
+            group: undefined,
+          }));
   const grouped = arranged.kind === "groups";
   const needle = typed.toLowerCase();
   const found = listed.filter(
@@ -169,13 +178,13 @@ function sessionChoices(
   const item = (
     { entry, session, group }: (typeof found)[number],
     matching: boolean,
-    divided: string | undefined,
+    divider: string | undefined,
   ): PickerItem => {
     const path = `${entry.agent}/${session.session}`;
     return {
       key: path,
       heading: grouped ? (group ?? "No group") : undefined,
-      divided,
+      divider,
       content: (
         <span className="session-choice">
           <PathParts
