@@ -644,6 +644,26 @@ test("the list narrows by its filters and search, counts them, orders by its sor
     .getByRole("radio", { name: "Unread" })
     .check();
   await expect(page).toHaveURL(/\?unread=true$/);
+  // A picker's checks sit wholly inside its list, which scrolls and so clips
+  // at its sides, with room left for a focus ring (5px: its width and offset).
+  const sessionPicker = sheet.getByRole("button", { name: /^Session/ });
+  await sessionPicker.click();
+  const choices = sheet.getByRole("group", { name: "Session", exact: true });
+  const inside = await choices.getByRole("list").evaluate((list) => {
+    const box = list.getBoundingClientRect();
+    return {
+      left: box.left + list.clientLeft,
+      right: box.left + list.clientLeft + list.clientWidth,
+    };
+  });
+  const checks = await choices.getByRole("checkbox").all();
+  expect(checks.length).toBeGreaterThan(0);
+  for (const check of checks) {
+    const box = await check.boundingBox();
+    expect(box!.x).toBeGreaterThanOrEqual(inside.left + 5);
+    expect(box!.x + box!.width).toBeLessThanOrEqual(inside.right - 5);
+  }
+  await sessionPicker.click();
   await page.keyboard.press("Escape");
   await expect(page.getByRole("heading", { name: "Deep text" })).toBeVisible();
   await expect(page.getByRole("heading", { name: `#1 ${title}`, exact: true })).toHaveCount(0);
