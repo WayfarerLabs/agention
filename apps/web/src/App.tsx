@@ -8,6 +8,7 @@ import { plural, Spoken } from "./format.tsx";
 import { holdFocusThroughPresses } from "./held-presses.ts";
 import { KeyboardProvider } from "./keyboard.tsx";
 import { moveDrafts } from "./old-format/drafts.ts";
+import { clearWhileOpen } from "./push/clearing.ts";
 import { refreshDevice } from "./push/subscription.ts";
 import { Link, navigate, safeReturnPath, useLocation } from "./router.tsx";
 import { matchRoute, type Route } from "./routes.ts";
@@ -103,6 +104,11 @@ function Shell() {
       window.removeEventListener("online", online);
     };
   }, [csrf]);
+
+  // While signed in, the page closes this device's notifications of threads
+  // that no longer need the operator.
+  const signedIn = state?.signed_in === true;
+  useEffect(() => (signedIn ? clearWhileOpen() : undefined), [signedIn]);
 
   if (session.status.status === "unreachable") {
     return (
