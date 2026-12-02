@@ -370,21 +370,76 @@ main {
 
 /* A tab side by side, as the Threads tab and the Sessions tab render at a
    desktop's width (side-by-side.tsx), takes the window's whole width: the
-   list's pane 30% of it, from 20rem to 36rem, and the pane of what is open,
-   a thread or a session, the rest, list first. What is open keeps the
-   page's own scroll, so it never scrolls within a box; the list's pane stays
-   in view, sticky at the top once the banner scrolls away, and scrolls on
-   its own, its padding leaving room for the rows' focus rings, which its
-   edge would otherwise cut. */
+   list's pane, then the divider between the panes in the gap, then the pane
+   of what is open, a thread or a session, the rest. Each pane has its
+   minimum, which the divider reads (pane-divider.tsx): the list at least
+   20rem, and what is open at least 36rem. The list's pane is 30% of the
+   width, up to 36rem, unless the operator moved the divider to another
+   width, --list-width; either way it keeps within both minimums as the
+   window's width changes. What is open keeps the page's own scroll, so it
+   never scrolls within a box; the list's pane stays in view, sticky at the
+   top once the banner scrolls away, and scrolls on its own, its padding
+   leaving room for the rows' focus rings, which its edge would otherwise
+   cut. */
 main:has(> .side-by-side) {
   max-width: none;
 }
 
 .side-by-side {
+  --list-minimum: 20rem;
+  --open-minimum: 36rem;
   display: grid;
-  grid-template-columns: clamp(20rem, 30%, 36rem) minmax(36rem, 1fr);
-  column-gap: var(--space-6);
+  grid-template-columns:
+    clamp(
+      var(--list-minimum),
+      var(--list-width, min(30%, 36rem)),
+      100% - var(--space-6) - var(--open-minimum)
+    )
+    var(--space-6) minmax(var(--open-minimum), 1fr);
   align-items: start;
+}
+
+/* The divider fills the gap between the panes, as tall as they are, showing
+   a line where the pointer rests on it or drags it, and in the accent while
+   it has focus from the keyboard; at rest the gap shows nothing. The list's
+   pane, painted over its edge by its padding, keeps its scroll bar there. */
+.pane-divider {
+  --divider-line: transparent;
+  align-self: stretch;
+  background: linear-gradient(var(--divider-line), var(--divider-line)) center / 2px 100% no-repeat;
+  cursor: col-resize;
+  touch-action: none;
+  user-select: none;
+}
+
+.pane-divider:hover,
+.pane-divider:active {
+  --divider-line: var(--color-control-border);
+}
+
+.pane-divider:focus-visible {
+  --divider-line: var(--color-accent);
+  outline: none;
+  background-size: 3px 100%;
+}
+
+/* Forced colors drop the line, a background image, so it keeps its own in
+   the system's colors, and focus from the keyboard is outlined as well. */
+@media (forced-colors: active) {
+  .pane-divider {
+    forced-color-adjust: none;
+  }
+
+  .pane-divider:hover,
+  .pane-divider:active {
+    --divider-line: CanvasText;
+  }
+
+  .pane-divider:focus-visible {
+    --divider-line: Highlight;
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
 }
 
 .side-by-side > .list-pane {
@@ -695,6 +750,13 @@ legend {
   cursor: default;
 }
 
+/* How many a head's button has set, such as Filters' count of filters on: a
+   plain number in the control's own words' color, unlike the navigation's
+   filled badge, which counts what waits on the operator. */
+.control-count {
+  font-variant-numeric: tabular-nums;
+}
+
 /* The corner that says a control's kind, drawn within its box, so it takes
    no room from the row: a pick list's caret, pointing down at the choices it
    opens. */
@@ -798,14 +860,13 @@ legend {
     gap: var(--space-1);
   }
 
-  .list-head .icon-control .badge {
+  .list-head .icon-control .control-count {
     position: absolute;
-    top: -0.375rem;
-    right: -0.375rem;
-    min-width: 1.125rem;
-    padding: 0 0.1875rem;
-    line-height: 1.125rem;
-    box-shadow: 0 0 0 2px var(--color-bg);
+    top: -0.5rem;
+    right: -0.25rem;
+    padding: 0 0.125rem;
+    background: var(--color-bg);
+    line-height: 1rem;
   }
 }
 

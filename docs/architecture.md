@@ -2577,6 +2577,13 @@ the reasons for them; [The sessions view](#the-sessions-view) says what that tab
 the list's pane, then the thread's, the thread's in the same place at every width, so crossing the
 breakpoint keeps the thread mounted, with its draft files, staged answers, folds and focus.
 
+A divider between the panes sets the list's width: `PaneDivider` in `src/views/pane-divider.tsx`,
+whose header comment describes it. The stylesheet owns the bounds: it lays the width out from the
+layout's `--list-width`, clamped by the panes' minimums, `--list-minimum` and `--open-minimum`, and
+lays out the default while no width is set; the divider lays the minimums out to read them in pixels
+and measures where the width landed. The browser keeps the width, in CSS pixels, under
+`agention.list-width`, one width for both tabs.
+
 The width is read in the script, with a media query, since it decides what is mounted: one at a
 time, the list is not mounted while a thread is open. Side by side, the list stays mounted with its
 filters, folds, loaded pages and scroll, and loads again on each return to it from a thread and as
