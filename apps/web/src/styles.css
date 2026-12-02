@@ -3649,6 +3649,12 @@ button.older[aria-disabled="true"] {
   margin: 0;
 }
 
+/* What the picker says while its list holds nothing stays on the page
+   empty otherwise, taking no room, its gap included. */
+.labels-picker-body p:empty {
+  margin-top: calc(-1 * var(--space-2));
+}
+
 .labels-picker-list {
   overflow-y: auto;
   margin: 0;

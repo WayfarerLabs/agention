@@ -273,11 +273,11 @@ export function Picker({
             </li>,
           ])}
         </ul>
-        {items.length === 0 && (
-          <p className="muted" aria-live="polite">
-            {empty}
-          </p>
-        )}
+        {/* On the page throughout, so assistive technology announces what
+            it comes to say once the list holds nothing. */}
+        <p className="muted" aria-live="polite">
+          {items.length === 0 ? empty : ""}
+        </p>
         {notes}
       </div>
       <div className="labels-picker-foot">
