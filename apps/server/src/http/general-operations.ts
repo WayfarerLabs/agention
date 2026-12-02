@@ -14,6 +14,7 @@ import {
   groupRead,
   groupsAndTags,
   matchingThreadActionInput,
+  maxWaitingTests,
   operatorWaitQuery,
   operatorWaitResult,
   registrationParams,
@@ -28,6 +29,8 @@ import {
   savedViewNameInput,
   savedViewParams,
   savedViewViewInput,
+  scheduledTest,
+  scheduleTestInput,
   type Scope,
   sessionGroupInput,
   sessionLog,
@@ -94,6 +97,7 @@ import {
   renameTag,
   replaceSavedView,
   revokeRegistration,
+  scheduleTest,
   type SessionTarget,
   sendMessage,
   sessionLog as readLog,
@@ -161,10 +165,32 @@ export const waitForSessionThreadsOperation = operation({
     waitForThreads(store, identity, params, query, signal),
 });
 
+// A test message the session schedules to itself, which the server delivers
+// once it is due, so the session can check that messages reach it the way the
+// operator's do.
+export const scheduleTestOperation = operation({
+  name: "scheduleTest",
+  method: "POST",
+  path: "/s/:agent/:session/tests",
+  summary: "Schedule a test message to the session itself, delivered into a test thread",
+  description:
+    "New in version 11 of the general API. The server delivers the message no earlier than " +
+    "due_at and within a minute after it, into the test thread named, or a new one, as a " +
+    "message whose author is a test, which carries no one's authority. Only the session ever " +
+    `sees a test thread. At most ${maxWaitingTests} of a session's test messages wait at once; ` +
+    "another is refused as invalid_input.",
+  scope: "threads:write",
+  params: sessionParams,
+  body: scheduleTestInput,
+  response: scheduledTest,
+  handler: ({ store, identity, params, body }) => scheduleTest(store, identity, params, body),
+});
+
 export const sessionOperations = [
   updateSessionOperation,
   listSessionThreadsOperation,
   waitForSessionThreadsOperation,
+  scheduleTestOperation,
 ];
 
 // GeneralOperation is an operation of the general API, which always names the

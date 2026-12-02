@@ -2,6 +2,7 @@ import type { SessionThread } from "@wayfarerlabs/agention-api";
 import { notFound } from "../errors.ts";
 import type { Identity } from "../identity.ts";
 import type { Store } from "./store.ts";
+import { testThread } from "./thread-reads.ts";
 import { authorizeSession, type SessionTarget } from "./threads.ts";
 
 // The old format: a thread named by its session and its number within it, as
@@ -15,7 +16,7 @@ import { authorizeSession, type SessionTarget } from "./threads.ts";
 
 // findThreadId finds the id of a thread by its session and its number within
 // it, for an identity that may read the session; anything else fails as
-// not_found.
+// not_found, a test thread included, since only the operator's web UI asks.
 export function findThreadId(
   store: Store,
   identity: Identity,
@@ -25,7 +26,9 @@ export function findThreadId(
   return db.transaction(() => {
     const sessionId = authorizeSession(db, identity, "threads:read", target, store.clock());
     const row = db
-      .prepare("SELECT id FROM threads WHERE session_id = ? AND number = ?")
+      .prepare(
+        `SELECT id FROM threads t WHERE session_id = ? AND number = ? AND NOT ${testThread("t")}`,
+      )
       .get(sessionId, target.number) as { id: number } | undefined;
     if (row === undefined) {
       throw notFound();

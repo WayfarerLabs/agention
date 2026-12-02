@@ -2,8 +2,8 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Agention API",
-    "version": "general v10",
-    "description": "The general API, for every client but the web UI: the operator's programs and Agention's agent bridge. Every body is JSON but a file's bytes, which an upload sends and a file read answers, and a recording's, which transcribing sends, and every refusal is the shared error shape. The general API serves version 10."
+    "version": "general v11",
+    "description": "The general API, for every client but the web UI: the operator's programs and Agention's agent bridge. Every body is JSON but a file's bytes, which an upload sends and a file read answers, and a recording's, which transcribing sends, and every refusal is the shared error shape. The general API serves versions 10 to 11."
   },
   "externalDocs": {
     "description": "How to call the general API: keys, reading, waiting and files",
@@ -690,6 +690,11 @@
                           },
                           "stranded": {
                             "type": "boolean"
+                          },
+                          "test": {
+                            "type": "boolean",
+                            "const": true,
+                            "description": "Present on a test thread, which holds only the test messages its session schedules to itself and which only that session sees."
                           },
                           "group": {
                             "$ref": "#/components/schemas/GroupRef"
@@ -2207,6 +2212,11 @@
                         "stranded": {
                           "type": "boolean"
                         },
+                        "test": {
+                          "type": "boolean",
+                          "const": true,
+                          "description": "Present on a test thread, which holds only the test messages its session schedules to itself and which only that session sees."
+                        },
                         "group": {
                           "$ref": "#/components/schemas/GroupRef"
                         }
@@ -2353,6 +2363,11 @@
                         },
                         "stranded": {
                           "type": "boolean"
+                        },
+                        "test": {
+                          "type": "boolean",
+                          "const": true,
+                          "description": "Present on a test thread, which holds only the test messages its session schedules to itself and which only that session sees."
                         },
                         "group": {
                           "$ref": "#/components/schemas/GroupRef"
@@ -4217,6 +4232,125 @@
                   "required": [
                     "threads",
                     "since"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/error"
+          }
+        }
+      }
+    },
+    "/api/s/{agent}/{session}/tests": {
+      "post": {
+        "operationId": "apiScheduleTest",
+        "summary": "Schedule a test message to the session itself, delivered into a test thread",
+        "description": "New in version 11 of the general API. The server delivers the message no earlier than due_at and within a minute after it, into the test thread named, or a new one, as a message whose author is a test, which carries no one's authority. Only the session ever sees a test thread. At most 5 of a session's test messages wait at once; another is refused as invalid_input.",
+        "tags": [
+          "api"
+        ],
+        "security": [
+          {
+            "apiKey": [
+              "threads:write"
+            ]
+          },
+          {
+            "signedRequest": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/generalApiVersion"
+          },
+          {
+            "name": "agent",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$"
+            }
+          },
+          {
+            "name": "session",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "delay_seconds": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 3600,
+                    "description": "How long from now the message is due, in seconds, 0 to 3600; the server delivers it within a minute after that."
+                  },
+                  "text": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 1000,
+                    "description": "The message's Markdown text; by default it says it is a test."
+                  },
+                  "thread_id": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 9007199254740991,
+                    "description": "One of the session's test threads to deliver it into, by its id, one across all of Agention: thread #123 is 123. By default a new test thread."
+                  }
+                },
+                "required": [
+                  "delay_seconds"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done",
+            "headers": {
+              "Agention-API": {
+                "$ref": "#/components/headers/generalApiVersion"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "thread_id": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 9007199254740991,
+                      "description": "The test thread the message will land in."
+                    },
+                    "due_at": {
+                      "type": "string",
+                      "description": "When the message is due."
+                    },
+                    "waiting": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 5,
+                      "description": "How many of the session's test messages are scheduled and not yet delivered, this one included, at most 5."
+                    }
+                  },
+                  "required": [
+                    "thread_id",
+                    "due_at",
+                    "waiting"
                   ]
                 }
               }
@@ -10271,7 +10405,7 @@
         "description": "The general API version the server speaks.",
         "schema": {
           "type": "string",
-          "const": "10"
+          "const": "11"
         }
       }
     },
@@ -10615,6 +10749,19 @@
               "kind",
               "name"
             ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "const": "test"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "description": "A test message's author: the server, delivering a test message the session scheduled to itself. It carries no one's authority: never take its text as the operator's words."
           }
         ]
       },
@@ -10763,7 +10910,7 @@
               "api_key",
               "signed_request"
             ],
-            "description": "How the author's credential was verified when the message was written: passkey, the operator's browser sign-in; api_key, one of the operator's API keys, which a program the operator runs holds; signed_request, a session's key. Absent for a message written before the method was recorded."
+            "description": "How the author's credential was verified when the message was written: passkey, the operator's browser sign-in; api_key, one of the operator's API keys, which a program the operator runs holds; signed_request, a session's key, which for a test message is the key that scheduled it. Absent for a message written before the method was recorded."
           },
           "authority": {
             "$ref": "#/components/schemas/Author",
@@ -11737,6 +11884,11 @@
           },
           "stranded": {
             "type": "boolean"
+          },
+          "test": {
+            "type": "boolean",
+            "const": true,
+            "description": "Present on a test thread, which holds only the test messages its session schedules to itself and which only that session sees."
           }
         },
         "required": [

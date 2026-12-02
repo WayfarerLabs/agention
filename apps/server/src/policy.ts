@@ -98,6 +98,9 @@ export const rules = Object.freeze({
     updateSession: agent,
     listSessionThreads: agent,
     waitForSessionThreads: agent,
+    // A session schedules test messages to itself alone: an API key or the
+    // browser never does, since a test message is only ever the session's.
+    scheduleTest: agent,
     listSessions: operator,
     readSessionLog: operator,
     markSessionLogRead: operator,

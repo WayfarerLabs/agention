@@ -71,7 +71,8 @@ describe("the rules", () => {
 
   it("give each operation its callers", () => {
     // A thread's parties, of either kind, reach the thread and start one; the
-    // session alone reports its status and reads its own list and wait; the
+    // session alone reports its status, reads its own list and wait, and
+    // schedules its test messages; the
     // operator's browser alone manages keys, passkeys, Settings and
     // notifications, transcribes, and reads and writes the drafts; the
     // operator alone the rest.
@@ -87,7 +88,12 @@ describe("the rules", () => {
       "readFile",
       "startThread",
     ]);
-    const session = new Set(["updateSession", "listSessionThreads", "waitForSessionThreads"]);
+    const session = new Set([
+      "updateSession",
+      "listSessionThreads",
+      "waitForSessionThreads",
+      "scheduleTest",
+    ]);
     for (const [name, rule] of Object.entries(rules.general)) {
       expect([name, rule]).toEqual([
         name,
@@ -102,7 +108,7 @@ describe("the rules", () => {
                 : operator,
       ]);
     }
-    expect(Object.keys(rules.general)).toHaveLength(68);
+    expect(Object.keys(rules.general)).toHaveLength(69);
     for (const [name, rule] of Object.entries(rules.web)) {
       expect([name, rule]).toEqual([name, recent.includes(name) ? recentBrowser : browser]);
     }

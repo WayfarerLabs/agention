@@ -38,16 +38,18 @@ import {
   threadStatus,
 } from "@wayfarerlabs/agention-api";
 import type { Database } from "../database/database.ts";
-import { authorizeScope, type Identity, sessionScope } from "../identity.ts";
+import { authorizeScope, type Identity, seesTests, sessionScope } from "../identity.ts";
 import { type LinkKind, liveLinks, summaryLinksFor } from "./code-links.ts";
 import { decodeCursor, encodeCursor } from "./opaque-cursors.ts";
 import type { Store } from "./store.ts";
 import {
   askOrder,
   effortRank,
+  latestPosition,
   type Lead,
   noAnswerBy,
   pageOf,
+  testThread,
   type ThreadRow,
   threadsSeen,
   toThreadSummary,
@@ -291,10 +293,18 @@ function linkKeysOf(
 }
 
 // The threads a list reaches, over threads as t: those of every session the
-// viewer reaches, bound by sessionScope; or those of one session.
+// viewer reaches, bound by sessionScope. threadsSeen leaves out test threads
+// for every viewer but their own session.
 export const reached =
   "(:all_sessions = 1 OR t.session_id IN (SELECT value FROM json_each(:session_ids)))";
-const inSession = "t.session_id = :session_id";
+
+// The threads of one session as its own list reaches them: every one, its
+// test threads too when the identity sees them (seesTests): a session's own
+// read through a version of the general API from before them leaves them out.
+export function inSession(identity: Identity): string {
+  const own = "t.session_id = :session_id";
+  return seesTests(identity) ? own : `${own} AND NOT ${testThread("t")}`;
+}
 
 // parametersOf gives the values a query's parts and filters bind, beside the
 // viewer and the quiet cut-off, and the time, which overdue compares answer-by
@@ -587,7 +597,7 @@ export function listSessionThreads(
       branch: branch === undefined ? undefined : [branch],
     };
     return pageThreads(db, now, {
-      scope: inSession,
+      scope: inSession(identity),
       bySession: false,
       parameters: {
         ...parametersOf(filters, viewerAndCutoff(store, identity.actor, now), now),
@@ -636,7 +646,8 @@ function totalOf(reach: Reach, query: ThreadFilters, scope = reached): number {
 
 // threadKept says whether the operator's list, under these filters, keeps
 // the thread, as the viewer sees it now: the list's own total, scoped to the
-// one thread, so no filter is written twice. The filters may be a whole view,
+// one thread, so no filter is written twice; it never keeps a test thread,
+// which threadsSeen holds for its session alone. The filters may be a whole view,
 // whose order and grouping play no part, since the list keeps a thread by
 // its filters alone. The caller runs it in its transaction.
 export function threadKept(
@@ -656,17 +667,14 @@ export function threadKept(
 }
 
 // The list's position among every message: the latest message's position
-// in message_positions, which only grows. The operator's list answers with
-// it as as_of, and an action on every thread matching the list's filters
-// acts on nothing newer.
+// in message_positions outside a test thread (latestPosition), which only
+// grows. The operator's list answers with it as as_of, and an action on every
+// thread matching the list's filters acts on nothing newer.
 const asOfList = "as_of";
 
 // asOf is where every message stands now, as the list hands it out.
 export function asOf(db: Database): string {
-  const { latest } = db
-    .prepare("SELECT COALESCE(max(pos), 0) AS latest FROM message_positions")
-    .get() as { latest: number };
-  return encodeCursor(asOfList, [latest]);
+  return encodeCursor(asOfList, [latestPosition(db)]);
 }
 
 // readAsOf reads an as_of the list handed out, refusing anything else as

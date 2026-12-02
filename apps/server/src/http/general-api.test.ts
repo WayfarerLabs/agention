@@ -80,6 +80,7 @@ async function requests(): Promise<Record<string, Call>> {
       undefined,
     ],
     updateSession: ["POST", "/s/builder/main/status", { state: "working" }],
+    scheduleTest: ["POST", "/s/builder/main/tests", { delay_seconds: 60 }],
     listSessionThreads: ["GET", "/s/builder/main/threads", undefined],
     waitForSessionThreads: ["GET", "/s/builder/main/wait?wait=0", undefined],
     listThreads: ["GET", "/threads", undefined],

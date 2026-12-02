@@ -45,6 +45,9 @@ const frozen = [
   "c3ee474873a7ff3fb6de4ae469ede55e09f6295a405c9bd68f504220f3946d60",
   // 17, the operator's drafts.
   "a2dc74976c1b9733c280253986b27b5fd3009f87c5c2de6492f497fd63e38694",
+  // 18, test messages: a session's test actor, test threads and the scheduled
+  // test messages.
+  "13b866fb79ff90b5523e47473c9b9d0d6075baec08c820388f87a654cf7993ec",
 ];
 
 const sha256 = (text: string) => createHash("sha256").update(text).digest("hex");

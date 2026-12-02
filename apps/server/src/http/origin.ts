@@ -37,9 +37,11 @@ export function boundedUserAgent(userAgent: string | undefined): string | undefi
 // builds: the connection's peer, which a request answered in process has
 // none of, the user agent, the method, the routed path, and the pattern of
 // the route handling it, which is what a failure records in place of the
-// path the client chose. It runs in the route's handler, or middleware
-// declared with the route, where the pattern is the route's own, with the
-// mount and the server's origin. No forwarded header is read.
+// path the client chose, and, on the general API, the version the request
+// states, which requireGeneralApi checked before any route ran. It runs in
+// the route's handler, or middleware declared with the route, where the
+// pattern is the route's own, with the mount and the server's origin. No
+// forwarded header is read.
 export function requestOrigin(
   c: Context,
   service: RequestOrigin["service"],
@@ -55,5 +57,8 @@ export function requestOrigin(
     route: routePath(c),
     service,
     serverOrigin,
+    ...(service === "api"
+      ? { generalApiVersion: c.get("generalApiVersion") as number | undefined }
+      : {}),
   };
 }

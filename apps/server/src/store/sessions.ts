@@ -352,7 +352,8 @@ const sessionOrder = `
 // carries its presence, quiet as threadsSeen reads it; its approved
 // registrations; its status, with the latest entry's note and when that entry
 // was written; how many of its log's entries the operator has not read; how
-// many of its threads they have not archived, with how many of those hold
+// many of its threads they have not archived, test threads never among them
+// (threadsSeen), with how many of those hold
 // messages they have not read, how many are stranded, and how many are
 // Settled; how many asks are open in all its threads, with how many of those
 // are blocking; and, while it is live, how the API version its bridge last

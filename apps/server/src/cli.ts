@@ -20,6 +20,7 @@ import { PushSender } from "./push/sender.ts";
 import { settlePushKey } from "./push/vapid.ts";
 import {
   createStore,
+  deliverTestsRegularly,
   findOperator,
   serverName,
   storedName,
@@ -370,6 +371,7 @@ async function serve(args: string[], io: Io): Promise<number> {
   }
   const shutdown = new AbortController();
   let sweeps: ReturnType<typeof sweepRegularly> | undefined;
+  let deliveries: ReturnType<typeof deliverTestsRegularly> | undefined;
   // Agents' messages are checked for notifications, and sent, once the sender
   // exists, which it does before the server listens.
   let sender: PushSender | undefined;
@@ -400,6 +402,9 @@ async function serve(args: string[], io: Io): Promise<number> {
     // removes every one a crash or a failed abort left unfinished.
     sweeps = sweepRegularly(store, log, { auditRetentionDays: auditOptions.retentionDays });
     await sweeps.first;
+    // Test messages that fell due while the server was down are delivered
+    // now, and the rest as they fall due.
+    deliveries = deliverTestsRegularly(store, log);
     const app = createApp({
       store,
       origin,
@@ -453,17 +458,18 @@ async function serve(args: string[], io: Io): Promise<number> {
     }
     return exitOK;
   } finally {
-    // The loops stop first, then the sweep and the database, whatever went
-    // wrong before, and the sinks last: a file sink waits for its write under
-    // way, which a stalled disk may hold until the service manager ends the
-    // process, by when the database is closed and the undelivered events wait
-    // in it.
+    // The loops stop first, then the test messages' deliveries, the sweep
+    // and the database, whatever went wrong before, and the sinks last: a
+    // file sink waits for its write under way, which a stalled disk may hold
+    // until the service manager ends the process, by when the database is
+    // closed and the undelivered events wait in it.
     try {
       if (started) {
         await dispatcher.stop();
       }
     } finally {
       try {
+        deliveries?.stop();
         await sweeps?.stop();
       } finally {
         db.close();

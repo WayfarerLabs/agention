@@ -758,10 +758,12 @@ describe("a database an earlier release wrote", () => {
   // audit-schema.test.ts checks; those notifications add empty, the push key
   // and the notified mark, which notifications-schema.test.ts checks; and
   // whether a message settles its thread, which no earlier message does, the
-  // method it was written with, which no earlier message records, and the
-  // API version a session's bridge stated and when one was refused, which no
-  // earlier session records.
+  // method it was written with, which no earlier message records, the API
+  // version a session's bridge stated and when one was refused, which no
+  // earlier session records, and the session whose test actor an actor is,
+  // which no earlier actor is.
   const laterColumns: Readonly<Record<string, readonly string[]>> = {
+    actors: ["test_session_id"],
     instance: ["uid", "vapid_private_key"],
     browser_sessions: ["id"],
     thread_marks: ["notified_seq"],
@@ -971,7 +973,7 @@ describe("a database an earlier release wrote", () => {
     }
   });
 
-  it("opens with every earlier row intact, no files, API keys, message links, audit events, or drafts, and the starting saved view", () => {
+  it("opens with every earlier row intact, no files, API keys, message links, audit events, drafts, or test messages, and the starting saved view", () => {
     const file = path.join(root, "agention.db");
     const before = withRaw(file, (connection) => {
       connection.exec(`PRAGMA application_id = ${applicationId}`);
@@ -1017,6 +1019,7 @@ describe("a database an earlier release wrote", () => {
           "push_subscriptions",
           "drafts",
           "draft_spent_sends",
+          "test_messages",
         ].sort(),
       );
       expect(earlier(after, before)).toEqual(before);
@@ -1030,7 +1033,8 @@ describe("a database an earlier release wrote", () => {
         after.audit_sinks,
         after.push_subscriptions,
         after.drafts,
-      ]).toEqual([[], [], [], [], [], [], [], [], []]);
+        after.test_messages,
+      ]).toEqual([[], [], [], [], [], [], [], [], [], []]);
       expect(after.saved_views?.map((row) => (JSON.parse(row) as { name: string }).name)).toEqual([
         "Blocking asks",
       ]);

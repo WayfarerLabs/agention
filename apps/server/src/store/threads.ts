@@ -24,7 +24,7 @@ import type { LoggedStatus, MessageEntry, ThreadRef } from "../audit/actions.ts"
 import { recordAudit } from "../audit/record.ts";
 import type { Database } from "../database/database.ts";
 import { ApiError, invalidInput, notAllowed, notFound } from "../errors.ts";
-import { authorize, type Identity } from "../identity.ts";
+import { authorize, type Identity, type Method, seesTests } from "../identity.ts";
 import {
   checkAttachments,
   insertAttachments,
@@ -43,6 +43,7 @@ import {
   readMessages,
   readThread,
   type StoredReference,
+  testThread,
 } from "./thread-reads.ts";
 
 // Store operations take inputs their schema has already parsed, so bounds and
@@ -89,7 +90,8 @@ export function authorizeSession(
 // named by its id. The store keeps it for what has always recorded it, a
 // message's stored references to threads of its session (storedReferences,
 // answeredReferences) and a write's digest (writeDigest).
-// Old format (agention#218): store/old-format.ts reads it too.
+// Old format (agention#218): store/old-format.ts reads it too. test is 1 for
+// a test thread (testThread).
 export interface StoredThread {
   id: number;
   session_id: number;
@@ -99,13 +101,17 @@ export interface StoredThread {
   last_seq: number;
   agent: string;
   session: string;
+  test: number;
 }
 
 // authorizeThread reads a thread by its id with its session, and authorizes
 // the identity for that session with the scope the operation requires, before
 // anything reads the thread's content. An unknown id and another session's
 // thread both fail as not_found, naming field when the thread is one of
-// several, so trying numbers tells a caller nothing about other sessions.
+// several, so trying numbers tells a caller nothing about other sessions. A
+// test thread fails the same way for every identity that does not see test
+// threads (seesTests), the operator's above all, so nothing tells them one
+// exists.
 export function authorizeThread(
   db: Database,
   identity: Identity,
@@ -117,13 +123,13 @@ export function authorizeThread(
   const thread = db
     .prepare(
       `SELECT t.id, t.session_id, t.number, t.requester_actor_id, t.audience_actor_id,
-         t.last_seq, a.name AS agent, s.name AS session
+         t.last_seq, a.name AS agent, s.name AS session, ${testThread("t")} AS test
        FROM threads t JOIN sessions s ON s.id = t.session_id JOIN agents a ON a.id = s.agent_id
        WHERE t.id = ?`,
     )
     .get(id) as unknown as StoredThread | undefined;
   authorize(db, identity, scope, thread?.session_id, now, field);
-  if (thread === undefined) {
+  if (thread === undefined || (thread.test === 1 && !seesTests(identity))) {
     throw notFound(field);
   }
   return thread;
@@ -134,8 +140,23 @@ export function threadRef(thread: StoredThread): ThreadRef {
   return { id: thread.id, agent: thread.agent, session: thread.session };
 }
 
-function credentialOf(identity: Identity): number | null {
-  return identity.credential.kind === "registration" ? identity.credential.registrationId : null;
+// Who writes a message: its actor, the registration behind a session's
+// message or a test message, and the method of the credential it was written
+// with.
+export interface Writer {
+  actor: number;
+  registrationId: number | null;
+  method: Method;
+}
+
+// writerOf is the writer of a message an identity writes.
+function writerOf(identity: Identity): Writer {
+  return {
+    actor: identity.actor,
+    registrationId:
+      identity.credential.kind === "registration" ? identity.credential.registrationId : null,
+    method: identity.method,
+  };
 }
 
 // Replay: an earlier message by the same actor with the same request id is the
@@ -276,11 +297,11 @@ function afterWrite(store: Store, identity: Identity, sessionId: number, message
 // through its own message. A writer for whom
 // the thread is archived keeps it archived. Its caller's transaction holds it
 // all, so a message and its rows land together or not at all.
-function appendMessage(
+export function appendMessage(
   db: Database,
   thread: { id: number; session_id: number },
   seq: number,
-  identity: Identity,
+  writer: Writer,
   write: {
     requestId: string;
     digest: Uint8Array;
@@ -306,9 +327,9 @@ function appendMessage(
     seq,
     session_id: thread.session_id,
     session_pos: position,
-    actor_id: identity.actor,
-    registration_id: credentialOf(identity),
-    method: identity.method,
+    actor_id: writer.actor,
+    registration_id: writer.registrationId,
+    method: writer.method,
     created_at: write.now,
     request_id: write.requestId,
     digest: write.digest,
@@ -373,8 +394,8 @@ function appendMessage(
   insertLinks(db, thread.id, seq, parts);
   insertAttachments(db, thread.id, seq, write.attachments);
   db.prepare("UPDATE threads SET last_seq = ? WHERE id = ?").run(seq, thread.id);
-  raiseReadMark(db, identity.actor, thread.id, seq);
-  keepArchived(db, identity.actor, thread.id, seq);
+  raiseReadMark(db, writer.actor, thread.id, seq);
+  keepArchived(db, writer.actor, thread.id, seq);
   return asked;
 }
 
@@ -407,23 +428,32 @@ export function messageEntry(
 
 // storedReferences turns a write's references into the form its message
 // stores and its digest hashes, refusing a reference to a thread that is not
-// in the session, unknown or another session's alike. A stored reference
+// in the session, unknown or another session's alike, and to a test thread,
+// which no message names, since the operator reads every message of a thread
+// that is not one and never sees a test thread. A stored reference
 // names a thread by its number within the session, under thread, as every
 // message has stored one, so one stored form serves old and new messages
 // alike, and a write retried with its request id hashes as it first did.
 function storedReferences(
   db: Database,
+  identity: Identity,
   sessionId: number,
   references: Reference[] | undefined,
 ): StoredReference[] | undefined {
-  const find = db.prepare("SELECT number FROM threads WHERE id = ? AND session_id = ?");
+  const find = db.prepare(
+    `SELECT number, ${testThread("t")} AS test FROM threads t WHERE id = ? AND session_id = ?`,
+  );
   return references?.map(({ thread_id: id, ...reference }, index) => {
     if (id === undefined) {
       return reference;
     }
-    const row = find.get(id, sessionId) as { number: number } | undefined;
-    if (row === undefined) {
-      throw invalidInput(`references.${index}.thread_id`, "names no thread in this session");
+    const field = `references.${index}.thread_id`;
+    const row = find.get(id, sessionId) as { number: number; test: number } | undefined;
+    if (row?.test === 1 && seesTests(identity)) {
+      throw invalidInput(field, "names a test thread, which no message may reference");
+    }
+    if (row === undefined || row.test === 1) {
+      throw invalidInput(field, "names no thread in this session");
     }
     return { ...reference, thread: row.number };
   });
@@ -671,7 +701,10 @@ function addThread(
   const outcome = db.transaction((): Written => {
     const now = store.clock();
     const sessionId = authorizeSession(db, identity, "threads:write", target, now);
-    const parts: Parts = { ...given, references: storedReferences(db, sessionId, references) };
+    const parts: Parts = {
+      ...given,
+      references: storedReferences(db, identity, sessionId, references),
+    };
     const digest = writeDigest(
       operation.digest,
       { session: sessionId },
@@ -705,7 +738,7 @@ function addThread(
          VALUES (?, ?, ?, ?, ?, ?, 1) RETURNING id`,
       )
       .get(sessionId, number, requester, audience, title, now) as { id: number };
-    const asked = appendMessage(db, { id, session_id: sessionId }, 1, identity, {
+    const asked = appendMessage(db, { id, session_id: sessionId }, 1, writerOf(identity), {
       requestId,
       digest,
       parts,
@@ -867,7 +900,10 @@ function writeMessage(
     const now = store.clock();
     const thread = authorizeThread(db, identity, "threads:write", target.id, now);
     const sessionId = thread.session_id;
-    const parts: Parts = { ...given, references: storedReferences(db, sessionId, references) };
+    const parts: Parts = {
+      ...given,
+      references: storedReferences(db, identity, sessionId, references),
+    };
     const digest = writeDigest(
       "message_send",
       { session: sessionId, thread: thread.number },
@@ -887,6 +923,11 @@ function writeMessage(
     }
 
     // Roles, which depend on who the actor is, not on the thread's messages.
+    // A test thread's audience is its session's test actor, which no one
+    // writes as: the server delivers its messages (test-messages.ts).
+    if (thread.test === 1) {
+      throw notAllowed(undefined, "a test thread holds only the test messages you schedule");
+    }
     const requester = identity.actor === thread.requester_actor_id;
     const audience = identity.actor === thread.audience_actor_id;
     if (!requester && !audience) {
@@ -929,7 +970,7 @@ function writeMessage(
       parts.attachments,
     );
     const seq = thread.last_seq + 1;
-    const asked = appendMessage(db, thread, seq, identity, {
+    const asked = appendMessage(db, thread, seq, writerOf(identity), {
       requestId,
       digest,
       parts,
@@ -994,7 +1035,7 @@ export function declineAsks(
       parts,
     );
     seq += 1;
-    appendMessage(db, thread, seq, identity, {
+    appendMessage(db, thread, seq, writerOf(identity), {
       requestId: `bulk-${randomUUID()}`,
       digest,
       parts,
