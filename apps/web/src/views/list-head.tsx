@@ -12,8 +12,9 @@ import { Icon, type IconName } from "../icons.tsx";
 // HeadButton is a button of the head: its icon, the words it shows where
 // there is room, if it has any, and its name, which starts with those words,
 // or with what it is called, as speech input hears them, and is its tooltip.
-// It carries its mark while marked, or, given a count above none, a badge
-// showing it, which its name must say.
+// It carries its mark while marked, or, given a count above none, the count
+// in its own words' color, which its name must say: a plain number, never
+// the navigation's filled badge, which counts what waits on the operator.
 export function HeadButton({
   icon,
   shown,
@@ -47,7 +48,7 @@ export function HeadButton({
       <Icon name={icon} />
       {shown !== undefined && <span className="control-label">{shown}</span>}
       {count > 0 ? (
-        <span className="badge" aria-hidden="true">
+        <span className="control-count" aria-hidden="true">
           {count}
         </span>
       ) : (

@@ -525,7 +525,7 @@ describe("the thread list", () => {
     expect(filtersButton().getAttribute("aria-label")).toBe("Filters");
     expect(filtersButton().getAttribute("aria-haspopup")).toBe("dialog");
     // With everything at its default, nothing is marked.
-    expect(head.querySelector(".badge, .set-mark")).toBeNull();
+    expect(head.querySelector(".control-count, .set-mark")).toBeNull();
   });
 
   it("marks each control set to anything but its default, and Filters with how many are on", async () => {
@@ -538,10 +538,12 @@ describe("the thread list", () => {
     // The direction's own box says it is reversed, so it carries no mark.
     expect(directionButton().checked).toBe(true);
     expect(marked(directionButton())).toBe(false);
-    expect(filtersButton().querySelector(".badge")?.textContent).toBe("2");
+    expect(filtersButton().querySelector(".control-count")?.textContent).toBe("2");
     expect(filtersButton().getAttribute("aria-label")).toBe("Filters, 2 on");
     // Each mark is for the eye alone.
-    for (const mark of document.querySelectorAll(".list-head .set-mark, .list-head .badge")) {
+    for (const mark of document.querySelectorAll(
+      ".list-head .set-mark, .list-head .control-count",
+    )) {
       expect(mark.getAttribute("aria-hidden")).toBe("true");
     }
     // Back at their defaults, the order's direction is off, and the order
@@ -566,7 +568,7 @@ describe("the thread list", () => {
     await waitFor(() => expect(lastQuery()?.get("sort")).toBe("due"));
     expect(lastQuery()?.get("unread")).toBe("true");
     expect(document.activeElement).toBe(sortSelect());
-    // The order is no filter: no chip, and the badge counts only Unread.
+    // The order is no filter: no chip, and the count is Unread's alone.
     expect(chips().map(chipText)).toEqual(["Unread"]);
     expect(filtersButton().getAttribute("aria-label")).toBe("Filters, 1 on");
     fireEvent.change(sortSelect(), { target: { value: "priority" } });
@@ -1811,7 +1813,7 @@ describe("the head's search field", () => {
 });
 
 describe("the chips", () => {
-  it("show each filter that is on, each removing its own, with a badge counting them", async () => {
+  it("show each filter that is on, each removing its own, with the count of them", async () => {
     serve([]);
     // Every filter on, in the order the sheet gives them, an order and a
     // grouping.
@@ -1833,9 +1835,9 @@ describe("the chips", () => {
     renderAt(`/?${on.join("&")}&sort=effort&group=agent`);
     await screen.findByRole("heading", { level: 1 });
     // One chip for each filter on, none for the order or grouping, and the
-    // badge counts them.
+    // count shows how many.
     expect(chips()).toHaveLength(on.length);
-    expect(filtersButton().querySelector(".badge")?.textContent).toBe(String(on.length));
+    expect(filtersButton().querySelector(".control-count")?.textContent).toBe(String(on.length));
     expect(filtersButton().getAttribute("aria-label")).toContain(String(on.length));
     // Each says it removes its filter.
     for (const chip of chips()) {

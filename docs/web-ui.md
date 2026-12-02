@@ -35,17 +35,17 @@ beside its session it shows alone, and elsewhere as `session/topic`.
 counts those holding a message you have not read, the threads the **Unread** filter keeps with no
 other filter on, and reading or archiving them clears the count. The list's head is one row of icon
 controls: **Saved views**, a bookmark, which opens your saved views, as [Saved views](#saved-views)
-describes; **Search**, a magnifying glass; **Filters**, a funnel with a badge counting the filters
-that are on; **Sort**, the order the list is in, beside a checkbox, an arrow pointing up, that
-reverses it; and **Group**, how the list is grouped. Holding the pointer over one names it, and
-**Search**, **Sort**, and **Group** each carry a dot while set to anything but their default. Where
-the list has room, as in a tablet's window or beside a thread on a wide screen, **Sort** and
-**Group** show their choice beside their icons, and with more room every button but **Saved views**
-shows its words. **Sort** and **Group** are pick lists, and here as everywhere in the web UI the
-lower corner of such a compact control says what kind it is: a small down caret marks a pick list,
-which opens its choices and changes nothing until you choose one; a small box marks a checkbox,
-hollow while it is off and filled, with the control tinted and outlined, while it is on; and a
-button, which acts when pressed or opens a dialog or a menu of things to do, has nothing there.
+describes; **Search**, a magnifying glass; **Filters**, a funnel with the number of filters that are
+on; **Sort**, the order the list is in, beside a checkbox, an arrow pointing up, that reverses it;
+and **Group**, how the list is grouped. Holding the pointer over one names it, and **Search**,
+**Sort**, and **Group** each carry a dot while set to anything but their default. Where the list has
+room, as in a tablet's window or beside a thread on a wide screen, **Sort** and **Group** show their
+choice beside their icons, and with more room every button but **Saved views** shows its words.
+**Sort** and **Group** are pick lists, and here as everywhere in the web UI the lower corner of such
+a compact control says what kind it is: a small down caret marks a pick list, which opens its
+choices and changes nothing until you choose one; a small box marks a checkbox, hollow while it is
+off and filled, with the control tinted and outlined, while it is on; and a button, which acts when
+pressed or opens a dialog or a menu of things to do, has nothing there.
 
 - **Search** opens the search field in the row's place, holding the search on, such as
   **"release"**, which its chip shows, with focus in it; this is where you change the search. Its
