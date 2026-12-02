@@ -1,13 +1,14 @@
 import type { GroupsAndTags, SessionSummary, ThreadsView } from "@wayfarerlabs/agention-api";
 import { useEffect, useRef, useState } from "react";
 import { type AgentList, describeFailure, listSessions } from "../../api.ts";
-import { PathParts } from "../../components.tsx";
+import { LeftOut, PathParts } from "../../components.tsx";
 import { type Resource, useResource } from "../../data.ts";
 import { loadGroupsAndTags } from "../../organizing.tsx";
 import { useListView, useLocation } from "../../router.tsx";
 import { matchRoute } from "../../routes.ts";
 import { arrange, sessionsViewOf } from "../sessions/arrangement.ts";
 import { NewThreadSheet } from "../sessions/NewThreadSheet.tsx";
+import { findSession } from "../sessions/SessionRow.tsx";
 import { type PickerItem, type PickerList, Picker } from "../sessions/Picker.tsx";
 import { keepsSession, narrowsSessions } from "./matching.ts";
 
@@ -59,21 +60,12 @@ export function NewThreadLauncher() {
       >
         New thread
       </button>
-      {step.kind === "picking" && (
-        <SessionPicker
+      {step.kind !== "idle" && (
+        <Launch
+          step={step}
           anchor={button.current}
           view={view}
           onPick={(agent, session) => setStep({ kind: "writing", agent, session, at: pathname })}
-          onClose={() => {
-            setStep({ kind: "idle" });
-            back();
-          }}
-        />
-      )}
-      {step.kind === "writing" && (
-        <NewThreadSheet
-          agent={step.agent}
-          session={step.session}
           onClose={() => {
             setStep({ kind: "idle" });
             back();
@@ -84,20 +76,58 @@ export function NewThreadLauncher() {
   );
 }
 
-// SessionPicker loads the sessions and the groups' order as it opens, and
-// offers each session to pick.
-function SessionPicker({
+// Launch loads the sessions as the picker opens and keeps them current, as
+// views refresh, through picking and writing alike, so the sheet follows the
+// session picked as the sessions view's own does: stopping, or losing its
+// last credential, while the operator writes says so, and coming back clears
+// it (findSession, falling back to the summary picked once the session is
+// gone from the list).
+function Launch({
+  step,
   anchor,
   view,
   onPick,
   onClose,
 }: {
+  step: Exclude<Step, { kind: "idle" }>;
   anchor: HTMLElement | null;
   view: ThreadsView | undefined;
   onPick: (agent: string, session: SessionSummary) => void;
   onClose: () => void;
 }) {
   const sessions = useResource<AgentList>(listSessions);
+  return step.kind === "picking" ? (
+    <SessionPicker
+      sessions={sessions}
+      anchor={anchor}
+      view={view}
+      onPick={onPick}
+      onClose={onClose}
+    />
+  ) : (
+    <NewThreadSheet
+      agent={step.agent}
+      session={findSession(sessions.data?.agents, step.agent, step.session.session) ?? step.session}
+      onClose={onClose}
+    />
+  );
+}
+
+// SessionPicker loads the groups' order as it opens, and offers each session
+// to pick.
+function SessionPicker({
+  sessions,
+  anchor,
+  view,
+  onPick,
+  onClose,
+}: {
+  sessions: Resource<AgentList>;
+  anchor: HTMLElement | null;
+  view: ThreadsView | undefined;
+  onPick: (agent: string, session: SessionSummary) => void;
+  onClose: () => void;
+}) {
   const groups = useResource<GroupsAndTags>(loadGroupsAndTags);
   return (
     <Picker
@@ -168,6 +198,12 @@ function sessionChoices(
         session.status?.title,
       ].some((text) => text?.toLowerCase().includes(needle)),
   );
+  // Whether the list holds every session: it may leave agents out, past the
+  // most a list holds, and each agent its sessions past the same, so a
+  // match not found may be among those left out, and says so.
+  const agentsLeftOut = loaded.truncated;
+  const sessionsLeftOut = loaded.agents.some((entry) => entry.truncated);
+  const listedOnly = agentsLeftOut || sessionsLeftOut ? "listed " : "";
   const narrowed = view !== undefined && narrowsSessions(view);
   const kept = (each: (typeof found)[number]) =>
     narrowed && keepsSession(view, each.entry, each.session);
@@ -219,7 +255,7 @@ function sessionChoices(
               ? undefined
               : keepsAny
                 ? "Other sessions"
-                : "No session matches the current filter",
+                : `No ${listedOnly}session matches the current filter`,
           ),
         ),
       ]
@@ -229,10 +265,15 @@ function sessionChoices(
     empty:
       listed.length === 0
         ? "No session yet: approve an agent's registration first."
-        : "No session matches.",
-    ...(loaded.truncated
+        : `No ${listedOnly}session matches.`,
+    ...(agentsLeftOut || sessionsLeftOut
       ? {
-          notes: <p className="muted">Only the first agents are listed, as on the Sessions tab.</p>,
+          notes: (
+            <>
+              {agentsLeftOut && <LeftOut items="agents" />}
+              {sessionsLeftOut && <LeftOut items="sessions of some agents" />}
+            </>
+          ),
         }
       : {}),
   };

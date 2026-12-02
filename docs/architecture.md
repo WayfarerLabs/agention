@@ -2769,7 +2769,11 @@ sessions view's default arrangement arranges them (`arrange` in
 picked. While the thread list or a thread from it is on screen, the list's filters that describe
 sessions (`src/views/new-thread/matching.ts`: agent, session, group, tag and topic) decide which
 sessions lead, by the same rules the server applies to threads, each filter keeping a session one of
-its values names; the filters that describe threads alone play no part.
+its values names; the filters that describe threads alone play no part. Its reading of the sessions
+lasts from the pick through the writing, refreshing as views do, so the sheet follows the session
+picked as the sessions view's does, warning once it stops or loses its last credential. Where that
+reading leaves agents out, or an agent's sessions, past the most a list holds, the picker says so,
+and says a session it does not find is not among those listed, rather than that none matches.
 
 ### Diagrams
 

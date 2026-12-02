@@ -171,3 +171,56 @@ it("heads a group again after the divider, when the filters part its sessions", 
     "option",
   ]);
 });
+
+it("follows the session picked as the sessions refresh while the sheet is open", async () => {
+  const working = sessionSummary({
+    session: "side",
+    status: { state: "working", updated_at: "2026-10-27T12:00:00.000Z" },
+  });
+  const state = { agents: [agent("builder", [working])] };
+  api.on("GET", "/sessions", () => ({ body: { agents: state.agents } }));
+  renderAt("/settings");
+  fireEvent.click(await screen.findByRole("button", { name: "New thread on a session" }));
+  const picker = await screen.findByRole("dialog", { name: "New thread on a session" });
+  fireEvent.click((await within(picker).findAllByRole("option"))[0] as HTMLElement);
+  const sheet = await screen.findByRole("dialog", { name: "New thread" });
+  expect(sheet.querySelector(".notice.warning")).toBeNull();
+  // The session stops elsewhere while the operator writes.
+  state.agents = [
+    agent("builder", [
+      {
+        ...working,
+        status: { state: "stopped", outcome: "withdrawn", updated_at: "2026-10-27T12:00:00.000Z" },
+      },
+    ]),
+  ];
+  window.dispatchEvent(new Event("focus"));
+  await waitFor(() => expect(sheet.querySelector(".notice.warning")).not.toBeNull());
+});
+
+it("says a session not found may be one left out, when the list leaves sessions out", async () => {
+  const shown = async (truncated: boolean) => {
+    api.on("GET", "/sessions", {
+      body: {
+        agents: [{ ...agent("builder", [sessionSummary({ session: "main" })]), truncated }],
+      },
+    });
+    api.on("GET", "/threads", { body: { threads: [], next: undefined } });
+    renderAt("/?session=builder/gone");
+    fireEvent.click(await screen.findByRole("button", { name: "New thread on a session" }));
+    const picker = await screen.findByRole("dialog", { name: "New thread on a session" });
+    await within(picker).findAllByRole("option");
+    const said = {
+      divider: picker.querySelector(".labels-picker-divider")?.textContent,
+      notes: picker.querySelectorAll(".labels-picker-body > p.muted:not(:empty)").length,
+    };
+    cleanup();
+    return said;
+  };
+  const whole = await shown(false);
+  const partial = await shown(true);
+  // The same divider over every session, worded apart once some are left
+  // out, with a note saying so.
+  expect(partial.divider).not.toBe(whole.divider);
+  expect([whole.notes, partial.notes]).toEqual([0, 1]);
+});
