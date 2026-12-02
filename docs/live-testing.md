@@ -134,10 +134,14 @@ disagreement is the finding.
   names given in `AGENTION_AGENT` and `AGENTION_SESSION`, which shows the host passed the bridge its
   environment; the agent starting a thread with an ask, and reading the operator's answer; the
   session's status shown in the sessions view; and a file of a few megabytes attached, which shows
-  the host's limit on one tool call is long enough. On Antigravity, whether `agy plugin install`
-  takes the plugin's directory within the repository's address too, so a checkout is not needed.
-  Where the host does not pass `AGENTION_URL`, its own MCP configuration's `env` for the server is
-  the fallback to record.
+  the host's limit on one tool call is long enough. On Grok Build, `grok plugin details agention`
+  first, showing the copy Grok Build installed at the expected bridge version is the one it loads,
+  since it also loads the plugins Claude Code installed, which would pass these checks without its
+  own install. On Antigravity, the usage skill listed once, and a session asked for something with
+  no mention of Agention asking through it unprompted; and whether `agy plugin install` takes the
+  plugin's directory within the repository's address too, so a checkout is not needed, and replaces
+  an installed plugin when run again. Where the host does not pass `AGENTION_URL`, its own MCP
+  configuration's `env` for the server is the fallback to record.
 - **The web UI's files**, served by the packed server: each script and style sheet sent as Brotli to
   a browser that accepts it and as it is to a client that does not, kept across a second load with
   nothing sent again, the page and every other file of the build `no-store`, and a name an upgrade

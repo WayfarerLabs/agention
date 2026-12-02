@@ -33,9 +33,9 @@ index of those docs.
   `docs/live-testing.md`, and this file
 - Opinionated or deliberately plural (for the `project-review` principles-and-fit check):
   opinionated in the deliberate limits of ADR 0001 "Not doing"; plural in its agent hosts, Claude
-  Code, Codex, Antigravity and Grok Build, each with a plugin generated from one definition (ADR
-  0001 "Distribution: generated agent plugins"), and in its network path, since nothing depends on
-  Tailscale (ADR 0001 "Transport independence")
+  Code, Codex, Antigravity and Grok Build, whose plugins are generated from one definition, Grok
+  Build using Claude Code's (ADR 0001 "Distribution: generated agent plugins"), and in its network
+  path, since nothing depends on Tailscale (ADR 0001 "Transport independence")
 - Load-bearing dependencies and optional integrations: ADR 0001 "Repository and supply chain", and
   `docs/architecture.md` "API contract" and "Web UI"; optional: Tailscale, one documented way to
   publish the server (`docs/operator-guide.md` "Publishing it with `tailscale serve`", ADR 0001
@@ -164,21 +164,25 @@ index of those docs.
 - Test beds: local loopback runs with temporary state; a live instance behind `tailscale serve` on
   an operator-chosen host, the operator running every Tailscale command; real-phone passkey
   acceptance, and dictation with a real transcription provider, by the operator; Codex used only for
-  basic plugin-integration prompts (an operator bound); private inventory location: none
+  basic plugin-integration prompts (an operator bound); Grok Build and Antigravity on the operator's
+  own machine, signed in, by the steps in `docs/live-testing.md`; private inventory location: none
 - Known acceptance gaps and standing issues not to re-report: the residual `fast-uri` and `katex`
   advisories recorded in `CONTRIBUTING.md` "Dependencies"; live Codex checks need an authenticated
   Codex session; the macOS launchd setup is untested (`docs/operator-guide.md` "macOS: a launchd
   agent"); installing the plugins from the repository's marketplace is in daily use on Claude Code,
-  and on Codex is verified only as far as `docs/architecture.md` "Generated plugins" says; dictation
-  runs in no automated browser but Chromium, the only one with a fake microphone, so dictation in
-  Apple browsers is untested; a PDF attachment's safety in Firefox's viewer and in Apple browsers is
-  untested (`SECURITY.md` "Attachments"); Web Push in Apple browsers is untested, the operator
-  having no Apple device; Web Push through Edge on Windows is unaccepted, since on the operator's
-  machine Windows' own push client refused Edge a channel before any request left it, while Chrome
-  on Windows and on Android are accepted; and the browser tests stub the page's push subscription
-  and the notifications it lists, and record what the service worker shows, since the headless shell
-  has no push service and shows no notification, so delivery through a real push service, and
-  closing a real notification, are checked only on the operator's devices (`docs/live-testing.md`)
+  and on Codex is verified only as far as `docs/architecture.md` "Generated plugins" says; the Grok
+  Build and Antigravity plugins have not yet been tried on either host, so the agent hosts the usage
+  skill must work on (`docs/review-checklist.md` A1) are Claude Code and Codex until a run records
+  each; dictation runs in no automated browser but Chromium, the only one with a fake microphone, so
+  dictation in Apple browsers is untested; a PDF attachment's safety in Firefox's viewer and in
+  Apple browsers is untested (`SECURITY.md` "Attachments"); Web Push in Apple browsers is untested,
+  the operator having no Apple device; Web Push through Edge on Windows is unaccepted, since on the
+  operator's machine Windows' own push client refused Edge a channel before any request left it,
+  while Chrome on Windows and on Android are accepted; and the browser tests stub the page's push
+  subscription and the notifications it lists, and record what the service worker shows, since the
+  headless shell has no push service and shows no notification, so delivery through a real push
+  service, and closing a real notification, are checked only on the operator's devices
+  (`docs/live-testing.md`)
 
 ## Process
 

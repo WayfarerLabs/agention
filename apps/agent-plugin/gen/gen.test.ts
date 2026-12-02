@@ -206,7 +206,7 @@ describe("generation", () => {
     mustWrite(join(root, "apps/agent-plugin", script), "#!/bin/sh\n");
     chmodSync(join(root, "apps/agent-plugin", script), 0o755);
     write(root, generate(root));
-    for (const dir of [claudePluginDir, codexPluginDir]) {
+    for (const dir of [claudePluginDir, codexPluginDir, antigravityPluginDir]) {
       expect(statSync(join(root, dir, script)).mode & 0o777).toBe(0o755);
       expect(statSync(join(root, dir, "skills/example/SKILL.md")).mode & 0o777).toBe(0o644);
     }
@@ -271,7 +271,7 @@ describe("generation", () => {
     expect(statSync(join(root, antigravityPluginDir, "skills")).isDirectory()).toBe(true);
   });
 
-  // Each host reads .mcp.json at the plugin root. Claude Code passes a server
+  // Claude Code and Codex read .mcp.json at the plugin root. Claude Code passes a server
   // its whole environment, while Codex passes only the variables it lists.
   it("declares the MCP server for each host", () => {
     const root = newRepo();

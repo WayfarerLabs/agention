@@ -284,10 +284,15 @@ fields. Agent routes only grow between versions, and a gate runs every released 
 
 One canonical plugin definition in `apps/agent-plugin` holds the plugin metadata, the agent usage
 skill and the bridge's MCP declaration. A generator renders a self-contained plugin for each host
-(Claude Code and Codex) and each host's repository catalog. The outputs are generated and committed,
-CI fails if they drift from their sources, and each host installs its plugin from the repository's
-catalog. This keeps metadata in one place and leaves room for host-specific features, such as the
-environment Codex passes to the bridge, which a single hand-maintained plugin directory would not.
+that needs one of its own (Claude Code, Codex and Antigravity), and the repository catalog of each
+host that reads one. The outputs are generated and committed, and CI fails if they drift from their
+sources. Claude Code and Codex install their plugins from the repository's catalogs; Antigravity,
+which reads no such catalog, from a checkout of the repository; and Grok Build installs the Claude
+Code plugin as it is, from its directory at a release's tag, since it reads Claude Code's manifest,
+`.mcp.json` and skills, so a plugin of its own would add nothing. This keeps metadata in one place
+and leaves room for host-specific features, such as the environment Codex passes to the bridge and
+the file Antigravity reads its MCP servers from, which a single hand-maintained plugin directory
+would not.
 
 One version covers the server, the bridge and the plugins, and each release's plugins pin the bridge
 at that version.

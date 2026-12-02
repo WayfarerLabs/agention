@@ -197,9 +197,12 @@ the committed plugins in nothing else. Depending on the npm version, npx can kee
 it installed earlier from the same tarball path, so each render packs into a new directory; the
 generator also refuses an `--out` that already exists.
 
-`$render/plugins` is laid out like the repository, with each host's catalog: add it to the host as a
-local plugin marketplace and install `agention` from it. When you are done, uninstall the plugin and
-remove the marketplace from the host, then delete the directory.
+`$render/plugins` is laid out like the repository, with each host's catalog: add it to Claude Code
+or Codex as a local plugin marketplace and install `agention` from it. Grok Build and Antigravity,
+not yet tried this way, install a plugin's directory itself:
+`grok plugin install "$render/plugins/out/claude-plugin" --trust` and
+`agy plugin install "$render/plugins/out/antigravity-plugin"`. When you are done, uninstall the
+plugin and remove the marketplace from the host, then delete the directory.
 
 The committed plugins run `npx -y @wayfarerlabs/agention-mcp@<version>`. A host started inside a
 checkout of this repository runs that command in the checkout, where npx finds the workspace package

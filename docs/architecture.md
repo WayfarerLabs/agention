@@ -67,7 +67,7 @@ Agention is TypeScript on Node, in npm workspaces with one lockfile.
 | `apps/server`            | The `agention` CLI: `serve` runs the HTTP API, with agent, passkey and API key authentication, over the database, identity and store, and delivers the audit log; `backup` copies the database; `audit forget-sink` removes an audit sink's cursor. |
 | `apps/bridge`            | The `agention-mcp` agent bridge: a stdio MCP server whose tools make requests on the general API, signed with the session's key.                                                                                                                    |
 | `apps/web`               | The React web UI, built with Vite, which the server package ships and serves: passkey sign-in and the operator's views.                                                                                                                             |
-| `apps/agent-plugin`      | The canonical plugin definition and usage skill, and the generator that renders the Claude Code and Codex plugins.                                                                                                                                  |
+| `apps/agent-plugin`      | The canonical plugin definition and usage skill, and the generator that renders the Claude Code, Codex and Antigravity plugins.                                                                                                                     |
 | `scripts/`               | The checks CI runs, file linting, plugin generation, the generation of the API's OpenAPI document, and the retaking of the README's screenshots.                                                                                                    |
 
 ## Source and packages
@@ -2307,8 +2307,9 @@ started, as when the host closes the bridge's input, is never made.
   seconds beyond its `wait_seconds`, so it ends within 55 seconds, under Codex's 60-second tool
   timeout, and answers that the server did not answer in time if it runs out.
 - **The host's limit.** A host also limits how long one tool call may take: the Codex plugin sets
-  Codex's `tool_timeout_sec` for every tool ([Generated plugins](#generated-plugins)), and Claude
-  Code's default limit, which `MCP_TOOL_TIMEOUT` changes, is long enough.
+  Codex's `tool_timeout_sec` for every tool and the Antigravity plugin Antigravity's
+  `timeoutSeconds` ([Generated plugins](#generated-plugins)), and Claude Code's default limit, which
+  `MCP_TOOL_TIMEOUT` changes, is long enough, as Grok Build's is.
 
 The answer and transfer limits share one timer per request, which never keeps the process alive, so
 a bridge whose host has gone exits even while a call waits.
@@ -3241,21 +3242,21 @@ Grok Build installs the Claude Code plugin as it is, reading its manifest, `.mcp
 Antigravity has no catalog of a repository's, so it installs its plugin from a checkout. The outputs
 are committed, and CI fails if they drift from their sources. Installing the plugins from the
 repository's marketplace is in daily use on Claude Code; on Codex, the live tests' basic
-plugin-integration prompts exercise it.
+plugin-integration prompts exercise it. Grok Build and Antigravity have not yet been tried.
 
 Each plugin carries the usage skill and declares one MCP server, the bridge, in `.mcp.json` at the
-plugin root. The definition names the bridge's package, and the generator pins it to the plugin's
-version: `npx -y @wayfarerlabs/agention-mcp@<version>`. Claude Code passes the server its whole
-environment. Codex passes a server only a few common variables, such as `HOME` and `PATH`, and those
-the server lists, so the Codex declaration lists the bridge's configuration variables:
-`AGENTION_AGENT`, `AGENTION_CONNECT`, `AGENTION_SESSION`, `AGENTION_URL`, `AGENTWORKS_AGENT`,
-`AGENTWORKS_SESSION` and `NODE_EXTRA_CA_CERTS`. The definition's `toolTimeoutSeconds`, 600, becomes
-the Codex declaration's `tool_timeout_sec`, since Codex ends a tool call after 60 seconds by default
-and a file's transfer can take longer; Claude Code's plugin format has no such setting. Antigravity
-reads a plugin's MCP servers from `mcp_config.json` at its root rather than `.mcp.json`, where the
-same 600 becomes the server's `timeoutSeconds`, above its default of 180 seconds; it finds a
-plugin's skills in its `skills` directory, so its manifest names none, which would add that
-directory a second time.
+plugin root, or, for Antigravity, `mcp_config.json`. The definition names the bridge's package, and
+the generator pins it to the plugin's version: `npx -y @wayfarerlabs/agention-mcp@<version>`. Claude
+Code passes the server its whole environment. Codex passes a server only a few common variables,
+such as `HOME` and `PATH`, and those the server lists, so the Codex declaration lists the bridge's
+configuration variables: `AGENTION_AGENT`, `AGENTION_CONNECT`, `AGENTION_SESSION`, `AGENTION_URL`,
+`AGENTWORKS_AGENT`, `AGENTWORKS_SESSION` and `NODE_EXTRA_CA_CERTS`. The definition's
+`toolTimeoutSeconds`, 600, becomes the Codex declaration's `tool_timeout_sec`, since Codex ends a
+tool call after 60 seconds by default and a file's transfer can take longer; Claude Code's plugin
+format has no such setting. Antigravity reads a plugin's MCP servers from `mcp_config.json` at its
+root rather than `.mcp.json`, where the same 600 becomes the server's `timeoutSeconds`, above its
+default of 180 seconds; it finds a plugin's skills in its `skills` directory, so its manifest names
+none, which would add that directory a second time.
 
 The generator owns those output paths and replaces them wholesale, never writing through a symlink.
 For development it also renders plugins that run the bridge from a packed tarball instead, into a

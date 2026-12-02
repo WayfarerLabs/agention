@@ -33,19 +33,20 @@ export function render({ definition: def, skills }: Sources, packageFile?: strin
   // plugin's skills directory, where a manifest naming that directory too
   // would add it again. Optional fields the definition leaves out are
   // undefined here, so JSON.stringify omits them.
-  const fields = (skills: string | undefined) => ({
+  const manifestFields = {
     name: def.name,
     version: def.version,
     description: def.description,
-    skills,
+    skills: "./skills/",
     author: { name: def.author.name },
     homepage: def.homepage,
     repository: def.repository,
     license: def.license,
     keywords: def.keywords,
-  });
-  const manifest = encodeJSON(fields("./skills/"));
-  // Both hosts read a plugin's MCP servers from .mcp.json at its root. Claude
+  };
+  const manifest = encodeJSON(manifestFields);
+  // Claude Code and Codex read a plugin's MCP servers from .mcp.json at its
+  // root, as Grok Build does the Claude Code plugin's. Claude
   // Code passes a server its whole environment; Codex passes only a few
   // common variables, such as HOME and PATH, and those the server lists.
   // Codex also reads a limit on each tool call's time there, which Claude
@@ -67,18 +68,14 @@ export function render({ definition: def, skills }: Sources, packageFile?: strin
   const antigravityMcp = encodeJSON({
     mcpServers: { [server.name]: { ...launch, timeoutSeconds: server.toolTimeoutSeconds } },
   });
-  const withSkills = (files: [string, FileContent][]) =>
+  // A plugin is its own files beside the usage skills.
+  const plugin = (files: [string, FileContent][]) =>
     new Map([
       ...files,
       ...[...skills].map(([path, file]): [string, FileContent] => [
         posix.join("skills", path),
         file,
       ]),
-    ]);
-  const plugin = (manifestDir: string, mcp: FileContent) =>
-    withSkills([
-      [posix.join(manifestDir, "plugin.json"), manifest],
-      [".mcp.json", mcp],
     ]);
 
   const claudeCatalog = encodeJSON({
@@ -93,12 +90,24 @@ export function render({ definition: def, skills }: Sources, packageFile?: strin
 
   return {
     dirs: new Map([
-      [claudePluginDir, plugin(".claude-plugin", claudeMcp)],
-      [codexPluginDir, plugin(".codex-plugin", codexMcp)],
+      [
+        claudePluginDir,
+        plugin([
+          [".claude-plugin/plugin.json", manifest],
+          [".mcp.json", claudeMcp],
+        ]),
+      ],
+      [
+        codexPluginDir,
+        plugin([
+          [".codex-plugin/plugin.json", manifest],
+          [".mcp.json", codexMcp],
+        ]),
+      ],
       [
         antigravityPluginDir,
-        withSkills([
-          ["plugin.json", encodeJSON(fields(undefined))],
+        plugin([
+          ["plugin.json", encodeJSON({ ...manifestFields, skills: undefined })],
           ["mcp_config.json", antigravityMcp],
         ]),
       ],
