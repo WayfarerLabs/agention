@@ -41,8 +41,9 @@ other message. It must also never pass for the operator's words.
 - **Scheduled rows, delivered by a pass.** `scheduleTest` stores a due row; a pass every 15 seconds,
   and once as the server starts, deletes each due row and appends its message in one transaction,
   then wakes the session's waits. A message is delivered within a minute of its due time, once, and
-  one that fell due while the server was down is delivered as it starts. A session has at most 5
-  waiting.
+  one that fell due while the server was down is delivered as it starts. Nothing but the session's
+  rate budget limits how many wait: each is due within the hour, and what they deliver stays in
+  threads only the session sees, kept as any message is.
 - **Invisible to the operator.** Only the session sees its test threads. The operator's reads, every
   count and the session's status leave them out, reads by thread number answer them as not found, no
   message may reference one, and nothing about them notifies. The audit log records neither

@@ -14,7 +14,6 @@ import {
   groupRead,
   groupsAndTags,
   matchingThreadActionInput,
-  maxWaitingTests,
   operatorWaitQuery,
   operatorWaitResult,
   registrationParams,
@@ -177,8 +176,7 @@ export const scheduleTestOperation = operation({
     "New in version 11 of the general API. The server delivers the message no earlier than " +
     "due_at and within a minute after it, into the test thread named, or a new one, as a " +
     "message whose author is a test, which carries no one's authority. Only the session ever " +
-    `sees a test thread. At most ${maxWaitingTests} of a session's test messages wait at once; ` +
-    "another is refused as invalid_input.",
+    "sees a test thread.",
   scope: "threads:write",
   params: sessionParams,
   body: scheduleTestInput,

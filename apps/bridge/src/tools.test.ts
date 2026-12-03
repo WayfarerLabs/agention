@@ -1042,7 +1042,7 @@ describe("message_test", () => {
     const bridge = await approvedBridge();
     const caughtUp = await bridge.ok("message_wait", {});
     const scheduled = await bridge.ok("message_test", { delay_seconds: 30, text: "Ping." });
-    expect(scheduled).toMatchObject({ thread_id: expect.any(Number), waiting: 1 });
+    expect(scheduled).toMatchObject({ thread_id: expect.any(Number), due_at: expect.any(String) });
     const waiting = bridge.ok("message_wait", { since: caughtUp.since, wait_seconds: 20 });
     await delay(200);
     harness.server.fixture.advance(30_000);

@@ -1,6 +1,5 @@
 import {
   formatTimestamp,
-  maxWaitingTests,
   type ScheduledTest,
   type ScheduleTestInput,
 } from "@wayfarerlabs/agention-api";
@@ -72,8 +71,7 @@ function startTestThread(db: Database, writer: Writer, sessionId: number, now: n
 // scheduleTest schedules a test message from the session to itself, due
 // delay_seconds from now, into the test thread it names or, naming none, a
 // new one. It refuses a thread that is not one of the session's test threads,
-// unknown or another session's alike, and another message while
-// maxWaitingTests of the session's wait, scheduling nothing. Only a session
+// unknown or another session's alike, scheduling nothing. Only a session
 // schedules one, in itself, through a version of the general API that has
 // test messages; to anyone else the operation does not exist.
 export function scheduleTest(
@@ -97,19 +95,6 @@ export function scheduleTest(
         throw invalidInput("thread_id", "names no test thread of this session");
       }
     }
-    const { waiting } = db
-      .prepare(
-        `SELECT count(*) AS waiting FROM test_messages m JOIN threads t ON t.id = m.thread_id
-         WHERE t.session_id = ?`,
-      )
-      .get(sessionId) as { waiting: number };
-    if (waiting >= maxWaitingTests) {
-      throw invalidInput(
-        undefined,
-        `${waiting} of your test messages are waiting to be delivered, the most a session may ` +
-          `have, ${maxWaitingTests}: schedule another once one arrives`,
-      );
-    }
     const writer: Writer = {
       actor: testActorId(db, sessionId),
       registrationId: identity.credential.registrationId,
@@ -121,7 +106,7 @@ export function scheduleTest(
       `INSERT INTO test_messages (thread_id, registration_id, text, created_at, due_at)
        VALUES (?, ?, ?, ?, ?)`,
     ).run(threadId, writer.registrationId, input.text ?? defaultText, now, dueAt);
-    return { thread_id: threadId, due_at: formatTimestamp(dueAt), waiting: waiting + 1 };
+    return { thread_id: threadId, due_at: formatTimestamp(dueAt) };
   });
 }
 

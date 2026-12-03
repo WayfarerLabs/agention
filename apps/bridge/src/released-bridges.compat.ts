@@ -574,7 +574,7 @@ async function testMessages(
   let thread: number;
   if (hasTool) {
     const scheduled = await call("message_test", { delay_seconds: 0, text: "Testing." });
-    expect(scheduled).toMatchObject({ waiting: 1 });
+    expect(scheduled).toMatchObject({ thread_id: expect.any(Number) });
     thread = scheduled.thread_id as number;
   } else {
     const { api, key } = harness.asAgent();

@@ -11,9 +11,6 @@ import { multilineText } from "./text.ts";
 // The longest a test message may be scheduled ahead, in seconds: an hour.
 export const maxTestDelaySeconds = 60 * 60;
 
-// The most test messages a session may have scheduled and not yet delivered.
-export const maxWaitingTests = 5;
-
 export const scheduleTestInput = z.object({
   delay_seconds: z
     .number()
@@ -39,14 +36,5 @@ export type ScheduleTestInput = z.infer<typeof scheduleTestInput>;
 export const scheduledTest = z.object({
   thread_id: threadId.describe("The test thread the message will land in."),
   due_at: z.string().describe("When the message is due."),
-  waiting: z
-    .number()
-    .int()
-    .min(1)
-    .max(maxWaitingTests)
-    .describe(
-      `How many of the session's test messages are scheduled and not yet delivered, this one ` +
-        `included, at most ${maxWaitingTests}.`,
-    ),
 });
 export type ScheduledTest = z.infer<typeof scheduledTest>;

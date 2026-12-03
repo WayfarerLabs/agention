@@ -1,5 +1,4 @@
 import {
-  maxWaitingTests,
   scheduleTestInput,
   type ScheduledTest,
   sessionsQuery,
@@ -90,7 +89,6 @@ describe("scheduling a test message", () => {
     expect(scheduled).toEqual({
       thread_id: scheduled.thread_id,
       due_at: new Date(fixture.now + 90 * second).toISOString(),
-      waiting: 1,
     });
     const { thread, messages } = fixture.thread(agent.identity, { id: scheduled.thread_id });
     expect(thread).toMatchObject({ test: true, unread: 0, last_seq: 1, read_through: 1 });
@@ -101,13 +99,13 @@ describe("scheduling a test message", () => {
     expect(fixture.lastSeq({ id: scheduled.thread_id })).toBe(1);
   });
 
-  it("reuses a test thread it names, and says how many wait", () => {
+  it("reuses a test thread it names", () => {
     const first = schedule({ delay_seconds: 60 });
     expect(schedule({ thread_id: first.thread_id, delay_seconds: 30 })).toMatchObject({
       thread_id: first.thread_id,
-      waiting: 2,
     });
     expect(schedule().thread_id).not.toBe(first.thread_id);
+    expect(waiting()).toBe(3);
   });
 
   it("refuses a thread that is not one of the session's test threads", () => {
@@ -129,24 +127,6 @@ describe("scheduling a test message", () => {
     expect(refusal(() => schedule({}, other.identity))).toMatchObject({ code: "not_found" });
     expect(refusal(() => schedule({}, olderBridge()))).toMatchObject({ code: "not_found" });
     expect(waiting()).toBe(0);
-  });
-
-  it(`keeps at most ${maxWaitingTests} waiting, and counts none once delivered`, () => {
-    const { thread_id } = schedule({ delay_seconds: 60 });
-    for (let index = 1; index < maxWaitingTests; index += 1) {
-      schedule({ thread_id, delay_seconds: 60 });
-    }
-    const threads = () => fixture.db.prepare("SELECT count(*) AS n FROM threads").get();
-    const before = threads();
-    expect(refusal(() => schedule({ thread_id }))).toEqual({
-      code: "invalid_input",
-      field: undefined,
-    });
-    expect(refusal(() => schedule())).toMatchObject({ code: "invalid_input" });
-    expect([waiting(), threads()]).toEqual([maxWaitingTests, before]);
-    fixture.advance(60 * second);
-    expect(deliver()).toBe(maxWaitingTests);
-    expect(schedule({ thread_id }).waiting).toBe(1);
   });
 
   it("records nothing in the audit log, nor any status for the session", () => {

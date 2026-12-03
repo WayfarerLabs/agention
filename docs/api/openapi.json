@@ -4247,7 +4247,7 @@
       "post": {
         "operationId": "apiScheduleTest",
         "summary": "Schedule a test message to the session itself, delivered into a test thread",
-        "description": "New in version 11 of the general API. The server delivers the message no earlier than due_at and within a minute after it, into the test thread named, or a new one, as a message whose author is a test, which carries no one's authority. Only the session ever sees a test thread. At most 5 of a session's test messages wait at once; another is refused as invalid_input.",
+        "description": "New in version 11 of the general API. The server delivers the message no earlier than due_at and within a minute after it, into the test thread named, or a new one, as a message whose author is a test, which carries no one's authority. Only the session ever sees a test thread.",
         "tags": [
           "api"
         ],
@@ -4339,18 +4339,11 @@
                     "due_at": {
                       "type": "string",
                       "description": "When the message is due."
-                    },
-                    "waiting": {
-                      "type": "integer",
-                      "minimum": 1,
-                      "maximum": 5,
-                      "description": "How many of the session's test messages are scheduled and not yet delivered, this one included, at most 5."
                     }
                   },
                   "required": [
                     "thread_id",
-                    "due_at",
-                    "waiting"
+                    "due_at"
                   ]
                 }
               }

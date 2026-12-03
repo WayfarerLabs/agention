@@ -1001,9 +1001,9 @@ a message reaches it the way the operator's would, which depends on how its agen
   message saying it is one without it, and one of the session's test threads; naming none, it starts
   a test thread, whose first message, from the test actor, the session has already read, so it wakes
   nothing. It refuses a thread that is not one of the session's test threads, unknown and another
-  session's alike, and a sixth message while 5 of the session's wait, scheduling nothing. It answers
-  the thread, when the message is due, and how many wait. Only a session's own signed requests reach
-  it, and only through version 11 of the general API or later. It reports no status.
+  session's alike, scheduling nothing. It answers the thread and when the message is due. Only a
+  session's own signed requests reach it, and only through version 11 of the general API or later.
+  It reports no status.
 - **Delivery.** `agention serve` runs a pass once as it starts, before it listens, and every 15
   seconds after. Each pass delivers every row due by then, oldest due first, each in a transaction
   of its own: it deletes the row and appends the message as the test actor, recording the
