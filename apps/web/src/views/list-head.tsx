@@ -58,6 +58,26 @@ export function HeadButton({
   );
 }
 
+// What Fold all and Unfold all do, to every header of a list's tree.
+export interface WholeFolds {
+  foldAll: () => void;
+  unfoldAll: () => void;
+}
+
+// FoldAllButtons are a list's Fold all and Unfold all, buttons of the head's
+// kind showing their icons alone, two chevrons pointing together and apart,
+// named in words, which are their tooltips: in the sessions view's head, and
+// in the thread list's row just above its first header, since its head has
+// no room. Each takes effect at once.
+export function FoldAllButtons({ foldAll, unfoldAll }: WholeFolds) {
+  return (
+    <>
+      <HeadButton icon="fold-all" name="Fold all" onClick={foldAll} />
+      <HeadButton icon="unfold-all" name="Unfold all" onClick={unfoldAll} />
+    </>
+  );
+}
+
 // ReverseCheckbox is the checkbox that reverses the list's order, on while
 // the order runs against its own direction: an arrow pointing up, beside
 // what turning it on gives, the order's reversed direction in words, where

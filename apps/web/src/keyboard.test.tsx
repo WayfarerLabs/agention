@@ -1040,6 +1040,8 @@ describe("the shortcuts declared", () => {
   const together: ShortcutPlace[][] = [
     ["Anywhere", "Thread list"],
     ["Anywhere", "Thread"],
+    ["Anywhere", "Session list"],
+    ["Anywhere", "Session"],
     ["Composer"],
     ["Ask card"],
     ["Registration"],
@@ -1056,7 +1058,7 @@ describe("the shortcuts declared", () => {
   });
 
   it("never bind alone a key that starts two", () => {
-    const keys = keysIn(["Anywhere", "Thread list", "Thread"]);
+    const keys = keysIn(["Anywhere", "Thread list", "Thread", "Session list", "Session"]);
     const firsts = keys.filter((key) => key.includes(" ")).map((key) => key.split(" ")[0]);
     expect(keys.filter((key) => firsts.includes(key))).toEqual([]);
   });

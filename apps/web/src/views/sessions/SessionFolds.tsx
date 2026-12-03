@@ -18,7 +18,7 @@ import {
   Status,
   useFocusWhenShown,
 } from "../../components.tsx";
-import { useFolds } from "../../device.ts";
+import { foldAllUnder, unfoldAllUnder, useFolds } from "../../device.ts";
 import { plural, Spoken } from "../../format.tsx";
 import { PickList } from "../../icon-controls.tsx";
 import { Swatch, usePalette } from "../../organizing.tsx";
@@ -30,7 +30,8 @@ import {
   useDropTarget,
   useGroupOrder,
 } from "../group-order.tsx";
-import { ReverseCheckbox } from "../list-head.tsx";
+import { FoldAllButtons, ReverseCheckbox, type WholeFolds } from "../list-head.tsx";
+import { beforeFoldingAll } from "../row-keys.ts";
 import {
   arrange,
   defaultSortOf,
@@ -82,6 +83,27 @@ const foldedGroups = "agention.sessions.folded-groups";
 const waitingFold = "waiting";
 const foldedAgents = "agention.sessions.folded-agents";
 
+// Whether the view, as arranged, folds its sessions under headers: grouped
+// by session group or by agent, not by session.
+export const foldsUnderHeaders = (view: SessionsView) => view.group !== "session";
+
+// useWholeFolds gives the view's Fold all and Unfold all, which fold and
+// unfold every group's and agent's header, under every grouping, as this
+// browser keeps their folds, Waiting for approval keeping its own.
+export function useWholeFolds(): WholeFolds {
+  return {
+    foldAll: () => {
+      beforeFoldingAll();
+      foldAllUnder(foldedGroups, [waitingFold]);
+      foldAllUnder(foldedAgents);
+    },
+    unfoldAll: () => {
+      unfoldAllUnder(foldedGroups, [waitingFold]);
+      unfoldAllUnder(foldedAgents);
+    },
+  };
+}
+
 // The views' parts SessionFolds and AgentFolds pass down: reloading the
 // view, and opening the new-thread sheet or a picker organizing sessions.
 export interface Handlers {
@@ -110,14 +132,18 @@ const groupLabel: Record<SessionGrouping, string> = {
 
 // SessionsHead holds the view's sort, beside the checkbox reversing it, and
 // its grouping, as the thread list's head does, the sort and the grouping
-// marked while set to anything but their defaults. Choosing another sort takes it in its own
-// direction; another grouping keeps the sort while it offers it.
+// marked while set to anything but their defaults, then, while the sessions
+// fold under headers, Fold all and Unfold all. Choosing another sort takes
+// it in its own direction; another grouping keeps the sort while it offers
+// it.
 export function SessionsHead({
   view,
   choose,
+  whole,
 }: {
   view: SessionsView;
   choose: (view: SessionsView) => void;
+  whole: WholeFolds;
 }) {
   const { sort } = view;
   return (
@@ -155,6 +181,7 @@ export function SessionsHead({
           choose(regrouped(view, sessionGroupings.find((each) => each === value) ?? view.group))
         }
       />
+      {foldsUnderHeaders(view) && <FoldAllButtons {...whole} />}
     </div>
   );
 }

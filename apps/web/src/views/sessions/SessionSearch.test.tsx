@@ -204,7 +204,21 @@ describe("the Sessions tab's search", () => {
     expect(box().getAttribute("aria-expanded")).toBe("false");
     expect(document.activeElement).toBe(box());
     press("Escape");
-    expect(document.activeElement).toBe(document.querySelector(".session-lead"));
+    // Onto the first header or row, where the rows' keys go on.
+    expect(document.activeElement).toBe(document.querySelector(".fold-toggle, .session-lead"));
+  });
+
+  it("leaves for the first header with the list folded whole", async () => {
+    for (const key of ["agention.sessions.folded-groups", "agention.sessions.folded-agents"]) {
+      window.localStorage.setItem(key, JSON.stringify({ all: "folded", except: [] }));
+    }
+    serve();
+    renderAt("/sessions");
+    await waitFor(() => expect(document.querySelector(".fold-toggle")).not.toBeNull());
+    expect(document.querySelector(".session-lead")).toBeNull();
+    box().focus();
+    press("Escape");
+    expect(document.activeElement).toBe(document.querySelector(".fold-toggle"));
   });
 
   it("puts focus in the box on /", async () => {

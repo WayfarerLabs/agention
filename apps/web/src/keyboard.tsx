@@ -14,6 +14,7 @@ import { anyMenuOpen, Sheet } from "./components.tsx";
 import { useDeviceChoice } from "./device.ts";
 import { Link, navigate, useLocation } from "./router.tsx";
 import { openSavedViews } from "./saved-views.ts";
+import { focusOnStop } from "./views/row-keys.ts";
 
 // Keyboard shortcuts: single keys, in the manner of mail and code-review
 // tools, that act only while focus is outside a text field, an open menu and
@@ -45,6 +46,17 @@ import { openSavedViews } from "./saved-views.ts";
 // two places the same way: the rows' keys reach across, j and k moving
 // through the rows from the session's pane, though o acts only on a row
 // that holds focus, and the session's keys do not.
+//
+// The lists' keys that fold, h, l, and z then a, act only on the header or
+// row holding focus, as o does (views/row-keys.ts), so from the thread or
+// the session beside the list they do nothing, and never fold the list from
+// under what is being read; z then m and z then r, which fold and unfold the
+// whole list, reach across as j and k do. The arrow keys stand in for the
+// letters that move and fold, but only while focus is on a header or a row
+// of a list (heldToStops): anywhere else, in the pane beside the list, on the
+// page, in a field, a select, or on the divider between the panes, they keep
+// doing what the browser does with them, scrolling or moving a cursor, a
+// choice, or the divider, so they never reach across.
 
 // Where a shortcut acts: anywhere, on the thread list, on a thread's page,
 // on the sessions' rows, on a session's page, or within the text fields of
@@ -108,7 +120,8 @@ export interface Shortcut {
   // meant to stop; those that mark threads, which would otherwise mark the
   // selection and then, as it clears, the current row's thread too; and
   // those that send, which would otherwise send again after a send that
-  // failed.
+  // failed; and those that open, fold, or unfold a header, which would
+  // otherwise fold one level after another, or flip a header back and forth.
   once?: true;
 }
 
@@ -121,8 +134,16 @@ export const shortcuts = {
   goSessions: { place: "Anywhere", keys: ["g s"], description: "Go to Sessions" },
   goSettings: { place: "Anywhere", keys: ["g ,"], description: "Go to Settings" },
   goSavedViews: { place: "Anywhere", keys: ["g v"], description: "Go to saved views" },
-  nextThread: { place: "Thread list", keys: ["j"], description: "Move to the next thread" },
-  previousThread: { place: "Thread list", keys: ["k"], description: "Move to the previous thread" },
+  nextThread: {
+    place: "Thread list",
+    keys: ["j", "ArrowDown"],
+    description: "Move to the next thread or header",
+  },
+  previousThread: {
+    place: "Thread list",
+    keys: ["k", "ArrowUp"],
+    description: "Move to the previous thread or header",
+  },
   nextNeeding: {
     place: "Thread list",
     keys: ["n"],
@@ -133,7 +154,36 @@ export const shortcuts = {
     keys: ["N"],
     description: "Move to the previous thread that is unread or blocked on you",
   },
-  openThread: { place: "Thread list", keys: ["o"], description: "Open the thread" },
+  openThread: {
+    place: "Thread list",
+    keys: ["o"],
+    description: "Open the thread, or fold or unfold the header",
+    once: true,
+  },
+  unfoldHeader: {
+    place: "Thread list",
+    keys: ["l", "ArrowRight"],
+    description: "Unfold the header, or once unfolded, move to the first thing under it",
+    once: true,
+  },
+  foldHeader: {
+    place: "Thread list",
+    keys: ["h", "ArrowLeft"],
+    description: "Fold the header, or once folded, or from a thread, move to the header above",
+    once: true,
+  },
+  toggleHeader: {
+    place: "Thread list",
+    keys: ["z a"],
+    description: "Fold or unfold the header, or the thread's header",
+    once: true,
+  },
+  foldAll: { place: "Thread list", keys: ["z m"], description: "Fold all of the list's headers" },
+  unfoldAll: {
+    place: "Thread list",
+    keys: ["z r"],
+    description: "Unfold all of the list's headers",
+  },
   toggleSelected: {
     place: "Thread list",
     keys: ["x"],
@@ -210,18 +260,47 @@ export const shortcuts = {
   },
   nextSession: {
     place: "Session list",
-    keys: ["j"],
-    description: "Move to the next session or registration waiting",
+    keys: ["j", "ArrowDown"],
+    description: "Move to the next session, registration waiting, or header",
   },
   previousSession: {
     place: "Session list",
-    keys: ["k"],
-    description: "Move to the previous session or registration waiting",
+    keys: ["k", "ArrowUp"],
+    description: "Move to the previous session, registration waiting, or header",
   },
   openSession: {
     place: "Session list",
     keys: ["o"],
-    description: "Open the session or registration",
+    description: "Open the session or registration, or fold or unfold the header",
+    once: true,
+  },
+  unfoldSessionHeader: {
+    place: "Session list",
+    keys: ["l", "ArrowRight"],
+    description: "Unfold the header, or once unfolded, move to the first thing under it",
+    once: true,
+  },
+  foldSessionHeader: {
+    place: "Session list",
+    keys: ["h", "ArrowLeft"],
+    description: "Fold the header, or once folded, or from a row, move to the header above",
+    once: true,
+  },
+  toggleSessionHeader: {
+    place: "Session list",
+    keys: ["z a"],
+    description: "Fold or unfold the header, or the row's header",
+    once: true,
+  },
+  foldAllSessions: {
+    place: "Session list",
+    keys: ["z m"],
+    description: "Fold all of the groups and agents",
+  },
+  unfoldAllSessions: {
+    place: "Session list",
+    keys: ["z r"],
+    description: "Unfold all of the groups and agents",
   },
   findSession: {
     place: "Session list",
@@ -325,6 +404,23 @@ function stepMatches(step: string, event: KeyboardEvent | ReactKeyboardEvent): b
 }
 
 const stepsOf = (key: string) => key.split(" ");
+
+// The keys that act only while focus is on a header or a row of a list, and
+// never with Shift held, since elsewhere, and with Shift, the browser uses
+// them.
+const heldToStops = new Set(["ArrowDown", "ArrowUp", "ArrowLeft", "ArrowRight"]);
+
+// alone says whether a key alone, one step, is the key pressed, where it
+// acts.
+const alone = (steps: string[], event: KeyboardEvent) => {
+  const [step] = steps;
+  return (
+    steps.length === 1 &&
+    step !== undefined &&
+    stepMatches(step, event) &&
+    (!heldToStops.has(step) || (!event.shiftKey && focusOnStop()))
+  );
+};
 
 // The first keys of the shortcuts of two keys.
 const prefixes = new Set(
@@ -540,7 +636,7 @@ export function KeyboardProvider({ children }: { children: ReactNode }) {
           const steps = stepsOf(key);
           const [first, second] = steps;
           return before === undefined
-            ? steps.length === 1 && first !== undefined && stepMatches(first, event)
+            ? alone(steps, event)
             : first === before && second !== undefined && stepMatches(second, event);
         });
         return matches
@@ -600,6 +696,10 @@ const keyNames: Record<string, string> = {
   "Control+Enter": "Ctrl+Enter",
   "Meta+Enter": "Cmd+Enter",
   "1-9": "1 to 9",
+  ArrowDown: "Down",
+  ArrowUp: "Up",
+  ArrowLeft: "Left",
+  ArrowRight: "Right",
 };
 
 // Keys names a shortcut's keys, any one of which does it, each of two keys
