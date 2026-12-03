@@ -222,8 +222,8 @@ function Navigation({ route }: { route: Route }) {
 // Each tab's badge counts what waits on the operator that its view clears,
 // while anything does: on Threads, the unread threads, which reading or
 // archiving clears; on Sessions, the registrations waiting for approval,
-// which deciding clears, and the live sessions whose bridge the server
-// refuses for its version, which the notice on each says how to fix.
+// which deciding clears, and the sessions with an error among their
+// problems, which the notice on each open session says how to fix.
 function UnreadThreadsBadge() {
   const threads = useAttention()?.data?.unread_threads ?? 0;
   return <Badge count={threads} spoken={plural(threads, "unread thread")} />;
@@ -232,14 +232,14 @@ function UnreadThreadsBadge() {
 function SessionsBadge() {
   const counts = useAttention()?.data;
   const registrations = counts?.pending_registrations ?? 0;
-  const refused = counts?.refused_bridges ?? 0;
+  const errors = counts?.failing_sessions ?? 0;
   const spoken = [
     ...(registrations === 0
       ? []
       : [`${plural(registrations, "registration")} waiting for approval`]),
-    ...(refused === 0 ? [] : [`${plural(refused, "session")} whose bridge the server refuses`]),
+    ...(errors === 0 ? [] : [`${plural(errors, "session")} with an error`]),
   ];
-  return <Badge count={registrations + refused} spoken={spoken.join(", ")} />;
+  return <Badge count={registrations + errors} spoken={spoken.join(", ")} />;
 }
 
 function Badge({ count, spoken }: { count: number; spoken: string }) {

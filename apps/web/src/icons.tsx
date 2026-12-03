@@ -11,7 +11,8 @@ import { Spoken } from "./format.tsx";
 // Symbols are under the Apache License 2.0, whose text is in
 // apps/web/third-party/material-symbols/LICENSE. The paths share Material's
 // grid, 960 units across with its origin at the bottom left, and are filled
-// in the text's color. Each icon is decoration beside text or an accessible
+// in the text's color. One icon is filled rather than outlined, as its own
+// comment says. Each icon is decoration beside text or an accessible
 // name its control carries, so it is hidden from assistive technology.
 
 const paths = {
@@ -47,6 +48,12 @@ const paths = {
   // A bookmark, for the saved views: bookmark.
   bookmark:
     "M191.87-107.8v-649.33q0-37.78 26.61-64.39t64.39-26.61h394.26q37.78 0 64.39 26.61t26.61 64.39v649.33L480-231.15 191.87-107.8Zm91-138.5L480-330.87l197.13 84.57v-510.83H282.87v510.83Zm0-510.83h394.26-394.26Z",
+  // A triangle holding an exclamation mark, for a session's problems,
+  // filled so it stands out from every other mark, as Settled's flag is:
+  // warning, from the same commit's
+  // symbols/web/warning/materialsymbolsoutlined/warning_wght500fill1_24px.svg.
+  problem:
+    "M33.07-115.93 480-888.13l446.93 772.2H33.07ZM480-240.72q17.24 0 29.22-11.98 11.98-11.97 11.98-29.21 0-17.24-11.98-29.1-11.98-11.86-29.22-11.86t-29.22 11.86q-11.98 11.86-11.98 29.1 0 17.24 11.98 29.21 11.98 11.98 29.22 11.98ZM440-360h80v-197.37h-80V-360Z",
   // A check mark, for what a picker has chosen, a copy that landed, and a
   // suggested answer picked: check.
   check: "M382-232.35 146.35-468l64.89-64.89L382-362.13l366.76-366.76L813.65-664 382-232.35Z",
@@ -118,21 +125,21 @@ export function Icon({ name }: { name: IconName }) {
 
 // Mark is an icon that says something, such as that a thread is unread: the
 // icon, what it says for assistive technology and as a tooltip, and, when
-// given, a short text the eye reads beside it, such as how many are unread.
-// An accented mark draws the eye.
+// given, a short text the eye reads beside it, such as how many are unread,
+// in the text's own muted color or a tone's.
 export function Mark({
   icon,
   label,
   shown,
-  accent = false,
+  tone,
 }: {
   icon: IconName;
   label: string;
   shown?: string | number | undefined;
-  accent?: boolean;
+  tone?: "accent" | "warning" | "danger" | undefined;
 }) {
   return (
-    <span className={accent ? "mark accent" : "mark"} title={label}>
+    <span className={tone === undefined ? "mark" : `mark ${tone}`} title={label}>
       <Icon name={icon} />
       {shown === undefined ? (
         <span className="visually-hidden">{label}</span>
@@ -159,7 +166,7 @@ export function SettledFlag({ children }: { children: ReactNode }) {
 // has not read: the closed envelope with how many, or the open envelope.
 export function UnreadCount({ unread }: { unread: number }) {
   return unread > 0 ? (
-    <Mark icon="unread" label={`${unread} unread`} shown={unread} accent />
+    <Mark icon="unread" label={`${unread} unread`} shown={unread} tone="accent" />
   ) : (
     <Mark icon="read" label="Read" />
   );

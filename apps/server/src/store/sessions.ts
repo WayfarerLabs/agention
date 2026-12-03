@@ -26,7 +26,7 @@ import { invalidInput, notAllowed } from "../errors.ts";
 import { authorizeScope, type Identity } from "../identity.ts";
 import { findOperator, sessionActorId } from "./directory.ts";
 import { decodeCursor, encodeCursor } from "./opaque-cursors.ts";
-import { bridgeVersionOf } from "./presence.ts";
+import { bridgeVersionOf, problemsOf } from "./presence.ts";
 import type { Store } from "./store.ts";
 import { pageOf, quietOf, threadsSeen, viewerAndCutoff } from "./thread-reads.ts";
 import { authorizeSession, type SessionTarget } from "./threads.ts";
@@ -493,6 +493,7 @@ export function listSessions(store: Store, identity: Identity, query: SessionsQu
       threads: threads.get(row.id) ?? { total: 0, unread: 0, stranded: 0, settled: 0 },
       open_asks: asks.get(row.id) ?? { count: 0, blocking_count: 0 },
       ...(row.bridge_version === null ? {} : { bridge_version: row.bridge_version }),
+      problems: problemsOf(row.bridge_version ?? undefined),
     });
     const last = page.rows.at(-1);
     return {
