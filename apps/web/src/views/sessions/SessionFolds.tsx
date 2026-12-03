@@ -74,8 +74,10 @@ export type Organizing = { opener: HTMLElement | null } & (
   | { kind: "tags"; agent: string; session?: SessionSummary; tags: string[] }
 );
 
-// Where this browser keeps its folds: the groups and agents folded, the
-// registrations waiting among the groups, by a key no group's id is.
+// Where this browser keeps its folds, every header starting unfolded: the
+// groups and agents folded, or, once Fold all folded them all, those
+// unfolded on their own since (device.ts, useFolds), the registrations
+// waiting among the groups, by a key no group's id is.
 const foldedGroups = "agention.sessions.folded-groups";
 const waitingFold = "waiting";
 const foldedAgents = "agention.sessions.folded-agents";
@@ -196,7 +198,7 @@ export function WaitingFold({
         </span>
       }
       className="waiting-fold"
-      folded={folds.has(waitingFold)}
+      folded={folds.folded(waitingFold)}
       toggle={() => folds.toggle(waitingFold)}
     >
       <ul className="session-rows">
@@ -277,7 +279,7 @@ export function SessionFolds({
             group={group}
             agents={held}
             truncated={truncated}
-            folded={folds.has(key)}
+            folded={folds.folded(key)}
             toggle={() => folds.toggle(key)}
             moves={
               moving && group !== undefined && shown.includes(group.id)
@@ -520,7 +522,7 @@ function AgentFolds({
             }
           />
         }
-        folded={folds.has(fold)}
+        folded={folds.folded(fold)}
         toggle={() => folds.toggle(fold)}
       >
         <ul className="session-rows">
