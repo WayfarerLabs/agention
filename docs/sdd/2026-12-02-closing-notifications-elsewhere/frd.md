@@ -1,6 +1,6 @@
 # Closing notifications elsewhere: Functional Requirements
 
-- Status: Draft, for the operator's acceptance and rulings on its open questions.
+- Status: Accepted by the operator 2026-12-03, with Q1, Q2, and Q3 ruled (rulings 1 to 4).
 - Date: 2026-12-02
 - Repository: `WayfarerLabs/agention`, which holds this SDD; paths below are relative to its root
 - Ownership: the operator owns these requirements. The effort lead owns the HLA, plan, and LLDs and
@@ -35,7 +35,7 @@ change in what they can call.
   when it next comes online otherwise.
 - **C2.** A thread stops needing the operator when the operator reads it or archives it through the
   message that notified, from any device or with an API key; when an agent's later message leaves it
-  kept by no view that notifies, such as an ask withdrawn; and, by Q3, when it is Settled.
+  kept by no view that notifies, such as an ask withdrawn; and, by Q3's ruling, when it is Settled.
 - **C3.** A close is sent once for each notification, as it stops needing the operator, and only to
   devices that can close it; a device that accepts the notification only after that is sent its
   close again.
@@ -47,7 +47,7 @@ change in what they can call.
 - **S1.** Where another Agention notification is still showing on the device, the thread's simply
   goes away.
 - **S2.** Where it was the last one showing, browsers require a push to leave something on screen,
-  and what it leaves is the operator's ruling on Q1.
+  and the device leaves only what the browser shows by itself (Q1's ruling).
 - **S3.** Closing never makes a sound or vibrates.
 
 ### Compatibility, privacy, and engineering
@@ -76,12 +76,12 @@ change in what they can call.
 ## Definition of done
 
 The operator reads a thread on the desktop, and its notification on their Android phone closes
-within seconds; the same for archiving, an agent withdrawing the blocking ask that notified, and, by
-Q3, settling. A phone whose web UI has not loaded since the upgrade shows nothing new. Checked on
-the operator's Android phone and Chrome on Windows, with Edge on Windows recorded as its known gap
-if its push channel still fails.
+within seconds; the same for archiving, an agent withdrawing the blocking ask that notified, and
+settling. A phone whose web UI has not loaded since the upgrade shows nothing new. Checked on the
+operator's Android phone and Chrome on Windows, with Edge on Windows recorded as its known gap if
+its push channel still fails.
 
-## Open questions
+## Questions ruled
 
 - **Q1. The last notification on a device.** When the closed notification is the last one showing,
   the device must show something unless an Agention tab is visible there. The choices:
@@ -94,19 +94,32 @@ if its push channel still fails.
     later).
   - **Replace it with a quiet one.** A silent "No longer needs you" from Agention each time, which
     never spends the allowance but always stays until swiped. Asked in Agention thread 421.
+  - Ruled: close it (ruling 1).
 - **Q2. Notifying again after falling out.** When an agent's message leaves a notified thread kept
   by no notifying view, its notification closes. If a later message makes it match again, such as
   the agent posting a new blocking ask, should it notify again (recommended), or stay quiet until
   the operator reads it? Notifying again means an agent that posts and withdraws asks repeatedly
   alerts each time; staying quiet means the new ask arrives silently, and needs a second mark, that
   the thread fell out, cleared only by a read or archive. ADR 0008 says a thread notifies once until
-  read or archived, so notifying again is recorded in the new ADR.
+  read or archived, so notifying again is recorded in the new ADR. Ruled: notify again (ruling 3).
 - **Q3. Settling.** The settled threads FRD (S12) has an agent's settling message notify through a
   view without the Settled filter, while the operator's ruling 14 on notifications closes a Settled
   thread's notification on the device where the web UI is open. Should a settling message close the
   thread's notifications everywhere and never notify (recommended, amending S12 to match ruling 14),
-  or follow the views, closing only where every notifying view hides Settled threads?
+  or follow the views, closing only where every notifying view hides Settled threads? Ruled: close
+  everywhere and never notify, amending S12 (ruling 4).
 
 ## Operator rulings, 2026-12-02 onward
 
-None yet.
+Answers in Agention (thread 421 of `agention-claude/agention-claude`, 2026-12-03), transcribed:
+
+1. Q1: "Close it, accept the fallback (Recommended)" to "If #234 part 2 goes ahead: when the closed
+   notification is the last one on a device, close it and accept Chrome's occasional generic quiet
+   message, or always replace it with a quiet one?"
+2. Acceptance: "Accept" to "Accept the design for closing notifications on your other devices
+   (#261), including API keys' reads and archives closing your notifications?"
+3. Q2: "Notify again (Recommended)" to "after a thread's notification closes because it fell out of
+   your notifying views, should a later matching message notify again?"
+4. Q3: "Close everywhere, never notify (Recommended)" to "what should an agent's settling message do
+   to notifications?" This amends the settled threads FRD's S12, which had an agent's settling
+   message notify through a view without the Settled filter.

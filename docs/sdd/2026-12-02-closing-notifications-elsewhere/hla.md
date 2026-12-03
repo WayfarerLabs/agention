@@ -2,7 +2,7 @@
 
 <!-- cspell:ignore deprioritizing -->
 
-- Status: Draft, with the [FRD](frd.md).
+- Status: Accepted with the [FRD](frd.md), 2026-12-03.
 - Date: 2026-12-02
 - Builds on: the notifications design as shipped (`docs/architecture.md` "Notifications" and
   "Closing notifications", ADR 0008), and agention#243's closing on the device.
@@ -17,7 +17,7 @@
 | Old workers                | Never sent a close: a device states its worker's ability on turn-on        |
 | A newer notification       | Never closed by an older close, on the server or the device                |
 | On the wire                | The same headers and padded size as a notification; no `Topic`             |
-| The last notification      | Per FRD Q1, one behavior built                                             |
+| The last notification      | Closed like any other; the browser shows its own fallback (FRD Q1)         |
 | Agents and the general API | No new route; an API key's read or archive closes, as a recorded crossing  |
 
 ## Server
@@ -45,9 +45,8 @@ accepts (FRD Q1).
    early while the mark is set. It now runs the check's existing `threadKept` loop for a marked
    thread too, and when no notifying view keeps it, clears the mark and returns a close. By FRD Q2,
    a later matching message then notifies again.
-3. **Settled.** By FRD Q3: either the check treats a settling message as closing its thread (and
-   never as notifying), or Settled is only ever a case of falling out, where every notifying view
-   hides Settled threads.
+3. **Settled.** By FRD Q3's ruling, the check treats a settling message as closing its thread
+   everywhere, never as notifying, whatever the views' filters.
 
 `clearNotified`, the sender's own clearing when no device accepted a notification, never sends a
 close. On shutdown the sender now clears only a notification no device has accepted yet, so a mark
@@ -82,9 +81,8 @@ nor the general API see a change.
 
 A notification's data gains its message's sequence. On a close, the worker finds its notifications
 with the thread's tag whose sequence is at or below the close's, and closes them, within the push
-event's `waitUntil`. Then, by FRD Q1, either nothing more (the browser's allowance covers a push
-that leaves nothing showing), or, where none remains, a silent notification with the same tag saying
-the thread no longer needs the operator. Only the ruled behavior is built.
+event's `waitUntil`. By FRD Q1's ruling, it shows nothing more, even where none remains: the
+browser's allowance covers a push that leaves nothing showing.
 
 A notification from a worker that predates sequences carries none; a close treats it as older. One
 shown by a worker from before thread numbers is tagged by session and number

@@ -1,13 +1,12 @@
 # Closing notifications elsewhere: Plan
 
-- Status: Draft, with the [FRD](frd.md); nothing is built until the operator accepts the FRD and
-  rules on its Q1, Q2, and Q3.
+- Status: Accepted with the [FRD](frd.md), 2026-12-03.
 - Date: 2026-12-02
 - Delivery: this design as one pull request; the build as one more, once accepted, with its LLD.
 
 ## P0: Design
 
-- [ ] The operator accepts the FRD and rules on Q1, Q2, and Q3.
+- [x] The operator accepts the FRD and rules on Q1, Q2, and Q3.
 - [ ] `push-lld.md`: the migration, the clearing statements' returns and the after-commit list, the
       check's new outcomes, the close's payload and its padding, what "still wanted" reads, the
       sender's shutdown change, the device input's new field and the page's question, and the
