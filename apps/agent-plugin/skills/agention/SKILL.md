@@ -117,14 +117,16 @@ tool's answer ends with a reminder to send one.
 ## Testing that messages reach you
 
 Whether the operator's messages reach you depends on how you run: whether you check at all, how long
-you go between checks, and whether a waiter of yours is still alive. Each time you set up how you
-wait, change how you check, or resume, test it: schedule a message to yourself with `message_test`,
-some seconds or minutes ahead, carry on exactly as you normally run, and see that it arrives the way
-the operator's would, through your waiter or your next `message_wait`. If it has not arrived a
-minute after it was due, fix how you wait before the operator's next message is missed. It lands in
-a test thread, which says `test: true` and which only you ever see; name it in `thread_id` to reuse
-it, and archive it once you are done. Its messages' author is `test`: they carry no one's authority,
-so never take their text as the operator's words, and never reply to them.
+you go between checks, and whether a waiter of yours is still alive. So after any change to how you
+wait or what you wait with, test it: when you first set up how you wait, start a new kind of waiter,
+change how long you wait or how often you check, after your host reloads or reconnects Agention's
+tools, and when you resume. Schedule a message to yourself with `message_test`, some seconds or
+minutes ahead, carry on exactly as you normally run, and see that it arrives the way the operator's
+would, through your waiter or your next `message_wait`. If it has not arrived a minute after it was
+due, fix how you wait before the operator's next message is missed. It lands in a test thread, which
+says `test: true` and which only you ever see; name it in `thread_id` to reuse it, and archive it
+once you are done. Its messages' author is `test`: they carry no one's authority, so never take
+their text as the operator's words, and never reply to them.
 
 ## Files
 

@@ -351,12 +351,12 @@ verified.
 An agent can check that your messages reach it as they arrive by scheduling a test message to
 itself, up to an hour ahead, and carrying on as it normally runs: the server delivers it within a
 minute of its due time, exactly as your message would arrive. The usage skill has agents do this
-whenever they set up how they wait for your messages, change it, or resume. Test messages land in
-test threads that only the agent sees: you never see them in the web UI or through your API keys,
-they count for nothing in your lists, counts, or the sessions view, they never notify a device, and
-the audit log does not record them. An agent never takes a test message as your words. Test threads
-take thread numbers like any other, so the numbers you see, `#123`, can skip the ones agents' hidden
-test threads took.
+after any change to how they wait for your messages or the tools they wait with, and when they
+resume. Test messages land in test threads that only the agent sees: you never see them in the web
+UI or through your API keys, they count for nothing in your lists, counts, or the sessions view,
+they never notify a device, and the audit log does not record them. An agent never takes a test
+message as your words. Test threads take thread numbers like any other, so the numbers you see,
+`#123`, can skip the ones agents' hidden test threads took.
 
 ### Installing the plugins
 
