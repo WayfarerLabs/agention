@@ -1,6 +1,6 @@
 # Folding: High-Level Architecture
 
-- Status: Draft, with the [FRD](frd.md).
+- Status: Accepted with the [FRD](frd.md), 2026-12-03.
 - Date: 2026-12-03
 - Builds on: the web UI's shared `Fold` header (`apps/web/src/components.tsx`), the folds a browser
   keeps (`useFolds`, `apps/web/src/device.ts`), the rows' keys (`apps/web/src/views/row-keys.ts`),

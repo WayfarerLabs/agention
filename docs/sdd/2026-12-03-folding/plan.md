@@ -1,15 +1,14 @@
 # Folding: Plan
 
-- Status: Draft, with the [FRD](frd.md); the operator ruled on Q1 and Q2 on 2026-12-03, and nothing
-  is built until the operator accepts the FRD.
+- Status: Accepted with the [FRD](frd.md), 2026-12-03.
 - Date: 2026-12-03
 - Delivery: this design as one pull request; the build as one more, once accepted. The HLA carries
   the design without an LLD.
 
 ## P0: Design
 
-- [ ] The operator accepts the FRD; rulings recorded verbatim in it.
-- [ ] On acceptance, the development contract names this effort as active.
+- [x] The operator accepts the FRD; rulings recorded verbatim in it.
+- [x] On acceptance, the development contract names this effort as active.
 
 ## P1: Build
 

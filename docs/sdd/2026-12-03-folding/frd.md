@@ -1,6 +1,6 @@
 # Folding: Functional Requirements
 
-- Status: Draft, for the operator's acceptance; Q1 and Q2 ruled 2026-12-03.
+- Status: Accepted by the operator 2026-12-03 (ruling 4).
 - Date: 2026-12-03
 - Repository: `WayfarerLabs/agention`, which holds this SDD; paths below are relative to its root
 - Ownership: the operator owns these requirements. The effort lead owns the HLA, plan, and LLDs and
@@ -142,3 +142,6 @@ Answers in Agention (thread 436 of `agention-claude/agention-claude`, 2026-12-03
    one selected.
 3. With ruling 2, verbatim: "Arrows should work as stand-ins for the vim bindings in all situations,
    too. Lmk if that's a problem."
+4. Acceptance: "Accept" for "Accept the folding design (#264) as it stands, including the three
+   decisions above?", the three being that the arrows act only while focus is on a header or row,
+   that **Waiting for approval** stays out of fold all, and where the two buttons go.
