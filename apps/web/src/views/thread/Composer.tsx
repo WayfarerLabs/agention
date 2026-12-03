@@ -25,6 +25,7 @@ import {
 } from "@wayfarerlabs/agention-api";
 import { useDeviceChoice, useDeviceOption } from "../../device.ts";
 import { DraftStatusLine } from "../../drafts/DraftStatus.tsx";
+import { settleDraftSend } from "../../drafts/send.ts";
 import { spentRefusal } from "../../drafts/sync.ts";
 import type { DraftState } from "../../drafts/draft-state.ts";
 import { sentWords } from "../../drafts/device.ts";
@@ -399,81 +400,53 @@ export function Composer({
     });
 
   const write = async (content: WriteContent) => {
-    // The draft as sent, which alone leaves it once the write lands.
-    const submitted = holder.snapshot().draft;
     const sentDetail = detail;
     const sentStaged = staged;
     const sentFiles = fileIds;
-    // The send's operation ends only by sent or resumed (answered), so
-    // whatever happens after the wait, the page is never left holding a send
-    // that is over.
-    let answered = false;
-    const settleWrite = async () => {
+    const written = await settleDraftSend(holder, files, sentFiles, async () => {
       // The write states the draft's revision, which it ends, keeping the
       // write's request id: the save waiting is cancelled, since what it would
       // save is being sent.
-      const outcome = await files.carry(
-        sentFiles,
-        async () => {
-          const forDraft = (requestId: string) => holder.forSend(requestId);
-          return writer.write(content, hold.newest, forDraft);
-        },
-        (ended) => ended !== undefined && "written" in ended,
+      const outcome = await writer.write(content, hold.newest, (requestId) =>
+        holder.forSend(requestId),
       );
-      // A send refused as spent never lands: the page reads its draft again,
-      // and the words go as a new write.
-      const spent = outcome !== undefined && "failed" in outcome && spentRefusal(outcome.failed);
-      if (outcome === undefined || !("written" in outcome)) {
-        answered = true;
-        holder.resumed({ spent });
-      }
-      if (outcome === undefined) {
-        return;
-      }
       if ("failed" in outcome) {
         expireRefused(files, outcome.failed, sentFiles);
-        if (spent) {
-          holder.readAgain();
-        }
-        return;
+        // A send refused as spent never lands: the page reads its draft again,
+        // and the words go as a new write.
+        return { kind: "resumed", spent: spentRefusal(outcome.failed) };
       }
       if ("stale" in outcome) {
         // Messages arrived after the point the draft was written against: the
         // draft stays as it is, and the composer offers them in place of
         // Send's answer.
         hold.refused(outcome.stale);
-        return;
+        return { kind: "resumed" };
       }
       wrote(outcome.written);
       draftsEnded.current += 1;
-      // Clear only what was sent: text typed meanwhile is a new draft, and so
-      // are files added meanwhile. The draft drops the files sent now too,
-      // before what is left of it is judged, rather than once the page next
-      // renders, which may be after it has gone.
-      files.sent(sentFiles);
-      holder.keepUnsent(submitted);
-      // The Details box folds with the detail it sent; one typed meanwhile
-      // stays in sight.
-      if (latest.current.detail === sentDetail) {
-        setDetailsShown(false);
-      }
-      // What the write did judges what is staged now, without a word: an
-      // answer picked again since to an ask it answered goes.
-      restage(content);
-      // What is left is a draft of its own, on the revision the write left.
-      hold.wrote(outcome.written);
-      answered = true;
-      holder.sent(outcome.draft);
+      return {
+        kind: "sent",
+        standing: outcome.draft,
+        value: outcome.written,
+        beforeSent: () => {
+          // The Details box folds with the detail it sent; one typed meanwhile
+          // stays in sight.
+          if (latest.current.detail === sentDetail) {
+            setDetailsShown(false);
+          }
+          // What the write did judges what is staged now, without a word: an
+          // answer picked again since to an ask it answered goes.
+          restage(content);
+          // What is left is a draft of its own, on the revision the write left.
+          hold.wrote(outcome.written);
+        },
+      };
+    });
+    if (written !== undefined) {
       const sent = sentStatus(sentStaged);
       setStatus(sent);
-      onward(sent, outcome.written);
-    };
-    try {
-      await settleWrite();
-    } finally {
-      if (!answered) {
-        holder.resumed();
-      }
+      onward(sent, written);
     }
   };
 
@@ -530,8 +503,9 @@ export function Composer({
   // discard ends the draft: what is staged, with what it loaded, the text,
   // the details and the files, whose uploads go once the server has ended it.
   const discard = async () => {
-    // A send on its way holds Discard, which the draft's holder would refuse.
-    if (held.operation !== undefined) {
+    // A send on its way or an unresolved conflict holds Discard, which the
+    // draft's holder would refuse.
+    if (held.operation !== undefined || held.status.kind === "conflict") {
       return;
     }
     draftsEnded.current += 1;
@@ -717,7 +691,12 @@ export function Composer({
             label="Discard draft"
             confirmLabel="Discard"
             question="Discard this draft, with what it stages and its files?"
-            disabled={writer.pending || loading || held.operation !== undefined}
+            disabled={
+              writer.pending ||
+              loading ||
+              held.operation !== undefined ||
+              held.status.kind === "conflict"
+            }
             onConfirm={() => void discard()}
           />
         )}

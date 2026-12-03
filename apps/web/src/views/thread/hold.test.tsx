@@ -697,4 +697,51 @@ describe("the draft's point and time", () => {
     expect(held.draft).not.toHaveProperty("basis_as_of");
     expect(held.all.filter((draft) => !threadDraft.safeParse(draft).success)).toEqual([]);
   });
+
+  it("clears showing warnings and stale refusal alert when a draft replacement arrives", () => {
+    let onReplaced: ((to: ThreadDraft) => void) | undefined;
+    const first = reply({
+      basis: 1,
+      staged: {
+        kind: "answers",
+        answers: [
+          {
+            ask: 1,
+            seq: 1,
+            labels: ["Keep", "Drop"],
+            answer: { picks: [], other: true, words: "draft A", declined: false },
+          },
+        ],
+      },
+    });
+    const holder = {
+      change: () => {},
+      listen: (events: { replaced?: (to: ThreadDraft) => void }) => {
+        onReplaced = events.replaced;
+        return () => {};
+      },
+      snapshot: () => ({ draft: first }),
+    } as unknown as DraftHolder<ThreadDraft>;
+    const loaded = [message(1, { asks: [ask()] }), message(2, { replaces: 1, text: "Revised" })];
+    const { result } = renderHook(() =>
+      useHold({
+        loaded,
+        last: 2,
+        shown: 2,
+        draft: first,
+        holder,
+        recording: false,
+        span: () => {},
+      }),
+    );
+    act(() => {
+      result.current.refused(2);
+      result.current.show();
+    });
+    expect(result.current.showing).toBeDefined();
+    expect(result.current.alert).toBe(true);
+    act(() => onReplaced?.(reply({ basis: 1, text: "draft B" })));
+    expect(result.current.showing).toBeUndefined();
+    expect(result.current.alert).toBe(false);
+  });
 });

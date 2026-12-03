@@ -147,8 +147,18 @@ export function ApproveForm({
   // else the proposed one, new, unless the agent has it, which leaves it to
   // choose.
   const proposedExists = sessionNames.includes(registration.proposed_session);
+  const sortedSessions = [...sessionNames].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+  const resolvedOnto: Destination | undefined =
+    onto?.existing && !sessionNames.includes(onto.session)
+      ? sortedSessions.length > 0
+        ? {
+            existing: true,
+            session: proposedExists ? registration.proposed_session : (sortedSessions[0] ?? ""),
+          }
+        : undefined
+      : onto;
   const target: Destination | undefined =
-    onto ?? (proposedExists ? undefined : { existing: false });
+    resolvedOnto ?? (proposedExists ? undefined : { existing: false });
   // The session the pickers start from: the existing one chosen, or, while
   // the agent has the proposed one and none is chosen, that one.
   const ownName =
@@ -536,7 +546,13 @@ function SessionFields({
   const [choice, setChoice] = useState<Choice | undefined>(
     names.length === 0 || !exists ? "new" : undefined,
   );
-  const [existing, setExisting] = useState(exists ? proposed : (names[0] ?? ""));
+  const [pickedExisting, setPickedExisting] = useState<string>();
+  const existing =
+    pickedExisting !== undefined && names.includes(pickedExisting)
+      ? pickedExisting
+      : exists
+        ? proposed
+        : (names[0] ?? "");
 
   return (
     <fieldset>
@@ -551,6 +567,7 @@ function SessionFields({
               checked={choice === "existing"}
               onChange={() => {
                 setChoice("existing");
+                setPickedExisting(existing);
                 onTarget({ existing: true, session: existing });
               }}
             />
@@ -562,7 +579,7 @@ function SessionFields({
             value={existing}
             disabled={choice !== "existing"}
             onChange={(event) => {
-              setExisting(event.target.value);
+              setPickedExisting(event.target.value);
               onTarget({ existing: true, session: event.target.value });
             }}
           >

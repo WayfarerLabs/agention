@@ -988,4 +988,34 @@ describe("the approval form", () => {
     );
     expect(approvals()).toEqual([]);
   });
+
+  it("keeps the chosen existing session pinned across a refresh that adds the proposed session", async () => {
+    let sessions = [{ agent: "builder", session: "b-session", credential_active: true }];
+    api.on("GET", "/registrations", () => ({ body: { registrations: [registration()] } }));
+    api.on("GET", "/sessions", () => ({ body: agentsOf(sessions) }));
+    api.on("POST", "/registrations/1/approve", { body: {} });
+    renderAt("/registrations/1");
+    const pending = await pendingCard();
+    const sessionGroup = within(pending).getByRole("group", { name: "Session" });
+    fireEvent.click(
+      within(sessionGroup).getByRole("radio", { name: "An existing session of builder" }),
+    );
+    const select = within(sessionGroup).getByRole<HTMLSelectElement>("combobox", {
+      name: "Existing session",
+    });
+    expect(select.value).toBe("b-session");
+    sessions = [
+      { agent: "builder", session: "b-session", credential_active: true },
+      { agent: "builder", session: "main", credential_active: true },
+    ];
+    window.dispatchEvent(new Event("focus"));
+    await waitFor(() => expect(select.options).toHaveLength(2));
+    expect(select.value).toBe("b-session");
+    fireEvent.click(within(pending).getByRole("button", { name: "Approve" }));
+    await waitFor(() => expect(approvals()).toHaveLength(1));
+    expect(approvals()[0]).toMatchObject({
+      agent: { name: "builder", existing: true },
+      session: { name: "b-session", existing: true },
+    });
+  });
 });

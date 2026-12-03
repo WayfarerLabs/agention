@@ -551,18 +551,15 @@ export function useWriter(target: ThreadTarget, onWritten: (reached?: number) =>
       }
       attempt.current.seenThrough = seenThrough;
       const { requestId } = attempt.current;
-      // A draft whose revision is in doubt and cannot be read refuses the
-      // write, which fails as any other would.
-      let draftRevision: number;
-      try {
-        draftRevision = await forDraft(requestId);
-      } catch (error) {
-        setFailure(error);
-        return { failed: error };
-      }
+      // Hold pending across async draft fencing as well as the POST so
+      // send-guards (navigation shortcuts, settle checkbox, dictation) stay
+      // locked while the send is underway.
       setPending(true);
       setFailure(undefined);
       try {
+        // A draft whose revision is in doubt and cannot be read refuses the
+        // write, which fails as any other would.
+        const draftRevision = await forDraft(requestId);
         const done = await request<WebWriteResult>("POST", threadPath(id, "/messages"), {
           csrf,
           body: {

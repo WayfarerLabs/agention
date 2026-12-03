@@ -42,6 +42,7 @@ function stateOf(kept: DeviceNotifications, blocked: boolean): string {
 function useBlocked(): boolean {
   const [blocked, setBlocked] = useState(false);
   useEffect(() => {
+    let active = true;
     let status: PermissionStatus | undefined;
     const follow = () => setBlocked(status?.state === "denied");
     if (navigator.permissions === undefined) {
@@ -50,13 +51,23 @@ function useBlocked(): boolean {
     }
     navigator.permissions.query({ name: "notifications" }).then(
       (found) => {
+        if (!active) {
+          return;
+        }
         status = found;
         follow();
         status.addEventListener("change", follow);
       },
-      () => setBlocked(Notification.permission === "denied"),
+      () => {
+        if (active) {
+          setBlocked(Notification.permission === "denied");
+        }
+      },
     );
-    return () => status?.removeEventListener("change", follow);
+    return () => {
+      active = false;
+      status?.removeEventListener("change", follow);
+    };
   }, []);
   return blocked;
 }

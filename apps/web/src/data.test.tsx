@@ -101,7 +101,7 @@ describe("useResource", () => {
     load,
     take,
   }: {
-    load: () => Promise<string>;
+    load: (signal: AbortSignal) => Promise<string>;
     take: (refresh: () => Promise<boolean>) => void;
   }) {
     const resource = useResource(load);
@@ -228,6 +228,82 @@ describe("useResource", () => {
       await vi.advanceTimersByTimeAsync(refreshInterval);
     });
     expect(load).toHaveBeenCalledTimes(3);
+  });
+
+  it("aborts superseded refreshes and in-flight loads on unmount", async () => {
+    const signals: AbortSignal[] = [];
+    const load = vi.fn((signal: AbortSignal) => {
+      signals.push(signal);
+      return new Promise<string>((_resolve, reject) => {
+        signal.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError")));
+      });
+    });
+    const rendered = render(
+      <SessionProvider>
+        <Probe load={load} />
+      </SessionProvider>,
+    );
+    await flush();
+    expect(signals).toHaveLength(1);
+    expect(signals[0]?.aborted).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
+    await flush();
+    expect(signals).toHaveLength(2);
+    expect(signals[0]?.aborted).toBe(true);
+    expect(signals[1]?.aborted).toBe(false);
+    rendered.unmount();
+    expect(signals[1]?.aborted).toBe(true);
+  });
+
+  it("settles an aborted superseded refresh with the outcome of its superseding refresh", async () => {
+    const controls: {
+      resolve: (value: string) => void;
+      reject: (error: Error) => void;
+    }[] = [];
+    const load = vi.fn(
+      (signal: AbortSignal) =>
+        new Promise<string>((resolve, reject) => {
+          controls.push({ resolve, reject });
+          signal.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError")));
+        }),
+    );
+    let refresh = (): Promise<boolean> => Promise.resolve(false);
+    render(
+      <SessionProvider>
+        <Holder load={load} take={(each) => (refresh = each)} />
+      </SessionProvider>,
+    );
+    await flush();
+    await act(async () => {
+      controls[0]?.resolve("initial");
+    });
+
+    // Superseding refresh succeeds -> aborted earlier refresh settles true.
+    let firstOutcome: boolean | undefined;
+    await act(async () => {
+      void refresh().then((ok) => {
+        firstOutcome = ok;
+      });
+      void refresh();
+    });
+    expect(firstOutcome).toBeUndefined();
+    await act(async () => {
+      controls[2]?.resolve("updated");
+    });
+    expect(firstOutcome).toBe(true);
+
+    // Superseding refresh fails -> aborted earlier refresh settles false.
+    let secondOutcome: boolean | undefined;
+    await act(async () => {
+      void refresh().then((ok) => {
+        secondOutcome = ok;
+      });
+      void refresh();
+    });
+    await act(async () => {
+      controls[4]?.reject(new Error("unreachable"));
+    });
+    expect(secondOutcome).toBe(false);
   });
 
   it("polls again once a load that got no answer gives up", async () => {

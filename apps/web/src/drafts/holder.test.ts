@@ -226,3 +226,158 @@ describe("saves", () => {
     Object.defineProperty(document, "visibilityState", { value: "visible", configurable: true });
   });
 });
+
+describe("discard and send conflict edge cases", () => {
+  it("refuses discard while an unresolved conflict stands, keeping the conflict and local draft", async () => {
+    api.keepDraft(key, reply({ text: "Remote" }));
+    type("Local edit");
+    Object.defineProperty(document, "visibilityState", { value: "hidden", configurable: true });
+    act(() => void document.dispatchEvent(new Event("visibilitychange")));
+    await waitFor(() => expect(holder.snapshot().status.kind).toBe("conflict"));
+    const outcome = await holder.discard();
+    expect(outcome).toBe("refused");
+    expect(holder.snapshot().status.kind).toBe("conflict");
+    expect(holder.snapshot().draft.text).toBe("Local edit");
+    expect(api.callsTo("POST", "/t/41/draft/discard")).toEqual([]);
+    Object.defineProperty(document, "visibilityState", { value: "visible", configurable: true });
+  });
+
+  it("drops discarded uploads when discard recovers from an own save-in-doubt", async () => {
+    const uploaded = {
+      kind: "uploaded" as const,
+      upload: "upload0123456789012345",
+      name: "shot.png",
+      size: 12,
+      type: "image/png",
+      expires_at: "2026-12-03T00:00:00.000Z",
+    };
+    const dropped: string[][] = [];
+    holder.listen({ dropped: (uploads) => dropped.push([...uploads]) });
+    // Simulate a save that lands on the server while its answer is lost.
+    let dropAnswer = true;
+    api.on("POST", "/t/41/draft", (call) => {
+      const { revision, draft } = call.body as { revision: number; draft: ThreadDraft };
+      if (revision !== api.standing(key).revision) {
+        return failure("conflict", "stale revision", { field: "revision" });
+      }
+      const standing = api.keepDraft(key, draft);
+      if (dropAnswer) {
+        dropAnswer = false;
+        throw new TypeError("network lost");
+      }
+      return { body: standing };
+    });
+    holder.change((current) => ({ ...current, text: "With file", files: [uploaded] }));
+    Object.defineProperty(document, "visibilityState", { value: "hidden", configurable: true });
+    act(() => void document.dispatchEvent(new Event("visibilitychange")));
+    await waitFor(() => expect(holder.snapshot().status.kind).toBe("pending"));
+    Object.defineProperty(document, "visibilityState", { value: "visible", configurable: true });
+    // Discarding hits conflict on the old base, recognizes the own save, saves empty, and drops the upload.
+    const outcome = await holder.discard();
+    expect(outcome).toBe("conflict");
+    await waitFor(() => expect(dropped.flat()).toContain(uploaded.upload));
+  });
+
+  it("leaves saving status when sent() follow-up fetch fails offline and retries on online", async () => {
+    let failRead = true;
+    api.on("GET", "/t/41/draft", () => {
+      if (failRead) {
+        throw new TypeError("offline");
+      }
+      const kept = api.drafts.get(key);
+      return {
+        body: {
+          ...api.standing(key),
+          ...(kept?.draft === undefined ? {} : { draft: kept.draft }),
+        },
+      };
+    });
+    const newer = api.keepDraft(key, reply({ text: "Newer remote" }));
+    await holder.forSend("send-2");
+    holder.keepUnsent(holder.snapshot().draft);
+    holder.sent(newer);
+    await waitFor(() => expect(holder.snapshot().status.kind).toBe("pending"));
+    failRead = false;
+    act(() => void window.dispatchEvent(new Event("online")));
+    await waitFor(() => expect(holder.snapshot().draft.text).toBe("Newer remote"));
+  });
+
+  it("retries fetch on online when not dirty after sent() follow-up fetch fails offline", async () => {
+    // Open a holder on a thread with no existing server draft (#live === false).
+    const freshKey = "t.42";
+    const fresh = new DraftHolder(
+      threadKey(42),
+      () => "csrf",
+      () => reply(),
+    );
+    fresh.start();
+    await settle();
+    try {
+      let failRead = true;
+      api.on("GET", "/t/42/draft", () => {
+        if (failRead) {
+          throw new TypeError("offline");
+        }
+        const kept = api.drafts.get(freshKey);
+        return {
+          body: {
+            ...api.standing(freshKey),
+            ...(kept?.draft === undefined ? {} : { draft: kept.draft }),
+          },
+        };
+      });
+      fresh.change((current) => ({ ...current, text: "Unsaved local" }));
+      const newer = api.keepDraft(freshKey, reply({ text: "Other device" }));
+      await fresh.forSend("send-fresh");
+      fresh.keepUnsent(fresh.snapshot().draft);
+      fresh.sent(newer);
+      await waitFor(() => expect(fresh.snapshot().status.kind).toBe("pending"));
+      failRead = false;
+      act(() => void window.dispatchEvent(new Event("online")));
+      await waitFor(() => expect(fresh.snapshot().draft.text).toBe("Other device"));
+      expect(api.callsTo("POST", "/t/42/draft")).toEqual([]);
+    } finally {
+      fresh.stop();
+    }
+  });
+
+  it("writes no empty copy when a stopped holder's discard fails offline on a never-saved draft", async () => {
+    const fresh = new DraftHolder(
+      threadKey(43),
+      () => "csrf",
+      () => reply(),
+    );
+    fresh.start();
+    await settle();
+    try {
+      const answer = held();
+      api.on("POST", "/t/43/draft/discard", async () => {
+        await answer.promise;
+        throw new TypeError("offline");
+      });
+      fresh.change((current) => ({ ...current, text: "Unsaved" }));
+      const discarding = fresh.discard();
+      fresh.stop();
+      await answer.release();
+      expect(await discarding).toBe("failed");
+      expect(copyNow(threadKey(43))).toBeUndefined();
+    } finally {
+      fresh.stop();
+    }
+  });
+
+  it("hands off unspent sends to saveGone when a stopped holder finishes discarding", async () => {
+    const answer = held();
+    api.on("POST", "/t/41/draft/discard", async () => {
+      await answer.promise;
+      return { body: api.keepDraft(key, undefined) };
+    });
+    await holder.forSend("send-owed");
+    holder.resumed();
+    const discarding = holder.discard();
+    holder.stop();
+    await answer.release();
+    expect(await discarding).toBe("discarded");
+    await waitFor(() => expect(api.spentSends.has("send-owed")).toBe(true), { timeout: 3000 });
+  });
+});
