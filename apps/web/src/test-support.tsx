@@ -703,6 +703,21 @@ export function installPasskeys(json: Record<string, unknown>) {
   return { FakePublicKeyCredential, credentials };
 }
 
+// Settings with voice on, through a key set in Settings, as a test serves
+// them for dictation to show.
+export const voiceOn = {
+  voice: {
+    on: true,
+    base_url: "https://api.openai.com/v1",
+    model: "gpt-transcribe",
+    prompt: null,
+    key: "set",
+    key_ending: "c3dE",
+    from_environment: [],
+    invalid: false,
+  },
+};
+
 // A recorder as a browser with MediaRecorder offers it, recording the types
 // given. Each recording delivers its data on stop, as a browser's last
 // dataavailable does: finalBytes of it, by default past the server's

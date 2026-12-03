@@ -146,6 +146,31 @@ describe("Settings' groups and tags", () => {
     );
   });
 
+  it("cancels a name form with Escape anywhere in it, as Cancel does, focus back on its opener", async () => {
+    await open();
+    const groups = list("Groups");
+    fireEvent.click(within(groups).getByRole("button", { name: "New group" }));
+    const name = within(groups).getByRole("textbox", { name: "New group's name" });
+    fireEvent.change(name, { target: { value: "Release" } });
+    expect(fireEvent.keyDown(name, { key: "Escape" })).toBe(false);
+    expect(within(groups).queryByRole("textbox", { name: "New group's name" })).toBeNull();
+    await waitFor(() =>
+      expect(document.activeElement).toBe(
+        within(groups).getByRole("button", { name: "New group" }),
+      ),
+    );
+    // From its buttons too, and on renaming.
+    const tag = row("Tag infra");
+    fireEvent.click(within(tag).getByRole("button", { name: "Rename" }));
+    fireEvent.keyDown(within(tag).getByRole("button", { name: "Save" }), { key: "Escape" });
+    expect(within(tag).queryByRole("textbox", { name: "New name" })).toBeNull();
+    await waitFor(() =>
+      expect(document.activeElement).toBe(within(tag).getByRole("button", { name: "Rename" })),
+    );
+    expect(posted("/groups")).toEqual([]);
+    expect(api.callsTo("POST", "/tags/infra/name")).toEqual([]);
+  });
+
   it("removes a group or a tag only once it asks", async () => {
     await open();
     api.on("POST", "/groups/4/remove", { body: {} });

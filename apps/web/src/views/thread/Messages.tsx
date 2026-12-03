@@ -507,6 +507,7 @@ function AskCard({
       draftsEnded={() => actions?.draftsEnded() ?? 0}
       onRecording={(active) => actions?.recording(ask.number, active)}
       onSend={() => actions?.send()}
+      onLeave={() => targets.card.current?.focus()}
       onGone={wordsGone}
     />
   );
@@ -665,10 +666,13 @@ function AskCard({
 // and dictation while voice is on, which puts its text at the field's caret
 // unless the composer's draft was discarded since the recording started, and
 // waits while the composer's message is on its way. It tells the card as a
-// recording starts and once none is left, its going away included. Its Send
-// shortcut sends as the composer's does, since the answer goes with the
-// composer's message. Going away with focus in it, it tells the card, from
-// its layout cleanup, which runs before React removes it from the page.
+// recording starts and once none is left, its going away included. Its
+// shortcuts act in the field and on its dictation controls alike, as the
+// composer's act on its whole form: Send sends as the composer's does, since
+// the answer goes with the composer's message, and Escape leaves for its card
+// (onLeave), where the thread's keys act again, as Escape leaves the composer
+// for its heading. Going away with focus in it, it tells the card, from its
+// layout cleanup, which runs before React removes it from the page.
 function OwnWords({
   box,
   id,
@@ -683,6 +687,7 @@ function OwnWords({
   draftsEnded,
   onRecording,
   onSend,
+  onLeave,
   onGone,
 }: {
   box: RefObject<HTMLTextAreaElement | null>;
@@ -698,12 +703,13 @@ function OwnWords({
   draftsEnded: () => number;
   onRecording: (active: boolean) => void;
   onSend: () => void;
+  onLeave: () => void;
   // Stable across renders, since a new one would tell the card on every
   // render while the field has focus.
   onGone: () => void;
 }) {
   const tools = useRef<HTMLDivElement>(null);
-  const keys = useFieldShortcuts("Ask card", { sendFromAsk: onSend });
+  const keys = useFieldShortcuts("Ask card", { sendFromAsk: onSend, leaveAskWords: onLeave });
   useLayoutEffect(() => {
     const field = box.current;
     return () => {
@@ -728,7 +734,7 @@ function OwnWords({
     },
   });
   return (
-    <>
+    <div onKeyDown={keys}>
       <textarea
         ref={box}
         id={id}
@@ -740,7 +746,6 @@ function OwnWords({
         aria-invalid={error === undefined ? undefined : true}
         aria-describedby={error === undefined ? undefined : `${id}-error`}
         onChange={(event) => onChange(event.target.value)}
-        onKeyDown={keys}
         onBlur={(event) => {
           // Moving to Dictate is not leaving the field.
           const to = event.relatedTarget;
@@ -761,7 +766,7 @@ function OwnWords({
           {dictation.said}
         </div>
       )}
-    </>
+    </div>
   );
 }
 

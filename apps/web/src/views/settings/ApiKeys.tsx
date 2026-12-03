@@ -5,7 +5,7 @@ import {
   type ApiKeySummary,
   maxApiKeys,
 } from "@wayfarerlabs/agention-api";
-import { useId, useLayoutEffect, useRef, useState } from "react";
+import { type KeyboardEvent, useId, useLayoutEffect, useRef, useState } from "react";
 import { request } from "../../api.ts";
 import {
   ConfirmButton,
@@ -17,6 +17,7 @@ import {
 } from "../../components.tsx";
 import { useAction, useResource } from "../../data.ts";
 import { DueTime, Time } from "../../format.tsx";
+import { useFieldShortcuts } from "../../keyboard.tsx";
 import { ApiKeyForm } from "./ApiKeyForm.tsx";
 import { RecentActivity } from "./AuditLog.tsx";
 import { needingRecent, RecentSignIn } from "./RecentSignIn.tsx";
@@ -39,6 +40,7 @@ const loadKeys = () => request<ApiKeyList>("GET", "/keys");
 export function ApiKeysSection({ focusHeading }: SectionProps) {
   const keys = useResource(loadKeys);
   const recentHint = useId();
+  const fieldKeys = useFieldShortcuts("Settings", { leaveSettingsField: focusHeading });
   return (
     <>
       <RecentSignIn
@@ -49,7 +51,14 @@ export function ApiKeysSection({ focusHeading }: SectionProps) {
         focusHeading={focusHeading}
       />
       <Loadable data={keys.data} failure={keys.failure} retry={keys.refresh}>
-        {(data) => <ApiKeys data={data} refresh={keys.refresh} recentHint={recentHint} />}
+        {(data) => (
+          <ApiKeys
+            data={data}
+            refresh={keys.refresh}
+            recentHint={recentHint}
+            fieldKeys={fieldKeys}
+          />
+        )}
       </Loadable>
     </>
   );
@@ -64,10 +73,14 @@ function ApiKeys({
   data,
   refresh,
   recentHint,
+  fieldKeys,
 }: {
   data: ApiKeyList;
   refresh: () => void;
   recentHint: string;
+  // The section's key handler for its text fields, whose Escape leaves for
+  // its heading (useFieldShortcuts).
+  fieldKeys: (event: KeyboardEvent) => void;
 }) {
   const fullHint = useId();
   const [creating, setCreating] = useState(false);
@@ -127,6 +140,7 @@ function ApiKeys({
           recent={data.recent}
           recentHint={recentHint}
           refresh={refresh}
+          fieldKeys={fieldKeys}
           onCreated={(key) => {
             setCreating(false);
             setCreated(key);

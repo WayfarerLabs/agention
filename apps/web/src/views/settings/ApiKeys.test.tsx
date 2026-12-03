@@ -323,6 +323,20 @@ describe("the API keys in Settings", () => {
     ]);
   });
 
+  it("leaves the name for the section's heading with Escape, keeping the form as it was", async () => {
+    await open(two);
+    startCreating("dashboard");
+    fireEvent.click(scopeBox("threads:read"));
+    const name = within(section()).getByLabelText<HTMLInputElement>("Name");
+    expect(fireEvent.keyDown(name, { key: "Escape" })).toBe(false);
+    expect(document.activeElement).toBe(
+      screen.getByRole("heading", { level: 2, name: "API keys" }),
+    );
+    expect(name.value).toBe("dashboard");
+    expect(scopeBox("threads:read").checked).toBe(true);
+    expect(api.callsTo("POST", "/keys")).toEqual([]);
+  });
+
   it("cancelling the form returns focus to Create an API key", async () => {
     await open(two);
     fireEvent.click(button("Create an API key"));

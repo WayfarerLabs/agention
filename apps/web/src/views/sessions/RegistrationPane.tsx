@@ -1,4 +1,5 @@
 import type { Registration } from "@wayfarerlabs/agention-api";
+import { useRef } from "react";
 import type { AgentList } from "../../api.ts";
 import { Loadable, PageHeading } from "../../components.tsx";
 import type { Resource } from "../../data.ts";
@@ -18,8 +19,9 @@ import { sessionKey } from "./SessionRow.tsx";
 // Each decision, or its refusal, reloads the view, and once that is done, an
 // approval goes on to the session it granted, and a rejection back to the
 // rows, in the registration's place in the history, unless the operator has
-// gone elsewhere since. A registration not waiting, as one decided or
-// expired since, says so.
+// gone elsewhere since. Escape in a name of its approval leaves for the
+// heading, where the session's keys act again. A registration not waiting,
+// as one decided or expired since, says so.
 export function RegistrationPane({
   id,
   waiting,
@@ -36,6 +38,7 @@ export function RegistrationPane({
   // sessions have.
   refresh: () => Promise<unknown>;
 }) {
+  const heading = useRef<HTMLHeadingElement>(null);
   const onDecided = async (registration: Registration | undefined) => {
     await refresh();
     const { pathname, search } = window.location;
@@ -65,13 +68,14 @@ export function RegistrationPane({
             </>
           ) : (
             <>
-              <PageHeading>
+              <PageHeading ref={heading}>
                 {sessionKey(registration.proposed_agent, registration.proposed_session)}
               </PageHeading>
               <PendingRegistration
                 registration={registration}
                 agents={sessions}
                 onDecided={onDecided}
+                onLeave={() => heading.current?.focus()}
               />
             </>
           );
@@ -91,10 +95,12 @@ function PendingRegistration({
   registration,
   agents,
   onDecided,
+  onLeave,
 }: {
   registration: Registration;
   agents: Resource<AgentList>;
   onDecided: (decided: Registration | undefined) => Promise<void>;
+  onLeave: () => void;
 }) {
   return (
     <article className="registration-page" aria-label={`Registration ${registration.code}`}>
@@ -109,7 +115,12 @@ function PendingRegistration({
           <Proposed registration={registration} proposal={proposalOf(registration, directory)} />
         )}
       </Loadable>
-      <ApproveForm registration={registration} agents={agents.data} onDecided={onDecided} />
+      <ApproveForm
+        registration={registration}
+        agents={agents.data}
+        onDecided={onDecided}
+        onLeave={onLeave}
+      />
     </article>
   );
 }
