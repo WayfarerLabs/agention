@@ -136,7 +136,7 @@ const writeStatusText =
   "Give state, with outcome beside stopped, and note to report your session's status with the " +
   "message, as session_update would, such as idle on your last message before you wait; " +
   "a write that reports none of them marks an idle session working.";
-const marksWorkingText = "Marks your session working if it was idle.";
+const marksWorkingText = "Marks your session working if it was idle, unless it is a test thread.";
 const linkingText =
   "Name the GitHub pull requests and branches a message is about in pull_requests and " +
   "branches, with their URLs whenever you have them; the thread rolls them up, and " +
