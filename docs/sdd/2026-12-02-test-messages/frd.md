@@ -1,6 +1,6 @@
 # Test messages: Functional Requirements
 
-- Status: Draft, awaiting the operator's acceptance.
+- Status: Accepted by the operator on 2026-12-03, with the changes in ruling 5.
 - Date: 2026-12-02
 - Repository: `WayfarerLabs/agention`, which holds this SDD; paths below are relative to its root
 - Ownership: the operator owns these requirements. The effort lead owns the HLA, plan, and LLDs and
@@ -44,9 +44,8 @@ answer says which thread the message will land in and when it is due.
 agent's session can schedule one: the operator's API keys cannot, and no session can schedule one to
 another session.
 
-**T3. A limit on what waits.** A session has at most 5 test messages scheduled and not yet
-delivered. Asking for another is refused, saying the limit and how many wait, and schedules nothing.
-Test messages are never cancelled; once delivered, they no longer count.
+**T3. No limit on what waits.** Nothing limits how many test messages a session has scheduled and
+not yet delivered (ruling 5). Test messages are never cancelled.
 
 ### Delivery
 
@@ -83,6 +82,12 @@ never stranded or ignored for the operator.
 carry no authority, reach no one but their own session, and are hidden from the operator, so
 recording them would only add noise. Refusals are recorded as any refused request is.
 
+### Guidance
+
+**T10. Agents are told to test.** The guidance shipped to agents tells them to check with a test
+message that messages reach them after any change in how they wait or the tooling they wait with
+(ruling 5).
+
 ### Engineering
 
 **E1. A new version of the general API.** Scheduling a test message, the test author kind and the
@@ -90,11 +95,10 @@ mark that a thread is a test thread arrive in the general API's next version, as
 guide requires. An agent whose bridge speaks an older version never sees a test thread or message
 (it cannot have scheduled one).
 
-**E2. Tests** cover T1 to T4's scheduling, refusals and limit; T4's delivery window, including a
-message that falls due while the server is down; T5 through `message_wait`, `since` and unread; T6's
-author kind; T7's refusals; T8 at every surface it names; T9; and E1's older version. A live run
-shows an agent on Claude Code scheduling a test message, carrying on, and receiving it through its
-waiter.
+**E2. Tests** cover T1 and T2's scheduling and refusals; T4's delivery window, including a message
+that falls due while the server is down; T5 through `message_wait`, `since` and unread; T6's author
+kind; T7's refusals; T8 at every surface it names; T9; and E1's older version. A live run shows an
+agent on Claude Code scheduling a test message, carrying on, and receiving it through its waiter.
 
 ## Out of scope
 
@@ -139,3 +143,10 @@ questions in message 3:
    described as "Tests the whole delivery path; builds on the nudge stack." (T5, T8)
 4. "When should this be built relative to the nudge stack?": "Build it first", described as
    "Implement now; the nudge stack renumbers after it." (Out of scope)
+5. Answered in Agention on 2026-12-03 (thread 434, message 10, 2026-12-03T04:18Z), to the lead's
+   question in message 6, "Accept the test-message requirements as drafted?": "Accept with changes",
+   with "Yeah, I don't think it's worth the complexity of enforcing a limit. I think the key is the
+   skill text encouraging the agent to use a test message to verify message receipt after any change
+   in its waiting approach/tooling. Beyond that, this sounds good." (T3, T10)
+6. Answered in the same message, to the lead's question in message 8, "Test threads take system-wide
+   thread numbers, so you may see gaps in #N. Acceptable?": "Gaps are fine".

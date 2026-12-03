@@ -37,8 +37,9 @@ flowchart LR
    time, and the registration that scheduled it, which the message records with the method
    `signed_request`. Scheduling inserts one; delivery deletes it and appends the message in the same
    transaction, under a request id holding the row's id, which `AUTOINCREMENT` never reuses, so a
-   message is delivered exactly once and never lost (T4). The count of a session's rows is T3's
-   limit.
+   message is delivered exactly once and never lost (T4). Nothing but the session's rate budget
+   limits its rows (T3): each is due within the hour, and what they deliver stays in threads only
+   the session sees, kept as any message is.
 4. **The delivery pass.** A timer runs a pass every 15 seconds, and once as the server starts, wired
    like the store's sweep in `cli.ts`: it delivers every row whose due time has come, oldest first,
    each in a transaction of its own so one failing row stays for the next pass without holding up
@@ -49,12 +50,11 @@ flowchart LR
 ## The general API (version 11)
 
 - **`scheduleTest`**: `POST /api/s/:agent/:session/tests`, body
-  `{delay_seconds, text?, thread_id?}`, answering `{thread_id, due_at, waiting}`, named `thread_id`
-  as every field pointing at a thread is. The policy admits only the session's own signed requests
-  (rule kind `agent`), so API keys and other sessions are refused (T2). It refuses a named thread
-  that is not one of the session's test threads, and a session already holding 5 due rows, as
-  `invalid_input` with the limit and the count, like the pending-files limit. Naming no thread, it
-  starts a test thread in the same transaction.
+  `{delay_seconds, text?, thread_id?}`, answering `{thread_id, due_at}`, named `thread_id` as every
+  field pointing at a thread is. The policy admits only the session's own signed requests (rule kind
+  `agent`), so API keys and other sessions are refused (T2). It refuses a named thread that is not
+  one of the session's test threads as `invalid_input`. Naming no thread, it starts a test thread in
+  the same transaction.
 - **Reads.** A message's `author` gains the `test` kind, and a thread summary and thread gain
   `test: true` for a test thread. Agents see test threads in `thread_list`, `thread_get` and
   `message_wait` like any other (T7).
@@ -101,9 +101,9 @@ unrecorded, with the reason. A refused schedule is recorded by the existing refu
 - **`message_test`**, a new tool in `apps/bridge/src/tools.ts`, maps to `scheduleTest`; its input
   schema comes from `packages/api` like the other tools'. It joins the released-bridge compatibility
   suite and the tools list in `docs/architecture.md`.
-- **The agention skill** gains a short section: schedule a test message after setting up how you
-  wait, carry on as you normally run, and check it arrives; a test message is never the operator's
-  words.
+- **The agention skill** gains a short section: schedule a test message after any change to how you
+  wait or what you wait with, and on resuming, carry on as you normally run, and check it arrives; a
+  test message is never the operator's words (T10).
 
 ## The nudge (ruling 3)
 

@@ -14,9 +14,9 @@
 
 - [x] Requirements drafted, with the operator's direction quoted and their answers recorded as
       rulings (thread 434 of `wf-agention-dev/wf-agention-apimcp`).
-- [ ] The operator accepts the FRD; rulings recorded verbatim in it.
+- [x] The operator accepts the FRD; rulings recorded verbatim in it (rulings 5 and 6, 2026-12-03).
 - [x] HLA and plan drafted and reviewed with the build, findings disposed (#263).
-- [ ] On acceptance, the development contract names this effort as active.
+- [x] On acceptance, the development contract names this effort as active.
 
 ## P1: test messages
 
@@ -52,6 +52,15 @@ Each box lands in the feature's pull request, with the docs its change makes tru
 - [x] Live run: an agent on Claude Code schedules a test message, carries on, and receives it
       through its waiter within a minute of its due time; the operator's web UI shows none of it
       (#263).
+
+The operator's acceptance (ruling 5) dropped T3's limit, which the boxes above record building, and
+added T10.
+
+- [x] The limit removed: `scheduleTest` schedules however many wait and its answer no longer counts
+      them; the docs that stated it updated (#263).
+- [x] T10: the agention skill, the `message_test` description and the operator guide have agents
+      test after any change to how they wait or what they wait with, and on resuming; the generated
+      plugins regenerated (#263).
 
 Done when: the definition of done in the FRD holds.
 
