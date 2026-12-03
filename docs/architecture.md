@@ -1478,8 +1478,9 @@ oldest.
   with the version that added to it, what an older answer leaves out (`olderAnswer` in
   `apps/server/src/http/operations.ts`), and the mount applies it to a request stating a version
   below that one; the web mount's answers are always at the server's own version, since the server
-  serves its own web UI. Version 11 added each session's `problems` to `listSessions` and
-  `failing_sessions` to `countAttention`.
+  serves its own web UI. Version 11 added each session's `problems` to `listSessions`,
+  `failing_sessions` to `countAttention`, and reading the audit log, its two operations and the
+  `audit:read` scope, which an older client never calls or reads.
 - **Refusals.** A request stating a version above the server's or below its oldest is refused as
   `unsupported_version`, status 400, before its body is read or the call's own authentication,
   naming the versions the server serves, never its release. Before refusing, the server reads only

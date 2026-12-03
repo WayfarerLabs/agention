@@ -153,9 +153,10 @@ Server:
       `Services.auditSinks`, which `agention serve` sets. Done when the state is right across
       failure, recovery, a restart and a forgotten cursor, and a marker in a sink's error message
       reaches no `audit_sinks` column.
-- [ ] The general API's version: P2 joins version 10 if it merges before a release serves 10, or
+- [x] The general API's version: P2 joins version 10 if it merges before a release serves 10, or
       else is version 11 with `oldest` 10, under CONTRIBUTING "The general API". Done when the pull
-      request states which, read from the releases at merge.
+      request states which, read from the releases at merge. v0.9.0 and v0.9.1 serve 10, so P2 joins
+      version 11, which #254 began, with `oldest` 10. (#245)
 
 Web UI:
 

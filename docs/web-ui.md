@@ -737,10 +737,10 @@ From the top:
   stopped, or its bridge has been refused since it stopped, when the bridge speaks another version
   of the server's API than the server's own:
 
-  - **Bridge older than the server**, a warning: the bridge can't use everything the server offers,
-    though it works. Update the Agention plugin on that agent's host to its newest release (or
-    `agention-mcp`, where it runs on its own), then restart the session; it can resume to keep its
-    conversation. The agent hears the same from its `register` call.
+  - **Bridge older than the server**, a warning: the bridge is older than the server, which may
+    offer more than it can use, though it works. Update the Agention plugin on that agent's host to
+    its newest release (or `agention-mcp`, where it runs on its own), then restart the session; it
+    can resume to keep its conversation. The agent hears the same from its `register` call.
   - **Bridge too old for the server**, an error: the server no longer serves the bridge's version
     and refuses its calls, as after upgrading the server past a plugin from before the general API.
     The fix is the same: update the plugin and restart the session.

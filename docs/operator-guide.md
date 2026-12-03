@@ -1165,14 +1165,16 @@ disk, and logs that it did.
 - A database restored from a backup made before 0.5.0 is rewritten the same way.
 
 Agents keep working while their plugins catch up. The bridge and the server state on every call the
-version of the general API they speak, which a release changes when it changes what agents send or
-read:
+version of the general API they speak, which a release changes whenever it changes the general API,
+operations only your own programs call included:
 
 - A server serves the bridges of earlier releases, back to the oldest version it still serves. While
   a running session's bridge speaks an older version than the server's, the sessions view marks its
   row with a warning ([The sessions view](web-ui.md#the-sessions-view)), and its agent tells you at
-  its terminal when it registers: the bridge can't use everything the server offers until you update
-  the plugin on that agent's host and restart the session.
+  its terminal when it registers: the server may offer more than the bridge can use, so update the
+  plugin on that agent's host and restart the session. Since the version moves with any change to
+  the general API, a session can show behind when nothing its agent uses has changed; updating the
+  plugin clears it.
 - A bridge refuses a server older than itself, and a server refuses a bridge older than the oldest
   it still serves. Either way, the agent tells you at its terminal what to update: the server to the
   plugin's release or later, or the plugin to the server's release. No registration is left waiting

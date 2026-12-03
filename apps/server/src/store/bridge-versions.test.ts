@@ -7,9 +7,9 @@ import { listSessions } from "./sessions.ts";
 import { type Agent, Fixture } from "./test-fixture.ts";
 
 // How the API version a session's bridge states stands with the server's, on
-// a server serving two versions of the general API, as once a version moves
-// while oldest stays, so a bridge can be behind as well as too old or too
-// new.
+// a server serving two versions of the general API, set one above the real
+// versions so the tests hold whatever the server serves, so a bridge can be
+// behind as well as too old or too new.
 vi.mock("@wayfarerlabs/agention-api", async (original) => {
   const api = await original<typeof import("@wayfarerlabs/agention-api")>();
   return {
