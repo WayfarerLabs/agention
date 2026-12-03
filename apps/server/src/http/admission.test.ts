@@ -1,4 +1,4 @@
-import { done, markInput } from "@wayfarerlabs/agention-api";
+import { done, generalApi, markInput } from "@wayfarerlabs/agention-api";
 import { Hono } from "hono";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ApiError } from "../errors.ts";
@@ -37,6 +37,7 @@ describe("an operation the policy does not name", () => {
       shutdown: harness.shutdown.signal,
       log: () => {},
       recordFailure: () => {},
+      version: () => generalApi.version,
       authenticate: () => harness.fixture.operator,
     });
     api.onError((error, c) =>

@@ -1,4 +1,5 @@
 import {
+  generalApi,
   newPasskeyInput,
   passkeyLinkBeginInput,
   passkeyNameInput,
@@ -238,6 +239,7 @@ export function webApi(options: WebApiOptions): Hono<IdentityEnv> {
     shutdown: options.shutdown,
     log: options.log,
     recordFailure,
+    version: () => generalApi.version,
     authenticate: sessionIdentity,
   });
   return api;

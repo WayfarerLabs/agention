@@ -451,11 +451,13 @@ describe("the general API", () => {
       unread_threads: 1,
       pending_registrations: 1,
       refused_bridges: 0,
+      failing_sessions: 0,
     });
     expect((await harness.web("GET", "/attention")).body).toEqual({
       unread_threads: 1,
       pending_registrations: 1,
       refused_bridges: 0,
+      failing_sessions: 0,
     });
     const sessionsOnly = await harness.createKey(["sessions:read"]);
     expect(codeOf(await harness.operator(sessionsOnly.secret, "GET", "/attention"))).toBe(

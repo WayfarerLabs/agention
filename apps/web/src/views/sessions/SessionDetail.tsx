@@ -251,7 +251,7 @@ function LogEntry({
     <li ref={ref} tabIndex={-1} className={unread ? "unread" : undefined}>
       <Since value={newest.created_at} />
       <span className="log-what">
-        {unread && <Mark icon="unread" label="Unread" accent />}
+        {unread && <Mark icon="unread" label="Unread" tone="accent" />}
         {parts.map((part, index) => (
           <span key={index}>
             {index > 0 && " · "}

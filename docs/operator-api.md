@@ -12,7 +12,7 @@ This page says how to call it. Every operation, with its scope, parameters and a
 
 The general API is at your origin under `/api/`.
 
-- **Every request states the version** your program speaks, in the header `Agention-API: 10`, and
+- **Every request states the version** your program speaks, in the header `Agention-API: 11`, and
   every answer states the version the server speaks in the same header. A request stating none, or a
   version the server does not serve, is refused as `unsupported_version`, status 400, before the
   server reads anything else of it, naming the versions it serves.
@@ -64,7 +64,7 @@ you can read so it stays out of your shell's history:
 ```bash
 origin=https://agention.example.com
 key="$(cat ~/.config/my-tool/agention-key)"
-auth() { printf 'Authorization: Bearer %s\nAgention-API: 10\n' "$key"; }
+auth() { printf 'Authorization: Bearer %s\nAgention-API: 11\n' "$key"; }
 curl -sS -H @<(auth) "$origin/api/sessions"
 curl -sS -H @<(auth) "$origin/api/wait?wait=25"
 ```
@@ -82,8 +82,11 @@ at once, so wait again once one answers rather than opening another beside it.
 
 `GET /api/attention` counts what waits on you, as the web UI's tabs show it: `unread_threads`, the
 threads holding a message you have not read, and, with `sessions:read`, `pending_registrations`, the
-agents waiting for your approval, and `refused_bridges`, the running sessions whose bridge the
-server refuses for the API version it speaks.
+agents waiting for your approval, `refused_bridges`, the running sessions whose bridge the server
+refuses for the API version it speaks, and `failing_sessions`, the sessions with an error among
+their `problems`. Each session the sessions read lists answers its `problems`, each a `kind` and a
+`severity`: an `error` stops the session's work, as a bridge the server refuses does, and a
+`warning` only limits it, as a bridge behind the server does.
 
 ## Drafts
 
@@ -133,7 +136,7 @@ everything else stays as it was.
 
 | Operator API version 2                                                      | General API                                                                                                          |
 | --------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| `https://<origin>/api/operator/v2/<path>`                                   | `https://<origin>/api/<path>`, with `Agention-API: 10`                                                               |
+| `https://<origin>/api/operator/v2/<path>`                                   | `https://<origin>/api/<path>`, with `Agention-API: 11`                                                               |
 | `GET /api/operator`, the versions served                                    | the `Agention-API` header every answer states                                                                        |
 | every operation but those below                                             | the same name, path, scope and body                                                                                  |
 | an operation's `operationId` in the OpenAPI document, `operatorListThreads` | `apiListThreads`: the prefix is `api`                                                                                |

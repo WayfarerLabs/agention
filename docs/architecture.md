@@ -683,6 +683,11 @@ versions are read where the reads are built, never stored, so once an upgrade mo
 session stands as its recorded version now does, before it calls again. A session two bridges share
 records whichever called last.
 
+A session's `problems` follow from what its summary says (`problemsOf` in the same file), each its
+`kind` and its `severity`, errors first: a bridge `behind` the server is a `bridge_behind` warning,
+since it works with less, and one `too_old` or `too_new` a `bridge_too_old` or `bridge_too_new`
+error, since the server refuses its calls. A current bridge, and one that stands nowhere, is none.
+
 A session is quiet when it has not been seen within `agention serve --quiet-minutes`, 15 by default,
 and the minute a stamp may lag, so a session that keeps calling never is, or when it was never seen.
 
@@ -752,7 +757,8 @@ that never reported, then stopped ones, each latest seen first. Each session car
 - how many asks are open in all its threads, with how many of those are blocking, which is what
   waits on the operator, counted in one statement grouped over the open asks;
 - `bridge_version`, how its bridge stands with the server while it is live
-  ([Presence, quiet and stranded](#presence-quiet-and-stranded)), left out otherwise.
+  ([Presence, quiet and stranded](#presence-quiet-and-stranded)), left out otherwise;
+- its `problems`, which follow from those facts, empty while it has none.
 
 The operator can never archive a thread holding an ask open to them, so their thread list shows
 every thread counted. A separate read counts the sessions whose log holds entries the operator has
@@ -1297,9 +1303,9 @@ describes. The policy refuses the session's own operations to the browser as `no
   send; the operator's message carrying one is refused.
 - **What waits on the operator.** `countAttention` on `GET /attention` counts the threads holding a
   message the caller has not read, the thread list's total with Unread the only filter on, and, only
-  for a caller holding `sessions:read`, the registrations waiting for approval and the live sessions
-  whose `bridge_version` is `too_old` or `too_new`, which it leaves out otherwise. It is the
-  operator's, through a passkey or an API key.
+  for a caller holding `sessions:read`, the registrations waiting for approval, the live sessions
+  whose `bridge_version` is `too_old` or `too_new`, and the sessions with an error among their
+  `problems`, which it leaves out otherwise. It is the operator's, through a passkey or an API key.
 - **Two waits.** The session's own, `waitForSessionThreads` on `GET /s/:agent/:session/wait`, beside
   its thread list, and the operator's across sessions, `waitForThreads` on `GET /wait`, each answer
   what their own caller reads, so each stays an operation of its own.
@@ -1444,7 +1450,8 @@ decision moves, and a released version never changes: the first change to its co
 release, a change in meaning included, bumps it, and later changes before the next release join that
 version ([CONTRIBUTING.md](../CONTRIBUTING.md#the-general-api)).
 
-The general API speaks `generalApi` in `packages/api`, version 10, the oldest it serves.
+The general API speaks `generalApi` in `packages/api`, version 11, and serves version 10 too, the
+oldest.
 
 - **Answers.** Every answer on the general API, the refusals of the checks before it and `not_found`
   included, states the server's version in the `Agention-API` header, set by the first middleware
@@ -1456,9 +1463,14 @@ The general API speaks `generalApi` in `packages/api`, version 10, the oldest it
   it states on its context, where a session's call is recorded as speaking it, which is how the
   sessions view tells how a session's bridge stands
   ([Presence, quiet and stranded](#presence-quiet-and-stranded)).
-- **Older versions.** Only version 10 is served, so every request answers alike. When a version adds
-  a field while an older one is still served, an answer to a request stating the older version
-  leaves the field out, so a bridge never has to fit a field it does not know within its answer cap.
+- **Older versions.** When a version adds a field while an older one is still served, an answer to a
+  request stating the older version leaves the field out, so a bridge never has to fit a field it
+  does not know within its answer cap. An operation whose answer a later version added to declares,
+  with the version that added to it, what an older answer leaves out (`olderAnswer` in
+  `apps/server/src/http/operations.ts`), and the mount applies it to a request stating a version
+  below that one; the web mount's answers are always at the server's own version, since the server
+  serves its own web UI. Version 11 added each session's `problems` to `listSessions` and
+  `failing_sessions` to `countAttention`.
 - **Refusals.** A request stating a version above the server's or below its oldest is refused as
   `unsupported_version`, status 400, before its body is read or the call's own authentication,
   naming the versions the server serves, never its release. Before refusing, the server reads only
@@ -2717,11 +2729,15 @@ Settings' lists.
   part the view cannot take, such as manual grouped by agent, reads as its default. Choosing
   replaces the address, as the thread list's head does, sharing its controls
   (`src/views/list-head.tsx`).
-- **Bridge version.** A session whose summary's `bridge_version` is `behind` shows a warning notice
-  after its summary, and one that is `too_old` or `too_new` a danger notice, since the server
-  refuses its calls, each a direct child of its row and of its open pane alike (`BridgeVersion` in
-  `SessionRow.tsx`), so the fix reads without opening the session. The text is fixed, with nothing
-  from the server in it.
+- **Problems.** A session with problems is marked by the problem mark, Material's warning triangle,
+  filled, in the danger's tone while any is an error and the warning's otherwise, beside the heading
+  of its row and of its open pane, naming each problem as its tooltip and for assistive technology.
+  An agent's header and a group's head carry the same mark in the roll-up, with how many of their
+  sessions have a problem, in the worst one's tone, naming how many have an error and how many a
+  warning at worst. Only the open pane says what each problem costs and how to fix it, a notice in
+  its tone after the summary, a direct child of the pane (`src/views/sessions/problems.tsx`). The
+  words are fixed, chosen by each problem's kind, with nothing from the server in them. The Sessions
+  tab's badge counts the sessions with an error, never a warning.
 - **Sources.** A row's last seen comes from the session's presence, how long ago its status was
   updated from the status's `updated_at`, and its threads' roll-up from its summary; an agent's
   header and a group's head compose theirs from the sessions they show, none when the view or the
@@ -2756,10 +2772,10 @@ seen; otherwise no active credential.
 
 While the operator is signed in, the navigation reads what waits on the operator, from
 `GET /attention`, and shows it as a badge on each tab while there is any: the unread threads on
-Threads, and on Sessions the registrations waiting for approval with the live sessions whose bridge
-the server refuses for its version. The counts refresh on an interval, on returning to the page, on
-going to another view, and at once after any change the page makes lands, which the web API client
-announces for every request but a read and signing in or out.
+Threads, and on Sessions the registrations waiting for approval with the sessions that have an error
+among their problems. The counts refresh on an interval, on returning to the page, on going to
+another view, and at once after any change the page makes lands, which the web API client announces
+for every request but a read and signing in or out.
 
 From the moment the operator starts ending the session, by signing out or by removing the passkey
 that signed this browser in, the page asks nothing more that needs the session on its own: no view
