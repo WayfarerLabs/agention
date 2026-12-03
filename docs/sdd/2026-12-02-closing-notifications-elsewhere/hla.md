@@ -9,16 +9,17 @@
 
 ## Decisions at a glance
 
-| Decision                   | Choice                                                                     |
-| -------------------------- | -------------------------------------------------------------------------- |
-| What closes a notification | A second kind of push, a close, naming the thread and the notified message |
-| Who is sent a close        | Every device whose worker can close, once per notification                 |
-| When                       | The operator's notified mark leaves, after the write commits               |
-| Old workers                | Never sent a close: a device states its worker's ability on turn-on        |
-| A newer notification       | Never closed by an older close, on the server or the device                |
-| On the wire                | The same headers and padded size as a notification; no `Topic`             |
-| The last notification      | Closed like any other; the browser shows its own fallback (FRD Q1)         |
-| Agents and the general API | No new route; an API key's read or archive closes, as a recorded crossing  |
+| Decision                        | Choice                                                                       |
+| ------------------------------- | ---------------------------------------------------------------------------- |
+| What closes a notification      | A second kind of push, a close, naming the thread and the notified message   |
+| Who is sent a close             | Every device whose worker can close, once per notification                   |
+| When                            | The operator's notified mark leaves, after the write commits                 |
+| Old workers                     | Never sent a close: a device states its worker's ability on turn-on          |
+| A newer notification            | Never closed by an older close, on the server or the device                  |
+| A close before its notification | The worker keeps closes for the push lifetime and never shows one they cover |
+| On the wire                     | The same headers and padded size as a notification; no `Topic`               |
+| The last notification           | Closed like any other; the browser shows its own fallback (FRD Q1)           |
+| Agents and the general API      | No new route; an API key's read or archive closes, as a recorded crossing    |
 
 ## Server
 
@@ -84,6 +85,29 @@ with the thread's tag whose sequence is at or below the close's, and closes them
 event's `waitUntil`. By FRD Q1's ruling, it shows nothing more, even where none remains: the
 browser's allowance covers a push that leaves nothing showing.
 
+Push services do not keep order, so a device coming back online can receive a close before the
+notification it closes, which would then show and stay, since its mark has left and no second close
+follows (FRD C1). The worker therefore keeps what it has closed: for each thread, the highest
+sequence a close named and when it arrived, in the worker's own IndexedDB store, which outlives the
+worker between pushes and across a browser restart.
+
+- **On a close**, the worker first records the close and waits for the write to commit, then closes
+  what it covers.
+- **On a notification**, the worker shows nothing if a recorded close covers its sequence; by the
+  same ruling, the browser's allowance covers it. A newer notification of the thread shows as any
+  does (FRD C4).
+- **Pushes handled at once.** A notification read the record before a close wrote it may show after
+  the close looked for it, so once the browser has shown one the worker reads the record again and
+  closes it if a close now covers it. A close writes before it looks, so either the close finds the
+  notification or the notification finds the close.
+- **Forgetting.** A notification never reaches a device later than its push lifetime (the TTL both
+  pushes carry), so a record older than that covers nothing that can still arrive, and the worker
+  removes such records as it handles any push. A device whose site data is cleared loses the record,
+  as it loses its subscription with it.
+
+The record holds thread ids and sequences, no title or text, on the operator's own device, where the
+notifications themselves already are.
+
 A notification from a worker that predates sequences carries none; a close treats it as older. One
 shown by a worker from before thread numbers is tagged by session and number
 (`apps/web/src/old-format/session-thread.ts`), which a close naming the thread cannot match; such a
@@ -112,8 +136,11 @@ A18 with a test.
   cancels an older close; an open accepted after its mark left is followed by its close; shutdown
   keeps a mark some device accepted.
 - Worker: reading a close, closing by tag at or below its sequence, an older notification without a
-  sequence, and the ruled Q1 behavior, with a stubbed registration; the page's question timing out
-  against a worker that never answers.
+  sequence, and the ruled Q1 behavior, with a stubbed registration; a close arriving before the
+  notification it covers, which then shows nothing, and before a newer one, which shows; the record
+  kept across a new worker instance; a notification and its close handled at once, in both orders of
+  their steps; records past the push lifetime removed; and the page's question timing out against a
+  worker that never answers.
 - Browser: with notifications stubbed as today, a close push closes the thread's notification and
   leaves a newer one.
 - On the operator's devices: the FRD's definition of done, since no emulation shows a real
@@ -128,8 +155,10 @@ A18 with a test.
   while the request is in flight. The mark already promises one close per notification.
 - **No `Topic`.** A shared topic would let a device offline for both a notification and its close
   receive only the close, but it is a value in clear that links a thread's pushes, which ADR 0008
-  rules out. A device offline for both may show the notification after its close if the push service
-  delivers them out of order; once the web UI is opened, the page's own clearing closes it if the
-  thread was read, archived, or Settled, though not one that only fell out of the notifying views.
+  rules out. The worker's record of closes handles the same case on the device instead, where
+  nothing is in clear.
+- **The record on the device, not on the server.** Only the device knows the order its pushes
+  arrived in. The server could hold back a close until the notification's delivery is confirmed, but
+  push services confirm acceptance, not delivery.
 - **Same headers as a notification.** Urgency `normal` would cost a close less with FCM but would
   tell the push service which pushes are closes, and so when the operator reads.

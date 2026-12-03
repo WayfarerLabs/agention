@@ -6,11 +6,11 @@
 
 ## P0: Design
 
-- [x] The operator accepts the FRD and rules on Q1, Q2, and Q3.
+- [x] The operator accepts the FRD and rules on Q1, Q2, and Q3. (#261)
 - [ ] `push-lld.md`: the migration, the clearing statements' returns and the after-commit list, the
       check's new outcomes, the close's payload and its padding, what "still wanted" reads, the
       sender's shutdown change, the device input's new field and the page's question, and the
-      worker's branch, each at the code it changes.
+      worker's branch and its record of closes, each at the code it changes.
 
 ## P1: Build
 
@@ -21,7 +21,8 @@
 - [ ] The sender: closes sent with their payload and headers, cancelled by a newer notification; an
       open accepted after its mark left followed by its close; shutdown keeping an accepted mark.
 - [ ] The worker and the page: notifications carry their sequence; the worker answers what it can do
-      and closes by tag at or below a close's sequence, with Q1's ruled behavior; turning on and
+      and closes by tag at or below a close's sequence, with Q1's ruled behavior; it keeps the
+      closes it handled for the push lifetime and shows no notification one covers; turning on and
       refreshing state its answer.
 - [ ] Tests at the levels the HLA's "Testing" names; gates and CI pass.
 - [ ] Docs: a new ADR beside ADR 0008 (closes, notifying again after falling out by Q2, and the API
