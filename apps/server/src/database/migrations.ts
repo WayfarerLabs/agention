@@ -1064,7 +1064,6 @@ export const migrations: readonly string[] = [
     due_at INTEGER NOT NULL CHECK (due_at >= created_at)
   ) STRICT;
   CREATE INDEX test_messages_due ON test_messages (due_at);
-  CREATE INDEX test_messages_threads ON test_messages (thread_id);
 
   CREATE TRIGGER test_messages_in_test_threads BEFORE INSERT ON test_messages
   WHEN NOT EXISTS (
