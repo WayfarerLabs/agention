@@ -83,8 +83,11 @@ at once, so wait again once one answers rather than opening another beside it.
 
 `GET /api/attention` counts what waits on you, as the web UI's tabs show it: `unread_threads`, the
 threads holding a message you have not read, and, with `sessions:read`, `pending_registrations`, the
-agents waiting for your approval, and `refused_bridges`, the running sessions whose bridge the
-server refuses for the API version it speaks.
+agents waiting for your approval, `refused_bridges`, the running sessions whose bridge the server
+refuses for the API version it speaks, and `failing_sessions`, the sessions with an error among
+their `problems`. Each session the sessions read lists answers its `problems`, each a `kind` and a
+`severity`: an `error` stops the session's work, as a bridge the server refuses does, and a
+`warning` only limits it, as a bridge behind the server does.
 
 ## Drafts
 

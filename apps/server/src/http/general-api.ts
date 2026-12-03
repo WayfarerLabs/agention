@@ -42,6 +42,7 @@ export function generalApi(options: GeneralApiOptions): Hono<IdentityEnv & Gener
     shutdown,
     log,
     recordFailure,
+    version: (c) => c.get("generalApiVersion"),
     authenticate: bearerVerifier({
       apiKey: apiKeyVerifier({ store, origin, budgets, recordFailure }),
       signedRequest: signedRequestVerifier({ store, origin, budgets, seen }),

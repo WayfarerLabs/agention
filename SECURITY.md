@@ -247,27 +247,28 @@ operator runs can act for them ([ADR 0003](docs/adrs/0003-operator-api-keys.md))
   thread list and wait among them, answers as one that does not exist, and a read scope grants only
   reads, which change nothing. A key holding `threads:read` also reads what waits on the operator:
   the count of unread threads, which the thread list already answers it, and the registrations
-  waiting for approval only to a key holding `sessions:read` too. No key can create, list or revoke
-  keys, add or remove passkeys, read or change Settings, transcribe, or reach notifications or the
-  operator's drafts; those stay behind a passkey, so a leaked key can neither make itself another
-  key nor outlive its revocation. Nor can a key hold the scopes those operations require: a key
-  holds only scopes some operation a key may call requires, so no key holds a scope that grants it
-  nothing today. A key holding `threads:write` writes as the operator, files it uploads and attaches
-  included, and agents take what it writes as the operator's direction. A key holding `threads:read`
-  reads every file every thread holds, as the operator can. A key's uploads are the operator's,
-  under the operator's pending limits, which the browser and every key share, so one key's uploads
-  left unsent can hold the operator's whole quota, by count and bytes, until they expire a day
-  later; a message attaches only its writer's own, so a key can remove a pending upload of the
-  operator's but never a file a message carries. A leaked key holding `sessions:approve` can approve
-  an agent's registration, letting an agent of its holder's choosing into the operator's sessions,
-  so Settings and the operator guide say what that scope grants. Approving that also sets the
-  session's group or tags needs `sessions:write` too, which the store checks with the approval. The
-  operator's saved views, each a name and a thread list, have scopes of their own:
-  `saved-views:read` reads them, and a key holding `saved-views:write` can change which lists the
-  operator's views open, since a view grants nothing and opening one only shows a list, and so what
-  notifies the operator: replacing a view that notifies changes what it matches, and ends its
-  notifying when the new list has a filter on that cannot notify, and removing it ends its
-  notifying. The key can neither see nor set which views notify, nor reach a device (see
+  waiting for approval and the counts of sessions whose bridge the server refuses and of sessions
+  with an error only to a key holding `sessions:read` too, which reads those sessions already. No
+  key can create, list or revoke keys, add or remove passkeys, read or change Settings, transcribe,
+  or reach notifications or the operator's drafts; those stay behind a passkey, so a leaked key can
+  neither make itself another key nor outlive its revocation. Nor can a key hold the scopes those
+  operations require: a key holds only scopes some operation a key may call requires, so no key
+  holds a scope that grants it nothing today. A key holding `threads:write` writes as the operator,
+  files it uploads and attaches included, and agents take what it writes as the operator's
+  direction. A key holding `threads:read` reads every file every thread holds, as the operator can.
+  A key's uploads are the operator's, under the operator's pending limits, which the browser and
+  every key share, so one key's uploads left unsent can hold the operator's whole quota, by count
+  and bytes, until they expire a day later; a message attaches only its writer's own, so a key can
+  remove a pending upload of the operator's but never a file a message carries. A leaked key holding
+  `sessions:approve` can approve an agent's registration, letting an agent of its holder's choosing
+  into the operator's sessions, so Settings and the operator guide say what that scope grants.
+  Approving that also sets the session's group or tags needs `sessions:write` too, which the store
+  checks with the approval. The operator's saved views, each a name and a thread list, have scopes
+  of their own: `saved-views:read` reads them, and a key holding `saved-views:write` can change
+  which lists the operator's views open, since a view grants nothing and opening one only shows a
+  list, and so what notifies the operator: replacing a view that notifies changes what it matches,
+  and ends its notifying when the new list has a filter on that cannot notify, and removing it ends
+  its notifying. The key can neither see nor set which views notify, nor reach a device (see
   [Notifications](#notifications)); saved views and notifications shipped in one release, so no key
   issued before gained this. Renaming a tag with `sessions:write` renames it in the saved views
   naming it too, as it renames it everywhere else. A message written with a key is the operator's,

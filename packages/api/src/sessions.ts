@@ -208,6 +208,31 @@ export const bridgeVersion = z
   );
 export type BridgeVersion = z.infer<typeof bridgeVersion>;
 
+// The problems a session can have, each what its kind says of it and how
+// badly it stands: an error stops the session's work, as a bridge the server
+// refuses does, and a warning only limits it, as a bridge behind the server
+// does. Each follows from a fact the summary carries: the bridge's from
+// bridge_version.
+export const sessionProblemKinds = ["bridge_behind", "bridge_too_old", "bridge_too_new"] as const;
+export type SessionProblemKind = (typeof sessionProblemKinds)[number];
+
+export const problemSeverity = z.enum(["warning", "error"]);
+export type ProblemSeverity = z.infer<typeof problemSeverity>;
+
+export const sessionProblem = z.object({
+  kind: z
+    .enum(sessionProblemKinds)
+    .describe(
+      "What is wrong: bridge_behind, bridge_too_old or bridge_too_new, the session's " +
+        "bridge_version behind, too_old or too_new.",
+    ),
+  severity: problemSeverity.describe(
+    "How badly it stands: error while the session cannot work, as when the server refuses " +
+      "its bridge's calls, and warning while it works with less.",
+  ),
+});
+export type SessionProblem = z.infer<typeof sessionProblem>;
+
 // A session as the operator's sessions view shows it: its presence; its
 // approved registrations, each by its id and code; its status with the latest
 // entry's note and when that entry was written, absent until it first reports;
@@ -218,8 +243,9 @@ export type BridgeVersion = z.infer<typeof bridgeVersion>;
 // blocking, which is what waits on the operator. The operator can never
 // archive a thread holding an ask open to them, so their thread list shows
 // every thread these asks are in. It also carries the operator's group for
-// it, absent when it is in none, its tags, in name order, and how the API
-// version its bridge speaks stands with the server's while it is live.
+// it, absent when it is in none, its tags, in name order, how the API version
+// its bridge speaks stands with the server's while it is live, and its
+// problems, errors first.
 export const sessionSummary = z.object({
   session: name,
   created_at: z.string(),
@@ -239,6 +265,13 @@ export const sessionSummary = z.object({
   }),
   open_asks: z.object({ count: sequence, blocking_count: sequence }),
   bridge_version: bridgeVersion.optional(),
+  problems: z
+    .array(sessionProblem)
+    .max(sessionProblemKinds.length)
+    .describe(
+      "What is wrong with the session, errors first; empty while nothing is. Added in version " +
+        "11, and left out of answers to version 10.",
+    ),
 });
 export type SessionSummary = z.infer<typeof sessionSummary>;
 

@@ -260,6 +260,7 @@ export const generalOperationsFor = <SB, SR, TB, TR>(
     scope: "threads:read",
     response: attentionCounts,
     handler: ({ store, identity }) => countAttention(store, identity),
+    olderAnswer: { added: 11, answer: ({ failing_sessions: _, ...counts }) => counts },
   }),
   // The operator's long poll, the agent's waitForThreads across every
   // session. It ends when a message it reports commits, the credential is
@@ -375,6 +376,17 @@ export const generalOperationsFor = <SB, SR, TB, TR>(
     query: sessionsQuery,
     response: sessionsPage,
     handler: ({ store, identity, query }) => listSessions(store, identity, query),
+    // Version 11 added each session's problems.
+    olderAnswer: {
+      added: 11,
+      answer: (page) => ({
+        ...page,
+        agents: page.agents.map((agent) => ({
+          ...agent,
+          sessions: agent.sessions.map(({ problems: _, ...session }) => session),
+        })),
+      }),
+    },
   }),
   operation({
     name: "readSessionLog",
