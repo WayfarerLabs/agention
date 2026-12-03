@@ -83,14 +83,15 @@ const foldedGroups = "agention.sessions.folded-groups";
 const waitingFold = "waiting";
 const foldedAgents = "agention.sessions.folded-agents";
 
-// Whether the view, as arranged, folds its sessions under headers: grouped
-// by session group or by agent, not by session.
-export const foldsUnderHeaders = (view: SessionsView) => view.group !== "session";
-
-// useWholeFolds gives the view's Fold all and Unfold all, which fold and
-// unfold every group's and agent's header, under every grouping, as this
-// browser keeps their folds, Waiting for approval keeping its own.
-export function useWholeFolds(): WholeFolds {
+// wholeFolds gives the view's Fold all and Unfold all while it folds its
+// sessions under headers, grouped by session group or by agent, and none
+// grouped by session. They fold and unfold every group's and agent's header,
+// under every grouping, as this browser keeps their folds, Waiting for
+// approval keeping its own.
+export function wholeFolds(view: SessionsView): WholeFolds | undefined {
+  if (view.group === "session") {
+    return undefined;
+  }
   return {
     foldAll: () => {
       beforeFoldingAll();
@@ -143,7 +144,7 @@ export function SessionsHead({
 }: {
   view: SessionsView;
   choose: (view: SessionsView) => void;
-  whole: WholeFolds;
+  whole: WholeFolds | undefined;
 }) {
   const { sort } = view;
   return (
@@ -181,7 +182,7 @@ export function SessionsHead({
           choose(regrouped(view, sessionGroupings.find((each) => each === value) ?? view.group))
         }
       />
-      {foldsUnderHeaders(view) && <FoldAllButtons {...whole} />}
+      {whole !== undefined && <FoldAllButtons {...whole} />}
     </div>
   );
 }

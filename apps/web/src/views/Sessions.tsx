@@ -25,11 +25,10 @@ import { NewThreadSheet } from "./sessions/NewThreadSheet.tsx";
 import { listWaiting, type WaitingList } from "./sessions/Registrations.tsx";
 import { RegistrationPane } from "./sessions/RegistrationPane.tsx";
 import {
-  foldsUnderHeaders,
   type Organizing,
   SessionFolds,
   SessionsHead,
-  useWholeFolds,
+  wholeFolds,
   WaitingFold,
 } from "./sessions/SessionFolds.tsx";
 import { NoSession, SessionPane } from "./sessions/SessionPane.tsx";
@@ -133,7 +132,7 @@ export function Sessions({
     refreshSessions();
     refreshKnown();
   };
-  const whole = useWholeFolds();
+  const whole = wholeFolds(view);
   // The session the new-thread sheet is open on, as it was when the sheet
   // opened or as the session open last read it on its own since, and the
   // control focus returns to when it closes. The sheet follows the session as
@@ -180,7 +179,7 @@ export function Sessions({
   const searchBox = useRef<HTMLInputElement>(null);
   const rows = (
     <>
-      <RowKeys searchBox={searchBox} whole={foldsUnderHeaders(view) ? whole : undefined} />
+      <RowKeys searchBox={searchBox} whole={whole} />
       {open === undefined && <PageHeading visuallyHidden>Sessions</PageHeading>}
       <SessionSearch box={searchBox} leave={leaveSearch} />
       {/* What fails to load of the registrations waiting says so, with a

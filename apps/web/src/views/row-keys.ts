@@ -132,6 +132,7 @@ export function toggle(rows: Rows): void {
 // and Unfold all reach, apart from any header of the list outside it, such
 // as the sessions' Waiting for approval.
 export const foldTree = { "data-fold-tree": "" } as const;
+const treeMark = "[data-fold-tree]";
 
 // beforeFoldingAll moves focus, before Fold all, to the top-level header of
 // the tree that folds what holds it, if any, so folding all hides nothing
@@ -139,7 +140,7 @@ export const foldTree = { "data-fold-tree": "" } as const;
 export function beforeFoldingAll(): void {
   let body = document.activeElement?.closest(foldBody);
   let outermost: Element | undefined;
-  while (body !== null && body !== undefined && body.closest("[data-fold-tree]") !== null) {
+  while (body !== null && body !== undefined && body.closest(treeMark) !== null) {
     outermost = body;
     body = body.parentElement?.closest(foldBody);
   }
