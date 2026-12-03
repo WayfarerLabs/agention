@@ -772,6 +772,21 @@ The operator can never archive a thread holding an ask open to them, so their th
 every thread counted. A separate read counts the sessions whose log holds entries the operator has
 not read, which the web UI's navigation shows.
 
+Two reads reach every session, those an agent's 500 leave out included, each under `sessions:read`:
+
+- **One session.** `getSession`, on `GET /s/:agent/:session`, answers the session as the page
+  summarizes each it lists, from the same statements (`summarizer` in `store/sessions.ts`), and
+  `not_found` for a session that does not exist.
+- **Finding by name.** `findSessionNames`, on `GET /sessions/names`, answers at most `limit`, 20 by
+  default and 100 at most, agents and sessions whose names hold `search`, ignoring case: first those
+  whose names start with it, then those holding it later on, each by the name matched, an agent
+  before its namesake session, and sessions sharing a name by their agents'. An agent's name and a
+  slash leading `search` narrow it to that agent's sessions. A fragment can fall anywhere in a name,
+  so no index finds it: one statement tests every agent's and session's name, or every one of the
+  agent's sessions, and sorts those holding it before taking the limit (`store/session-names.ts`). A
+  name is short and the test a plain substring search, so a broad search of a hundred thousand
+  sessions takes milliseconds.
+
 ### Session groups and tags
 
 The operator sorts sessions into groups and tags agents and sessions, and nothing else does: listing
@@ -1346,7 +1361,7 @@ describes. The policy refuses the session's own operations to the browser as `no
 | ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `threads:read`          | The thread list (`GET /threads`), its counts (`GET /threads/counts`), the threads above and below one in it (`GET /t/:id/neighbors`), the wait across sessions (`GET /wait`), what waits on the operator (`GET /attention`), a thread with its messages, a thread's files and the file a message carries                                            |
 | `threads:write`         | Starting a thread on a session, sending a message, marking a thread read or unread and archiving it, bulk read and archive (`POST /reads` and `POST /archives`), the actions on many threads, named (`POST /threads/actions`) or matching the list's filters (`POST /threads/actions/matching`), and uploading a file and removing a pending upload |
-| `sessions:read`         | The sessions view (`GET /sessions`), a session's log (`GET /s/:agent/:session/updates`), the groups and tags (`GET /groups-and-tags`) and the registrations (`GET /registrations`)                                                                                                                                                                  |
+| `sessions:read`         | The sessions view (`GET /sessions`), a session (`GET /s/:agent/:session`), finding agents and sessions by name (`GET /sessions/names`), a session's log (`GET /s/:agent/:session/updates`), the groups and tags (`GET /groups-and-tags`) and the registrations (`GET /registrations`)                                                               |
 | `sessions:write`        | The log's read mark and the groups' and tags' writes, each a POST naming its action (`/groups`, `/groups/order`, `/groups/:id/name`, `/groups/:id/color`, `/groups/:id/remove`, `/tags`, `/tags/:tag/name`, `/tags/:tag/color`, `/tags/:tag/remove`, `/s/:agent/:session/group`, `/s/:agent/:session/tags` and `/agents/:agent/tags`)               |
 | `sessions:approve`      | Approving, rejecting and revoking a registration, with `sessions:write` too for an approval that gives the session's group or tags                                                                                                                                                                                                                  |
 | `saved-views:read`      | The saved views (`GET /saved-views`)                                                                                                                                                                                                                                                                                                                |
@@ -1479,8 +1494,9 @@ oldest.
   `apps/server/src/http/operations.ts`), and the mount applies it to a request stating a version
   below that one; the web mount's answers are always at the server's own version, since the server
   serves its own web UI. Version 11 added each session's `problems` to `listSessions`,
-  `failing_sessions` to `countAttention`, and reading the audit log, its two operations and the
-  `audit:read` scope, which an older client never calls or reads.
+  `failing_sessions` to `countAttention`, reading the audit log, its two operations and the
+  `audit:read` scope, and reading one session and finding sessions by name, operations an older
+  client never calls or reads.
 - **Refusals.** A request stating a version above the server's or below its oldest is refused as
   `unsupported_version`, status 400, before its body is read or the call's own authentication,
   naming the versions the server serves, never its release. Before refusing, the server reads only

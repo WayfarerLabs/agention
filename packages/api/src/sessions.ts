@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { cursor, maxListed, pageLimit, queryNumber, sequence } from "./bounds.ts";
 import { groupRef, maxTags, tagName } from "./groups-and-tags.ts";
-import { name } from "./names.ts";
+import { name, nameSearchPattern } from "./names.ts";
 import { registrationCodePattern, registrationId } from "./registrations.ts";
 import { singleLineText } from "./text.ts";
 
@@ -291,3 +291,44 @@ export const sessionsPage = z.object({
   next: cursor.optional(),
 });
 export type SessionsPage = z.infer<typeof sessionsPage>;
+
+// A search of agents' and sessions' names: a fragment of a name, any case,
+// which a name holds when it holds the fragment in lowercase, or an agent's
+// name, a slash, and a fragment, finding that agent's sessions alone.
+export const nameSearch = z
+  .string()
+  .regex(
+    nameSearchPattern,
+    "must be part of a name, 0 to 63 of a-z, 0-9, _ and -, in any case, alone or after an " +
+      "agent's name and a slash",
+  )
+  .describe(
+    "Part of an agent's or a session's name, matched ignoring case, or an agent's name, a " +
+      "slash, and part of a session's name, finding only that agent's sessions. Empty, or " +
+      "absent, matches every name.",
+  );
+
+// The most a search of names answers.
+export const maxNameMatches = 100;
+
+export const sessionNamesQuery = z.object({
+  search: nameSearch.optional(),
+  limit: queryNumber(z.number().int().min(1).max(maxNameMatches).default(20)),
+});
+export type SessionNamesQuery = z.infer<typeof sessionNamesQuery>;
+
+// A name a search matched: an agent's, or a session's with its agent's.
+export const sessionNameMatch = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("agent"), agent: name }),
+  z.object({ kind: z.literal("session"), agent: name, session: name }),
+]);
+export type SessionNameMatch = z.infer<typeof sessionNameMatch>;
+
+// The names a search matched, at most its limit: those starting with what it
+// searched for first, then those holding it later on, each part in name
+// order, an agent before its namesake session, and sessions sharing a name in
+// their agents' order. Narrowed to an agent, only its sessions match.
+export const sessionNames = z.object({
+  matches: z.array(sessionNameMatch).max(maxNameMatches),
+});
+export type SessionNames = z.infer<typeof sessionNames>;

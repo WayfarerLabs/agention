@@ -88,6 +88,24 @@ their `problems`. Each session the sessions read lists answers its `problems`, e
 `severity`: an `error` stops the session's work, as a bridge the server refuses does, and a
 `warning` only limits it, as a bridge behind the server does.
 
+## Finding a session
+
+`GET /api/sessions` lists at most 500 sessions of each agent, saying with `truncated` when it leaves
+some out. Two reads with `sessions:read` reach every session. Continuing the example:
+
+```bash
+curl -sS -H @<(auth) "$origin/api/sessions/names?search=build"
+curl -sS -H @<(auth) "$origin/api/sessions/names?search=builder/rel"
+curl -sS -H @<(auth) "$origin/api/s/builder/release"
+```
+
+The first finds agents and sessions whose names hold `build`, ignoring case: up to 20, or a `limit`
+up to 100, those whose names start with it first, each in `matches` as an agent or a session with
+its agent. The second finds only `builder`'s sessions holding `rel`; `search=builder/` alone finds
+all of the agent's sessions, by name, up to the limit. The third reads `builder/release` as the list
+summarizes each session, whether the list holds it or not, and answers `not_found` for a session
+that does not exist.
+
 ## Drafts
 
 Your drafts are the web UI's alone: the reference lists their operations, but no key may call them,

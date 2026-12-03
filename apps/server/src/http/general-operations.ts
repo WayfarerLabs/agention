@@ -34,7 +34,10 @@ import {
   sessionLogMark,
   sessionLogMarkInput,
   sessionLogQuery,
+  sessionNames,
+  sessionNamesQuery,
   sessionParams,
+  sessionSummary,
   sessionsPage,
   sessionsQuery,
   sessionStatus,
@@ -73,7 +76,9 @@ import {
   createGroup,
   createSavedView,
   createTag,
+  findSessionNames,
   findThreadNeighbors,
+  getSession,
   listGroupsAndTags,
   listRegistrations,
   listSavedViews,
@@ -364,6 +369,31 @@ export const generalOperationsFor = <SB, SR, TB, TR>(
         })),
       }),
     },
+  }),
+  operation({
+    name: "findSessionNames",
+    method: "GET",
+    path: "/sessions/names",
+    summary:
+      "Find agents and sessions by part of their names, those whose names start with it first",
+    description:
+      "Reaches every agent and session, those the sessions view leaves out of an agent's " +
+      "sessions included. The agent's name and a slash before the text narrow it to that " +
+      "agent's sessions.",
+    scope: "sessions:read",
+    query: sessionNamesQuery,
+    response: sessionNames,
+    handler: ({ store, identity, query }) => findSessionNames(store, identity, query),
+  }),
+  operation({
+    name: "getSession",
+    method: "GET",
+    path: "/s/:agent/:session",
+    summary: "Read a session as the sessions view summarizes it, listed there or not",
+    scope: "sessions:read",
+    params: sessionParams,
+    response: sessionSummary,
+    handler: ({ store, identity, params }) => getSession(store, identity, params),
   }),
   operation({
     name: "readSessionLog",

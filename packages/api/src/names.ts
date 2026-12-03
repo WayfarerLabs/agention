@@ -1,8 +1,8 @@
 import { z } from "zod";
-import { nameBody, namePattern } from "./name-pattern.ts";
+import { nameBody, namePattern, nameSearchPattern } from "./name-pattern.ts";
 
 // The name grammar lives in its own module, which imports nothing.
-export { namePattern };
+export { namePattern, nameSearchPattern };
 
 // A session as the operator's list names it: its agent's name and its own,
 // as agent/session.
