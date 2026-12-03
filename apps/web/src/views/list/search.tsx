@@ -7,7 +7,7 @@ import { listHref } from "../../router.tsx";
 // the head's search field, while it is open, and the one in the filter sheet.
 
 // How long typing must pause before the search applies.
-const searchPause = 400;
+export const searchPause = 400;
 
 // The search's text as typed, which may be ahead of the search applied, and
 // why it cannot search when the API would refuse it.

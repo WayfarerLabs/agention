@@ -1,5 +1,5 @@
 import type { SessionSummary } from "@wayfarerlabs/agention-api";
-import { useCallback, useLayoutEffect, useState } from "react";
+import { type RefObject, useCallback, useLayoutEffect, useRef, useState } from "react";
 import { type AgentList, describeFailure, listSessions } from "../api.ts";
 import { LeftOut, Loadable, PageHeading, usePageTitle } from "../components.tsx";
 import { useResource } from "../data.ts";
@@ -20,6 +20,7 @@ import {
   WaitingFold,
 } from "./sessions/SessionFolds.tsx";
 import { NoSession, SessionPane } from "./sessions/SessionPane.tsx";
+import { SessionSearch } from "./sessions/SessionSearch.tsx";
 import { findSession, sessionKey, WaitingRegistrations } from "./sessions/SessionRow.tsx";
 import { Panes, useSideBySide } from "./side-by-side.tsx";
 
@@ -35,11 +36,14 @@ import { Panes, useSideBySide } from "./side-by-side.tsx";
 // narrower screen, as on a phone, the rows show alone, and a session opens
 // on its own page, as a thread does.
 //
-// The rows' pane, top to bottom: the registrations waiting for approval, a
-// row each in a fold of their own above the rest whatever the arrangement
-// (WaitingFold), each opening at its own address, /registrations/<id>, the
-// page holding its approval (RegistrationPane); the agents and their
-// sessions, under a head choosing how they are grouped and sorted
+// The rows' pane, top to bottom: a search finding any agent or session by
+// name, past what the rows hold, and opening the session picked, which leaves
+// the rows as they are (SessionSearch); the registrations waiting for
+// approval, a row each in a fold of their own above the rest whatever the
+// arrangement (WaitingFold), each opening at its own address,
+// /registrations/<id>, the page holding its approval (RegistrationPane); the
+// agents and their sessions, under a head choosing how they are grouped and
+// sorted
 // (sessions/arrangement.ts), as the thread list's head does, which the
 // address keeps, a session's row leading to any registration waiting to be
 // approved onto it (WaitingRegistrations). By default, once some session is
@@ -114,14 +118,27 @@ export function Sessions({
     refreshSessions();
     refreshKnown();
   };
-  // The session the new-thread sheet is open on, as it was when it opened,
-  // and the control focus returns to when it closes. The sheet follows the
-  // session as the view refreshes.
+  // The session the new-thread sheet is open on, as it was when the sheet
+  // opened or as the session open last read it on its own since, and the
+  // control focus returns to when it closes. The sheet follows the session as
+  // the view's reading of the sessions holds it, and otherwise as that read
+  // last found it.
   const [writing, setWriting] = useState<{
     agent: string;
     session: SessionSummary;
     opener: HTMLElement | null;
   }>();
+  // Each read the session open makes of its own (SessionPane) becomes the
+  // session the sheet is open on, when it is that session.
+  const readAlone = useCallback(
+    (agent: string, session: SessionSummary) =>
+      setWriting((current) =>
+        current?.agent === agent && current.session.session === session.session
+          ? { ...current, session }
+          : current,
+      ),
+    [],
+  );
   const [organizing, setOrganizing] = useState<Organizing>();
   const doneOrganizing = () => {
     setOrganizing(undefined);
@@ -144,10 +161,12 @@ export function Sessions({
   // proposes is told from them.
   const loaded = waiting.data !== undefined || waiting.failure !== undefined;
   const sessionsSettled = sessions.data !== undefined || sessions.failure !== undefined;
+  const searchBox = useRef<HTMLInputElement>(null);
   const rows = (
     <>
-      <RowKeys />
+      <RowKeys searchBox={searchBox} />
       {open === undefined && <PageHeading visuallyHidden>Sessions</PageHeading>}
+      <SessionSearch box={searchBox} leave={leaveSearch} />
       {/* What fails to load of the registrations waiting says so, with a
           retry, the sessions showing meanwhile. */}
       {waiting.failure !== undefined && (
@@ -240,6 +259,7 @@ export function Sessions({
                   session={open.session}
                   sessions={sessions}
                   rows={`/sessions${arranged}`}
+                  readAlone={readAlone}
                   {...handlers}
                 />
               ),
@@ -317,15 +337,29 @@ function useKeptArrangement(sideBySide: boolean, arranged: string): void {
 // rendered, so not among them.
 const rowLeads = () => Array.from(document.querySelectorAll<HTMLElement>(".session-lead"));
 
+// leaveSearch moves focus out of the search into the rows: onto the row of
+// what is open beside them, or else the first row, or, with no row, the
+// page's heading, so the rows' keys go on from there.
+function leaveSearch(): void {
+  const leads = rowLeads();
+  const open = leads.find((lead) => lead.getAttribute("aria-current") === "page");
+  (open ?? leads[0] ?? document.querySelector<HTMLElement>("h1"))?.focus();
+}
+
 // RowKeys gives the rows' keyboard shortcuts their actions while the rows
-// are mounted: moving from row to row, and opening what the row holding
-// focus stands for, as following its chevron does (row-keys.ts).
-function RowKeys() {
+// are mounted: moving from row to row, opening what the row holding focus
+// stands for, as following its chevron does (row-keys.ts), and finding a
+// session by name in the search box, selecting what it holds.
+function RowKeys({ searchBox }: { searchBox: RefObject<HTMLInputElement | null> }) {
   const row = ".session-row";
   useShortcuts("Session list", {
     nextSession: () => stepRow(rowLeads(), row, 1),
     previousSession: () => stepRow(rowLeads(), row, -1),
     openSession: () => openRow(rowLeads(), row),
+    findSession: () => {
+      searchBox.current?.focus();
+      searchBox.current?.select();
+    },
   });
   return null;
 }

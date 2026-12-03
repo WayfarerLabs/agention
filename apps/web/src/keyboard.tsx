@@ -210,6 +210,11 @@ export const shortcuts = {
     keys: ["o"],
     description: "Open the session or registration",
   },
+  findSession: {
+    place: "Session list",
+    keys: ["/"],
+    description: "Find an agent or session by name",
+  },
   backToSessions: {
     place: "Session",
     keys: ["u", "Escape"],
@@ -235,8 +240,8 @@ type IdsIn<P extends ShortcutPlace> = {
 // An action given a shortcut, with the key that was pressed. One whose
 // control cannot act, as Send cannot while there is nothing to send, does
 // nothing, and the key is still taken from the browser: no key bound does
-// anything of the browser's own where it acts, except / on the thread list,
-// which takes Firefox's Quick Find, deliberately.
+// anything of the browser's own where it acts, except / on the thread list
+// and the sessions' rows, which takes Firefox's Quick Find, deliberately.
 type ShortcutAction = (key: string) => void;
 
 // The actions a place's view gives: one for each of its shortcuts.

@@ -659,6 +659,19 @@ a session.
 
 From the top:
 
+- **Find an agent or session** finds any of them by part of its name, ignoring case, every session
+  included, even one past the 500 of an agent's sessions the view lists. Once you pause typing, up
+  to 20 suggestions show beneath it, each marked **A** for an agent or **S** for a session, written
+  **builder/main**, those whose names start with what you typed first; when more match, it says so,
+  and choosing an agent or typing more narrows them. Choosing an agent puts it in the box, so the
+  suggestions are only its sessions, the first 20 by name while you type nothing; `Backspace` in the
+  empty box takes it out again, as pressing it does. Choosing a session opens it, as its row does.
+  The arrow keys move through the suggestions, `Enter` chooses one, the first unless you moved to
+  another, and `Esc` clears the box, then leaves it for the rows. `Enter` pressed before the
+  suggestions arrive searches at once and chooses the first, unless you type on or leave the box
+  meanwhile, as opening a row does; after a search failed, it searches again. It only finds and
+  opens: the rows beneath it stay as they are. Typing an agent's name and a slash, such as
+  **builder/ma**, finds that agent's sessions too.
 - **Waiting for approval**, shown while any registration waits, holds a row for each, newest first,
   above the agents however you arrange them. A row names the agent and the session the registration
   proposes, such as **reviewer/main**, says when it was submitted and when it expires, and marks
@@ -983,6 +996,7 @@ exception: they act within those text fields. On a phone without a keyboard noth
 | A thread        | `1` to `9`                  | Chooses that suggested answer on the ask that has focus, or else the first open ask                                                                                                         |
 | The sessions    | `j` and `k`                 | Moves to the next or previous row, a session's or a registration's, stopping at either end                                                                                                  |
 | The sessions    | `o`                         | Opens the session or the registration of the row that has focus                                                                                                                             |
+| The sessions    | `/`                         | Puts focus in **Find an agent or session**, selecting what it holds                                                                                                                         |
 | A session       | `u` or `Esc`                | Returns to the sessions' rows                                                                                                                                                               |
 | The composer    | `Ctrl+Enter` or `Cmd+Enter` | **Send**, once there is something to send; held, it sends once, not again as it repeats                                                                                                     |
 | The composer    | `Esc`                       | Leaves the composer for its heading, where the thread's keys act again                                                                                                                      |
@@ -997,13 +1011,13 @@ moving through the list starts from the open thread's row and opens nothing unti
 only the row that has focus, so from the thread it does nothing; the thread's keys act only while
 focus is outside the list, as after clicking the thread; and `n`, `I`, and `U`, which both use, act
 in the list while focus is in it, and in the thread otherwise. The sessions' rows and a session open
-beside them share keys the same way: `j` and `k` act wherever focus is, starting from the open
-session's row, `o` only on the row that has focus, and `u` and `Esc` only while focus is outside the
-rows. A screen reader in its browse mode keeps single keys for its own navigation, so the shortcuts
-act only once it passes keys through, as in its focus mode. To turn the shortcuts listed here off in
-this browser, if they get in the way of a screen reader, voice control or another tool, clear
-**Keyboard shortcuts** in **Settings**, under **Keyboard**, which also lists them. The diagram
-viewer's own keys stay on.
+beside them share keys the same way: `j`, `k` and `/` act wherever focus is, `j` and `k` starting
+from the open session's row, `o` only on the row that has focus, and `u` and `Esc` only while focus
+is outside the rows. A screen reader in its browse mode keeps single keys for its own navigation, so
+the shortcuts act only once it passes keys through, as in its focus mode. To turn the shortcuts
+listed here off in this browser, if they get in the way of a screen reader, voice control or another
+tool, clear **Keyboard shortcuts** in **Settings**, under **Keyboard**, which also lists them. The
+diagram viewer's own keys stay on.
 
 Turning them off turns off the single keys and `Esc`, which a screen reader or voice control may
 take for its own. `Ctrl+Enter` and `Cmd+Enter`, pressed in the composer's boxes or an ask card's

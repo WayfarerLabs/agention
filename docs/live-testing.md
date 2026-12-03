@@ -303,8 +303,11 @@ disagreement is the finding.
   the request; a registration's page with its code, what it proposes and its times, its group and
   tags, Approve going on to the session granted and Reject back to the rows, the choice of another
   agent or session folded until asked for, and a button each for the session there is and a new one
-  when the proposed session exists; and a form half filled keeping what it holds, and focus, across
-  that width (`docs/web-ui.md` "The sessions view").
+  when the proposed session exists; a form half filled keeping what it holds, and focus, across that
+  width; and **Find an agent or session**, from `/`, with a screen reader announcing each
+  suggestion's kind, an agent chosen as a chip and taken out by `Backspace`, and a session past the
+  500 its agent's rows list opening with its credential and Revoke, beside the rows and on a phone's
+  page (`docs/web-ui.md` "The sessions view").
 
 ## Layers to cross-check
 
