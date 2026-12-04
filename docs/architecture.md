@@ -2703,7 +2703,18 @@ chevron, with a plain label inside it and a linked one beside it, so no link sit
 header's heading takes the button's name alone, so a linked label does not repeat it. The button's
 box stretches under the whole header, beneath its links and controls, so a pointer anywhere else on
 it folds or unfolds it while keyboards and assistive technology use the button. A session's or a
-registration's row is built the same way around the link that opens it.
+registration's row is built the same way around the link that opens it. The headers stay headings
+holding that disclosure button, with no tree roles: a tree's would add depth and position, but a
+tree item is one focus and one action, and these headers carry links and controls beside their
+button, which a tree's keys could not reach; a treegrid would carry them only by rebuilding both
+lists' markup.
+
+A fold renders nothing under it, so what holds focus can leave the page as it folds. `Fold` moves
+focus from what it is about to hide to its own button, in its toggle, so every fold covers it, a
+key, a click (a browser that does not focus a clicked button would otherwise drop focus from a row),
+and a tap alike. **Fold all** first moves focus to the top-level header of the tree that held it
+(`beforeFoldingAll` in `src/views/row-keys.ts`), the tree being the element marked `data-fold-tree`,
+so focus in the sessions' **Waiting for approval**, which it leaves open, stays put.
 
 After a navigation the shell moves focus to where it lands (`focusLanding` in `src/components.tsx`),
 the place a view marks with `data-landing`, its heading or else the place itself: side by side the
@@ -2758,8 +2769,9 @@ Settings' lists.
   answer, unless typing or an arrow comes first. Why the text cannot search, that nothing matches,
   and that more match are said in a polite live region beneath the box. An agent chosen becomes a
   chip, searched as the agent's name and a slash before the text; a session chosen opens at its
-  address, carrying the arrangement. `Esc` in the empty box moves focus to the open session's row,
-  or the first row, or the page's heading with no row. It never narrows the rows.
+  address, carrying the arrangement. `Esc` in the empty box moves focus to the row of what is open
+  beside the rows, or else the first header or row, or, with neither, the page's heading. It never
+  narrows the rows.
 - **Registrations waiting.** The view reads them whole, at most 500 in pages of 100, as it reads the
   agents (`readWhole` in `src/api.ts`), and shows no rows until both have loaded, so nothing moves
   as they arrive. They fold together above the agents in every arrangement (`WaitingFold`, the one
@@ -2938,12 +2950,33 @@ comments give the document's handler and its rules, among them `modified`, for A
   session's pane, `o` acts only on the row that holds focus, and `u` and `Escape` do not act from
   the rows.
 - **The list's keys** act through what a pointer would use (`src/views/list/shortcuts.ts`, over
-  `src/views/row-keys.ts`, which the sessions' rows share): the current row is the row holding
-  focus, or, side by side with focus on no row, the open thread's, though `o` opens only the row
-  holding focus, so from the thread it takes no focus away; `I` and `U` act through the bar at the
-  list's foot, whose state gives them its action (`useMarkKeys` in `ListBar.tsx`); and `s` and `b`
-  open the head's pick lists with `showPicker` where the browser allows it (`openPicker` in
+  `src/views/row-keys.ts`, which the sessions' rows share). They stop at every header's fold button
+  and every row's lead, read from the page in its order, which holds exactly what is shown, so no
+  parallel model of the tree has to follow loading and filtering. One rule gives the current stop
+  for every key: focus anywhere in a header's bar (`.fold-head`), its links, marks, and options
+  included, is on that header, and anywhere in a row on that row; anywhere else, side by side, the
+  open row stands in, so `j` from the thread moves on from it. A header is therefore never taken for
+  the open row: on a header, `x` does nothing, `I` and `U` act only on the threads selected, as they
+  do from anywhere in the list, and `n` and `N` search from the header's place. `o` opens only the
+  row holding focus, or folds the header holding focus, so from the thread it takes no focus away;
+  `h`, `l`, and `z` then `a` likewise act only on the stop holding focus, so they never fold the
+  list from under the thread being read, while `z` then `m` and `z` then `r`, like `j` and `k`,
+  reach across. Every fold from the keyboard goes through the header's own button, so the browser
+  keeps it as it keeps a fold made by click. `I` and `U` act through the bar at the list's foot,
+  whose state gives them its action (`useMarkKeys` in `ListBar.tsx`); and `s` and `b` open the
+  head's pick lists with `showPicker` where the browser allows it (`openPicker` in
   `src/icon-controls.tsx`).
+- **Two keys.** `g` and `z` are prefixes, derived from the declared keys of two steps, and any other
+  key after one does what it does alone. **Fold all** and **Unfold all** sit behind `z`, after Vim's
+  folds, rather than on single keys the operator could press by accident on a long list.
+- **The arrows** stand in for `j`, `k`, `l`, and `h` only while focus is on a header or a row of a
+  list (`heldToStops`, with `focusOnStop` in `row-keys.ts`). That one positive rule stands in for a
+  list of the places where the browser's own use of them matters: a field, a `select`, the divider
+  between the panes, and the page or the thread beside the list, which scroll by them, which is also
+  why they never reach across. With Shift held they never act, leaving the browser its selection
+  keys. With focus on a stop they no longer scroll the list by a line, since moving focus brings the
+  next stop into view. The keys that open, fold, or unfold act once while held (`once`), so a held
+  `h` folds one level, not every level above it.
 - **A thread's `U`** marks unread only once every read mark the page started has settled
   (`useReading` counts them), so no read can undo it.
 
@@ -3051,10 +3084,26 @@ the origin separating servers: choices and folds in `src/device.ts`, and copies 
   `src/views/thread/neighbor-thread.ts`); and After sending's two choices (`useAfterSending` in
   `src/views/thread/Composer.tsx`), where, without a destination kept, the choice an earlier release
   kept, going back or staying, stands in its place.
-- **Folds:** the thread list's headers and the sessions view's groups and agents. A group's fold is
-  kept by the group's id, and an agent's under a group by the group's id and the agent's name, and
-  by its name alone otherwise. Every part of a page that folds under one key shares one set of names
-  (`useFolds`), so the folds of one group never overwrite another's.
+- **Folds:** the thread list's headers, under a key for each way of grouping, and the sessions
+  view's groups and agents, each under a key of its own across its groupings. A group's fold is kept
+  by the group's id, and an agent's under a group by the group's id and the agent's name, and by its
+  name alone otherwise. A key holds a default, folded or unfolded, and the names of the headers that
+  differ from it (`useFolds`); every header starts unfolded. **Fold all** and **Unfold all**
+  (`foldAllUnder` and `unfoldAllUnder`) set the default and clear the names, so a header that
+  arrives later, as the list loads more or a new group or session appears, takes the default: a set
+  of every name folded could not say that, and would miss everything loaded after it. They take a
+  list of names to leave as they were, which the sessions view gives for **Waiting for approval**,
+  kept under the groups' key, so its state is written as a name differing from the new default where
+  it does. Toggling one header adds or removes its name. While the default is unfolded, the record
+  is a plain list of the names folded, the shape every key had before **Fold all**, so the names an
+  older release kept keep their meaning; after **Fold all** it is an object, `all` holding the
+  default and `except` the names unfolded since. An older release reads the object as no names,
+  every header unfolded, and its next fold writes a plain list back, dropping the default; nothing
+  worse follows. Every part of a page that folds under one key shares one record, so the folds of
+  one group never overwrite another's. The page reads a key's record from storage while anything on
+  it reads the key, and afresh once nothing does, but a record whose latest change the browser
+  refused to keep it holds until it closes, so **Fold all** pressed before the list has loaded, or
+  folding away every header that read a key, still holds where storage is full or disabled.
 - **Copies of drafts:** a draft the server has not yet confirmed, one for each page holding it,
   under `agention.draft-pending.<key>@<page>`, the key `t.<id>` for a thread's and
   `s.<agent>/<session>` for a new thread's, and the page a random name its draft's holder takes as

@@ -843,8 +843,13 @@ test("at a phone's width, down to the narrowest, the list's head holds its icons
   for (const width of [390, 320]) {
     await resize(page, { width, height: 844 });
     await expect(page.getByRole("button", { name: /^Filters, 2 on$/ })).toBeVisible();
-    // By touch, the count stands at the right end of the chips' row.
-    await totalAtRight(page.locator(".filter-row"), page.locator("button.chip").first());
+    // By touch, the count stands at the right end of the chips' row, with
+    // Fold all and Unfold all before it, the three wrapping together to a
+    // line of their own where the chips leave them no room.
+    await totalAtRight(
+      page.locator(".filter-row"),
+      page.locator(".filter-row").getByRole("button", { name: "Fold all", exact: true }),
+    );
     await fitsAcross(head, page.locator("main"));
     await onOneRow(head);
     await expect(head.locator(".set-mark")).toHaveCount(3);
@@ -1748,8 +1753,10 @@ test("at a desktop's width the sessions' rows stand beside the session open, eac
     ),
   ).toBe(true);
 
-  // Moving through the rows opens nothing until asked, from the session's
-  // pane too.
+  // Moving through the headers and rows opens nothing until asked, from the
+  // session's pane too.
+  await page.keyboard.press("j");
+  await expect(list.getByRole("button", { name: "Agent deployer", exact: true })).toBeFocused();
   await page.keyboard.press("j");
   await expect(deployer).toBeFocused();
   await expect(page).toHaveURL(/\/sessions\/builder\/main$/);

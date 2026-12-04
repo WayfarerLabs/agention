@@ -67,6 +67,14 @@ const paths = {
   // A chevron pointing down, for a group shown expanded; turned to point
   // along the line while it is collapsed: expand_more.
   expand: "M480-337.59 232.35-585.24 296-648.89l184 184 184-184 63.65 63.65L480-337.59Z",
+  // Two chevrons pointing together, for folding every header of a list:
+  // unfold_less.
+  "fold-all":
+    "M356-152.35 292.35-216 480-403.65 667.65-216 604-152.35l-124-124-124 124Zm124-404L292.35-744 356-807.65l124 124 124-124L667.65-744 480-556.35Z",
+  // Two chevrons pointing apart, for unfolding every header of a list:
+  // unfold_more.
+  "unfold-all":
+    "M480-112.35 291.63-300.72l65.65-65.41L480-243.41l122.72-122.72 65.65 65.41L480-112.35ZM357.28-590.59 291.63-656 480-844.37 668.37-656l-65.65 65.41L480-713.3 357.28-590.59Z",
   // One page over another, for copying: content_copy.
   copy: "M368.37-237.37q-37.78 0-64.39-26.61t-26.61-64.39v-474.26q0-37.78 26.61-64.39t64.39-26.61h354.26q37.78 0 64.39 26.61t26.61 64.39v474.26q0 37.78-26.61 64.39t-64.39 26.61H368.37Zm0-91h354.26v-474.26H368.37v474.26Zm-171 262q-37.78 0-64.39-26.61t-26.61-64.39v-565.26h91v565.26h445.26v91H197.37Zm171-262v-474.26 474.26Z",
   // Three dots in a row, for a message's options: more_horiz.

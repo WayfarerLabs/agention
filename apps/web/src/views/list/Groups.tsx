@@ -238,13 +238,18 @@ function GroupFold({
           <RollupMarks rollup={rollup} presence={presence} label={label} list={list} />
         )
       }
-      folded={folds.has(header)}
+      folded={folds.folded(header)}
       toggle={() => folds.toggle(header)}
     >
       {children}
     </Fold>
   );
 }
+
+// Where this browser keeps the headers folded under each grouping, every
+// header starting unfolded, or, once Fold all folded them all, those
+// unfolded on their own since (device.ts, useFolds).
+export const groupFoldKey = (grouping: ThreadGrouping) => `agention.collapsed-groups.${grouping}`;
 
 // gather groups items by a key, in the order each key first appears.
 function gather<T>(items: readonly T[], key: (item: T) => string): [string, T[]][] {
@@ -310,7 +315,7 @@ export function GroupedRows({
   grouping: ThreadGrouping;
   list: ListShown;
 }) {
-  const folds = useFolds(`agention.collapsed-groups.${grouping}`);
+  const folds = useFolds(groupFoldKey(grouping));
   const palette = usePalette();
   const heads = headsOf(groups);
   const top: Placement = { level: 2, depth: "outer" };

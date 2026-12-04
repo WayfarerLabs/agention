@@ -77,7 +77,8 @@ without a pointer or tabbing to the header's button.
   they never fold the list from under the thread being read.
 - **K7.** On a header, the keys that act on a row's thread (selecting it, marking it read or unread)
   do nothing, and the next and previous thread that needs the operator are found from the header's
-  place; they never act on the thread open beside the list instead.
+  place; they never act on the thread open beside the list instead. With threads selected, `I` and
+  `U` on a header still mark the selection (ruling 5).
 - **K8.** The arrow keys stand in for the letters that move and fold (ruling 3): Down and Up for `j`
   and `k`, Right and Left for `l` and `h`, while focus is on a header or a row of the list.
   Elsewhere they keep doing what they do today: in the thread beside the list and on the page they
@@ -105,10 +106,10 @@ On the thread list grouped by **Group** with folded and unfolded headers, the op
 all and sees only the top-level headers; moves among them by letter and by arrow; unfolds one and
 sees its sessions folded; moves among them, unfolds one, moves to a thread, and opens it; returns,
 folds back up to the top, and unfolds all. Fold all with focus on a thread leaves focus on its
-top-level header. On a header, `x` and `U` change nothing. The same holds on the Sessions tab, down
-to a session's row. A header that loads after fold all arrives folded. With a pointer, **Fold all**
-and **Unfold all** do the same. Side by side, the arrows scroll the thread, and `h` there does
-nothing.
+top-level header. On a header, `x` and `U` change nothing with nothing selected (ruling 5). The same
+holds on the Sessions tab, down to a session's row. A header that loads after fold all arrives
+folded. With a pointer, **Fold all** and **Unfold all** do the same. Side by side, the arrows scroll
+the thread, and `h` there does nothing.
 
 ## Questions ruled
 
@@ -145,3 +146,6 @@ Answers in Agention (thread 436 of `agention-claude/agention-claude`, 2026-12-03
 4. Acceptance: "Accept" for "Accept the folding design (#264) as it stands, including the three
    decisions above?", the three being that the arrows act only while focus is on a header or row,
    that **Waiting for approval** stays out of fold all, and where the two buttons go.
+5. On K7, 2026-12-04: "Mark the selection (Recommended)" for "With threads selected and focus on a
+   group header, should I and U mark the selected threads?", the recommendation reading "As the
+   build does now; nothing selected means nothing happens on a header."

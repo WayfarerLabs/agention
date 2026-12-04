@@ -18,7 +18,7 @@ import {
   Status,
   useFocusWhenShown,
 } from "../../components.tsx";
-import { useFolds } from "../../device.ts";
+import { foldAllUnder, unfoldAllUnder, useFolds } from "../../device.ts";
 import { plural, Spoken } from "../../format.tsx";
 import { PickList } from "../../icon-controls.tsx";
 import { Swatch, usePalette } from "../../organizing.tsx";
@@ -30,7 +30,8 @@ import {
   useDropTarget,
   useGroupOrder,
 } from "../group-order.tsx";
-import { ReverseCheckbox } from "../list-head.tsx";
+import { FoldAllButtons, ReverseCheckbox, type WholeFolds } from "../list-head.tsx";
+import { beforeFoldingAll } from "../row-keys.ts";
 import {
   arrange,
   defaultSortOf,
@@ -74,11 +75,35 @@ export type Organizing = { opener: HTMLElement | null } & (
   | { kind: "tags"; agent: string; session?: SessionSummary; tags: string[] }
 );
 
-// Where this browser keeps its folds: the groups and agents folded, the
-// registrations waiting among the groups, by a key no group's id is.
+// Where this browser keeps its folds, every header starting unfolded: the
+// groups and agents folded, or, once Fold all folded them all, those
+// unfolded on their own since (device.ts, useFolds), the registrations
+// waiting among the groups, by a key no group's id is.
 const foldedGroups = "agention.sessions.folded-groups";
 const waitingFold = "waiting";
 const foldedAgents = "agention.sessions.folded-agents";
+
+// wholeFolds gives the view's Fold all and Unfold all while it folds its
+// sessions under headers, grouped by session group or by agent, and none
+// grouped by session. They fold and unfold every group's and agent's header,
+// under every grouping, as this browser keeps their folds, Waiting for
+// approval keeping its own.
+export function wholeFolds(view: SessionsView): WholeFolds | undefined {
+  if (view.group === "session") {
+    return undefined;
+  }
+  return {
+    foldAll: () => {
+      beforeFoldingAll();
+      foldAllUnder(foldedGroups, [waitingFold]);
+      foldAllUnder(foldedAgents);
+    },
+    unfoldAll: () => {
+      unfoldAllUnder(foldedGroups, [waitingFold]);
+      unfoldAllUnder(foldedAgents);
+    },
+  };
+}
 
 // The views' parts SessionFolds and AgentFolds pass down: reloading the
 // view, and opening the new-thread sheet or a picker organizing sessions.
@@ -108,14 +133,18 @@ const groupLabel: Record<SessionGrouping, string> = {
 
 // SessionsHead holds the view's sort, beside the checkbox reversing it, and
 // its grouping, as the thread list's head does, the sort and the grouping
-// marked while set to anything but their defaults. Choosing another sort takes it in its own
-// direction; another grouping keeps the sort while it offers it.
+// marked while set to anything but their defaults, then, while the sessions
+// fold under headers, Fold all and Unfold all. Choosing another sort takes
+// it in its own direction; another grouping keeps the sort while it offers
+// it.
 export function SessionsHead({
   view,
   choose,
+  whole,
 }: {
   view: SessionsView;
   choose: (view: SessionsView) => void;
+  whole: WholeFolds | undefined;
 }) {
   const { sort } = view;
   return (
@@ -153,6 +182,7 @@ export function SessionsHead({
           choose(regrouped(view, sessionGroupings.find((each) => each === value) ?? view.group))
         }
       />
+      {whole !== undefined && <FoldAllButtons {...whole} />}
     </div>
   );
 }
@@ -196,7 +226,7 @@ export function WaitingFold({
         </span>
       }
       className="waiting-fold"
-      folded={folds.has(waitingFold)}
+      folded={folds.folded(waitingFold)}
       toggle={() => folds.toggle(waitingFold)}
     >
       <ul className="session-rows">
@@ -277,7 +307,7 @@ export function SessionFolds({
             group={group}
             agents={held}
             truncated={truncated}
-            folded={folds.has(key)}
+            folded={folds.folded(key)}
             toggle={() => folds.toggle(key)}
             moves={
               moving && group !== undefined && shown.includes(group.id)
@@ -520,7 +550,7 @@ function AgentFolds({
             }
           />
         }
-        folded={folds.has(fold)}
+        folded={folds.folded(fold)}
         toggle={() => folds.toggle(fold)}
       >
         <ul className="session-rows">
