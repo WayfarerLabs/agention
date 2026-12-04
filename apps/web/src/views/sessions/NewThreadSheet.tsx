@@ -59,7 +59,10 @@ import { blank, draftProblems, failureAt } from "../thread/writer.ts";
 // files and all, for the next time it opens, on any device, and Discard
 // draft drops it. Send opens the new thread, which ends the draft. While a
 // start is on its way the sheet holds still: it neither closes nor takes
-// files or dictation, so nothing added is left behind.
+// files or dictation, so nothing added is left behind. While dictation is
+// under way the sheet does not close either, since closing would drop the
+// recording or its transcript: Close and Escape wait until its text is in
+// or it is discarded.
 
 // awaited says what a session away waits on before it sees a new thread, by
 // why it is away: a quiet session may not have ended, and may yet look.
@@ -271,7 +274,7 @@ export function NewThreadSheet({
       sheet={sheet}
       heading="New thread"
       onClose={onClose}
-      held={send.pending}
+      held={send.pending || dictating}
       onSubmit={(event) => void submit(event)}
       foot={
         <>
@@ -294,7 +297,8 @@ export function NewThreadSheet({
           <button
             type="button"
             className="secondary"
-            disabled={send.pending}
+            disabled={send.pending || dictating}
+            aria-describedby={dictating ? `${id}-hold` : undefined}
             onClick={() => sheet.current?.close()}
           >
             Close

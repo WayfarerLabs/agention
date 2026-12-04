@@ -628,6 +628,47 @@ describe("dictation in the new-thread sheet", () => {
     await waitFor(() => expect(box("Message").value).toBe("Here it is. Soon."));
     expect(control("Send").disabled).toBe(false);
   });
+  it("holds the sheet open while a recording or its transcription is there", async () => {
+    api.on("GET", "/settings", { body: voiceOn });
+    installRecorder();
+    await openSheet();
+    write("The plan", "Here it is.");
+    let answer: (reply: Reply) => void = () => undefined;
+    api.on("POST", "/transcriptions", () => new Promise<Reply>((resolve) => (answer = resolve)));
+    fireEvent.click(await within(sheet()).findByRole("button", { name: "Dictate" }));
+    await within(sheet()).findByRole("button", { name: "Stop" });
+    expect(control("Close").disabled).toBe(true);
+    // Escape's cancel is refused, and the sheet stays open.
+    const escape = new Event("cancel", { cancelable: true });
+    sheet().dispatchEvent(escape);
+    expect(escape.defaultPrevented).toBe(true);
+    expect(fireEvent.keyDown(sheet(), { key: "Escape" })).toBe(false);
+    fireEvent.click(control("Stop"));
+    await within(sheet()).findByRole("button", { name: "Cancel dictation" });
+    expect(control("Close").disabled).toBe(true);
+    answer({ body: { text: "Soon." } });
+    await waitFor(() => expect(box("Message").value).toBe("Here it is. Soon."));
+    expect(control("Close").disabled).toBe(false);
+    expect(fireEvent.keyDown(sheet(), { key: "Escape" })).toBe(true);
+  });
+
+  it("lets the sheet close once a recording whose transcription failed is discarded", async () => {
+    api.on("GET", "/settings", { body: voiceOn });
+    installRecorder();
+    await openSheet();
+    write("The plan", "Here it is.");
+    api.on("POST", "/transcriptions", failure("provider_failed", "x"));
+    fireEvent.click(await within(sheet()).findByRole("button", { name: "Dictate" }));
+    await within(sheet()).findByRole("button", { name: "Stop" });
+    fireEvent.click(control("Stop"));
+    await within(sheet()).findByRole("button", { name: "Retry" });
+    expect(control("Close").disabled).toBe(true);
+    fireEvent.click(control("Discard"));
+    await within(sheet()).findByRole("button", { name: "Dictate" });
+    expect(control("Close").disabled).toBe(false);
+    expect(box("Message").value).toBe("Here it is.");
+  });
+
   it("offers Discard draft only once a recording is done with, as the composer does", async () => {
     api.on("GET", "/settings", { body: voiceOn });
     installRecorder();
