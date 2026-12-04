@@ -215,12 +215,13 @@ export class PushSender {
     if (this.#shutdown.aborted || !stillWanted(this.#store, notification, target)) {
       return "cancelled";
     }
+    const body = encryptPush(data, target);
     let response: Response;
     try {
       response = await this.#transport(target.endpoint, {
         method: "POST",
         headers: { ...pushHeaders, Authorization: authorization },
-        body: encryptPush(data, target),
+        body,
         // A redirect is answered as it is and never followed.
         redirect: "manual",
         signal: AbortSignal.any([this.#shutdown, AbortSignal.timeout(this.#timeout)]),

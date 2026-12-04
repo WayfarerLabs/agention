@@ -1,4 +1,4 @@
-import { declaredTypeOf, type UploadResult } from "@wayfarerlabs/agention-api";
+import { declaredTypeOf, maxFileBytes, type UploadResult } from "@wayfarerlabs/agention-api";
 import { createHash } from "node:crypto";
 import { statfs } from "node:fs/promises";
 import path from "node:path";
@@ -66,10 +66,18 @@ export interface UploadRequest {
 // receiveUpload takes an upload: the free-space floor, which counts every
 // writer's uploads still arriving, then the upload's limits as it begins,
 // then its bytes, a chunk at a time, and its completion. Its length is its
-// Content-Length, which the app requires and bounds before authentication.
+// Content-Length, which app.ts requires on upload routes and bounds before
+// authentication and receiveUpload validates again here.
 export async function receiveUpload(upload: UploadRequest): Promise<UploadResult> {
   const { store, identity, target, name, request } = upload;
-  const size = Number(request.headers.get("content-length") ?? "0");
+  const rawLength = request.headers.get("content-length");
+  const size = rawLength !== null && /^\d+$/.test(rawLength) ? Number(rawLength) : Number.NaN;
+  if (!Number.isSafeInteger(size) || size > maxFileBytes) {
+    throw invalidInput(
+      "Content-Length",
+      `must be a non-negative integer at most ${maxFileBytes} bytes`,
+    );
+  }
   const type = declaredTypeOf(request.headers.get("content-type") ?? undefined);
   const free = await freeBytes(path.dirname(store.db.file));
   if (free - bytesArriving(store) - size < freeSpaceFloor) {

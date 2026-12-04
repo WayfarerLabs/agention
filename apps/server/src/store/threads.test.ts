@@ -1,4 +1,5 @@
 import {
+  agentMessageSendInput,
   maxListedAsks,
   messageSendInput,
   threadCreateInput,
@@ -1205,5 +1206,81 @@ describe("open asks", () => {
     expect(Buffer.byteLength(JSON.stringify(thread))).toBeLessThan(4_000);
     const listed = listThreads(fixture.store, fixture.operator, threadsQuery.parse({}));
     expect(listed.threads[0]?.open_asks).toEqual(thread.open_asks);
+  });
+});
+
+describe("write check ordering", () => {
+  it("authorizes session existence and request-id replay before operator thread role checks", () => {
+    expect(
+      failure(() =>
+        startThread(
+          fixture.store,
+          fixture.operator,
+          { agent: "builder", session: "missing" },
+          threadCreateInput.parse({
+            request_id: requestId(),
+            title: "Hello",
+            asks: [{ question: "Q?" }],
+          }),
+        ),
+      ),
+    ).toEqual({ code: "not_found", field: undefined });
+
+    const id = requestId();
+    startThread(
+      fixture.store,
+      fixture.operator,
+      agent.target,
+      threadCreateInput.parse({ request_id: id, title: "Hello", text: "Hi." }),
+    );
+    expect(
+      failure(() =>
+        startThread(
+          fixture.store,
+          fixture.operator,
+          agent.target,
+          threadCreateInput.parse({
+            request_id: id,
+            title: "Hello",
+            asks: [{ question: "Q?" }],
+          }),
+        ),
+      ),
+    ).toEqual({ code: "request_id_conflict", field: "request_id" });
+  });
+
+  it("refuses status fields from non-session callers before staleness and part checks", () => {
+    expect(
+      failure(() =>
+        startThread(
+          fixture.store,
+          fixture.operator,
+          agent.target,
+          threadCreateInput.parse({
+            request_id: requestId(),
+            title: "Hello",
+            state: "idle",
+          }),
+        ),
+      ),
+    ).toEqual({ code: "not_allowed", field: undefined });
+
+    fixture.createThread(agent, { text: "First." });
+    fixture.write(agent.identity, target(), { text: "Second." });
+    expect(
+      failure(() =>
+        sendMessage(
+          fixture.store,
+          fixture.operator,
+          target(),
+          agentMessageSendInput.parse({
+            request_id: requestId(),
+            seen_through: 1,
+            text: "Reply.",
+            state: "idle",
+          }),
+        ),
+      ),
+    ).toEqual({ code: "not_allowed", field: undefined });
   });
 });

@@ -149,9 +149,13 @@ export function createApp(options: AppOptions): Hono {
   app.all("/api/agent/*", retired);
 
   // A body must declare its length, so its size is known before anything is
-  // read and before authentication runs.
+  // read and before authentication runs. Upload routes require Content-Length
+  // even without Transfer-Encoding so bodyLimit never buffers an unsized stream.
   app.use("/api/*", async (c, next) => {
-    if (c.req.header("transfer-encoding") !== undefined) {
+    if (
+      c.req.header("transfer-encoding") !== undefined ||
+      (isUploadRequest(c.req.method, c.req.url) && c.req.header("content-length") === undefined)
+    ) {
       return c.json(invalidBody("send the body with a Content-Length"), unsizedBodyStatus);
     }
     return next();

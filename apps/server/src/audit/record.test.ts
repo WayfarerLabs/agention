@@ -112,6 +112,37 @@ describe("recording", () => {
     expect(ocsf.http_request).toBeUndefined();
     expect([event?.credential_kind, event?.credential_id]).toEqual(["cli", null]);
   });
+
+  it("ignores a failure for an API key identity whose row was already deleted", () => {
+    const created = createApiKey(fixture.store, fixture.operator, {
+      name: "gone-key",
+      scopes: ["threads:read"],
+      expiry: { kind: "none" },
+    });
+    const before = lastSeq(fixture.db);
+    fixture.db.prepare("DELETE FROM api_keys WHERE id = ?").run(created.key.id);
+    expect(() =>
+      recordFailure(
+        fixture.store,
+        {
+          kind: "identity",
+          identity: {
+            ...fixture.operator,
+            method: "api_key",
+            credential: { kind: "api_key", id: created.key.id },
+            signedInAt: undefined,
+            origin: testOrigin,
+          },
+        },
+        {
+          action: "authorizeScope",
+          operation: "listThreads",
+          activity: 2,
+        },
+      ),
+    ).not.toThrow();
+    expect(events(before)).toEqual([]);
+  });
 });
 
 describe("coalescing", () => {

@@ -35,7 +35,7 @@ import { insertLinks, type MessageLinks, threadLinks } from "./code-links.ts";
 import { findOperator, resolveSession, sessionActorId } from "./directory.ts";
 import { writeDigest } from "./digest.ts";
 import { checkUnspent, type DraftKey, draftRow, endDraft, standingOf } from "./draft-rows.ts";
-import { statusOnWrite } from "./sessions.ts";
+import { checkWriteStatus, statusOnWrite } from "./sessions.ts";
 import type { AgentMessage, Store } from "./store.ts";
 import {
   marksOf,
@@ -722,6 +722,7 @@ function addThread(
     if (drafted !== undefined) {
       checkUnspent(db, identity.actor, { session: sessionId }, requestId, drafted.revision);
     }
+    checkWriteStatus(db, identity, sessionId, report);
     const { requester, audience } = roles(db, sessionId);
     const attachments = checkAttachments(
       db,
@@ -823,19 +824,6 @@ function addOperatorThread(
   input: ThreadCreateInput,
   drafted?: Drafted,
 ): Written {
-  if (input.asks !== undefined) {
-    throw notAllowed("asks", "only the requester asks");
-  }
-  if (input.topic !== undefined) {
-    throw notAllowed("topic", "only the requester sets the topic");
-  }
-  // With asks and a topic refused, the parts left are the ones named here.
-  if (!carriesAPart(input)) {
-    throw invalidInput(
-      undefined,
-      "a thread's first message needs text, references, pull requests, branches, or attachments",
-    );
-  }
   const operation = { digest: "thread_start", action: "startThread" } as const;
   return addThread(
     store,
@@ -846,6 +834,19 @@ function addOperatorThread(
     (db, sessionId) => {
       if (identity.actor !== findOperator(db)?.actorId) {
         throw notAllowed(undefined, "only the operator starts threads on a session");
+      }
+      if (input.asks !== undefined) {
+        throw notAllowed("asks", "only the requester asks");
+      }
+      if (input.topic !== undefined) {
+        throw notAllowed("topic", "only the requester sets the topic");
+      }
+      // With asks and a topic refused, the parts left are the ones named here.
+      if (!carriesAPart(input)) {
+        throw invalidInput(
+          undefined,
+          "a thread's first message needs text, references, pull requests, branches, or attachments",
+        );
       }
       return { requester: sessionActorId(db, sessionId), audience: identity.actor };
     },
@@ -945,6 +946,7 @@ function writeMessage(
     if (parts.withdrawals !== undefined && !requester) {
       throw notAllowed("withdrawals", "only the requester withdraws asks");
     }
+    checkWriteStatus(db, identity, sessionId, report);
 
     // Staleness, before the message rules, so a write another message
     // overtook always fails as stale and its writer sees what it missed.
