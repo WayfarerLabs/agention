@@ -224,14 +224,12 @@ export function abortUpload(store: Store, upload: Upload, log: (message: string)
 // upload. An incomplete file's chunks are all full ones, its last being
 // written only at the end, so the sum is exact.
 export function bytesArriving(store: Store): number {
-  return store.db.transaction(() => {
-    const { bytes } = store.db
-      .prepare(
-        `SELECT COALESCE(SUM(
-           f.size - (SELECT count(*) FROM file_chunks c WHERE c.file_id = f.id) * ${chunkBytes}
-         ), 0) AS bytes FROM files f WHERE f.completed_at IS NULL`,
-      )
-      .get() as { bytes: number };
+  return store.db.readTransaction(() => {
+    const { bytes } = store.db.mustOne<{ bytes: number }>(
+      `SELECT COALESCE(SUM(
+         f.size - (SELECT count(*) FROM file_chunks c WHERE c.file_id = f.id) * ${chunkBytes}
+       ), 0) AS bytes FROM files f WHERE f.completed_at IS NULL`,
+    );
     return bytes;
   });
 }
@@ -240,10 +238,8 @@ export function bytesArriving(store: Store): number {
 // included, since that is the disk they take, and their bytes. An upload
 // still arriving is not yet a file.
 export function storageTotals(db: Database): FileTotals {
-  return db
-    .prepare(
-      `SELECT count(*) AS count, COALESCE(SUM(size), 0) AS bytes FROM files
-       WHERE completed_at IS NOT NULL`,
-    )
-    .get() as unknown as FileTotals;
+  return db.mustOne<FileTotals>(
+    `SELECT count(*) AS count, COALESCE(SUM(size), 0) AS bytes FROM files
+     WHERE completed_at IS NOT NULL`,
+  );
 }

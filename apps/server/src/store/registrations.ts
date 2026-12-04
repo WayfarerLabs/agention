@@ -77,9 +77,10 @@ const registrationsShown = `
   )`;
 
 function readRegistration(db: Database, id: number, now: number): RegistrationRow | undefined {
-  return db
-    .prepare(`${registrationsShown} SELECT * FROM shown WHERE id = :id`)
-    .get({ id, now }) as unknown as RegistrationRow | undefined;
+  return db.one<RegistrationRow>(`${registrationsShown} SELECT * FROM shown WHERE id = :id`, {
+    id,
+    now,
+  });
 }
 
 function toRegistration(row: RegistrationRow): Registration {
@@ -200,22 +201,21 @@ export function listRegistrations(
     query.cursor === undefined
       ? [null]
       : decodeCursor("registrations", query.cursor, ["number"], "cursor");
-  return db.transaction(() => {
+  return db.readTransaction(() => {
     const now = store.clock();
     authorizeScope(db, identity, "sessions:read", now);
-    const rows = db
-      .prepare(
-        `${registrationsShown}
-         SELECT * FROM shown
-         WHERE (:status IS NULL OR status = :status) AND (:before IS NULL OR id < :before)
-         ORDER BY id DESC LIMIT :limit`,
-      )
-      .all({
+    const rows = db.all<RegistrationRow>(
+      `${registrationsShown}
+       SELECT * FROM shown
+       WHERE (:status IS NULL OR status = :status) AND (:before IS NULL OR id < :before)
+       ORDER BY id DESC LIMIT :limit`,
+      {
         now,
         status: query.status ?? null,
         before,
         limit: query.limit + 1,
-      }) as unknown as RegistrationRow[];
+      },
+    );
     const page = pageOf(rows, query.limit);
     const last = page.rows.at(-1);
     return {

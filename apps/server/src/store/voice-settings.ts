@@ -141,7 +141,7 @@ export function readSettings(
   environment: VoiceEnvironment,
 ): SettingsResult {
   const { db } = store;
-  return db.transaction(() => {
+  return db.readTransaction(() => {
     authorizeScope(db, identity, "settings:read", store.clock());
     return settingsOf(db, environment);
   });
@@ -248,7 +248,7 @@ export function transcriptionConfig(
   environment: VoiceEnvironment,
 ): TranscriptionConfig | undefined {
   const { db } = store;
-  return db.transaction(() => {
+  return db.readTransaction(() => {
     authorizeScope(db, identity, "transcriptions:create", store.clock());
     const { row } = readRow(db);
     const { baseUrl, model, key } = inEffect(row, environment);

@@ -1,8 +1,8 @@
 import { randomBytes } from "node:crypto";
 import { recordAudit } from "../audit/record.ts";
 import type { Database } from "../database/database.ts";
-import { type Identity, identityForBrowserSession, type RequestOrigin } from "../identity.ts";
-import { everySession, findOperator, type Store } from "../store/index.ts";
+import { browserSessionIdentity, type Identity, type RequestOrigin } from "../identity.ts";
+import { everySession, type Store } from "../store/index.ts";
 import { hashOfSecret, newSecret } from "./secrets.ts";
 
 // A browser session is the operator's sign-in on one browser, with the passkey
@@ -157,16 +157,27 @@ export function resumeBrowserSession(
     return undefined;
   }
   const now = store.clock();
-  const row = db
-    .prepare(
-      `SELECT csrf_token, idle_expires_at, absolute_expires_at FROM browser_sessions
-       WHERE hash = ? AND idle_expires_at > ? AND absolute_expires_at > ?`,
-    )
-    .get(hash, now, now) as
-    { csrf_token: string; idle_expires_at: number; absolute_expires_at: number } | undefined;
-  const identity = row === undefined ? undefined : identityForBrowserSession(db, hash, origin);
-  const operator = findOperator(db);
-  if (row === undefined || identity === undefined || operator === undefined) {
+  const row = db.one<{
+    actor_id: number;
+    id: string;
+    passkey_id: number;
+    created_at: number;
+    csrf_token: string;
+    idle_expires_at: number;
+    absolute_expires_at: number;
+    operator_name: string;
+  }>(
+    `SELECT a.id AS actor_id, b.id, b.passkey_id, b.created_at,
+       b.csrf_token, b.idle_expires_at, b.absolute_expires_at, p.name AS operator_name
+     FROM browser_sessions b
+     JOIN people p ON p.id = b.person_id
+     JOIN actors a ON a.person_id = p.id
+     WHERE b.hash = ? AND b.idle_expires_at > ? AND b.absolute_expires_at > ?`,
+    hash,
+    now,
+    now,
+  );
+  if (row === undefined) {
     return undefined;
   }
   const idleExpiry = Math.min(now + browserSessionIdleLifetime, row.absolute_expires_at);
@@ -179,5 +190,16 @@ export function resumeBrowserSession(
       );
     });
   }
-  return { identity, csrfToken: row.csrf_token, operatorName: operator.name };
+  return {
+    identity: browserSessionIdentity({
+      actor: row.actor_id,
+      hash,
+      id: row.id,
+      passkeyId: row.passkey_id,
+      createdAt: row.created_at,
+      origin,
+    }),
+    csrfToken: row.csrf_token,
+    operatorName: row.operator_name,
+  };
 }

@@ -1,5 +1,4 @@
 import {
-  agentMessageSendInput,
   maxListedAsks,
   messageSendInput,
   threadCreateInput,
@@ -1273,7 +1272,7 @@ describe("write check ordering", () => {
           fixture.store,
           fixture.operator,
           target(),
-          agentMessageSendInput.parse({
+          messageSendInput.parse({
             request_id: requestId(),
             seen_through: 1,
             text: "Reply.",

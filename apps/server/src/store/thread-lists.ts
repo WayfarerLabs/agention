@@ -37,7 +37,7 @@ import {
   type ThreadsView,
   threadStatus,
 } from "@wayfarerlabs/agention-api";
-import type { Database } from "../database/database.ts";
+import type { Database, SqlRow } from "../database/database.ts";
 import { authorizeScope, type Identity, seesTests, sessionScope } from "../identity.ts";
 import { type LinkKind, liveLinks, summaryLinksFor } from "./code-links.ts";
 import { decodeCursor, encodeCursor } from "./opaque-cursors.ts";
@@ -124,6 +124,15 @@ const liveDrafts = `SELECT thread_id FROM drafts
 // The parts of the operator's list. A list keeps the threads not archived for
 // the viewer unless it includes archived ones, or keeps only those with a
 // draft, which finds every draft. Each filter that is on adds its own part.
+// Parameterized predicates shared by listParts and the batched countThreads
+// query so list filtering and filter counts always execute the same SQL.
+const statusKeeps = (param = ":status") => `th.status = ${param}`;
+const settledKeeps = (param = ":settled") => `IIF(${param} = 'only', th.settled, NOT th.settled)`;
+const draftKeeps = (param = ":draft") =>
+  `IIF(${param} = 'only', th.id IN (${liveDrafts}), th.id NOT IN (${liveDrafts}))`;
+const agentReadKeeps = (param = ":agent_read") =>
+  `IIF(${param} = 'stranded', th.stranded, th.unread_by_other)`;
+
 // While any filter on asks is on, it keeps the threads leading with an open
 // ask, which only an ask meeting every one of them can be, and so only open
 // threads.
@@ -136,21 +145,21 @@ const listParts = {
     keeps: `${operatorTitleSearch} OR ${operatorMessageSearch} OR ${numberSearch}`,
     on: searching,
   },
-  status: { keeps: "th.status = :status", on: (query) => query.status !== undefined },
+  status: { keeps: statusKeeps(), on: (query) => query.status !== undefined },
   settled: {
-    keeps: "IIF(:settled = 'only', th.settled, NOT th.settled)",
+    keeps: settledKeeps(),
     on: (query) => query.settled !== undefined,
   },
   unread: { keeps: "th.unread > 0", on: (query) => query.unread },
   draft: {
-    keeps: `IIF(:draft = 'only', th.id IN (${liveDrafts}), th.id NOT IN (${liveDrafts}))`,
+    keeps: draftKeeps(),
     on: (query) => query.draft !== undefined,
   },
   // A live message by the viewer beyond the other party's read mark, and for
   // stranded, while the session is quiet, has no active credential or has
   // stopped.
   agent_read: {
-    keeps: "IIF(:agent_read = 'stranded', th.stranded, th.unread_by_other)",
+    keeps: agentReadKeeps(),
     on: (query) => query.agent_read !== undefined,
   },
   agent: {
@@ -193,12 +202,12 @@ const sessionParts: Parts = { ...listParts, search: { keeps: titleSearch, on: se
 
 // What each filter on asks keeps of open asks, over open_asks as o, at the
 // value the query binds for it: priority binds its set as a JSON array.
-const askKeeps: Record<AskFilter, string> = {
-  priority: "o.priority IN (SELECT value FROM json_each(:priority))",
-  impact: "o.impact = :impact",
-  overdue: "o.answer_by < :now",
-  effort: `${effortRank("o.effort")} <= ${effortRank(":effort")}`,
-};
+const askKeeps = {
+  priority: (param = ":priority") => `o.priority IN (SELECT value FROM json_each(${param}))`,
+  impact: (param = ":impact") => `o.impact = ${param}`,
+  overdue: () => "o.answer_by < :now",
+  effort: (param = ":effort") => `${effortRank("o.effort")} <= ${effortRank(param)}`,
+} satisfies Record<AskFilter, (param?: string) => string>;
 
 // The filters with none on.
 const unfiltered = threadFilters.parse({});
@@ -213,7 +222,7 @@ function where(query: ThreadFilters, parts: Parts = listParts): string {
 
 // askConditions is what an open ask must meet for the filters on asks.
 function askConditions(filters: readonly AskFilter[]): string {
-  return filters.length === 0 ? "1" : filters.map((filter) => askKeeps[filter]).join(" AND ");
+  return filters.length === 0 ? "1" : filters.map((filter) => askKeeps[filter]()).join(" AND ");
 }
 
 // The order a thread's open asks are taken in to find the one it leads with,
@@ -344,6 +353,102 @@ function listStatement(db: Database, sql: string) {
   const statement = db.prepare(sql);
   statement.setAllowUnknownNamedParameters(true);
   return statement;
+}
+
+function listAll<T extends SqlRow<T>>(db: Database, sql: string, parameters: Parameters): T[] {
+  return listStatement(db, sql).all(parameters) as T[];
+}
+
+function sameStringList(
+  a: readonly string[] | undefined,
+  b: readonly string[] | undefined,
+): boolean {
+  return (
+    a === b ||
+    (a !== undefined && b !== undefined && a.length === b.length && a.every((v, i) => v === b[i]))
+  );
+}
+
+// scalarCondition builds the WHERE predicate over seen (th) for a candidate
+// filter state whose scalar or ask-filter choices differ from query, reusing
+// the same predicate builders as listParts and askKeeps and binding any varied
+// value as a named parameter through bind.
+function scalarCondition(
+  query: ThreadFilters,
+  change: Partial<ThreadFilters>,
+  bind: (name: string, value: string) => string,
+): string {
+  const candidate: ThreadFilters = { ...query, ...change };
+  const clauses: string[] = [];
+  for (const [name, part] of Object.entries(listParts) as [keyof Parts, Part][]) {
+    if (!part.on(candidate)) {
+      continue;
+    }
+    switch (name) {
+      case "status":
+        clauses.push(
+          `(${candidate.status === query.status ? part.keeps : statusKeeps(bind(`c_status_${candidate.status}`, candidate.status!))})`,
+        );
+        break;
+      case "settled":
+        clauses.push(
+          `(${candidate.settled === query.settled ? part.keeps : settledKeeps(bind(`c_settled_${candidate.settled}`, candidate.settled!))})`,
+        );
+        break;
+      case "draft":
+        clauses.push(
+          `(${candidate.draft === query.draft ? part.keeps : draftKeeps(bind(`c_draft_${candidate.draft}`, candidate.draft!))})`,
+        );
+        break;
+      case "agent_read":
+        clauses.push(
+          `(${candidate.agent_read === query.agent_read ? part.keeps : agentReadKeeps(bind(`c_agent_read_${candidate.agent_read}`, candidate.agent_read!))})`,
+        );
+        break;
+      case "asks": {
+        const samePriority = sameStringList(candidate.priority, query.priority);
+        const sameAsks =
+          samePriority &&
+          candidate.impact === query.impact &&
+          candidate.overdue === query.overdue &&
+          candidate.effort === query.effort;
+        if (sameAsks) {
+          clauses.push(`(${part.keeps})`);
+        } else {
+          const askPredicates = asksOn(candidate).map((filter) => {
+            switch (filter) {
+              case "priority":
+                return samePriority
+                  ? askKeeps.priority()
+                  : askKeeps.priority(
+                      bind(
+                        `c_priority_${(candidate.priority ?? []).join("_")}`,
+                        JSON.stringify(candidate.priority),
+                      ),
+                    );
+              case "impact":
+                return candidate.impact === query.impact
+                  ? askKeeps.impact()
+                  : askKeeps.impact(bind(`c_impact_${candidate.impact}`, candidate.impact!));
+              case "overdue":
+                return askKeeps.overdue();
+              case "effort":
+                return candidate.effort === query.effort
+                  ? askKeeps.effort()
+                  : askKeeps.effort(bind(`c_effort_${candidate.effort}`, candidate.effort!));
+            }
+          });
+          clauses.push(
+            `(EXISTS (SELECT 1 FROM open_asks o WHERE o.thread_id = th.id AND ${askPredicates.join(" AND ")}))`,
+          );
+        }
+        break;
+      }
+      default:
+        clauses.push(`(${part.keeps})`);
+    }
+  }
+  return clauses.length === 0 ? "1" : clauses.join(" AND ");
 }
 
 // The order of a list is one tuple of keys per thread, ascending, so a page
@@ -542,7 +647,7 @@ function pageThreads<T>(
     page.cursor === undefined
       ? undefined
       : decodeCursor(tag, page.cursor, Array(order.length).fill("number"), "cursor");
-  const rows = listStatement(
+  const rows = listAll<RankedRow>(
     db,
     `${threadsSeen(page.scope, leadOf(page.query, page.sort))}, ${ranked(page.sort, page.reverse, page.bySession)},
      kept AS (${placing(page.query, page.parts, page.grouping)})
@@ -550,12 +655,13 @@ function pageThreads<T>(
      WHERE :after = 0 OR (${order.join(", ")}) > (${order.map((key) => `:${key}`).join(", ")})
      ORDER BY ${order.join(", ")}
      LIMIT :limit`,
-  ).all({
-    ...page.parameters,
-    after: position === undefined ? 0 : 1,
-    ...Object.fromEntries(order.map((key, index) => [key, position?.[index] ?? 0])),
-    limit: page.limit + 1,
-  }) as unknown as RankedRow[];
+    {
+      ...page.parameters,
+      after: position === undefined ? 0 : 1,
+      ...Object.fromEntries(order.map((key, index) => [key, position?.[index] ?? 0])),
+      limit: page.limit + 1,
+    },
+  );
   const { rows: shown, more } = pageOf(rows, page.limit);
   const last = shown.at(-1);
   const links = summaryLinksFor(
@@ -584,7 +690,7 @@ export function listSessionThreads(
   { topic, pull_request: pullRequest, branch, ...query }: SessionThreadsQuery,
 ): ThreadPage {
   const { db } = store;
-  return db.transaction(() => {
+  return db.readTransaction(() => {
     const now = store.clock();
     const sessionId = authorizeSession(db, identity, "threads:read", target, now);
     // The filters a session's list does not take stay off, and its topic is
@@ -699,7 +805,7 @@ export function matchingThreads(
   limit: number,
 ): ThreadActionInput["threads"] {
   const reach = reachOf(store, identity, now);
-  return listStatement(
+  return listAll<ThreadActionInput["threads"][number]>(
     reach.db,
     `${threadsSeen(reached, leadOf(filters, defaultSort))}
      SELECT * FROM (
@@ -709,12 +815,13 @@ export function matchingThreads(
        FROM seen th WHERE ${where(filters)}
      ) WHERE through IS NOT NULL
      ORDER BY thread_id LIMIT :limit`,
-  ).all({
-    ...reach.scope,
-    ...parametersOf(filters, reach.viewing, now),
-    as_of: position,
-    limit: limit + 1,
-  }) as unknown as ThreadActionInput["threads"];
+    {
+      ...reach.scope,
+      ...parametersOf(filters, reach.viewing, now),
+      as_of: position,
+      limit: limit + 1,
+    },
+  );
 }
 
 // countUnreadThreads counts the threads the operator's list holds with only
@@ -730,7 +837,7 @@ export function countUnreadThreads(store: Store, identity: Identity, now: number
 // the threads the list holds and, grouped, rolls up every group.
 export function listThreads(store: Store, identity: Identity, query: ThreadsQuery): ThreadList {
   const { db } = store;
-  return db.transaction(() => {
+  return db.readTransaction(() => {
     const now = store.clock();
     authorizeScope(db, identity, "threads:read", now);
     const reach = reachOf(store, identity, now);
@@ -772,13 +879,13 @@ export function findThreadNeighbors(
   view: ThreadsView,
 ): ThreadNeighbors {
   const { db } = store;
-  return db.transaction(() => {
+  return db.readTransaction(() => {
     const now = store.clock();
     const { id } = authorizeThread(db, identity, "threads:read", target.id, now);
     const reach = reachOf(store, identity, now);
     const order = keysOf(view.group).join(", ");
     const kept = placing(view, listParts, view.group, "th.id = :thread_id");
-    const rows = listStatement(
+    const rows = listAll<ThreadRow & { step: number }>(
       db,
       `${threadsSeen(reached, leadOf(view, view.sort))}, ${ranked(view.sort, view.reverse, true)},
        kept AS (${kept}),
@@ -786,11 +893,12 @@ export function findThreadNeighbors(
        here AS (SELECT place FROM listed WHERE id = :thread_id)
        SELECT listed.*, listed.place - here.place AS step
        FROM listed, here WHERE listed.place IN (here.place - 1, here.place + 1)`,
-    ).all({
-      ...reach.scope,
-      ...parametersOf(view, reach.viewing, now),
-      thread_id: id,
-    }) as unknown as (ThreadRow & { step: number })[];
+      {
+        ...reach.scope,
+        ...parametersOf(view, reach.viewing, now),
+        thread_id: id,
+      },
+    );
     const links = summaryLinksFor(
       db,
       rows.map((row) => row.id),
@@ -825,21 +933,21 @@ function listedOf<T>(rows: T[]): { rows: T[]; truncated: boolean } {
 }
 
 // countThreads counts, for each value of each filter but search, the threads
-// it keeps with every other filter as it is. Each value of a filter taking
-// one is counted by the list's own total with that value chosen, so one rule
-// says what the list keeps. Agents, sessions, topics, groups and tags are each
-// counted in one statement, grouped by them, with that filter's own condition
-// off: every agent, session, topic and group holding a thread, no group
-// among them, and every tag a session holding a thread or its agent carries.
-// Pull requests and branches are counted likewise, but gather without end, so
-// each lists only the entries naming a thread the other filters keep, the most
-// recently mentioned first. Each lists at most maxListed, in name order but
-// the groups, which come in the operator's order, and the pull requests and
-// branches, and says when it leaves any out; there are never more groups than
-// that.
+// it keeps with every other filter as it is. Every scalar filter value and
+// reset are counted together in one pass over seen using the same filter
+// predicates as listParts and askKeeps. Agents, sessions, topics, groups and
+// tags are each counted in one statement, grouped by them, with that filter's
+// own condition off: every agent, session, topic and group holding a thread,
+// no group among them, and every tag a session holding a thread or its agent
+// carries. Pull requests and branches are counted likewise, but gather without
+// end, so each lists only the entries naming a thread the other filters keep,
+// the most recently mentioned first. Each lists at most maxListed, in name
+// order but the groups, which come in the operator's order, and the pull
+// requests and branches, and says when it leaves any out; there are never more
+// groups than that.
 export function countThreads(store: Store, identity: Identity, query: ThreadFilters): ThreadCounts {
   const { db } = store;
-  return db.transaction(() => {
+  return db.readTransaction(() => {
     const now = store.clock();
     authorizeScope(db, identity, "threads:read", now);
     const reach = reachOf(store, identity, now);
@@ -848,40 +956,32 @@ export function countThreads(store: Store, identity: Identity, query: ThreadFilt
       ...parametersOf(query, reach.viewing, now),
       listed: maxListed + 1,
     };
-    const total = (change: Partial<ThreadFilters>) => totalOf(reach, { ...query, ...change });
-    // each counts every value of a filter, as the change choosing it says.
-    const each = <V extends string>(
-      values: readonly V[],
-      choosing: (value: V) => Partial<ThreadFilters>,
-    ) =>
-      Object.fromEntries(values.map((value) => [value, total(choosing(value))])) as Record<
-        V,
-        number
-      >;
 
     // Each agent and session holding a thread, with the threads it keeps.
     const agents = listedOf(
-      listStatement(
+      listAll<{ agent: string; total: number }>(
         db,
         `${threadsSeen(reached, leadOf(query, defaultSort))}
          SELECT th.agent_name AS agent,
            count(*) FILTER (WHERE ${where({ ...query, agent: undefined })}) AS total
          FROM seen th GROUP BY th.agent_name ORDER BY th.agent_name LIMIT :listed`,
-      ).all(parameters) as { agent: string; total: number }[],
+        parameters,
+      ),
     );
     const sessions = listedOf(
-      listStatement(
+      listAll<{ agent: string; session: string; total: number }>(
         db,
         `${threadsSeen(reached, leadOf(query, defaultSort))}
          SELECT th.agent_name AS agent, th.session_name AS session,
            count(*) FILTER (WHERE ${where({ ...query, session: undefined })}) AS total
          FROM seen th GROUP BY th.agent_name, th.session_name
          ORDER BY th.session_name, th.agent_name LIMIT :listed`,
-      ).all(parameters) as { agent: string; session: string; total: number }[],
+        parameters,
+      ),
     );
     // Each topic holding a thread, with the threads it keeps.
     const topics = listedOf(
-      listStatement(
+      listAll<{ agent: string; session: string; topic: string; total: number }>(
         db,
         `${threadsSeen(reached, leadOf(query, defaultSort))}
          SELECT th.agent_name AS agent, th.session_name AS session, th.topic,
@@ -889,29 +989,32 @@ export function countThreads(store: Store, identity: Identity, query: ThreadFilt
          FROM seen th WHERE th.topic IS NOT NULL
          GROUP BY th.agent_name, th.session_name, th.topic
          ORDER BY th.session_name, th.topic, th.agent_name LIMIT :listed`,
-      ).all(parameters) as { agent: string; session: string; topic: string; total: number }[],
+        parameters,
+      ),
     );
     // Each group holding a thread, in the operator's order, no group among
     // them, with the threads it keeps.
-    const groups = listStatement(
+    const groups = listAll<{ id: number | null; name: string | null; total: number }>(
       db,
       `${threadsSeen(reached, leadOf(query, defaultSort))}
        SELECT th.group_id AS id, th.group_name AS name,
          count(*) FILTER (WHERE ${where({ ...query, session_group: undefined })}) AS total
        FROM seen th LEFT JOIN session_groups placed ON placed.id = th.group_id
        GROUP BY th.group_id ORDER BY placed.position`,
-    ).all(parameters) as { id: number | null; name: string | null; total: number }[];
+      parameters,
+    );
     // Each tag a session holding a thread carries, or its agent does, with
     // the threads it keeps.
     const tags = listedOf(
-      listStatement(
+      listAll<{ tag: string; total: number }>(
         db,
         `${threadsSeen(reached, leadOf(query, defaultSort))}
          SELECT carried.name AS tag,
            count(*) FILTER (WHERE ${where({ ...query, tag: undefined })}) AS total
          FROM seen th JOIN ${carriedTags} carried ON carried.session_id = th.session_id
          GROUP BY carried.name ORDER BY carried.name LIMIT :listed`,
-      ).all(parameters) as { tag: string; total: number }[],
+        parameters,
+      ),
     );
     // Each entry of a kind that a live message of a thread the other filters
     // keep names, with how many such threads name it, as its latest such
@@ -920,9 +1023,9 @@ export function countThreads(store: Store, identity: Identity, query: ThreadFilt
     // any number of messages, so its threads are counted distinct. The
     // statement has one max, so the bare columns, the position among them,
     // are those of the mention it picks.
-    const named = <K extends LinkKind>(kind: K) =>
+    const named = <R extends (PullRequestCount | BranchCount) & SqlRow<R>>(kind: LinkKind) =>
       listedOf(
-        listStatement(
+        listAll<R>(
           db,
           `${threadsSeen(reached, leadOf(query, defaultSort))}
            SELECT k.repo, k.number, k.branch, k.position AS position, count(DISTINCT th.id) AS total,
@@ -933,54 +1036,90 @@ export function countThreads(store: Store, identity: Identity, query: ThreadFilt
            WHERE k.thread_id = th.id AND k.kind = '${kind}'
              AND ${where({ ...query, [kind]: undefined })}
            GROUP BY k.link_key ORDER BY latest DESC, position LIMIT :listed`,
-        ).all(parameters) as unknown as NamedCount<K>[],
+          parameters,
+        ),
       );
-    const pullRequests = named("pull_request");
-    const branches = named("branch");
+    const pullRequests = named<PullRequestCount>("pull_request");
+    const branches = named<BranchCount>("branch");
 
     // Choosing a status other than open turns the filters on open asks off,
-    // and choosing a value of one of them chooses open.
+    // and choosing a value of one of them chooses open. Every scalar count and
+    // reset run together in one pass over seen.
     const statusChosen = (status: ThreadFilters["status"]) =>
       status === "open" ? { status } : { status, ...asksOff };
     const askChosen = (change: Partial<ThreadFilters>) => ({ ...change, status: "open" as const });
-    return {
-      status: {
-        any: total(statusChosen(undefined)),
-        ...each(threadStatus.options, statusChosen),
-      },
+    const eachOf = <V extends string>(
+      values: readonly V[],
+      choosing: (value: V) => Partial<ThreadFilters>,
+    ) =>
+      Object.fromEntries(values.map((value) => [value, choosing(value)])) as Record<
+        V,
+        Partial<ThreadFilters>
+      >;
+    const scalarSpecs = {
+      status: { any: statusChosen(undefined), ...eachOf(threadStatus.options, statusChosen) },
       settled: {
-        any: total({ settled: undefined }),
-        ...each(settledFilter.options, (settled) => ({ settled })),
+        any: { settled: undefined },
+        ...eachOf(settledFilter.options, (settled) => ({ settled })),
       },
       priority: {
-        any: total({ priority: undefined }),
-        ...each(priority.options, (level) => askChosen({ priority: [level] })),
+        any: { priority: undefined },
+        ...eachOf(priority.options, (level) => askChosen({ priority: [level] })),
       },
       impact: {
-        any: total({ impact: undefined }),
-        ...each(impactFilter.options, (impact) => askChosen({ impact })),
+        any: { impact: undefined },
+        ...eachOf(impactFilter.options, (impact) => askChosen({ impact })),
       },
-      overdue: {
-        any: total({ overdue: false }),
-        overdue: total(askChosen({ overdue: true })),
-      },
+      overdue: { any: { overdue: false }, overdue: askChosen({ overdue: true }) },
       effort: {
-        any: total({ effort: undefined }),
-        ...each(effortFilter.options, (effort) => askChosen({ effort })),
+        any: { effort: undefined },
+        ...eachOf(effortFilter.options, (effort) => askChosen({ effort })),
       },
-      unread: { any: total({ unread: false }), unread: total({ unread: true }) },
+      unread: { any: { unread: false }, unread: { unread: true } },
       draft: {
-        any: total({ draft: undefined }),
-        ...each(draftFilter.options, (draft) => ({ draft })),
+        any: { draft: undefined },
+        ...eachOf(draftFilter.options, (draft) => ({ draft })),
       },
       agent_read: {
-        any: total({ agent_read: undefined }),
-        ...each(agentReadFilter.options, (agent_read) => ({ agent_read })),
+        any: { agent_read: undefined },
+        ...eachOf(agentReadFilter.options, (agent_read) => ({ agent_read })),
       },
       include_archived: {
-        hide: total({ include_archived: false }),
-        show: total({ include_archived: true }),
+        hide: { include_archived: false },
+        show: { include_archived: true },
       },
+    };
+    const batchParameters: Parameters = { ...parameters };
+    const bind = (name: string, value: string): string => {
+      batchParameters[name] = value;
+      return `:${name}`;
+    };
+    const selects: string[] = [];
+    for (const [group, entries] of Object.entries(scalarSpecs)) {
+      for (const [key, change] of Object.entries(entries)) {
+        selects.push(
+          `count(*) FILTER (WHERE ${scalarCondition(query, change, bind)}) AS ${group}_${key}`,
+        );
+      }
+    }
+    selects.push(`count(*) FILTER (WHERE ${where(unfiltered)}) AS reset`);
+    const totals = listStatement(
+      db,
+      `${threadsSeen(reached, leadOf(query, defaultSort))}
+       SELECT ${selects.join(",\n         ")}
+       FROM seen th`,
+    ).get(batchParameters) as Record<string, number>;
+    const scalars = Object.fromEntries(
+      Object.entries(scalarSpecs).map(([group, entries]) => [
+        group,
+        Object.fromEntries(
+          Object.keys(entries).map((key) => [key, totals[`${group}_${key}`] ?? 0]),
+        ),
+      ]),
+    ) as { [G in keyof typeof scalarSpecs]: Record<keyof (typeof scalarSpecs)[G], number> };
+
+    return {
+      ...scalars,
       agent: { agents: agents.rows, truncated: agents.truncated },
       session: { sessions: sessions.rows, truncated: sessions.truncated },
       topic: { topics: topics.rows, truncated: topics.truncated },
@@ -1003,16 +1142,22 @@ export function countThreads(store: Store, identity: Identity, query: ThreadFilt
         branches: branches.rows.map(({ repo, branch, total }) => ({ repo, branch, total })),
         truncated: branches.truncated,
       },
-      reset: totalOf(reach, unfiltered),
+      reset: totals.reset ?? 0,
     };
   });
 }
 
 // The count of an entry of a kind, as countThreads reads it.
-type NamedCount<K extends LinkKind> = { repo: string; total: number } & {
-  pull_request: { number: number };
-  branch: { branch: string };
-}[K];
+interface PullRequestCount {
+  repo: string;
+  number: number;
+  total: number;
+}
+interface BranchCount {
+  repo: string;
+  branch: string;
+  total: number;
+}
 
 interface GroupRow {
   agent: string;
@@ -1043,7 +1188,7 @@ interface GroupRow {
 // many topics in all, and says when it leaves any out.
 function rollUpGroups(reach: Reach, query: ThreadsQuery, grouping: ThreadGrouping): ThreadGroups {
   const byTopic = grouping === "topic";
-  const rows = listStatement(
+  const rows = listAll<GroupRow>(
     reach.db,
     `${threadsSeen(reached, leadOf(query, query.sort))}, ${ranked(query.sort, query.reverse, true)}
      SELECT th.agent_name AS agent, th.session_name AS session,
@@ -1061,10 +1206,11 @@ function rollUpGroups(reach: Reach, query: ThreadsQuery, grouping: ThreadGroupin
      JOIN threads t ON t.id = th.id
      WHERE ${where(query)}
      GROUP BY th.agent_name, th.session_name${byTopic ? ", th.topic" : ""}`,
-  ).all({
-    ...reach.scope,
-    ...parametersOf(query, reach.viewing, reach.now),
-  }) as unknown as GroupRow[];
+    {
+      ...reach.scope,
+      ...parametersOf(query, reach.viewing, reach.now),
+    },
+  );
   // What holds each session: by session group, its group, no group being one
   // of its own; by agent, its agent; by session or by topic, nothing above it.
   const holders: Record<ThreadGrouping, (row: GroupRow) => string> = {

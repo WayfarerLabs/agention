@@ -222,6 +222,130 @@ describe("Database.transaction", () => {
   });
 });
 
+describe("Database.readTransaction", () => {
+  let file: string;
+  let database: Database;
+
+  beforeEach(() => {
+    file = path.join(root, "agention.db");
+    database = Database.open(file);
+  });
+
+  afterEach(() => {
+    database.close();
+  });
+
+  it("holds a consistent snapshot without blocking a concurrent writer", () => {
+    database.transaction(() => {
+      database.prepare("INSERT INTO agents (name, created_at) VALUES ('first', 1)").run();
+    });
+    const writer = new DatabaseSync(file);
+    try {
+      const seen = database.readTransaction(() => {
+        const before = database.all<{ name: string }>("SELECT name FROM agents ORDER BY name");
+        // Another connection can acquire the write lock and commit while the
+        // deferred read transaction is open, and this snapshot stays unchanged.
+        writer.exec("BEGIN IMMEDIATE");
+        writer.prepare("INSERT INTO agents (name, created_at) VALUES ('second', 2)").run();
+        writer.exec("COMMIT");
+        const after = database.all<{ name: string }>("SELECT name FROM agents ORDER BY name");
+        return { before, after };
+      });
+      expect(seen.before).toEqual([{ name: "first" }]);
+      expect(seen.after).toEqual([{ name: "first" }]);
+      expect(database.all<{ name: string }>("SELECT name FROM agents ORDER BY name")).toEqual([
+        { name: "first" },
+        { name: "second" },
+      ]);
+    } finally {
+      writer.close();
+    }
+  });
+
+  it("rolls back when the function throws and leaves the connection usable", () => {
+    expect(() =>
+      database.readTransaction(() => {
+        database.all<{ name: string }>("SELECT name FROM agents");
+        throw new Error("boom");
+      }),
+    ).toThrow("boom");
+    expect(() =>
+      database.readTransaction(() => {
+        throw new Error("before any query");
+      }),
+    ).toThrow("before any query");
+    expect(database.readTransaction(() => 42)).toBe(42);
+  });
+
+  it("refuses writes and restores query_only afterwards", () => {
+    expect(() =>
+      database.readTransaction(() => {
+        database.prepare("INSERT INTO agents (name, created_at) VALUES ('nope', 1)").run();
+      }),
+    ).toThrow();
+    expect(database.mustOne<{ query_only: number }>("PRAGMA query_only").query_only).toBe(0);
+    database.transaction(() => {
+      database.prepare("INSERT INTO agents (name, created_at) VALUES ('allowed', 1)").run();
+    });
+    expect(database.all<{ name: string }>("SELECT name FROM agents")).toEqual([
+      { name: "allowed" },
+    ]);
+  });
+
+  it("rolls back and refuses a function that returns a promise", () => {
+    expect(() =>
+      database.readTransaction(() => {
+        database.all<{ name: string }>("SELECT name FROM agents");
+        return Promise.resolve();
+      }),
+    ).toThrow(TypeError);
+    expect(database.readTransaction(() => true)).toBe(true);
+  });
+});
+
+describe("Database query helpers", () => {
+  let database: Database;
+
+  beforeEach(() => {
+    database = Database.open(path.join(root, "agention.db"));
+    database.transaction(() => {
+      database.prepare("INSERT INTO agents (name, created_at) VALUES ('alpha', 1)").run();
+      database.prepare("INSERT INTO agents (name, created_at) VALUES ('beta', 2)").run();
+    });
+  });
+
+  afterEach(() => {
+    database.close();
+  });
+
+  it("reads rows with positional, named, or no parameters", () => {
+    expect(database.all<{ name: string }>("SELECT name FROM agents ORDER BY name")).toEqual([
+      { name: "alpha" },
+      { name: "beta" },
+    ]);
+    expect(
+      database.all<{ name: string }>("SELECT name FROM agents WHERE created_at >= ?", 2),
+    ).toEqual([{ name: "beta" }]);
+    expect(
+      database.one<{ name: string }>("SELECT name FROM agents WHERE name = :name", {
+        name: "alpha",
+      }),
+    ).toEqual({ name: "alpha" });
+    expect(database.one<{ name: string }>("SELECT name FROM agents WHERE name = ?", "none")).toBe(
+      undefined,
+    );
+  });
+
+  it("returns the row or throws from mustOne", () => {
+    expect(
+      database.mustOne<{ name: string }>("SELECT name FROM agents WHERE name = ?", "beta"),
+    ).toEqual({ name: "beta" });
+    expect(() =>
+      database.mustOne<{ name: string }>("SELECT name FROM agents WHERE name = ?", "none"),
+    ).toThrow();
+  });
+});
+
 describe("an erasing transaction", () => {
   let file: string;
   let database: Database;

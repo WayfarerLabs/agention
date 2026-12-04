@@ -28,7 +28,7 @@ export function listThreadFiles(
   query: ThreadFilesQuery,
 ): ThreadFilesPage {
   const { db } = store;
-  return db.transaction(() => {
+  return db.readTransaction(() => {
     const thread = authorizeThread(db, identity, "threads:read", target.id, store.clock());
     const [seq, position] =
       query.cursor === undefined
@@ -37,19 +37,7 @@ export function listThreadFiles(
             number,
             number,
           ]);
-    const rows = db
-      .prepare(
-        `SELECT a.seq, a.position, a.name, f.ref, f.size, f.type, ${missingFile("f")} AS missing,
-           m.actor_id, m.created_at
-         FROM attachments a
-         JOIN files f ON f.id = a.file_id
-         JOIN live_messages m ON m.thread_id = a.thread_id AND m.seq = a.seq
-         WHERE a.thread_id = :thread
-           AND (a.seq < :seq OR (a.seq = :seq AND a.position > :position))
-         ORDER BY a.seq DESC, a.position
-         LIMIT :limit`,
-      )
-      .all({ thread: thread.id, seq, position, limit: query.limit + 1 }) as unknown as {
+    const rows = db.all<{
       seq: number;
       position: number;
       name: string;
@@ -59,7 +47,18 @@ export function listThreadFiles(
       missing: number;
       actor_id: number;
       created_at: number;
-    }[];
+    }>(
+      `SELECT a.seq, a.position, a.name, f.ref, f.size, f.type, ${missingFile("f")} AS missing,
+         m.actor_id, m.created_at
+       FROM attachments a
+       JOIN files f ON f.id = a.file_id
+       JOIN live_messages m ON m.thread_id = a.thread_id AND m.seq = a.seq
+       WHERE a.thread_id = :thread
+         AND (a.seq < :seq OR (a.seq = :seq AND a.position > :position))
+       ORDER BY a.seq DESC, a.position
+       LIMIT :limit`,
+      { thread: thread.id, seq, position, limit: query.limit + 1 },
+    );
     const page = pageOf(rows, query.limit);
     const last = page.rows.at(-1);
     return {
@@ -95,20 +94,17 @@ export function findCarriedFile(
   target: ThreadTarget & { seq: number; name: string; ref: string | undefined },
 ): CarriedFile {
   const { db } = store;
-  return db.transaction(() => {
+  return db.readTransaction(() => {
     const thread = authorizeThread(db, identity, "threads:read", target.id, store.clock());
-    const carried = (
-      db
-        .prepare(
-          `SELECT f.id, a.name, f.ref, f.size, f.type, f.sha256, ${missingFile("f")} AS missing
-           FROM attachments a JOIN files f ON f.id = a.file_id
-           WHERE a.thread_id = ? AND a.seq = ?`,
-        )
-        .all(thread.id, target.seq) as unknown as (CarriedFile & {
-        ref: string;
-        missing: number;
-      })[]
-    ).find((each) => fileNameKey(each.name) === fileNameKey(target.name));
+    const carried = db
+      .all<CarriedFile & { ref: string; missing: number }>(
+        `SELECT f.id, a.name, f.ref, f.size, f.type, f.sha256, ${missingFile("f")} AS missing
+         FROM attachments a JOIN files f ON f.id = a.file_id
+         WHERE a.thread_id = ? AND a.seq = ?`,
+        thread.id,
+        target.seq,
+      )
+      .find((each) => fileNameKey(each.name) === fileNameKey(target.name));
     if (carried === undefined || (target.ref !== undefined && carried.ref !== target.ref)) {
       throw notFound();
     }
@@ -129,11 +125,13 @@ export function readFileChunk(
   fileId: number,
   index: number,
 ): Uint8Array | undefined {
-  return store.db.transaction(() => {
+  return store.db.readTransaction(() => {
     authorizeScope(store.db, identity, "threads:read", store.clock());
-    const row = store.db
-      .prepare("SELECT data FROM file_chunks WHERE file_id = ? AND idx = ?")
-      .get(fileId, index) as { data: Uint8Array } | undefined;
+    const row = store.db.one<{ data: Uint8Array }>(
+      "SELECT data FROM file_chunks WHERE file_id = ? AND idx = ?",
+      fileId,
+      index,
+    );
     return row?.data;
   });
 }
