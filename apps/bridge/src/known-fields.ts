@@ -1,18 +1,5 @@
 import type { ErrorBody } from "@wayfarerlabs/agention-api";
-import type { z } from "zod";
-
-// What unknownField reads of a schema's definition: its kind, and the
-// schemas it wraps or holds.
-interface Definition {
-  type: string;
-  innerType?: z.ZodType;
-  in?: z.ZodType;
-  out?: z.ZodType;
-  element?: z.ZodType;
-  shape?: Record<string, z.ZodType>;
-}
-
-const definitionOf = (schema: z.ZodType) => schema._zod.def as unknown as Definition;
+import { z } from "zod";
 
 // unknownField finds a field in a tool's arguments that its schema does not
 // know, at any depth, and names it as a dotted path. The API's schemas drop
@@ -25,44 +12,37 @@ export function unknownField(
   value: unknown,
   path: readonly (string | number)[] = [],
 ): string | undefined {
-  const definition = definitionOf(schema);
-  const within = (inner: z.ZodType | undefined, held: unknown, at = path) =>
-    inner === undefined ? undefined : unknownField(inner, held, at);
-  switch (definition.type) {
-    case "optional":
-    case "default":
-      return within(definition.innerType, value);
-    case "pipe":
-      return within(definition.in, value) ?? within(definition.out, value);
-    case "array":
-      if (!Array.isArray(value)) {
-        return undefined;
-      }
-      for (const [index, element] of value.entries()) {
-        const found = within(definition.element, element, [...path, index]);
-        if (found !== undefined) {
-          return found;
-        }
-      }
-      return undefined;
-    case "object": {
-      if (typeof value !== "object" || value === null || Array.isArray(value)) {
-        return undefined;
-      }
-      const shape = definition.shape ?? {};
-      for (const [key, held] of Object.entries(value)) {
-        const found = Object.hasOwn(shape, key)
-          ? within(shape[key], held, [...path, key])
-          : [...path, key].join(".");
-        if (found !== undefined) {
-          return found;
-        }
-      }
+  if (schema instanceof z.ZodOptional || schema instanceof z.ZodDefault) {
+    return unknownField(schema.unwrap() as z.ZodType, value, path);
+  }
+  if (schema instanceof z.ZodArray) {
+    if (!Array.isArray(value)) {
       return undefined;
     }
-    default:
-      return undefined;
+    for (const [index, element] of value.entries()) {
+      const found = unknownField(schema.element as z.ZodType, element, [...path, index]);
+      if (found !== undefined) {
+        return found;
+      }
+    }
+    return undefined;
   }
+  if (schema instanceof z.ZodObject) {
+    if (typeof value !== "object" || value === null || Array.isArray(value)) {
+      return undefined;
+    }
+    const { shape } = schema;
+    for (const [key, held] of Object.entries(value)) {
+      const found = Object.hasOwn(shape, key)
+        ? unknownField(shape[key] as z.ZodType, held, [...path, key])
+        : [...path, key].join(".");
+      if (found !== undefined) {
+        return found;
+      }
+    }
+    return undefined;
+  }
+  return undefined;
 }
 
 // unknownFieldBody is the refusal of an unknown field, in the API's error
