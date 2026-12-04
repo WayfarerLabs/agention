@@ -38,10 +38,16 @@ export class Database {
   readonly #connection: DatabaseSync;
   // The database file's real path, the one SQLite opened.
   readonly file: string;
+  // Where the database reports what it cannot throw: work handed on that
+  // failed after its transaction committed.
+  readonly #log: (message: string) => void;
+  // The work the open transaction hands on once it commits (afterCommit).
+  #afterCommit: (() => void)[] = [];
 
-  private constructor(connection: DatabaseSync, file: string) {
+  private constructor(connection: DatabaseSync, file: string, log: (message: string) => void) {
     this.#connection = connection;
     this.file = file;
+    this.#log = log;
   }
 
   // open opens the database file, creating it and its directory when missing,
@@ -54,7 +60,7 @@ export class Database {
     const log =
       options.log ?? ((message: string) => process.stderr.write(`agention: ${message}\n`));
     const real = prepareDatabaseFile(path.resolve(file), applicationId);
-    const database = new Database(new DatabaseSync(real), real);
+    const database = new Database(new DatabaseSync(real), real, log);
     try {
       // recursive_triggers makes a REPLACE that deletes a row fire its delete
       // triggers, so REPLACE cannot rewrite an append-only log either.
@@ -110,8 +116,9 @@ export class Database {
 
   #commit<T>(fn: () => T): T {
     this.#connection.exec("BEGIN IMMEDIATE");
+    let result: T;
     try {
-      const result = fn();
+      result = fn();
       if (isPromiseLike(result)) {
         // Nothing waits for this promise; keep its outcome from surfacing as an
         // unhandled rejection after the refusal below.
@@ -119,13 +126,36 @@ export class Database {
         throw new TypeError("a transaction function must not return a promise");
       }
       this.#connection.exec("COMMIT");
-      return result;
     } catch (error) {
+      this.#afterCommit = [];
       if (this.#connection.isTransaction) {
         this.#connection.exec("ROLLBACK");
       }
       throw error;
     }
+    const committed = this.#afterCommit;
+    this.#afterCommit = [];
+    for (const task of committed) {
+      try {
+        task();
+      } catch (error) {
+        // The transaction has committed, so its caller must not see it fail.
+        this.#log(`work after a commit failed: ${(error as Error).message}`);
+      }
+    }
+    return result;
+  }
+
+  // afterCommit hands work on from the open transaction: the task runs once
+  // the transaction commits, after the tasks queued before it, and never if
+  // it rolls back. A task that throws is logged, and the tasks after it still
+  // run, since its transaction has committed. Outside a transaction it
+  // throws, as nothing would run it.
+  afterCommit(task: () => void): void {
+    if (!this.#connection.isTransaction) {
+      throw new Error("afterCommit runs only inside a transaction");
+    }
+    this.#afterCommit.push(task);
   }
 
   // finishErasing checkpoints the log into the database file and truncates

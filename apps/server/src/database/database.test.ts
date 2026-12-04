@@ -220,6 +220,56 @@ describe("Database.transaction", () => {
     expect(names()).toEqual([]);
     expect(database.transaction(() => (insert("b"), true))).toBe(true);
   });
+
+  it("runs the work handed on after the commit, in order, and none after a rollback", () => {
+    const ran: string[] = [];
+    database.transaction(() => {
+      insert("a");
+      database.afterCommit(() => ran.push(`first, seeing ${names().length}`));
+      database.afterCommit(() => ran.push("second"));
+      ran.push("inside");
+    });
+    expect(ran).toEqual(["inside", "first, seeing 1", "second"]);
+
+    expect(() =>
+      database.transaction(() => {
+        database.afterCommit(() => ran.push("rolled back"));
+        throw new Error("boom");
+      }),
+    ).toThrow("boom");
+    database.transaction(() => insert("b"));
+    expect(ran).toEqual(["inside", "first, seeing 1", "second"]);
+  });
+
+  it("runs every task handed on though one throws, logging it and keeping the commit", () => {
+    const logged: string[] = [];
+    database.close();
+    database = Database.open(path.join(root, "agention.db"), { log: (line) => logged.push(line) });
+    const ran: string[] = [];
+    const result = database.transaction(() => {
+      insert("a");
+      database.afterCommit(() => {
+        throw new Error("boom");
+      });
+      database.afterCommit(() => ran.push("second"));
+      return 7;
+    });
+    expect([result, ran, names()]).toEqual([7, ["second"], [{ name: "a" }]]);
+    expect(logged).toHaveLength(1);
+  });
+
+  it("lets work handed on start a transaction of its own", () => {
+    database.transaction(() => {
+      database.afterCommit(() => {
+        database.transaction(() => insert("later"));
+      });
+    });
+    expect(names()).toEqual([{ name: "later" }]);
+  });
+
+  it("refuses work handed on outside a transaction", () => {
+    expect(() => database.afterCommit(() => undefined)).toThrow(Error);
+  });
 });
 
 describe("an erasing transaction", () => {

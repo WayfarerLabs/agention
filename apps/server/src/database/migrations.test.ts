@@ -50,6 +50,8 @@ const frozen = [
   // 19, test messages: a session's test actor, test threads and the scheduled
   // test messages.
   "c5f5374883dead0ae1398398457193dea18f813fe009e5002f1f49274971b12a",
+  // 20, whether each device's service worker closes notifications.
+  "c52b60799f6e205328923b6680b225d48a3491af910a7ec62fd57044e03bfaaf",
 ];
 
 const sha256 = (text: string) => createHash("sha256").update(text).digest("hex");

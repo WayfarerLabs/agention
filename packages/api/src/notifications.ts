@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { queryNumber, threadId } from "./bounds.ts";
+import { queryNumber, sequence, threadId } from "./bounds.ts";
 import { oldPushFields } from "./old-format.ts";
 import { savedViewId } from "./saved-views.ts";
 import { singleLineText } from "./text.ts";
@@ -49,9 +49,11 @@ export const pushDeviceParams = z.object({ id: queryNumber(pushDeviceId) });
 export const pushDeviceLabel = singleLineText({ min: 1, max: 60 });
 
 // A browser's push subscription as its toJSON gives it, with the label the
-// web UI makes for the device. The server checks the endpoint names a known
-// push service and that the keys decode to a P-256 point and a 16-octet
-// secret.
+// web UI makes for the device and whether the device's active service worker
+// said it closes a notification on a close push, which a worker from before
+// closing never says, and a page from before closing never sends. The server
+// checks the endpoint names a known push service and that the keys decode to
+// a P-256 point and a 16-octet secret.
 export const pushSubscriptionInput = z.object({
   endpoint: z.string().min(1).max(2048),
   keys: z.object({
@@ -59,6 +61,7 @@ export const pushSubscriptionInput = z.object({
     auth: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/, "must be base64url"),
   }),
   label: pushDeviceLabel,
+  can_close: z.boolean().default(false),
 });
 export type PushSubscriptionInput = z.infer<typeof pushSubscriptionInput>;
 
@@ -99,12 +102,25 @@ export const pushReason = z.enum(["blocking", "urgent", "open", "message"]);
 export type PushReason = z.infer<typeof pushReason>;
 
 // A notification as the server encrypts it to a device: the thread by its
-// number, its title, and why it needs the operator, never a message's text.
-// The service worker ignores a field it does not know.
+// number, the message that notified, its title, and why it needs the
+// operator, never a message's text. The service worker ignores a field it
+// does not know.
 export const pushPayload = z
-  .object({ thread_id: threadId, title: z.string(), why: pushReason })
+  .object({ thread_id: threadId, seq: sequence.min(1), title: z.string(), why: pushReason })
   .extend(oldPushFields.shape); // Old format (agention#218): for older service workers.
 export type PushPayload = z.infer<typeof pushPayload>;
+
+// A close as the server encrypts it to a device whose service worker can
+// close: the thread, and the message whose notification it closes, never a
+// title or text. The worker closes the thread's notifications of that
+// message or older, and keeps the close so a late notification it covers
+// never shows.
+export const pushClose = z.object({
+  type: z.literal("close"),
+  thread_id: threadId,
+  seq: sequence.min(1),
+});
+export type PushClose = z.infer<typeof pushClose>;
 
 // What the service worker tells a web UI window when the operator opens a
 // notification: open this thread.
