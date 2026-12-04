@@ -79,7 +79,8 @@ export function NotificationsSection({ focusHeading }: SectionProps) {
     <>
       <p>
         Agention can notify your devices when an agent writes in a thread that a saved view which
-        notifies keeps: once, until you read or archive the thread. A notification shows the
+        notifies keeps: once while the thread needs you. When it stops needing you, as when you read
+        or archive it, the notification closes on your devices. A notification shows the
         thread&apos;s title and why it needs you, never what a message says.
       </p>
       <RecentSignIn
