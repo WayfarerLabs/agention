@@ -85,7 +85,7 @@ function read<D>(
   { known }: DraftReadQuery,
 ): DraftStanding & { ended_by?: string; draft?: D } {
   const { db } = store;
-  return db.transaction(() => {
+  return db.readTransaction(() => {
     const key = locate(db, identity, "drafts:read", store.clock());
     const row = draftRow(db, identity.actor, key);
     const standing = standingOf(row);
@@ -194,7 +194,7 @@ export function listDrafts(
   query: DraftKeysQuery = {},
 ): DraftKeys {
   const { db } = store;
-  return db.transaction(() => {
+  return db.readTransaction(() => {
     authorizeScope(db, identity, "drafts:read", store.clock());
     if (query.thread !== undefined || query.session !== undefined) {
       return lookUpDrafts(db, identity.actor, query);

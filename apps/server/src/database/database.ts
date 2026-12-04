@@ -1,5 +1,10 @@
 import path from "node:path";
-import { DatabaseSync, type StatementSync } from "node:sqlite";
+import {
+  DatabaseSync,
+  type SQLInputValue,
+  type SQLOutputValue,
+  type StatementSync,
+} from "node:sqlite";
 import { applicationId, migrations } from "./migrations.ts";
 import { DatabaseOpenError } from "./open-error.ts";
 import { prepareDatabaseFile } from "./database-file.ts";
@@ -21,10 +26,17 @@ const journalSizeLimit = 16 * 1024 * 1024;
 // How long, in milliseconds, a statement waits for another process's lock.
 const busyTimeout = 5000;
 
+type SqlValue = SQLOutputValue | Uint8Array;
+
+export type SqlRow<T> = { [K in keyof T]: SqlValue };
+
+type SqlParameters = SQLInputValue[] | [Record<string, SQLInputValue>];
+
 // Database is the process's one connection to the Agention database. It owns
 // opening, every DDL statement and migrations. Its API is synchronous, and
-// every store operation, read or write, runs in transaction(): no write can
-// interleave with another in this process, and an operation reads its
+// every store operation runs in transaction() (BEGIN IMMEDIATE for writes) or
+// readTransaction() (BEGIN DEFERRED for read-only snapshots): no write can
+// interleave with another in this process, and every operation reads its
 // authorization and its data in one snapshot.
 //
 // Deleting overwrites deleted content with zeros on the pages it writes
@@ -89,12 +101,12 @@ export class Database {
   // transaction into an error, since the sweep finishes it.
   transaction<T>(fn: () => T, options: { erase?: boolean } = {}): T {
     if (options.erase !== true) {
-      return this.#commit(fn);
+      return this.#run("BEGIN IMMEDIATE", fn);
     }
     this.#connection.exec("PRAGMA secure_delete = ON");
     let result: T;
     try {
-      result = this.#commit(fn);
+      result = this.#run("BEGIN IMMEDIATE", fn);
     } finally {
       this.#connection.exec("PRAGMA secure_delete = FAST");
     }
@@ -108,8 +120,21 @@ export class Database {
     return result;
   }
 
-  #commit<T>(fn: () => T): T {
-    this.#connection.exec("BEGIN IMMEDIATE");
+  // readTransaction runs fn between BEGIN DEFERRED and COMMIT under
+  // PRAGMA query_only = ON, taking a consistent WAL read snapshot without
+  // acquiring the write lock and refusing any write, and rolls back if fn
+  // throws or returns a promise.
+  readTransaction<T>(fn: () => T): T {
+    this.#connection.exec("PRAGMA query_only = ON");
+    try {
+      return this.#run("BEGIN DEFERRED", fn);
+    } finally {
+      this.#connection.exec("PRAGMA query_only = OFF");
+    }
+  }
+
+  #run<T>(begin: "BEGIN IMMEDIATE" | "BEGIN DEFERRED", fn: () => T): T {
+    this.#connection.exec(begin);
     try {
       const result = fn();
       if (isPromiseLike(result)) {
@@ -147,6 +172,27 @@ export class Database {
 
   prepare(sql: string): StatementSync {
     return this.#connection.prepare(sql);
+  }
+
+  // all executes sql and returns every row typed as T.
+  all<T extends SqlRow<T>>(sql: string, ...parameters: SqlParameters): T[] {
+    return (this.prepare(sql).all as (...args: SqlParameters) => unknown[])(...parameters) as T[];
+  }
+
+  // one executes sql and returns its first row typed as T, or undefined.
+  one<T extends SqlRow<T>>(sql: string, ...parameters: SqlParameters): T | undefined {
+    return (this.prepare(sql).get as (...args: SqlParameters) => unknown)(...parameters) as
+      T | undefined;
+  }
+
+  // mustOne executes sql and returns its first row typed as T, throwing if no
+  // row matched.
+  mustOne<T extends SqlRow<T>>(sql: string, ...parameters: SqlParameters): T {
+    const row = this.one<T>(sql, ...parameters);
+    if (row === undefined) {
+      throw new Error("expected a row, found none");
+    }
+    return row;
   }
 
   // incrementalVacuum says whether the database returns freed pages to the

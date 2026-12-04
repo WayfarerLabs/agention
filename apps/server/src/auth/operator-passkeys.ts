@@ -38,7 +38,7 @@ function listOf(db: Database, identity: Identity, now: number): PasskeyList {
 // listPasskeys lists the operator's passkeys, oldest first.
 export function listPasskeys(store: Store, identity: Identity): PasskeyList {
   const { db } = store;
-  return db.transaction(() => {
+  return db.readTransaction(() => {
     const now = store.clock();
     authorizeScope(db, identity, "passkeys:read", now);
     return listOf(db, identity, now);

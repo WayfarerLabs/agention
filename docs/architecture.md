@@ -237,7 +237,9 @@ Agention's. A refusal is a `DatabaseOpenError` whose `reason` says which rule fa
 Migrations are an ordered list of SQL scripts; `PRAGMA user_version` records how many have run, and
 a database written by a newer release is refused. Every table is `STRICT`, and times are Unix
 milliseconds. `transaction()` runs one synchronous function under `BEGIN IMMEDIATE`, so no write
-interleaves with another in the process.
+interleaves with another in the process, and `readTransaction()` runs read-only store operations
+under `BEGIN DEFERRED` with `PRAGMA query_only = ON`, taking one WAL read snapshot without acquiring
+the write lock and refusing any write.
 
 ### Messages and asks
 

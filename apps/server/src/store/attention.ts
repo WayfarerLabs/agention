@@ -14,7 +14,7 @@ import { countUnreadThreads } from "./thread-lists.ts";
 // (failingOf). Only the operator has anything waiting on them.
 export function countAttention(store: Store, identity: Identity): AttentionCounts {
   const { db } = store;
-  return db.transaction(() => {
+  return db.readTransaction(() => {
     const now = store.clock();
     authorizeScope(db, identity, "threads:read", now);
     ownPerson(db, identity);
@@ -22,13 +22,11 @@ export function countAttention(store: Store, identity: Identity): AttentionCount
     if (!holds(identity, "sessions:read")) {
       return { unread_threads: unread };
     }
-    const { refused, failing } = db
-      .prepare(
-        `SELECT count(*) FILTER (WHERE ${bridgeVersionOf("s")} IN ('too_old', 'too_new')) AS refused,
-                count(*) FILTER (WHERE ${failingOf("s")}) AS failing
-         FROM sessions s`,
-      )
-      .get() as { refused: number; failing: number };
+    const { refused, failing } = db.mustOne<{ refused: number; failing: number }>(
+      `SELECT count(*) FILTER (WHERE ${bridgeVersionOf("s")} IN ('too_old', 'too_new')) AS refused,
+              count(*) FILTER (WHERE ${failingOf("s")}) AS failing
+       FROM sessions s`,
+    );
     return {
       unread_threads: unread,
       pending_registrations: countPendingRegistrations(db, now),

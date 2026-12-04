@@ -519,7 +519,7 @@ export async function beginAdding(
   name: string,
 ): Promise<Ceremony> {
   const { db } = store;
-  const { operatorName, userHandle, exclude } = db.transaction(() => {
+  const { operatorName, userHandle, exclude } = db.readTransaction(() => {
     authorizeCall(db, identity, { group: "web", name: "beginAddingPasskey" }, store.clock());
     const personId = ownPerson(db, identity);
     const operator = findOperator(db);

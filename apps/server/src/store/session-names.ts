@@ -49,15 +49,15 @@ export function findSessionNames(
   query: SessionNamesQuery,
 ): SessionNames {
   const { db } = store;
-  return db.transaction(() => {
+  return db.readTransaction(() => {
     authorizeScope(db, identity, "sessions:read", store.clock());
     const text = (query.search ?? "").toLowerCase();
     const slash = text.indexOf("/");
     const bound = { fragment: text.slice(slash + 1), limit: query.limit };
     const rows =
       slash < 0
-        ? db.prepare(everyName).all(bound)
-        : db.prepare(agentSessions).all({ ...bound, agent: text.slice(0, slash) });
-    return { matches: (rows as unknown as NameRow[]).map(matchOf) };
+        ? db.all<NameRow>(everyName, bound)
+        : db.all<NameRow>(agentSessions, { ...bound, agent: text.slice(0, slash) });
+    return { matches: rows.map(matchOf) };
   });
 }

@@ -12,7 +12,7 @@ import {
   includeArchivedFilter,
   invalidInputBody,
   markInput,
-  messageFields,
+  messageSendFields,
   name,
   needsAPart,
   outcomeGoesWithStopped,
@@ -29,7 +29,6 @@ import {
   topic,
   unreadFilter,
   waitSeconds,
-  writeStatusFields,
   type WriteStatus,
 } from "@wayfarerlabs/agention-api";
 import { z } from "zod";
@@ -318,9 +317,9 @@ export function registerTools(server: McpServer, connection: Connection): void {
       "message fails as stale and lists what you missed, so read it and decide again. " +
       `${linkingText} ${attachingText} ${priorityText} ${writeStatusText} ${requestIdText} ` +
       "Answers with the new message's sequence.",
-    messageFields
+    messageSendFields
       .omit({ answers: true })
-      .extend({ thread_id: threadInput, ...writeStatusFields })
+      .extend({ thread_id: threadInput })
       .superRefine(needsText)
       .superRefine(needsAPart)
       .superRefine(outcomeGoesWithStopped),

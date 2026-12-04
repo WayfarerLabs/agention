@@ -319,9 +319,10 @@ export type ThreadCreateInput = z.infer<typeof threadCreateInput>;
 // The fields of a message as both APIs take them: the parts any message may
 // carry, the audience's answers and the requester's withdrawals, whether it
 // settles the thread, which a thread's first message never does, and what it
-// replaces. message_send's tool takes them without the answers, and
-// messageSendInput adds the rules they share, needsText and needsAPart.
-export const messageFields = z.object({
+// replaces. messageSendFields adds writeStatusFields for the general API,
+// message_send's tool takes them without answers, and messageSendInput adds
+// the rules they share (needsText, needsAPart, and outcomeGoesWithStopped).
+const messageFields = z.object({
   request_id: requestId,
   seen_through: sequence.describe("The latest message sequence the writer has seen."),
   ...messageParts,
@@ -392,21 +393,18 @@ export function needsAPart(
   }
 }
 
-export const messageSendInput = messageFields.superRefine(needsText).superRefine(needsAPart);
-export type MessageSendInput = z.infer<typeof messageSendInput>;
-// A message as a client writes it, before the schema applies its defaults.
-export type MessageSendRequest = z.input<typeof messageSendInput>;
+// A message as the general API takes it: the message fields and what the
+// session reports of its status with it (writeStatusFields), which only a
+// session reports, so the operator's message carrying a status is refused.
+export const messageSendFields = messageFields.extend(writeStatusFields);
 
-// A message as the general API takes it: what messageSendInput takes, and
-// what the session reports of its status with it (writeStatusFields), which
-// only a session reports, so the operator's message carrying a status is
-// refused.
-export const agentMessageSendInput = messageFields
-  .extend(writeStatusFields)
+export const messageSendInput = messageSendFields
   .superRefine(needsText)
   .superRefine(needsAPart)
   .superRefine(outcomeGoesWithStopped);
-export type AgentMessageSendInput = z.infer<typeof agentMessageSendInput>;
+export type MessageSendInput = z.infer<typeof messageSendInput>;
+// A message as a client writes it, before the schema applies its defaults.
+export type MessageSendRequest = z.input<typeof messageSendInput>;
 
 export const markInput = z.object({
   through: sequence.describe("The message sequence to mark through."),
