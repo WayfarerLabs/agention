@@ -17,6 +17,7 @@ import {
   threadSummary,
   titled,
   uploadAnswer,
+  voiceOn,
 } from "../../test-support.tsx";
 import { navigate } from "../../router.tsx";
 
@@ -26,19 +27,6 @@ import { navigate } from "../../router.tsx";
 
 let api: FakeApi;
 let uploads: FakeUpload[];
-
-const voiceOn = {
-  voice: {
-    on: true,
-    base_url: "https://api.openai.com/v1",
-    model: "gpt-transcribe",
-    prompt: null,
-    key: "set",
-    key_ending: "c3dE",
-    from_environment: [],
-    invalid: false,
-  },
-};
 
 beforeEach(() => {
   api = new FakeApi();

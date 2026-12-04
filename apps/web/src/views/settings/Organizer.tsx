@@ -10,6 +10,7 @@ import { type FormEvent, type ReactNode, useId, useLayoutEffect, useRef, useStat
 import { request } from "../../api.ts";
 import { ConfirmButton, Failure } from "../../components.tsx";
 import { useAction } from "../../data.ts";
+import { cancelOnEscape } from "../../keyboard.tsx";
 import { colorName, nameKey, nameProblem, OrganizedChip } from "../../organizing.tsx";
 import { FilterLink } from "../filter-links.tsx";
 import { type Drag, DragHandle, useDropTarget } from "../group-order.tsx";
@@ -101,8 +102,8 @@ const nameRules: Record<
 };
 
 // NameForm names a group, a tag or a saved view, new or renamed, with the
-// API's rule for the name, and its submit button and Cancel; done says
-// whether it took the name.
+// API's rule for the name, and its submit button and Cancel, which Escape in
+// the form does too (cancelOnEscape); done says whether it took the name.
 export function NameForm({
   kind,
   label,
@@ -132,7 +133,12 @@ export function NameForm({
     }
   };
   return (
-    <form className="name-form" noValidate onSubmit={(event) => void submit(event)}>
+    <form
+      className="name-form"
+      noValidate
+      onSubmit={(event) => void submit(event)}
+      onKeyDown={cancelOnEscape(onCancel)}
+    >
       <NameField
         label={label}
         value={value}

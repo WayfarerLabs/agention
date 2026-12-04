@@ -20,12 +20,12 @@ import { openSavedViews } from "./saved-views.ts";
 // a dialog, and never with Ctrl, Alt or Meta held unless the key itself needs
 // them. Every shortcut is declared once, in shortcuts below, which the help
 // overlay lists whole. While it is mounted, the view of each place gives every
-// shortcut of that place its action (useShortcuts), and the composer and an
-// ask's card take their own, which act within their text fields, from a key
-// handler on those fields (useFieldShortcuts); each must give exactly its
+// shortcut of that place its action (useShortcuts), and the field places
+// (fieldPlaces) take their own, which act within their text fields, from a
+// key handler on those fields (useFieldShortcuts); each must give exactly its
 // place's shortcuts, so none listed goes without an action. The operator
-// turns them off in Settings, and this browser keeps the choice; staysOn
-// says which stay on regardless.
+// turns them off in Settings, and this browser keeps the choice; staysOn says
+// which stay on regardless.
 //
 // The handler listens on the document, after the page's own handlers, so a
 // control that handles a key itself, such as a menu's Escape, keeps it. A
@@ -47,9 +47,8 @@ import { openSavedViews } from "./saved-views.ts";
 // that holds focus, and the session's keys do not.
 
 // Where a shortcut acts: anywhere, on the thread list, on a thread's page,
-// on the sessions' rows, on a session's page, within the composer's text
-// fields, or within an ask card's field for the operator's own words, its
-// Notes or Your answer.
+// on the sessions' rows, on a session's page, or within the text fields of
+// a field place (fieldPlaces).
 const shortcutPlaces = [
   "Anywhere",
   "Thread list",
@@ -58,11 +57,18 @@ const shortcutPlaces = [
   "Session",
   "Composer",
   "Ask card",
+  "Registration",
+  "Settings",
 ] as const;
 export type ShortcutPlace = (typeof shortcutPlaces)[number];
 
 // The places whose shortcuts act within their text fields.
-const fieldPlaces = ["Composer", "Ask card"] as const satisfies readonly ShortcutPlace[];
+const fieldPlaces = [
+  "Composer",
+  "Ask card",
+  "Registration",
+  "Settings",
+] as const satisfies readonly ShortcutPlace[];
 type FieldPlace = (typeof fieldPlaces)[number];
 
 // What the switch in Settings turns off, and what stays on. The switch is
@@ -85,6 +91,8 @@ const reachesAcross: Record<ShortcutPlace, boolean> = {
   Session: false,
   Composer: false,
   "Ask card": false,
+  Registration: false,
+  Settings: false,
 };
 
 // A key is a KeyboardEvent key value, such as "j", "?" or "Escape"; one with
@@ -151,7 +159,12 @@ export const shortcuts = {
     keys: ["b"],
     description: "Choose how the list is grouped",
   },
-  backToList: { place: "Thread", keys: ["u", "Escape"], description: "Back to the thread list" },
+  backToList: {
+    place: "Thread",
+    keys: ["u", "Escape"],
+    description: "Back to the thread list",
+    once: true,
+  },
   reply: { place: "Thread", keys: ["r"], description: "Write in the composer" },
   archive: {
     place: "Thread",
@@ -219,6 +232,7 @@ export const shortcuts = {
     place: "Session",
     keys: ["u", "Escape"],
     description: "Back to the sessions",
+    once: true,
   },
   send: { place: "Composer", keys: sendKeys, description: "Send", once: true },
   leaveComposer: { place: "Composer", keys: ["Escape"], description: "Leave the composer" },
@@ -227,6 +241,21 @@ export const shortcuts = {
     keys: sendKeys,
     description: "Send, as the composer's Send does",
     once: true,
+  },
+  leaveAskWords: {
+    place: "Ask card",
+    keys: ["Escape"],
+    description: "Leave the field for its card",
+  },
+  leaveRegistrationName: {
+    place: "Registration",
+    keys: ["Escape"],
+    description: "Leave the name field for the registration's heading",
+  },
+  leaveSettingsField: {
+    place: "Settings",
+    keys: ["Escape"],
+    description: "Leave the field for the section's heading",
   },
 } as const satisfies Record<string, Shortcut>;
 
@@ -341,6 +370,28 @@ function textField(target: EventTarget | null): boolean {
 export const composing = (event: ReactKeyboardEvent) =>
   event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229;
 
+// plain says whether a key is pressed alone, with no modifier held, and is
+// not an input method's while it composes text, whose Enter commits what it
+// composed and whose Escape cancels it.
+export const plain = (event: ReactKeyboardEvent) =>
+  !composing(event) && !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey;
+
+// cancelOnEscape gives a small form within a page or a sheet, such as one
+// naming something in place of the button that opened it, a key handler for
+// the whole form: Escape anywhere in it does what its Cancel or Done does,
+// closing it alone, not the sheet or the page around it. It is the form's
+// own key, as a dialog's Escape is, not a shortcut, so it stays on with the
+// shortcuts off.
+export function cancelOnEscape(cancel: () => void): (event: ReactKeyboardEvent) => void {
+  return (event) => {
+    if (!event.defaultPrevented && plain(event) && event.key === "Escape") {
+      event.preventDefault();
+      event.stopPropagation();
+      cancel();
+    }
+  };
+}
+
 // overlaid says whether a dialog or an options menu is open, which takes the
 // keys for itself, the composer's own included.
 const overlaid = () => document.querySelector("dialog[open]") !== null || anyMenuOpen();
@@ -412,8 +463,7 @@ function useRegistered<P extends ShortcutPlace>(
   }, [register, ids, area]);
 }
 
-// useFieldShortcuts gives a place whose shortcuts act within its text
-// fields, the composer's form or an ask card's field, a key handler for those
+// useFieldShortcuts gives a field place (fieldPlaces) a key handler for its
 // shortcuts, all of them, while no dialog or menu is open, such as Attach's
 // within the composer's form: each while the shortcuts are on, anywhere in
 // the place, and with them off only as staysOn allows.

@@ -184,6 +184,22 @@ describe("the Saved views sheet", () => {
     ]);
   });
 
+  it("cancels the new view's name with Escape, the sheet staying open until a second Escape", async () => {
+    serve();
+    await openSheet();
+    fireEvent.click(within(sheet()).getByRole("button", { name: "Save as new view" }));
+    const name = within(sheet()).getByRole("textbox", { name: "New view's name" });
+    fireEvent.change(name, { target: { value: "Overdue" } });
+    // A keydown's default is what makes Escape cancel the dialog, so the
+    // sheet stays open while the name's Escape prevents it.
+    expect(fireEvent.keyDown(name, { key: "Escape" })).toBe(false);
+    expect(within(sheet()).queryByRole("textbox", { name: "New view's name" })).toBeNull();
+    const save = within(sheet()).getByRole("button", { name: "Save as new view" });
+    await waitFor(() => expect(document.activeElement).toBe(save));
+    expect(fireEvent.keyDown(save, { key: "Escape" })).toBe(true);
+    expect(posted("/saved-views")).toEqual([]);
+  });
+
   it("says why a name cannot be used, saving nothing", async () => {
     serve([]);
     renderAt("/");
