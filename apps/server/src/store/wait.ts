@@ -9,8 +9,9 @@ import { authorizeScope, type Identity, sessionScope } from "../identity.ts";
 import { type Channel, everySession } from "./notifier.ts";
 import { decodeCursor, encodeCursor } from "./opaque-cursors.ts";
 import type { Store } from "./store.ts";
-import { reached } from "./thread-lists.ts";
+import { inSession, reached } from "./thread-lists.ts";
 import {
+  latestPosition,
   pageOf,
   summariesOf,
   type ThreadRow,
@@ -27,7 +28,8 @@ import { authorizeSession, type SessionTarget } from "./threads.ts";
 // thread unread is not woken for it again, and a full page continues with the
 // threads it left out. A since beyond the session's latest position is not one
 // this session gave out, so it counts as none and everything unread is
-// delivered again rather than silently skipped.
+// delivered again rather than silently skipped. Its test threads are among
+// them when the identity sees them (seesTests).
 export function pollThreads(
   store: Store,
   identity: Identity,
@@ -44,12 +46,12 @@ export function pollThreads(
       .get(sessionId) as { last_pos: number };
     const rows = db
       .prepare(
-        `${threadsSeen("t.session_id = :session")}
+        `${threadsSeen(inSession(identity))}
          SELECT * FROM seen WHERE unread > 0 AND latest_pos > :since
          ORDER BY latest_pos LIMIT :limit`,
       )
       .all({
-        session: sessionId,
+        session_id: sessionId,
         since: since > latest ? 0 : since,
         limit: limit + 1,
         ...viewerAndCutoff(store, identity.actor, now),
@@ -137,7 +139,8 @@ const everySessionSince = "every_session_since";
 // one session's. Here since is a position among every session's messages at
 // once, from message_positions. The position the result covers is that of
 // the last thread's latest message when the page is full, else the latest
-// message's, and a since beyond the latest counts as none, as pollThreads
+// message's outside a test thread (latestPosition), and a since beyond the
+// latest counts as none, as pollThreads
 // counts its own. It answers too when the credential expires.
 export function pollEverySession(
   store: Store,
@@ -149,9 +152,7 @@ export function pollEverySession(
   return db.transaction(() => {
     const now = store.clock();
     const expiresAt = authorizeScope(db, identity, "threads:read", now);
-    const { latest } = db
-      .prepare("SELECT COALESCE(max(pos), 0) AS latest FROM message_positions")
-      .get() as { latest: number };
+    const latest = latestPosition(db);
     // Positions only grow, so a thread holds a message past since exactly when
     // its latest message is past it, and the scope reads only the newer ones.
     const rows = db

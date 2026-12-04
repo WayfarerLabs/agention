@@ -1002,4 +1002,98 @@ export const migrations: readonly string[] = [
     CHECK (error_code IS NULL OR (failing_since IS NOT NULL AND length(error_code) BETWEEN 2 AND 64
       AND error_code GLOB '[A-Z]*' AND error_code NOT GLOB '*[^A-Z0-9_]*'));
   `,
+  `
+  -- A session's test actor, a third kind of actor beside a session and a
+  -- person: the author of the test messages the session schedules to itself,
+  -- made with its first test thread. actors is rebuilt to allow it, keeping
+  -- every actor's id. Seven tables name actors by foreign key, and the
+  -- migration runs inside a transaction, where foreign keys cannot be turned
+  -- off, so they are deferred instead: dropping the old table counts every
+  -- row naming an actor as a violation, inserting each actor into the new
+  -- table clears those naming it, and the commit fails unless every one is
+  -- cleared. Deferring ends with the transaction.
+  PRAGMA defer_foreign_keys = ON;
+  CREATE TEMP TABLE carried_actors AS SELECT id, session_id, person_id FROM actors;
+  DROP TABLE actors;
+  CREATE TABLE actors (
+    id INTEGER PRIMARY KEY,
+    session_id INTEGER UNIQUE REFERENCES sessions (id),
+    person_id INTEGER UNIQUE REFERENCES people (id),
+    test_session_id INTEGER UNIQUE REFERENCES sessions (id),
+    CHECK ((session_id IS NOT NULL) + (person_id IS NOT NULL) + (test_session_id IS NOT NULL) = 1)
+  ) STRICT;
+  INSERT INTO actors (id, session_id, person_id)
+    SELECT id, session_id, person_id FROM carried_actors;
+  DROP TABLE temp.carried_actors;
+
+  -- A test thread is a thread whose audience is a session's test actor: its
+  -- own session's, with that session its requester. Nothing else marks it,
+  -- so the mark cannot disagree with its roles. A test actor is never a
+  -- requester.
+  CREATE TRIGGER threads_test_roles BEFORE INSERT ON threads
+  WHEN EXISTS (
+      SELECT 1 FROM actors WHERE id = new.requester_actor_id AND test_session_id IS NOT NULL
+    )
+    OR (
+      EXISTS (
+        SELECT 1 FROM actors WHERE id = new.audience_actor_id AND test_session_id IS NOT NULL
+      )
+      AND (
+        new.audience_actor_id IS NOT (SELECT id FROM actors WHERE test_session_id = new.session_id)
+        OR new.requester_actor_id IS NOT (SELECT id FROM actors WHERE session_id = new.session_id)
+      )
+    )
+  BEGIN
+    SELECT RAISE(ABORT, 'a test thread is its session''s, with its session''s test actor the audience');
+  END;
+
+  -- A test thread holds only its test actor's messages, and a test actor
+  -- writes nowhere else. A test message is text alone: no detail,
+  -- references, replacement, topic or settling. The store writes no asks,
+  -- answers, withdrawals, links or files with one.
+  CREATE TRIGGER messages_test_threads BEFORE INSERT ON messages
+  WHEN EXISTS (
+      SELECT 1 FROM actors WHERE test_session_id IS NOT NULL
+        AND id IN (new.actor_id, (SELECT audience_actor_id FROM threads WHERE id = new.thread_id))
+    )
+    AND NOT (
+      new.actor_id IS (SELECT audience_actor_id FROM threads WHERE id = new.thread_id)
+      AND new.text IS NOT NULL AND new.detail IS NULL AND new.message_references IS NULL
+      AND new.replaces_seq IS NULL AND new.topic IS NULL AND new.settles = 0
+    )
+  BEGIN
+    SELECT RAISE(ABORT, 'a test thread holds only its test actor''s messages, each text alone');
+  END;
+
+  -- The test messages sessions scheduled to themselves that the server has
+  -- not yet delivered: each due at due_at into a test thread, with the text it
+  -- will carry. registration_id records the credential that scheduled it,
+  -- which its message records as its own. Delivering one deletes its row and
+  -- writes its message in one transaction, the message taking its id in its
+  -- request id, so it is delivered exactly once; AUTOINCREMENT never reuses an
+  -- id, so no later row's message collides with an earlier one's. A row never
+  -- changes.
+  CREATE TABLE test_messages (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    thread_id INTEGER NOT NULL REFERENCES threads (id),
+    registration_id INTEGER NOT NULL REFERENCES registrations (id),
+    text TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    due_at INTEGER NOT NULL CHECK (due_at >= created_at)
+  ) STRICT;
+  CREATE INDEX test_messages_due ON test_messages (due_at);
+
+  CREATE TRIGGER test_messages_in_test_threads BEFORE INSERT ON test_messages
+  WHEN NOT EXISTS (
+    SELECT 1 FROM threads t JOIN actors x ON x.id = t.audience_actor_id
+    WHERE t.id = new.thread_id AND x.test_session_id IS NOT NULL
+  )
+  BEGIN
+    SELECT RAISE(ABORT, 'a test message is scheduled into a test thread');
+  END;
+  CREATE TRIGGER test_messages_fixed BEFORE UPDATE ON test_messages
+  BEGIN
+    SELECT RAISE(ABORT, 'a scheduled test message never changes');
+  END;
+  `,
 ];

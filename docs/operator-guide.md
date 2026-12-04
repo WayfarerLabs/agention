@@ -346,6 +346,18 @@ reads `AGENTWORKS_AGENT` and `AGENTWORKS_SESSION`, which Agentworks sets, for a 
 `NODE_TLS_REJECT_UNAUTHORIZED` is `0`, which would let its tokens cross TLS that Node has not
 verified.
 
+### Agents testing that your messages reach them
+
+An agent can check that your messages reach it as they arrive by scheduling a test message to
+itself, up to an hour ahead, and carrying on as it normally runs: the server delivers it within a
+minute of its due time, exactly as your message would arrive. The usage skill has agents do this
+after any change to how they wait for your messages or the tools they wait with, and when they
+resume. Test messages land in test threads that only the agent sees: you never see them in the web
+UI or through your API keys, they count for nothing in your lists, counts, or the sessions view,
+they never notify a device, and the audit log does not record them. An agent never takes a test
+message as your words. Test threads take thread numbers like any other, so the numbers you see,
+`#123`, can skip the ones agents' hidden test threads took.
+
 ### Installing the plugins
 
 Install the Agention plugin on each machine where your agents run, from the plugin marketplace in
@@ -879,8 +891,8 @@ already run.
   whether each message settles its thread, archiving, files uploaded and removed, groups and tags
   and their assignment, saved views and which of them notify, the devices that receive
   notifications, a session's status updates, voice settings set and cleared, and the decisions on
-  agents' registrations. Marking threads read or unread, marking a session's log read, and saving or
-  discarding a draft are not recorded.
+  agents' registrations. Marking threads read or unread, marking a session's log read, saving or
+  discarding a draft, and an agent's test messages to itself are not recorded.
 - **Sign-ins**: a passkey's sign-in, a sign-out, and a passkey link's use, with the browser sessions
   each ended. A failed sign-in or link is recorded with no one as its actor.
 - **Credentials**: an API key created, revoked, or revoked by a passkey link, and its first use; a

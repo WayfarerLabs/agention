@@ -14,6 +14,13 @@ export const generalApi: { readonly version: number; readonly oldest: number } =
   oldest: 10,
 };
 
+// The version of the general API each addition the store, rather than an
+// operation's olderAnswer, leaves out of answers to an earlier version arrived
+// in, so a client written against that version never meets it. Test messages:
+// the scheduleTest operation, test threads, test on a thread's summary and the
+// test author kind.
+export const generalApiAddedIn = { testMessages: 11 } as const;
+
 export const generalApiHeader = "Agention-API";
 
 // A version as generalApiHeader carries it: a positive integer written without

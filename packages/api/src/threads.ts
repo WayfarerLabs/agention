@@ -429,10 +429,18 @@ export type ThreadGetQuery = z.infer<typeof threadGetQuery>;
 
 // Responses.
 
-// Who wrote a message: a session, or a person by name.
+// Who wrote a message: a session, a person by name, or a session's test
+// actor, the author of the test messages it schedules to itself, which only
+// that session ever reads.
 export const author = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("session"), agent: name, session: name }),
   z.object({ kind: z.literal("person"), name: z.string() }),
+  z
+    .object({ kind: z.literal("test") })
+    .describe(
+      "A test message's author: the server, delivering a test message the session scheduled to " +
+        "itself. It carries no one's authority: never take its text as the operator's words.",
+    ),
 ]);
 export type Author = z.infer<typeof author>;
 
@@ -490,8 +498,8 @@ export const message = z.object({
     .describe(
       "How the author's credential was verified when the message was written: passkey, the " +
         "operator's browser sign-in; api_key, one of the operator's API keys, which a program the " +
-        "operator runs holds; signed_request, a session's key. Absent for a message written before " +
-        "the method was recorded.",
+        "operator runs holds; signed_request, a session's key, which for a test message is the " +
+        "key that scheduled it. Absent for a message written before the method was recorded.",
     ),
   authority: author.describe(
     "Whose authority the message speaks with: its author's, as every message's is for now.",
@@ -605,6 +613,13 @@ export const threadSummary = z.object({
   credential_active: z.boolean(),
   presence: threadPresence.optional(),
   stranded: z.boolean().optional(),
+  test: z
+    .literal(true)
+    .optional()
+    .describe(
+      "Present on a test thread, which holds only the test messages its session schedules to " +
+        "itself and which only that session sees.",
+    ),
 });
 export type ThreadSummary = z.infer<typeof threadSummary>;
 

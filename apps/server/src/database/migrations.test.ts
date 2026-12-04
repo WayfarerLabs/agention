@@ -47,6 +47,9 @@ const frozen = [
   "a2dc74976c1b9733c280253986b27b5fd3009f87c5c2de6492f497fd63e38694",
   // 18, reading the audit log: its read indexes and each sink's delivery.
   "a8f231fdff104b692ae6e73de318afb2db24f63c133c5abb78d1a4c58e0e7a13",
+  // 19, test messages: a session's test actor, test threads and the scheduled
+  // test messages.
+  "c5f5374883dead0ae1398398457193dea18f813fe009e5002f1f49274971b12a",
 ];
 
 const sha256 = (text: string) => createHash("sha256").update(text).digest("hex");

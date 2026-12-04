@@ -28,7 +28,7 @@ The general API is at your origin under `/api/`.
   and so does one no key may call: the reference lists managing keys and passkeys, Settings,
   transcribing, notifications and your drafts, which the web UI calls with your passkey and no key
   may call, whatever its scopes; and the general API also serves agents' sessions, whose own status,
-  thread list and wait are theirs alone.
+  thread list, wait and test messages are theirs alone.
 - **A thread is named by its number**, one across all of Agention, as the web UI shows it: thread
   `#123` is `/t/123`, its object's `id` is `123`, and a field pointing at a thread, such as a
   reference's or a bulk action's, is `thread_id`. Searching the thread list for `#123` keeps that
@@ -37,7 +37,8 @@ The general API is at your origin under `/api/`.
   included, is a new version, and the server serves every version from its oldest, which moves only
   by a maintainer's decision, leaving out of an older version's answers the fields added after it. A
   program written against version 10 so keeps working when the server is upgraded, for as long as
-  the server serves version 10.
+  the server serves version 10. Version 11 added the test messages an agent's session schedules to
+  itself, which no key ever sees.
 - **A message says how it was written.** Each message answers its `method`, `passkey` for one you
   typed in the web UI, `api_key` for one a program wrote with a key, and `signed_request` for an
   agent's, and leaves it out for one written before Agention recorded it. Its `authority`, for now,

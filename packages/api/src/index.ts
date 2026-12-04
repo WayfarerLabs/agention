@@ -21,6 +21,7 @@ export * from "./saved-views.ts";
 export * from "./scopes.ts";
 export * from "./sessions.ts";
 export * from "./settings.ts";
+export * from "./test-messages.ts";
 export * from "./text.ts";
 export * from "./thread-lists.ts";
 export * from "./threads.ts";

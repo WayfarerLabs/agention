@@ -12,7 +12,10 @@ import type { RefusedVersions } from "./refused-versions.ts";
 // serves every version from oldest to its own (generalApi), and an answer to
 // a version older than one that added a field leaves the field out, as the
 // operation declares (olderAnswer in operations.ts; CONTRIBUTING.md "The
-// general API").
+// general API"). An addition that is whole rows rather than a field, as test
+// threads are, the store leaves out instead: the request's version reaches it
+// on its identity's origin, and generalApiAddedIn names what each version
+// added.
 
 // The variables the general API's routes read from its checks: the version
 // the request states, which requireGeneralApi has checked the server serves.
@@ -22,10 +25,13 @@ export interface GeneralApiEnv {
 
 // The versions this server serves, in words: "version 10", or "versions 10
 // to 11".
+// Read as numbers, since the two constants may be equal in one release and
+// not in another.
+const served: { oldest: number; version: number } = generalApi;
 export const servedGeneralApiVersions: string =
-  generalApi.oldest === generalApi.version
-    ? `version ${generalApi.version}`
-    : `versions ${generalApi.oldest} to ${generalApi.version}`;
+  served.oldest === served.version
+    ? `version ${served.version}`
+    : `versions ${served.oldest} to ${served.version}`;
 
 // isGeneralApiPath says whether a path is the general API's: /api itself or
 // under /api/, but for the web mount's and the agent API's place, which

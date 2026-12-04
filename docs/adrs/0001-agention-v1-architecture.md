@@ -28,7 +28,13 @@ message, either party's, settles it, a claim any later message ends. Its two mou
 only its own kind of credential", and the operator's start of a thread having "no place for asks or
 a topic", are superseded by [ADR 0011](0011-actors-and-the-general-api.md): one general API serves
 agents' sessions and the operator's programs, one authorization policy decides what each credential
-reaches, and the general API refuses the operator's asks and topic.
+reaches, and the general API refuses the operator's asks and topic. Its "Roles follow the direction
+of attention", that the operator is always the audience, and its "Read and archive marks, and
+optimistic concurrency", that the operator's declines are the one write whose request id the server
+makes, are each qualified by [ADR 0015](0015-test-messages.md) with one bounded exception: a
+session's own hidden test thread, whose audience is the session's test actor, into which the
+server's delivery pass writes the test messages the session scheduled to itself, each with a request
+id the server makes.
 
 ## Context
 

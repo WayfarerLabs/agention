@@ -28,7 +28,22 @@ import {
 // Marking read, marking unread and archiving move only the caller's own marks
 // on a thread. They write no message, so none of them conflicts with a write,
 // and they wake no one. Each is a write to the thread all the same, so a
-// session's own marks it working while idle (statusOnWrite).
+// session's own marks it working while idle (statusOnWrite), but for its marks
+// on a test thread, which the operator never sees any trace of
+// (statusOnThreadWrite), and which the audit log does not record either.
+
+// statusOnThreadWrite applies a mark's status to the thread's session, as
+// statusOnWrite does, unless the thread is a test thread.
+function statusOnThreadWrite(
+  db: Database,
+  identity: Identity,
+  thread: StoredThread,
+  now: number,
+): void {
+  if (thread.test === 0) {
+    statusOnWrite(db, identity, thread.session_id, {}, now);
+  }
+}
 
 // checkThrough refuses a mark beyond the thread's latest message.
 export function checkThrough(thread: StoredThread, through: number, field?: string): void {
@@ -67,7 +82,7 @@ export function markRead(
     const now = store.clock();
     const thread = authorizeThread(db, identity, "threads:write", target.id, now);
     const participants = readThrough(db, identity, thread, input.through);
-    statusOnWrite(db, identity, thread.session_id, {}, now);
+    statusOnThreadWrite(db, identity, thread, now);
     return { participants };
   });
 }
@@ -99,7 +114,7 @@ export function markUnread(
       throw invalidInput("from", "is beyond the thread's latest message");
     }
     lowerReadMark(db, identity.actor, thread.id, input.from);
-    statusOnWrite(db, identity, thread.session_id, {}, now);
+    statusOnThreadWrite(db, identity, thread, now);
     return { participants: participantsOf(db, thread) };
   });
 }
@@ -196,12 +211,14 @@ export function archiveThread(
         `ask ${number} is open to you; answer or decline it before archiving`,
       );
     }
-    const status = statusOnWrite(db, identity, thread.session_id, {}, now);
-    recordAudit(store, now, { kind: "identity", identity }, "archiveThread", {
-      thread: threadRef(thread),
-      through: input.through,
-      status,
-    });
+    if (thread.test === 0) {
+      const status = statusOnWrite(db, identity, thread.session_id, {}, now);
+      recordAudit(store, now, { kind: "identity", identity }, "archiveThread", {
+        thread: threadRef(thread),
+        through: input.through,
+        status,
+      });
+    }
     return outcome;
   });
 }

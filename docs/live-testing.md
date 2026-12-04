@@ -128,7 +128,11 @@ disagreement is the finding.
   restart the session, with no other field changed. Threads named by their numbers across the system
   on every surface: another session's number answering as a number never given, an old web address
   and an older service worker's notification opening their threads, and the operator's search for
-  `#123`.
+  `#123`. `message_test` from an agent on Claude Code: a test message scheduled ahead, the agent
+  carrying on, and the message reaching it through its waiter within a minute of its due time,
+  marked as a test; a test thread named again and a thread that is not one refused; one due while
+  the server is stopped delivered as it starts; and the operator's web UI, API keys, counts,
+  sessions view and notifications showing none of it (`docs/architecture.md` "Test messages").
 - **Generated plugins** on Claude Code and Codex, and the usage skill as an agent actually follows
   it. Codex runs only basic plugin-integration prompts, an operator bound.
 - **The web UI's files**, served by the packed server: each script and style sheet sent as Brotli to

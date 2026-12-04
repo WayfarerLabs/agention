@@ -18,6 +18,7 @@ import {
   testCertificate,
 } from "@wayfarerlabs/agention/src/http/test-certificate.ts";
 import { Harness } from "@wayfarerlabs/agention/src/http/test-harness.ts";
+import { deliverDueTests } from "@wayfarerlabs/agention/src/store/test-messages.ts";
 import { Hono } from "hono";
 import { createPrivateKey, createPublicKey } from "node:crypto";
 import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
@@ -356,6 +357,12 @@ export class BridgeHarness {
       throw new Error(`the operator's write failed: ${JSON.stringify(response.body)}`);
     }
     return (response.body as { seq: number }).seq;
+  }
+
+  // deliverTests delivers the session's test messages due by the server's
+  // clock, as the server's delivery pass would, and answers how many.
+  deliverTests(): number {
+    return deliverDueTests(this.server.fixture.store, (message) => this.logged.push(message));
   }
 
   async close(): Promise<void> {

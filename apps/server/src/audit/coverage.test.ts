@@ -246,6 +246,24 @@ const declarations: Record<string, Driver[]> = {
       events: ["createThread"],
     }),
   ],
+  // Deliberately recorded nowhere: a test message carries no one's authority,
+  // reaches only the session that scheduled it and is hidden from the
+  // operator, so the audit log would gain only noise. Neither does its
+  // delivery, nor a session archiving its test thread (test-messages.ts).
+  scheduleTest: [
+    async () => ({
+      call: ["POST", "/s/builder/main/tests", { delay_seconds: 0 }],
+      events: [],
+    }),
+    async ({ caller }) => {
+      const first = await caller.call("POST", "/s/builder/main/tests", { delay_seconds: 60 });
+      const { thread_id } = first.body as { thread_id: number };
+      return {
+        call: ["POST", "/s/builder/main/tests", { delay_seconds: 0, thread_id, text: "Ping." }],
+        events: [],
+      };
+    },
+  ],
   updateSession: [
     async () => ({
       call: ["POST", "/s/builder/main/status", { state: "working", note: "On it." }],

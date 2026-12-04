@@ -64,6 +64,7 @@ export { serverName, storedName, storeName } from "./server-name.ts";
 export { findSessionNames } from "./session-names.ts";
 export { getSession, listSessions, readSessionLog, sessionLog, updateSession } from "./sessions.ts";
 export { createStore, type Store } from "./store.ts";
+export { deliverDueTests, deliverTestsRegularly, scheduleTest } from "./test-messages.ts";
 export {
   countThreads,
   findThreadNeighbors,

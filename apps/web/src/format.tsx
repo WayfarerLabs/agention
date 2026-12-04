@@ -205,11 +205,12 @@ export function settlerWords(thread: ThreadSummary): string | undefined {
   if (by === undefined) {
     return undefined;
   }
-  return by.kind === "person"
-    ? "you"
-    : by.agent === thread.agent && by.session === thread.session
-      ? by.session
-      : authorName(by);
+  if (by.kind === "person") {
+    return "you";
+  }
+  return by.kind === "session" && by.agent === thread.agent && by.session === thread.session
+    ? by.session
+    : authorName(by);
 }
 
 // settledByWords says a thread is Settled, and by whom (settlerWords).
@@ -271,8 +272,17 @@ export const quoted = (labels: string[]) => labels.map((label) => `â€œ${label}â€
 // The last choice on an ask's card, for the operator's own words.
 export const otherLabel = "Other";
 
+// authorName names a message's author. A test message's author has no name,
+// and the web UI never shows one: test threads are only their session's.
 export function authorName(author: Author): string {
-  return author.kind === "person" ? author.name : `${author.agent}/${author.session}`;
+  switch (author.kind) {
+    case "person":
+      return author.name;
+    case "session":
+      return `${author.agent}/${author.session}`;
+    case "test":
+      return "test";
+  }
 }
 
 // A priority in a word, as a roll-up or a filter shows it.

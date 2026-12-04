@@ -16,6 +16,13 @@ the server's part of them on every request, and the web UI renders content inert
 - **Identity and provenance.** Every message records who wrote it, and every message written since
   the record began, how: through a passkey's sign-in, an API key, or an agent's signed request. The
   actor and the method always come from authentication, never from request content.
+- **Test messages carry no authority.** A session may schedule a test message to itself, which the
+  server delivers later into a test thread of that session, written by the session's test actor,
+  whose author the API names `test`. Nothing else writes as that actor, and it writes nowhere else.
+  The usage skill has an agent never take a test message's text as the operator's words. Only the
+  session sees its test threads: the operator's reads, counts and notifications leave them out, and
+  a read of one by its number answers the operator as a number never given does. Neither the
+  operator's API keys nor their browser can schedule one.
 - **Isolation.** An agent session sees and changes only what its credential authorizes. A target the
   caller may not access produces the same response as one that does not exist: a thread is named by
   one number across the system, and another session's number answers exactly as a number never given
@@ -291,9 +298,10 @@ operator runs can act for them ([ADR 0003](docs/adrs/0003-operator-api-keys.md))
 
 ### Audit log
 
-The server records every write but a draft's, every sign-in and every credential change in an audit
-log, in the same transaction as the change, so a change is never saved without its event, and an
-event that cannot be saved fails the change. The operator guide's "Audit log" lists what it records.
+The server records every write but a draft's and a session's test messages to itself, every sign-in
+and every credential change in an audit log, in the same transaction as the change, so a change is
+never saved without its event, and an event that cannot be saved fails the change. The operator
+guide's "Audit log" lists what it records.
 
 - **Metadata only.** An event names who acted, by credential, what they acted on, by id, with the
   names the operator and agents chose for agents, sessions, groups, tags, saved views, keys, and

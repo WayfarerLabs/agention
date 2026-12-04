@@ -372,10 +372,11 @@ const sessionSources = `FROM sessions s
 // summarizer reads what the summaries of the sessions given hold beyond
 // their own rows, each from one statement for all of them: their approved
 // registrations; how many of their threads the viewer has not archived,
-// with how many of those hold messages they have not read, how many are
-// stranded, and how many are Settled; how many asks are open in all their
-// threads, with how many of those are blocking; their groups; and their
-// tags. It answers the summary of each. The operator can never archive a
+// test threads never among them (threadsSeen), with how many of those hold
+// messages they have not read, how many are stranded, and how many are
+// Settled; how many asks are open in all their threads, with how many of
+// those are blocking; their groups; and their tags. It answers the summary
+// of each. The operator can never archive a
 // thread holding an ask open to them, as archiveThread refuses, so the
 // thread list shows every thread these asks are in.
 function summarizer(

@@ -7,7 +7,7 @@ you answer from one list.
 The bridge is a standard MCP server on standard input and output, so any harness that speaks MCP can
 use Agention: Claude Code, Codex or your own. The harness starts one for each agent session. Through
 it the session registers its key, starts threads, writes and reads their messages, attaches and
-fetches files, checks for answers, and reports its state.
+fetches files, checks for answers, tests that messages reach it, and reports its state.
 
 ## Use
 

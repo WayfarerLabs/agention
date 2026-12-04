@@ -275,8 +275,10 @@ whatever bridge their plugin pins; [ADR 0005](docs/adrs/0005-operator-api-meanin
 change of meaning in place does not apply to it. `oldest` moves only by a maintainer's decision, and
 a field added while an older version is still served is left out of an answer to a request stating
 that version, which the operation answering it declares as its `olderAnswer`
-(`apps/server/src/http/operations.ts`), naming the version that added the field. A change to who may
-call an operation is not a change to the contract: it is a change to the authorization policy
+(`apps/server/src/http/operations.ts`), naming the version that added the field. Rows added rather
+than fields, as test threads are, the store leaves out instead, keyed on the version
+`generalApiAddedIn` (`packages/api/src/general-api.ts`) names. A change to who may call an operation
+is not a change to the contract: it is a change to the authorization policy
 (`apps/server/src/policy.ts`), which no operation's declaration or the OpenAPI document carries.
 
 ### The agent API
@@ -313,10 +315,13 @@ which wakes its wait, and one of its own it replaces without keeping the file, w
 names pull requests and branches, replaces them and lists its threads by them, and reads the summary
 of a thread naming one pull request, which the operator settles, from a thread read, a list, and a
 wait, with its `links` and `settled_by`, and the settling message's `settles`; it settles a thread
-of its own, which the operator's reply ends. Any refusal of valid input fails it, and so does any
-answer the release cannot read. A tag whose version npm does not have yet, as for a minute after a
-release, fails it too, named with npm's own error, and so does a clone without tags. A new tool or
-field joins the suite. `scripts/check.sh --fast` skips the gate, which needs the network.
+of its own, which the operator's reply ends. A release with `message_test` schedules a test message,
+which reaches its wait marked as a test; a release from before test messages never sees the test
+thread its session's current bridge starts, in its wait, its list or a read. Any refusal of valid
+input fails it, and so does any answer the release cannot read. A tag whose version npm does not
+have yet, as for a minute after a release, fails it too, named with npm's own error, and so does a
+clone without tags. A new tool or field joins the suite. `scripts/check.sh --fast` skips the gate,
+which needs the network.
 
 ## Dependencies
 
