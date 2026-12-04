@@ -106,12 +106,10 @@ export function testThread(thread: string): string {
 // thread; the CROSS JOIN holds that order, which the planner would otherwise
 // trade for a scan of every thread once statistics exist.
 export function latestPosition(db: Database): number {
-  const row = db
-    .prepare(
-      `SELECT p.pos FROM message_positions p CROSS JOIN threads t ON t.id = p.thread_id
-       WHERE NOT ${testThread("t")} ORDER BY p.pos DESC LIMIT 1`,
-    )
-    .get() as { pos: number } | undefined;
+  const row = db.one<{ pos: number }>(
+    `SELECT p.pos FROM message_positions p CROSS JOIN threads t ON t.id = p.thread_id
+     WHERE NOT ${testThread("t")} ORDER BY p.pos DESC LIMIT 1`,
+  );
   return row?.pos ?? 0;
 }
 
@@ -433,9 +431,10 @@ export function readThread(
   viewer: number,
   now: number,
 ): ThreadSummary {
-  const row = store.db
-    .prepare(`${threadsSeen("t.id = :thread")} SELECT * FROM seen`)
-    .get({ thread: threadId, ...viewerAndCutoff(store, viewer, now) }) as unknown as ThreadRow;
+  const row = store.db.mustOne<ThreadRow>(`${threadsSeen("t.id = :thread")} SELECT * FROM seen`, {
+    thread: threadId,
+    ...viewerAndCutoff(store, viewer, now),
+  });
   return toThreadSummary(row, now, summaryLinksFor(store.db, [threadId])(threadId));
 }
 
@@ -458,19 +457,18 @@ export interface ThreadParties {
 // participantsOf reads the thread's parties, its requester first, with how
 // far each has read it.
 export function participantsOf(db: Database, thread: ThreadParties): Participants {
-  const read = db
-    .prepare(
-      `SELECT
-         COALESCE((SELECT read_seq FROM thread_marks WHERE actor_id = :requester
-           AND thread_id = :thread), 0) AS requester,
-         COALESCE((SELECT read_seq FROM thread_marks WHERE actor_id = :audience
-           AND thread_id = :thread), 0) AS audience`,
-    )
-    .get({
+  const read = db.mustOne<{ requester: number; audience: number }>(
+    `SELECT
+       COALESCE((SELECT read_seq FROM thread_marks WHERE actor_id = :requester
+         AND thread_id = :thread), 0) AS requester,
+       COALESCE((SELECT read_seq FROM thread_marks WHERE actor_id = :audience
+         AND thread_id = :thread), 0) AS audience`,
+    {
       thread: thread.id,
       requester: thread.requester_actor_id,
       audience: thread.audience_actor_id,
-    }) as { requester: number; audience: number };
+    },
+  );
   return [
     {
       actor: authorOf(db, thread.requester_actor_id),
@@ -487,9 +485,11 @@ export function participantsOf(db: Database, thread: ThreadParties): Participant
 
 // marksOf reads an actor's own marks on a thread.
 export function marksOf(db: Database, actor: number, threadId: number): Marks {
-  const row = db
-    .prepare("SELECT read_seq, archived_seq FROM thread_marks WHERE actor_id = ? AND thread_id = ?")
-    .get(actor, threadId) as { read_seq: number; archived_seq: number } | undefined;
+  const row = db.one<{ read_seq: number; archived_seq: number }>(
+    "SELECT read_seq, archived_seq FROM thread_marks WHERE actor_id = ? AND thread_id = ?",
+    actor,
+    threadId,
+  );
   return { read_through: row?.read_seq ?? 0, archived_through: row?.archived_seq ?? 0 };
 }
 
@@ -599,7 +599,12 @@ function toAnswer(row: AnswerRow): AnswerRead {
 function groupBySeq<T extends { seq: number }>(rows: T[]): Map<number, T[]> {
   const grouped = new Map<number, T[]>();
   for (const row of rows) {
-    grouped.set(row.seq, [...(grouped.get(row.seq) ?? []), row]);
+    let bucket = grouped.get(row.seq);
+    if (bucket === undefined) {
+      bucket = [];
+      grouped.set(row.seq, bucket);
+    }
+    bucket.push(row);
   }
   return grouped;
 }
@@ -620,64 +625,60 @@ export function readMessages(
   after: number,
   limit: number,
 ): Message[] {
-  const rows = db
-    .prepare(
-      `SELECT m.seq, m.actor_id, m.method, m.created_at, m.text, m.detail, m.message_references,
-         m.replaces_seq, m.topic, m.settles,
-         EXISTS (SELECT 1 FROM live_messages l
-           WHERE l.thread_id = m.thread_id AND l.seq = m.seq) AS live,
-         (SELECT r.seq FROM messages r
-          WHERE r.thread_id = m.thread_id AND r.replaces_seq = m.seq) AS replaced_by
-       FROM messages m WHERE m.thread_id = :thread AND m.seq > :after
-       ORDER BY m.seq LIMIT :limit`,
-    )
-    .all({ thread: threadId, after, limit }) as unknown as MessageRow[];
+  const rows = db.all<MessageRow>(
+    `SELECT m.seq, m.actor_id, m.method, m.created_at, m.text, m.detail, m.message_references,
+       m.replaces_seq, m.topic, m.settles,
+       EXISTS (SELECT 1 FROM live_messages l
+         WHERE l.thread_id = m.thread_id AND l.seq = m.seq) AS live,
+       (SELECT r.seq FROM messages r
+        WHERE r.thread_id = m.thread_id AND r.replaces_seq = m.seq) AS replaced_by
+     FROM messages m WHERE m.thread_id = :thread AND m.seq > :after
+     ORDER BY m.seq LIMIT :limit`,
+    { thread: threadId, after, limit },
+  );
   const last = rows.at(-1)?.seq;
   if (last === undefined) {
     return [];
   }
   const span = { thread: threadId, after, last };
   const asks = groupBySeq(
-    db
-      .prepare(
-        `SELECT a.*,
-           EXISTS (SELECT 1 FROM open_asks o
-             WHERE o.thread_id = a.thread_id AND o.number = a.number) AS open,
-           n.seq AS answer_seq, n.declined AS answer_declined, n.picks AS answer_picks,
-           n.text AS answer_text, w.seq AS withdrawal_seq, w.reason AS withdrawal_reason
-         FROM asks a
-         LEFT JOIN answers n ON n.thread_id = a.thread_id AND n.ask = a.number
-           AND EXISTS (SELECT 1 FROM live_messages l
-             WHERE l.thread_id = n.thread_id AND l.seq = n.seq)
-         LEFT JOIN withdrawals w ON w.thread_id = a.thread_id AND w.ask = a.number
-           AND EXISTS (SELECT 1 FROM live_messages l
-             WHERE l.thread_id = w.thread_id AND l.seq = w.seq)
-         WHERE a.thread_id = :thread AND a.seq > :after AND a.seq <= :last
-         ORDER BY a.number`,
-      )
-      .all(span) as unknown as AskRow[],
+    db.all<AskRow>(
+      `SELECT a.*,
+         EXISTS (SELECT 1 FROM open_asks o
+           WHERE o.thread_id = a.thread_id AND o.number = a.number) AS open,
+         n.seq AS answer_seq, n.declined AS answer_declined, n.picks AS answer_picks,
+         n.text AS answer_text, w.seq AS withdrawal_seq, w.reason AS withdrawal_reason
+       FROM asks a
+       LEFT JOIN answers n ON n.thread_id = a.thread_id AND n.ask = a.number
+         AND EXISTS (SELECT 1 FROM live_messages l
+           WHERE l.thread_id = n.thread_id AND l.seq = n.seq)
+       LEFT JOIN withdrawals w ON w.thread_id = a.thread_id AND w.ask = a.number
+         AND EXISTS (SELECT 1 FROM live_messages l
+           WHERE l.thread_id = w.thread_id AND l.seq = w.seq)
+       WHERE a.thread_id = :thread AND a.seq > :after AND a.seq <= :last
+       ORDER BY a.number`,
+      span,
+    ),
   );
   const answers = groupBySeq(
-    db
-      .prepare(
-        `SELECT n.*, a.seq AS ask_seq, a.question AS ask_question,
-           a.suggestions AS ask_suggestions,
-           EXISTS (SELECT 1 FROM live_messages l
-             WHERE l.thread_id = a.thread_id AND l.seq = a.seq) AS ask_live
-         FROM answers n JOIN asks a ON a.thread_id = n.thread_id AND a.number = n.ask
-         WHERE n.thread_id = :thread AND n.seq > :after AND n.seq <= :last
-         ORDER BY n.seq, n.ask`,
-      )
-      .all(span) as unknown as AnswerRow[],
+    db.all<AnswerRow>(
+      `SELECT n.*, a.seq AS ask_seq, a.question AS ask_question,
+         a.suggestions AS ask_suggestions,
+         EXISTS (SELECT 1 FROM live_messages l
+           WHERE l.thread_id = a.thread_id AND l.seq = a.seq) AS ask_live
+       FROM answers n JOIN asks a ON a.thread_id = n.thread_id AND a.number = n.ask
+       WHERE n.thread_id = :thread AND n.seq > :after AND n.seq <= :last
+       ORDER BY n.seq, n.ask`,
+      span,
+    ),
   );
   const withdrawals = groupBySeq(
-    db
-      .prepare(
-        `SELECT seq, ask, reason FROM withdrawals
-         WHERE thread_id = :thread AND seq > :after AND seq <= :last
-         ORDER BY seq, ask`,
-      )
-      .all(span) as unknown as (Withdrawal & { seq: number })[],
+    db.all<Withdrawal & { seq: number }>(
+      `SELECT seq, ask, reason FROM withdrawals
+       WHERE thread_id = :thread AND seq > :after AND seq <= :last
+       ORDER BY seq, ask`,
+      span,
+    ),
   );
   const files = readAttachments(db, span);
   const links = readLinks(db, span);
@@ -732,17 +733,18 @@ function answeredReferences(
   db: Database,
   threadId: number,
 ): (stored: StoredReference[]) => Reference[] {
-  const find = db.prepare(
-    `SELECT named.id FROM threads t
-     JOIN threads named ON named.session_id = t.session_id AND named.number = ?
-     WHERE t.id = ?`,
-  );
   return (stored) =>
     stored.flatMap(({ thread, ...reference }) => {
       if (thread === undefined) {
         return [reference];
       }
-      const named = find.get(thread, threadId) as { id: number } | undefined;
+      const named = db.one<{ id: number }>(
+        `SELECT named.id FROM threads t
+         JOIN threads named ON named.session_id = t.session_id AND named.number = ?
+         WHERE t.id = ?`,
+        thread,
+        threadId,
+      );
       if (named !== undefined) {
         return [{ ...reference, thread_id: named.id }];
       }

@@ -131,9 +131,11 @@ export function openAsksThrough(
   if (identity.actor !== thread.audience_actor_id) {
     return [];
   }
-  const rows = db
-    .prepare("SELECT number FROM open_asks WHERE thread_id = ? AND seq <= ? ORDER BY number")
-    .all(thread.id, through) as { number: number }[];
+  const rows = db.all<{ number: number }>(
+    "SELECT number FROM open_asks WHERE thread_id = ? AND seq <= ? ORDER BY number",
+    thread.id,
+    through,
+  );
   return rows.map((row) => row.number);
 }
 
@@ -171,14 +173,16 @@ export function archiveFound(
   if (openAsks.length > 0) {
     return { openAsks };
   }
-  const { carried } = db
-    .prepare(
-      `SELECT COALESCE(
-         (SELECT min(seq) - 1 FROM messages WHERE thread_id = ? AND seq > ? AND actor_id <> ?),
-         ?
-       ) AS carried`,
-    )
-    .get(thread.id, through, identity.actor, thread.last_seq) as { carried: number };
+  const { carried } = db.mustOne<{ carried: number }>(
+    `SELECT COALESCE(
+       (SELECT min(seq) - 1 FROM messages WHERE thread_id = ? AND seq > ? AND actor_id <> ?),
+       ?
+     ) AS carried`,
+    thread.id,
+    through,
+    identity.actor,
+    thread.last_seq,
+  );
   clearsNotified(store, identity.actor, thread.id, "archived_seq", carried);
   db.prepare(
     `INSERT INTO thread_marks (actor_id, thread_id, archived_seq) VALUES (?, ?, ?)

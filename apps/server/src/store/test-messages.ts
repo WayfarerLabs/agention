@@ -46,16 +46,21 @@ const defaultText = "This is a test message you scheduled to yourself.";
 function startTestThread(store: Store, writer: Writer, sessionId: number, now: number): number {
   const { db } = store;
   const requester = sessionActorId(db, sessionId);
-  const { number } = db
-    .prepare("SELECT COALESCE(MAX(number), 0) + 1 AS number FROM threads WHERE session_id = ?")
-    .get(sessionId) as { number: number };
-  const { id } = db
-    .prepare(
-      `INSERT INTO threads (session_id, number, requester_actor_id, audience_actor_id, title,
-         created_at, last_seq)
-       VALUES (?, ?, ?, ?, ?, ?, 1) RETURNING id`,
-    )
-    .get(sessionId, number, requester, writer.actor, testThreadTitle, now) as { id: number };
+  const { number } = db.mustOne<{ number: number }>(
+    "SELECT COALESCE(MAX(number), 0) + 1 AS number FROM threads WHERE session_id = ?",
+    sessionId,
+  );
+  const { id } = db.mustOne<{ id: number }>(
+    `INSERT INTO threads (session_id, number, requester_actor_id, audience_actor_id, title,
+       created_at, last_seq)
+     VALUES (?, ?, ?, ?, ?, ?, 1) RETURNING id`,
+    sessionId,
+    number,
+    requester,
+    writer.actor,
+    testThreadTitle,
+    now,
+  );
   const parts = { text: openingText };
   appendMessage(store, { id, session_id: sessionId }, 1, writer, {
     requestId: `test-thread-${id}`,
@@ -130,13 +135,12 @@ interface DueTest {
 function deliverTest(store: Store, id: number): number {
   const { db } = store;
   return db.transaction(() => {
-    const due = db
-      .prepare(
-        `SELECT m.id, m.thread_id, m.registration_id, m.text, t.session_id, t.number,
-           t.audience_actor_id, t.last_seq
-         FROM test_messages m JOIN threads t ON t.id = m.thread_id WHERE m.id = ?`,
-      )
-      .get(id) as unknown as DueTest;
+    const due = db.mustOne<DueTest>(
+      `SELECT m.id, m.thread_id, m.registration_id, m.text, t.session_id, t.number,
+         t.audience_actor_id, t.last_seq
+       FROM test_messages m JOIN threads t ON t.id = m.thread_id WHERE m.id = ?`,
+      id,
+    );
     db.prepare("DELETE FROM test_messages WHERE id = ?").run(id);
     const parts = { text: due.text };
     appendMessage(
@@ -167,11 +171,11 @@ function deliverTest(store: Store, id: number): number {
 // answers how many it delivered.
 export function deliverDueTests(store: Store, log: (message: string) => void): number {
   const { db } = store;
-  const due = db.transaction(
-    () =>
-      db
-        .prepare("SELECT id FROM test_messages WHERE due_at <= ? ORDER BY due_at, id")
-        .all(store.clock()) as { id: number }[],
+  const due = db.readTransaction(() =>
+    db.all<{ id: number }>(
+      "SELECT id FROM test_messages WHERE due_at <= ? ORDER BY due_at, id",
+      store.clock(),
+    ),
   );
   const sessions: number[] = [];
   for (const { id } of due) {

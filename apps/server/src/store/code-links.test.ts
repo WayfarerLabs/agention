@@ -1,5 +1,5 @@
 import {
-  agentMessageSendInput,
+  messageSendInput,
   maxListed,
   maxLinks,
   sessionThreadsQuery,
@@ -83,12 +83,7 @@ describe("a message's pull requests and branches", () => {
       pull_requests: pulls,
     });
     const write = (pulls: unknown[]) =>
-      sendMessage(
-        fixture.store,
-        agent.identity,
-        target(),
-        agentMessageSendInput.parse(input(pulls)),
-      );
+      sendMessage(fixture.store, agent.identity, target(), messageSendInput.parse(input(pulls)));
     expect(write([pr135])).toEqual({ thread_id: target().id, seq: 2 });
     expect(write([pr135])).toEqual({ thread_id: target().id, seq: 2 });
     expect(() => write([pr136])).toThrow(/different write/);

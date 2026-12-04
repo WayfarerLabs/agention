@@ -19,7 +19,7 @@ import {
 import type { GroupRef } from "../audit/actions.ts";
 import type { Database } from "../database/database.ts";
 import { ApiError, invalidInput, notFound } from "../errors.ts";
-import type { Identity } from "../identity.ts";
+import { authorizeScope, type Identity } from "../identity.ts";
 import { findAgentId, resolveSession } from "./directory.ts";
 import { renameTagInSavedViews } from "./saved-views.ts";
 import { operate, type Store } from "./store.ts";
@@ -55,22 +55,21 @@ function colorInTurn(count: number): Color {
 // and how many agents and sessions carry it, at most maxListed of them, saying
 // when it leaves any out.
 export function listGroupsAndTags(store: Store, identity: Identity): GroupsAndTags {
-  return operate(store, identity, "sessions:read", (db) => {
-    const groups = db
-      .prepare(
-        `SELECT g.id, g.name, g.color, count(m.session_id) AS sessions
-         FROM session_groups g LEFT JOIN session_group_members m ON m.group_id = g.id
-         GROUP BY g.id ORDER BY g.position`,
-      )
-      .all() as { id: number; name: string; color: Color; sessions: number }[];
-    const tags = db
-      .prepare(
-        `SELECT t.name, t.color,
-           (SELECT count(*) FROM agent_tags a WHERE a.name = t.name) AS agents,
-           (SELECT count(*) FROM session_tags s WHERE s.name = t.name) AS sessions
-         FROM tags t ORDER BY t.name LIMIT ?`,
-      )
-      .all(maxListed + 1) as { name: string; color: Color; agents: number; sessions: number }[];
+  const { db } = store;
+  return db.readTransaction(() => {
+    authorizeScope(db, identity, "sessions:read", store.clock());
+    const groups = db.all<{ id: number; name: string; color: Color; sessions: number }>(
+      `SELECT g.id, g.name, g.color, count(m.session_id) AS sessions
+       FROM session_groups g LEFT JOIN session_group_members m ON m.group_id = g.id
+       GROUP BY g.id ORDER BY g.position`,
+    );
+    const tags = db.all<{ name: string; color: Color; agents: number; sessions: number }>(
+      `SELECT t.name, t.color,
+         (SELECT count(*) FROM agent_tags a WHERE a.name = t.name) AS agents,
+         (SELECT count(*) FROM session_tags s WHERE s.name = t.name) AS sessions
+       FROM tags t ORDER BY t.name LIMIT ?`,
+      maxListed + 1,
+    );
     return {
       groups: groups.map((group) => ({ ...group })),
       tags: tags.slice(0, maxListed).map((tag) => ({ ...tag })),
@@ -82,16 +81,14 @@ export function listGroupsAndTags(store: Store, identity: Identity): GroupsAndTa
 // groupNamed finds the group holding a name, ignoring the case of ASCII
 // letters, as the name's uniqueness does.
 function groupNamed(db: Database, name: string): number | undefined {
-  const row = db.prepare("SELECT id FROM session_groups WHERE name = ?").get(name) as
-    { id: number } | undefined;
+  const row = db.one<{ id: number }>("SELECT id FROM session_groups WHERE name = ?", name);
   return row?.id;
 }
 
 // readGroup reads a group as its changes answer it, refusing one that does not
 // exist as not found.
 function readGroup(db: Database, id: number): GroupRead {
-  const row = db.prepare("SELECT id, name, color FROM session_groups WHERE id = ?").get(id) as
-    GroupRead | undefined;
+  const row = db.one<GroupRead>("SELECT id, name, color FROM session_groups WHERE id = ?", id);
   if (row === undefined) {
     throw notFound("id");
   }
@@ -106,21 +103,21 @@ export function createGroup(store: Store, identity: Identity, input: GroupCreate
     if (groupNamed(db, input.name) !== undefined) {
       throw conflict("group");
     }
-    const { count, last } = db
-      .prepare("SELECT count(*) AS count, COALESCE(max(position), 0) AS last FROM session_groups")
-      .get() as { count: number; last: number };
+    const { count, last } = db.mustOne<{ count: number; last: number }>(
+      "SELECT count(*) AS count, COALESCE(max(position), 0) AS last FROM session_groups",
+    );
     if (count >= maxGroups) {
       throw invalidInput(undefined, `there are already ${maxGroups} groups, the most there can be`);
     }
     const color = input.color ?? colorInTurn(count);
-    const { id } = db
-      .prepare(
-        `INSERT INTO session_groups (name, color, position, created_at) VALUES (?, ?, ?, ?)
-         RETURNING id`,
-      )
-      .get(input.name, color, last + 1, store.clock()) as {
-      id: number;
-    };
+    const { id } = db.mustOne<{ id: number }>(
+      `INSERT INTO session_groups (name, color, position, created_at) VALUES (?, ?, ?, ?)
+       RETURNING id`,
+      input.name,
+      color,
+      last + 1,
+      store.clock(),
+    );
     record("createGroup", { group: { id, name: input.name }, color, position: last + 1 });
     return readGroup(db, id);
   });
@@ -169,9 +166,7 @@ export function recolorGroup(
 export function orderGroups(store: Store, identity: Identity, input: GroupOrderInput): void {
   operate(store, identity, "sessions:write", (db, record) => {
     const names = new Map(
-      (db.prepare("SELECT id, name FROM session_groups").all() as unknown as GroupRef[]).map(
-        (row) => [row.id, row.name],
-      ),
+      db.all<GroupRef>("SELECT id, name FROM session_groups").map((row) => [row.id, row.name]),
     );
     const ids = [...names.keys()];
     const given = new Set(input.groups);
@@ -202,9 +197,10 @@ export function orderGroups(store: Store, identity: Identity, input: GroupOrderI
 export function removeGroup(store: Store, identity: Identity, id: number): void {
   operate(store, identity, "sessions:write", (db, record) => {
     const group = readGroup(db, id);
-    const { sessions } = db
-      .prepare("SELECT count(*) AS sessions FROM session_group_members WHERE group_id = ?")
-      .get(id) as { sessions: number };
+    const { sessions } = db.mustOne<{ sessions: number }>(
+      "SELECT count(*) AS sessions FROM session_group_members WHERE group_id = ?",
+      id,
+    );
     db.prepare("DELETE FROM session_groups WHERE id = ?").run(id);
     record("removeGroup", { group: { id, name: group.name }, sessions });
   });
@@ -218,8 +214,7 @@ function tagExists(db: Database, name: string): boolean {
 // readTag reads a tag as its changes answer it, refusing one that does not
 // exist as not found.
 function readTag(db: Database, name: string): TagRead {
-  const row = db.prepare("SELECT name, color FROM tags WHERE name = ?").get(name) as
-    TagRead | undefined;
+  const row = db.one<TagRead>("SELECT name, color FROM tags WHERE name = ?", name);
   if (row === undefined) {
     throw notFound("tag");
   }
@@ -229,7 +224,7 @@ function readTag(db: Database, name: string): TagRead {
 // insertTag creates a tag of a name no tag has, with the color given or the
 // next in turn, while there are fewer than maxTagsKept.
 function insertTag(db: Database, name: string, color: Color | undefined): void {
-  const { count } = db.prepare("SELECT count(*) AS count FROM tags").get() as { count: number };
+  const { count } = db.mustOne<{ count: number }>("SELECT count(*) AS count FROM tags");
   if (count >= maxTagsKept) {
     throw invalidInput(undefined, `there are already ${maxTagsKept} tags, the most there can be`);
   }

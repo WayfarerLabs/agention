@@ -22,11 +22,11 @@ const keyValue = (key: DraftKey) => ("thread" in key ? key.thread : key.session)
 
 // draftRow reads a key's row, if it has one.
 export function draftRow(db: Database, actor: number, key: DraftKey): DraftRow | undefined {
-  return db
-    .prepare(
-      `SELECT id, content, ended_by, revision FROM drafts WHERE actor_id = ? AND ${keyColumn(key)} = ?`,
-    )
-    .get(actor, keyValue(key)) as DraftRow | undefined;
+  return db.one<DraftRow>(
+    `SELECT id, content, ended_by, revision FROM drafts WHERE actor_id = ? AND ${keyColumn(key)} = ?`,
+    actor,
+    keyValue(key),
+  );
 }
 
 // standingOf says where a key's draft stands: at revision 0, not live, when

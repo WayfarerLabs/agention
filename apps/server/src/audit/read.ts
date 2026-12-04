@@ -79,11 +79,11 @@ export function listAuditEvents(
   query: AuditEventsQuery,
 ): AuditEventList {
   const { db } = store;
-  return db.transaction(() => {
+  return db.readTransaction(() => {
     const now = store.clock();
     authorizeScope(db, identity, "audit:read", now);
     const { sql, parameters } = auditEventsStatement(query, now);
-    const rows = db.prepare(sql).all(parameters) as unknown as EventRow[];
+    const rows = db.all<EventRow>(sql, parameters);
     return { events: rows.map(eventOf) };
   });
 }
@@ -122,21 +122,16 @@ export function listAuditSinks(
   configured: readonly SinkKind[],
 ): AuditSinkList {
   const { db } = store;
-  return db.transaction(() => {
+  return db.readTransaction(() => {
     authorizeScope(db, identity, "audit:read", store.clock());
-    const { head } = db
-      .prepare(
-        "SELECT coalesce((SELECT seq FROM sqlite_sequence WHERE name = 'audit_events'), 0) AS head",
-      )
-      .get() as { head: number };
-    const rows = db
-      .prepare(
-        `SELECT name, delivered_seq, delivered_at, failing_since, error_code FROM audit_sinks`,
-      )
-      .all() as unknown as SinkRow[];
+    const { head } = db.mustOne<{ head: number }>(
+      "SELECT coalesce((SELECT seq FROM sqlite_sequence WHERE name = 'audit_events'), 0) AS head",
+    );
+    const rows = db.all<SinkRow>(
+      `SELECT name, delivered_seq, delivered_at, failing_since, error_code FROM audit_sinks`,
+    );
     const held = new Map(rows.map((row) => [row.name, row]));
     const kinds = [...new Set([...configured, ...held.keys()])].sort();
-    const oldestAfter = db.prepare("SELECT time FROM audit_events WHERE seq = ?");
     const sinks = kinds.map((kind): AuditSink => {
       const row = held.get(kind);
       if (row === undefined) {
@@ -146,7 +141,10 @@ export function listAuditSinks(
       const oldest =
         behind === 0
           ? undefined
-          : (oldestAfter.get(row.delivered_seq + 1) as { time: number } | undefined);
+          : db.one<{ time: number }>(
+              "SELECT time FROM audit_events WHERE seq = ?",
+              row.delivered_seq + 1,
+            );
       return {
         kind,
         configured: configured.includes(kind),

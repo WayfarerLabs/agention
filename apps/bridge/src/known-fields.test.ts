@@ -1,4 +1,8 @@
-import { messageFields, sessionUpdateInput, threadCreateInput } from "@wayfarerlabs/agention-api";
+import {
+  messageSendFields,
+  sessionUpdateInput,
+  threadCreateInput,
+} from "@wayfarerlabs/agention-api";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import { unknownField } from "./known-fields.ts";
@@ -13,7 +17,7 @@ describe("unknownField", () => {
       }),
     ).toBe("asks.0.suggestions.0.extra");
     expect(
-      unknownField(messageFields, {
+      unknownField(messageSendFields, {
         request_id: "r1",
         seen_through: 1,
         attachments: [{ upload: "abc", extra: 1 }],

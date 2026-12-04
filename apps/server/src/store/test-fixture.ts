@@ -1,8 +1,8 @@
 // A store over a fresh database, with an operator and helpers to register
 // agents and write to threads, for the store's tests.
 import {
-  type AgentMessageSendInput,
-  agentMessageSendInput,
+  type MessageSendInput,
+  messageSendInput,
   generalApi,
   type PublicKey,
   publicKey,
@@ -325,9 +325,9 @@ export class Fixture {
   write(
     identity: Identity,
     target: ThreadTarget,
-    fields: Partial<Record<keyof AgentMessageSendInput, unknown>>,
+    fields: Partial<Record<keyof MessageSendInput, unknown>>,
   ) {
-    const input = agentMessageSendInput.parse({
+    const input = messageSendInput.parse({
       request_id: requestId(),
       ...fields,
       seen_through: fields.seen_through ?? this.lastSeq(target),

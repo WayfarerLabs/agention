@@ -28,14 +28,12 @@ export function settlePushKey(db: Database): PushKey {
   if (candidate === undefined) {
     throw new Error("a new P-256 key has no private scalar");
   }
-  const row = db.transaction(
-    () =>
-      db
-        .prepare(
-          `UPDATE instance SET vapid_private_key = coalesce(vapid_private_key, ?)
-           WHERE id = 1 RETURNING vapid_private_key`,
-        )
-        .get(Buffer.from(candidate, "base64url")) as { vapid_private_key: Uint8Array },
+  const row = db.transaction(() =>
+    db.mustOne<{ vapid_private_key: Uint8Array }>(
+      `UPDATE instance SET vapid_private_key = coalesce(vapid_private_key, ?)
+       WHERE id = 1 RETURNING vapid_private_key`,
+      Buffer.from(candidate, "base64url"),
+    ),
   );
   return pushKeyOf(row.vapid_private_key);
 }

@@ -115,12 +115,13 @@ export function listApiKeys(
   identity: Identity,
 ): Omit<ApiKeyList, "grantable_scopes"> {
   const { db } = store;
-  return db.transaction(() => {
+  return db.readTransaction(() => {
     const now = store.clock();
     authorizeScope(db, identity, "keys:read", now);
-    const rows = db
-      .prepare(`${selectKeys} WHERE person_id = ? ORDER BY id DESC`)
-      .all(ownPerson(db, identity)) as unknown as KeyRow[];
+    const rows = db.all<KeyRow>(
+      `${selectKeys} WHERE person_id = ? ORDER BY id DESC`,
+      ownPerson(db, identity),
+    );
     return {
       keys: rows.map((row) => summaryOf(row, now)),
       recent: signedInRecently(identity, now),
@@ -156,9 +157,10 @@ export function createApiKey(
     const personId = ownPerson(db, identity);
     const expiresAt = expiryOf(input.expiry, now);
     deleteDead(db, now);
-    const { count } = db
-      .prepare("SELECT count(*) AS count FROM api_keys WHERE person_id = ?")
-      .get(personId) as { count: number };
+    const { count } = db.mustOne<{ count: number }>(
+      "SELECT count(*) AS count FROM api_keys WHERE person_id = ?",
+      personId,
+    );
     if (count >= maxApiKeys) {
       throw invalidInput(
         undefined,
@@ -166,20 +168,17 @@ export function createApiKey(
       );
     }
     const secret = newSecret(apiKeyPrefix);
-    const row = db
-      .prepare(
-        `INSERT INTO api_keys (person_id, name, scopes, hash, created_at, expires_at)
-         VALUES (?, ?, ?, ?, ?, ?)
-         RETURNING id, person_id, name, scopes, created_at, expires_at, last_used_at, revoked_at`,
-      )
-      .get(
-        personId,
-        input.name,
-        JSON.stringify(input.scopes),
-        secret.hash,
-        now,
-        expiresAt,
-      ) as unknown as KeyRow;
+    const row = db.mustOne<KeyRow>(
+      `INSERT INTO api_keys (person_id, name, scopes, hash, created_at, expires_at)
+       VALUES (?, ?, ?, ?, ?, ?)
+       RETURNING id, person_id, name, scopes, created_at, expires_at, last_used_at, revoked_at`,
+      personId,
+      input.name,
+      JSON.stringify(input.scopes),
+      secret.hash,
+      now,
+      expiresAt,
+    );
     recordAudit(store, now, { kind: "identity", identity }, "createApiKey", {
       key: { id: row.id, name: row.name },
       scopes: scopesOf(row),
@@ -207,12 +206,12 @@ export function revokeApiKey(store: Store, identity: Identity, id: number): ApiK
     if (found === undefined) {
       throw notFound("id");
     }
-    const row = db
-      .prepare(
-        `UPDATE api_keys SET revoked_at = ? WHERE id = ?
-         RETURNING id, person_id, name, scopes, created_at, expires_at, last_used_at, revoked_at`,
-      )
-      .get(now, id) as unknown as KeyRow;
+    const row = db.mustOne<KeyRow>(
+      `UPDATE api_keys SET revoked_at = ? WHERE id = ?
+       RETURNING id, person_id, name, scopes, created_at, expires_at, last_used_at, revoked_at`,
+      now,
+      id,
+    );
     recordAudit(store, now, { kind: "identity", identity }, "revokeApiKey", {
       key: { id: row.id, name: row.name },
     });
@@ -238,14 +237,11 @@ export function authenticateApiKey(
   // (bearerForm); anything else finds no key, and is refused as one unknown.
   const presented = /^Bearer (\S+)$/i.exec(authorization ?? "")?.[1];
   const now = store.clock();
-  const row = db
-    .prepare(`${selectKeys} WHERE hash = ?`)
-    .get(hashOfSecret(presented) ?? null) as unknown as KeyRow | undefined;
+  const row = db.one<KeyRow>(`${selectKeys} WHERE hash = ?`, hashOfSecret(presented) ?? null);
   const actor =
     row === undefined
       ? undefined
-      : (db.prepare("SELECT id FROM actors WHERE person_id = ?").get(row.person_id) as
-          { id: number } | undefined);
+      : db.one<{ id: number }>("SELECT id FROM actors WHERE person_id = ?", row.person_id);
   if (row === undefined || actor === undefined) {
     throw apiKeyUnauthenticated();
   }

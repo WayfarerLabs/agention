@@ -1,5 +1,10 @@
 import path from "node:path";
-import { DatabaseSync, type StatementSync } from "node:sqlite";
+import {
+  DatabaseSync,
+  type SQLInputValue,
+  type SQLOutputValue,
+  type StatementSync,
+} from "node:sqlite";
 import { applicationId, migrations } from "./migrations.ts";
 import { DatabaseOpenError } from "./open-error.ts";
 import { prepareDatabaseFile } from "./database-file.ts";
@@ -21,10 +26,17 @@ const journalSizeLimit = 16 * 1024 * 1024;
 // How long, in milliseconds, a statement waits for another process's lock.
 const busyTimeout = 5000;
 
+type SqlValue = SQLOutputValue | Uint8Array;
+
+export type SqlRow<T> = { [K in keyof T]: SqlValue };
+
+type SqlParameters = SQLInputValue[] | [Record<string, SQLInputValue>];
+
 // Database is the process's one connection to the Agention database. It owns
 // opening, every DDL statement and migrations. Its API is synchronous, and
-// every store operation, read or write, runs in transaction(): no write can
-// interleave with another in this process, and an operation reads its
+// every store operation runs in transaction() (BEGIN IMMEDIATE for writes) or
+// readTransaction() (BEGIN DEFERRED for read-only snapshots): no write can
+// interleave with another in this process, and every operation reads its
 // authorization and its data in one snapshot.
 //
 // Deleting overwrites deleted content with zeros on the pages it writes
@@ -43,6 +55,8 @@ export class Database {
   readonly #log: (message: string) => void;
   // The work the open transaction hands on once it commits (afterCommit).
   #afterCommit: (() => void)[] = [];
+  // Whether the open transaction is a readTransaction, which forbids afterCommit.
+  #readOnly = false;
 
   private constructor(connection: DatabaseSync, file: string, log: (message: string) => void) {
     this.#connection = connection;
@@ -95,12 +109,12 @@ export class Database {
   // transaction into an error, since the sweep finishes it.
   transaction<T>(fn: () => T, options: { erase?: boolean } = {}): T {
     if (options.erase !== true) {
-      return this.#commit(fn);
+      return this.#run("BEGIN IMMEDIATE", fn);
     }
     this.#connection.exec("PRAGMA secure_delete = ON");
     let result: T;
     try {
-      result = this.#commit(fn);
+      result = this.#run("BEGIN IMMEDIATE", fn);
     } finally {
       this.#connection.exec("PRAGMA secure_delete = FAST");
     }
@@ -114,8 +128,23 @@ export class Database {
     return result;
   }
 
-  #commit<T>(fn: () => T): T {
-    this.#connection.exec("BEGIN IMMEDIATE");
+  // readTransaction runs fn between BEGIN DEFERRED and COMMIT under
+  // PRAGMA query_only = ON, taking a consistent WAL read snapshot without
+  // acquiring the write lock and refusing any write, and rolls back if fn
+  // throws or returns a promise.
+  readTransaction<T>(fn: () => T): T {
+    this.#connection.exec("PRAGMA query_only = ON");
+    this.#readOnly = true;
+    try {
+      return this.#run("BEGIN DEFERRED", fn);
+    } finally {
+      this.#readOnly = false;
+      this.#connection.exec("PRAGMA query_only = OFF");
+    }
+  }
+
+  #run<T>(begin: "BEGIN IMMEDIATE" | "BEGIN DEFERRED", fn: () => T): T {
+    this.#connection.exec(begin);
     let result: T;
     try {
       result = fn();
@@ -146,14 +175,14 @@ export class Database {
     return result;
   }
 
-  // afterCommit hands work on from the open transaction: the task runs once
-  // the transaction commits, after the tasks queued before it, and never if
-  // it rolls back. A task that throws is logged, and the tasks after it still
-  // run, since its transaction has committed. Outside a transaction it
-  // throws, as nothing would run it.
+  // afterCommit hands work on from the open write transaction: the task runs
+  // once the transaction commits, after the tasks queued before it, and never
+  // if it rolls back. A task that throws is logged, and the tasks after it
+  // still run, since its transaction has committed. Outside a write
+  // transaction it throws, as nothing would run it.
   afterCommit(task: () => void): void {
-    if (!this.#connection.isTransaction) {
-      throw new Error("afterCommit runs only inside a transaction");
+    if (!this.#connection.isTransaction || this.#readOnly) {
+      throw new Error("afterCommit runs only inside a write transaction");
     }
     this.#afterCommit.push(task);
   }
@@ -179,6 +208,27 @@ export class Database {
     return this.#connection.prepare(sql);
   }
 
+  // all executes sql and returns every row typed as T.
+  all<T extends SqlRow<T>>(sql: string, ...parameters: SqlParameters): T[] {
+    return (this.prepare(sql).all as (...args: SqlParameters) => unknown[])(...parameters) as T[];
+  }
+
+  // one executes sql and returns its first row typed as T, or undefined.
+  one<T extends SqlRow<T>>(sql: string, ...parameters: SqlParameters): T | undefined {
+    return (this.prepare(sql).get as (...args: SqlParameters) => unknown)(...parameters) as
+      T | undefined;
+  }
+
+  // mustOne executes sql and returns its first row typed as T, throwing if no
+  // row matched.
+  mustOne<T extends SqlRow<T>>(sql: string, ...parameters: SqlParameters): T {
+    const row = this.one<T>(sql, ...parameters);
+    if (row === undefined) {
+      throw new Error("expected a row, found none");
+    }
+    return row;
+  }
+
   // incrementalVacuum says whether the database returns freed pages to the
   // disk through vacuumStep, which a database the open could not yet switch
   // does not.
@@ -188,9 +238,9 @@ export class Database {
 
   // freePages counts the database file's pages that hold nothing.
   freePages(): number {
-    const { freelist_count: count } = this.prepare("PRAGMA freelist_count").get() as {
-      freelist_count: number;
-    };
+    const { freelist_count: count } = this.mustOne<{ freelist_count: number }>(
+      "PRAGMA freelist_count",
+    );
     return count;
   }
 
@@ -215,9 +265,9 @@ export class Database {
     let found: number | undefined;
     for (;;) {
       const done = this.transaction(() => {
-        const { user_version: version } = this.prepare("PRAGMA user_version").get() as {
-          user_version: number;
-        };
+        const { user_version: version } = this.mustOne<{ user_version: number }>(
+          "PRAGMA user_version",
+        );
         found ??= version;
         if (version > migrations.length) {
           throw new DatabaseOpenError(

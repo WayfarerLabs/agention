@@ -58,9 +58,9 @@ type Saved = { row: VoiceRow | undefined; invalid: boolean };
 
 // storedRow reads the row as it is, checked or not.
 function storedRow(db: Database): VoiceRow | undefined {
-  return db
-    .prepare("SELECT base_url, model, prompt, api_key FROM voice_settings WHERE id = 1")
-    .get() as VoiceRow | undefined;
+  return db.one<VoiceRow>(
+    "SELECT base_url, model, prompt, api_key FROM voice_settings WHERE id = 1",
+  );
 }
 
 // Every write of the row may remove or replace a key, and voice's settings
@@ -141,7 +141,7 @@ export function readSettings(
   environment: VoiceEnvironment,
 ): SettingsResult {
   const { db } = store;
-  return db.transaction(() => {
+  return db.readTransaction(() => {
     authorizeScope(db, identity, "settings:read", store.clock());
     return settingsOf(db, environment);
   });
@@ -248,7 +248,7 @@ export function transcriptionConfig(
   environment: VoiceEnvironment,
 ): TranscriptionConfig | undefined {
   const { db } = store;
-  return db.transaction(() => {
+  return db.readTransaction(() => {
     authorizeScope(db, identity, "transcriptions:create", store.clock());
     const { row } = readRow(db);
     const { baseUrl, model, key } = inEffect(row, environment);

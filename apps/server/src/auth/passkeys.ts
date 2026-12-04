@@ -166,9 +166,10 @@ export async function finishSignIn(
   }
   const { credential } = input;
   refuseCrossOrigin(credential.response.clientDataJSON);
-  const stored = db
-    .prepare("SELECT id, person_id, data FROM passkeys WHERE credential_id = ?")
-    .get(credential.id) as { id: number; person_id: number; data: string } | undefined;
+  const stored = db.one<{ id: number; person_id: number; data: string }>(
+    "SELECT id, person_id, data FROM passkeys WHERE credential_id = ?",
+    credential.id,
+  );
   if (stored === undefined) {
     throw unauthenticated("this passkey is not registered here");
   }
@@ -253,12 +254,12 @@ interface HeldPasskeys {
 
 // heldPasskeys reads the operator's passkeys, if they hold any.
 function heldPasskeys(db: Database, personId: number): HeldPasskeys | undefined {
-  const held = (
-    db.prepare("SELECT credential_id, data FROM passkeys WHERE person_id = ?").all(personId) as {
-      credential_id: string;
-      data: string;
-    }[]
-  ).map((row) => ({ id: row.credential_id, data: passkeyData(row.data) }));
+  const held = db
+    .all<{ credential_id: string; data: string }>(
+      "SELECT credential_id, data FROM passkeys WHERE person_id = ?",
+      personId,
+    )
+    .map((row) => ({ id: row.credential_id, data: passkeyData(row.data) }));
   const [first] = held;
   return first === undefined
     ? undefined
@@ -378,20 +379,23 @@ function insertPasskey(
   ) {
     throw invalidInput("credential", "this passkey is already registered here");
   }
-  const { held } = db
-    .prepare("SELECT count(*) AS held FROM passkeys WHERE person_id = ?")
-    .get(personId) as { held: number };
+  const { held } = db.mustOne<{ held: number }>(
+    "SELECT count(*) AS held FROM passkeys WHERE person_id = ?",
+    personId,
+  );
   if (held >= maxPasskeys) {
     throw tooMany();
   }
-  const { id } = db
-    .prepare(
-      `INSERT INTO passkeys (person_id, credential_id, name, data, created_at, last_used_at)
-       VALUES (?, ?, ?, ?, ?, ?) RETURNING id`,
-    )
-    .get(personId, passkey.credentialId, name, JSON.stringify(passkey.data), now, usedAt) as {
-    id: number;
-  };
+  const { id } = db.mustOne<{ id: number }>(
+    `INSERT INTO passkeys (person_id, credential_id, name, data, created_at, last_used_at)
+     VALUES (?, ?, ?, ?, ?, ?) RETURNING id`,
+    personId,
+    passkey.credentialId,
+    name,
+    JSON.stringify(passkey.data),
+    now,
+    usedAt,
+  );
   return id;
 }
 
@@ -464,19 +468,21 @@ export async function finishLink(
         operator = insertOperator(db, operatorName, now);
       } else {
         const ended = liveSessionsOf(db, { personId: operator.personId }, now);
-        const passkeys = db
-          .prepare("DELETE FROM passkeys WHERE person_id = ? RETURNING id, name")
-          .all(operator.personId) as unknown as NamedRef[];
+        const passkeys = db.all<NamedRef>(
+          "DELETE FROM passkeys WHERE person_id = ? RETURNING id, name",
+          operator.personId,
+        );
         // Recovery assumes the old passkeys' holder may be someone else, who
         // could have created keys, so every live key is revoked with them; a key
         // that already expired keeps its own end.
-        const keys = db
-          .prepare(
-            `UPDATE api_keys SET revoked_at = ?
+        const keys = db.all<NamedRef>(
+          `UPDATE api_keys SET revoked_at = ?
            WHERE person_id = ? AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at > ?)
            RETURNING id, name`,
-          )
-          .all(now, operator.personId, now) as unknown as NamedRef[];
+          now,
+          operator.personId,
+          now,
+        );
         const byId = (a: NamedRef, b: NamedRef) => a.id - b.id;
         effects = { passkeys: passkeys.sort(byId), keys: keys.sort(byId), ended };
       }
@@ -524,7 +530,7 @@ export async function beginAdding(
   name: string,
 ): Promise<Ceremony> {
   const { db } = store;
-  const { operatorName, userHandle, exclude } = db.transaction(() => {
+  const { operatorName, userHandle, exclude } = db.readTransaction(() => {
     authorizeCall(db, identity, { group: "web", name: "beginAddingPasskey" }, store.clock());
     const personId = ownPerson(db, identity);
     const operator = findOperator(db);

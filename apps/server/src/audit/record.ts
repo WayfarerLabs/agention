@@ -49,8 +49,7 @@ export const minute = 60_000;
 export const openAt = "open_until > :now AND open_until <= :now + 60000";
 
 const operatorOf = (db: Database, personId: number) => {
-  const row = db.prepare("SELECT name FROM people WHERE id = ?").get(personId) as
-    { name: string } | undefined;
+  const row = db.one<{ name: string }>("SELECT name FROM people WHERE id = ?", personId);
   if (row === undefined) {
     throw new Error("an audit event names an operator who does not exist");
   }
@@ -58,8 +57,10 @@ const operatorOf = (db: Database, personId: number) => {
 };
 
 const personOf = (db: Database, actor: number) => {
-  const row = db.prepare("SELECT person_id FROM actors WHERE id = ?").get(actor) as
-    { person_id: number | null } | undefined;
+  const row = db.one<{ person_id: number | null }>(
+    "SELECT person_id FROM actors WHERE id = ?",
+    actor,
+  );
   if (row?.person_id === null || row === undefined) {
     throw new Error("an audit event's operator credential acts for no person");
   }
@@ -128,9 +129,10 @@ function partsOf(db: Database, actor: AuditActor): Parts | undefined {
         origin: actor.origin,
       };
     case "refused_key": {
-      const key = db
-        .prepare("SELECT name, person_id FROM api_keys WHERE id = ?")
-        .get(actor.keyId) as { name: string; person_id: number } | undefined;
+      const key = db.one<{ name: string; person_id: number }>(
+        "SELECT name, person_id FROM api_keys WHERE id = ?",
+        actor.keyId,
+      );
       return key === undefined
         ? undefined
         : apiKeyParts(
@@ -148,14 +150,12 @@ function identityParts(db: Database, identity: Identity): Parts | undefined {
   const { credential, origin } = identity;
   switch (credential.kind) {
     case "registration": {
-      const row = db
-        .prepare(
-          `SELECT s.id, s.name AS session, a.name AS agent
-           FROM registrations r JOIN sessions s ON s.id = r.session_id
-           JOIN agents a ON a.id = s.agent_id WHERE r.id = ?`,
-        )
-        .get(credential.registrationId) as
-        { id: number; session: string; agent: string } | undefined;
+      const row = db.one<{ id: number; session: string; agent: string }>(
+        `SELECT s.id, s.name AS session, a.name AS agent
+         FROM registrations r JOIN sessions s ON s.id = r.session_id
+         JOIN agents a ON a.id = s.agent_id WHERE r.id = ?`,
+        credential.registrationId,
+      );
       if (row === undefined) {
         return undefined;
       }
@@ -178,8 +178,7 @@ function identityParts(db: Database, identity: Identity): Parts | undefined {
       };
     }
     case "api_key": {
-      const key = db.prepare("SELECT name FROM api_keys WHERE id = ?").get(credential.id) as
-        { name: string } | undefined;
+      const key = db.one<{ name: string }>("SELECT name FROM api_keys WHERE id = ?", credential.id);
       if (key === undefined) {
         return undefined;
       }
@@ -191,9 +190,10 @@ function identityParts(db: Database, identity: Identity): Parts | undefined {
     }
     case "browser_session": {
       const person = personOf(db, identity.actor);
-      const passkey = db
-        .prepare("SELECT name FROM passkeys WHERE id = ?")
-        .get(credential.passkeyId) as { name: string } | undefined;
+      const passkey = db.one<{ name: string }>(
+        "SELECT name FROM passkeys WHERE id = ?",
+        credential.passkeyId,
+      );
       if (passkey === undefined) {
         return undefined;
       }
@@ -221,7 +221,7 @@ function identityParts(db: Database, identity: Identity): Parts | undefined {
 // The instance row is persisted state, so its id is checked when read, and
 // its name is read as every reader of it does.
 function instanceOf(db: Database): EventFrame["instance"] {
-  const row = db.prepare("SELECT uid FROM instance WHERE id = 1").get() as { uid: string | null };
+  const row = db.mustOne<{ uid: string | null }>("SELECT uid FROM instance WHERE id = 1");
   if (row.uid === null || !/^[0-9a-f]{32}$/.test(row.uid)) {
     throw new Error("the instance's stored id is malformed");
   }
@@ -231,11 +231,9 @@ function instanceOf(db: Database): EventFrame["instance"] {
 // frameOf reads the frame of the next event: the next sequence, which only
 // this transaction's writer can take, a new uid, and the instance.
 function frameOf(db: Database, by: Parts, time: number): EventFrame {
-  const { taken } = db
-    .prepare(
-      "SELECT coalesce((SELECT seq FROM sqlite_sequence WHERE name = 'audit_events'), 0) AS taken",
-    )
-    .get() as { taken: number };
+  const { taken } = db.mustOne<{ taken: number }>(
+    "SELECT coalesce((SELECT seq FROM sqlite_sequence WHERE name = 'audit_events'), 0) AS taken",
+  );
   return { seq: taken + 1, uid: randomUUID(), time, instance: instanceOf(db), by };
 }
 
@@ -314,14 +312,14 @@ export function recordFailure(store: Store, actor: AuditActor, failure: AuditFai
     }
     const frame = frameOf(db, by, now);
     const event = buildFailure(frame, failure);
-    const open = db.prepare(openFailureQuery).get({
+    const open = db.one<{ seq: number; event: string }>(openFailureQuery, {
       now,
       action: failure.action,
       kind: event.credentialKind,
       id: event.credentialId,
       detail: failureDetail(failure) ?? null,
       answer: failureAnswer(failure) ?? null,
-    }) as { seq: number; event: string } | undefined;
+    });
     if (open === undefined) {
       insert(db, frame, failure.action, "failure", event, (Math.floor(now / minute) + 1) * minute);
       return;

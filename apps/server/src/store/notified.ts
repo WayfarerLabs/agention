@@ -37,12 +37,13 @@ export function clearsNotified(
   mark: "read_seq" | "archived_seq",
   through: number,
 ): void {
-  const row = store.db
-    .prepare(
-      `SELECT notified_seq FROM thread_marks
-       WHERE actor_id = ? AND thread_id = ? AND notified_seq <= max(${mark}, ?)`,
-    )
-    .get(actor, threadId, through) as { notified_seq: number } | undefined;
+  const row = store.db.one<{ notified_seq: number }>(
+    `SELECT notified_seq FROM thread_marks
+     WHERE actor_id = ? AND thread_id = ? AND notified_seq <= max(${mark}, ?)`,
+    actor,
+    threadId,
+    through,
+  );
   if (row !== undefined) {
     closeNotified(store, { operator: actor, threadId, seq: row.notified_seq });
   }

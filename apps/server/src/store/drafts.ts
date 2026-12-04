@@ -85,7 +85,7 @@ function read<D>(
   { known }: DraftReadQuery,
 ): DraftStanding & { ended_by?: string; draft?: D } {
   const { db } = store;
-  return db.transaction(() => {
+  return db.readTransaction(() => {
     const key = locate(db, identity, "drafts:read", store.clock());
     const row = draftRow(db, identity.actor, key);
     const standing = standingOf(row);
@@ -194,26 +194,26 @@ export function listDrafts(
   query: DraftKeysQuery = {},
 ): DraftKeys {
   const { db } = store;
-  return db.transaction(() => {
+  return db.readTransaction(() => {
     authorizeScope(db, identity, "drafts:read", store.clock());
     if (query.thread !== undefined || query.session !== undefined) {
       return lookUpDrafts(db, identity.actor, query);
     }
-    const threads = db
-      .prepare(
-        `SELECT thread_id AS id FROM drafts
-         WHERE actor_id = ? AND thread_id IS NOT NULL AND content IS NOT NULL
-         ORDER BY updated_at DESC, drafts.id DESC LIMIT ?`,
-      )
-      .all(identity.actor, maxListed + 1) as { id: number }[];
-    const sessions = db
-      .prepare(
-        `SELECT a.name AS agent, s.name AS session FROM drafts d
-         JOIN sessions s ON s.id = d.session_id JOIN agents a ON a.id = s.agent_id
-         WHERE d.actor_id = ? AND d.content IS NOT NULL
-         ORDER BY d.updated_at DESC, d.id DESC LIMIT ?`,
-      )
-      .all(identity.actor, maxListed + 1) as { agent: string; session: string }[];
+    const threads = db.all<{ id: number }>(
+      `SELECT thread_id AS id FROM drafts
+       WHERE actor_id = ? AND thread_id IS NOT NULL AND content IS NOT NULL
+       ORDER BY updated_at DESC, drafts.id DESC LIMIT ?`,
+      identity.actor,
+      maxListed + 1,
+    );
+    const sessions = db.all<{ agent: string; session: string }>(
+      `SELECT a.name AS agent, s.name AS session FROM drafts d
+       JOIN sessions s ON s.id = d.session_id JOIN agents a ON a.id = s.agent_id
+       WHERE d.actor_id = ? AND d.content IS NOT NULL
+       ORDER BY d.updated_at DESC, d.id DESC LIMIT ?`,
+      identity.actor,
+      maxListed + 1,
+    );
     return {
       threads: threads.slice(0, maxListed).map((row) => row.id),
       sessions: sessions.slice(0, maxListed).map(({ agent, session }) => ({ agent, session })),
@@ -229,13 +229,13 @@ function lookUpDrafts(db: Database, actor: number, query: DraftKeysQuery): Draft
   const threads =
     ids.length === 0
       ? []
-      : (db
-          .prepare(
-            `SELECT thread_id AS id FROM drafts
-             WHERE actor_id = ? AND content IS NOT NULL
-               AND thread_id IN (${ids.map(() => "?").join(", ")})`,
-          )
-          .all(actor, ...ids) as { id: number }[]);
+      : db.all<{ id: number }>(
+          `SELECT thread_id AS id FROM drafts
+           WHERE actor_id = ? AND content IS NOT NULL
+             AND thread_id IN (${ids.map(() => "?").join(", ")})`,
+          actor,
+          ...ids,
+        );
   const session = db.prepare(
     `SELECT 1 FROM drafts d
      JOIN sessions s ON s.id = d.session_id JOIN agents a ON a.id = s.agent_id

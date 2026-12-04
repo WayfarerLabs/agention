@@ -75,12 +75,13 @@ function unreadFrom(
   thread: StoredThread,
   through: number,
 ): number | undefined {
-  const { from } = db
-    .prepare(
-      `SELECT max(seq) AS "from" FROM live_messages
-       WHERE thread_id = ? AND seq <= ? AND actor_id <> ?`,
-    )
-    .get(thread.id, through, identity.actor) as { from: number | null };
+  const { from } = db.mustOne<{ from: number | null }>(
+    `SELECT max(seq) AS "from" FROM live_messages
+     WHERE thread_id = ? AND seq <= ? AND actor_id <> ?`,
+    thread.id,
+    through,
+    identity.actor,
+  );
   return from ?? undefined;
 }
 

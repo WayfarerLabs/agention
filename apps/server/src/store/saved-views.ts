@@ -11,7 +11,7 @@ import {
 } from "@wayfarerlabs/agention-api";
 import type { Database } from "../database/database.ts";
 import { ApiError, invalidInput, notFound } from "../errors.ts";
-import type { Identity } from "../identity.ts";
+import { authorizeScope, type Identity } from "../identity.ts";
 import { operate, type Store } from "./store.ts";
 
 // The operator's saved views. Only the operator reaches them, through the
@@ -55,16 +55,14 @@ function conflict(): ApiError {
 // viewNamed finds the view holding a name, ignoring the case of ASCII
 // letters, as the name's uniqueness does.
 function viewNamed(db: Database, name: string): number | undefined {
-  const row = db.prepare("SELECT id FROM saved_views WHERE name = ?").get(name) as
-    { id: number } | undefined;
+  const row = db.one<{ id: number }>("SELECT id FROM saved_views WHERE name = ?", name);
   return row?.id;
 }
 
 // readSavedView reads a view as its changes answer it, refusing one that
 // does not exist as not found.
 function readSavedView(db: Database, id: number): SavedView {
-  const row = db.prepare("SELECT id, name, view FROM saved_views WHERE id = ?").get(id) as
-    ViewRow | undefined;
+  const row = db.one<ViewRow>("SELECT id, name, view FROM saved_views WHERE id = ?", id);
   if (row === undefined) {
     throw notFound("id");
   }
@@ -74,8 +72,7 @@ function readSavedView(db: Database, id: number): SavedView {
 // viewName reads a view's name, without its list, refusing a view that does
 // not exist as not found.
 function viewName(db: Database, id: number): string {
-  const row = db.prepare("SELECT name FROM saved_views WHERE id = ?").get(id) as
-    { name: string } | undefined;
+  const row = db.one<{ name: string }>("SELECT name FROM saved_views WHERE id = ?", id);
   if (row === undefined) {
     throw notFound("id");
   }
@@ -85,10 +82,10 @@ function viewName(db: Database, id: number): string {
 // listSavedViews lists every view, by name, ignoring the case of ASCII
 // letters, as the column's collation orders it.
 export function listSavedViews(store: Store, identity: Identity): SavedViewList {
-  return operate(store, identity, "saved-views:read", (db) => {
-    const rows = db
-      .prepare("SELECT id, name, view FROM saved_views ORDER BY name, id")
-      .all() as unknown as ViewRow[];
+  const { db } = store;
+  return db.readTransaction(() => {
+    authorizeScope(db, identity, "saved-views:read", store.clock());
+    const rows = db.all<ViewRow>("SELECT id, name, view FROM saved_views ORDER BY name, id");
     return { views: rows.map(savedViewOf) };
   });
 }
@@ -104,18 +101,19 @@ export function createSavedView(
     if (viewNamed(db, input.name) !== undefined) {
       throw conflict();
     }
-    const { count } = db.prepare("SELECT count(*) AS count FROM saved_views").get() as {
-      count: number;
-    };
+    const { count } = db.mustOne<{ count: number }>("SELECT count(*) AS count FROM saved_views");
     if (count >= maxSavedViews) {
       throw invalidInput(
         undefined,
         `there are already ${maxSavedViews} saved views, the most there can be`,
       );
     }
-    const { id } = db
-      .prepare("INSERT INTO saved_views (name, view, created_at) VALUES (?, ?, ?) RETURNING id")
-      .get(input.name, JSON.stringify(input.view), store.clock()) as { id: number };
+    const { id } = db.mustOne<{ id: number }>(
+      "INSERT INTO saved_views (name, view, created_at) VALUES (?, ?, ?) RETURNING id",
+      input.name,
+      JSON.stringify(input.view),
+      store.clock(),
+    );
     record("createSavedView", { view: { id, name: input.name } });
     return readSavedView(db, id);
   });
@@ -143,8 +141,7 @@ export function renameSavedView(
 // notifies reads whether a view notifies, refusing one that does not exist as
 // not found.
 function notifies(db: Database, id: number): boolean {
-  const row = db.prepare("SELECT notifies FROM saved_views WHERE id = ?").get(id) as
-    { notifies: number } | undefined;
+  const row = db.one<{ notifies: number }>("SELECT notifies FROM saved_views WHERE id = ?", id);
   if (row === undefined) {
     throw notFound("id");
   }
@@ -184,9 +181,10 @@ export function replaceSavedView(
 // was, and ends its notifying with it when it notifies.
 export function removeSavedView(store: Store, identity: Identity, id: number): void {
   operate(store, identity, "saved-views:write", (db, record) => {
-    const removed = db
-      .prepare("DELETE FROM saved_views WHERE id = ? RETURNING name, notifies")
-      .get(id) as { name: string; notifies: number } | undefined;
+    const removed = db.one<{ name: string; notifies: number }>(
+      "DELETE FROM saved_views WHERE id = ? RETURNING name, notifies",
+      id,
+    );
     if (removed === undefined) {
       throw notFound("id");
     }
@@ -205,12 +203,11 @@ export function removeSavedView(store: Store, identity: Identity, id: number): v
 // scope: renaming the tag renames it everywhere it is named, as it does on
 // everything carrying it.
 export function renameTagInSavedViews(db: Database, from: string, to: string): void {
-  const rows = db
-    .prepare(
-      `SELECT id, name, view FROM saved_views
-       WHERE EXISTS (SELECT 1 FROM json_each(view, '$.tag') WHERE value = ?)`,
-    )
-    .all(from) as unknown as ViewRow[];
+  const rows = db.all<ViewRow>(
+    `SELECT id, name, view FROM saved_views
+     WHERE EXISTS (SELECT 1 FROM json_each(view, '$.tag') WHERE value = ?)`,
+    from,
+  );
   const write = db.prepare("UPDATE saved_views SET view = ? WHERE id = ?");
   for (const row of rows) {
     const view = readView(row.view);
