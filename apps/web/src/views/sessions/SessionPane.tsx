@@ -15,7 +15,7 @@ const sessionBarHeight = "--session-bar-height";
 
 // ReadAlone hears each read the session open makes of its own, of a session
 // the view's reading of the sessions does not hold, by its agent.
-export type ReadAlone = (agent: string, session: SessionSummary) => void;
+type ReadAlone = (agent: string, session: SessionSummary) => void;
 
 // SessionPane is a session at its own address: beside the sessions' rows at
 // a desktop's width, and alone on a narrower screen, its facts leading to any

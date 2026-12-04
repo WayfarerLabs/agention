@@ -24,7 +24,7 @@ const units: [Intl.RelativeTimeFormatUnit, number][] = [
   ["minute", 60],
 ];
 
-export function relativeTime(iso: string, now = Date.now()): string {
+function relativeTime(iso: string, now = Date.now()): string {
   const seconds = (Date.parse(iso) - now) / 1000;
   for (const [unit, size] of units) {
     if (Math.abs(seconds) >= size) {
@@ -126,7 +126,7 @@ export function workStateWords(status: { state: WorkState; outcome?: WorkOutcome
 // What the operator knows of a session that says whether it is there to see
 // what they write: the state it last reported, if any, and the outcome a
 // stopped one gave; its presence; and whether it has an active credential.
-export interface Whereabouts {
+interface Whereabouts {
   state?: WorkState | undefined;
   outcome?: WorkOutcome | undefined;
   presence: Presence;

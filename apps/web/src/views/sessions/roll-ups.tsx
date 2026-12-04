@@ -23,7 +23,7 @@ import { ProblemsRollupMark, worstOf } from "./problems.tsx";
 // blocking ask is open in them, how many log entries they have not read, and
 // how many of the sessions have an error among their problems and how many a
 // warning at worst.
-export interface SessionsRollup {
+interface SessionsRollup {
   threads: number;
   unread: number;
   blocked: boolean;

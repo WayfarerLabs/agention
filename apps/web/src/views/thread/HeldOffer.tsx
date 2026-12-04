@@ -5,7 +5,7 @@ import type { StagedChange } from "./writer.ts";
 
 // describeChange says what showing the messages that arrived would change of
 // what the operator is writing.
-export function describeChange(change: StagedChange, thread: number): string {
+function describeChange(change: StagedChange, thread: number): string {
   if (change.kind !== "ask") {
     const what = change.kind === "edit" ? "edit of" : "change to the answers of";
     return (

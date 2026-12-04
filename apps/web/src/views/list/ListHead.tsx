@@ -54,7 +54,7 @@ type FocusTo = "field" | "search";
 // The head's search field: whether it is open, opening it with focus in it,
 // selecting what it holds, closing it, and holds on Search and on the
 // field's box.
-export interface HeadSearch {
+interface HeadSearch {
   open: boolean;
   show: () => void;
   close: () => void;
@@ -102,7 +102,7 @@ export function useHeadSearch(search: SearchText, applied: string | undefined): 
 
 // The head's Saved views: its name, a hold on it, and what pressing it
 // does, opening the sheet.
-export interface HeadSavedViews {
+interface HeadSavedViews {
   name: string;
   button: RefObject<HTMLButtonElement | null>;
   open: () => void;

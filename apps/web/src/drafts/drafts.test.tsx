@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-libra
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { changeLanded } from "../api.ts";
 import { ask, copyNow, failure, keepAs, message, settle } from "../test-support.tsx";
-import { afterSendingChoice } from "../views/thread/Composer.tsx";
+import { afterSendingChoice } from "../views/thread/AfterSending.tsx";
 import { textBox, ThreadPageTest, written } from "../views/thread/thread-test-support.tsx";
 import { readCopy, threadKey } from "./device.ts";
 import { copyDelay } from "./holder.ts";

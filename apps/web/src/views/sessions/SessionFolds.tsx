@@ -8,16 +8,9 @@ import {
 } from "@wayfarerlabs/agention-api";
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import type { Agents } from "../../api.ts";
-import {
-  Failure,
-  Fold,
-  LeftOut,
-  MenuItem,
-  OptionsMenu,
-  PathParts,
-  Status,
-  useFocusWhenShown,
-} from "../../components.tsx";
+import { Failure, LeftOut, PathParts, Status, useFocusWhenShown } from "../../components.tsx";
+import { Fold } from "../../Fold.tsx";
+import { MenuItem, OptionsMenu } from "../../OptionsMenu.tsx";
 import { foldAllUnder, unfoldAllUnder, useFolds } from "../../device.ts";
 import { plural, Spoken } from "../../format.tsx";
 import { PickList } from "../../icon-controls.tsx";

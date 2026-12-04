@@ -1,7 +1,7 @@
 import { refreshInterval } from "../data.ts";
 
 // The browser events that a draft's page reacts to while it is open.
-export interface PageEvents {
+interface PageEvents {
   // Read the server's draft again. This runs on focus, when the page becomes
   // visible, and every refreshInterval.
   poll(): void;

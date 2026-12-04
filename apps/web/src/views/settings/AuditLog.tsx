@@ -23,7 +23,7 @@ import type { SectionProps } from "./sections.ts";
 const pageSize = 50;
 
 // The events the log is narrowed to, as the API's query names them.
-export type AuditFilters = Pick<
+type AuditFilters = Pick<
   AuditEventsQuery,
   "credential_kind" | "credential_id" | "action" | "outcome"
 >;
@@ -68,7 +68,7 @@ export function auditLogHref(filters: AuditFilters): string {
   return query === "" ? "/settings/audit-log" : `/settings/audit-log?${query}`;
 }
 
-export function loadAuditEvents(
+function loadAuditEvents(
   filters: AuditFilters,
   limit: number,
   before?: string,
@@ -330,7 +330,7 @@ const text = (value: unknown): string | undefined =>
 
 // credentialLabel names the credential an event was made with, by the names
 // the event holds as they were when it was recorded.
-export function credentialLabel(event: AuditEvent): string {
+function credentialLabel(event: AuditEvent): string {
   const credential = field(event.event, "unmapped", "credential");
   switch (event.credential.kind) {
     case "browser_session": {
@@ -378,7 +378,7 @@ function credentialFilterLabel(
 // AuditEventItem is one event: its action, whether it failed, its credential
 // and when, and, opened, where it came from and the event itself, with the
 // ways to narrow the log to its credential or its action where offered.
-export function AuditEventItem({
+function AuditEventItem({
   event,
   showCredential = true,
   onCredential,

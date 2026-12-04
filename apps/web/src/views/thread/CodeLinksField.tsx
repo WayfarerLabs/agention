@@ -31,7 +31,7 @@ import type { CodeLinks } from "./writer.ts";
 
 // What the form and its control share: the draft's lists and a way to change
 // them, whether the form is open, and where focus goes.
-export interface CodeLinksControl {
+interface CodeLinksControl {
   links: CodeLinks;
   change: (update: <L extends CodeLinks>(current: L) => L) => void;
   open: boolean;

@@ -12,7 +12,7 @@ import type { DeviceCopy } from "./device.ts";
 // A thread's draft as a browser kept it then: the composer's text and
 // details, the message it was started from, whether it left the rest of the
 // composer behind, which it did not keep, and when it was kept.
-export interface KeptDraft {
+interface KeptDraft {
   text: string;
   detail: string;
   basis: number;
