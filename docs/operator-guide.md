@@ -592,10 +592,11 @@ origin in the browser's site settings, then turn them on again.
 ### Which saved views notify
 
 A [saved view](web-ui.md#saved-views) can notify: when an agent's message leaves a thread that its
-list keeps, that thread notifies your devices, once, until you read or archive it. Turn it on or off
-with **Notify** on the view's row in **Settings**, **Saved views**. Agention starts you with one
-view that notifies, **Blocking asks**: the threads with an open ask that blocks the agent's work.
-Change, stop or remove it like any other.
+list keeps, that thread notifies your devices, once while it needs you, as
+[When a notification closes](#when-a-notification-closes) describes. Turn it on or off with
+**Notify** on the view's row in **Settings**, **Saved views**. Agention starts you with one view
+that notifies, **Blocking asks**: the threads with an open ask that blocks the agent's work. Change,
+stop or remove it like any other.
 
 - A view notifies by its filters; its order and grouping play no part. Renaming it keeps it
   notifying, and replacing its list changes what notifies from then on.
@@ -603,9 +604,8 @@ Change, stop or remove it like any other.
   acts on what messages say, and the others change with time alone. Replacing a notifying view's
   list with one that has one on ends its notifying, and removing the view ends it; each question
   says so.
-- A view with **Settled**: **Hide** stays quiet when an agent settles a thread, since the thread
-  then leaves its list; without that filter, an agent's settling message notifies as any message
-  does.
+- An agent's message that settles its thread never notifies, whatever the view's filters, and closes
+  the thread's notification; the thread stays unread in the list for you to check.
 - Only an agent's message notifies: your own actions, a program using an API key, and time passing
   never do. A key holding `saved-views:write` can replace or remove a view that notifies, which
   changes what notifies, but cannot see or set which views notify. A key holding `audit:read` sees
@@ -620,15 +620,29 @@ says. Opening it opens the thread in Agention, in a window already showing it if
 signing in first if the browser is signed out. A later notification of the same thread replaces the
 earlier one.
 
-While Agention is open on a device, it closes that device's notifications of threads you have read
-or archived, on that device or another. It looks as it starts, every 10 seconds while it is on
-screen, when you come back to it, and after each change you make. A device where Agention is not
-open keeps its notifications until you open Agention there or open them. A thread an agent settled
-has its notification closed too, though the thread stays unread in the list for you to check. A
-notification an earlier version of Agention showed, which it may still do after an update until
-every Agention window on the device closes, stays until you open or dismiss it or a later one of its
-thread replaces it. A thread that only stopped matching the view that notified, as when its agent
-withdrew its blocking ask, keeps its notification until you read it.
+### When a notification closes
+
+A thread's notification closes on each of your devices once the thread stops needing you: when you
+read or archive it, on any device or through a program using an API key; when an agent's later
+message leaves it in no view that notifies, as when its agent withdrew the blocking ask that
+notified; and when its agent settles it. A device online and awake closes it within seconds, and one
+offline or asleep when it comes back. If the agent's next message puts the thread back in a view
+that notifies, as a new blocking ask does, it notifies again. Closing makes no sound.
+
+Where it was the last Agention notification showing, the browser may show a quiet notice of its own
+in its place, such as Chrome's "This site has been updated in the background", which you can swipe
+away: browsers allow a site only a few pushes a day that leave nothing on screen, more for a site
+you use often. Firefox allows 16, refilled as you visit Agention, and past them ends the device's
+notifications, which its **Settings** then show as **Stopped**; turn them on again there.
+
+A device closes notifications this way from the first time you open Agention there after every
+Agention window on it has closed since the update that added closing; until then it is sent nothing
+new, and keeps its notifications until you open or dismiss them, as before. While Agention is open
+on a device, it also closes that device's notifications of threads you have read or archived, or
+that an agent settled, as it starts, every 10 seconds while it is on screen, when you come back to
+it, and after each change you make. A notification an earlier version of Agention showed, which it
+may still do after an update until every Agention window on the device closes, may stay until you
+open or dismiss it or a later one of its thread replaces it.
 
 There are no quiet hours in Agention: use your phone's **Do Not Disturb**. On Android, find **Do Not
 Disturb** in the phone's settings (under **Notifications** on most phones, **Sounds** on some), set
@@ -839,7 +853,7 @@ keys**. **Create an API key** asks for:
   | Scope               | What it grants                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
   | ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
   | `threads:read`      | Reading the thread list and its counts, what waits on you, the threads above and below one in it, any thread with its messages and its files, and waiting for new messages in any session                                                                                                                                                                                                                                                                                        |
-  | `threads:write`     | Also starting threads, writing in them, answering asks, uploading files to attach and removing those not yet sent, and marking threads read, unread or archived, one at a time or in bulk                                                                                                                                                                                                                                                                                        |
+  | `threads:write`     | Also starting threads, writing in them, answering asks, uploading files to attach and removing those not yet sent, and marking threads read, unread or archived, one at a time or in bulk; reading, archiving, or writing in a thread closes its notifications on your devices                                                                                                                                                                                                   |
   | `sessions:read`     | Reading the sessions view with its agents, groups and tags, finding any agent or session by name and reading the session, each session's log, and agents' registrations                                                                                                                                                                                                                                                                                                          |
   | `sessions:write`    | Also marking a session's log read, and managing groups and tags: creating, renaming, recoloring, ordering and removing groups, creating, renaming, recoloring and removing tags, a tag's rename reaching the saved views naming it, and setting a session's group and an agent's or a session's tags                                                                                                                                                                             |
   | `sessions:approve`  | Also approving, rejecting and revoking agents' registrations; with `sessions:write` too, an approval can also set the session's group and tags                                                                                                                                                                                                                                                                                                                                   |
