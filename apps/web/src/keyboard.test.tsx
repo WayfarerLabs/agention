@@ -1,7 +1,7 @@
 import type { Message } from "@wayfarerlabs/agention-api";
 import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { createRoot } from "react-dom/client";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import {
   KeyboardProvider,
   prefixTimeout,
@@ -14,12 +14,14 @@ import {
 import {
   ask,
   failure,
+  installRecorder,
   message,
   operatorMessage,
   participants,
   renderAt,
   threadSummary,
   titleOf,
+  voiceOn,
 } from "./test-support.tsx";
 import { see } from "./test-screen.ts";
 import {
@@ -261,6 +263,15 @@ describe("on a thread's page", () => {
     press("Enter", { ctrlKey: true, altKey: true });
     press("Enter", { metaKey: true, ctrlKey: true });
     expect(page.writes()).toEqual([]);
+  });
+
+  it("stays on the thread as Escape held in the composer repeats after leaving it", async () => {
+    await open();
+    textBox().focus();
+    press("Escape");
+    expect(document.activeElement).toBe(screen.getByRole("heading", { level: 2, name: "Reply" }));
+    expect(press("Escape", { repeat: true })).toBe(false);
+    expect(window.location.pathname).toBe(path);
   });
 
   it("leaves Escape to an open options menu, which closes, the page staying on the thread", async () => {
@@ -872,7 +883,7 @@ describe("Enter and Ctrl+Enter in the composer", () => {
   });
 });
 
-describe("Ctrl+Enter in an ask's card", () => {
+describe("The keys in an ask's card", () => {
   // openAsking opens a thread whose message 1 asks ask 1, open to the
   // operator,
   // in StrictMode where strict says, as main.tsx renders it.
@@ -954,6 +965,41 @@ describe("Ctrl+Enter in an ask's card", () => {
     );
   });
 
+  it.each([
+    ["Notes", {}],
+    ["Your answer", { suggestions: [] }],
+  ])("leaves the %s field for its card with Escape, keeping the words", async (name, overrides) => {
+    await openAsking(overrides);
+    if (name === "Notes") {
+      fireEvent.click(within(card()).getByRole("radio", { name: /^Postgres/ }));
+    }
+    fireEvent.change(field(name), { target: { value: "Behind a pool." } });
+    field(name).focus();
+    expect(press("Escape")).toBe(false);
+    expect(document.activeElement).toBe(cardRegion());
+    // Held, it acts once, so its repeats stay on the thread.
+    expect(press("Escape", { repeat: true })).toBe(false);
+    expect(field(name).value).toBe("Behind a pool.");
+    expect(window.location.pathname).toBe(path);
+    expect(page.writes()).toEqual([]);
+  });
+
+  it("leaves Dictate for its card with Escape, as it does the field, a second going back to the list", async () => {
+    page.api.on("GET", "/settings", { body: voiceOn });
+    installRecorder();
+    onTestFinished(() => {
+      Reflect.deleteProperty(navigator, "mediaDevices");
+    });
+    await openAsking({ suggestions: [] });
+    const dictate = await within(cardRegion()).findByRole("button", { name: "Dictate" });
+    dictate.focus();
+    expect(press("Escape")).toBe(false);
+    expect(document.activeElement).toBe(cardRegion());
+    expect(window.location.pathname).toBe(path);
+    press("Escape");
+    await waitFor(() => expect(window.location.pathname).toBe("/"));
+  });
+
   it("leaves Enter to the field, for a new line", async () => {
     await openAsking({ suggestions: [] });
     fireEvent.change(field("Your answer"), { target: { value: "Postgres." } });
@@ -988,14 +1034,18 @@ describe("Ctrl+Enter in an ask's card", () => {
 
 describe("the shortcuts declared", () => {
   // The keys of the shortcuts that act together: those of anywhere with
-  // those of one page, and the composer's, or an ask card's, within its
-  // fields alone. Side by side, the list's and a thread's act together too,
-  // and a key both bind acts by where focus is (views/Threads.test.tsx).
+  // those of one page, and each field place's within its fields alone. Side
+  // by side, the list's and a thread's act together too, and a key both bind
+  // acts by where focus is (views/Threads.test.tsx).
   const together: ShortcutPlace[][] = [
     ["Anywhere", "Thread list"],
     ["Anywhere", "Thread"],
+    ["Anywhere", "Session list"],
+    ["Anywhere", "Session"],
     ["Composer"],
     ["Ask card"],
+    ["Registration"],
+    ["Settings"],
   ];
   const keysIn = (places: ShortcutPlace[]) =>
     Object.values(shortcuts)
@@ -1008,7 +1058,7 @@ describe("the shortcuts declared", () => {
   });
 
   it("never bind alone a key that starts two", () => {
-    const keys = keysIn(["Anywhere", "Thread list", "Thread"]);
+    const keys = keysIn(["Anywhere", "Thread list", "Thread", "Session list", "Session"]);
     const firsts = keys.filter((key) => key.includes(" ")).map((key) => key.split(" ")[0]);
     expect(keys.filter((key) => firsts.includes(key))).toEqual([]);
   });

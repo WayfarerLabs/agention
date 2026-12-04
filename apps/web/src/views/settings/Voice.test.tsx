@@ -173,6 +173,29 @@ describe("voice in Settings", () => {
     expect(document.activeElement).toBe(field("Model"));
   });
 
+  it("leaves each field for the section's heading with Escape, keeping every choice and saving nothing", async () => {
+    await open({ voice: null });
+    fireEvent.click(button("Set up"));
+    const typed: [string, string][] = [
+      ["Base URL", "https://voice.example/v1"],
+      ["Model", "whisper-1"],
+      ["Additional context", "Agention"],
+      ["Key", "sk-new"],
+    ];
+    for (const [name, value] of typed) {
+      fireEvent.change(field(name), { target: { value } });
+    }
+    const heading = screen.getByRole("heading", { level: 2, name: "Voice" });
+    for (const [name] of typed) {
+      field(name).focus();
+      expect(fireEvent.keyDown(field(name), { key: "Escape" })).toBe(false);
+      expect(document.activeElement).toBe(heading);
+    }
+    expect(typed.map(([name]) => field(name).value)).toEqual(typed.map(([, value]) => value));
+    expect(within(section()).getByLabelText<HTMLSelectElement>("Provider").value).toBe("own");
+    expect(api.callsTo("POST", "/settings/voice")).toEqual([]);
+  });
+
   it("goes back to off from a setup not saved, with focus on Set up", async () => {
     await open({ voice: null });
     fireEvent.click(button("Set up"));

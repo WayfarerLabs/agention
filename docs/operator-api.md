@@ -89,6 +89,24 @@ their `problems`. Each session the sessions read lists answers its `problems`, e
 `severity`: an `error` stops the session's work, as a bridge the server refuses does, and a
 `warning` only limits it, as a bridge behind the server does.
 
+## Finding a session
+
+`GET /api/sessions` lists at most 500 sessions of each agent, saying with `truncated` when it leaves
+some out. Two reads with `sessions:read` reach every session. Continuing the example:
+
+```bash
+curl -sS -H @<(auth) "$origin/api/sessions/names?search=build"
+curl -sS -H @<(auth) "$origin/api/sessions/names?search=builder/rel"
+curl -sS -H @<(auth) "$origin/api/s/builder/release"
+```
+
+The first finds agents and sessions whose names hold `build`, ignoring case: up to 20, or a `limit`
+up to 100, those whose names start with it first, each in `matches` as an agent or a session with
+its agent. The second finds only `builder`'s sessions holding `rel`; `search=builder/` alone finds
+all of the agent's sessions, by name, up to the limit. The third reads `builder/release` as the list
+summarizes each session, whether the list holds it or not, and answers `not_found` for a session
+that does not exist.
+
 ## Drafts
 
 Your drafts are the web UI's alone: the reference lists their operations, but no key may call them,
@@ -129,6 +147,33 @@ In order, these:
 4. Read one by that message and its name there, here message 5, into `fetched.log`.
 5. Read only its final 4 KiB, answered `206`. The server answers one range as asked, a range outside
    the file `416`, and any other `Range` with the whole file.
+
+## The audit log
+
+A key holding `audit:read` reads the [audit log](operator-guide.md#audit-log), as Settings shows it.
+Continuing the example:
+
+```bash
+curl -sS -H @<(auth) "$origin/api/audit/sinks"
+curl -sS -H @<(auth) "$origin/api/audit/events?credential_kind=api_key&credential_id=7"
+curl -sS -H @<(auth) "$origin/api/audit/events?outcome=failure&before=1200"
+```
+
+The first answers how each sink is delivering the log: how many events it is behind, when it last
+delivered, and, while it fails, since when and the error's code, such as `ENOSPC`. The second
+answers the newest 50 events made with API key 7, and the third the failures before the event whose
+`seq` is 1200. Each event carries its `seq`, `time`, `action`, `outcome` and `credential`, beside
+`event`, the OCSF object the sinks deliver.
+
+- **Pages go newest first.** Ask for the next one with `before` set to the last event's `seq`; a
+  page shorter than its `limit`, 50 unless you give one up to 100, is the last.
+- **Filters combine:** one credential, by `credential_kind` and, for `browser_session`, `api_key`
+  and `registration`, its `credential_id`; an `action`, such as `sendMessage`; and an `outcome`,
+  `success` or `failure`. There is no filter by time: each event carries its time, so stop paging
+  once you have gone back far enough.
+- **Reading the log is not recorded.** It shows every credential's names, the addresses requests
+  came from, and their user agents, your own sign-ins included, so give `audit:read` only to a
+  program you trust with that. An agent never reads the log.
 
 ## From the operator API
 

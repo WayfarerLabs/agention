@@ -7,6 +7,8 @@ import {
   cursorsOf,
   lagOf,
   nextOpenEnd,
+  errorCode,
+  noteSinkFailure,
   openCursor,
   readBatch,
 } from "./cursors.ts";
@@ -50,8 +52,8 @@ export const reportInterval = 15 * 60_000;
 export const stallAfter = 60_000;
 
 // What the dispatcher keeps of each sink, in memory: its cursor, since when
-// it has been failing, since when the delivery under way began, and when its
-// trouble was last said.
+// it has been failing, as audit_sinks keeps it, since when the delivery under
+// way began, and when its trouble was last said.
 interface SinkState {
   sink: Sink;
   delivered: number;
@@ -67,6 +69,9 @@ const reasonOf = (error: unknown) => {
   const { code, message } = error as NodeJS.ErrnoException;
   return code ?? message;
 };
+
+// The stop's abort of a delivery under way, which is no failure of the sink.
+const stopping = new Error("the server is stopping");
 
 export class AuditDispatcher {
   readonly #store: Store;
@@ -159,7 +164,8 @@ export class AuditDispatcher {
   async #run(state: SinkState): Promise<void> {
     const { sink } = state;
     for (;;) {
-      let failure: string | undefined;
+      // What the delivery failed with, or undefined once it delivered.
+      let failure: unknown;
       try {
         const batch = readBatch(this.#store, state.delivered);
         if (batch.length === 0) {
@@ -185,7 +191,7 @@ export class AuditDispatcher {
           state.delivered = through;
         }
       } catch (error) {
-        failure = reasonOf(error);
+        failure = error;
       }
       if (failure === undefined) {
         this.#recovered(state);
@@ -201,17 +207,17 @@ export class AuditDispatcher {
   // deliver hands a batch to its sink and answers why it failed, if it did.
   // The stop's abort ends it, whether or not the sink can stop its write: what
   // it wrote is delivered again.
-  #deliver(state: SinkState, batch: readonly AuditRecord[]): Promise<string | undefined> {
+  #deliver(state: SinkState, batch: readonly AuditRecord[]): Promise<unknown> {
     const { signal } = this.#abort;
     state.deliveringSince = this.#store.clock();
-    return new Promise<string | undefined>((resolve) => {
-      const aborted = () => resolve("the server is stopping");
+    return new Promise<unknown>((resolve) => {
+      const aborted = () => resolve(stopping);
       signal.addEventListener("abort", aborted, { once: true });
       state.sink
         .deliver(batch)
         .then(
           () => resolve(undefined),
-          (error: unknown) => resolve(reasonOf(error)),
+          (error: unknown) => resolve(error ?? new Error("the sink failed")),
         )
         .finally(() => {
           signal.removeEventListener("abort", aborted);
@@ -225,6 +231,8 @@ export class AuditDispatcher {
     });
   }
 
+  // recovered ends a sink's failure once it delivers again; advancing its
+  // cursor cleared what audit_sinks kept of the failure.
   #recovered(state: SinkState): void {
     if (state.failingSince !== undefined) {
       state.failingSince = undefined;
@@ -234,15 +242,26 @@ export class AuditDispatcher {
     }
   }
 
-  // failed notes a failed delivery, saying so when the sink starts failing
-  // and every report interval while it goes on failing.
-  #failed(state: SinkState, reason: string): void {
+  // failed notes a failed delivery in audit_sinks, whatever failed, the sink
+  // or the database, so Settings and stderr agree: since when the sink has
+  // been failing, which a failure before a restart keeps until the sink next
+  // delivers, and the error's code. It says so on stderr when the sink starts
+  // failing in this run, and every report interval while it goes on, since
+  // the time audit_sinks keeps.
+  #failed(state: SinkState, error: unknown): void {
     const now = this.#store.clock();
     const starting = state.failingSince === undefined;
+    let reason = reasonOf(error);
+    try {
+      state.failingSince =
+        noteSinkFailure(this.#store, state.sink.kind, errorCode(error)) ?? state.failingSince;
+    } catch (noting) {
+      reason += `, and noting it failed: ${reasonOf(noting)}`;
+    }
+    state.failingSince ??= now;
     if (!starting && now - state.reportedAt < reportInterval) {
       return;
     }
-    state.failingSince ??= now;
     state.reportedAt = now;
     const lag = lagOf(this.#store, state.delivered);
     this.#log(

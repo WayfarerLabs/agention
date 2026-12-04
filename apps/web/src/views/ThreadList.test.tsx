@@ -691,7 +691,7 @@ describe("the thread list", () => {
 
   it("puts how many threads the filters keep on the row holding Select all with a pointer, and on the chips' row by touch, there alone with no filter on", async () => {
     serve([threadSummary({ id: 1, title: "One" })]);
-    const rowOf = () => document.querySelector(".list-total")?.parentElement?.className;
+    const rowOf = () => document.querySelector(".list-end")?.parentElement?.className;
     renderAt("/?unread=true");
     await screen.findByRole("checkbox", { name: "Select all" });
     expect(rowOf()).toBe("select-head");

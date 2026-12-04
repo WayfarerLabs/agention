@@ -14,18 +14,19 @@ import { anyMenuOpen, Sheet } from "./components.tsx";
 import { useDeviceChoice } from "./device.ts";
 import { Link, navigate, useLocation } from "./router.tsx";
 import { openSavedViews } from "./saved-views.ts";
+import { focusOnStop } from "./views/row-keys.ts";
 
 // Keyboard shortcuts: single keys, in the manner of mail and code-review
 // tools, that act only while focus is outside a text field, an open menu and
 // a dialog, and never with Ctrl, Alt or Meta held unless the key itself needs
 // them. Every shortcut is declared once, in shortcuts below, which the help
 // overlay lists whole. While it is mounted, the view of each place gives every
-// shortcut of that place its action (useShortcuts), and the composer and an
-// ask's card take their own, which act within their text fields, from a key
-// handler on those fields (useFieldShortcuts); each must give exactly its
+// shortcut of that place its action (useShortcuts), and the field places
+// (fieldPlaces) take their own, which act within their text fields, from a
+// key handler on those fields (useFieldShortcuts); each must give exactly its
 // place's shortcuts, so none listed goes without an action. The operator
-// turns them off in Settings, and this browser keeps the choice; staysOn
-// says which stay on regardless.
+// turns them off in Settings, and this browser keeps the choice; staysOn says
+// which stay on regardless.
 //
 // The handler listens on the document, after the page's own handlers, so a
 // control that handles a key itself, such as a menu's Escape, keeps it. A
@@ -45,11 +46,21 @@ import { openSavedViews } from "./saved-views.ts";
 // two places the same way: the rows' keys reach across, j and k moving
 // through the rows from the session's pane, though o acts only on a row
 // that holds focus, and the session's keys do not.
+//
+// The lists' keys that fold, h, l, and z then a, act only on the header or
+// row holding focus, as o does (views/row-keys.ts), so from the thread or
+// the session beside the list they do nothing, and never fold the list from
+// under what is being read; z then m and z then r, which fold and unfold the
+// whole list, reach across as j and k do. The arrow keys stand in for the
+// letters that move and fold, but only while focus is on a header or a row
+// of a list (heldToStops): anywhere else, in the pane beside the list, on the
+// page, in a field, a select, or on the divider between the panes, they keep
+// doing what the browser does with them, scrolling or moving a cursor, a
+// choice, or the divider, so they never reach across.
 
 // Where a shortcut acts: anywhere, on the thread list, on a thread's page,
-// on the sessions' rows, on a session's page, within the composer's text
-// fields, or within an ask card's field for the operator's own words, its
-// Notes or Your answer.
+// on the sessions' rows, on a session's page, or within the text fields of
+// a field place (fieldPlaces).
 const shortcutPlaces = [
   "Anywhere",
   "Thread list",
@@ -58,11 +69,18 @@ const shortcutPlaces = [
   "Session",
   "Composer",
   "Ask card",
+  "Registration",
+  "Settings",
 ] as const;
 export type ShortcutPlace = (typeof shortcutPlaces)[number];
 
 // The places whose shortcuts act within their text fields.
-const fieldPlaces = ["Composer", "Ask card"] as const satisfies readonly ShortcutPlace[];
+const fieldPlaces = [
+  "Composer",
+  "Ask card",
+  "Registration",
+  "Settings",
+] as const satisfies readonly ShortcutPlace[];
 type FieldPlace = (typeof fieldPlaces)[number];
 
 // What the switch in Settings turns off, and what stays on. The switch is
@@ -85,6 +103,8 @@ const reachesAcross: Record<ShortcutPlace, boolean> = {
   Session: false,
   Composer: false,
   "Ask card": false,
+  Registration: false,
+  Settings: false,
 };
 
 // A key is a KeyboardEvent key value, such as "j", "?" or "Escape"; one with
@@ -100,7 +120,8 @@ export interface Shortcut {
   // meant to stop; those that mark threads, which would otherwise mark the
   // selection and then, as it clears, the current row's thread too; and
   // those that send, which would otherwise send again after a send that
-  // failed.
+  // failed; and those that open, fold, or unfold a header, which would
+  // otherwise fold one level after another, or flip a header back and forth.
   once?: true;
 }
 
@@ -113,8 +134,16 @@ export const shortcuts = {
   goSessions: { place: "Anywhere", keys: ["g s"], description: "Go to Sessions" },
   goSettings: { place: "Anywhere", keys: ["g ,"], description: "Go to Settings" },
   goSavedViews: { place: "Anywhere", keys: ["g v"], description: "Go to saved views" },
-  nextThread: { place: "Thread list", keys: ["j"], description: "Move to the next thread" },
-  previousThread: { place: "Thread list", keys: ["k"], description: "Move to the previous thread" },
+  nextThread: {
+    place: "Thread list",
+    keys: ["j", "ArrowDown"],
+    description: "Move to the next thread or header",
+  },
+  previousThread: {
+    place: "Thread list",
+    keys: ["k", "ArrowUp"],
+    description: "Move to the previous thread or header",
+  },
   nextNeeding: {
     place: "Thread list",
     keys: ["n"],
@@ -125,7 +154,36 @@ export const shortcuts = {
     keys: ["N"],
     description: "Move to the previous thread that is unread or blocked on you",
   },
-  openThread: { place: "Thread list", keys: ["o"], description: "Open the thread" },
+  openThread: {
+    place: "Thread list",
+    keys: ["o"],
+    description: "Open the thread, or fold or unfold the header",
+    once: true,
+  },
+  unfoldHeader: {
+    place: "Thread list",
+    keys: ["l", "ArrowRight"],
+    description: "Unfold the header, or once unfolded, move to the first thing under it",
+    once: true,
+  },
+  foldHeader: {
+    place: "Thread list",
+    keys: ["h", "ArrowLeft"],
+    description: "Fold the header, or once folded, or from a thread, move to the header above",
+    once: true,
+  },
+  toggleHeader: {
+    place: "Thread list",
+    keys: ["z a"],
+    description: "Fold or unfold the header, or the thread's header",
+    once: true,
+  },
+  foldAll: { place: "Thread list", keys: ["z m"], description: "Fold all of the list's headers" },
+  unfoldAll: {
+    place: "Thread list",
+    keys: ["z r"],
+    description: "Unfold all of the list's headers",
+  },
   toggleSelected: {
     place: "Thread list",
     keys: ["x"],
@@ -151,7 +209,12 @@ export const shortcuts = {
     keys: ["b"],
     description: "Choose how the list is grouped",
   },
-  backToList: { place: "Thread", keys: ["u", "Escape"], description: "Back to the thread list" },
+  backToList: {
+    place: "Thread",
+    keys: ["u", "Escape"],
+    description: "Back to the thread list",
+    once: true,
+  },
   reply: { place: "Thread", keys: ["r"], description: "Write in the composer" },
   archive: {
     place: "Thread",
@@ -197,23 +260,58 @@ export const shortcuts = {
   },
   nextSession: {
     place: "Session list",
-    keys: ["j"],
-    description: "Move to the next session or registration waiting",
+    keys: ["j", "ArrowDown"],
+    description: "Move to the next session, registration waiting, or header",
   },
   previousSession: {
     place: "Session list",
-    keys: ["k"],
-    description: "Move to the previous session or registration waiting",
+    keys: ["k", "ArrowUp"],
+    description: "Move to the previous session, registration waiting, or header",
   },
   openSession: {
     place: "Session list",
     keys: ["o"],
-    description: "Open the session or registration",
+    description: "Open the session or registration, or fold or unfold the header",
+    once: true,
+  },
+  unfoldSessionHeader: {
+    place: "Session list",
+    keys: ["l", "ArrowRight"],
+    description: "Unfold the header, or once unfolded, move to the first thing under it",
+    once: true,
+  },
+  foldSessionHeader: {
+    place: "Session list",
+    keys: ["h", "ArrowLeft"],
+    description: "Fold the header, or once folded, or from a row, move to the header above",
+    once: true,
+  },
+  toggleSessionHeader: {
+    place: "Session list",
+    keys: ["z a"],
+    description: "Fold or unfold the header, or the row's header",
+    once: true,
+  },
+  foldAllSessions: {
+    place: "Session list",
+    keys: ["z m"],
+    description: "Fold all of the groups and agents",
+  },
+  unfoldAllSessions: {
+    place: "Session list",
+    keys: ["z r"],
+    description: "Unfold all of the groups and agents",
+  },
+  findSession: {
+    place: "Session list",
+    keys: ["/"],
+    description: "Find an agent or session by name",
   },
   backToSessions: {
     place: "Session",
     keys: ["u", "Escape"],
     description: "Back to the sessions",
+    once: true,
   },
   send: { place: "Composer", keys: sendKeys, description: "Send", once: true },
   leaveComposer: { place: "Composer", keys: ["Escape"], description: "Leave the composer" },
@@ -222,6 +320,21 @@ export const shortcuts = {
     keys: sendKeys,
     description: "Send, as the composer's Send does",
     once: true,
+  },
+  leaveAskWords: {
+    place: "Ask card",
+    keys: ["Escape"],
+    description: "Leave the field for its card",
+  },
+  leaveRegistrationName: {
+    place: "Registration",
+    keys: ["Escape"],
+    description: "Leave the name field for the registration's heading",
+  },
+  leaveSettingsField: {
+    place: "Settings",
+    keys: ["Escape"],
+    description: "Leave the field for the section's heading",
   },
 } as const satisfies Record<string, Shortcut>;
 
@@ -235,8 +348,8 @@ type IdsIn<P extends ShortcutPlace> = {
 // An action given a shortcut, with the key that was pressed. One whose
 // control cannot act, as Send cannot while there is nothing to send, does
 // nothing, and the key is still taken from the browser: no key bound does
-// anything of the browser's own where it acts, except / on the thread list,
-// which takes Firefox's Quick Find, deliberately.
+// anything of the browser's own where it acts, except / on the thread list
+// and the sessions' rows, which takes Firefox's Quick Find, deliberately.
 type ShortcutAction = (key: string) => void;
 
 // The actions a place's view gives: one for each of its shortcuts.
@@ -292,6 +405,23 @@ function stepMatches(step: string, event: KeyboardEvent | ReactKeyboardEvent): b
 
 const stepsOf = (key: string) => key.split(" ");
 
+// The keys that act only while focus is on a header or a row of a list, and
+// never with Shift held, since elsewhere, and with Shift, the browser uses
+// them.
+const heldToStops = new Set(["ArrowDown", "ArrowUp", "ArrowLeft", "ArrowRight"]);
+
+// alone says whether a key alone, one step, is the key pressed, where it
+// acts.
+const alone = (steps: string[], event: KeyboardEvent) => {
+  const [step] = steps;
+  return (
+    steps.length === 1 &&
+    step !== undefined &&
+    stepMatches(step, event) &&
+    (!heldToStops.has(step) || (!event.shiftKey && focusOnStop()))
+  );
+};
+
 // The first keys of the shortcuts of two keys.
 const prefixes = new Set(
   Object.values(shortcuts).flatMap((shortcut: Shortcut) =>
@@ -335,6 +465,28 @@ function textField(target: EventTarget | null): boolean {
 // browser does while composing.
 export const composing = (event: ReactKeyboardEvent) =>
   event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229;
+
+// plain says whether a key is pressed alone, with no modifier held, and is
+// not an input method's while it composes text, whose Enter commits what it
+// composed and whose Escape cancels it.
+export const plain = (event: ReactKeyboardEvent) =>
+  !composing(event) && !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey;
+
+// cancelOnEscape gives a small form within a page or a sheet, such as one
+// naming something in place of the button that opened it, a key handler for
+// the whole form: Escape anywhere in it does what its Cancel or Done does,
+// closing it alone, not the sheet or the page around it. It is the form's
+// own key, as a dialog's Escape is, not a shortcut, so it stays on with the
+// shortcuts off.
+export function cancelOnEscape(cancel: () => void): (event: ReactKeyboardEvent) => void {
+  return (event) => {
+    if (!event.defaultPrevented && plain(event) && event.key === "Escape") {
+      event.preventDefault();
+      event.stopPropagation();
+      cancel();
+    }
+  };
+}
 
 // overlaid says whether a dialog or an options menu is open, which takes the
 // keys for itself, the composer's own included.
@@ -407,8 +559,7 @@ function useRegistered<P extends ShortcutPlace>(
   }, [register, ids, area]);
 }
 
-// useFieldShortcuts gives a place whose shortcuts act within its text
-// fields, the composer's form or an ask card's field, a key handler for those
+// useFieldShortcuts gives a field place (fieldPlaces) a key handler for its
 // shortcuts, all of them, while no dialog or menu is open, such as Attach's
 // within the composer's form: each while the shortcuts are on, anywhere in
 // the place, and with them off only as staysOn allows.
@@ -485,7 +636,7 @@ export function KeyboardProvider({ children }: { children: ReactNode }) {
           const steps = stepsOf(key);
           const [first, second] = steps;
           return before === undefined
-            ? steps.length === 1 && first !== undefined && stepMatches(first, event)
+            ? alone(steps, event)
             : first === before && second !== undefined && stepMatches(second, event);
         });
         return matches
@@ -545,6 +696,10 @@ const keyNames: Record<string, string> = {
   "Control+Enter": "Ctrl+Enter",
   "Meta+Enter": "Cmd+Enter",
   "1-9": "1 to 9",
+  ArrowDown: "Down",
+  ArrowUp: "Up",
+  ArrowLeft: "Left",
+  ArrowRight: "Right",
 };
 
 // Keys names a shortcut's keys, any one of which does it, each of two keys

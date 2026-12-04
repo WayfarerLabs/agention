@@ -500,7 +500,7 @@ async function belowHeader(): Promise<{ header: number; stuck: boolean }> {
   });
 }
 
-test("grouped, j, k, and Shift+Tab keep what they reach clear of the header stuck at the top, beside a thread and one at a time", async () => {
+test("grouped, j, k, and Shift+Tab keep the rows and headers they reach clear of the header stuck at the top, beside a thread and one at a time", async () => {
   // A session's threads under two topics, so the list folds topics under the
   // session, and the keys cross both.
   for (let index = 1; index <= 6; index += 1) {
@@ -533,19 +533,28 @@ test("grouped, j, k, and Shift+Tab keep what they reach clear of the header stuc
       const links = page.locator("ul.threads > li > a.thread-link");
       await expect(links).not.toHaveCount(0);
       const count = await links.count();
+      // What j and k stop at: the headers' buttons and the rows' links.
+      const stops = page.locator(".list-pane :is(.fold-toggle, a.thread-link)");
+      const stopCount = await stops.count();
+      // A stop under a header stuck at the top stays clear of it; an outer
+      // header is the one that sticks.
+      const clearOf = async (index: number) =>
+        (await stops.nth(index).evaluate((stop) => stop.closest(".group > .fold-body") !== null))
+          ? await clear()
+          : 0;
 
-      // Down with j to the last row, then up with k to the first.
-      await links.first().focus();
-      for (let index = 1; index < count; index += 1) {
+      // Down with j to the last stop, then up with k to the first.
+      await stops.first().focus();
+      for (let index = 1; index < stopCount; index += 1) {
         await page.keyboard.press("j");
-        await expect(links.nth(index)).toBeFocused();
-        await clear();
+        await expect(stops.nth(index)).toBeFocused();
+        await clearOf(index);
       }
       let stuck = 0;
-      for (let index = count - 2; index >= 0; index -= 1) {
+      for (let index = stopCount - 2; index >= 0; index -= 1) {
         await page.keyboard.press("k");
-        await expect(links.nth(index)).toBeFocused();
-        stuck += await clear();
+        await expect(stops.nth(index)).toBeFocused();
+        stuck += await clearOf(index);
       }
       expect(stuck).toBeGreaterThan(0);
 

@@ -985,6 +985,24 @@ export const migrations: readonly string[] = [
   ) STRICT, WITHOUT ROWID;
   `,
   `
+  -- Reading the audit log: an index for each filter that leads a read, each
+  -- ending in seq, so a page of one credential's, one action's, or the
+  -- failures' events is read in the log's order.
+  CREATE INDEX audit_events_credentials ON audit_events (credential_kind, credential_id, seq);
+  CREATE INDEX audit_events_actions ON audit_events (action, seq);
+  CREATE INDEX audit_events_failures ON audit_events (seq) WHERE outcome = 'failure';
+
+  -- Each sink's delivery, which the dispatcher alone writes: when it last
+  -- delivered, since when its deliveries have been failing, and the error code
+  -- of the last failure, such as ENOSPC, never a message, which can name where
+  -- the sink delivers.
+  ALTER TABLE audit_sinks ADD COLUMN delivered_at INTEGER;
+  ALTER TABLE audit_sinks ADD COLUMN failing_since INTEGER;
+  ALTER TABLE audit_sinks ADD COLUMN error_code TEXT
+    CHECK (error_code IS NULL OR (failing_since IS NOT NULL AND length(error_code) BETWEEN 2 AND 64
+      AND error_code GLOB '[A-Z]*' AND error_code NOT GLOB '*[^A-Z0-9_]*'));
+  `,
+  `
   -- A session's test actor, a third kind of actor beside a session and a
   -- person: the author of the test messages the session schedules to itself,
   -- made with its first test thread. actors is rebuilt to allow it, keeping

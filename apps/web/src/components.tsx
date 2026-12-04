@@ -61,15 +61,19 @@ let pendingLanding: HTMLElement | undefined;
 // from where the operator has since put it, within the landing or not: a
 // phone's landing is all of main, which the list beside the thread joins once
 // the window widens. A page whose tab in the navigation names it on screen keeps
-// its heading for assistive technology alone, visuallyHidden.
+// its heading for assistive technology alone, visuallyHidden. ref lets the
+// caller put focus on it later.
 export function PageHeading({
   visuallyHidden = false,
+  ref,
   children,
 }: {
   visuallyHidden?: boolean;
+  ref?: RefObject<HTMLHeadingElement | null>;
   children: ReactNode;
 }) {
-  const heading = useRef<HTMLHeadingElement>(null);
+  const own = useRef<HTMLHeadingElement>(null);
+  const heading = ref ?? own;
   useLayoutEffect(() => {
     const landing = pendingLanding;
     const shown = heading.current;
@@ -468,7 +472,8 @@ type FoldLabel = { name?: undefined; label: string } | { name: string; label: Re
 // but on a link or a control folds or unfolds it, as on a plain label or a
 // plain mark; keyboards and assistive technology use the button. A fold can
 // take a class of its own beside its depth's, and what takes a drop on its
-// head.
+// head. Folding moves focus out of what it hides to its button, so focus is
+// never lost.
 export function Fold({
   level,
   depth,
@@ -499,6 +504,17 @@ export function Fold({
   const plain = labelled.name === undefined;
   const fold = useRef<HTMLElement>(null);
   const bar = useRef<HTMLDivElement>(null);
+  const toggler = useRef<HTMLButtonElement>(null);
+  const held = useRef<HTMLDivElement>(null);
+  // Folding hides what holds focus, if anything does, so focus moves to the
+  // fold's button first, however the fold was made: by a click, which not
+  // every browser moves focus to the button by, a tap, or a key.
+  const flip = () => {
+    if (!folded && held.current?.contains(document.activeElement) === true) {
+      toggler.current?.focus();
+    }
+    toggle();
+  };
   // Only an outer header stays at the top of the list; an inner one scrolls
   // with its fold, so it measures nothing.
   useScrollClearOf(depth === "outer" ? bar : null, foldHeadHeight, fold);
@@ -509,13 +525,14 @@ export function Fold({
           <div className="fold-main">
             <Heading className="fold-title" aria-labelledby={plain ? undefined : button}>
               <button
+                ref={toggler}
                 type="button"
                 id={button}
                 className="fold-toggle"
                 aria-expanded={!folded}
                 aria-controls={body}
                 aria-label={labelled.name}
-                onClick={toggle}
+                onClick={flip}
               >
                 <Icon name="expand" />
                 {plain && shown}
@@ -527,7 +544,7 @@ export function Fold({
           {actions !== undefined && <span className="fold-actions">{actions}</span>}
         </div>
       </div>
-      <div id={body} className="fold-body" hidden={folded}>
+      <div ref={held} id={body} className="fold-body" hidden={folded}>
         {!folded && children}
       </div>
     </section>

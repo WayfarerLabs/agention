@@ -8,7 +8,14 @@ import {
   type Scope,
   scopeDescription,
 } from "@wayfarerlabs/agention-api";
-import { type FormEvent, useId, useLayoutEffect, useRef, useState } from "react";
+import {
+  type FormEvent,
+  type KeyboardEvent,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { ApiFailure, describeFailure, request } from "../../api.ts";
 import { Failure } from "../../components.tsx";
 import { useAction } from "../../data.ts";
@@ -61,6 +68,7 @@ export function ApiKeyForm({
   recent,
   recentHint,
   refresh,
+  fieldKeys,
   onCreated,
   onCancel,
 }: {
@@ -70,6 +78,9 @@ export function ApiKeyForm({
   recent: boolean;
   recentHint: string;
   refresh: () => void;
+  // The section's key handler for its text fields, whose Escape leaves for
+  // its heading (useFieldShortcuts).
+  fieldKeys: (event: KeyboardEvent) => void;
   onCreated: (created: ApiKeyCreated) => void;
   onCancel: () => void;
 }) {
@@ -180,6 +191,7 @@ export function ApiKeyForm({
         aria-invalid={problemAt("name") === undefined ? undefined : true}
         aria-describedby={described("name", `${id}-name-hint`)}
         onChange={(event) => setName(event.target.value)}
+        onKeyDown={fieldKeys}
       />
       {error("name")}
 

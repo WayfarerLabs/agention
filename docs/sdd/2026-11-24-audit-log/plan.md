@@ -121,23 +121,64 @@ and name; gates and CI pass, and P1 ships in a release.
 
 ## P2: reading the log in Agention
 
-- [ ] `audit:read` in `packages/api/src/scopes.ts`, with its description.
-- [ ] `listAuditEvents` on the web and operator mounts under `audit:read`, a `GET` that writes
-      nothing: filters by credential, action, outcome and time, paged by sequence, with the sinks'
-      state for the web UI; P2's own migration adding the indexes those filters read, by credential
-      and by action, each ending in `seq`, and each sink's state to `audit_sinks` (last delivery,
-      failing since, last error as a class and code), with its frozen hash.
-- [ ] Settings, Audit log: the list, its filters, each event's detail, and each sink's state.
-- [ ] An API key's detail in Settings lists its recent events.
-- [ ] Tests: the scope refused as `not_found` without it; filters and paging; browser tests of the
-      page and a key's activity.
-- [ ] Collateral: the regenerated `docs/api/openapi.json`; the web UI page's "Reading the audit log"
-      and the operator guide's "API keys"; the ADR's scope list; the architecture document; the
-      review checklist's operations and scopes (A18).
+Design:
 
-**Done when:** the operator filters the log by an API key in Settings and sees its writes, and a
-script with `audit:read` reads them while one without it is refused; gates and CI pass, and P2 ships
-in a release.
+- [x] [`audit-read-lld.md`](audit-read-lld.md), on the general API (ADR 0011): the two operations,
+      their policy entry and scope, the filters and their indexes, the sinks' state, the web UI, and
+      the version; reviewed, and its decisions Q1 to Q7 ruled by the lead on 2026-12-01, each as
+      recommended.
+
+Server:
+
+- [x] `audit:read` in `packages/api/src/scopes.ts`, with its grant, including nothing, and the two
+      operations' schemas in `packages/api`. Done when the API key scheme lists it and
+      `grantableScopes` answers it beside today's seven.
+- [x] `listAuditEvents` (`GET /audit/events`) and `listAuditSinks` (`GET /audit/sinks`) in the
+      general list under `audit:read`, each with the policy entry `operator` in
+      `apps/server/src/policy.ts`, and their store reads confirming the scope inside their
+      transactions and writing nothing. Done when a key holding `audit:read` reads both through the
+      general API, the browser session through the web mount, a key without it is refused as
+      `not_found` and recorded as a scope refusal, and an agent's signed request is refused as
+      `not_found`, recording nothing.
+- [x] `listAuditEvents`: one credential, an action and an outcome as filters, each statement naming
+      its index, newest first, paged by `before` and `limit`, each event with its filter columns,
+      `open`, and its OCSF object. Done when every filter and combination pages to the same events
+      as one read of the whole, and each statement's plan on a 300,000-event log is recorded in the
+      LLD.
+- [x] P2's migration: the indexes by credential, by action, and the failures, each ending in `seq`,
+      and `audit_sinks`' `delivered_at`, `failing_since` and `error_code` with its check; its frozen
+      hash. Done when the migration tests pass and its check refuses a message for a code.
+- [x] The dispatcher storing each sink's state (last delivery with the cursor, failing since, the
+      last error's code only), and `listAuditSinks` answering it with exact lag, from
+      `Services.auditSinks`, which `agention serve` sets. Done when the state is right across
+      failure, recovery, a restart and a forgotten cursor, and a marker in a sink's error message
+      reaches no `audit_sinks` column.
+- [x] The general API's version: P2 joins version 10 if it merges before a release serves 10, or
+      else is version 11 with `oldest` 10, under CONTRIBUTING "The general API". Done when the pull
+      request states which, read from the releases at merge. v0.9.0 and v0.9.1 serve 10, so P2 joins
+      version 11, which #254 began, with `oldest` 10. (#245)
+
+Web UI:
+
+- [x] Settings, Audit log (`/settings/audit-log`, under Access): each sink's state, the events
+      newest first with their detail and JSON, and filters set from an event's row (its credential,
+      its action) and Failures only, carried in the address. Done when its unit and browser tests
+      pass, at a phone's width too.
+- [x] An API key's entry in Settings: Recent activity, the key's ten newest events once opened, and
+      a link to the log filtered by the key. Done when a browser test finds a key's writes there.
+
+Collateral:
+
+- [x] The regenerated `docs/api/openapi.json`; the general API's guide (`docs/operator-api.md`) on
+      reading the log; the operator guide's "API keys" and "Audit log"; `docs/web-ui.md` "Settings";
+      `docs/architecture.md` "Audit tables", "Audit log" and its scope table; `SECURITY.md` "Audit
+      log" and "API keys", saying what a key holding `audit:read` reads; review check A20;
+      `docs/live-testing.md`. Done when each states P2's behavior and nothing points into this
+      directory.
+
+**Done when:** the operator filters the log by an API key in Settings and sees its writes; a program
+with a key holding `audit:read` reads them through the general API while a key without it and an
+agent's signed request are refused; gates and CI pass, and P2 ships in a release.
 
 ## P3: shipping over OTLP
 
@@ -146,9 +187,10 @@ in a release.
       events, recorded as its last error in `audit_sinks`, of class `refused` with the status, and
       on stderr every 15 minutes with what to correct, and resumed by the next start, whose first
       result overwrites that error; a 413 halving the batch, and pausing for a single event.
-- [ ] Settings and the sinks' state in `listAuditEvents` showing a sink whose last error is
-      `refused` as paused, with its status and what to correct; `refused` among the sinks' last
-      error classes in that answer, and the regenerated `docs/api/openapi.json`.
+- [ ] Settings and the sinks' state in `listAuditSinks` showing a sink whose last error is `refused`
+      as paused, with its status and what to correct; `otlp` among its kinds and `refused` among its
+      last error classes, a change to the general API's contract under its version rule, and the
+      regenerated `docs/api/openapi.json`.
 - [ ] The OTLP sink (`--audit-otlp`): OTLP/HTTP JSON, the event as a map body with promoted
       attributes, headers from `AGENTION_AUDIT_OTLP_HEADERS`, retries on a 429, 502, 503, or 504, a
       timeout, or a network error only, a 413 halving a batch of several events, every other 4xx or

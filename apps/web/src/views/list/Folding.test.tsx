@@ -1,0 +1,412 @@
+import type { ThreadSummary } from "@wayfarerlabs/agention-api";
+import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  FakeApi,
+  message,
+  participants,
+  type Reply,
+  renderAt,
+  stubWidth,
+  threadAnswer,
+  threadSummary,
+  titleOf,
+} from "../../test-support.tsx";
+import type { ListedThread } from "./listing.ts";
+
+// The thread list, grouped, folded whole and moved through by key: its
+// headers and rows are stops in the page's order (row-keys.ts).
+
+let api: FakeApi;
+
+beforeEach(() => {
+  api = new FakeApi();
+});
+
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+  expect(api.unhandled).toEqual([]);
+});
+
+const billing = { id: 4, name: "Billing" };
+
+// Two sessions in the group Billing, and one in none: builder/main's two
+// threads, one unread, builder/side's one, and reviewer/main's one, unread.
+const inBilling = (thread: ThreadSummary): ListedThread => ({ ...thread, group: billing });
+const threads: ListedThread[] = [
+  inBilling(threadSummary({ id: 41, title: "Auth", unread: 1 })),
+  inBilling(threadSummary({ id: 42, title: "Loose", unread: 0 })),
+  inBilling(threadSummary({ session: "side", id: 45, title: "Side", unread: 0 })),
+  threadSummary({ agent: "reviewer", id: 44, title: "Review", unread: 1 }),
+];
+
+// serve answers the list as pages of the threads given, a page holding the
+// threads before each cut.
+function serve(listed: ListedThread[] = threads, cuts: number[] = []) {
+  const bounds = [0, ...cuts, listed.length];
+  api.on("GET", "/threads", (call): Reply => {
+    const page = Number(call.url.searchParams.get("cursor") ?? "0");
+    return {
+      body: {
+        threads: listed.slice(bounds[page], bounds[page + 1]),
+        ...(page + 2 < bounds.length ? { next: String(page + 1) } : {}),
+        total: listed.length,
+      },
+    };
+  });
+}
+
+async function openList(address = "/?group=session_group") {
+  serve();
+  renderAt(address);
+  await screen.findByRole("heading", { name: /Review/ });
+}
+
+// press presses a key where focus is, as the keyboard does, saying whether
+// the page left it to the browser.
+function press(key: string, init: KeyboardEventInit = {}): boolean {
+  return fireEvent.keyDown(document.activeElement ?? document.body, { key, ...init });
+}
+
+// pressAll presses each key in turn.
+const pressAll = (...keys: string[]) => keys.forEach((key) => press(key));
+
+const header = (name: string) => screen.getByRole("button", { name });
+const expanded = (name: string) => header(name).getAttribute("aria-expanded") === "true";
+const rowLink = (title: string) =>
+  screen.getByRole<HTMLAnchorElement>("link", { name: new RegExp(`^#\\d+ ${title}`) });
+
+// at names what holds focus: a header by its button's name, a row by its
+// thread's title.
+function at(): string | undefined {
+  const focus = document.activeElement;
+  const head = focus?.closest(".fold-head")?.querySelector(".fold-toggle");
+  if (head !== null && head !== undefined) {
+    return head.getAttribute("aria-label") ?? undefined;
+  }
+  const title = focus?.closest(".thread-row")?.querySelector("h2, h3, h4, h5");
+  return title === null || title === undefined ? undefined : titleOf(title);
+}
+
+// stops names every header and row the keys stop at, from the first, by
+// moving to the last.
+function stops(): string[] {
+  (document.activeElement as HTMLElement | null)?.blur();
+  const seen: string[] = [];
+  press("j");
+  while (at() !== undefined && at() !== seen.at(-1)) {
+    seen.push(at() ?? "");
+    press("j");
+  }
+  return seen;
+}
+
+const everything = [
+  "Group Billing",
+  "Agent builder Session main",
+  "Auth",
+  "Loose",
+  "Agent builder Session side",
+  "Side",
+  "No group",
+  "Agent reviewer Session main",
+  "Review",
+];
+
+describe("moving through the list grouped", () => {
+  it("stops at every header and row in the page's order, by j and k and by Down and Up", async () => {
+    await openList();
+    expect(stops()).toEqual(everything);
+    pressAll("k", "k");
+    expect(at()).toBe("No group");
+    press("ArrowUp");
+    expect(at()).toBe("Side");
+    press("ArrowDown");
+    expect(at()).toBe("No group");
+  });
+
+  it("takes focus anywhere on a header's bar for that header, and on a row's checkbox for that row", async () => {
+    await openList();
+    within(header("Agent builder Session side").closest(".fold-head") as HTMLElement)
+      .getByRole("link", { name: "Threads of Agent builder Session side" })
+      .focus();
+    press("j");
+    expect(at()).toBe("Side");
+    within(rowLink("Loose").closest(".thread-row") as HTMLElement)
+      .getByRole("checkbox")
+      .focus();
+    press("j");
+    expect(at()).toBe("Agent builder Session side");
+  });
+
+  it("unfolds with l and Right, then moves to the first thing under, and does nothing on a row", async () => {
+    await openList();
+    header("Group Billing").focus();
+    press("h");
+    expect(expanded("Group Billing")).toBe(false);
+    press("l");
+    expect(expanded("Group Billing")).toBe(true);
+    expect(at()).toBe("Group Billing");
+    press("ArrowRight");
+    expect(at()).toBe("Agent builder Session main");
+    press("l");
+    expect(at()).toBe("Auth");
+    press("l");
+    press("ArrowRight");
+    expect(at()).toBe("Auth");
+    expect(window.location.pathname).toBe("/");
+  });
+
+  it("folds with h and Left, then moves to the header above, from a row to its header, and at the top does nothing", async () => {
+    await openList();
+    rowLink("Loose").focus();
+    press("ArrowLeft");
+    expect(at()).toBe("Agent builder Session main");
+    expect(expanded("Agent builder Session main")).toBe(true);
+    press("h");
+    expect(expanded("Agent builder Session main")).toBe(false);
+    press("ArrowLeft");
+    expect(at()).toBe("Group Billing");
+    press("h");
+    expect(expanded("Group Billing")).toBe(false);
+    press("h");
+    expect(at()).toBe("Group Billing");
+    expect(stops()).toEqual(["Group Billing", "No group", "Agent reviewer Session main", "Review"]);
+  });
+
+  it("folds one level for a held h, acting once until pressed again, and moves j on as it repeats", async () => {
+    await openList();
+    rowLink("Loose").focus();
+    press("h");
+    expect(at()).toBe("Agent builder Session main");
+    press("h", { repeat: true });
+    press("ArrowLeft", { repeat: true });
+    expect(expanded("Agent builder Session main")).toBe(true);
+    press("j");
+    press("j", { repeat: true });
+    expect(at()).toBe("Loose");
+  });
+
+  it("leaves Shift with an arrow to the browser on a header or a row", async () => {
+    await openList();
+    rowLink("Loose").focus();
+    for (const key of ["ArrowDown", "ArrowUp", "ArrowLeft", "ArrowRight"]) {
+      expect(press(key, { shiftKey: true })).toBe(true);
+      expect(at()).toBe("Loose");
+    }
+    header("Group Billing").focus();
+    press("ArrowLeft", { shiftKey: true });
+    expect(expanded("Group Billing")).toBe(true);
+  });
+
+  it("folds or unfolds a header with o, as its button does", async () => {
+    await openList();
+    header("No group").focus();
+    press("o");
+    expect(expanded("No group")).toBe(false);
+    press("o");
+    expect(expanded("No group")).toBe(true);
+    expect(at()).toBe("No group");
+  });
+
+  it("folds or unfolds the header holding focus, or a row's header, with z then a", async () => {
+    await openList();
+    rowLink("Side").focus();
+    pressAll("z", "a");
+    expect(at()).toBe("Agent builder Session side");
+    expect(expanded("Agent builder Session side")).toBe(false);
+    pressAll("z", "a");
+    expect(expanded("Agent builder Session side")).toBe(true);
+    // From blank space, nothing holds focus, so nothing folds.
+    (document.activeElement as HTMLElement).blur();
+    pressAll("z", "a");
+    expect(expanded("Agent builder Session side")).toBe(true);
+  });
+
+  it("seeks with n and N from a header's place", async () => {
+    await openList();
+    header("Agent builder Session side").focus();
+    press("n");
+    expect(at()).toBe("Review");
+    header("Agent builder Session side").focus();
+    press("N", { shiftKey: true });
+    expect(at()).toBe("Auth");
+  });
+});
+
+describe("folding the list whole", () => {
+  it("folds every header with Fold all and z then m, and unfolds them with Unfold all and z then r", async () => {
+    await openList();
+    rowLink("Loose").focus();
+    pressAll("z", "m");
+    // Focus moves to the top-level header that held it.
+    expect(at()).toBe("Group Billing");
+    expect(stops()).toEqual(["Group Billing", "No group"]);
+    // Unfolding one shows the headers under it folded.
+    header("Group Billing").focus();
+    press("l");
+    expect(stops()).toEqual([
+      "Group Billing",
+      "Agent builder Session main",
+      "Agent builder Session side",
+      "No group",
+    ]);
+    pressAll("z", "r");
+    expect(stops()).toEqual(everything);
+    // The controls do the same, and a click that leaves focus on a row,
+    // as a browser may, moves it to the top-level header too.
+    rowLink("Review").focus();
+    fireEvent.click(header("Fold all"));
+    expect(at()).toBe("No group");
+    expect(stops()).toEqual(["Group Billing", "No group"]);
+    fireEvent.click(header("Unfold all"));
+    expect(stops()).toEqual(everything);
+  });
+
+  it("keeps each grouping's folds apart, and shows no Fold all ungrouped", async () => {
+    await openList();
+    fireEvent.click(header("Fold all"));
+    expect(
+      JSON.parse(window.localStorage.getItem("agention.collapsed-groups.session_group") ?? ""),
+    ).toEqual({ all: "folded", except: [] });
+    cleanup();
+    serve();
+    renderAt("/?group=session");
+    await screen.findByRole("heading", { name: /Review/ });
+    expect(expanded("Agent reviewer Session main")).toBe(true);
+    cleanup();
+    serve();
+    renderAt("/");
+    await screen.findByRole("heading", { name: /Review/ });
+    expect(screen.queryByRole("button", { name: "Fold all" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Unfold all" })).toBeNull();
+  });
+
+  it("shows a header that arrives after Fold all folded", async () => {
+    serve(threads, [3]);
+    renderAt("/?group=session");
+    await screen.findByRole("heading", { name: /Side/ });
+    fireEvent.click(header("Fold all"));
+    fireEvent.click(screen.getByRole("button", { name: "Show more" }));
+    await screen.findByRole("button", { name: "Agent reviewer Session main" });
+    expect(expanded("Agent reviewer Session main")).toBe(false);
+    expect(screen.queryByRole("heading", { name: /Review/ })).toBeNull();
+  });
+
+  it("folds the headers that arrive after Fold all pressed while the list loads, where the browser refuses to keep it", async () => {
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new DOMException("Storage is full.", "QuotaExceededError");
+    });
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    api.on("GET", "/threads", async () => {
+      await held;
+      return { body: { threads, total: threads.length } };
+    });
+    renderAt("/?group=session");
+    fireEvent.click(await screen.findByRole("button", { name: "Fold all" }));
+    release();
+    await screen.findByRole("button", { name: "Agent reviewer Session main" });
+    expect(expanded("Agent reviewer Session main")).toBe(false);
+    expect(expanded("Agent builder Session main")).toBe(false);
+  });
+
+  it("moves focus to a header as a click on it folds away the row holding focus", async () => {
+    await openList();
+    rowLink("Loose").focus();
+    // As a browser that does not move focus to a button clicked.
+    fireEvent.click(header("Agent builder Session main"));
+    expect(at()).toBe("Agent builder Session main");
+    expect(document.activeElement).toBe(header("Agent builder Session main"));
+  });
+});
+
+describe("side by side", () => {
+  beforeEach(() => {
+    stubWidth();
+  });
+
+  async function openThread(title: string) {
+    for (const thread of threads) {
+      api.on("GET", `/t/${thread.id}`, {
+        body: threadAnswer(thread, [message(1, { text: `In ${thread.title}` })]),
+      });
+      api.on("POST", `/t/${thread.id}/read`, { body: { participants: participants(1, 1) } });
+    }
+    await openList();
+    fireEvent.click(rowLink(title));
+    const pane = screen.getByRole("region", { name: "Thread" });
+    await waitFor(() =>
+      expect(titleOf(within(pane).getByRole("heading", { level: 1 }))).toBe(title),
+    );
+    return pane;
+  }
+
+  it("leaves the arrows and h to the thread beside the list, while j and z then m reach across", async () => {
+    const pane = await openThread("Loose");
+    pane.focus();
+    for (const key of ["ArrowDown", "ArrowUp", "ArrowLeft", "ArrowRight"]) {
+      expect(press(key)).toBe(true);
+      expect(document.activeElement).toBe(pane);
+    }
+    press("h");
+    pressAll("z", "a");
+    expect(expanded("Agent builder Session main")).toBe(true);
+    expect(document.activeElement).toBe(pane);
+    // j moves on from the open thread's row.
+    press("j");
+    expect(at()).toBe("Agent builder Session side");
+    pane.focus();
+    pressAll("z", "m");
+    expect(expanded("Group Billing")).toBe(false);
+    expect(document.activeElement).toBe(pane);
+    pressAll("z", "r");
+    expect(expanded("Group Billing")).toBe(true);
+  });
+
+  it("acts with x, I, and U on a header on no thread, never the one open beside the list, I and U marking the threads selected", async () => {
+    await openThread("Loose");
+    api.on("POST", "/threads/actions", { body: { acted: [], declined: [], kept: [] } });
+    const sent = () => api.callsTo("POST", "/threads/actions");
+    header("Agent builder Session side").focus();
+    pressAll("x", "I", "U");
+    expect(document.querySelectorAll(".thread-row.selected")).toHaveLength(0);
+    expect(sent()).toEqual([]);
+    expect(at()).toBe("Agent builder Session side");
+    // With a thread selected, x on a header still selects nothing, and I
+    // marks the selection read, as from anywhere in the list.
+    rowLink("Side").focus();
+    press("x");
+    header("Agent builder Session side").focus();
+    press("x");
+    expect(document.querySelectorAll(".thread-row.selected")).toHaveLength(1);
+    press("I");
+    await waitFor(() => expect(sent()).toHaveLength(1));
+    expect(sent()[0]?.body).toMatchObject({ action: "read", threads: [{ thread_id: 45 }] });
+  });
+
+  it("leaves the arrows to a select", async () => {
+    await openThread("Loose");
+    const sort = screen.getByRole("combobox", { name: "Sort" });
+    sort.focus();
+    expect(press("ArrowDown")).toBe(true);
+    expect(document.activeElement).toBe(sort);
+  });
+
+  it("acts with U and j from the list's blank space on the open thread's row, as before", async () => {
+    await openThread("Auth");
+    api.on("POST", "/threads/actions", { body: { acted: [], declined: [], kept: [] } });
+    const list = screen.getByRole("region", { name: "Thread list" });
+    list.focus();
+    press("U");
+    await waitFor(() => expect(api.callsTo("POST", "/threads/actions")).toHaveLength(1));
+    expect(api.callsTo("POST", "/threads/actions")[0]?.body).toMatchObject({
+      action: "unread",
+      threads: [{ thread_id: 41 }],
+    });
+    list.focus();
+    press("j");
+    expect(at()).toBe("Loose");
+  });
+});

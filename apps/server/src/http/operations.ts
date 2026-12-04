@@ -2,7 +2,7 @@ import type { HttpBindings } from "@hono/node-server";
 import type { Scope } from "@wayfarerlabs/agention-api";
 import type { ApiSchema } from "@wayfarerlabs/agention-api/json-schemas";
 import type { Context, Hono } from "hono";
-import { refusedActivity } from "../audit/actions.ts";
+import { refusedActivity, type SinkKind } from "../audit/actions.ts";
 import type { FailureRecorder } from "../audit/record.ts";
 import { ApiError } from "../errors.ts";
 import { holds, type Identity, scopeRefused } from "../identity.ts";
@@ -104,12 +104,14 @@ export interface OperationInput<P, Q, B> {
 }
 
 // The server's configuration the operations read, beside the store: the voice
-// settings its environment supplies, the transcription provider's client, and
-// its push public key, base64url, which a browser subscribes with.
+// settings its environment supplies, the transcription provider's client, its
+// push public key, base64url, which a browser subscribes with, and the kinds
+// of the audit sinks it delivers to.
 export interface Services {
   voiceEnvironment: VoiceEnvironment;
   transcription: TranscriptionProvider;
   pushPublicKey: string;
+  auditSinks: readonly SinkKind[];
 }
 
 // What an answer to a request stating a version of the general API older than

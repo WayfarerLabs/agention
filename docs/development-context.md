@@ -16,7 +16,9 @@ index of those docs.
   (`docs/sdd/2026-11-27-settled-threads/`), accepted 2026-11-27, thread numbers
   (`docs/sdd/2026-11-29-thread-numbers/`), accepted 2026-11-29, drafts and live threads
   (`docs/sdd/2026-11-29-drafts-and-live-threads/`), accepted 2026-11-30, the actor API
-  (`docs/sdd/2026-11-29-actor-api/`), accepted 2026-11-30, test messages
+  (`docs/sdd/2026-11-29-actor-api/`), accepted 2026-11-30, folding (`docs/sdd/2026-12-03-folding/`),
+  accepted 2026-12-03, closing notifications elsewhere
+  (`docs/sdd/2026-12-02-closing-notifications-elsewhere/`), accepted 2026-12-03, test messages
   (`docs/sdd/2026-12-02-test-messages/`), accepted 2026-12-03, and separate releases
   (`docs/sdd/2026-11-22-separate-releases/`), accepted 2026-11-22; SDD check:
   `scripts/check-sdd.sh`, in the "SDD records" gate of `scripts/check.sh`
@@ -110,7 +112,7 @@ index of those docs.
 
 - Trust model, security checklist, and invariants reviewers check clause by clause: `SECURITY.md`
   "Security model", with "Voice", "API keys", "Audit log", "Attachments", "Private files" and "The
-  agent bridge"; the project checks A1 to A21 in `docs/review-checklist.md`; the deliberate limits
+  agent bridge"; the project checks A1 to A22 in `docs/review-checklist.md`; the deliberate limits
   in ADR 0001 "Not doing"
 - Collateral to keep in sync: docs `README.md`, `CONTRIBUTING.md`, `SECURITY.md`,
   `docs/architecture.md`, `docs/operator-guide.md`, `docs/web-ui.md`, `docs/operator-api.md`,

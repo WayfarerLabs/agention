@@ -1,7 +1,14 @@
 import type { SessionsPage } from "@wayfarerlabs/agention-api";
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { FakeApi, registration, renderAt, sessionSummary, stubWidth } from "../../test-support.tsx";
+import {
+  FakeApi,
+  failure,
+  registration,
+  renderAt,
+  sessionSummary,
+  stubWidth,
+} from "../../test-support.tsx";
 
 // The Sessions tab at a desktop's width, where the rows and the session open
 // stand side by side, and across the breakpoint.
@@ -70,6 +77,8 @@ const rowLink = (path: string) =>
     .find(
       (link) => link.getAttribute("href")?.split("?")[0] === address(path),
     ) as HTMLAnchorElement;
+// A header's fold button, by what it heads.
+const header = (name: string) => within(listPane()).getByRole("button", { name });
 const paneHeading = () => within(sessionPane()).getByRole("heading", { level: 1 });
 // Whether the session's pane holds a session's log.
 const logShown = () => within(sessionPane()).queryByRole("list", { name: "Updates" }) !== null;
@@ -98,8 +107,6 @@ describe("side by side, at a desktop's width", () => {
     expect(rowLink("builder/main").getAttribute("aria-current")).toBeNull();
     expect(logShown()).toBe(false);
     expect(within(sessionPane()).queryByRole("heading")).toBeNull();
-    // The past requests stay with the rows.
-    expect(within(listPane()).getByRole("button", { name: /^Credentials and past requests/ }));
     expect(logsAsked("builder/main")).toBe(0);
   });
 
@@ -151,12 +158,15 @@ describe("side by side, at a desktop's width", () => {
     expect(document.activeElement).toBe(rowLink("builder/main"));
   });
 
-  it("moves through the rows with j and k from the open session's row, opening nothing until o", async () => {
+  it("moves through the headers and rows with j and k from the open session's row, opening nothing until o", async () => {
     await openRows();
     await openFromRows("builder/side");
     press("j");
+    expect(document.activeElement).toBe(header("Agent deployer"));
+    press("j");
     expect(document.activeElement).toBe(rowLink("deployer/main"));
     expect(window.location.pathname).toBe(address("builder/side"));
+    press("k");
     press("k");
     press("k");
     expect(document.activeElement).toBe(rowLink("builder/main"));
@@ -241,7 +251,8 @@ describe("side by side, at a desktop's width", () => {
     expect(notices()).toEqual([]);
   });
 
-  it("holds the pane, with its way back alone, at the address of a session the view does not list", async () => {
+  it("holds the pane, with its way back alone, at the address of a session there is not", async () => {
+    api.on("GET", "/s/builder/gone", failure("not_found", "not found"));
     await openRows(address("builder/gone"));
     await waitFor(() => expect(paneHeading()).toBeTruthy());
     expect(logShown()).toBe(false);
@@ -403,9 +414,11 @@ describe("one at a time, below a desktop's width", () => {
     expect(logsAsked("builder/side")).toBe(asked);
   });
 
-  it("moves through the rows with j and k, and opens the current row's session with o", async () => {
+  it("moves through the headers and rows with j and k, and opens the current row's session with o", async () => {
     resize(false);
     await openRows();
+    press("j");
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Agent builder" }));
     press("j");
     expect(document.activeElement).toBe(lead("builder/main"));
     press("j");

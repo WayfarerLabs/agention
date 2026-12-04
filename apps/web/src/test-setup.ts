@@ -1,7 +1,7 @@
 // What every component test starts from.
 import { configure } from "@testing-library/react";
 import { beforeEach } from "vitest";
-import { forgetHeldNotifications } from "./device.ts";
+import { forgetHeldFolds, forgetHeldNotifications } from "./device.ts";
 import { installLocks } from "./drafts/fake-locks.ts";
 import { clearScreen } from "./test-screen.ts";
 
@@ -20,11 +20,12 @@ window.matchMedia = (query: string) =>
     removeEventListener: () => undefined,
   }) as unknown as MediaQueryList;
 
-// Each test starts with nothing kept in the browser's storage, and with Web
-// Locks no page holds yet.
+// Each test starts with nothing kept in the browser's storage, nor held by
+// the page in its place, and with Web Locks no page holds yet.
 beforeEach(() => {
   window.localStorage.clear();
   forgetHeldNotifications();
+  forgetHeldFolds();
   installLocks();
   clearScreen();
 });
