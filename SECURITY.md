@@ -209,9 +209,18 @@ that a saved view which notifies keeps, once until the operator reads or archive
 - **Keys.** The server's push signing key (a P-256 key, VAPID) is made by the first `agention serve`
   that finds none, kept in the database, and never changes; only its public half leaves the server.
   Each device's push address and keys are secrets the server holds like the others: never logged or
-  answered, a log line naming a device only by its id and its push service's host. Backups hold them
-  all, which is one more reason backups are private files, and a restore keeps every device's
-  notifications working.
+  answered, a log line naming a device only by its id and its push service's host. A device's
+  subscription that is removed or replaced (by turning notifications on over an earlier one,
+  refreshing its keys, turning it off, removing it, signing out, removing or replacing its passkey,
+  or the push service reporting it gone) runs in an erasing transaction that zeroes freed pages and
+  attempts an immediate non-blocking checkpoint to clear the write-ahead log
+  ([Erasing secrets](docs/architecture.md#erasing-secrets)). When no other connection holds an older
+  snapshot and the checkpoint succeeds, those secrets are absent from the database's files and from
+  backups made afterwards once the operation returns; if another process (such as `agention backup`)
+  holds a snapshot or the checkpoint fails, the committed removal still succeeds and the log keeps
+  the earlier pages until the server's first [sweep](docs/architecture.md#the-sweep) after the
+  reader lets go, or the next server start. Backups hold active subscriptions, which is one more
+  reason backups are private files, and a restore keeps every device's notifications working.
 - **Who manages them.** Only the operator's signed-in browser, through the web mount with its CSRF
   check, since the authorization policy keeps notifications to a passkey's sign-in: turning a device
   on and removing a device by its id, this one's included, need a sign-in within the last 10

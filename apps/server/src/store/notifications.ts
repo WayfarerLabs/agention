@@ -38,6 +38,11 @@ import { readThread } from "./thread-reads.ts";
 // authorization policy keeps to a passkey's sign-in; no API key or agent
 // does. The sender (push/sender.ts) does the network work; nothing here does.
 
+// Every write that may remove or replace a push subscription erases its secret
+// endpoint and keys from the database's files; these operations run rarely, so
+// each erases unconditionally.
+const eraseSubscription = { erase: true } as const;
+
 // actorOf is an audit event's actor for an identity.
 const actorOf = (identity: Identity) => ({ kind: "identity", identity }) as const;
 
@@ -320,7 +325,7 @@ export function turnOnDevice(
       replaced,
     });
     return { device: readDevice(db, id, session.id) };
-  });
+  }, eraseSubscription);
 }
 
 // refreshDevice updates the subscription of an endpoint the server holds,
@@ -344,7 +349,7 @@ export function refreshDevice(
       throw notFound("endpoint");
     }
     return updateHeld(store, identity, now, held, subscription, session);
-  });
+  }, eraseSubscription);
 }
 
 // removeDevice removes any device's subscription, this browser's included,
@@ -366,7 +371,7 @@ export function removeDevice(store: Store, identity: Identity, id: number): void
     recordAudit(store, now, actorOf(identity), "removePushDevice", {
       device: { id, name: row.label },
     });
-  });
+  }, eraseSubscription);
 }
 
 // turnOffDevice removes the subscription this browser session holds, of
@@ -387,7 +392,7 @@ export function turnOffDevice(store: Store, identity: Identity): void {
     recordAudit(store, now, actorOf(identity), "removePushDevice", {
       device: { id: row.id, name: row.label },
     });
-  });
+  }, eraseSubscription);
 }
 
 // A subscription as the sender encrypts to it.
@@ -493,25 +498,33 @@ export function checkNotification(
 // on by a newer notification.
 export function stillWanted(store: Store, notification: Notification, target: PushTarget): boolean {
   const { db } = store;
-  const device = db
-    .prepare("SELECT 1 FROM push_subscriptions WHERE id = ? AND p256dh = ? AND auth = ?")
-    .get(target.id, target.p256dh, target.auth);
-  const marked = db
-    .prepare("SELECT 1 FROM thread_marks WHERE actor_id = ? AND thread_id = ? AND notified_seq = ?")
-    .get(notification.operator, notification.threadId, notification.seq);
-  return device !== undefined && marked !== undefined;
+  return db.transaction(() => {
+    const device = db
+      .prepare("SELECT 1 FROM push_subscriptions WHERE id = ? AND p256dh = ? AND auth = ?")
+      .get(target.id, target.p256dh, target.auth);
+    const marked = db
+      .prepare(
+        "SELECT 1 FROM thread_marks WHERE actor_id = ? AND thread_id = ? AND notified_seq = ?",
+      )
+      .get(notification.operator, notification.threadId, notification.seq);
+    return device !== undefined && marked !== undefined;
+  });
 }
 
 // markAccepted records that a push service accepted a send to a device.
 export function markAccepted(store: Store, id: number): void {
-  store.db
-    .prepare("UPDATE push_subscriptions SET accepted_at = ? WHERE id = ?")
-    .run(store.clock(), id);
+  store.db.transaction(() => {
+    store.db
+      .prepare("UPDATE push_subscriptions SET accepted_at = ? WHERE id = ?")
+      .run(store.clock(), id);
+  });
 }
 
 // forgetDevice removes a subscription its push service says is gone.
 export function forgetDevice(store: Store, id: number): void {
-  store.db.prepare("DELETE FROM push_subscriptions WHERE id = ?").run(id);
+  store.db.transaction(() => {
+    store.db.prepare("DELETE FROM push_subscriptions WHERE id = ?").run(id);
+  }, eraseSubscription);
 }
 
 // clearNotified clears the thread's mark while it still names the
@@ -519,10 +532,12 @@ export function forgetDevice(store: Store, id: number): void {
 // for a notification no device accepted, or one the server stopped in the
 // middle of.
 export function clearNotified(store: Store, notification: Notification): void {
-  store.db
-    .prepare(
-      `UPDATE thread_marks SET notified_seq = NULL
-       WHERE actor_id = ? AND thread_id = ? AND notified_seq = ?`,
-    )
-    .run(notification.operator, notification.threadId, notification.seq);
+  store.db.transaction(() => {
+    store.db
+      .prepare(
+        `UPDATE thread_marks SET notified_seq = NULL
+         WHERE actor_id = ? AND thread_id = ? AND notified_seq = ?`,
+      )
+      .run(notification.operator, notification.threadId, notification.seq);
+  });
 }

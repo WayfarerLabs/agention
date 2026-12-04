@@ -32,8 +32,8 @@ const busyTimeout = 5000;
 // or replaces a secret, also zeroes each page it frees (secure_delete ON),
 // and once it commits, a checkpoint copies the log beside the database, which
 // still holds the earlier versions of those pages, into the database file and
-// truncates it (finishErasing). Voice's saves and clears erase; the push
-// subscriptions' secrets do not yet (#248).
+// truncates it (finishErasing). Voice's saves and clears and every removal or
+// replacement of a push subscription erase.
 export class Database {
   readonly #connection: DatabaseSync;
   // The database file's real path, the one SQLite opened.

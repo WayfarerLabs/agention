@@ -480,8 +480,9 @@ The log beside the database still holds the earlier versions of the pages a dele
 checkpoint copies it into the file and empties it. So once an erasing transaction commits,
 `transaction()` runs `finishErasing()`, a `wal_checkpoint(TRUNCATE)` that leaves the log empty.
 Every save and clear of voice's settings erases
-([Voice settings in effect](#voice-settings-in-effect)); the push subscriptions' secrets, removed
-with their devices, do not yet (#248).
+([Voice settings in effect](#voice-settings-in-effect)), and every removal or replacement of a push
+subscription erases as well (turning a device on, refreshing it, turning it off, removing it,
+forgetting a gone endpoint, signing its browser session out, or removing or replacing its passkey).
 
 The checkpoint cannot complete while another process writes, or reads a snapshot the log still
 serves, such as a backup under way. It runs with a busy timeout of 0 rather than the connection's 5

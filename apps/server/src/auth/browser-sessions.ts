@@ -123,15 +123,20 @@ export function liveSessionsOf(
 // old session without this, leaving its device for the next refresh to move.
 export function signOut(store: Store, identity: Identity, cookie: string | undefined): void {
   const { db } = store;
-  const closed = db.transaction(() => {
-    const now = store.clock();
-    const ended = closeBrowserSession(db, cookie, now);
-    if (ended !== undefined) {
-      db.prepare("DELETE FROM push_subscriptions WHERE session_id = ?").run(ended);
-      recordAudit(store, now, { kind: "identity", identity }, "signOut", {});
-    }
-    return ended !== undefined;
-  });
+  const closed = db.transaction(
+    () => {
+      const now = store.clock();
+      const ended = closeBrowserSession(db, cookie, now);
+      if (ended !== undefined) {
+        db.prepare("DELETE FROM push_subscriptions WHERE session_id = ?").run(ended);
+        recordAudit(store, now, { kind: "identity", identity }, "signOut", {});
+      }
+      return ended !== undefined;
+    },
+    // Signing out removes the browser session's push subscription, whose
+    // endpoint and keys are secrets.
+    { erase: true },
+  );
   if (closed) {
     store.notifier.notify(everySession);
   }
