@@ -360,10 +360,11 @@ message as your words. Test threads take thread numbers like any other, so the n
 
 ### Installing the plugins
 
-Install the Agention plugin on each machine where your agents run, from the plugin marketplace in
-Agention's repository. Pin the marketplace to a release's tag, so the plugin's skill describes
-exactly the bridge it runs. Between releases, `main`'s skill can describe what its pinned bridge
-does not do yet, so install from `main`, unpinned, only to follow changes as they merge.
+Install the Agention plugin on each machine where your agents run, from Agention's repository: its
+plugin marketplace for Claude Code and Codex, and the plugin's directory for Grok Build and
+Antigravity. Pin it to a release's tag, so the plugin's skill describes exactly the bridge it runs.
+Between releases, `main`'s skill can describe what its pinned bridge does not do yet, so install
+from `main`, unpinned, only to follow changes as they merge.
 
 To pin it to a release, the latest in this example, in Claude Code:
 
@@ -381,9 +382,27 @@ codex plugin marketplace add WayfarerLabs/agention --ref v0.9.1
 codex plugin add agention@agention
 ```
 
+In Grok Build, which installs Claude Code plugins as they are, `--trust` letting it start the
+plugin's MCP server, the bridge, which it otherwise holds back:
+
+```bash
+grok plugin install WayfarerLabs/agention@v0.9.1#out/claude-plugin --trust
+```
+
+In Antigravity, which installs a plugin from a directory, from a checkout of the release, in a
+directory named after it:
+
+```bash
+git clone --depth 1 --branch v0.9.1 https://github.com/WayfarerLabs/agention.git agention-v0.9.1
+agy plugin install ./agention-v0.9.1/out/antigravity-plugin
+```
+
 <!-- x-release-please-end -->
 
-To install from `main` instead, leave the tag out of either command.
+To install from `main` instead, leave the tag out of the Claude Code and Codex commands, the `@` and
+tag out of Grok Build's, and `--branch v0.9.1` out of the clone. Grok Build and Antigravity have not
+yet been tried with Agention: [Other harnesses](#other-harnesses) says what each needs if the plugin
+does not work as it is.
 
 Sessions started after that have the plugin. It carries the skill that tells an agent how to use
 Agention, and runs the bridge with `npx` at the version it pins, which npm fetches the first time.
@@ -396,9 +415,10 @@ With the plugin, an agent:
 - keeps checking for your answers while any are open.
 
 Then give the bridge the server's origin in `AGENTION_URL`. Set in your shell profile, such as
-`~/.bashrc` or `~/.zshrc`, it reaches the bridge in either host started from that shell: Claude Code
-gives the bridge its whole environment, and Codex a few common variables and those the plugin lists,
-the bridge's settings among them.
+`~/.bashrc` or `~/.zshrc`, it reaches the bridge in a host started from that shell: Claude Code and
+Grok Build give the bridge their whole environment, and Codex a few common variables and those the
+plugin lists, the bridge's settings among them. Whether Antigravity passes it on is not yet known;
+its first live run says.
 
 ```bash
 export AGENTION_URL=https://agention.example.com
@@ -417,8 +437,8 @@ terminal, after editing a shell profile). Resuming it, with `claude --continue` 
 
 An agent host limits how long one tool call may take, and a large file on a slow link can take
 longer. The Codex plugin raises Codex's limit for the bridge's tools from its default of one minute
-to 10. Claude Code's default is long enough; if you set `MCP_TOOL_TIMEOUT`, in milliseconds, make it
-long enough too.
+to 10, and the Antigravity plugin Antigravity's from 3 minutes to 10. Claude Code's and Grok Build's
+defaults are long enough; if you set `MCP_TOOL_TIMEOUT`, in milliseconds, make it long enough too.
 
 ### Other harnesses
 
@@ -444,7 +464,8 @@ agent to ask you through Agention and to keep checking for your answers.
 
 If the harness limits how long one tool call may take, the limit must be at least a minute, and
 longer for large files, as [Installing the plugins](#installing-the-plugins) says. Claude Code and
-Codex are the harnesses Agention is tested on; no other has been tried.
+Codex are the harnesses Agention is tested on; Grok Build and Antigravity have plugins that have not
+yet been tried, and no other harness has been.
 
 ### Session keys
 
@@ -1226,6 +1247,25 @@ codex plugin marketplace add WayfarerLabs/agention --ref v0.9.1
 codex plugin add agention@agention
 ```
 
+In Grok Build, which keys an installed plugin by its repository and directory, not its tag, so
+installing it again from another tag is refused until the plugin is uninstalled:
+
+```bash
+grok plugin uninstall agention
+grok plugin install WayfarerLabs/agention@v0.9.1#out/claude-plugin --trust
+```
+
+In Antigravity, install it again from a checkout of that release, in a directory named after it.
+Whether Antigravity replaces the plugin it has, or needs it removed first in its plugin settings,
+and whether an older release's checkout can then be deleted, are for its first live run to say:
+
+```bash
+git clone --depth 1 --branch v0.9.1 https://github.com/WayfarerLabs/agention.git agention-v0.9.1
+agy plugin install ./agention-v0.9.1/out/antigravity-plugin
+```
+
+Neither way has been tried yet on Grok Build or Antigravity.
+
 <!-- x-release-please-end -->
 
 To bring a plugin installed from `main` up to date, refresh the marketplace and install the plugin
@@ -1244,6 +1284,13 @@ In Codex:
 codex plugin marketplace upgrade agention
 codex plugin remove agention@agention
 codex plugin add agention@agention
+```
+
+In Grok Build, which updates a plugin not pinned to a tag, and in Antigravity, which takes a fresh
+checkout of `main` installed as above, neither yet tried:
+
+```bash
+grok plugin update agention
 ```
 
 ## Backing up

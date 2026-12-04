@@ -285,10 +285,10 @@ police behavior, never our own prose**. Agention's evidence kinds are store and 
 component tests, a browser drive with a virtual WebAuthn authenticator and Chromium's fake
 microphone against a stub transcription provider, hostile files served to Chromium, PDFs opened in
 the operator's own browsers, real-phone passkey and dictation acceptance with a real provider,
-installed plugin metadata, an authenticated Claude Code or Codex install, and a live run behind
-`tailscale serve` from another machine. None stands in for another; report uncovered dimensions
-explicitly, and do not re-report the known acceptance gaps in the development context's "Testing" as
-new findings.
+installed plugin metadata, an authenticated Claude Code or Codex install, the operator's own Grok
+Build or Antigravity install, and a live run behind `tailscale serve` from another machine. None
+stands in for another; report uncovered dimensions explicitly, and do not re-report the known
+acceptance gaps in the development context's "Testing" as new findings.
 
 ## A17. Attachments
 
