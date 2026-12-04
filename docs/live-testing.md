@@ -35,8 +35,13 @@ disagreement is the finding.
   minute ends; a restart without a sink's option naming its cursor, and `agention audit forget-sink`
   removing it, on a running server too, which stops that sink; the file rotated away by logrotate,
   and the next event starting a new one; a stdout reader that stops reading named as stalled;
-  retention keeping what a sink has not received; and a restore from a backup reusing sequences
-  under new ids (`docs/operator-guide.md` "Backing up").
+  retention keeping what a sink has not received; a restore from a backup reusing sequences under
+  new ids (`docs/operator-guide.md` "Backing up"); and reading the log: Settings' Audit log showing
+  each sink's lag and, while the directory is unwritable, its failure and code, narrowed to a key by
+  Only this credential, and the key's Recent activity, at a phone's width too; and `curl` with a key
+  holding `audit:read` reading `GET /api/audit/events` and `GET /api/audit/sinks`, a key without it
+  refused as not found, and the log's latest sequence unchanged by every read
+  (`docs/operator-guide.md` "Reading it in Agention"; `docs/operator-api.md` "The audit log").
 - **HTTP API** through the real listener: a session's signed requests on the general API (key-signed
   tokens) and the web mount (passkey session and CSRF). The token cases: no token, a signature by
   another key than the one it names, an unknown key, another audience (refused naming the general

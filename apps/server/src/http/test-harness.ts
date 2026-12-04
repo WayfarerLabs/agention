@@ -34,6 +34,7 @@ export const testServices: Services = {
   voiceEnvironment: {},
   transcription: { transcribe: () => Promise.resolve("") },
   pushPublicKey: "",
+  auditSinks: [],
 };
 
 // The cookies a server at the test origin sets.

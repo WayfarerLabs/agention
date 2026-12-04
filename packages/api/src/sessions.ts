@@ -198,7 +198,7 @@ export const bridgeVersion = z
   .describe(
     "How the API version the session's Agention bridge last stated, on a call by its approved " +
       "key, stands with the server's: current; behind, served but older than the server's own, " +
-      "so the bridge cannot use everything the server offers; too_old, older than any the " +
+      "so the server may offer more than the bridge can use; too_old, older than any the " +
       "server serves, so its calls are refused; or too_new, newer than the server's, so its " +
       "calls are refused. Behind and too old are fixed by updating the Agention plugin, or " +
       "agention-mcp where it runs on its own, on the agent's host and restarting the session; " +

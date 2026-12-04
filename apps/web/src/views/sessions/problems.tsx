@@ -27,8 +27,8 @@ const problemWords: Record<SessionProblemKind, { name: string; notice: string }>
   bridge_behind: {
     name: "bridge older than the server",
     notice:
-      "This session's Agention bridge is older than the server and can't use everything it " +
-      "offers. Update the Agention plugin (or agention-mcp, where it runs on its own) on this " +
+      "This session's Agention bridge is older than the server, which may offer more than it " +
+      "can use. Update the Agention plugin (or agention-mcp, where it runs on its own) on this " +
       "agent's host to its newest release, and restart the session.",
   },
   bridge_too_old: {

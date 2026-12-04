@@ -737,10 +737,10 @@ From the top:
   stopped, or its bridge has been refused since it stopped, when the bridge speaks another version
   of the server's API than the server's own:
 
-  - **Bridge older than the server**, a warning: the bridge can't use everything the server offers,
-    though it works. Update the Agention plugin on that agent's host to its newest release (or
-    `agention-mcp`, where it runs on its own), then restart the session; it can resume to keep its
-    conversation. The agent hears the same from its `register` call.
+  - **Bridge older than the server**, a warning: the bridge is older than the server, which may
+    offer more than it can use, though it works. Update the Agention plugin on that agent's host to
+    its newest release (or `agention-mcp`, where it runs on its own), then restart the session; it
+    can resume to keep its conversation. The agent hears the same from its `register` call.
   - **Bridge too old for the server**, an error: the server no longer serves the bridge's version
     and refuses its calls, as after upgrading the server past a plugin from before the general API.
     The fix is the same: update the plugin and restart the session.
@@ -809,25 +809,27 @@ From the top:
 ## Settings
 
 **Settings** is in sections, each at its own address under `/settings/`: under **Access**, your
-**Passkeys** (`/settings/passkeys`), as [Signing in](operator-guide.md#signing-in) describes, and
-**API keys** (`/settings/api-keys`), as [API keys](operator-guide.md#api-keys) describes; under
-**Features**, **Threads** (`/settings/threads`), whose **Auto-advance** chooses where **Archive
-all** takes you, as [A thread](#a-thread) describes, **Groups and tags**
-(`/settings/groups-and-tags`), as [Groups and tags](#groups-and-tags) describes, **Saved views**
-(`/settings/saved-views`), as [Saved views](#saved-views) describes, with each view's **Notify**
-switch, which sets which views notify, **Notifications** (`/settings/notifications`), this device's
-switch and the devices that receive notifications, as
-[Notifications](operator-guide.md#notifications) describes, **Voice** (`/settings/voice`), as
-[Voice](operator-guide.md#voice) describes, **Storage** (`/settings/storage`), as
-[Attachments](operator-guide.md#attachments) describes, and **Keyboard** (`/settings/keyboard`), as
-[Keyboard shortcuts](#keyboard-shortcuts) describes; and **Sign out** (`/settings/sign-out`), which
-signs this browser out, forgetting the copies of drafts it had yet to save, and leaves your others
-signed in. On a wide screen the sections are listed beside the one open; on a phone Settings opens
-on the list, and each section has a link back to it. `/passkeys` leads to Passkeys. While your
-sign-in is too old for a change to passkeys, API keys or voice, or to turn this device's
-notifications on or remove another device, those sections offer **Sign in again** first. Signing out
-also ends this browser's notifications. While you are signed in, the page closes this device's
-notifications of threads you have read or archived, or that an agent settled, as
+**Passkeys** (`/settings/passkeys`), as [Signing in](operator-guide.md#signing-in) describes, **API
+keys** (`/settings/api-keys`), as [API keys](operator-guide.md#api-keys) describes, each key with
+its **Recent activity**, and the **Audit log** (`/settings/audit-log`), how each sink delivers it
+and its events, which narrow from an event to its credential or action, or to failures, as
+[Reading it in Agention](operator-guide.md#reading-it-in-agention) describes; under **Features**,
+**Threads** (`/settings/threads`), whose **Auto-advance** chooses where **Archive all** takes you,
+as [A thread](#a-thread) describes, **Groups and tags** (`/settings/groups-and-tags`), as
+[Groups and tags](#groups-and-tags) describes, **Saved views** (`/settings/saved-views`), as
+[Saved views](#saved-views) describes, with each view's **Notify** switch, which sets which views
+notify, **Notifications** (`/settings/notifications`), this device's switch and the devices that
+receive notifications, as [Notifications](operator-guide.md#notifications) describes, **Voice**
+(`/settings/voice`), as [Voice](operator-guide.md#voice) describes, **Storage**
+(`/settings/storage`), as [Attachments](operator-guide.md#attachments) describes, and **Keyboard**
+(`/settings/keyboard`), as [Keyboard shortcuts](#keyboard-shortcuts) describes; and **Sign out**
+(`/settings/sign-out`), which signs this browser out, forgetting the copies of drafts it had yet to
+save, and leaves your others signed in. On a wide screen the sections are listed beside the one
+open; on a phone Settings opens on the list, and each section has a link back to it. `/passkeys`
+leads to Passkeys. While your sign-in is too old for a change to passkeys, API keys or voice, or to
+turn this device's notifications on or remove another device, those sections offer **Sign in again**
+first. Signing out also ends this browser's notifications. While you are signed in, the page closes
+this device's notifications of threads you have read or archived, or that an agent settled, as
 [What a notification shows](operator-guide.md#what-a-notification-shows) describes.
 
 ## Markdown and diagrams

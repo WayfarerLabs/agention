@@ -129,6 +129,33 @@ In order, these:
 5. Read only its final 4 KiB, answered `206`. The server answers one range as asked, a range outside
    the file `416`, and any other `Range` with the whole file.
 
+## The audit log
+
+A key holding `audit:read` reads the [audit log](operator-guide.md#audit-log), as Settings shows it.
+Continuing the example:
+
+```bash
+curl -sS -H @<(auth) "$origin/api/audit/sinks"
+curl -sS -H @<(auth) "$origin/api/audit/events?credential_kind=api_key&credential_id=7"
+curl -sS -H @<(auth) "$origin/api/audit/events?outcome=failure&before=1200"
+```
+
+The first answers how each sink is delivering the log: how many events it is behind, when it last
+delivered, and, while it fails, since when and the error's code, such as `ENOSPC`. The second
+answers the newest 50 events made with API key 7, and the third the failures before the event whose
+`seq` is 1200. Each event carries its `seq`, `time`, `action`, `outcome` and `credential`, beside
+`event`, the OCSF object the sinks deliver.
+
+- **Pages go newest first.** Ask for the next one with `before` set to the last event's `seq`; a
+  page shorter than its `limit`, 50 unless you give one up to 100, is the last.
+- **Filters combine:** one credential, by `credential_kind` and, for `browser_session`, `api_key`
+  and `registration`, its `credential_id`; an `action`, such as `sendMessage`; and an `outcome`,
+  `success` or `failure`. There is no filter by time: each event carries its time, so stop paging
+  once you have gone back far enough.
+- **Reading the log is not recorded.** It shows every credential's names, the addresses requests
+  came from, and their user agents, your own sign-ins included, so give `audit:read` only to a
+  program you trust with that. An agent never reads the log.
+
 ## From the operator API
 
 A program written for version 2 of the operator API moves to the general API with these changes;
