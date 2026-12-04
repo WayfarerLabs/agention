@@ -294,6 +294,17 @@ describe("a send", () => {
     expectLogged(1);
   });
 
+  it("does not retry a deterministic encryption failure as a transient network error", async () => {
+    turnOn(newDevice());
+    fixture.db.prepare("UPDATE push_subscriptions SET p256dh = ?").run(Buffer.alloc(65, 0));
+    const service = pushService();
+    const { wait, waited } = waits();
+    await sender(service.transport, wait).send(notification());
+    expect(service.received).toHaveLength(0);
+    expect(waited).toEqual([]);
+    expectLogged(1);
+  });
+
   it("logs a database write that fails rather than throwing it", async () => {
     turnOn(newDevice());
     // Every write that clears a mark fails from here on.

@@ -210,6 +210,26 @@ function notOwnStatus() {
   return notAllowed(undefined, "only a session reports its status, and only its own");
 }
 
+function hasStatus(report: WriteStatus): boolean {
+  return report.state !== undefined || report.outcome !== undefined || report.note !== undefined;
+}
+
+// checkWriteStatus verifies that only the session itself reports status fields
+// alongside a write, so role checks run before staleness and persistence. It
+// answers the session's registration id when the identity is the session's own.
+export function checkWriteStatus(
+  db: Database,
+  identity: Identity,
+  sessionId: number,
+  report: WriteStatus,
+): number | undefined {
+  const registrationId = ownRegistration(db, identity, sessionId);
+  if (hasStatus(report) && registrationId === undefined) {
+    throw notOwnStatus();
+  }
+  return registrationId;
+}
+
 // statusOnWrite applies what a write to one of a session's threads says of the
 // session's status, inside the write's transaction once the write has passed
 // its checks, so the two land together or not at all. The session's own write
@@ -227,17 +247,12 @@ export function statusOnWrite(
   report: WriteStatus,
   now: number,
 ): LoggedStatus | null {
-  const reported =
-    report.state !== undefined || report.outcome !== undefined || report.note !== undefined;
-  const registrationId = ownRegistration(db, identity, sessionId);
+  const registrationId = checkWriteStatus(db, identity, sessionId, report);
   if (registrationId === undefined) {
-    if (reported) {
-      throw notOwnStatus();
-    }
     return null;
   }
   let logged: Logged | undefined;
-  if (reported) {
+  if (hasStatus(report)) {
     ({ logged } = logStatus(db, sessionId, registrationId, report, now, false));
   } else if (latestUpdate(db, sessionId)?.state === "idle") {
     ({ logged } = logStatus(db, sessionId, registrationId, { state: "working" }, now, true));

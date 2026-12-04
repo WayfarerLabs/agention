@@ -7,6 +7,7 @@ import {
   fsync,
   fsyncSync,
   ftruncateSync,
+  lstatSync,
   openSync,
   readdirSync,
   readSync,
@@ -190,7 +191,7 @@ export class FileSink implements Sink {
     }
     const today = dayOf(this.#clock());
     if (today !== this.#day) {
-      if (this.#fd === undefined || fstatSync(this.#fd).size > 0) {
+      if (this.#currentHasBytes()) {
         this.#renameCurrent();
         this.#closeCurrent();
         this.#prune();
@@ -198,6 +199,18 @@ export class FileSink implements Sink {
       this.#day = today;
     }
     return this.#fd ?? this.#openCurrent().fd;
+  }
+
+  #currentHasBytes(): boolean {
+    try {
+      const stats = lstatSync(this.#current);
+      return stats.isFile() && stats.size > 0;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+        return false;
+      }
+      throw error;
+    }
   }
 
   // atItsPath says whether the open file is still the one at the current

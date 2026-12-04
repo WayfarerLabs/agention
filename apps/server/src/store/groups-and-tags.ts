@@ -135,11 +135,11 @@ export function renameGroup(
   input: GroupNameInput,
 ): GroupRead {
   return operate(store, identity, "sessions:write", (db, record) => {
+    const previous = readGroup(db, id);
     const holder = groupNamed(db, input.name);
     if (holder !== undefined && holder !== id) {
       throw conflict("group");
     }
-    const previous = readGroup(db, id);
     db.prepare("UPDATE session_groups SET name = ? WHERE id = ?").run(input.name, id);
     record("renameGroup", { group: { id, name: input.name }, previousName: previous.name });
     return readGroup(db, id);
