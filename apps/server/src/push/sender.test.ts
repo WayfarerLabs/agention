@@ -1,5 +1,6 @@
 import {
   markInput,
+  type PushClose,
   type PushPayload,
   type PushSubscriptionInput,
 } from "@wayfarerlabs/agention-api";
@@ -9,12 +10,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { markRead } from "../store/marks.ts";
 import {
   checkNotification,
+  closeOf,
   type Notification,
   refreshDevice,
   removeDevice,
   turnOnDevice,
 } from "../store/notifications.ts";
-import type { AgentMessage } from "../store/store.ts";
+import type { AgentMessage, ClearedNotified } from "../store/store.ts";
 import { type Agent, Fixture } from "../store/test-fixture.ts";
 import { PushSender, retryWaits, type Transport } from "./sender.ts";
 import { settlePushKey } from "./vapid.ts";
@@ -26,11 +28,18 @@ import { settlePushKey } from "./vapid.ts";
 let fixture: Fixture;
 let builder: Agent;
 let heard: AgentMessage[];
+// The notified marks committed writes cleared, which agention serve hands the
+// sender's afterNotifiedCleared.
+let cleared: ClearedNotified[];
 let shutdown: AbortController;
 
 beforeEach(() => {
   heard = [];
-  fixture = new Fixture({ afterAgentMessage: (message) => heard.push(message) });
+  cleared = [];
+  fixture = new Fixture({
+    afterAgentMessage: (message) => heard.push(message),
+    afterNotifiedCleared: (mark) => cleared.push(mark),
+  });
   builder = fixture.registerAgent("builder", "main");
   shutdown = new AbortController();
 });
@@ -47,7 +56,10 @@ interface Device {
   auth: Buffer;
 }
 
-function newDevice(endpoint = "https://fcm.googleapis.com/fcm/send/device-1"): Device {
+function newDevice(
+  endpoint = "https://fcm.googleapis.com/fcm/send/device-1",
+  canClose = true,
+): Device {
   const ecdh = createECDH("prime256v1");
   ecdh.generateKeys();
   const auth = randomBytes(16);
@@ -58,13 +70,36 @@ function newDevice(endpoint = "https://fcm.googleapis.com/fcm/send/device-1"): D
       endpoint,
       keys: { p256dh: ecdh.getPublicKey().toString("base64url"), auth: auth.toString("base64url") },
       label: "Chrome on Android",
-      can_close: true,
+      can_close: canClose,
     },
   };
 }
 
 const turnOn = (device: Device) =>
   turnOnDevice(fixture.store, fixture.operator, device.input).device.id;
+
+// turnOnElsewhere stores a device as another browser of the operator's
+// turned it on, since one browser session holds one device.
+let elsewhere = 0;
+function turnOnElsewhere(device: Device): number {
+  elsewhere += 1;
+  const { id } = fixture.db
+    .prepare(
+      `INSERT INTO push_subscriptions (endpoint, p256dh, auth, passkey_id, session_id, label,
+         can_close, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
+    )
+    .get(
+      device.input.endpoint,
+      device.ecdh.getPublicKey(),
+      device.auth,
+      fixture.passkeyId,
+      elsewhere.toString(16).padStart(32, "0"),
+      "Elsewhere",
+      Number(device.input.can_close),
+      fixture.now,
+    ) as { id: number };
+  return id;
+}
 
 // A request the test push service received.
 interface Received {
@@ -391,5 +426,125 @@ describe("a retry", () => {
     await send.send(newer as Notification);
     expect(service.received).toHaveLength(2);
     expect(mark()).toBe(2);
+  });
+});
+
+// decrypted reads what a request carried to a device.
+const decrypted = (request: Received | undefined, device: Device): unknown =>
+  JSON.parse(
+    ece
+      .decrypt(request?.body as Buffer, {
+        version: "aes128gcm",
+        privateKey: device.ecdh,
+        authSecret: device.auth,
+      })
+      .toString(),
+  );
+
+// readThread1 has the operator read the builder's thread 1 through a message.
+const readThread1 = (through: number) =>
+  markRead(
+    fixture.store,
+    fixture.operator,
+    fixture.threadTarget(builder, 1),
+    markInput.parse({ through }),
+  );
+
+// closeHeard answers the close for the one notified mark heard since the last
+// call.
+function closeHeard() {
+  const [mark] = cleared.splice(0);
+  const close = mark === undefined ? undefined : closeOf(fixture.store, mark);
+  if (close === undefined) {
+    throw new Error("nothing to close");
+  }
+  return close;
+}
+
+describe("a close", () => {
+  it("posts its payload, padded, with a notification's headers, to each device that can close", async () => {
+    const closing = newDevice("https://fcm.googleapis.com/fcm/send/closing");
+    const old = newDevice("https://fcm.googleapis.com/fcm/send/old", false);
+    turnOn(closing);
+    turnOnElsewhere(old);
+    const service = pushService();
+    const send = sender(service.transport);
+    await send.send(notification());
+    const [notified] = service.received;
+    readThread1(1);
+    await send.sendClose(closeHeard());
+    expect(service.received.map((request) => request.url)).toEqual([
+      closing.input.endpoint,
+      old.input.endpoint,
+      closing.input.endpoint,
+    ]);
+    const request = service.received[2];
+    expect(request?.headers).toEqual(notified?.headers);
+    expect(request?.redirect).toBe("manual");
+    expect(request?.body).toHaveLength(1190);
+    expect(decrypted(request, closing)).toEqual({
+      type: "close",
+      thread_id: fixture.threadTarget(builder, 1).id,
+      seq: 1,
+    } satisfies PushClose);
+  });
+
+  it("goes out from the store's hook, in the background", async () => {
+    turnOn(newDevice());
+    const service = pushService();
+    const send = sender(service.transport);
+    await send.send(notification());
+    readThread1(1);
+    const [mark] = cleared.splice(0);
+    send.afterNotifiedCleared(mark as ClearedNotified);
+    await vi.waitFor(() => expect(service.received).toHaveLength(2));
+  });
+
+  it("sends nothing where no device can close", () => {
+    turnOn(newDevice(undefined, false));
+    notification();
+    readThread1(1);
+    const [mark] = cleared.splice(0);
+    expect(closeOf(fixture.store, mark as ClearedNotified)).toBeUndefined();
+  });
+
+  it("is cancelled by a newer notification of the thread", async () => {
+    turnOn(newDevice());
+    await sender(pushService().transport).send(notification());
+    readThread1(1);
+    const close = closeHeard();
+    const service = pushService(queued(500));
+    const { wait } = waits([() => notification(1)]);
+    await sender(service.transport, wait).sendClose(close);
+    expect(service.received).toHaveLength(1);
+    expect(mark()).toBe(2);
+  });
+
+  it("goes out for a newer notification no device accepted, covering the older one it cancelled", async () => {
+    turnOn(newDevice());
+    await sender(pushService().transport).send(notification());
+    readThread1(1);
+    const older = closeHeard();
+    const newer = notification(1);
+    await sender(pushService().transport).sendClose(older);
+    await sender(pushService(() => 403).transport).send(newer);
+    expect(mark()).toBeNull();
+    expect(cleared.map(({ seq }) => seq)).toEqual([2]);
+  });
+});
+
+describe("stopping the server", () => {
+  it("keeps the mark of a notification some device accepted, and clears one none did", async () => {
+    turnOn(newDevice("https://fcm.googleapis.com/fcm/send/accepted"));
+    turnOnElsewhere(newDevice("https://fcm.googleapis.com/fcm/send/hanging"));
+    const service = pushService((url) => (url.endsWith("/hanging") ? "hang" : 201));
+    const send = sender(service.transport, waits().wait, 60_000);
+    const sent = send.send(notification());
+    await vi.waitFor(() =>
+      expect(accepted()).toContainEqual(expect.objectContaining({ accepted_at: fixture.now })),
+    );
+    shutdown.abort();
+    await sent;
+    expect(mark()).toBe(1);
   });
 });

@@ -369,15 +369,21 @@ async function serve(args: string[], io: Io): Promise<number> {
     await Promise.all(sinks.map((sink) => sink.close()));
     throw error;
   }
+  // Stopping ends the long polls, so the listener drains within its grace.
+  // Shutdown stops the sender only after that, so a request that clears a
+  // mark while it drains still has its close sent.
+  const stopping = new AbortController();
   const shutdown = new AbortController();
   let sweeps: ReturnType<typeof sweepRegularly> | undefined;
   let deliveries: ReturnType<typeof deliverTestsRegularly> | undefined;
-  // Agents' messages are checked for notifications, and sent, once the sender
-  // exists, which it does before the server listens.
+  // Agents' messages are checked for notifications, and notifications and
+  // closes sent, once the sender exists, which it does before the server
+  // listens.
   let sender: PushSender | undefined;
   const store = createStore(db, {
     ...(quietAfter === undefined ? {} : { quietAfter }),
     afterAgentMessage: (message) => sender?.afterAgentMessage(message),
+    afterNotifiedCleared: (cleared) => sender?.afterNotifiedCleared(cleared),
     grantableScopes: grantable,
   });
   const dispatcher = new AuditDispatcher(store, sinks, { log });
@@ -411,7 +417,7 @@ async function serve(args: string[], io: Io): Promise<number> {
       name,
       webRoot: webDirectory,
       voiceEnvironment,
-      shutdown: shutdown.signal,
+      shutdown: stopping.signal,
       log,
       apiDocs: flags["api-docs"],
       pushPublicKey: pushKey.publicKey,
@@ -454,8 +460,12 @@ async function serve(args: string[], io: Io): Promise<number> {
       }
       io.stderr.write("agention: shutting down\n");
     } finally {
-      shutdown.abort();
-      await listening.close();
+      stopping.abort();
+      try {
+        await listening.close();
+      } finally {
+        shutdown.abort();
+      }
     }
     return exitOK;
   } finally {
