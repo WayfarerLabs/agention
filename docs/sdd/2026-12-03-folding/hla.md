@@ -15,7 +15,7 @@ and the arrows standing in for the letters.
 | ------------------------- | ---------------------------------------------------------------------------- |
 | What a browser keeps      | Per storage key, a default (folded or not) and the names that differ from it |
 | Fold all and unfold all   | Set the default for the tree's keys and clear their exceptions               |
-| Keeping old folds         | Each key's caller gives its starting default; a kept set is its exceptions   |
+| Keeping old folds         | A kept set is the names folded, the exceptions to an unfolded default        |
 | The controls              | Two icon buttons: the thread list's count row, the Sessions tab's head       |
 | Moving through a list     | One ordered set of stops read from the page: headers and rows                |
 | The current stop          | The header or row holding focus; elsewhere, the open row as today            |
@@ -26,29 +26,27 @@ and the arrows standing in for the letters.
 
 ## What a browser keeps
 
-Today a storage key holds a set of names: those folded, for the thread list's headers under each way
-of grouping and the Sessions tab's groups (with **Waiting for approval**) and agents, or, for the
-Sessions tab's **Credentials and past requests**, those unfolded, which its caller inverts
-(`Sessions.tsx`, `unfoldedSections`). A set cannot say "everything, including what has not loaded
-yet", which F2 needs.
+Today a storage key holds a set of names, those folded: the thread list's headers under each way of
+grouping, and the Sessions tab's groups (with **Waiting for approval**) and agents. A set cannot say
+"everything, including what has not loaded yet", which F2 needs.
 
-`useFolds` takes the key's starting default from its caller, folded or unfolded, and answers
-`has(name)`, folded or not, from a default and the names that differ from it. The key kept before
-this effort is read as the starting default with its set as the exceptions: the same meaning every
-key has now, the inverted one included, whose caller passes folded and drops its inversion (FRD F3).
-`foldAll()` and `unfoldAll()` set the default and clear the exceptions, so a header that arrives
-later takes the default (F2); toggling one header adds or removes its name as today.
+`useFolds` takes a key and answers `folded(name)` from a default, folded or unfolded, and the names
+that differ from it. Every header starts unfolded, so the set a key kept before this effort is read
+as the exceptions to an unfolded default: the same meaning it has now (FRD F3). Fold all and unfold
+all are plain functions over the same store, not part of the hook, since no list needs to read
+anything to call them; they set the default and clear the exceptions, so a header that arrives later
+takes the default (F2). Toggling one header adds or removes its name as today.
 
-The record stays the plain array it is today while the default is the starting one, and becomes an
-object holding the default and the exceptions only once fold all or unfold all moves it away. An
-older release's reader takes an object for no names, showing everything unfolded, and an older tab's
-next toggle writes a plain array back, dropping the default; nothing worse follows.
+The record stays the plain array it is today while the default is unfolded, and becomes an object
+holding the default and the exceptions only once fold all folds everything. An older release's
+reader takes an object for no names, showing everything unfolded, and an older tab's next toggle
+writes a plain array back, dropping the default; nothing worse follows.
 
 Fold all and unfold all reach the tree's keys alone: the thread list's key for its grouping, and the
 Sessions tab's groups and agents keys, which hold its folds across its groupings, as now. The groups
 key also holds **Waiting for approval**, which F1 keeps out of the tree, so the Sessions tab's fold
 all and unfold all keep that name's state as it was, writing it as an exception where the default
-changes. **Credentials and past requests** has a key of its own, which they leave alone.
+changes.
 
 ## The controls
 
@@ -58,9 +56,11 @@ grouped any way, and the Sessions tab grouped by **Group** or **Agent**. They ta
 and are kept with the folds.
 
 - **The thread list** puts them in the row just above the first header, before the count of threads
-  at its right end (`Chips.tsx`'s `end`), a row that always shows and wraps by design. Its head has
-  no room: its one row of icons is measured to fit a phone 320 pixels wide by touch, with words from
-  44rem, and browser tests hold both (`styles.css` `.list-head`, `operator.spec.ts`).
+  at its right end, wherever the count shows: beside the chips by touch, beside **Select all** with
+  a pointer. That row wraps by design; at a phone's width with chips on, the buttons and the count
+  take a line of their own. Its head has no room: its one row of icons is measured to fit a phone
+  320 pixels wide by touch, with words from 44rem, and browser tests hold both (`styles.css`
+  `.list-head`, `operator.spec.ts`).
 - **The Sessions tab**, whose head holds only **Sort** and **Group**, puts them in its head beside
   **Group**, as `HeadButton`s with their icons alone.
 
@@ -90,10 +90,13 @@ to the open row whenever focus is on no row, so a header button reached by Tab m
 - `h` and Left on an unfolded header fold it; on a folded one, or on a row, move to its header, and
   at the top level do nothing.
 - `z` then `a` folds or unfolds the current header, or a row's header, moving focus to it first.
+- `h`, `l`, `z` then `a`, and `o` act once per press, so a held key cannot fold several levels; `j`
+  and `k` repeat. The arrows act only without Shift, which stays the browser's.
 - `z` then `m` folds all, and `z` then `r` unfolds all, as the controls do, the second key within
   the time the `g` prefix allows.
 - `o` on a header folds or unfolds it, as `Enter` on its button does; on a row it opens it as today.
-- On a header, `x`, `I`, and `U` do nothing, and `n` and `N` search from the header's place (K7).
+- On a header, `x` does nothing, and `I` and `U` mark the selection when there is one and do nothing
+  otherwise, never the open thread; `n` and `N` search from the header's place (K7).
 
 Each key acts through the header's own button and its `toggle`, so a fold from the keyboard is kept
 as one by click (F3). With the open row folded away, `j` from the thread beside the list starts from
@@ -145,9 +148,8 @@ None: the change is the web UI's own presentation and keys, and what the browser
 
 ## Testing
 
-- Unit: `useFolds` with a starting default, its exceptions, fold all and unfold all, a name kept
-  through them, an old key's set read as before (the inverted key included), and the record's two
-  shapes.
+- Unit: `useFolds` with its default and exceptions, fold all and unfold all, a name kept through
+  them, an old key's set read as before, and the record's two shapes.
 - Component, on each list: the stops in order through nested headers; the current stop from a
   header's link and from a row's checkbox; `h`, `l`, Left, and Right on a folded and unfolded header
   and on a row; the `z` keys; `o` on a header; `x`, `I`, `U`, `n`, and `N` on a header; focus moved

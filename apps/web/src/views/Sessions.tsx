@@ -7,7 +7,18 @@ import { loadGroupsAndTags, PaletteProvider } from "../organizing.tsx";
 import { useShortcuts } from "../keyboard.tsx";
 import { correctPoppedEntry, navigate, useLocation } from "../router.tsx";
 import { matchRoute } from "../routes.ts";
-import { openRow, stepRow } from "./row-keys.ts";
+import {
+  currentStop,
+  fold,
+  foldTree,
+  open as openStop,
+  sessionRows,
+  step,
+  stopsOf,
+  toggle,
+  unfold,
+} from "./row-keys.ts";
+import type { WholeFolds } from "./list-head.tsx";
 import { type SessionsView, sessionsQuery, sessionsViewOf } from "./sessions/arrangement.ts";
 import { SessionGroupPicker, TagsSetter } from "./sessions/GroupsAndTags.tsx";
 import { NewThreadSheet } from "./sessions/NewThreadSheet.tsx";
@@ -17,6 +28,7 @@ import {
   type Organizing,
   SessionFolds,
   SessionsHead,
+  wholeFolds,
   WaitingFold,
 } from "./sessions/SessionFolds.tsx";
 import { NoSession, SessionPane } from "./sessions/SessionPane.tsx";
@@ -58,14 +70,16 @@ import { Panes, useSideBySide } from "./side-by-side.tsx";
 // Every chip that stands for threads, the names of groups, agents and
 // sessions among them, links to those threads on the thread list, and
 // following one never folds anything; a header's chevron folds it, as a
-// click on the rest of its bar does. The view reads every session and every
-// registration waiting before it shows any, so it arranges them whole. It
-// refreshes as every view does. The operator's groups and tags load beside
-// the sessions, for their colors and the groups' order; a session's group
-// and an agent's or a session's tags are picked from their options menus,
-// each pick applied at once. This browser keeps the groups and agents it
-// folds. What a fold hides is not loaded, so a session's log loads and is
-// read only while the session is open.
+// click on the rest of its bar does, and while the sessions fold under
+// headers, the head's Fold all and Unfold all fold and unfold every group
+// and agent. The view reads every session and every registration waiting
+// before it shows any, so it arranges them whole. It refreshes as every view
+// does. The operator's groups and tags load beside the sessions, for their
+// colors and the groups' order; a session's group and an agent's or a
+// session's tags are picked from their options menus, each pick applied at
+// once. This browser keeps the groups and agents it folds. What a fold hides
+// is not loaded, so a session's log loads and is read only while the session
+// is open.
 
 // What is open from the rows: a session, or a registration waiting.
 export type OpenFromRows =
@@ -118,6 +132,7 @@ export function Sessions({
     refreshSessions();
     refreshKnown();
   };
+  const whole = wholeFolds(view);
   // The session the new-thread sheet is open on, as it was when the sheet
   // opened or as the session open last read it on its own since, and the
   // control focus returns to when it closes. The sheet follows the session as
@@ -164,7 +179,7 @@ export function Sessions({
   const searchBox = useRef<HTMLInputElement>(null);
   const rows = (
     <>
-      <RowKeys searchBox={searchBox} />
+      <RowKeys searchBox={searchBox} whole={whole} />
       {open === undefined && <PageHeading visuallyHidden>Sessions</PageHeading>}
       <SessionSearch box={searchBox} leave={leaveSearch} />
       {/* What fails to load of the registrations waiting says so, with a
@@ -188,7 +203,7 @@ export function Sessions({
           )}
         </>
       )}
-      <section aria-labelledby="agents-heading">
+      <section aria-labelledby="agents-heading" {...foldTree}>
         <h2 id="agents-heading">Agents</h2>
         <Loadable
           data={loaded ? sessions.data : undefined}
@@ -203,7 +218,7 @@ export function Sessions({
               </p>
             ) : (
               <>
-                <SessionsHead view={view} choose={choose} />
+                <SessionsHead view={view} choose={choose} whole={whole} />
                 {/* The groups and tags color the view and give the groups'
                     order, so a failed load of them says so, with a retry. */}
                 {known.failure !== undefined && (
@@ -332,30 +347,37 @@ function useKeptArrangement(sideBySide: boolean, arranged: string): void {
   }, [sideBySide, arranged]);
 }
 
-// The rows' leading controls on the page, in order, each its row's chevron,
-// a session's or a registration's: a row under a folded header is not
-// rendered, so not among them.
-const rowLeads = () => Array.from(document.querySelectorAll<HTMLElement>(".session-lead"));
-
 // leaveSearch moves focus out of the search into the rows: onto the row of
-// what is open beside them, or else the first row, or, with no row, the
-// page's heading, so the rows' keys go on from there.
+// what is open beside them, or else the first header or row, or, with
+// neither, the page's heading, so the rows' keys go on from there.
 function leaveSearch(): void {
-  const leads = rowLeads();
-  const open = leads.find((lead) => lead.getAttribute("aria-current") === "page");
-  (open ?? leads[0] ?? document.querySelector<HTMLElement>("h1"))?.focus();
+  const stops = stopsOf(sessionRows);
+  const to = stops[currentStop(stops, sessionRows)] ?? stops[0];
+  (to ?? document.querySelector<HTMLElement>("h1"))?.focus();
 }
 
 // RowKeys gives the rows' keyboard shortcuts their actions while the rows
-// are mounted: moving from row to row, opening what the row holding focus
-// stands for, as following its chevron does (row-keys.ts), and finding a
+// are mounted: moving through the headers and rows, opening what the row
+// holding focus stands for, as following its chevron does, folding and
+// unfolding the header holding focus (row-keys.ts), while the sessions fold
+// under headers, folding and unfolding them all (whole), and finding a
 // session by name in the search box, selecting what it holds.
-function RowKeys({ searchBox }: { searchBox: RefObject<HTMLInputElement | null> }) {
-  const row = ".session-row";
+function RowKeys({
+  searchBox,
+  whole,
+}: {
+  searchBox: RefObject<HTMLInputElement | null>;
+  whole: WholeFolds | undefined;
+}) {
   useShortcuts("Session list", {
-    nextSession: () => stepRow(rowLeads(), row, 1),
-    previousSession: () => stepRow(rowLeads(), row, -1),
-    openSession: () => openRow(rowLeads(), row),
+    nextSession: () => step(sessionRows, 1),
+    previousSession: () => step(sessionRows, -1),
+    openSession: () => openStop(sessionRows),
+    unfoldSessionHeader: () => unfold(sessionRows),
+    foldSessionHeader: () => fold(sessionRows),
+    toggleSessionHeader: () => toggle(sessionRows),
+    foldAllSessions: () => whole?.foldAll(),
+    unfoldAllSessions: () => whole?.unfoldAll(),
     findSession: () => {
       searchBox.current?.focus();
       searchBox.current?.select();

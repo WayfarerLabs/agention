@@ -87,6 +87,9 @@ export const listWidthServerName = "List width";
 // delivers the log to standard output.
 export const auditServerName = "Audit";
 
+// The name of the server the folding tests start for themselves.
+export const foldingServerName = "Folding";
+
 // The name of the server the README's screenshots are taken of.
 export const screenshotsServerName = "Agention";
 
@@ -261,6 +264,7 @@ export const test = base.extend<
     holdingServer: Agention;
     listWidthServer: Agention;
     auditServer: Agention;
+    foldingServer: Agention;
     screenshotsServer: Agention;
   }
 >({
@@ -289,6 +293,7 @@ export const test = base.extend<
   listWidthServer: [serving(listWidthServerName), { scope: "worker" }],
 
   auditServer: [serving(auditServerName, ["--audit-stdout"]), { scope: "worker" }],
+  foldingServer: [serving(foldingServerName), { scope: "worker" }],
   screenshotsServer: [serving(screenshotsServerName), { scope: "worker" }],
   launchOptions: [
     async ({ certificate }, use) => {

@@ -3,8 +3,10 @@ import { forget, keep, read } from "./storage.ts";
 
 // What the operator keeps on one device, in the browser's storage: the
 // choices they make. A browser that holds no choice, or refuses storage,
-// gives the default; a choice it cannot keep still holds while the page is
-// open. Drafts the server has not confirmed yet are kept by drafts/device.ts.
+// gives the default; a choice it cannot keep still holds while the view that
+// made it is shown, and a fold, or what Fold all or Unfold all did, while the
+// page is open. Drafts the server has not confirmed yet are kept by
+// drafts/device.ts.
 
 function readChoice(key: string): boolean | undefined {
   const value = read(key);
@@ -13,17 +15,6 @@ function readChoice(key: string): boolean | undefined {
 
 function keepChoice(key: string, value: boolean): void {
   keep(key, String(value));
-}
-
-// readNames reads a list of names kept as JSON. What is not one, a value
-// another release or the operator left, counts as none.
-function readNames(key: string): string[] {
-  try {
-    const value: unknown = JSON.parse(read(key) ?? "[]");
-    return Array.isArray(value) ? value.filter((each) => typeof each === "string") : [];
-  } catch {
-    return [];
-  }
 }
 
 // useDeviceChoice gives the choice kept under key, or fallback, and a way to
@@ -57,74 +48,167 @@ export function useDeviceOption<T extends string>(
   return [value, choose];
 }
 
-// The names kept under each key while the page shows them, one set for every
-// hook reading the key, so that two parts of a page keeping names under one
-// key, as the sessions view's group heads do, see and keep each other's:
-// read from storage once something on the page first reads them, and let go
-// once nothing does, so the next to read them reads storage afresh.
-const keptNames = new Map<string, { names: ReadonlySet<string>; listeners: Set<() => void> }>();
+// What a view's headers fold to, as the operator leaves them.
+type FoldState = "folded" | "unfolded";
 
-function namesUnder(key: string) {
-  let kept = keptNames.get(key);
+// The folds kept under one key: the state every header takes, and the names
+// of the headers that differ from it, as the operator folded or unfolded
+// each on its own.
+interface FoldRecord {
+  all: FoldState;
+  except: ReadonlySet<string>;
+}
+
+const foldStates = new Set<unknown>(["folded", "unfolded"] satisfies FoldState[]);
+
+const stringsOf = (value: unknown[]) => value.filter((each) => typeof each === "string");
+
+// readFolds reads the folds kept under key, which this browser's storage
+// holds in one of two shapes: while every header takes the state headers
+// start in, unfolded, the names folded alone, as a plain list; once Fold all
+// set every header folded, an object holding that state and the names
+// unfolded since. A list is the shape every release before Fold all kept,
+// so the names an older release kept keep their meaning. What is neither, a
+// value another release or the operator left, counts as no names, every
+// header unfolded.
+function readFolds(key: string): FoldRecord {
+  const none = { all: "unfolded" as const, except: new Set<string>() };
+  try {
+    const value: unknown = JSON.parse(read(key) ?? "[]");
+    if (Array.isArray(value)) {
+      return { all: "unfolded", except: new Set(stringsOf(value)) };
+    }
+    if (typeof value !== "object" || value === null) {
+      return none;
+    }
+    const { all, except } = value as { all?: unknown; except?: unknown };
+    return foldStates.has(all) && Array.isArray(except)
+      ? { all: all as FoldState, except: new Set(stringsOf(except)) }
+      : none;
+  } catch {
+    return none;
+  }
+}
+
+// keepFolds keeps folds in the shape readFolds reads: a plain list while
+// every header takes the state headers start in, which an older release
+// reads as it always did. An older release reads the object as no names,
+// every header unfolded, and its next fold writes a plain list back; nothing
+// worse follows. It says whether the browser kept them.
+function keepFolds(key: string, folds: FoldRecord): boolean {
+  const except = [...folds.except];
+  return keep(key, JSON.stringify(folds.all === "unfolded" ? except : { all: folds.all, except }));
+}
+
+// The folds kept under each key while the page shows them, one record for
+// every hook reading the key, so that two parts of a page keeping folds
+// under one key, as the sessions view's group heads do, see and keep each
+// other's: read from storage once something on the page first reads them,
+// and let go once nothing does, so the next to read them reads storage
+// afresh. A record whose latest change the browser refused to keep (unkept)
+// is never let go, so that change holds for as long as the page is open,
+// though nothing reads it for a while, as when Fold all folds away every
+// header that read it, or comes before the list it folds has loaded.
+interface Kept {
+  folds: FoldRecord;
+  listeners: Set<() => void>;
+  unkept: boolean;
+}
+
+const keptFolds = new Map<string, Kept>();
+
+function foldsUnder(key: string): Kept {
+  let kept = keptFolds.get(key);
   if (kept === undefined) {
-    kept = { names: new Set(readNames(key)), listeners: new Set() };
-    keptNames.set(key, kept);
+    kept = { folds: readFolds(key), listeners: new Set(), unkept: false };
+    keptFolds.set(key, kept);
   }
   return kept;
 }
 
-// useDeviceNames gives the names kept under key, none by default, and a way
-// to change and keep them, from the names as they stand then.
-function useDeviceNames(
-  key: string,
-): [ReadonlySet<string>, (change: (names: ReadonlySet<string>) => ReadonlySet<string>) => void] {
+// changeFolds changes the folds kept under a key and keeps them, telling
+// every part of the page reading them. With none reading them, it changes
+// what storage holds alone, or, should the browser refuse it, what the page
+// holds.
+function changeFolds(key: string, next: (folds: FoldRecord) => FoldRecord): void {
+  const kept = keptFolds.get(key);
+  const folds = next(kept?.folds ?? readFolds(key));
+  const unkept = !keepFolds(key, folds);
+  if (kept === undefined) {
+    if (unkept) {
+      keptFolds.set(key, { folds, listeners: new Set(), unkept });
+    }
+    return;
+  }
+  kept.folds = folds;
+  kept.unkept = unkept;
+  for (const listener of [...kept.listeners]) {
+    listener();
+  }
+}
+
+const isFolded = ({ all, except }: FoldRecord, name: string) =>
+  (all === "folded") !== except.has(name);
+
+// Folds are what this browser folded, or unfolded, of a view's headers, by
+// name, such as the thread list's groups, kept under one key: whether a
+// header is folded, and a way to flip it. Every Folds of one key holds the
+// same folds.
+export interface Folds {
+  folded(name: string): boolean;
+  toggle(name: string): void;
+}
+
+// useFolds gives the folds kept under key, every header starting unfolded
+// until the operator folds it, or Fold all folds them all.
+export function useFolds(key: string): Folds {
   const subscribe = useCallback(
     (listener: () => void) => {
-      const kept = namesUnder(key);
+      const kept = foldsUnder(key);
       kept.listeners.add(listener);
       return () => {
         kept.listeners.delete(listener);
-        if (kept.listeners.size === 0 && keptNames.get(key) === kept) {
-          keptNames.delete(key);
+        if (kept.listeners.size === 0 && !kept.unkept && keptFolds.get(key) === kept) {
+          keptFolds.delete(key);
         }
       };
     },
     [key],
   );
-  const names = useSyncExternalStore(subscribe, () => namesUnder(key).names);
-  const change = (next: (names: ReadonlySet<string>) => ReadonlySet<string>) => {
-    const kept = namesUnder(key);
-    kept.names = next(kept.names);
-    keep(key, JSON.stringify([...kept.names]));
-    for (const listener of [...kept.listeners]) {
-      listener();
-    }
-  };
-  return [names, change];
-}
-
-// Folds are what this browser folded, or unfolded, of a view's headers, by
-// name, such as the thread list's groups: whether it holds a name, and a way
-// to flip it, which the browser keeps under key. Every Folds of one key holds
-// the same names.
-export interface Folds {
-  has(name: string): boolean;
-  toggle(name: string): void;
-}
-
-export function useFolds(key: string): Folds {
-  const [names, change] = useDeviceNames(key);
+  const folds = useSyncExternalStore(subscribe, () => foldsUnder(key).folds);
   return {
-    has: (name) => names.has(name),
+    folded: (name) => isFolded(folds, name),
     toggle: (name) =>
-      change((current) => {
-        const next = new Set(current);
+      changeFolds(key, ({ all, except }) => {
+        const next = new Set(except);
         if (!next.delete(name)) {
           next.add(name);
         }
-        return next;
+        return { all, except: next };
       }),
   };
+}
+
+// setAllUnder folds or unfolds every header kept under a key, those that
+// arrive later included, as Fold all and Unfold all do, but for the names
+// kept, whose headers keep the state they had.
+function setAllUnder(key: string, all: FoldState, keeping: readonly string[]): void {
+  changeFolds(key, (current) => ({
+    all,
+    except: new Set(keeping.filter((name) => isFolded(current, name) !== (all === "folded"))),
+  }));
+}
+
+export const foldAllUnder = (key: string, keeping: readonly string[] = []) =>
+  setAllUnder(key, "folded", keeping);
+
+export const unfoldAllUnder = (key: string, keeping: readonly string[] = []) =>
+  setAllUnder(key, "unfolded", keeping);
+
+// forgetHeldFolds has the page read every key's folds from storage afresh,
+// for tests that refuse storage, whose changes the page would otherwise hold.
+export function forgetHeldFolds(): void {
+  keptFolds.clear();
 }
 
 // Whether this device receives notifications, as the operator left it here:

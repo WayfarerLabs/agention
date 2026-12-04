@@ -1007,25 +1007,34 @@ legend {
 }
 
 /* How many threads the filters keep, last in the row just above the first
-   thread, the chips' or the one holding Select all, and pushed to its right
-   end. Its box keeps one width, blank while it loads or showing a count, so
-   nothing before it moves and the row wraps the same either way: twelve
-   digits' width, which holds "9999 threads" with room to spare in the fonts
-   measured (Lato, DejaVu Sans, Arial, and Roboto); a count of five digits or
-   more may widen it. Where the row has no room left for it, it wraps to the
-   right end of a line of its own. It is a line tall even while blank, so the
-   list beneath does not shift: 1lh, after 1.5em, the body's line height, for
-   a browser without the lh unit. */
+   thread, the chips' or the one holding Select all. Its box keeps one width,
+   blank while it loads or showing a count, so nothing before it moves and the
+   row wraps the same either way: twelve digits' width, which holds "9999
+   threads" with room to spare in the fonts measured (Lato, DejaVu Sans,
+   Arial, and Roboto); a count of five digits or more may widen it. It is a
+   line tall even while blank, so the list beneath does not shift: 1lh, after
+   1.5em, the body's line height, for a browser without the lh unit. */
 .list-total {
   flex: none;
   min-width: 12ch;
   min-height: 1.5em;
   min-height: 1lh;
-  margin: 0 0 0 auto;
+  margin: 0;
   color: var(--color-muted);
   font-size: var(--text-small);
   font-variant-numeric: tabular-nums;
   text-align: end;
+}
+
+/* The count, and grouped, Fold all and Unfold all just before it, kept
+   together and pushed to the row's right end. Where the row has no room left
+   for them, they wrap as one to the right end of a line of their own. */
+.list-end {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-2);
+  margin-left: auto;
 }
 
 button.chip,

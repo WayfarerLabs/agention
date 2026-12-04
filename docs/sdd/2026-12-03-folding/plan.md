@@ -12,24 +12,24 @@
 
 ## P1: Build
 
-- [ ] `useFolds` with a starting default from its caller, the names that differ from it, `foldAll`
-      and `unfoldAll`, the record's two shapes, and every kept set read as it reads today, the
-      inverted key's caller passing folded.
-- [ ] **Fold all** and **Unfold all** as icon buttons in the thread list's count row and the
+- [x] `useFolds` keeping a default and the names that differ from it, Fold all and Unfold all over
+      the same store, the record's two shapes, and every kept set read as it reads today. (#268)
+- [x] **Fold all** and **Unfold all** as icon buttons in the thread list's count row and the
       Sessions tab's head, with their two icons, reaching the tree's keys and keeping **Waiting for
-      approval** as it was.
-- [ ] The stops and the one current stop: the headers' buttons and the rows' leads in the page's
+      approval** as it was. (#268)
+- [x] The stops and the one current stop: the headers' buttons and the rows' leads in the page's
       order, moved through by `j`, `k`, Down, and Up on both lists; `row-keys.ts` falling back to
-      the open row only with focus on neither a header nor a row.
-- [ ] `h`, `l`, Left, and Right on headers and rows; `o` on a header; `z` with `m`, `r`, and `a`;
-      `x`, `I`, `U`, `n`, and `N` on a header; the arrows acting on a stop alone.
-- [ ] Focus moved in the fold's toggle path before a fold hides it.
-- [ ] The keys in `keyboard.tsx`'s table, so `?`, Settings, and the off switch cover them.
+      the open row only with focus on neither a header nor a row. (#268)
+- [x] `h`, `l`, Left, and Right on headers and rows; `o` on a header; `z` with `m`, `r`, and `a`;
+      `x`, `I`, `U`, `n`, and `N` on a header; the arrows acting on a stop alone. (#268)
+- [x] Focus moved in the fold's toggle path before a fold hides it. (#268)
+- [x] The keys in `keyboard.tsx`'s table, so `?`, Settings, and the off switch cover them. (#268)
 - [ ] Tests at the HLA's "Testing" levels; gates and CI pass.
-- [ ] Docs: `docs/web-ui.md` (the grouped list, the Sessions tab, and "Keyboard shortcuts");
+- [x] Docs: `docs/web-ui.md` (the grouped list, the Sessions tab, and "Keyboard shortcuts");
       `docs/architecture.md` "What the browser keeps" (folds) and "Keyboard shortcuts" (the current
       stop, reaching across, and the arrows); and the screenshots in `docs/images/` that show a
-      list's head, retaken.
+      list's head, retaken. No screenshot shows a grouped list or the Sessions tab, so none changed.
+      (#268)
 
 Done when: the FRD's definition of done holds in Chromium and on the staging server.
 

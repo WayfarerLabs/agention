@@ -1,59 +1,60 @@
 import { useShortcuts } from "../../keyboard.tsx";
-import { currentRow, openRow, stepRow } from "../row-keys.ts";
+import {
+  currentStop,
+  fold,
+  open,
+  step,
+  stopsOf,
+  threadRows,
+  toggle as toggleHeader,
+  unfold,
+} from "../row-keys.ts";
 import type { MarkKey } from "./ListBar.tsx";
-import { needsYou, rowLinks } from "./ThreadRow.tsx";
+import { needsYou } from "./ThreadRow.tsx";
 
-// The thread list's keyboard shortcuts. The current row is the row holding
-// focus, on its link, its checkbox, or its pull request or branch, or else,
-// side by side, the row of the thread open beside the list; o opens only the
-// row holding focus (row-keys.ts). Selecting threads to act on together
-// (selection.tsx) is apart from this: x selects the current row's thread, and
-// I and U mark read or unread the threads selected, or with none, the
-// current row's.
+// The thread list's keyboard shortcuts. They stop at every header shown and
+// every row, and the current one is the header or row holding focus, on its
+// link, its checkbox, or its pull request or branch, or else, side by side,
+// the row of the thread open beside the list; o, h, l, and z then a act only
+// on the header or row holding focus (row-keys.ts). Selecting threads to act
+// on together (selection.tsx) is apart from this: x selects the current
+// row's thread, and I and U mark read or unread the threads selected, or with
+// none, the current row's; on a header, which holds no one thread, x does
+// nothing, and I and U act only on a selection.
 
-const row = ".thread-row";
-const current = (links: HTMLAnchorElement[]) => currentRow(links, row);
-const step = (by: 1 | -1) => stepRow(rowLinks(), row, by);
-
-// seek moves focus to the next row, or the previous, whose thread is
-// unread or blocked on the operator, going round past either end.
+// seek moves focus to the next row, or the previous, whose thread is unread
+// or blocked on the operator, from the current header or row, going round
+// past either end.
 function seek(by: 1 | -1): void {
-  const links = rowLinks();
-  const at = current(links);
-  // From before the first row going on, or from the first going back, so
-  // the last row comes first.
+  const stops = stopsOf(threadRows);
+  const at = currentStop(stops, threadRows);
+  // From before the first going on, or from the first going back, so the
+  // last comes first.
   const from = at !== -1 ? at : by === 1 ? -1 : 0;
-  for (let count = 1; count <= links.length; count += 1) {
-    const link = links[(((from + by * count) % links.length) + links.length) % links.length];
-    if (link !== undefined && needsYou(link)) {
-      link.focus();
+  for (let count = 1; count <= stops.length; count += 1) {
+    const stop = stops[(((from + by * count) % stops.length) + stops.length) % stops.length];
+    if (stop instanceof HTMLAnchorElement && needsYou(stop)) {
+      stop.focus();
       return;
     }
   }
 }
 
-// open opens the thread of the row holding focus, as following its link
-// does.
-const open = () => openRow(rowLinks(), row);
-
-// The current row's thread, by its key, if a row is current.
-function currentKey(): string | undefined {
-  const links = rowLinks();
-  return links[current(links)]?.dataset.thread;
-}
-
 // What the thread list's shortcuts act through, beyond its rows: search opens
 // the list's search, filters its sheet of filters, and sort and grouping the
 // choice of its order and of its grouping, as their controls in the list's
-// head do; toggle selects or unselects a thread by its key, as the current
-// row's checkbox does; and mark marks read or unread, as the bar at the
-// list's foot does, the threads selected, or with none, the current row's
-// thread, by its key.
+// head do; foldAll and unfoldAll fold and unfold all of its headers, as Fold
+// all and Unfold all do; toggle selects or unselects a thread by its key, as
+// the current row's checkbox does; and mark marks read or unread, as the bar
+// at the list's foot does, the threads selected, or with none, the current
+// row's thread, by its key.
 export interface ListKeys {
   search: () => void;
   filters: () => void;
   sort: () => void;
   grouping: () => void;
+  foldAll: () => void;
+  unfoldAll: () => void;
   toggle: (key: string) => void;
   mark: MarkKey;
 }
@@ -65,15 +66,29 @@ export function useListShortcuts({
   filters,
   sort,
   grouping,
+  foldAll,
+  unfoldAll,
   toggle,
   mark,
 }: ListKeys): void {
+  // The current row's thread, by its key: none on a header, which holds no
+  // one thread, so there x does nothing, and I and U mark the threads
+  // selected, if any, and else nothing.
+  const currentKey = () => {
+    const stops = stopsOf(threadRows);
+    return stops[currentStop(stops, threadRows)]?.dataset.thread;
+  };
   useShortcuts("Thread list", {
-    nextThread: () => step(1),
-    previousThread: () => step(-1),
+    nextThread: () => step(threadRows, 1),
+    previousThread: () => step(threadRows, -1),
     nextNeeding: () => seek(1),
     previousNeeding: () => seek(-1),
-    openThread: open,
+    openThread: () => open(threadRows),
+    unfoldHeader: () => unfold(threadRows),
+    foldHeader: () => fold(threadRows),
+    toggleHeader: () => toggleHeader(threadRows),
+    foldAll,
+    unfoldAll,
     toggleSelected: () => {
       const key = currentKey();
       if (key !== undefined) {
