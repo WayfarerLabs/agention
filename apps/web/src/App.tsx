@@ -91,8 +91,12 @@ function Shell() {
     }
     refreshDevice(csrf).catch(() => undefined);
     // Old format (agention#218): drafts under old keys move first.
+    let active = true;
     let later: number | undefined;
     const retry = () => {
+      if (!active) {
+        return;
+      }
       window.clearTimeout(later);
       later = window.setTimeout(() => void retryCopies(csrf), retryAgain);
       return retryCopies(csrf);
@@ -101,6 +105,7 @@ function Shell() {
     const online = () => void retry();
     window.addEventListener("online", online);
     return () => {
+      active = false;
       window.clearTimeout(later);
       window.removeEventListener("online", online);
     };

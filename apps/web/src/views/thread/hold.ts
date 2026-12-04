@@ -135,18 +135,21 @@ export function useHold({
   const [refusedThrough, setRefusedThrough] = useState<number>();
   const latest = Math.max(last, refusedThrough ?? 0);
   const newest = point ?? shown;
-  const latestNow = useRef(latest);
-  latestNow.current = latest;
+  const lastNow = useRef(last);
+  lastNow.current = last;
 
   // A draft loaded from elsewhere brings its own point and time, as one the
-  // page opens on does.
+  // page opens on does; any pending Show warning or stale-send refusal
+  // belonged to the draft it replaced.
   useEffect(
     () =>
       holder.listen({
         replaced: (to) => {
+          setShowing(undefined);
+          setRefusedThrough(undefined);
           if (!isEmptyThreadDraft(to)) {
             setAsOf(asOfDraft(to));
-            setPoint(Math.min(to.basis, latestNow.current));
+            setPoint(Math.min(to.basis, lastNow.current));
           }
         },
       }),

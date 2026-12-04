@@ -46,9 +46,10 @@ export interface Resource<T> {
 // older request never overwrites a newer one's result. Each view loads one
 // thing for its whole life: the shell mounts a view afresh for each route.
 //
-// load is given a signal that aborts once an ending starts, which a load that
-// asks more than once passes on, so it stops before it asks again. A load
-// stopped that way fails quietly.
+// load is given a signal that aborts when an ending starts, a newer refresh
+// supersedes it, or the view unmounts, which a load that asks more than once
+// passes on so it stops before asking again. A load stopped that way fails
+// quietly.
 export function useResource<T>(load: (signal: AbortSignal) => Promise<T>): Resource<T> {
   const [state, setState] = useState<{ data?: T; failure?: unknown }>({});
   const [loading, setLoading] = useState(true);
@@ -59,46 +60,67 @@ export function useResource<T>(load: (signal: AbortSignal) => Promise<T>): Resou
   // The sequence of the load whose data is shown, 0 before any.
   const shown = useRef(0);
   const running = useRef(0);
+  const controller = useRef<AbortController>(undefined);
+  const latest = useRef<Promise<boolean>>(undefined);
+  const mounted = useRef(true);
   const onFailure = useUnauthenticatedCheck();
   const { askSignal } = useSession();
 
   const refresh = useCallback(() => {
-    const signal = askSignal();
-    if (signal.aborted) {
+    const ask = askSignal();
+    if (ask.aborted || !mounted.current) {
       return Promise.resolve(false);
     }
+    controller.current?.abort();
+    const own = new AbortController();
+    controller.current = own;
+    const signal = AbortSignal.any([ask, own.signal]);
     const sequence = ++started.current;
     running.current++;
     setLoading(true);
-    return loadRef
-      .current(signal)
-      .then(
-        (data) => {
-          if (sequence > applied.current) {
-            applied.current = sequence;
-            shown.current = sequence;
-            setState({ data });
-          }
-          return shown.current >= sequence;
-        },
-        (failure: unknown) => {
-          if (!signal.aborted && sequence > applied.current) {
-            applied.current = sequence;
-            setState((current) => ({ ...current, failure }));
-            onFailure(failure);
-          }
-          return shown.current >= sequence;
-        },
-      )
-      .finally(() => {
+    const run: Promise<boolean> = loadRef.current(signal).then(
+      (data) => {
         running.current--;
-        if (sequence === started.current) {
+        if (mounted.current && sequence === started.current) {
           setLoading(false);
         }
-      });
+        if (mounted.current && sequence > applied.current) {
+          applied.current = sequence;
+          shown.current = sequence;
+          setState({ data });
+        }
+        return shown.current >= sequence;
+      },
+      (failure: unknown) => {
+        running.current--;
+        if (mounted.current && sequence === started.current) {
+          setLoading(false);
+        }
+        if (mounted.current && !signal.aborted && sequence > applied.current) {
+          applied.current = sequence;
+          setState((current) => ({ ...current, failure }));
+          onFailure(failure);
+        }
+        const next = latest.current;
+        if (
+          mounted.current &&
+          own.signal.aborted &&
+          !ask.aborted &&
+          sequence < started.current &&
+          next !== undefined &&
+          next !== run
+        ) {
+          return next.then(() => shown.current >= sequence);
+        }
+        return shown.current >= sequence;
+      },
+    );
+    latest.current = run;
+    return run;
   }, [onFailure, askSignal]);
 
   useEffect(() => {
+    mounted.current = true;
     refresh();
     const poll = () => {
       if (document.visibilityState === "visible" && running.current === 0) {
@@ -109,6 +131,8 @@ export function useResource<T>(load: (signal: AbortSignal) => Promise<T>): Resou
     window.addEventListener("focus", poll);
     document.addEventListener("visibilitychange", poll);
     return () => {
+      mounted.current = false;
+      controller.current?.abort();
       window.clearInterval(timer);
       window.removeEventListener("focus", poll);
       document.removeEventListener("visibilitychange", poll);

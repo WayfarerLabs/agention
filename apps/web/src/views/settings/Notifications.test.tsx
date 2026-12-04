@@ -132,4 +132,45 @@ describe("Settings' notifications", () => {
       ).disabled,
     ).toBe(false);
   });
+
+  it("does not attach a permission listener after unmounting before permissions.query settles", async () => {
+    let resolveQuery: ((status: PermissionStatus) => void) | undefined;
+    const addEventListener = vi.fn();
+    const removeEventListener = vi.fn();
+    vi.stubGlobal("PushManager", class {});
+    vi.stubGlobal("Notification", { permission: "default" });
+    Object.defineProperty(navigator, "serviceWorker", {
+      configurable: true,
+      value: {
+        getRegistration: () => Promise.resolve(undefined),
+        ready: new Promise(() => undefined),
+      },
+    });
+    Object.defineProperty(navigator, "permissions", {
+      configurable: true,
+      value: {
+        query: () =>
+          new Promise<PermissionStatus>((resolve) => {
+            resolveQuery = resolve;
+          }),
+      },
+    });
+    try {
+      serve({});
+      const rendered = renderAt("/settings/notifications");
+      await waitFor(() => expect(resolveQuery).toBeDefined());
+      rendered.unmount();
+      resolveQuery?.({
+        state: "denied",
+        addEventListener,
+        removeEventListener,
+      } as unknown as PermissionStatus);
+      await Promise.resolve();
+      expect(addEventListener).not.toHaveBeenCalled();
+    } finally {
+      Reflect.deleteProperty(navigator, "permissions");
+      Reflect.deleteProperty(navigator, "serviceWorker");
+      vi.unstubAllGlobals();
+    }
+  });
 });
