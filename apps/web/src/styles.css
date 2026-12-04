@@ -902,6 +902,56 @@ legend {
   margin: var(--space-1) 0 0;
 }
 
+/* The Sessions tab's search, at the top of its rows: the box, after the chip
+   of an agent picked, with why the text cannot search beneath, and its
+   suggestions lying over the rows below, as an open menu does. */
+.session-search {
+  position: relative;
+  margin: 0 0 var(--space-3);
+}
+
+.session-search-field {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.session-search-field input {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.session-search-field .chip {
+  flex: none;
+}
+
+.session-search .field-error {
+  margin: var(--space-1) 0 0;
+}
+
+.session-search-popup {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  left: 0;
+  z-index: var(--layer-menu);
+  max-height: min(24rem, 60vh);
+  overflow-y: auto;
+  padding: var(--space-1);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  background: var(--color-surface);
+  box-shadow: 0 4px 16px rgb(0 0 0 / 0.18);
+}
+
+.session-search-popup[hidden] {
+  display: none;
+}
+
+.session-search-popup p {
+  margin: var(--space-1) var(--space-2);
+}
+
 /* A part of where a thread is, its agent, session or topic, is marked by a
    badge: a tinted square holding the part's letter, sized to the text
    beside it. Within a chip or a group's header, already tinted, the square
@@ -1338,7 +1388,6 @@ button.picker[aria-expanded="true"] .icon {
 }
 
 .threads,
-.registrations,
 .passkeys,
 .api-keys,
 .audit-sinks,
@@ -3343,9 +3392,8 @@ button.older[aria-disabled="true"] {
   opacity: 0.6;
 }
 
-/* Registrations, passkeys, API keys, audit sinks and devices */
+/* Passkeys, API keys, audit sinks, devices, and credentials' codes */
 
-.registration,
 .passkey,
 .api-key,
 .audit-sink,
@@ -3431,31 +3479,6 @@ button.older[aria-disabled="true"] {
 
 .decision .actions button {
   overflow-wrap: anywhere;
-}
-
-.registration-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: var(--space-2);
-}
-
-.state {
-  padding: 0.125rem var(--space-2);
-  border-radius: 999px;
-  background: var(--color-surface-2);
-  font-size: var(--text-tag);
-}
-
-.state.success {
-  background: var(--color-success-bg);
-  color: var(--color-success);
-}
-
-.state.danger {
-  background: var(--color-danger-bg);
-  color: var(--color-danger);
 }
 
 /* Markdown */

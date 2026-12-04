@@ -5083,6 +5083,186 @@
         }
       }
     },
+    "/api/sessions/names": {
+      "get": {
+        "operationId": "apiFindSessionNames",
+        "summary": "Find agents and sessions by part of their names, those whose names start with it first",
+        "description": "Reaches every agent and session, those the sessions view leaves out of an agent's sessions included. The agent's name and a slash before the text narrow it to that agent's sessions.",
+        "tags": [
+          "api"
+        ],
+        "security": [
+          {
+            "apiKey": [
+              "sessions:read"
+            ]
+          },
+          {
+            "signedRequest": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/generalApiVersion"
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "required": false,
+            "description": "Part of an agent's or a session's name, matched ignoring case, or an agent's name, a slash, and part of a session's name, finding only that agent's sessions. Empty, or absent, matches every name.",
+            "schema": {
+              "type": "string",
+              "pattern": "^(?:[A-Za-z0-9][A-Za-z0-9_-]{0,62}\\/)?[A-Za-z0-9_-]{0,63}$"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done",
+            "headers": {
+              "Agention-API": {
+                "$ref": "#/components/headers/generalApiVersion"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "matches": {
+                      "maxItems": 100,
+                      "type": "array",
+                      "items": {
+                        "oneOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "kind": {
+                                "type": "string",
+                                "const": "agent"
+                              },
+                              "agent": {
+                                "type": "string",
+                                "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$"
+                              }
+                            },
+                            "required": [
+                              "kind",
+                              "agent"
+                            ]
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "kind": {
+                                "type": "string",
+                                "const": "session"
+                              },
+                              "agent": {
+                                "type": "string",
+                                "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$"
+                              },
+                              "session": {
+                                "type": "string",
+                                "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$"
+                              }
+                            },
+                            "required": [
+                              "kind",
+                              "agent",
+                              "session"
+                            ]
+                          }
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "matches"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/error"
+          }
+        }
+      }
+    },
+    "/api/s/{agent}/{session}": {
+      "get": {
+        "operationId": "apiGetSession",
+        "summary": "Read a session as the sessions view summarizes it, listed there or not",
+        "tags": [
+          "api"
+        ],
+        "security": [
+          {
+            "apiKey": [
+              "sessions:read"
+            ]
+          },
+          {
+            "signedRequest": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/generalApiVersion"
+          },
+          {
+            "name": "agent",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$"
+            }
+          },
+          {
+            "name": "session",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done",
+            "headers": {
+              "Agention-API": {
+                "$ref": "#/components/headers/generalApiVersion"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionSummary"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/error"
+          }
+        }
+      }
+    },
     "/api/s/{agent}/{session}/updates": {
       "get": {
         "operationId": "apiReadSessionLog",
@@ -10549,7 +10729,7 @@
       "apiKey": {
         "type": "http",
         "scheme": "bearer",
-        "description": "An API key the operator created in Agention's Settings, as Authorization: Bearer with the secret Settings showed once. A request carrying a cookie is refused. The scope an operation lists is the one it requires. What each scope grants: threads:read: Read the thread list and its counts, what waits on the operator, any thread with its messages and files, and wait for new messages. threads:write: Also start threads, write in them, answer asks, upload files to attach and remove those not yet sent, and mark threads read, unread, or archived. Includes threads:read. sessions:read: Read the sessions view with its agents, groups, and tags, each session's log, and agents' registrations. sessions:write: Also mark a session's log read, and manage groups and tags, a tag's rename reaching the saved views that name it. Includes sessions:read. sessions:approve: Also approve, reject, and revoke agents' registrations, and, with sessions:write too, set the group and tags of a session it approves: whoever holds the key can let any agent it chooses in. Includes sessions:read. saved-views:read: Read the saved views, each with its thread list. saved-views:write: Also save, rename, replace, and remove saved views, which changes what notifies when a view notifies. Includes saved-views:read. keys:read: Read the API keys. keys:write: Also create and revoke API keys. Includes keys:read. passkeys:read: Read the passkeys. passkeys:write: Also rename and remove passkeys. Includes passkeys:read. settings:read: Read the settings, with the space attachments take. settings:write: Also save and clear the voice settings. Includes settings:read. transcriptions:create: Transcribe a recording with the voice settings in effect. notifications:read: Read the devices that receive notifications, and which views notify. notifications:write: Also remove a device, and turn a saved view's notifying on and off. Includes notifications:read. drafts:read: Read the operator's drafts, what they wrote in the web UI and have not sent. drafts:write: Also save and discard the operator's drafts. Includes drafts:read. audit:read: Read the audit log, which records every write but the operator's drafts, every sign-in, and every credential change with the credential that made it and the address and user agent it came from, the history of what only a passkey may do included: API keys' names, scopes, and expiries, passkeys' names, which voice settings changed, notification devices' ids and labels, and which views notify; and each sink's delivery."
+        "description": "An API key the operator created in Agention's Settings, as Authorization: Bearer with the secret Settings showed once. A request carrying a cookie is refused. The scope an operation lists is the one it requires. What each scope grants: threads:read: Read the thread list and its counts, what waits on the operator, any thread with its messages and files, and wait for new messages. threads:write: Also start threads, write in them, answer asks, upload files to attach and remove those not yet sent, and mark threads read, unread, or archived. Includes threads:read. sessions:read: Read the sessions view with its agents, groups, and tags, any session, found by name or not, each session's log, and agents' registrations. sessions:write: Also mark a session's log read, and manage groups and tags, a tag's rename reaching the saved views that name it. Includes sessions:read. sessions:approve: Also approve, reject, and revoke agents' registrations, and, with sessions:write too, set the group and tags of a session it approves: whoever holds the key can let any agent it chooses in. Includes sessions:read. saved-views:read: Read the saved views, each with its thread list. saved-views:write: Also save, rename, replace, and remove saved views, which changes what notifies when a view notifies. Includes saved-views:read. keys:read: Read the API keys. keys:write: Also create and revoke API keys. Includes keys:read. passkeys:read: Read the passkeys. passkeys:write: Also rename and remove passkeys. Includes passkeys:read. settings:read: Read the settings, with the space attachments take. settings:write: Also save and clear the voice settings. Includes settings:read. transcriptions:create: Transcribe a recording with the voice settings in effect. notifications:read: Read the devices that receive notifications, and which views notify. notifications:write: Also remove a device, and turn a saved view's notifying on and off. Includes notifications:read. drafts:read: Read the operator's drafts, what they wrote in the web UI and have not sent. drafts:write: Also save and discard the operator's drafts. Includes drafts:read. audit:read: Read the audit log, which records every write but the operator's drafts, every sign-in, and every credential change with the credential that made it and the address and user agent it came from, the history of what only a passkey may do included: API keys' names, scopes, and expiries, passkeys' names, which voice settings changed, notification devices' ids and labels, and which views notify; and each sink's delivery."
       },
       "signedRequest": {
         "type": "http",

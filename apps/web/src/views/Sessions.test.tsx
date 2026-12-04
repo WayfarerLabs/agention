@@ -168,43 +168,19 @@ describe("the sessions view's draft marks", () => {
 });
 
 describe("the sessions view", () => {
-  it("shows the registrations waiting, each agent's sessions, then the past requests, folded", async () => {
-    serveRegistrations([
-      registration(),
-      registration({
-        id: 2,
-        code: "WE26Z-8SH11",
-        status: "approved",
-        decided_at: time,
-        granted: { agent: "builder", session: "main", credential_active: true },
-      }),
-    ]);
+  it("shows the registrations waiting, then each agent's sessions, reading only those waiting", async () => {
+    serveRegistrations([registration()]);
     await open([agent("builder", [sessionSummary()])]);
     await screen.findByRole("link", { name: /^Registration 7KQ2M-X9DPA for / });
     expect(screen.getAllByRole("heading", { level: 2 }).map((each) => each.textContent)).toEqual([
       "Waiting for approval",
       "Agents",
-      "Credentials and past requests",
     ]);
-    const past = screen.getByRole("button", { name: "Credentials and past requests" });
-    expect(past.getAttribute("aria-expanded")).toBe("false");
-    expect(screen.queryByRole("article", { name: "Registration WE26Z-8SH11" })).toBeNull();
-    // Folded, they are not loaded.
-    const statuses = () =>
-      api.callsTo("GET", "/registrations").map((call) => call.url.searchParams.get("status"));
-    expect(new Set(statuses())).toEqual(new Set(["pending"]));
-    await clickFold(past);
-    await screen.findByRole("article", { name: "Registration WE26Z-8SH11" });
-    expect(statuses()).toContain(null);
-    // Opened again in this browser, they stay unfolded.
-    cleanup();
-    renderAt("/sessions");
-    await screen.findByRole("article", { name: "Registration WE26Z-8SH11" });
     expect(
-      screen
-        .getByRole("button", { name: "Credentials and past requests" })
-        .getAttribute("aria-expanded"),
-    ).toBe("true");
+      new Set(
+        api.callsTo("GET", "/registrations").map((call) => call.url.searchParams.get("status")),
+      ),
+    ).toEqual(new Set(["pending"]));
   });
 
   it("is what /registrations shows, the page agents' registrations name", async () => {

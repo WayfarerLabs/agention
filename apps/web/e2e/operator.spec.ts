@@ -206,15 +206,14 @@ test("the operator approves an agent's registration by its code", async () => {
   await expect(card.getByText(code, { exact: true })).toBeVisible();
   await card.getByRole("button", { name: "Approve" }).click();
   // The page goes on to the session approved, which now stands under its
-  // agent, and the registration leaves those waiting, approved, among the
-  // past requests.
+  // agent holding the registration's code as its credential, and the
+  // registration leaves those waiting.
   await expect(page).toHaveURL(/\/sessions\/builder\/main$/);
   await expect(page.getByRole("heading", { level: 1 })).toContainText("builder/main");
+  await expect(page.locator(".session-about")).toContainText(code);
   await expect(page.getByRole("button", { name: /^Agent builder/ })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Waiting for approval" })).toHaveCount(0);
   await expect(tab("Sessions")).toHaveAccessibleName("Sessions");
-  await page.getByRole("button", { name: "Credentials and past requests" }).click();
-  await expect(card.locator(".state")).toHaveText("approved");
 
   const state = await agent.send<RegistrationState>("POST", "/registrations", {
     agent: "builder",
@@ -1601,8 +1600,7 @@ test("the sessions view moves its groups in their manual order, and groups and s
 
 // menuLiesOnTop opens a session's options menu, brings each of its items
 // into view and checks that the item is what lies at its own center, so
-// nothing on the page, such as the head of a fold below, covers it, then
-// closes the menu.
+// nothing on the page covers it, then closes the menu.
 async function menuLiesOnTop(path: string): Promise<void> {
   const options = page.getByRole("button", { name: `Options for ${path}` });
   await options.click();
@@ -1621,27 +1619,17 @@ async function menuLiesOnTop(path: string): Promise<void> {
   await expect(items).toHaveCount(0);
 }
 
-test("the last session's options menu lies over the folds below it, grouped or not, at a phone's width too", async () => {
+test("the last session's options menu lies on top at the end of the list, grouped or not, at a phone's width too", async () => {
   // deployer/main is the last session of the last agent, and grouped, of the
-  // last agent in the last group, No group; Credentials and past requests
-  // folds beneath it.
-  const pastRequests = page.getByRole("button", { name: /^Credentials and past requests/ });
+  // last agent in the last group, No group, so its menu opens at the end of
+  // the list.
   const wide = page.viewportSize();
   const check = async () => {
     for (const size of [wide, { width: 390, height: 844 }]) {
       if (size !== null) {
         await resize(page, size);
       }
-      for (const expanded of ["false", "true"]) {
-        if ((await pastRequests.getAttribute("aria-expanded")) !== expanded) {
-          await pastRequests.click();
-        }
-        await expect(pastRequests).toHaveAttribute("aria-expanded", expanded);
-        await menuLiesOnTop("deployer/main");
-      }
-    }
-    if ((await pastRequests.getAttribute("aria-expanded")) === "true") {
-      await pastRequests.click();
+      await menuLiesOnTop("deployer/main");
     }
   };
   await expect(page.getByRole("button", { name: /^No group/ })).toBeVisible();
@@ -1675,10 +1663,9 @@ test("at a desktop's width the sessions' rows stand beside the session open, eac
     page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
 
   // With none open, the pane says how to open one, to the right of the
-  // rows, which keep the past requests.
+  // rows.
   await expect(pane.locator(".empty")).toBeVisible();
   await expect(list.getByRole("button", { name: /^Session / })).toHaveCount(0);
-  await expect(list.getByRole("button", { name: /^Credentials and past requests/ })).toBeVisible();
 
   // Opening a session shows it beside the rows, at its own address, its row
   // marked current and focus on its heading; the rows stay as they were,

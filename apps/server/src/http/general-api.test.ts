@@ -132,6 +132,8 @@ async function requests(): Promise<Record<string, Call>> {
       },
     ],
     listSessions: ["GET", "/sessions", undefined],
+    findSessionNames: ["GET", "/sessions/names?search=builder/m", undefined],
+    getSession: ["GET", "/s/builder/main", undefined],
     readSessionLog: ["GET", "/s/builder/main/updates", undefined],
     markSessionLogRead: ["POST", "/s/builder/main/updates/read", { through: 0 }],
     listGroupsAndTags: ["GET", "/groups-and-tags", undefined],

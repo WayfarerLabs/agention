@@ -99,6 +99,8 @@ export const rules = Object.freeze({
     listSessionThreads: agent,
     waitForSessionThreads: agent,
     listSessions: operator,
+    findSessionNames: operator,
+    getSession: operator,
     readSessionLog: operator,
     markSessionLogRead: operator,
     listGroupsAndTags: operator,

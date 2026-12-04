@@ -772,6 +772,21 @@ The operator can never archive a thread holding an ask open to them, so their th
 every thread counted. A separate read counts the sessions whose log holds entries the operator has
 not read, which the web UI's navigation shows.
 
+Two reads reach every session, those an agent's 500 leave out included, each under `sessions:read`:
+
+- **One session.** `getSession`, on `GET /s/:agent/:session`, answers the session as the page
+  summarizes each it lists, from the same statements (`summarizer` in `store/sessions.ts`), and
+  `not_found` for a session that does not exist.
+- **Finding by name.** `findSessionNames`, on `GET /sessions/names`, answers at most `limit`, 20 by
+  default and 100 at most, agents and sessions whose names hold `search`, ignoring case: first those
+  whose names start with it, then those holding it later on, each by the name matched, an agent
+  before its namesake session, and sessions sharing a name by their agents'. An agent's name and a
+  slash leading `search` narrow it to that agent's sessions. A fragment can fall anywhere in a name,
+  so no index finds it: one statement tests every agent's and session's name, or every one of the
+  agent's sessions, and sorts those holding it before taking the limit (`store/session-names.ts`). A
+  name is short and the test a plain substring search, so a broad search of a hundred thousand
+  sessions takes milliseconds.
+
 ### Session groups and tags
 
 The operator sorts sessions into groups and tags agents and sessions, and nothing else does: listing
@@ -1346,7 +1361,7 @@ describes. The policy refuses the session's own operations to the browser as `no
 | ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `threads:read`          | The thread list (`GET /threads`), its counts (`GET /threads/counts`), the threads above and below one in it (`GET /t/:id/neighbors`), the wait across sessions (`GET /wait`), what waits on the operator (`GET /attention`), a thread with its messages, a thread's files and the file a message carries                                            |
 | `threads:write`         | Starting a thread on a session, sending a message, marking a thread read or unread and archiving it, bulk read and archive (`POST /reads` and `POST /archives`), the actions on many threads, named (`POST /threads/actions`) or matching the list's filters (`POST /threads/actions/matching`), and uploading a file and removing a pending upload |
-| `sessions:read`         | The sessions view (`GET /sessions`), a session's log (`GET /s/:agent/:session/updates`), the groups and tags (`GET /groups-and-tags`) and the registrations (`GET /registrations`)                                                                                                                                                                  |
+| `sessions:read`         | The sessions view (`GET /sessions`), a session (`GET /s/:agent/:session`), finding agents and sessions by name (`GET /sessions/names`), a session's log (`GET /s/:agent/:session/updates`), the groups and tags (`GET /groups-and-tags`) and the registrations (`GET /registrations`)                                                               |
 | `sessions:write`        | The log's read mark and the groups' and tags' writes, each a POST naming its action (`/groups`, `/groups/order`, `/groups/:id/name`, `/groups/:id/color`, `/groups/:id/remove`, `/tags`, `/tags/:tag/name`, `/tags/:tag/color`, `/tags/:tag/remove`, `/s/:agent/:session/group`, `/s/:agent/:session/tags` and `/agents/:agent/tags`)               |
 | `sessions:approve`      | Approving, rejecting and revoking a registration, with `sessions:write` too for an approval that gives the session's group or tags                                                                                                                                                                                                                  |
 | `saved-views:read`      | The saved views (`GET /saved-views`)                                                                                                                                                                                                                                                                                                                |
@@ -1479,8 +1494,9 @@ oldest.
   `apps/server/src/http/operations.ts`), and the mount applies it to a request stating a version
   below that one; the web mount's answers are always at the server's own version, since the server
   serves its own web UI. Version 11 added each session's `problems` to `listSessions`,
-  `failing_sessions` to `countAttention`, and reading the audit log, its two operations and the
-  `audit:read` scope, which an older client never calls or reads.
+  `failing_sessions` to `countAttention`, reading the audit log, its two operations and the
+  `audit:read` scope, and reading one session and finding sessions by name, operations an older
+  client never calls or reads.
 - **Refusals.** A request stating a version above the server's or below its oldest is refused as
   `unsupported_version`, status 400, before its body is read or the call's own authentication,
   naming the versions the server serves, never its release. Before refusing, the server reads only
@@ -2725,8 +2741,25 @@ Settings' lists.
   to the rows lands on the row left. The arrangement on screen is the layout's own, as the thread
   list is: going back or forward corrects the query of the entry gone to (`correctPoppedEntry`). The
   session's pane (`SessionPane.tsx`) shows the session from the view's one reading of the sessions,
-  under the page's one level-one heading, and says so when that reading does not list it. One pane
-  at a time, as on a phone, what a row opens shows alone, as a thread does.
+  under the page's one level-one heading; a session that reading does not hold, as one past the 500
+  of an agent's it lists, it reads on its own (`GET /s/:agent/:session`), again as the view
+  refreshes and as a change lands, and says so when there is no such session. The read stays mounted
+  beside the listed session, asking nothing while the list holds it, and the session stays at one
+  place in the tree, showing what it last showed until the read arrives, so a session crossing into
+  or out of the list keeps what is open on it. One pane at a time, as on a phone, what a row opens
+  shows alone, as a thread does.
+- **Search.** A combobox at the top of the rows (`SessionSearch.tsx`), which `/` focuses, finds
+  agents and sessions by name through `GET /sessions/names` once typing pauses, as the thread list's
+  search waits, its text checked first against the API's own schema, so text the API would refuse
+  searches nothing and says why. It asks for 21 and shows 20, saying when more match. A newer search
+  aborts the one before; the suggestions shown stay the latest answer's until the next arrives, and
+  each answer starts again from its first. `Enter` chooses from the box's own answer; pressed while
+  the search is pending, or after it failed, it searches at once and chooses the first match of that
+  answer, unless typing or an arrow comes first. Why the text cannot search, that nothing matches,
+  and that more match are said in a polite live region beneath the box. An agent chosen becomes a
+  chip, searched as the agent's name and a slash before the text; a session chosen opens at its
+  address, carrying the arrangement. `Esc` in the empty box moves focus to the open session's row,
+  or the first row, or the page's heading with no row. It never narrows the rows.
 - **Registrations waiting.** The view reads them whole, at most 500 in pages of 100, as it reads the
   agents (`readWhole` in `src/api.ts`), and shows no rows until both have loaded, so nothing moves
   as they arrive. They fold together above the agents in every arrangement (`WaitingFold`, the one
@@ -2751,9 +2784,8 @@ Settings' lists.
   label and beside the fold's button, the link always standing beside the other control so neither
   holds the other; the thread page's notice of a session without a credential links the session's
   name. These carry no arrangement, since another view's query is not the tab's, and the rows open
-  as by default. Within the view, a registration's existing session and a past request's granted
-  session link by name, carrying the arrangement as every link in the view does (`useArranged` in
-  `arrangement.ts`).
+  as by default. Within the view, a registration's existing session links by name, carrying the
+  arrangement as every link in the view does (`useArranged` in `arrangement.ts`).
 - **Loading.** It loads the agents whole, at most 500 in pages of 100, since the approval form
   chooses among them, and a session's log only while the session is open, one entry more than it
   shows, so what the oldest entry shown changed can be read against the one before it.
@@ -3003,11 +3035,10 @@ the origin separating servers: choices and folds in `src/device.ts`, and copies 
   `src/views/thread/neighbor-thread.ts`); and After sending's two choices (`useAfterSending` in
   `src/views/thread/Composer.tsx`), where, without a destination kept, the choice an earlier release
   kept, going back or staying, stands in its place.
-- **Folds:** the thread list's headers and the sessions view's groups and agents, and whether it
-  shows the past requests. A group's fold is kept by the group's id, and an agent's under a group by
-  the group's id and the agent's name, and by its name alone otherwise. Every part of a page that
-  folds under one key shares one set of names (`useFolds`), so the folds of one group never
-  overwrite another's.
+- **Folds:** the thread list's headers and the sessions view's groups and agents. A group's fold is
+  kept by the group's id, and an agent's under a group by the group's id and the agent's name, and
+  by its name alone otherwise. Every part of a page that folds under one key shares one set of names
+  (`useFolds`), so the folds of one group never overwrite another's.
 - **Copies of drafts:** a draft the server has not yet confirmed, one for each page holding it,
   under `agention.draft-pending.<key>@<page>`, the key `t.<id>` for a thread's and
   `s.<agent>/<session>` for a new thread's, and the page a random name its draft's holder takes as

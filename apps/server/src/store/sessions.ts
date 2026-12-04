@@ -28,7 +28,13 @@ import { findOperator, sessionActorId } from "./directory.ts";
 import { decodeCursor, encodeCursor } from "./opaque-cursors.ts";
 import { bridgeVersionOf, problemsOf } from "./presence.ts";
 import type { Store } from "./store.ts";
-import { pageOf, quietOf, threadsSeen, viewerAndCutoff } from "./thread-reads.ts";
+import {
+  pageOf,
+  quietOf,
+  threadsSeen,
+  type ViewerAndCutoff,
+  viewerAndCutoff,
+} from "./thread-reads.ts";
 import { authorizeSession, type SessionTarget } from "./threads.ts";
 
 // What a session reports of its work, and the operator's view of the
@@ -347,19 +353,130 @@ const sessionOrder = `
   CASE WHEN u.state IS NULL THEN 1 WHEN u.state = 'stopped' THEN 2 ELSE 0 END,
   s.last_seen_at IS NULL, s.last_seen_at DESC, s.name`;
 
+// The columns of a session as its summary reads them, from sessions as s
+// with its latest log entry and the viewer's read mark on its log
+// (sessionSources), quiet as threadsSeen reads it, under the cut-off a
+// ViewerAndCutoff binds.
+const sessionColumns = `s.id, s.agent_id, s.name, s.created_at, s.last_seen_at,
+  ${bridgeVersionOf("s")} AS bridge_version,
+  ${quietOf("s")} AS quiet,
+  u.seq AS latest_seq, u.state, u.outcome, u.title, u.goal, u.percent, u.note,
+  u.created_at AS updated_at,
+  COALESCE(m.read_seq, 0) AS read_seq`;
+
+const sessionSources = `FROM sessions s
+  LEFT JOIN session_updates u ON u.session_id = s.id
+    AND u.seq = (SELECT max(seq) FROM session_updates WHERE session_id = s.id)
+  LEFT JOIN session_marks m ON m.actor_id = :viewer AND m.session_id = s.id`;
+
+// summarizer reads what the summaries of the sessions given hold beyond
+// their own rows, each from one statement for all of them: their approved
+// registrations; how many of their threads the viewer has not archived,
+// with how many of those hold messages they have not read, how many are
+// stranded, and how many are Settled; how many asks are open in all their
+// threads, with how many of those are blocking; their groups; and their
+// tags. It answers the summary of each. The operator can never archive a
+// thread holding an ask open to them, as archiveThread refuses, so the
+// thread list shows every thread these asks are in.
+function summarizer(
+  db: Database,
+  viewing: ViewerAndCutoff,
+  sessions: readonly SessionRow[],
+): (row: SessionRow) => SessionSummary {
+  const sessionIds = JSON.stringify(sessions.map((session) => session.id));
+  const registrations = groupBy(
+    db
+      .prepare(
+        `SELECT id, public_key, session_id FROM registrations
+         WHERE status = 'approved' AND session_id IN (SELECT value FROM json_each(?))
+         ORDER BY id`,
+      )
+      .all(sessionIds) as { id: number; public_key: PublicKey; session_id: number }[],
+    (registration) => registration.session_id,
+  );
+  const threads = new Map(
+    (
+      db
+        .prepare(
+          `${threadsSeen("t.session_id IN (SELECT value FROM json_each(:session_ids))")}
+           SELECT session_id, count(*) AS total, count(*) FILTER (WHERE unread > 0) AS unread,
+             count(*) FILTER (WHERE stranded) AS stranded,
+             count(*) FILTER (WHERE settled) AS settled
+           FROM seen WHERE NOT archived GROUP BY session_id`,
+        )
+        .all({ ...viewing, session_ids: sessionIds }) as {
+        session_id: number;
+        total: number;
+        unread: number;
+        stranded: number;
+        settled: number;
+      }[]
+    ).map(({ session_id, ...counts }) => [session_id, counts]),
+  );
+  const asks = new Map(
+    (
+      db
+        .prepare(
+          `SELECT t.session_id, count(*) AS count,
+             count(*) FILTER (WHERE a.impact = 'blocking') AS blocking_count
+           FROM open_asks a JOIN threads t ON t.id = a.thread_id
+           WHERE t.session_id IN (SELECT value FROM json_each(?))
+           GROUP BY t.session_id`,
+        )
+        .all(sessionIds) as { session_id: number; count: number; blocking_count: number }[]
+    ).map((row) => [row.session_id, { count: row.count, blocking_count: row.blocking_count }]),
+  );
+  const groups = new Map(
+    (
+      db
+        .prepare(
+          `SELECT m.session_id, g.id, g.name
+           FROM session_group_members m JOIN session_groups g ON g.id = m.group_id
+           WHERE m.session_id IN (SELECT value FROM json_each(?))`,
+        )
+        .all(sessionIds) as { session_id: number; id: number; name: string }[]
+    ).map((row) => [row.session_id, { id: row.id, name: row.name }]),
+  );
+  const sessionTags = tagsOf(db, "session_tags", "session_id", sessionIds);
+  return (row: SessionRow): SessionSummary => ({
+    session: row.name,
+    created_at: formatTimestamp(row.created_at),
+    ...(groups.has(row.id) ? { group: groups.get(row.id) } : {}),
+    tags: sessionTags.get(row.id) ?? [],
+    presence: {
+      ...(row.last_seen_at === null ? {} : { last_seen_at: formatTimestamp(row.last_seen_at) }),
+      quiet: row.quiet === 1,
+    },
+    registrations: (registrations.get(row.id) ?? []).map((registration) => ({
+      id: registration.id,
+      code: registrationCode(registration.public_key),
+    })),
+    // The state and the time come from the latest entry, so both are
+    // absent together, until the session first reports.
+    ...(row.state === null || row.updated_at === null
+      ? {}
+      : {
+          status: {
+            ...toStatus({ ...row, state: row.state }),
+            ...(row.note === null ? {} : { note: row.note }),
+            updated_at: formatTimestamp(row.updated_at),
+          },
+        }),
+    unread_updates: (row.latest_seq ?? 0) - row.read_seq,
+    threads: threads.get(row.id) ?? { total: 0, unread: 0, stranded: 0, settled: 0 },
+    open_asks: asks.get(row.id) ?? { count: 0, blocking_count: 0 },
+    ...(row.bridge_version === null ? {} : { bridge_version: row.bridge_version }),
+    problems: problemsOf(row.bridge_version ?? undefined),
+  });
+}
+
 // listSessions pages through the agents in name order for the operator, each
 // with its sessions, at most maxListed of them, in their order. Each session
-// carries its presence, quiet as threadsSeen reads it; its approved
-// registrations; its status, with the latest entry's note and when that entry
-// was written; how many of its log's entries the operator has not read; how
-// many of its threads they have not archived, with how many of those hold
-// messages they have not read, how many are stranded, and how many are
-// Settled; how many asks are open in all its threads, with how many of those
-// are blocking; and, while it is live, how the API version its bridge last
-// stated stands with the server's (bridgeVersionOf). The operator can never
-// archive a thread holding an ask open to them, as archiveThread refuses, so
-// the thread list shows every thread these asks are in. The thread counts and
-// the ask counts each come from one statement for every session of the page.
+// carries its presence; its approved registrations; its status, with the
+// latest entry's note and when that entry was written; how many of its log's
+// entries the operator has not read; its threads' and its open asks' counts
+// (summarizer); and, while it is live, how the API version its bridge last
+// stated stands with the server's (bridgeVersionOf).
 export function listSessions(store: Store, identity: Identity, query: SessionsQuery): SessionsPage {
   const { db } = store;
   const position =
@@ -383,17 +500,9 @@ export function listSessions(store: Store, identity: Identity, query: SessionsQu
     const sessions = db
       .prepare(
         `SELECT * FROM (
-           SELECT s.id, s.agent_id, s.name, s.created_at, s.last_seen_at,
-             ${bridgeVersionOf("s")} AS bridge_version,
-             ${quietOf("s")} AS quiet,
-             u.seq AS latest_seq, u.state, u.outcome, u.title, u.goal, u.percent, u.note,
-             u.created_at AS updated_at,
-             COALESCE(m.read_seq, 0) AS read_seq,
+           SELECT ${sessionColumns},
              row_number() OVER (PARTITION BY s.agent_id ORDER BY ${sessionOrder}) AS place
-           FROM sessions s
-           LEFT JOIN session_updates u ON u.session_id = s.id
-             AND u.seq = (SELECT max(seq) FROM session_updates WHERE session_id = s.id)
-           LEFT JOIN session_marks m ON m.actor_id = :viewer AND m.session_id = s.id
+           ${sessionSources}
            WHERE s.agent_id IN (SELECT value FROM json_each(:agents))
          )
          WHERE place <= :listed ORDER BY agent_id, place`,
@@ -403,61 +512,7 @@ export function listSessions(store: Store, identity: Identity, query: SessionsQu
         agents: JSON.stringify(page.rows.map((agent) => agent.id)),
         listed: maxListed + 1,
       }) as unknown as SessionRow[];
-    const sessionIds = JSON.stringify(sessions.map((session) => session.id));
-    const registrations = groupBy(
-      db
-        .prepare(
-          `SELECT id, public_key, session_id FROM registrations
-           WHERE status = 'approved' AND session_id IN (SELECT value FROM json_each(?))
-           ORDER BY id`,
-        )
-        .all(sessionIds) as { id: number; public_key: PublicKey; session_id: number }[],
-      (registration) => registration.session_id,
-    );
-    const threads = new Map(
-      (
-        db
-          .prepare(
-            `${threadsSeen("t.session_id IN (SELECT value FROM json_each(:session_ids))")}
-             SELECT session_id, count(*) AS total, count(*) FILTER (WHERE unread > 0) AS unread,
-               count(*) FILTER (WHERE stranded) AS stranded,
-               count(*) FILTER (WHERE settled) AS settled
-             FROM seen WHERE NOT archived GROUP BY session_id`,
-          )
-          .all({ ...viewing, session_ids: sessionIds }) as {
-          session_id: number;
-          total: number;
-          unread: number;
-          stranded: number;
-          settled: number;
-        }[]
-      ).map(({ session_id, ...counts }) => [session_id, counts]),
-    );
-    const asks = new Map(
-      (
-        db
-          .prepare(
-            `SELECT t.session_id, count(*) AS count,
-               count(*) FILTER (WHERE a.impact = 'blocking') AS blocking_count
-             FROM open_asks a JOIN threads t ON t.id = a.thread_id
-             WHERE t.session_id IN (SELECT value FROM json_each(?))
-             GROUP BY t.session_id`,
-          )
-          .all(sessionIds) as { session_id: number; count: number; blocking_count: number }[]
-      ).map((row) => [row.session_id, { count: row.count, blocking_count: row.blocking_count }]),
-    );
-    const groups = new Map(
-      (
-        db
-          .prepare(
-            `SELECT m.session_id, g.id, g.name
-             FROM session_group_members m JOIN session_groups g ON g.id = m.group_id
-             WHERE m.session_id IN (SELECT value FROM json_each(?))`,
-          )
-          .all(sessionIds) as { session_id: number; id: number; name: string }[]
-      ).map((row) => [row.session_id, { id: row.id, name: row.name }]),
-    );
-    const sessionTags = tagsOf(db, "session_tags", "session_id", sessionIds);
+    const toSummary = summarizer(db, viewing, sessions);
     const agentTags = tagsOf(
       db,
       "agent_tags",
@@ -465,36 +520,6 @@ export function listSessions(store: Store, identity: Identity, query: SessionsQu
       JSON.stringify(page.rows.map((agent) => agent.id)),
     );
     const byAgent = groupBy(sessions, (session) => session.agent_id);
-    const toSummary = (row: SessionRow): SessionSummary => ({
-      session: row.name,
-      created_at: formatTimestamp(row.created_at),
-      ...(groups.has(row.id) ? { group: groups.get(row.id) } : {}),
-      tags: sessionTags.get(row.id) ?? [],
-      presence: {
-        ...(row.last_seen_at === null ? {} : { last_seen_at: formatTimestamp(row.last_seen_at) }),
-        quiet: row.quiet === 1,
-      },
-      registrations: (registrations.get(row.id) ?? []).map((registration) => ({
-        id: registration.id,
-        code: registrationCode(registration.public_key),
-      })),
-      // The state and the time come from the latest entry, so both are
-      // absent together, until the session first reports.
-      ...(row.state === null || row.updated_at === null
-        ? {}
-        : {
-            status: {
-              ...toStatus({ ...row, state: row.state }),
-              ...(row.note === null ? {} : { note: row.note }),
-              updated_at: formatTimestamp(row.updated_at),
-            },
-          }),
-      unread_updates: (row.latest_seq ?? 0) - row.read_seq,
-      threads: threads.get(row.id) ?? { total: 0, unread: 0, stranded: 0, settled: 0 },
-      open_asks: asks.get(row.id) ?? { count: 0, blocking_count: 0 },
-      ...(row.bridge_version === null ? {} : { bridge_version: row.bridge_version }),
-      problems: problemsOf(row.bridge_version ?? undefined),
-    });
     const last = page.rows.at(-1);
     return {
       agents: page.rows.map((agent) => {
@@ -508,6 +533,26 @@ export function listSessions(store: Store, identity: Identity, query: SessionsQu
       }),
       ...(page.more && last !== undefined ? { next: encodeCursor("sessions", [last.name]) } : {}),
     };
+  });
+}
+
+// getSession reads one session for the operator, as listSessions summarizes
+// each it lists, whether or not its agent's list holds it. An unknown session
+// is not found.
+export function getSession(
+  store: Store,
+  identity: Identity,
+  target: SessionTarget,
+): SessionSummary {
+  const { db } = store;
+  return db.transaction(() => {
+    const now = store.clock();
+    const sessionId = authorizeSession(db, identity, "sessions:read", target, now);
+    const viewing = viewerAndCutoff(store, identity.actor, now);
+    const row = db
+      .prepare(`SELECT ${sessionColumns} ${sessionSources} WHERE s.id = :session`)
+      .get({ ...viewing, session: sessionId }) as unknown as SessionRow;
+    return summarizer(db, viewing, [row])(row);
   });
 }
 
