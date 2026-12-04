@@ -442,16 +442,20 @@ workers older than threads numbered across the system, its agent, session, and n
 session, and what notifies is a saved view's filters with search, overdue, and the agent's reading
 refused, so nothing notifies on what messages say or on time passing. The push key and the
 subscriptions are secrets the server holds: never logged, never answered but the public key, and a
-log line names a device by its id and its push service's host, never its endpoint's path. The
-service worker has no fetch handler and caches nothing, builds a thread's route from the payload's
+log line names a device by its id and its push service's host, never its endpoint's path; every
+write that removes or replaces a subscription, directly or through passkey deletion, runs as an
+erasing transaction (`{ erase: true }`, `docs/architecture.md` "Erasing secrets"). The service
+worker has no fetch handler and caches nothing, builds a thread's route from the payload's
 identifiers, never a URL, and posts the thread to open only to a window on a route of the web UI.
 Only the browser session manages devices and which views notify: the authorization policy keeps
 those operations to a passkey's sign-in, and this browser's own device's mechanics are the web
 mount's. Look for a send to a host outside the list or one resolved first, a redirect followed, a
 payload whose size follows its content, a field of message text or a per-thread value in clear, a
-key or an endpoint's path in a log line or an answer, a rule matching on message text or set off by
-a timer, a notification operation the policy opens to anything but a passkey's sign-in, a device's
-mechanics leaving the web mount, and a worker that navigates to or fetches a URL from a payload.
+key or an endpoint's path in a log line or an answer, a direct or passkey-cascaded
+`push_subscriptions` removal or key update without `{ erase: true }`, a rule matching on message
+text or set off by a timer, a notification operation the policy opens to anything but a passkey's
+sign-in, a device's mechanics leaving the web mount, and a worker that navigates to or fetches a URL
+from a payload.
 
 ## A22. The operator's drafts
 
