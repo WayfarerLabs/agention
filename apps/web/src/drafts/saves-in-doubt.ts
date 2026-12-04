@@ -82,18 +82,17 @@ export class PageWent extends PageFailure {
 
 // changedElsewhere stops a send while an earlier send of the page's may yet
 // land and the draft changed elsewhere, until the operator chooses.
-export const changedElsewhere = () =>
+const changedElsewhere = () =>
   new PageFailure("The draft changed elsewhere. Choose which to keep, then send again.");
 
 // changedMeanwhile stops a send whose earlier send could not be spent as the
 // draft kept moving on with the page's own words; the page has met the latest.
-export const changedMeanwhile = () =>
-  new PageFailure("The draft changed as this was sent. Send again.");
+const changedMeanwhile = () => new PageFailure("The draft changed as this was sent. Send again.");
 
 // How a fence went: it saved, at the standing given; it was refused and the
 // read after it found the draft at revision, the page's own words or not; or
 // the send must stop, with the failure given.
-export type Fenced =
+type Fenced =
   | { kind: "saved"; standing: DraftStanding }
   | { kind: "read"; read: DraftRead; own: boolean }
   | { kind: "stopped"; failure: unknown };
@@ -108,7 +107,7 @@ export type Fenced =
 // page's, newer, which the send meets as any. An unanswered fence is itself a
 // save that may have landed, and the send stops. Every answered outcome
 // settles the doubt.
-export async function fenceBase(
+async function fenceBase(
   key: DraftKey,
   base: number,
   words: AnyDraft,
@@ -145,7 +144,7 @@ export async function fenceBase(
 
 // What a page owes before a send states its base: its saves in doubt there,
 // and its sends of words that may yet land, the last of which took sent.
-export interface Owed {
+interface Owed {
   base: number;
   sends: readonly string[];
   sent: AnyDraft | undefined;

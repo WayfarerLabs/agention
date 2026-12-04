@@ -30,13 +30,13 @@ import { stopSpeaking } from "./speech.ts";
 // A recording stops at five minutes, or at 1.9 MiB of data, whichever comes
 // first. At 32 kbit/s five minutes is about 1.2 MB, which keeps a recording
 // under the API's 2 MiB body cap.
-export const recordingLimit = 5 * 60_000;
+const recordingLimit = 5 * 60_000;
 export const recordingByteLimit = Math.floor(1.9 * 1024 * 1024);
 export const audioBitsPerSecond = 32_000;
 
 // How long a transcription may take: the server's 30 seconds to receive the
 // upload and the provider's 60 to answer, with room to spare.
-export const transcriptionTimeout = 120_000;
+const transcriptionTimeout = 120_000;
 
 // The types a recording is made in, in the order tried, as the upload
 // declares them.

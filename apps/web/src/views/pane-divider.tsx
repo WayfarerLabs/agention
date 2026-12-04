@@ -35,7 +35,7 @@ export const listWidthStyle = (width: number | undefined): CSSProperties | undef
 
 // The list's width kept in this browser, if any, and ways to show another
 // while it is chosen and to keep one, or the default, forgetting the width.
-export interface ListWidth {
+interface ListWidth {
   width: number | undefined;
   show: (width: number) => void;
   keep: (width: number | undefined) => void;

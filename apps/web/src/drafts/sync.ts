@@ -39,7 +39,7 @@ export type DraftRead = (ThreadDraftRead | NewThreadDraftRead) & { draft?: AnyDr
 // How a save or a discard went: it landed, at the standing it answered; it
 // was refused, the draft having changed since its revision; the server
 // refused it otherwise, as too large; or it got no answer.
-export type SaveOutcome =
+type SaveOutcome =
   | { kind: "saved"; standing: DraftStanding }
   | { kind: "conflict" }
   | { kind: "refused"; failure: ApiFailure }

@@ -1,7 +1,8 @@
 import type { Registration, SessionSummary } from "@wayfarerlabs/agention-api";
 import { createContext, type ReactNode, useContext, useId, useRef, useState } from "react";
 import type { Agents } from "../../api.ts";
-import { MenuItem, OptionsMenu, PageHeading } from "../../components.tsx";
+import { PageHeading } from "../../components.tsx";
+import { MenuItem, OptionsMenu } from "../../OptionsMenu.tsx";
 import { plural, Since, Spoken, Time, workStateWords } from "../../format.tsx";
 import { newThreadKey } from "../../drafts/device.ts";
 import { useDraftMark } from "../../drafts/marks.tsx";

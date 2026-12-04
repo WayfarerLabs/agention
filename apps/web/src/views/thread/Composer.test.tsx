@@ -22,7 +22,7 @@ import {
   threadAnswer,
   threadSummary,
 } from "../../test-support.tsx";
-import { afterSendingChoice, archiveAfterSendingChoice, goBackChoice } from "./Composer.tsx";
+import { afterSendingChoice, archiveAfterSendingChoice, goBackChoice } from "./AfterSending.tsx";
 import { autoAdvanceChoice } from "./neighbor-thread.ts";
 import { endOfList } from "./leaving.ts";
 import {

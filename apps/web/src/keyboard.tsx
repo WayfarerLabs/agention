@@ -10,7 +10,8 @@ import {
   useRef,
   useState,
 } from "react";
-import { anyMenuOpen, Sheet } from "./components.tsx";
+import { Sheet } from "./components.tsx";
+import { anyMenuOpen } from "./OptionsMenu.tsx";
 import { useDeviceChoice } from "./device.ts";
 import { Link, navigate, useLocation } from "./router.tsx";
 import { openSavedViews } from "./saved-views.ts";
@@ -338,7 +339,7 @@ export const shortcuts = {
   },
 } as const satisfies Record<string, Shortcut>;
 
-export type ShortcutId = keyof typeof shortcuts;
+type ShortcutId = keyof typeof shortcuts;
 
 // The shortcuts of a place.
 type IdsIn<P extends ShortcutPlace> = {

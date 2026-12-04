@@ -28,7 +28,7 @@ export const threadKey = (thread: { id: number }) => String(thread.id);
 // What a row needs of the selection: whether the device is touch-first,
 // whether anything is selected, whether its thread is, and a way to select
 // or unselect it.
-export interface RowSelection {
+interface RowSelection {
   touch: boolean;
   selecting: boolean;
   isSelected: (key: string) => boolean;

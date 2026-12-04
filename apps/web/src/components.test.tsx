@@ -1,6 +1,7 @@
 import { act, cleanup, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
-import { Fold, type FoldDepth, focusLanding, PageHeading } from "./components.tsx";
+import { focusLanding, PageHeading } from "./components.tsx";
+import { Fold, type FoldDepth } from "./Fold.tsx";
 
 // Where a navigation lands while the page it lands on is still loading: the
 // landing focusLanding left pending, which the first heading to show in it

@@ -3140,8 +3140,8 @@ the origin separating servers: choices and folds in `src/device.ts`, and copies 
 
 - **Choices:** whether the shortcuts are on (`src/keyboard.tsx`); Auto-advance (`useAutoAdvance` in
   `src/views/thread/neighbor-thread.ts`); and After sending's two choices (`useAfterSending` in
-  `src/views/thread/Composer.tsx`), where, without a destination kept, the choice an earlier release
-  kept, going back or staying, stands in its place.
+  `src/views/thread/AfterSending.tsx`), where, without a destination kept, the choice an earlier
+  release kept, going back or staying, stands in its place.
 - **Folds:** the thread list's headers, under a key for each way of grouping, and the sessions
   view's groups and agents, each under a key of its own across its groupings. A group's fold is kept
   by the group's id, and an agent's under a group by the group's id and the agent's name, and by its

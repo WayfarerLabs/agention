@@ -13,7 +13,7 @@
 // press as before.
 
 // The fields whose focus rests a pane's bar, as the stylesheet names them.
-export const barRestingField = 'textarea, input:not([type="checkbox"], [type="radio"])';
+const barRestingField = 'textarea, input:not([type="checkbox"], [type="radio"])';
 
 // The panes whose bar rests, and the controls a press is held for.
 // A thread's page is the article that holds its bar, around the articles

@@ -197,7 +197,7 @@ export function threadPathParts(
 // originOf reads the list a thread page returns to from its history entry's
 // state, as the list's address names it. The state outlives the page that
 // wrote it, through reloads and upgrades, so only a path to the list is taken.
-export function originOf(state: unknown): ThreadsView {
+function originOf(state: unknown): ThreadsView {
   const from =
     typeof state === "object" && state !== null && "from" in state ? state.from : undefined;
   if (typeof from === "string" && from.startsWith("/") && !from.startsWith("//")) {

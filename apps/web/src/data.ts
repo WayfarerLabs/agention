@@ -185,7 +185,7 @@ export interface Page<T> {
   next?: string | undefined;
 }
 
-export interface PagedResource<T, Extra extends object = object> extends Resource<Page<T> & Extra> {
+interface PagedResource<T, Extra extends object = object> extends Resource<Page<T> & Extra> {
   // Loads one more page, which later refreshes keep.
   more(): void;
 }
@@ -274,7 +274,7 @@ export function useStillOpen(): () => boolean {
 }
 
 // useVisible says whether the page is visible, and follows it.
-export function useVisible(): boolean {
+function useVisible(): boolean {
   return useSyncExternalStore(subscribeVisibility, () => document.visibilityState === "visible");
 }
 

@@ -1,6 +1,6 @@
 import { type DragEvent, type RefObject, useCallback, useEffect, useRef, useState } from "react";
 import { request } from "../api.ts";
-import type { DropProps } from "../components.tsx";
+import type { DropProps } from "../Fold.tsx";
 import { useAction } from "../data.ts";
 import { Icon } from "../icons.tsx";
 

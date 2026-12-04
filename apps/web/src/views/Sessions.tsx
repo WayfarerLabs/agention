@@ -82,7 +82,7 @@ import { Panes, useSideBySide } from "./side-by-side.tsx";
 // is open.
 
 // What is open from the rows: a session, or a registration waiting.
-export type OpenFromRows =
+type OpenFromRows =
   { name: "session"; agent: string; session: string } | { name: "registration"; id: number };
 
 export function Sessions({
