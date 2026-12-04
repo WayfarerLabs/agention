@@ -1,4 +1,5 @@
 import {
+  bulkMarkInput,
   markInput,
   type PushSubscriptionInput,
   savedViewCreateInput,
@@ -8,15 +9,19 @@ import {
 } from "@wayfarerlabs/agention-api";
 import { createECDH, randomBytes } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { authenticateApiKey, createApiKey } from "../auth/api-keys.ts";
 import { removePasskey } from "../auth/operator-passkeys.ts";
 import { closeBrowserSession, openBrowserSession, signOut } from "../auth/browser-sessions.ts";
 import { eventsAfter, lastSeq } from "../audit/test-events.ts";
 import { ApiError } from "../errors.ts";
 import { type Identity, identityForBrowserSession } from "../identity.ts";
 import { createGroup, removeGroup, setSessionGroup } from "./groups-and-tags.ts";
-import { archiveThread, markRead, markUnread } from "./marks.ts";
+import { archiveThread, bulkArchive, bulkRead, markRead, markUnread } from "./marks.ts";
 import {
   checkNotification,
+  clearNotified,
+  closeOf,
+  closeStillWanted,
   notifyView,
   readNotifications,
   refreshDevice,
@@ -26,22 +31,32 @@ import {
   turnOnDevice,
 } from "./notifications.ts";
 import { createSavedView, readView, removeSavedView, replaceSavedView } from "./saved-views.ts";
-import type { AgentMessage } from "./store.ts";
+import type { AgentMessage, ClearedNotified } from "./store.ts";
 import { type Agent, Fixture, hour, insertTestPasskey, testOrigin } from "./test-fixture.ts";
+import { actOnThreads } from "./thread-actions.ts";
 
 // Notifications in the store: which saved views notify, the devices that
 // receive them, and the check after an agent's message, with the mark that
-// keeps a thread to one notification until the operator reads or archives it.
+// keeps a thread to one notification while it needs the operator, and the
+// closes its leaving hands on.
 
 let fixture: Fixture;
 let builder: Agent;
 // The agents' messages the store handed its hook, as agention serve's check
-// would hear them.
+// would hear them, and the notified marks committed writes cleared, as its
+// sender would hear them; a test may hear the latter its own way.
 let heard: AgentMessage[];
+let cleared: ClearedNotified[];
+let onCleared: (mark: ClearedNotified) => void;
 
 beforeEach(() => {
   heard = [];
-  fixture = new Fixture({ afterAgentMessage: (message) => heard.push(message) });
+  cleared = [];
+  onCleared = (mark) => cleared.push(mark);
+  fixture = new Fixture({
+    afterAgentMessage: (message) => heard.push(message),
+    afterNotifiedCleared: (mark) => onCleared(mark),
+  });
   builder = fixture.registerAgent("builder", "main");
   // The other session's threads every fixture starts with notify nothing here.
   heard.splice(0);
@@ -91,6 +106,7 @@ function subscription(
       auth: randomBytes(16).toString("base64url"),
     },
     label: "Chrome on Android",
+    can_close: false,
   };
 }
 
@@ -223,6 +239,7 @@ describe("the check", () => {
     const [message] = heard.splice(0);
     expect(checkNotification(store(), message as AgentMessage)?.payload).toEqual({
       thread_id: id,
+      seq: 1,
       title: "Release",
       why: "blocking",
       // Old format (agention#218): the fields older service workers read.
@@ -281,9 +298,10 @@ describe("the check", () => {
     expect(checked()).toEqual([1]);
   });
 
-  it("stays quiet on an agent's settling message under a view hiding Settled threads", () => {
+  it("stays quiet on an agent's settling message, whatever the views' filters", () => {
     removeSavedView(store(), operator(), startingView());
     notifyView(store(), operator(), save("Unsettled", { settled: "hide" }));
+    notifyView(store(), operator(), save("Builder's", { agent: ["builder"] }));
     const thread = { id: fixture.createThread(builder).thread_id };
     expect(checked()).toEqual([1]);
     markRead(store(), operator(), thread, markInput.parse({ through: 1 }));
@@ -360,6 +378,161 @@ describe("the mark", () => {
     expect(checked()).toEqual([1]);
     fixture.write(operator(), target(1), { answers: [{ ask: 1, text: "Yes" }] });
     expect(mark(1)).toBeNull();
+  });
+});
+
+// The notified marks heard since the last call, as each thread's number
+// within its session and the message that notified.
+const closed = () =>
+  cleared.splice(0).map(({ threadId, seq }) => [fixture.numberOf(threadId), seq]);
+
+describe("closing", () => {
+  const target = (number: number) => fixture.threadTarget(builder, number);
+  const through = (number: number) => ({ thread_id: target(number).id, through: 1 });
+
+  describe("a read or archive", () => {
+    beforeEach(() => {
+      turnOnDevice(store(), operator(), subscription());
+      removeSavedView(store(), operator(), startingView());
+      notifyView(store(), operator(), save("Builder's", { agent: ["builder"] }));
+      fixture.createThread(builder);
+      expect(checked()).toEqual([1]);
+    });
+
+    const apiKey = () => {
+      const { secret } = createApiKey(store(), operator(), {
+        name: "script",
+        scopes: ["threads:write"],
+        expiry: { kind: "none" },
+      });
+      return authenticateApiKey(store(), `Bearer ${secret}`, testOrigin).identity;
+    };
+
+    it.each<[string, () => unknown]>([
+      ["marking read", () => markRead(store(), operator(), target(1), markInput.parse(through(1)))],
+      [
+        "archiving",
+        () => archiveThread(store(), operator(), target(1), markInput.parse(through(1))),
+      ],
+      [
+        "marking many read",
+        () => bulkRead(store(), operator(), bulkMarkInput.parse({ threads: [through(1)] })),
+      ],
+      [
+        "archiving many",
+        () => bulkArchive(store(), operator(), bulkMarkInput.parse({ threads: [through(1)] })),
+      ],
+      [
+        "the read action",
+        () => actOnThreads(store(), operator(), { action: "read", threads: [through(1)] }),
+      ],
+      [
+        "the read and archive action",
+        () =>
+          actOnThreads(store(), operator(), { action: "read_and_archive", threads: [through(1)] }),
+      ],
+      [
+        "the decline, read and archive action",
+        () =>
+          actOnThreads(store(), operator(), {
+            action: "decline_read_and_archive",
+            threads: [through(1)],
+          }),
+      ],
+      ["the operator's message", () => fixture.write(operator(), target(1), { text: "Thanks." })],
+      [
+        "an API key's read",
+        () => markRead(store(), apiKey(), target(1), markInput.parse(through(1))),
+      ],
+    ])("closes once on %s, after it commits", (_, change) => {
+      // The hook runs once the write's transaction has committed, so it can
+      // start one of its own, which reads the mark cleared.
+      onCleared = (heard) => {
+        expect(fixture.db.transaction(() => mark(1))).toBeNull();
+        cleared.push(heard);
+      };
+      change();
+      expect(closed()).toEqual([[1, 1]]);
+      expect(mark(1)).toBeNull();
+      markRead(store(), operator(), target(1), markInput.parse(through(1)));
+      expect(closed()).toEqual([]);
+    });
+
+    it("hands nothing on from a write that rolls back", () => {
+      fixture.createThread(builder);
+      expect(checked()).toEqual([2]);
+      expect(() =>
+        bulkRead(
+          store(),
+          operator(),
+          bulkMarkInput.parse({ threads: [through(1), { thread_id: target(2).id, through: 9 }] }),
+        ),
+      ).toThrow(ApiError);
+      expect(closed()).toEqual([]);
+      expect([mark(1), mark(2)]).toEqual([1, 1]);
+    });
+
+    it("closes a notification the sender clears because no device accepted it", () => {
+      // Its close covers an older notification of the thread whose own close
+      // this one cancelled.
+      markRead(store(), operator(), target(1), markInput.parse(through(1)));
+      expect(closed()).toEqual([[1, 1]]);
+      fixture.write(builder.identity, target(1), { text: "Again." });
+      const [message] = heard.splice(0);
+      const notification = checkNotification(store(), message as AgentMessage);
+      clearNotified(store(), notification as NonNullable<typeof notification>);
+      expect(mark(1)).toBeNull();
+      expect(closed()).toEqual([[1, 2]]);
+      clearNotified(store(), notification as NonNullable<typeof notification>);
+      expect(closed()).toEqual([]);
+    });
+  });
+
+  describe("an agent's message", () => {
+    beforeEach(() => {
+      turnOnDevice(store(), operator(), subscription());
+      fixture.createThread(builder, blockingAsk);
+      expect(checked()).toEqual([1]);
+    });
+
+    it("closes a notification it leaves kept by no notifying view, and the next match notifies again", () => {
+      fixture.write(builder.identity, target(1), { withdrawals: [{ ask: 1, reason: "Moot." }] });
+      expect(checked()).toEqual([]);
+      expect(closed()).toEqual([[1, 1]]);
+      expect(mark(1)).toBeNull();
+      fixture.write(builder.identity, target(1), { text: "Still moot." });
+      expect(checked()).toEqual([]);
+      expect(closed()).toEqual([]);
+      fixture.write(builder.identity, target(1), blockingAsk);
+      expect(checked()).toEqual([1]);
+      expect(mark(1)).toBe(4);
+    });
+
+    it("leaves a notification a notifying view still keeps", () => {
+      fixture.write(builder.identity, target(1), { text: "Any news?" });
+      expect(checked()).toEqual([]);
+      expect(closed()).toEqual([]);
+      expect(mark(1)).toBe(1);
+    });
+
+    it("closes a notification when it settles the thread, whatever the views' filters", () => {
+      notifyView(store(), operator(), save("Builder's", { agent: ["builder"] }));
+      fixture.write(builder.identity, target(1), {
+        text: "Done elsewhere.",
+        withdrawals: [{ ask: 1, reason: "Moot." }],
+        settles: true,
+      });
+      expect(checked()).toEqual([]);
+      expect(closed()).toEqual([[1, 1]]);
+      expect(mark(1)).toBeNull();
+    });
+
+    it("closes nothing while no device is on", () => {
+      removeDevice(store(), operator(), (devices()[0] as { id: number }).id);
+      fixture.write(builder.identity, target(1), { withdrawals: [{ ask: 1, reason: "Moot." }] });
+      expect(checked()).toEqual([]);
+      expect(closed()).toEqual([]);
+    });
   });
 });
 
@@ -459,6 +632,38 @@ describe("devices", () => {
     expect(
       recorded(() => refreshDevice(store(), operator(), { ...held, label: "Chrome" })),
     ).toEqual(["refreshPushDevice"]);
+  });
+
+  it("refresh whether their worker can close, recording a change once", () => {
+    const held = subscription();
+    const { id } = turnOnDevice(store(), operator(), held).device;
+    const canClose = () =>
+      fixture.db.prepare("SELECT can_close FROM push_subscriptions WHERE id = ?").get(id);
+    const targets = () =>
+      closeOf(store(), { operator: operator().actor, threadId: 1, seq: 1 })?.targets.map(
+        (target) => target.id,
+      );
+    expect([canClose(), targets()]).toEqual([{ can_close: 0 }, undefined]);
+    expect(
+      recorded(() => refreshDevice(store(), operator(), { ...held, can_close: true })),
+    ).toEqual(["refreshPushDevice"]);
+    expect([canClose(), targets()]).toEqual([{ can_close: 1 }, [id]]);
+    expect(
+      recorded(() => refreshDevice(store(), operator(), { ...held, can_close: true })),
+    ).toEqual([]);
+  });
+
+  it("are sent a close only while their worker can still close", () => {
+    const held = { ...subscription(), can_close: true };
+    turnOnDevice(store(), operator(), held);
+    const close = closeOf(store(), { operator: operator().actor, threadId: 1, seq: 1 });
+    const [target] = close?.targets ?? [];
+    if (close === undefined || target === undefined) {
+      throw new Error("no close");
+    }
+    expect(closeStillWanted(store(), close, target)).toBe(true);
+    refreshDevice(store(), operator(), { ...held, can_close: false });
+    expect(closeStillWanted(store(), close, target)).toBe(false);
   });
 
   it("are held by their endpoint's canonical form, whatever its spelling", () => {

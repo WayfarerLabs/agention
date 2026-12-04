@@ -32,16 +32,26 @@ export interface AgentMessage {
   seq: number;
 }
 
+// The operator's notified mark on a thread, once a committed write cleared
+// it: the operator's actor, the thread, and the message that notified.
+export interface ClearedNotified {
+  operator: number;
+  threadId: number;
+  seq: number;
+}
+
 // Store is what every store operation runs against: the database, the clock
 // that stamps what it writes, the notifier that wakes long polls, the
 // operator's waits across every session each credential holds, how long a
 // session goes unseen before it reads as quiet, the ids of the uploads this
 // process is receiving, which the sweep leaves alone, the wake of the audit
-// log's dispatcher, and what runs after an agent's message commits, which
-// agention serve sets to check whether it notifies and send it; elsewhere it
-// does nothing, so the store itself does no network work. Only agention serve
-// takes uploads, and one server serves a database, so the set is the
-// process's own, as the waits are. grantableScopes are the scopes a new API
+// log's dispatcher, what runs after an agent's message commits, which
+// agention serve sets to check whether it notifies and send it, and what runs
+// after a write that cleared the operator's notified mark commits, which
+// agention serve sets to close the notification on the operator's devices;
+// elsewhere both do nothing, so the store itself does no network work. Only
+// agention serve takes uploads, and one server serves a database, so the set
+// is the process's own, as the waits are. grantableScopes are the scopes a new API
 // key may hold, which agention serve computes from the general API's
 // operations and the authorization policy (grantableScopes in policy.ts),
 // since the store cannot reach the operations; with none given, no key can
@@ -55,6 +65,7 @@ export interface Store {
   readonly uploadsInFlight: Set<number>;
   readonly auditWake: AuditWake;
   readonly afterAgentMessage: (message: AgentMessage) => void;
+  readonly afterNotifiedCleared: (cleared: ClearedNotified) => void;
   readonly grantableScopes: readonly Scope[];
 }
 
@@ -64,6 +75,7 @@ export function createStore(
     clock?: () => number;
     quietAfter?: number;
     afterAgentMessage?: (message: AgentMessage) => void;
+    afterNotifiedCleared?: (cleared: ClearedNotified) => void;
     grantableScopes?: readonly Scope[];
   } = {},
 ): Store {
@@ -76,6 +88,7 @@ export function createStore(
     uploadsInFlight: new Set(),
     auditWake: new AuditWake(),
     afterAgentMessage: options.afterAgentMessage ?? (() => {}),
+    afterNotifiedCleared: options.afterNotifiedCleared ?? (() => {}),
     grantableScopes: options.grantableScopes ?? [],
   };
 }

@@ -32,7 +32,7 @@ import { archiveThread, markRead } from "./marks.ts";
 import { markSeen } from "./presence.ts";
 import { approveRegistration, submitRegistration } from "./registrations.ts";
 import { updateSession } from "./sessions.ts";
-import { type AgentMessage, createStore, type Store } from "./store.ts";
+import { type AgentMessage, type ClearedNotified, createStore, type Store } from "./store.ts";
 import {
   createThread,
   getThread,
@@ -121,13 +121,16 @@ export class Fixture {
   // by default the server's own. The server's name is stored, as the first
   // start to serve stores it, Agention unless options.name gives another.
   // options.afterAgentMessage hears each agent's message once it commits, as
-  // agention serve's notification check does. options.otherThreads is how
+  // agention serve's notification check does, and options.afterNotifiedCleared
+  // each notified mark a committed write cleared, as its sender does.
+  // options.otherThreads is how
   // many threads another session holds before the test's own (otherThreads).
   constructor(
     options: {
       quietAfter?: number;
       name?: string;
       afterAgentMessage?: (message: AgentMessage) => void;
+      afterNotifiedCleared?: (cleared: ClearedNotified) => void;
       otherThreads?: number;
     } = {},
   ) {
@@ -141,6 +144,9 @@ export class Fixture {
       ...(options.afterAgentMessage === undefined
         ? {}
         : { afterAgentMessage: options.afterAgentMessage }),
+      ...(options.afterNotifiedCleared === undefined
+        ? {}
+        : { afterNotifiedCleared: options.afterNotifiedCleared }),
     });
     this.browserSession = randomBytes(32);
     this.passkeyId = this.db.transaction(() => {

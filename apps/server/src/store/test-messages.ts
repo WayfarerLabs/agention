@@ -3,7 +3,6 @@ import {
   type ScheduledTest,
   type ScheduleTestInput,
 } from "@wayfarerlabs/agention-api";
-import type { Database } from "../database/database.ts";
 import { invalidInput, notFound } from "../errors.ts";
 import { type Identity, seesTests } from "../identity.ts";
 import { sessionActorId, testActorId } from "./directory.ts";
@@ -44,7 +43,8 @@ const defaultText = "This is a test message you scheduled to yourself.";
 
 // startTestThread starts a test thread in the session, with its opening
 // message, which the session has read.
-function startTestThread(db: Database, writer: Writer, sessionId: number, now: number): number {
+function startTestThread(store: Store, writer: Writer, sessionId: number, now: number): number {
+  const { db } = store;
   const requester = sessionActorId(db, sessionId);
   const { number } = db
     .prepare("SELECT COALESCE(MAX(number), 0) + 1 AS number FROM threads WHERE session_id = ?")
@@ -57,14 +57,14 @@ function startTestThread(db: Database, writer: Writer, sessionId: number, now: n
     )
     .get(sessionId, number, requester, writer.actor, testThreadTitle, now) as { id: number };
   const parts = { text: openingText };
-  appendMessage(db, { id, session_id: sessionId }, 1, writer, {
+  appendMessage(store, { id, session_id: sessionId }, 1, writer, {
     requestId: `test-thread-${id}`,
     digest: writeDigest("test_thread", { session: sessionId, thread: number }, parts),
     parts,
     attachments: [],
     now,
   });
-  raiseReadMark(db, requester, id, 1);
+  raiseReadMark(store, requester, id, 1);
   return id;
 }
 
@@ -100,7 +100,7 @@ export function scheduleTest(
       registrationId: identity.credential.registrationId,
       method: "signed_request",
     };
-    const threadId = input.thread_id ?? startTestThread(db, writer, sessionId, now);
+    const threadId = input.thread_id ?? startTestThread(store, writer, sessionId, now);
     const dueAt = now + input.delay_seconds * 1000;
     db.prepare(
       `INSERT INTO test_messages (thread_id, registration_id, text, created_at, due_at)
@@ -140,7 +140,7 @@ function deliverTest(store: Store, id: number): number {
     db.prepare("DELETE FROM test_messages WHERE id = ?").run(id);
     const parts = { text: due.text };
     appendMessage(
-      db,
+      store,
       { id: due.thread_id, session_id: due.session_id },
       due.last_seq + 1,
       {

@@ -37,10 +37,11 @@ import {
 type Target = ThreadActionInput["threads"][number];
 type Named = ThreadActionResult["acted"][number];
 
-// What a call is acting with: the database inside its transaction, the
-// caller, the time, what it has done so far, and the sessions its declines
-// wrote to.
+// What a call is acting with: the store and its database inside the call's
+// transaction, the caller, the time, what it has done so far, and the
+// sessions its declines wrote to.
 interface Acting {
+  store: Store;
   db: Database;
   identity: Identity;
   now: number;
@@ -55,13 +56,13 @@ interface Acting {
 // holding an ask open to the caller at or before it, and marks the thread it
 // archives read through that message too.
 function archiveAndRead(acting: Acting, thread: StoredThread, named: Named, through: number): void {
-  const { db, identity, done } = acting;
-  const outcome = archiveFound(db, identity, thread, through);
+  const { store, identity, done } = acting;
+  const outcome = archiveFound(store, identity, thread, through);
   if ("openAsks" in outcome) {
     done.kept.push({ ...named, open_asks: outcome.openAsks });
     return;
   }
-  raiseReadMark(db, identity.actor, thread.id, through);
+  raiseReadMark(store, identity.actor, thread.id, through);
   done.acted.push(named);
   acting.archived.push({ thread: threadRef(thread), through });
 }
@@ -86,13 +87,13 @@ function unreadFrom(
 // actOn does the action to one thread. field names the thread in errors,
 // when the caller named it.
 function actOn(acting: Acting, action: ThreadAction, target: Target, field?: string): void {
-  const { db, identity, now, done } = acting;
+  const { store, db, identity, now, done } = acting;
   const thread = authorizeThread(db, identity, "threads:write", target.thread_id, now, field);
   checkThrough(thread, target.through, field);
   const named = { thread_id: thread.id };
   switch (action) {
     case "read":
-      raiseReadMark(db, identity.actor, thread.id, target.through);
+      raiseReadMark(store, identity.actor, thread.id, target.through);
       done.acted.push(named);
       return;
     case "unread": {
@@ -118,7 +119,7 @@ function actOn(acting: Acting, action: ThreadAction, target: Target, field?: str
         done.kept.push({ ...named, open_asks: asks });
         return;
       }
-      const { seq, messages } = declineAsks(db, identity, thread, asks, now);
+      const { seq, messages } = declineAsks(store, identity, thread, asks, now);
       acting.written.add(thread.session_id);
       done.declined.push({ ...named, asks });
       const ref = threadRef(thread);
@@ -155,6 +156,7 @@ function act(
     const now = store.clock();
     authorizeScope(db, identity, "threads:write", now);
     const started: Acting = {
+      store,
       db,
       identity,
       now,

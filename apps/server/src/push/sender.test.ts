@@ -58,6 +58,7 @@ function newDevice(endpoint = "https://fcm.googleapis.com/fcm/send/device-1"): D
       endpoint,
       keys: { p256dh: ecdh.getPublicKey().toString("base64url"), auth: auth.toString("base64url") },
       label: "Chrome on Android",
+      can_close: true,
     },
   };
 }
@@ -196,6 +197,7 @@ describe("a send", () => {
     ) as PushPayload;
     expect(payload).toEqual({
       thread_id: fixture.threadTarget(builder, 1).id,
+      seq: 1,
       title: "A question",
       why: "blocking",
       // Old format (agention#218): the fields older service workers read.
