@@ -955,4 +955,37 @@ describe("the approval form", () => {
     expect(document.activeElement).toBe(within(pending).getByRole("button", { name: "Reject" }));
     expect(approvals()).toEqual([]);
   });
+
+  // leaves presses Escape in a name field, which leaves it for the page's
+  // heading, keeping the name, the page staying, though Escape held repeats.
+  const leaves = (field: HTMLInputElement, typed: string) => {
+    fireEvent.change(field, { target: { value: typed } });
+    field.focus();
+    expect(fireEvent.keyDown(field, { key: "Escape" })).toBe(false);
+    const heading = screen.getByRole("heading", { level: 1 });
+    expect(document.activeElement).toBe(heading);
+    fireEvent.keyDown(heading, { key: "Escape", repeat: true });
+    expect(field.value).toBe(typed);
+    expect(window.location.pathname).toBe("/registrations/1");
+  };
+
+  it("leaves a name field for the heading with Escape, a second Escape going back to the sessions", async () => {
+    open({ registrations: [registration()], sessions: [] });
+    const pending = await pendingCard();
+    for (const name of ["New agent name", "New session name"]) {
+      leaves(within(pending).getByRole<HTMLInputElement>("textbox", { name }), "nightly");
+    }
+    fireEvent.keyDown(screen.getByRole("heading", { level: 1 }), { key: "Escape" });
+    await waitFor(() => expect(window.location.pathname).toBe("/sessions"));
+    expect(approvals()).toEqual([]);
+  });
+
+  it("leaves the new session's name beside the two buttons for the heading with Escape", async () => {
+    const { pending } = await ownPage();
+    leaves(
+      within(pending).getByRole<HTMLInputElement>("textbox", { name: "New session name" }),
+      "nightly",
+    );
+    expect(approvals()).toEqual([]);
+  });
 });

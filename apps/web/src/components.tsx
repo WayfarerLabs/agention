@@ -61,15 +61,19 @@ let pendingLanding: HTMLElement | undefined;
 // from where the operator has since put it, within the landing or not: a
 // phone's landing is all of main, which the list beside the thread joins once
 // the window widens. A page whose tab in the navigation names it on screen keeps
-// its heading for assistive technology alone, visuallyHidden.
+// its heading for assistive technology alone, visuallyHidden. ref lets the
+// caller put focus on it later.
 export function PageHeading({
   visuallyHidden = false,
+  ref,
   children,
 }: {
   visuallyHidden?: boolean;
+  ref?: RefObject<HTMLHeadingElement | null>;
   children: ReactNode;
 }) {
-  const heading = useRef<HTMLHeadingElement>(null);
+  const own = useRef<HTMLHeadingElement>(null);
+  const heading = ref ?? own;
   useLayoutEffect(() => {
     const landing = pendingLanding;
     const shown = heading.current;

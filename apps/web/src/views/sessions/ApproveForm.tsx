@@ -4,10 +4,11 @@ import {
   type Registration,
   type RegistrationResult,
 } from "@wayfarerlabs/agention-api";
-import { useId, useState } from "react";
+import { type KeyboardEvent, useId, useState } from "react";
 import { type AgentList, type Agents, ApiFailure, describeFailure, request } from "../../api.ts";
 import { ConfirmButton, Failure, LeftOut } from "../../components.tsx";
 import { type Action, useAction } from "../../data.ts";
+import { useFieldShortcuts } from "../../keyboard.tsx";
 import { useOrganize } from "./Organize.tsx";
 
 // The approval of a registration waiting, on its page: which agent and which
@@ -87,16 +88,23 @@ function unusedName(name: string, taken: string[]): string {
 // which reloads the view, has settled, while a refused one ends as it is
 // refused, the view reloading after it. onDecided gets the registration as
 // it now stands once decided, or undefined when refused.
+//
+// Escape in a name field, the agent's or the session's, leaves it (onLeave),
+// keeping what was typed, so a second Escape acts as it does outside the
+// form.
 export function ApproveForm({
   registration,
   agents,
   onDecided,
+  onLeave,
 }: {
   registration: Registration;
   agents: AgentList | undefined;
   onDecided: (decided: Registration | undefined) => Promise<void>;
+  onLeave: () => void;
 }) {
   const id = useId();
+  const nameKeys = useFieldShortcuts("Registration", { leaveRegistrationName: onLeave });
   const proposed = registration.proposed_agent;
   const directory = agents?.agents ?? [];
   const names = directory.map((entry) => entry.agent);
@@ -317,6 +325,7 @@ export function ApproveForm({
               aria-invalid={sessionError === undefined ? undefined : true}
               aria-describedby={describedBy(id, sessionError, `${id}-fresh-error`)}
               onChange={(event) => setTypedFresh(event.target.value)}
+              onKeyDown={nameKeys}
             />
           </div>
           {sessionError !== undefined && (
@@ -422,6 +431,7 @@ export function ApproveForm({
                 setPickedChoice("new");
                 setNewAgent(event.target.value);
               }}
+              onKeyDown={nameKeys}
             />
           </div>
           {agentError !== undefined && (
@@ -442,6 +452,7 @@ export function ApproveForm({
           fresh={fresh}
           onFresh={setTypedFresh}
           onTarget={(destination) => setOnto({ key: sessionKey, ...destination })}
+          nameKeys={nameKeys}
         />
         <p className="hint" id={`${id}-name-hint`}>
           Names are 1 to 63 of a-z, 0-9, _ and -, starting with a letter or digit.
@@ -502,6 +513,7 @@ function SessionFields({
   fresh,
   onFresh,
   onTarget,
+  nameKeys,
 }: {
   id: string;
   agentName: string;
@@ -513,6 +525,8 @@ function SessionFields({
   fresh: string;
   onFresh: (name: string) => void;
   onTarget: (destination: Destination) => void;
+  // ApproveForm's Escape handler for the new session's name field.
+  nameKeys: (event: KeyboardEvent) => void;
 }) {
   const byName = [...sessions].sort((a, b) =>
     a.session < b.session ? -1 : a.session > b.session ? 1 : 0,
@@ -593,6 +607,7 @@ function SessionFields({
             // agent's does.
             onTarget({ existing: false });
           }}
+          onKeyDown={nameKeys}
         />
       </div>
       {error !== undefined && (

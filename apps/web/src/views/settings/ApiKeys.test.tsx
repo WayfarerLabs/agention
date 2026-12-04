@@ -56,6 +56,7 @@ const grantable_scopes: Scope[] = [
   "sessions:approve",
   "saved-views:read",
   "saved-views:write",
+  "audit:read",
 ];
 const two: ApiKeyList = { keys: [dashboard, forever], recent: true, grantable_scopes };
 
@@ -322,6 +323,20 @@ describe("the API keys in Settings", () => {
     ]);
   });
 
+  it("leaves the name for the section's heading with Escape, keeping the form as it was", async () => {
+    await open(two);
+    startCreating("dashboard");
+    fireEvent.click(scopeBox("threads:read"));
+    const name = within(section()).getByLabelText<HTMLInputElement>("Name");
+    expect(fireEvent.keyDown(name, { key: "Escape" })).toBe(false);
+    expect(document.activeElement).toBe(
+      screen.getByRole("heading", { level: 2, name: "API keys" }),
+    );
+    expect(name.value).toBe("dashboard");
+    expect(scopeBox("threads:read").checked).toBe(true);
+    expect(api.callsTo("POST", "/keys")).toEqual([]);
+  });
+
   it("cancelling the form returns focus to Create an API key", async () => {
     await open(two);
     fireEvent.click(button("Create an API key"));
@@ -381,5 +396,38 @@ describe("the API keys in Settings", () => {
     fireEvent.click(button("Create key"));
     await waitFor(() => expect(button("Create key").disabled).toBe(true));
     expect(api.callsTo("GET", "/keys")).toHaveLength(2);
+  });
+
+  it("show a key's recent activity once asked, with a link to all of it in the audit log", async () => {
+    api.on("GET", "/audit/events", {
+      body: {
+        events: [
+          {
+            seq: 4,
+            time,
+            action: "createGroup",
+            outcome: "success",
+            credential: { kind: "api_key", id: "1" },
+            open: false,
+            event: { unmapped: { credential: { kind: "api_key", id: "1", name: "dashboard" } } },
+          },
+        ],
+      },
+    });
+    await open(two);
+    expect(api.callsTo("GET", "/audit/events")).toEqual([]);
+    fireEvent.click(within(article("dashboard")).getByText("Recent activity"));
+    await within(article("dashboard")).findByRole("article", { name: "createGroup, event 4" });
+    const [call] = api.callsTo("GET", "/audit/events");
+    expect(Object.fromEntries(call?.url.searchParams ?? [])).toEqual({
+      limit: "10",
+      credential_kind: "api_key",
+      credential_id: "1",
+    });
+    expect(
+      within(article("dashboard"))
+        .getByRole("link", { name: "All of its activity in the audit log" })
+        .getAttribute("href"),
+    ).toBe("/settings/audit-log?credential_kind=api_key&credential_id=1");
   });
 });

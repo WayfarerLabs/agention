@@ -280,3 +280,9 @@ Picking one accepts its requirements as drafted, with the recommendations." The 
 "Saved views (#170)", "Notifications (#96)", and "Audit log (#123)". Picking the audit log accepted
 these requirements with the defaults above, and thread 28's ask was withdrawn as "Settled in thread
 35: accepted with the defaults."
+
+**2026-12-01, on what a key holding `audit:read` reads.** Answered in Agention, thread 47 (message
+12), on 2026-12-01. The question, ask 5: "A key holding audit:read can read the history of
+passkey-only management (notify settings, push devices, key names, and permissions). Which way
+should it go?" The operator picked "audit:read sees it all (Recommended)", whose description read:
+"Reword the no-key statements to except audit:read, and disclose fully what the permission reveals."

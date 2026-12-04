@@ -115,16 +115,52 @@ export function nextOpenEnd(store: Store, delivered: number): number | undefined
   });
 }
 
-// advanceCursor moves a sink's cursor to the last sequence it delivered. It
-// answers false when the sink has no cursor, as once agention audit
+// advanceCursor moves a sink's cursor to the last sequence it delivered,
+// noting when, and ends any failure it had noted, since the sink delivers
+// again. It answers false when the sink has no cursor, as once agention audit
 // forget-sink has removed it from a server still running.
 export function advanceCursor(store: Store, kind: SinkKind, through: number): boolean {
   return store.db.transaction(
     () =>
       store.db
-        .prepare("UPDATE audit_sinks SET delivered_seq = max(delivered_seq, ?) WHERE name = ?")
-        .run(through, kind).changes === 1,
+        .prepare(
+          `UPDATE audit_sinks SET delivered_seq = max(delivered_seq, :through), delivered_at = :now,
+             failing_since = NULL, error_code = NULL
+           WHERE name = :kind`,
+        )
+        .run({ through, now: store.clock(), kind }).changes === 1,
   );
+}
+
+// noteSinkFailure notes that a sink's delivery failed: since when its
+// deliveries have been failing, kept from the first failure after it last
+// delivered, even across a restart, until its next delivery; and the error
+// code of the last failure, if it had one, never its message, which can name
+// where the sink delivers. It answers since when the sink has been failing,
+// or undefined for a sink with no cursor, which it leaves as it is.
+export function noteSinkFailure(
+  store: Store,
+  kind: SinkKind,
+  code: string | undefined,
+): number | undefined {
+  return store.db.transaction(() => {
+    const row = store.db
+      .prepare(
+        `UPDATE audit_sinks SET failing_since = coalesce(failing_since, :now), error_code = :code
+         WHERE name = :kind RETURNING failing_since`,
+      )
+      .get({ now: store.clock(), code: code ?? null, kind }) as
+      { failing_since: number } | undefined;
+    return row?.failing_since;
+  });
+}
+
+// errorCode answers an error's code, such as ENOSPC from the system or
+// ERR_STREAM_DESTROYED from Node, the only part of a failure audit_sinks
+// keeps; anything else, a message included, is none.
+export function errorCode(error: unknown): string | undefined {
+  const code = (error as { code?: unknown } | null)?.code;
+  return typeof code === "string" && /^[A-Z][A-Z0-9_]{1,63}$/.test(code) ? code : undefined;
 }
 
 // How far behind a cursor is: the events after it, and when the oldest of

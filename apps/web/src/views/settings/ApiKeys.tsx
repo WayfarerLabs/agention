@@ -5,7 +5,7 @@ import {
   type ApiKeySummary,
   maxApiKeys,
 } from "@wayfarerlabs/agention-api";
-import { useId, useLayoutEffect, useRef, useState } from "react";
+import { type KeyboardEvent, useId, useLayoutEffect, useRef, useState } from "react";
 import { request } from "../../api.ts";
 import {
   ConfirmButton,
@@ -17,14 +17,17 @@ import {
 } from "../../components.tsx";
 import { useAction, useResource } from "../../data.ts";
 import { DueTime, Time } from "../../format.tsx";
+import { useFieldShortcuts } from "../../keyboard.tsx";
 import { ApiKeyForm } from "./ApiKeyForm.tsx";
+import { RecentActivity } from "./AuditLog.tsx";
 import { needingRecent, RecentSignIn } from "./RecentSignIn.tsx";
 import type { SectionProps } from "./sections.ts";
 
 // Settings' API keys: the keys a program the operator runs holds to call the
 // general API as them, within each key's scopes. The section lists every
 // key, with its scopes, when it was created, expires and was last used, and
-// any the server still lists revoked or expired. The operator creates a key,
+// any the server still lists revoked or expired, and on request each key's
+// recent activity from the audit log. The operator creates a key,
 // whose secret shows once, in this page's memory only, until they dismiss
 // it, and revokes any live key. Creating and revoking need a recent sign-in,
 // which the section offers up front; the list says whether the sign-in is
@@ -37,6 +40,7 @@ const loadKeys = () => request<ApiKeyList>("GET", "/keys");
 export function ApiKeysSection({ focusHeading }: SectionProps) {
   const keys = useResource(loadKeys);
   const recentHint = useId();
+  const fieldKeys = useFieldShortcuts("Settings", { leaveSettingsField: focusHeading });
   return (
     <>
       <RecentSignIn
@@ -47,7 +51,14 @@ export function ApiKeysSection({ focusHeading }: SectionProps) {
         focusHeading={focusHeading}
       />
       <Loadable data={keys.data} failure={keys.failure} retry={keys.refresh}>
-        {(data) => <ApiKeys data={data} refresh={keys.refresh} recentHint={recentHint} />}
+        {(data) => (
+          <ApiKeys
+            data={data}
+            refresh={keys.refresh}
+            recentHint={recentHint}
+            fieldKeys={fieldKeys}
+          />
+        )}
       </Loadable>
     </>
   );
@@ -62,10 +73,14 @@ function ApiKeys({
   data,
   refresh,
   recentHint,
+  fieldKeys,
 }: {
   data: ApiKeyList;
   refresh: () => void;
   recentHint: string;
+  // The section's key handler for its text fields, whose Escape leaves for
+  // its heading (useFieldShortcuts).
+  fieldKeys: (event: KeyboardEvent) => void;
 }) {
   const fullHint = useId();
   const [creating, setCreating] = useState(false);
@@ -125,6 +140,7 @@ function ApiKeys({
           recent={data.recent}
           recentHint={recentHint}
           refresh={refresh}
+          fieldKeys={fieldKeys}
           onCreated={(key) => {
             setCreating(false);
             setCreated(key);
@@ -178,6 +194,8 @@ function ApiKeyItem({
 }) {
   const action = useAction();
   const [status, setStatus] = useState("");
+  // The key's own events load only once Recent activity is opened.
+  const [showingActivity, setShowingActivity] = useState(false);
   const article = useRef<HTMLElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   useLayoutEffect(() => {
@@ -266,6 +284,13 @@ function ApiKeyItem({
             </li>
           ))}
         </ul>
+        <details
+          className="recent-activity"
+          onToggle={(event) => setShowingActivity(event.currentTarget.open)}
+        >
+          <summary>Recent activity</summary>
+          {showingActivity && <RecentActivity keyId={apiKey.id} />}
+        </details>
         {state === "active" && (
           <div className="actions">
             <ConfirmButton

@@ -4,10 +4,18 @@ import type {
   PasskeySummary,
   SessionState,
 } from "@wayfarerlabs/agention-api";
-import { type FormEvent, useId, useState } from "react";
+import { type FormEvent, type KeyboardEvent, useId, useRef, useState } from "react";
 import { request } from "../../api.ts";
-import { ConfirmButton, Failure, Loadable, Status, Tags } from "../../components.tsx";
+import {
+  ConfirmButton,
+  Failure,
+  focusLeftWith,
+  Loadable,
+  Status,
+  Tags,
+} from "../../components.tsx";
 import { useAction, useResource } from "../../data.ts";
+import { cancelOnEscape, useFieldShortcuts } from "../../keyboard.tsx";
 import { forgetDrafts } from "../../drafts/device.ts";
 import { forgetNotificationsHere } from "../../push/subscription.ts";
 import { Time } from "../../format.tsx";
@@ -26,17 +34,20 @@ import type { SectionProps } from "./sections.ts";
 export const nameProblem = (name: string) =>
   name.trim() === "" ? "Name the passkey first." : undefined;
 
-// PasskeyNameField is the one field that names a passkey.
+// PasskeyNameField is the one field that names a passkey, with its form's
+// keys, if any.
 export function PasskeyNameField({
   label,
   value,
   onChange,
   problem,
+  onKeyDown,
 }: {
   label: string;
   value: string;
   onChange: (value: string) => void;
   problem: string | undefined;
+  onKeyDown?: (event: KeyboardEvent) => void;
 }) {
   const id = useId();
   return (
@@ -52,6 +63,7 @@ export function PasskeyNameField({
         aria-invalid={problem === undefined ? undefined : true}
         aria-describedby={`${id}-hint${problem === undefined ? "" : ` ${id}-error`}`}
         onChange={(event) => onChange(event.target.value)}
+        onKeyDown={onKeyDown}
       />
       {problem !== undefined && (
         <p id={`${id}-error`} className="field-error">
@@ -67,6 +79,7 @@ export function PasskeyNameField({
 export function PasskeysSection({ focusHeading }: SectionProps) {
   const passkeys = useResource(loadPasskeys);
   const recentHint = useId();
+  const fieldKeys = useFieldShortcuts("Settings", { leaveSettingsField: focusHeading });
   return (
     <>
       <RecentSignIn
@@ -77,7 +90,14 @@ export function PasskeysSection({ focusHeading }: SectionProps) {
         focusHeading={focusHeading}
       />
       <Loadable data={passkeys.data} failure={passkeys.failure} retry={passkeys.refresh}>
-        {(data) => <Passkeys data={data} refresh={passkeys.refresh} recentHint={recentHint} />}
+        {(data) => (
+          <Passkeys
+            data={data}
+            refresh={passkeys.refresh}
+            recentHint={recentHint}
+            fieldKeys={fieldKeys}
+          />
+        )}
       </Loadable>
     </>
   );
@@ -89,10 +109,14 @@ function Passkeys({
   data,
   refresh,
   recentHint,
+  fieldKeys,
 }: {
   data: PasskeyList;
   refresh: () => void;
   recentHint: string;
+  // The section's key handler for its text fields, whose Escape leaves for
+  // its heading (useFieldShortcuts).
+  fieldKeys: (event: KeyboardEvent) => void;
 }) {
   const onlyHint = useId();
   const recent = data.recent ? undefined : recentHint;
@@ -115,7 +139,7 @@ function Passkeys({
           Your only passkey cannot be removed: add another first.
         </p>
       )}
-      <AddHere recent={data.recent} describedBy={recent} refresh={refresh} />
+      <AddHere recent={data.recent} describedBy={recent} refresh={refresh} fieldKeys={fieldKeys} />
     </>
   );
 }
@@ -134,6 +158,7 @@ function PasskeyItem({
   const session = useSession();
   const action = useAction();
   const [renaming, setRenaming] = useState(false);
+  const renameButton = useRef<HTMLButtonElement>(null);
   const [status, setStatus] = useState("");
 
   const remove = async () => {
@@ -188,6 +213,13 @@ function PasskeyItem({
             passkey={passkey}
             onDone={(renamed) => {
               setRenaming(false);
+              // Rename takes the form's place, and focus with it, unless the
+              // operator moved focus elsewhere while a save was on its way.
+              requestAnimationFrame(() => {
+                if (focusLeftWith()) {
+                  renameButton.current?.focus();
+                }
+              });
               if (renamed) {
                 setStatus("Renamed.");
                 refresh();
@@ -196,7 +228,12 @@ function PasskeyItem({
           />
         ) : (
           <div className="actions">
-            <button type="button" className="secondary" onClick={() => setRenaming(true)}>
+            <button
+              ref={renameButton}
+              type="button"
+              className="secondary"
+              onClick={() => setRenaming(true)}
+            >
               Rename
             </button>
             <ConfirmButton
@@ -220,6 +257,9 @@ function PasskeyItem({
   );
 }
 
+// RenameForm renames a passkey, ending by onDone, which says whether it did:
+// on Save once the rename is done, or on Cancel or Escape in the form
+// (cancelOnEscape).
 function RenameForm({
   passkey,
   onDone,
@@ -245,7 +285,11 @@ function RenameForm({
     }
   };
   return (
-    <form noValidate onSubmit={(event) => void submit(event)}>
+    <form
+      noValidate
+      onSubmit={(event) => void submit(event)}
+      onKeyDown={cancelOnEscape(() => onDone(false))}
+    >
       <PasskeyNameField label="New name" value={name} onChange={setName} problem={problem} />
       <Failure failure={action.failure} />
       <div className="actions">
@@ -265,10 +309,14 @@ function AddHere({
   recent,
   describedBy,
   refresh,
+  fieldKeys,
 }: {
   recent: boolean;
   describedBy: string | undefined;
   refresh: () => void;
+  // The section's key handler for its text fields, whose Escape leaves for
+  // its heading (useFieldShortcuts).
+  fieldKeys: (event: KeyboardEvent) => void;
 }) {
   const action = useAction();
   const [name, setName] = useState("");
@@ -307,6 +355,7 @@ function AddHere({
             value={name}
             onChange={setName}
             problem={problem}
+            onKeyDown={fieldKeys}
           />
           <Failure failure={action.failure} />
           <div className="actions">

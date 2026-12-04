@@ -17,10 +17,10 @@ import {
   type Response,
 } from "./test-harness.ts";
 
-// A server serving an older version of the general API beside its own, as
-// once a version moves while oldest stays, so a call can state a version
-// below the server's, as a session's older bridge does, as well as one it
-// refuses, below its oldest or above its own.
+// A server serving an older version of the general API beside its own, set
+// one above the real versions so the tests hold whatever the server serves,
+// so a call can state a version below the server's, as a session's older
+// bridge does, as well as one it refuses, below its oldest or above its own.
 vi.mock("@wayfarerlabs/agention-api", async (original) => {
   const api = await original<typeof import("@wayfarerlabs/agention-api")>();
   return {

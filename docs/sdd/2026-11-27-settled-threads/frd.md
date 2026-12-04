@@ -187,3 +187,8 @@ answer to each of the five questions the draft asked:
 9. **Changes join version 10 until it ships.** Answered in Agention, thread 43 (message 44), on
    2026-12-01, to "Confirm: until the first release that serves general API version 10, a change to
    the general API joins 10 rather than bumping it?": "Confirmed (Recommended)".
+10. **S12 amended: settling closes notifications.** Answered in Agention, thread 421 (message 5), on
+    2026-12-03, to "what should an agent's settling message do to notifications?": "Close
+    everywhere, never notify (Recommended)". An agent's settling message no longer notifies through
+    any view, and closes the thread's notifications on every device; the closing notifications
+    elsewhere FRD (`docs/sdd/2026-12-02-closing-notifications-elsewhere/`, ruling 4) builds it.

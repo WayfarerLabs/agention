@@ -35,8 +35,13 @@ disagreement is the finding.
   minute ends; a restart without a sink's option naming its cursor, and `agention audit forget-sink`
   removing it, on a running server too, which stops that sink; the file rotated away by logrotate,
   and the next event starting a new one; a stdout reader that stops reading named as stalled;
-  retention keeping what a sink has not received; and a restore from a backup reusing sequences
-  under new ids (`docs/operator-guide.md` "Backing up").
+  retention keeping what a sink has not received; a restore from a backup reusing sequences under
+  new ids (`docs/operator-guide.md` "Backing up"); and reading the log: Settings' Audit log showing
+  each sink's lag and, while the directory is unwritable, its failure and code, narrowed to a key by
+  Only this credential, and the key's Recent activity, at a phone's width too; and `curl` with a key
+  holding `audit:read` reading `GET /api/audit/events` and `GET /api/audit/sinks`, a key without it
+  refused as not found, and the log's latest sequence unchanged by every read
+  (`docs/operator-guide.md` "Reading it in Agention"; `docs/operator-api.md` "The audit log").
 - **HTTP API** through the real listener: a session's signed requests on the general API (key-signed
   tokens) and the web mount (passkey session and CSRF). The token cases: no token, a signature by
   another key than the one it names, an unknown key, another audience (refused naming the general
@@ -228,7 +233,7 @@ disagreement is the finding.
   dragging, and the arrangement kept in the address through a reload, Back and a shared link; a
   thread the operator starts there, with the warning for a session not there to see it, and the
   agent's reply in it; registration approval, with a group and tags picked, rejection, and
-  revocation from past requests and a session's options; diagrams, drawn in light and dark, with
+  revocation of its credential from a session's options; diagrams, drawn in light and dark, with
   their Source toggle, their fallback, and the viewer's gestures, buttons and keys, on a phone's
   width too; Settings in sections, listed beside the open one on a wide screen and listed first on a
   phone with each section's way back, with `/passkeys` leading to Passkeys; API keys: one created
@@ -298,8 +303,11 @@ disagreement is the finding.
   the request; a registration's page with its code, what it proposes and its times, its group and
   tags, Approve going on to the session granted and Reject back to the rows, the choice of another
   agent or session folded until asked for, and a button each for the session there is and a new one
-  when the proposed session exists; and a form half filled keeping what it holds, and focus, across
-  that width (`docs/web-ui.md` "The sessions view").
+  when the proposed session exists; a form half filled keeping what it holds, and focus, across that
+  width; and **Find an agent or session**, from `/`, with a screen reader announcing each
+  suggestion's kind, an agent chosen as a chip and taken out by `Backspace`, and a session past the
+  500 its agent's rows list opening with its credential and Revoke, beside the rows and on a phone's
+  page (`docs/web-ui.md` "The sessions view").
 
 ## Layers to cross-check
 

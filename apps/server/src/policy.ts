@@ -99,6 +99,8 @@ export const rules = Object.freeze({
     listSessionThreads: agent,
     waitForSessionThreads: agent,
     listSessions: operator,
+    findSessionNames: operator,
+    getSession: operator,
     readSessionLog: operator,
     markSessionLogRead: operator,
     listGroupsAndTags: operator,
@@ -150,6 +152,10 @@ export const rules = Object.freeze({
     readNewThreadDraft: browser,
     saveNewThreadDraft: browser,
     discardNewThreadDraft: browser,
+    // The audit log, which the operator reads in Settings and a program with
+    // a key holding audit:read; never an agent.
+    listAuditEvents: operator,
+    listAuditSinks: operator,
   } satisfies Record<string, Rule>),
   web: Object.freeze(web),
 });

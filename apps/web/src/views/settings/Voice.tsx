@@ -10,10 +10,19 @@ import {
   type VoiceSettings,
   type VoiceSettingsInput,
 } from "@wayfarerlabs/agention-api";
-import { type FormEvent, useCallback, useId, useLayoutEffect, useRef, useState } from "react";
+import {
+  type FormEvent,
+  type KeyboardEvent,
+  useCallback,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { ApiFailure, describeFailure, request } from "../../api.ts";
 import { ConfirmButton, Failure, focusLeftWith, Loadable, Status } from "../../components.tsx";
 import { useAction, useResource } from "../../data.ts";
+import { useFieldShortcuts } from "../../keyboard.tsx";
 import { needingRecent, RecentSignIn, useRecentSignIn } from "./RecentSignIn.tsx";
 import type { SectionProps } from "./sections.ts";
 import { Destination, Field, KeyField, TryIt } from "./VoiceParts.tsx";
@@ -39,6 +48,7 @@ export function VoiceSection({ focusHeading }: SectionProps) {
   const settings = useResource(loadSettings);
   const recent = useRecentSignIn();
   const recentHint = useId();
+  const fieldKeys = useFieldShortcuts("Settings", { leaveSettingsField: focusHeading });
   const { refresh: refreshSettings } = settings;
   const { refresh: refreshRecent } = recent;
   const refresh = useCallback(() => {
@@ -59,7 +69,9 @@ export function VoiceSection({ focusHeading }: SectionProps) {
         focusHeading={focusHeading}
       />
       <Loadable data={loaded} failure={settings.failure ?? recent.failure} retry={refresh}>
-        {(data) => <Voice {...data} refresh={refresh} recentHint={recentHint} />}
+        {(data) => (
+          <Voice {...data} refresh={refresh} recentHint={recentHint} fieldKeys={fieldKeys} />
+        )}
       </Loadable>
     </>
   );
@@ -70,12 +82,16 @@ function Voice({
   recent,
   refresh,
   recentHint,
+  fieldKeys,
 }: {
   settings: SettingsResult;
   // Whether this browser signed in recently enough to change voice.
   recent: boolean;
   refresh: () => void;
   recentHint: string;
+  // The section's key handler for its text fields, whose Escape leaves for
+  // its heading (useFieldShortcuts).
+  fieldKeys: (event: KeyboardEvent) => void;
 }) {
   const [settingUp, setSettingUp] = useState(false);
   const [status, setStatus] = useState("");
@@ -140,6 +156,7 @@ function Voice({
         recent={recent}
         recentHint={recentHint}
         refresh={refresh}
+        fieldKeys={fieldKeys}
         focus={focusTarget === "form" || focusTarget === "save" ? focusTarget : undefined}
         focusFrom={focusNext?.from}
         focused={() => setFocusNext(undefined)}
@@ -192,6 +209,7 @@ function VoiceForm({
   recent,
   recentHint,
   refresh,
+  fieldKeys,
   focus,
   focusFrom,
   focused,
@@ -202,6 +220,9 @@ function VoiceForm({
   recent: boolean;
   recentHint: string;
   refresh: () => void;
+  // The section's key handler for its text fields, whose Escape leaves for
+  // its heading (useFieldShortcuts).
+  fieldKeys: (event: KeyboardEvent) => void;
   // What takes focus as the form shows: its first field, or Save.
   focus: "form" | "save" | undefined;
   // The control pressed, which focus moves from only if it is still there.
@@ -395,6 +416,7 @@ function VoiceForm({
               const now = normalizeBaseUrl(event.target.value);
               setPreset(("url" in now ? presetOf(now.url)?.name : undefined) ?? ownServer);
             }}
+            onKeyDown={fieldKeys}
           />
         )}
       </Field>
@@ -414,6 +436,7 @@ function VoiceForm({
             aria-invalid={invalid}
             aria-describedby={describedBy}
             onChange={(event) => setModel(event.target.value)}
+            onKeyDown={fieldKeys}
           />
         )}
       </Field>
@@ -431,6 +454,7 @@ function VoiceForm({
             aria-invalid={invalid}
             aria-describedby={describedBy}
             onChange={(event) => setPrompt(event.target.value)}
+            onKeyDown={fieldKeys}
           />
         )}
       </Field>
@@ -446,6 +470,7 @@ function VoiceForm({
         onChange={setKey}
         onReplace={() => setReplacingKey(true)}
         problem={problemAt("api_key")}
+        onKeyDown={fieldKeys}
       />
       <Destination baseUrl={effective} />
       <Failure failure={otherFailure} />

@@ -212,6 +212,14 @@ gate work with each line's tags, and a release refuses a tag that does not match
    fields added to the general API's unreleased version 10 in place, a released version never
    changing; and the four-way status with refused calls recorded, which ADR 0012 records.
 
+9. (2026-12-03) Asked, in Agention thread 415, "After the audit release, sessions on 0.9.0 plugins
+   show "behind" until updated, though nothing they use changed. Accept and document it, or change
+   the rule first?", the operator chose "Accept and document (Recommended)" and wrote: "Honestly, I
+   think there's going to be other stuff in API v11 that will legitimately make them behind. We
+   should document it but leave room for other features to make it true." Taken: behind stays judged
+   against the newest version the server serves; the operator guide says the version moves with any
+   change to the general API, so a session can show behind when nothing its agent uses changed.
+
 ## Definition of done
 
 - Every requirement above is implemented, tested at its boundary, and documented in permanent docs.

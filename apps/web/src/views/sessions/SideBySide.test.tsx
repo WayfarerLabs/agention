@@ -1,7 +1,14 @@
 import type { SessionsPage } from "@wayfarerlabs/agention-api";
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { FakeApi, registration, renderAt, sessionSummary, stubWidth } from "../../test-support.tsx";
+import {
+  FakeApi,
+  failure,
+  registration,
+  renderAt,
+  sessionSummary,
+  stubWidth,
+} from "../../test-support.tsx";
 
 // The Sessions tab at a desktop's width, where the rows and the session open
 // stand side by side, and across the breakpoint.
@@ -98,8 +105,6 @@ describe("side by side, at a desktop's width", () => {
     expect(rowLink("builder/main").getAttribute("aria-current")).toBeNull();
     expect(logShown()).toBe(false);
     expect(within(sessionPane()).queryByRole("heading")).toBeNull();
-    // The past requests stay with the rows.
-    expect(within(listPane()).getByRole("button", { name: /^Credentials and past requests/ }));
     expect(logsAsked("builder/main")).toBe(0);
   });
 
@@ -241,7 +246,8 @@ describe("side by side, at a desktop's width", () => {
     expect(notices()).toEqual([]);
   });
 
-  it("holds the pane, with its way back alone, at the address of a session the view does not list", async () => {
+  it("holds the pane, with its way back alone, at the address of a session there is not", async () => {
+    api.on("GET", "/s/builder/gone", failure("not_found", "not found"));
     await openRows(address("builder/gone"));
     await waitFor(() => expect(paneHeading()).toBeTruthy());
     expect(logShown()).toBe(false);

@@ -211,9 +211,12 @@ that a saved view which notifies keeps, once until the operator reads or archive
   minutes, turning this device off needs none, and Settings list every device. A device's
   notifications end when it turns them off, signs out, or loses the passkey that signed it in, or
   when the operator removes it from another device, and not when its sign-in expires. Only the web
-  UI turns a view's notifying on or off; no API key or agent can subscribe a device, see one, or
-  read which views notify. A key holding `saved-views:write` can replace or remove a view that
-  notifies, which changes what notifies (see [API keys](#api-keys)).
+  UI turns a view's notifying on or off; no API key or agent can subscribe a device, list the
+  devices, or read which views notify, but for a key holding `audit:read`, which reads their history
+  in the [audit log](#audit-log): each device's id and label as it was turned on, refreshed or
+  removed, and each view as it was turned to notify or not. It can change none of it. A key holding
+  `saved-views:write` can replace or remove a view that notifies, which changes what notifies (see
+  [API keys](#api-keys)).
 - **What notifies.** Only an agent's message, never the operator's own writes or time passing, and
   only by a saved view's filters: a view with search, overdue, or the agent's reading on cannot
   notify, so nothing notifies on what messages say.
@@ -244,10 +247,12 @@ operator runs can act for them ([ADR 0003](docs/adrs/0003-operator-api-keys.md))
   with an error only to a key holding `sessions:read` too, which reads those sessions already. No
   key can create, list or revoke keys, add or remove passkeys, read or change Settings, transcribe,
   or reach notifications or the operator's drafts; those stay behind a passkey, so a leaked key can
-  neither make itself another key nor outlive its revocation. Nor can a key hold the scopes those
-  operations require: a key holds only scopes some operation a key may call requires, so no key
-  holds a scope that grants it nothing today. A key holding `threads:write` writes as the operator,
-  files it uploads and attaches included, and agents take what it writes as the operator's
+  neither make itself another key nor outlive its revocation. A key holding `audit:read` reads their
+  history in the [audit log](#audit-log), as every other change, but for the drafts, which record
+  none; it changes none of it and learns no secret or setting's value. Nor can a key hold the scopes
+  those operations require: a key holds only scopes some operation a key may call requires, so no
+  key holds a scope that grants it nothing today. A key holding `threads:write` writes as the
+  operator, files it uploads and attaches included, and agents take what it writes as the operator's
   direction. A key holding `threads:read` reads every file every thread holds, as the operator can.
   A key's uploads are the operator's, under the operator's pending limits, which the browser and
   every key share, so one key's uploads left unsent can hold the operator's whole quota, by count
@@ -262,12 +267,15 @@ operator runs can act for them ([ADR 0003](docs/adrs/0003-operator-api-keys.md))
   list, and so what notifies the operator: replacing a view that notifies changes what it matches,
   and ends its notifying when the new list has a filter on that cannot notify, and removing it ends
   its notifying. The key can neither see nor set which views notify, nor reach a device (see
-  [Notifications](#notifications)); saved views and notifications shipped in one release, so no key
-  issued before gained this. Renaming a tag with `sessions:write` renames it in the saved views
-  naming it too, as it renames it everywhere else. A message written with a key is the operator's,
-  and records that a key wrote it, though not which, which the web UI, the general API's readers of
-  the thread and agents see; agents take it as the operator's words, written by their program, as
-  they take what the operator types. The [audit log](#audit-log) records which key wrote it.
+  [Notifications](#notifications)), unless it also holds `audit:read`, which shows their history;
+  saved views and notifications shipped in one release, so no key issued before gained this.
+  Renaming a tag with `sessions:write` renames it in the saved views naming it too, as it renames it
+  everywhere else. A message written with a key is the operator's, and records that a key wrote it,
+  though not which, which the web UI, the general API's readers of the thread and agents see; agents
+  take it as the operator's words, written by their program, as they take what the operator types.
+  The [audit log](#audit-log) records which key wrote it. A key holding `audit:read` reads that log,
+  which shows where the operator and their programs connect from, so the operator guide says to give
+  it only to a program trusted with that.
 - **Its life.** A key expires when the operator chose, at most a year after it was created, unless
   they chose no expiry, which Settings warn against. Revocation and expiry take effect at once:
   every operation confirms the key inside its own transaction, and a wait the key holds ends with
@@ -316,6 +324,16 @@ event that cannot be saved fails the change. The operator guide's "Audit log" li
 - **Addresses are the peer's.** The address recorded is the connection's peer, as the server sees
   it: behind `tailscale serve`, a reverse proxy or a platform's router, the proxy's. No forwarded
   header is read, so none can fool it.
+- **Who reads it.** The operator through a passkey sign-in, and a program with a key holding
+  `audit:read` through the general API, as the authorization policy admits them; never an agent,
+  whose signed request is refused as though the log did not exist. A key holding the scope reads
+  everything the log records, the history of what only a passkey sign-in may do included: every
+  credential's names, the addresses and user agents of every sign-in and request, the operator's own
+  included; each API key's name, scopes and expiry as it was created, and its revocation; each
+  passkey's name as it was added, renamed or removed; which of the voice settings changed, never
+  their values; each push device's id and label; which saved views were turned to notify or not; and
+  each sink's delivery, by kind and an error code, never where it delivers or a failure's message.
+  It changes none of it, and no key holds the scope unless the operator gives it.
 - **Reads are not recorded**, the audit log's own included, and neither is reading a thread. OWASP
   advises recording access to logs; Agention does not, so that every read stays free of writes.
 - **Drafts are not recorded.** Saving or discarding a draft changes nothing anyone else sees, and

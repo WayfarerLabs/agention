@@ -61,7 +61,8 @@ export {
   replaceSavedView,
 } from "./saved-views.ts";
 export { serverName, storedName, storeName } from "./server-name.ts";
-export { listSessions, readSessionLog, sessionLog, updateSession } from "./sessions.ts";
+export { findSessionNames } from "./session-names.ts";
+export { getSession, listSessions, readSessionLog, sessionLog, updateSession } from "./sessions.ts";
 export { createStore, type Store } from "./store.ts";
 export {
   countThreads,

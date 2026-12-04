@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { cursor, maxListed, pageLimit, queryNumber, sequence } from "./bounds.ts";
 import { groupRef, maxTags, tagName } from "./groups-and-tags.ts";
-import { name } from "./names.ts";
+import { name, nameSearchPattern } from "./names.ts";
 import { registrationCodePattern, registrationId } from "./registrations.ts";
 import { singleLineText } from "./text.ts";
 
@@ -198,7 +198,7 @@ export const bridgeVersion = z
   .describe(
     "How the API version the session's Agention bridge last stated, on a call by its approved " +
       "key, stands with the server's: current; behind, served but older than the server's own, " +
-      "so the bridge cannot use everything the server offers; too_old, older than any the " +
+      "so the server may offer more than the bridge can use; too_old, older than any the " +
       "server serves, so its calls are refused; or too_new, newer than the server's, so its " +
       "calls are refused. Behind and too old are fixed by updating the Agention plugin, or " +
       "agention-mcp where it runs on its own, on the agent's host and restarting the session; " +
@@ -291,3 +291,44 @@ export const sessionsPage = z.object({
   next: cursor.optional(),
 });
 export type SessionsPage = z.infer<typeof sessionsPage>;
+
+// A search of agents' and sessions' names: a fragment of a name, any case,
+// which a name holds when it holds the fragment in lowercase, or an agent's
+// name, a slash, and a fragment, finding that agent's sessions alone.
+export const nameSearch = z
+  .string()
+  .regex(
+    nameSearchPattern,
+    "must be part of a name, 0 to 63 of a-z, 0-9, _ and -, in any case, alone or after an " +
+      "agent's name and a slash",
+  )
+  .describe(
+    "Part of an agent's or a session's name, matched ignoring case, or an agent's name, a " +
+      "slash, and part of a session's name, finding only that agent's sessions. Empty, or " +
+      "absent, matches every name.",
+  );
+
+// The most a search of names answers.
+export const maxNameMatches = 100;
+
+export const sessionNamesQuery = z.object({
+  search: nameSearch.optional(),
+  limit: queryNumber(z.number().int().min(1).max(maxNameMatches).default(20)),
+});
+export type SessionNamesQuery = z.infer<typeof sessionNamesQuery>;
+
+// A name a search matched: an agent's, or a session's with its agent's.
+export const sessionNameMatch = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("agent"), agent: name }),
+  z.object({ kind: z.literal("session"), agent: name, session: name }),
+]);
+export type SessionNameMatch = z.infer<typeof sessionNameMatch>;
+
+// The names a search matched, at most its limit: those starting with what it
+// searched for first, then those holding it later on, each part in name
+// order, an agent before its namesake session, and sessions sharing a name in
+// their agents' order. Narrowed to an agent, only its sessions match.
+export const sessionNames = z.object({
+  matches: z.array(sessionNameMatch).max(maxNameMatches),
+});
+export type SessionNames = z.infer<typeof sessionNames>;

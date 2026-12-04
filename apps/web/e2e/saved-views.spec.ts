@@ -250,7 +250,10 @@ test("g v opens the sheet from a thread, beside the list and on a phone, where s
     await expect(shown).toBeInViewport({ ratio: 1 });
     await withinTheScreen(shown);
   }
-  await sheet().getByRole("button", { name: "Cancel" }).click();
+  // Escape in the name cancels it alone, the sheet staying open.
+  await name.press("Escape");
+  await expect(sheet().getByRole("button", { name: "Save as new view" })).toBeFocused();
+  await expect(sheet()).toBeVisible();
   await viewRow("Both agents").getByRole("button", { name: "Replace with this list" }).click();
   const confirm = viewRow("Both agents").getByRole("button", { name: "Replace", exact: true });
   await expect(confirm).toBeInViewport({ ratio: 1 });
