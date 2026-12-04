@@ -189,18 +189,27 @@ device, and involves no server.
 
 Notifications are off until the operator turns them on for a device, from Settings on that device.
 The server then sends them through Web Push to the web UI, when an agent's message leaves a thread
-that a saved view which notifies keeps, once until the operator reads or archives the thread.
+that a saved view which notifies keeps, once while the thread needs the operator, and closes the
+notification on each device that can close it once the thread stops needing them
+([ADR 0016](docs/adrs/0016-closing-notifications-on-every-device.md)).
 
 - **What reaches a push service.** The push service the device's browser chose (Google's, Mozilla's,
   Apple's or Microsoft's) sees the address it issued, the server's public push key and a token
   signed with it that names the project, not the operator or the server's host, a one-day lifetime,
   high urgency, and a ciphertext of one fixed size, encrypted to the device's keys. It sees no
   thread's title, agent, session or number, and nothing that links two notifications of one thread.
-  No account with any push service is needed.
+  A close is sent the same way, with the same headers and size, so nothing in a push's headers,
+  size, or content tells a close from a notification; only which devices receive it differs, since a
+  close goes only to the devices that can close. No account with any push service is needed.
 - **What reaches a device.** The thread's title and why it needs the operator, such as "Blocking
   ask", on its lock screen; never a message's text. Opening it opens the thread in the web UI,
   signed in as usual. The service worker builds the thread's route from its identifiers and never
-  takes a URL from a notification.
+  takes a URL from a notification. A close carries only the thread's number and the message whose
+  notification it closes; the worker keeps, for a day, the numbers of the threads and messages it
+  closed and showed, in the browser's storage for the server's origin on the operator's own device,
+  so a late notification stays closed and an older one never replaces a newer. A device is sent
+  closes only once its worker says it closes them, since an older worker would show a close as a
+  generic notification.
 - **Outbound limits.** The server sends only to the known push services' hosts, matched by name at a
   dot boundary and never resolved by its own code, over HTTPS on the default port, with no user
   information, following no redirect, within 10 seconds. It checks an address when a device
@@ -235,7 +244,13 @@ that a saved view which notifies keeps, once until the operator reads or archive
   [API keys](#api-keys)).
 - **What notifies.** Only an agent's message, never the operator's own writes or time passing, and
   only by a saved view's filters: a view with search, overdue, or the agent's reading on cannot
-  notify, so nothing notifies on what messages say.
+  notify, so nothing notifies on what messages say. An agent's settling message never notifies.
+- **What closes them.** The operator reading or archiving the thread through the message that
+  notified, by any means, an API key's write included (see [API keys](#api-keys)); an agent's
+  message that leaves the thread in no notifying view; an agent's settling message; and a newer
+  notification of the thread that no device accepted, whose close covers the older one. No route
+  sends a close, and no key or agent can close a notification of a thread but by reading or
+  archiving it as the operator.
 
 ### API keys
 
@@ -284,7 +299,11 @@ operator runs can act for them ([ADR 0003](docs/adrs/0003-operator-api-keys.md))
   and ends its notifying when the new list has a filter on that cannot notify, and removing it ends
   its notifying. The key can neither see nor set which views notify, nor reach a device (see
   [Notifications](#notifications)), unless it also holds `audit:read`, which shows their history;
-  saved views and notifications shipped in one release, so no key issued before gained this.
+  saved views and notifications shipped in one release, so no key issued before gained this. A key
+  holding `threads:write` that reads, archives, or writes in a thread as the operator also closes
+  its notifications on the operator's devices, as the operator doing so does: a crossing the
+  operator accepted, which reaches nothing but the closing of notifications of threads the key
+  already reads and archives ([ADR 0016](docs/adrs/0016-closing-notifications-on-every-device.md)).
   Renaming a tag with `sessions:write` renames it in the saved views naming it too, as it renames it
   everywhere else. A message written with a key is the operator's, and records that a key wrote it,
   though not which, which the web UI, the general API's readers of the thread and agents see; agents

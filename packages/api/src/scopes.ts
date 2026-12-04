@@ -39,7 +39,8 @@ const scopeGrants: Record<Scope, string> = {
     "messages and files, and wait for new messages.",
   "threads:write":
     "Also start threads, write in them, answer asks, upload files to attach and remove those " +
-    "not yet sent, and mark threads read, unread, or archived.",
+    "not yet sent, and mark threads read, unread, or archived; reading, archiving, or writing " +
+    "in a thread closes its notifications.",
   "sessions:read":
     "Read the sessions view with its agents, groups, and tags, any session, found by name or " +
     "not, each session's log, and agents' registrations.",

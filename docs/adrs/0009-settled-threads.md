@@ -6,7 +6,10 @@ Date: 2026-11-27
 
 Accepted. Narrows "A thread's status only rolls up its asks and is no lifecycle" in "Not doing" of
 [ADR 0001](0001-agention-v1-architecture.md): a thread is also Settled while its latest message
-settles it. ADR 0001's rejected alternative "Items that open and close" stays rejected.
+settles it. ADR 0001's rejected alternative "Items that open and close" stays rejected. Its
+consequence for notifications is amended by
+[ADR 0016](0016-closing-notifications-on-every-device.md): an agent's settling message closes the
+thread's notification on every device and never notifies, whatever the views' filters.
 
 ## Context
 

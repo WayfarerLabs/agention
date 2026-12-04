@@ -340,14 +340,17 @@ approval's transaction, answering a key without it `not_found` on the field and 
 `apps/server/src/http/groups-and-tags.test.ts` holds. Files are their threads': uploading and
 removing a pending upload need `threads:write`, and a thread's files and reading one `threads:read`.
 Saved views have scopes of their own, `saved-views:read` and `saved-views:write`, so no thread or
-session scope grants them. Two crossings are intended: renaming a tag, under `sessions:write`, also
-rewrites the saved views naming it inside its transaction, so they keep their meaning, as
-`apps/server/src/http/saved-views.test.ts` holds; and replacing or removing a view that notifies,
-under `saved-views:write`, changes what notifies, ending its notifying when the new list has a
-filter on that a notifying view refuses or the view goes, as
-`apps/server/src/http/notifications.test.ts` holds (ADR 0008). Neither grants any other reach: a key
-can neither see nor set which views notify, nor reach a device; only a key holding `audit:read` sees
-their history, in the audit log, and sets none of it. The mount refuses a missing scope before
+session scope grants them. Three crossings are intended: renaming a tag, under `sessions:write`,
+also rewrites the saved views naming it inside its transaction, so they keep their meaning, as
+`apps/server/src/http/saved-views.test.ts` holds; replacing or removing a view that notifies, under
+`saved-views:write`, changes what notifies, ending its notifying when the new list has a filter on
+that a notifying view refuses or the view goes, as `apps/server/src/http/notifications.test.ts`
+holds (ADR 0008); and reading, archiving, or writing in a thread as the operator, under
+`threads:write`, closes the thread's notifications on the operator's devices, as
+`apps/server/src/store/notifications.test.ts` holds ("closes once on an API key's read"; ADR 0016).
+None grants any other reach: a key can neither see nor set which views notify, nor reach a device,
+nor close a notification but by reading or archiving its thread; only a key holding `audit:read`
+sees their history, in the audit log, and sets none of it. The mount refuses a missing scope before
 reading input, and the store operation confirms the same scope inside its transaction, which a test
 over every operation in the same file holds; a file's chunk reads and writes are store calls too,
 and confirm it as every other does. Each chunk also re-checks the credential, in its own
@@ -361,13 +364,14 @@ written once, in `scopeGrants` in `packages/api/src/scopes.ts`, which the API ke
 reference's API key scheme take it from; where `SECURITY.md`, `docs/operator-guide.md`, and
 `docs/architecture.md` say what each scope grants, they say it again for their readers, and change
 with it. Look for a route added to the web mount outside the list and the named routes, an operation
-with a scope wider or narrower than what it does, a write across resources beyond the tag rename's
-and a notifying view's replace and removal, a saved views read that shows whether a view notifies, a
-read-scoped operation that writes or takes a body, a store operation or a file's chunk read or write
-that leaves its scope to the mount, an operation whose body or answer is bytes but not declared so,
-a policy rule that opens managing credentials, Settings or notifications to a key, a key created
-with a scope no operation a key may call requires, a scope whose meaning changes, and a grant
-written outside `scopeGrants` or a doc's account of the scopes that disagrees with it.
+with a scope wider or narrower than what it does, a write across resources beyond the tag rename's,
+a notifying view's replace and removal, and the closing that a thread's read or archive sends, a
+saved views read that shows whether a view notifies, a read-scoped operation that writes or takes a
+body, a store operation or a file's chunk read or write that leaves its scope to the mount, an
+operation whose body or answer is bytes but not declared so, a policy rule that opens managing
+credentials, Settings or notifications to a key, a key created with a scope no operation a key may
+call requires, a scope whose meaning changes, and a grant written outside `scopeGrants` or a doc's
+account of the scopes that disagrees with it.
 
 ## A19. The general API contract and its document
 
@@ -430,32 +434,44 @@ the log a session can reach or that writes.
 
 ## A21. Web Push to the operator
 
-The server notifies the operator's devices through Web Push to the web UI, and nothing else (ADR
-0008; `SECURITY.md` "Notifications"; `docs/architecture.md` "Notifications"). It sends only to the
-known push services' hosts, matched at a dot boundary and never resolved by our code, over HTTPS on
-the default port, following no redirect, within a timeout, checking the endpoint when a device
-registers and again before each send (`apps/server/src/push/endpoint.ts`). Every payload is padded
-to one size, no `Topic` header is sent, the token's subject is the project's URL, and nothing a push
-service sees in clear names a thread or links one notification to another. A payload holds a
-thread's number, its title, and why it needs the operator, never a message's text, and, for service
-workers older than threads numbered across the system, its agent, session, and number within the
-session, and what notifies is a saved view's filters with search, overdue, and the agent's reading
-refused, so nothing notifies on what messages say or on time passing. The push key and the
-subscriptions are secrets the server holds: never logged, never answered but the public key, and a
-log line names a device by its id and its push service's host, never its endpoint's path; every
-write that removes or replaces a subscription, directly or through passkey deletion, runs as an
-erasing transaction (`{ erase: true }`, `docs/architecture.md` "Erasing secrets"). The service
-worker has no fetch handler and caches nothing, builds a thread's route from the payload's
-identifiers, never a URL, and posts the thread to open only to a window on a route of the web UI.
-Only the browser session manages devices and which views notify: the authorization policy keeps
-those operations to a passkey's sign-in, and this browser's own device's mechanics are the web
-mount's. Look for a send to a host outside the list or one resolved first, a redirect followed, a
-payload whose size follows its content, a field of message text or a per-thread value in clear, a
-key or an endpoint's path in a log line or an answer, a direct or passkey-cascaded
-`push_subscriptions` removal or key update without `{ erase: true }`, a rule matching on message
-text or set off by a timer, a notification operation the policy opens to anything but a passkey's
-sign-in, a device's mechanics leaving the web mount, and a worker that navigates to or fetches a URL
-from a payload.
+The server notifies the operator's devices through Web Push to the web UI, and nothing else, and
+closes those notifications the same way once their thread stops needing the operator (ADRs 0008 and
+0016; `SECURITY.md` "Notifications"; `docs/architecture.md` "Notifications" and "Closing
+notifications"). It sends only to the known push services' hosts, matched at a dot boundary and
+never resolved by our code, over HTTPS on the default port, following no redirect, within a timeout,
+checking the endpoint when a device registers and again before each send
+(`apps/server/src/push/endpoint.ts`). Every payload is padded to one size, a close's as a
+notification's, every push carries the same headers, Urgency `high`, one lifetime, and no `Topic`
+header, so nothing in a push's headers, size, or content tells a close from a notification (only
+which devices receive it differs, a close going only to those that can close), the token's subject
+is the project's URL, and nothing a push service sees in clear names a thread or links one push to
+another. A notification's payload holds a thread's number, the message that notified, its title, and
+why it needs the operator, never a message's text, and, for service workers older than threads
+numbered across the system, its agent, session, and number within the session; a close's holds the
+thread's number and the message alone; and what notifies is a saved view's filters with search,
+overdue, and the agent's reading refused, so nothing notifies on what messages say or on time
+passing. A close leaves by one path alone: through the store's `afterNotifiedCleared` after a write
+that cleared the mark, by `closeNotified` in `apps/server/src/store/notified.ts`, commits, never
+from a rolled-back write. It goes only to a device whose worker said it can close, since an older
+worker shows a close as a generic, audible notification. The push key and the subscriptions are
+secrets the server holds: never logged, never answered but the public key, and a log line names a
+device by its id and its push service's host, never its endpoint's path; every write that removes or
+replaces a subscription, directly or through passkey deletion, runs as an erasing transaction
+(`{ erase: true }`, `docs/architecture.md` "Erasing secrets"). The service worker has no fetch
+handler and caches nothing, builds a thread's route from the payload's identifiers, never a URL,
+posts the thread to open only to a window on a route of the web UI, keeps of a close or a
+notification it showed only the thread's number, the message, and when it arrived, for the push
+lifetime, and shows nothing for a close. Only the browser session manages devices and which views
+notify: the authorization policy keeps those operations to a passkey's sign-in, and this browser's
+own device's mechanics are the web mount's. Look for a send to a host outside the list or one
+resolved first, a redirect followed, a payload whose size follows its content, a close whose headers
+differ from a notification's, a field of message text or a per-thread value in clear, a key or an
+endpoint's path in a log line or an answer, a direct or passkey-cascaded `push_subscriptions`
+removal or key update without `{ erase: true }`, a rule matching on message text or set off by a
+timer, a close sent inside a transaction, by any other path, or to a device not stated able to
+close, a clearing of the mark outside `closeNotified`, a notification operation the policy opens to
+anything but a passkey's sign-in, a device's mechanics leaving the web mount, and a worker that
+navigates to or fetches a URL from a payload, keeps a title or text, or shows something for a close.
 
 ## A22. The operator's drafts
 
