@@ -70,6 +70,8 @@ choices and changes nothing until you choose one; a small box marks a checkbox, 
 off and filled, with the control tinted and outlined, while it is on; and a button, which acts when
 pressed or opens a dialog or a menu of things to do, has nothing there.
 
+### Search, sorting, grouping, and filters
+
 - **Search** opens the search field in the row's place, holding the search on, such as
   **"release"**, which its chip shows, with focus in it; this is where you change the search. Its
   cross, or Escape, closes it, applying what you typed at once, and so does Enter. Text the search
@@ -219,6 +221,9 @@ pressed or opens a dialog or a menu of things to do, has nothing there.
   filter. The grouping, the order and its direction are no filters, so they stay when filters go.
 - The page's address holds the filters, the order, its direction and the grouping, so a list you
   bookmark or share opens as you left it.
+
+### Rows and bulk actions
+
 - A row shows the thread's number and title, such as **#123 Release checklist**. While it holds
   messages you have not read, the row stands out in blue, with a thick bar at its start, a tint, and
   a dot before its title, set extra bold; while it does, the closed envelope with how many are
@@ -323,6 +328,8 @@ usual. An address from before threads were numbered this way, `/s/<agent>/<sessi
 still opens its thread, at the thread's own address, or says the thread is not found, until the
 first release more than 30 days after the one that numbered them.
 
+### Reading, archiving, and message options
+
 - A bar at the foot of the page, **Thread actions** to a screen reader, holds the ways off it, each
   an icon over a short word: **Threads**, back to the list as you left it, with its filters, order,
   and grouping, or with none when you opened the thread directly; **Above** and **Below**, **Thread
@@ -358,8 +365,6 @@ first release more than 30 days after the one that numbered them.
   messages are unread, or how many asks it goes round. While messages wait after your draft's point,
   as [While you write](#while-you-write) describes, it goes nowhere past that point and counts none
   of them.
-- A message a program of yours wrote with one of your [API keys](operator-guide.md#api-keys) is
-  yours, as one you typed is, and says **by program** after your name in its head.
 - Each message of yours shows, quietly at its bottom right, an envelope and the word **agent**: the
   envelope closed and accented while the agent has not read it, and open once it has. A screen
   reader says **Unread by agent** or **Read by agent**.
@@ -411,6 +416,11 @@ first release more than 30 days after the one that numbered them.
   leaving the thread stops it too. A device that cannot speak, such as one without voices installed,
   says so under the message, and **Read aloud** is offered again. Nothing is read aloud unless you
   ask.
+
+### Messages, files, and links
+
+- A message a program of yours wrote with one of your [API keys](operator-guide.md#api-keys) is
+  yours, as one you typed is, and says **by program** after your name in its head.
 - A message's text is a short summary of what the matter is and what is needed. Whatever else the
   message says is in its details: a **Details** line directly under the text opens them in place and
   folds them again, and details you opened stay open as the page refreshes.
@@ -449,6 +459,9 @@ first release more than 30 days after the one that numbered them.
   cannot add one: it is neither, the list holds it already, or the message names 20 of that kind
   already. **Done**, or **Escape** in the field, closes it, and the list stays. A message may name
   pull requests and branches alone, with no text.
+
+### Asks and replying
+
 - Each ask shows as a card on its message, which may carry several. Asks are numbered within the
   thread as the agent writes them, and the card leads with the number (**Ask 3**), then the
   question, its priority, impact, how long answering takes when the agent said, and answer-by, what
@@ -521,6 +534,9 @@ first release more than 30 days after the one that numbered them.
   edit of a settling message that is still the thread's latest loads it checked, so the replacement
   settles too unless you uncheck it; one of an older settling message, with a reply after it, loads
   it unchecked.
+
+### Drafts
+
 - The server keeps your draft as you write, one for each thread, so you can start a reply on one
   device and finish it on another: the composer opens with it wherever you are signed in, and the
   thread holds still from where the draft started, so a message the agent wrote while you were away
@@ -562,6 +578,9 @@ first release more than 30 days after the one that numbered them.
   offers the choice as above rather than saving over it. Signing out here, or removing the passkey
   this browser signed in with, forgets the copies this device had yet to save; the drafts on the
   server stay.
+
+### Sending and voice
+
 - Beside **Send**, **After sending** is two compact controls for what follows once a message is
   sent, their icons alone on a phone, and past a phone's width a word or two beside each, after the
   words **After sending**. Holding the pointer over one names it and says what it is set to.
@@ -681,7 +700,7 @@ described below, over a bar at its foot, whose **Sessions** closes it, returning
 **⋯** button holds its row's options. While nothing is open, the right side holds a line on choosing
 a session.
 
-From the top:
+### Search and pending registrations
 
 - **Find an agent or session** finds any of them by part of its name, ignoring case, every session
   included, even one past the 500 of an agent's sessions the view lists. Once you pause typing, up
@@ -708,6 +727,9 @@ From the top:
   the count; it also counts the sessions with an error among their problems, described below, until
   each is fixed. A warning never counts. Until some agent has a session, the view explains instead
   how a registration arrives.
+
+### Agents, sessions, and problems
+
 - Everything in the view that stands for threads is a link opening the thread list on those threads
   alone, with no other filter on: a group's, an agent's or a session's name, a count of threads, the
   envelope, **Blocked on you**, open asks, stranded threads, and Settled threads, each within the

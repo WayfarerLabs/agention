@@ -8,7 +8,7 @@
 that speaks MCP. Your agents post what they need as threads and keep working. You get one list, most
 pressing first, and answer from your phone. They read your answers and carry on.
 
-This package is the server and its operator CLI: one Node.js process that serves the agents' API and
+This package is the server and its operator CLI: one Node.js process that serves the general API and
 your web UI from one HTTPS origin, with all state in one SQLite file.
 
 ## Install
@@ -47,6 +47,7 @@ connecting and approving agents, upgrading and backing up.
 | `agention serve`        | Runs the server                                     |
 | `agention passkey-link` | Prints a one-time link that registers your passkeys |
 | `agention backup`       | Writes a consistent copy of the database            |
+| `agention audit`        | Manages audit log sink cursors                      |
 | `agention version`      | Prints the version                                  |
 
 Every command takes `--help`.

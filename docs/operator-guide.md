@@ -70,11 +70,11 @@ Plain HTTP on an address other than loopback would carry agent tokens and browse
 clear, so the server refuses to start that way unless `--allow-plain-http` is given. Use it only
 when the network path is already encrypted.
 
-Anything that can reach the origin reaches the sign-in page, the agents' API and the general API.
-Passkeys, approved agent keys and API keys keep it from acting, but it can still delay new agent
-registrations, as [SECURITY.md](../SECURITY.md#security-model) says. A private network, such as a
-VPN or a tailnet, keeps the server to your own devices. An agent's machine that cannot connect to
-the origin can reach it [through a tunnel](tunnel.md) from the server's machine.
+Anything that can reach the origin reaches the sign-in page and the general API. Passkeys, approved
+agent keys and API keys keep it from acting, but it can still delay new agent registrations, as
+[SECURITY.md](../SECURITY.md#security-model) says. A private network, such as a VPN or a tailnet,
+keeps the server to your own devices. An agent's machine that cannot connect to the origin can reach
+it [through a tunnel](tunnel.md) from the server's machine.
 
 ### Publishing it with `tailscale serve`
 
@@ -852,9 +852,9 @@ keys**. **Create an API key** asks for:
   sessions, where it writes to you as any agent does, so give it only to a program that decides
   registrations for you. `audit:read` shows where you and your programs connect from, so give it
   only to a program you trust with that, such as your security tooling. No key, whatever its scopes,
-  can manage keys, passkeys, Settings, Storage among them, or notifications, or dictate: those need
-  your passkey, and the form offers no scope for them. Nor can it report a session's status or read
-  a session's own thread list and wait, which are the session's.
+  can manage keys, passkeys, Settings, Storage among them, notifications, or drafts, or dictate:
+  those need your passkey, and the form offers no scope for them. Nor can it report a session's
+  status or read a session's own thread list and wait, which are the session's.
 
 - **Expiry**: 7, 30 (the default), 60 or 90 days; a date you choose, up to a year away, through
   whose end the key works; or no expiry. A key without an expiry works until you revoke it, so if it
