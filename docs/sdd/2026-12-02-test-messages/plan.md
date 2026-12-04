@@ -6,8 +6,8 @@
 - Vehicle: one pull request carrying this SDD and the feature, since the feature is small and
   touches the server, the bridge and the agents' guidance together. The HLA carries the design
   without an LLD.
-- Numbering: migration 18, ADR 0015 and general API version 11. The nudge stack, which merges after,
-  moves to migrations 19 and 20 and ADRs 0016 and 0017, and adds its fields to the same unreleased
+- Numbering: migration 19, ADR 0015 and general API version 11. The nudge stack, which merges after,
+  moves to migrations 20 and 21 and ADRs 0016 and 0017, and adds its fields to the same unreleased
   version 11.
 
 ## Design
@@ -61,6 +61,12 @@ added T10.
 - [x] T10: the agention skill, the `message_test` description and the operator guide have agents
       test after any change to how they wait or what they wait with, and on resuming; the generated
       plugins regenerated (#263).
+
+Reading the audit log took migration 18 on `main` first, so the migration the boxes above record
+building moved to 19.
+
+- [x] Migration 19: the test-messages migration follows the audit log's 18, unchanged, its hash
+      frozen in its new place (#263).
 
 Done when: the definition of done in the FRD holds.
 
