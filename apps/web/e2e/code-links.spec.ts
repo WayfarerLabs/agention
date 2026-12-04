@@ -332,7 +332,7 @@ test("the New Thread sheet starts a thread naming a pull request alone", async (
   await resize(page, phone);
   await page.goto("/sessions");
   await page.getByRole("button", { name: "Options for builder/main" }).click();
-  await page.getByRole("button", { name: "New thread" }).click();
+  await page.getByRole("button", { name: "New thread", exact: true }).click();
   const sheet = page.getByRole("dialog", { name: "New thread" });
   await sheet.getByLabel("Title").fill("Review it");
   await sheet.getByRole("button", { name: "Add pull requests and branches" }).click();

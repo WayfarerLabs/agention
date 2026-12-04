@@ -347,6 +347,31 @@ pre.command {
   margin-left: var(--space-1);
 }
 
+/* New thread, the banner's one call to action: beside the brand on a
+   phone, above the tabs' own row, and after the tabs on a wide screen. */
+.new-thread-launch {
+  order: 1;
+  padding: 0 var(--space-3);
+}
+
+/* A session as New thread's picker offers it: where it is, then its title,
+   muted and cut to fit. */
+.session-choice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--space-2);
+  min-width: 0;
+}
+
+.session-choice-title {
+  overflow: hidden;
+  color: var(--color-muted);
+  font-size: var(--text-small);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 @media (min-width: 40rem) {
   .banner nav {
     order: 0;
@@ -3731,6 +3756,12 @@ button.older[aria-disabled="true"] {
   margin: 0;
 }
 
+/* What the picker says while its list holds nothing stays on the page
+   empty otherwise, taking no room, its gap included. */
+.labels-picker-body p:empty {
+  margin-top: calc(-1 * var(--space-2));
+}
+
 .labels-picker-list {
   overflow-y: auto;
   margin: 0;
@@ -3747,6 +3778,26 @@ button.older[aria-disabled="true"] {
   border-radius: var(--radius-small);
   cursor: pointer;
   overflow-wrap: anywhere;
+}
+
+/* A heading over the items it holds, and a divider parting the list, each
+   muted and small, taking no touch target's height. */
+.labels-picker-heading,
+.labels-picker-divider {
+  padding: var(--space-2) var(--space-2) var(--space-1);
+  color: var(--color-muted);
+  font-size: var(--text-small);
+  font-weight: 600;
+}
+
+.labels-picker-divider {
+  margin-top: var(--space-2);
+  border-top: 1px solid var(--color-border);
+}
+
+.labels-picker-divider:first-child {
+  margin-top: 0;
+  border-top: 0;
 }
 
 .labels-picker-item.active {

@@ -33,6 +33,20 @@ keyboard. The list stays at least as wide as a phone shows it and leaves the thr
 the window narrows too. This browser keeps the width you choose, for the sessions' rows beside a
 session as well, and a phone's single pane has no divider.
 
+**New thread**, at the right of the top bar beside the views' tabs, and above them beside the
+server's name on a phone, starts a thread on any session from wherever you are. It opens a list of
+every session to pick from, under its group in your order with no group last, each agent's sessions
+by name, as the sessions view arranges them, with each session's title; typing narrows it by agent,
+session, group or title. While the thread list, or a thread opened from it, is on screen and the
+list has a filter on that narrows sessions, by agent, session, group, tag or topic, the sessions it
+keeps come first, under **Current filter**, and every other session after them, under **Other
+sessions**. When the server's list of sessions leaves some out, as it does past its first agents or
+an agent's first sessions, the list says so, and finding no match means no listed session matches.
+Picking a session opens the same new thread sheet as its **New thread** option in the sessions view
+([The sessions view](#the-sessions-view)), with its draft, following the session as the list
+refreshes; if a later list leaves the session out, the sheet says it cannot tell whether the session
+will see the thread soon.
+
 Where a thread is, its agent, its session and its topic, shows each part behind a small badge: **A**
 for the agent, **S** for the session and **T** for the topic; holding the pointer over a badge names
 it. A topic is a name like an agent's or a session's, such as `auth`, and belongs to its session:

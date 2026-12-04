@@ -11,18 +11,22 @@ import {
 import { Icon } from "../../icons.tsx";
 import { composing } from "../../keyboard.tsx";
 
-// Picker chooses among the operator's groups or tags, as a labels picker
-// does: a popover beside the control that opened it on a wide screen, and a
-// sheet rising from the bottom on a phone, each a modal dialog. A search box
-// leads, a combobox owning the list beneath it, which narrows as it is typed
-// in: each item is a group or a tag, checked while chosen, or an action, such
-// as clearing the choice or creating what was typed. The arrow keys move
-// through the list from the search box, Enter picks the item, and a click or
-// a tap picks one too. Picking applies at once, which the caller does; there
-// is no Save. One pick is under way at a time, the items unavailable until it
-// settles. Escape clears the search, or, with nothing typed, closes the
-// picker, as a tap outside or its own Done does, and the caller returns focus
-// to what opened it.
+// Picker chooses among the operator's groups or tags, or among sessions, as
+// a labels picker does: a popover beside the control that opened it on a
+// wide screen, and a sheet rising from the bottom on a phone, each a modal
+// dialog. A search box leads, a combobox owning the list beneath it, which
+// narrows as it is typed in: each item is a group, a tag or a session, checked
+// while chosen, or an action, such as clearing the choice or creating what
+// was typed. The arrow keys move through the list from the search box, Enter
+// picks the item, and a click or a tap picks one too. Items may fall under
+// headings, such as a session's group, each shown before the first item under
+// it and again after a divider, and a divider with words of its own may part
+// the list, such as the sessions a filter keeps from the rest; both are for
+// the eye, since each item's own name says where it is. Picking applies at
+// once, which the caller does; there is no Save. One pick is under way at a
+// time, the items unavailable until it settles. Escape clears the search, or,
+// with nothing typed, closes the picker, as a tap outside or its own Done
+// does, and the caller returns focus to what opened it.
 
 // What a picked item asks of the picker once it has done its part: to
 // close, or to clear the search, as after creating what was typed.
@@ -38,6 +42,11 @@ export interface PickerItem {
   chosen?: boolean | undefined;
   disabled?: boolean | undefined;
   describedBy?: string | undefined;
+  // The heading it falls under, shown before it when the item before it
+  // falls under another, or a divider comes between them.
+  heading?: string | undefined;
+  // The words of a divider shown before it, parting it from the items above.
+  divider?: string | undefined;
   pick: () => Promise<Picked> | Picked;
 }
 
@@ -77,12 +86,16 @@ export function Picker({
   const dialog = useRef<HTMLDialogElement>(null);
   const search = useRef<HTMLInputElement>(null);
   const [text, setText] = useState("");
-  const [active, setActive] = useState(0);
+  // The item the keys are on, by its key, so a list that changes as it
+  // reloads keeps the keys on the same item; the first while it is gone.
+  const [activeKey, setActiveKey] = useState<string>();
   // Whether a pick is under way, which the ref says before its render lands.
   const [busy, setBusy] = useState(false);
   const picking = useRef(false);
   const { items, empty, notes } = list(text.trim());
-  const current = Math.min(active, items.length - 1);
+  const found = items.findIndex((item) => item.key === activeKey);
+  const current = found < 0 ? Math.min(0, items.length - 1) : found;
+  const setActive = (index: number) => setActiveKey(items[index]?.key);
   const optionId = (index: number) => `${id}-option-${index}`;
 
   useLayoutEffect(() => {
@@ -120,10 +133,11 @@ export function Picker({
     return () => window.removeEventListener("resize", place);
   }, [anchor]);
 
-  // The item moved to stays in view as the list scrolls.
+  // The item moved to stays in view as the keys move, and only then, so a
+  // reload leaves the list where the pointer scrolled it.
   useEffect(() => {
     document.getElementById(optionId(current))?.scrollIntoView?.({ block: "nearest" });
-  });
+  }, [current]);
 
   const close = () => dialog.current?.close();
   const pick = async (item: PickerItem | undefined) => {
@@ -143,7 +157,7 @@ export function Picker({
       close();
     } else if (then === "clear") {
       setText("");
-      setActive(0);
+      setActiveKey(undefined);
     }
   };
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
@@ -166,7 +180,7 @@ export function Picker({
       // Escape clears the search first, leaving the picker open.
       event.preventDefault();
       setText("");
-      setActive(0);
+      setActiveKey(undefined);
     }
   };
   // A click on the backdrop, outside the dialog's box, closes it.
@@ -201,7 +215,7 @@ export function Picker({
           value={text}
           onChange={(event) => {
             setText(event.target.value);
-            setActive(0);
+            setActiveKey(undefined);
           }}
           onKeyDown={onKeyDown}
         />
@@ -213,11 +227,36 @@ export function Picker({
           aria-multiselectable={multiple || undefined}
           aria-busy={busy || undefined}
         >
-          {items.map((item, index) => (
+          {items.flatMap((item, index) => [
+            ...(item.divider === undefined
+              ? []
+              : [
+                  <li
+                    key={`divider:${item.key}`}
+                    role="presentation"
+                    aria-hidden="true"
+                    className="labels-picker-divider"
+                  >
+                    {item.divider}
+                  </li>,
+                ]),
+            ...(item.heading === undefined ||
+            (item.divider === undefined && items[index - 1]?.heading === item.heading)
+              ? []
+              : [
+                  <li
+                    key={`heading:${item.key}`}
+                    role="presentation"
+                    aria-hidden="true"
+                    className="labels-picker-heading"
+                  >
+                    {item.heading}
+                  </li>,
+                ]),
             // The search box takes the keys, naming the item it is on as
             // its active descendant, so the items take clicks alone.
             <li
-              key={item.key}
+              key={`option:${item.key}`}
               id={optionId(index)}
               role="option"
               className={index === current ? "labels-picker-item active" : "labels-picker-item"}
@@ -231,10 +270,14 @@ export function Picker({
                 {item.chosen === true && <Icon name="check" />}
               </span>
               {item.content}
-            </li>
-          ))}
+            </li>,
+          ])}
         </ul>
-        {items.length === 0 && <p className="muted">{empty}</p>}
+        {/* On the page throughout, so assistive technology announces what
+            it comes to say once the list holds nothing. */}
+        <p className="muted" aria-live="polite">
+          {items.length === 0 ? empty : ""}
+        </p>
         {notes}
       </div>
       <div className="labels-picker-foot">
