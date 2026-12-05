@@ -89,6 +89,10 @@ function subscribe(onChange: () => void): () => void {
 
 const currentPath = () => window.location.pathname + window.location.search;
 
+// followNavigation runs run each time the page follows a navigation, until
+// the returned function takes it away.
+export const followNavigation = subscribe;
+
 // afterNextNavigation runs run once, as the page next follows a navigation.
 export function afterNextNavigation(run: () => void): void {
   window.addEventListener(navigated, run, { once: true });
@@ -197,7 +201,7 @@ export function threadPathParts(
 // originOf reads the list a thread page returns to from its history entry's
 // state, as the list's address names it. The state outlives the page that
 // wrote it, through reloads and upgrades, so only a path to the list is taken.
-function originOf(state: unknown): ThreadsView {
+export function originOf(state: unknown): ThreadsView {
   const from =
     typeof state === "object" && state !== null && "from" in state ? state.from : undefined;
   if (typeof from === "string" && from.startsWith("/") && !from.startsWith("//")) {

@@ -297,17 +297,19 @@ disagreement is the finding.
   reaches staying unread, a fling past messages reading none, and **Mark read** and `I` on the
   thread; `Esc` on each control of the thread list's and the Sessions tab's heads and a pick of an
   order or a grouping there putting focus back on the list, and the arrows on a closed pick list,
-  choosing as they go or opening its picker, never taking focus from it, in each browser
-  (`docs/operator-guide.md` "Signing in", "Adding it to a phone or a desktop", "Voice",
-  "Attachments" and "Approving agents"; `docs/web-ui.md`). Real-phone passkeys, the web UI added to
-  a phone's home screen and opening standalone, Send above a phone's keyboard while writing,
-  dictation with a real provider, diagrams and their viewer in iOS Safari, what each item of
-  Attach's menu opens on a real phone, holding a row down to select it in Android Chrome, After
-  sending's pick list told at a glance from the thread bar's arrow buttons just below it, its
-  choices read in the phone's own picker, and a photo from the phone read by an agent, with an
-  image, a PDF, a video and a text file an agent attached opened in Android Chrome and Windows Edge
-  or Chrome, and reading on a real phone, by a fling, a drag, a tap and with the keyboard up, are
-  the operator's acceptance, not the tester's.
+  choosing as they go or opening its picker, never taking focus from it, in each browser; the
+  Threads and Sessions tabs, and `g` then `t` or `s`, returning from another tab to the list or the
+  sessions as left, with what was open there, from a thread or a session to the list it was opened
+  from, and forgetting it all on signing out, on a phone and side by side (`docs/operator-guide.md`
+  "Signing in", "Adding it to a phone or a desktop", "Voice", "Attachments" and "Approving agents";
+  `docs/web-ui.md`). Real-phone passkeys, the web UI added to a phone's home screen and opening
+  standalone, Send above a phone's keyboard while writing, dictation with a real provider, diagrams
+  and their viewer in iOS Safari, what each item of Attach's menu opens on a real phone, holding a
+  row down to select it in Android Chrome, After sending's pick list told at a glance from the
+  thread bar's arrow buttons just below it, its choices read in the phone's own picker, and a photo
+  from the phone read by an agent, with an image, a PDF, a video and a text file an agent attached
+  opened in Android Chrome and Windows Edge or Chrome, and reading on a real phone, by a fling, a
+  drag, a tap and with the keyboard up, are the operator's acceptance, not the tester's.
 - **The Sessions tab side by side**, in the same browser: at a desktop's width, a row opening its
   session beside the rows at its own address, the open session's row marked, Back from session to
   session and onto the rows, focus back on the row left, and the arrangement kept through it; below
