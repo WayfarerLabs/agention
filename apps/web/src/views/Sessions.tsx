@@ -8,17 +8,16 @@ import { useShortcuts } from "../keyboard.tsx";
 import { correctPoppedEntry, navigate, useLocation } from "../router.tsx";
 import { matchRoute } from "../routes.ts";
 import {
-  currentStop,
+  enterList,
   fold,
   foldTree,
   open as openStop,
   sessionRows,
   step,
-  stopsOf,
   toggle,
   unfold,
 } from "./row-keys.ts";
-import type { WholeFolds } from "./list-head.tsx";
+import { useBackToList, type WholeFolds } from "./list-head.tsx";
 import { type SessionsView, sessionsQuery, sessionsViewOf } from "./sessions/arrangement.ts";
 import { SessionGroupPicker, TagsSetter } from "./sessions/GroupsAndTags.tsx";
 import { NewThreadSheet } from "./sessions/NewThreadSheet.tsx";
@@ -133,6 +132,17 @@ export function Sessions({
     refreshKnown();
   };
   const whole = wholeFolds(view);
+  // The way back to the rows from their head, which a pick there owes once
+  // the rows show the arrangement it chose, as they do at once with the
+  // sessions loaded.
+  const back = useBackToList(sessionRows);
+  const { shown: settle } = back;
+  const rowsShown = sessions.data !== undefined;
+  useLayoutEffect(() => {
+    if (rowsShown) {
+      settle();
+    }
+  }, [arranged, rowsShown, settle]);
   // The session the new-thread sheet is open on, as it was when the sheet
   // opened or as the session open last read it on its own since, and the
   // control focus returns to when it closes. The sheet follows the session as
@@ -218,7 +228,7 @@ export function Sessions({
               </p>
             ) : (
               <>
-                <SessionsHead view={view} choose={choose} whole={whole} />
+                <SessionsHead view={view} choose={choose} whole={whole} back={back} />
                 {/* The groups and tags color the view and give the groups'
                     order, so a failed load of them says so, with a retry. */}
                 {known.failure !== undefined && (
@@ -351,9 +361,9 @@ function useKeptArrangement(sideBySide: boolean, arranged: string): void {
 // what is open beside them, or else the first header or row, or, with
 // neither, the page's heading, so the rows' keys go on from there.
 function leaveSearch(): void {
-  const stops = stopsOf(sessionRows);
-  const to = stops[currentStop(stops, sessionRows)] ?? stops[0];
-  (to ?? document.querySelector<HTMLElement>("h1"))?.focus();
+  if (!enterList(sessionRows)) {
+    document.querySelector<HTMLElement>("h1")?.focus();
+  }
 }
 
 // RowKeys gives the rows' keyboard shortcuts their actions while the rows

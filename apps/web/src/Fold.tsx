@@ -1,5 +1,6 @@
 import { type HTMLAttributes, type ReactNode, useId, useRef } from "react";
 import { useScrollClearOf } from "./components.tsx";
+import type { KeptFold } from "./device.ts";
 import { Icon } from "./icons.tsx";
 
 // The heading levels a fold's header can sit at.
@@ -44,7 +45,9 @@ type FoldLabel = { name?: undefined; label: string } | { name: string; label: Re
 // plain mark; keyboards and assistive technology use the button. A fold can
 // take a class of its own beside its depth's, and what takes a drop on its
 // head. Folding moves focus out of what it hides to its button, so focus is
-// never lost.
+// never lost. Its button carries where the fold is kept (kept), its view's
+// key and its name, which say which header it is across the list's redraws,
+// as when focus returns to the list (enterList in views/row-keys.ts).
 export function Fold({
   level,
   depth,
@@ -55,6 +58,7 @@ export function Fold({
   children,
   className,
   drop,
+  kept,
   ...labelled
 }: FoldLabel & {
   level: FoldLevel;
@@ -66,6 +70,7 @@ export function Fold({
   children: ReactNode;
   className?: string | undefined;
   drop?: DropProps | undefined;
+  kept: KeptFold;
 }) {
   const body = useId();
   const button = useId();
@@ -103,6 +108,8 @@ export function Fold({
                 aria-expanded={!folded}
                 aria-controls={body}
                 aria-label={labelled.name}
+                data-fold-key={kept.under}
+                data-kept-as={kept.as}
                 onClick={flip}
               >
                 <Icon name="expand" />
