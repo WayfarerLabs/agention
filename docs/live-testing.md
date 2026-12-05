@@ -134,7 +134,8 @@ disagreement is the finding.
   the server is stopped delivered as it starts; and the operator's web UI, API keys, counts,
   sessions view and notifications showing none of it (`docs/architecture.md` "Test messages").
 - **Generated plugins** on Claude Code and Codex, and the usage skill as an agent actually follows
-  it. Codex runs only basic plugin-integration prompts, an operator bound.
+  it. Codex runs only basic plugin-integration prompts and live checks of monitoring and the nudge,
+  an operator bound.
 - **The web UI's files**, served by the packed server: each script and style sheet sent as Brotli to
   a browser that accepts it and as it is to a client that does not, kept across a second load with
   nothing sent again, the page and every other file of the build `no-store`, and a name an upgrade
