@@ -181,5 +181,6 @@ part, reaching other devices with a push, is separate.
 
 ## Closeout
 
-- [ ] Permanent docs carry everything the codebase relies on; nothing points into this directory.
-- [ ] `locked.md` records what shipped.
+- [x] Permanent docs carry everything the codebase relies on; nothing points into this directory
+      (#209).
+- [x] `locked.md` records what shipped (#209).
