@@ -73,28 +73,33 @@ export function renamePasskey(store: Store, identity: Identity, id: number, name
 // browser in, which it may be, still has its name.
 export function removePasskey(store: Store, identity: Identity, id: number): PasskeyRemoved {
   const { db } = store;
-  const removed = db.transaction(() => {
-    const now = store.clock();
-    authorizeCall(db, identity, { group: "general", name: "removePasskey" }, now);
-    authorizeScope(db, identity, "passkeys:write", now);
-    const held = db
-      .prepare("SELECT id, name FROM passkeys WHERE person_id = ?")
-      .all(ownPerson(db, identity)) as { id: number; name: string }[];
-    const passkey = held.find((row) => row.id === id);
-    if (passkey === undefined) {
-      throw notFound("id");
-    }
-    if (held.length === 1) {
-      throw invalidInput("id", "this is your only passkey: add another before removing it");
-    }
-    const ended = liveSessionsOf(db, { passkeyId: id }, now);
-    recordAudit(store, now, { kind: "identity", identity }, "removePasskey", {
-      passkey: { id, name: passkey.name },
-      endedSessions: ended,
-    });
-    db.prepare("DELETE FROM passkeys WHERE id = ?").run(id);
-    return { signed_out: id === browserSessionOf(identity)?.passkeyId };
-  });
+  const removed = db.transaction(
+    () => {
+      const now = store.clock();
+      authorizeCall(db, identity, { group: "general", name: "removePasskey" }, now);
+      authorizeScope(db, identity, "passkeys:write", now);
+      const held = db
+        .prepare("SELECT id, name FROM passkeys WHERE person_id = ?")
+        .all(ownPerson(db, identity)) as { id: number; name: string }[];
+      const passkey = held.find((row) => row.id === id);
+      if (passkey === undefined) {
+        throw notFound("id");
+      }
+      if (held.length === 1) {
+        throw invalidInput("id", "this is your only passkey: add another before removing it");
+      }
+      const ended = liveSessionsOf(db, { passkeyId: id }, now);
+      recordAudit(store, now, { kind: "identity", identity }, "removePasskey", {
+        passkey: { id, name: passkey.name },
+        endedSessions: ended,
+      });
+      db.prepare("DELETE FROM passkeys WHERE id = ?").run(id);
+      return { signed_out: id === browserSessionOf(identity)?.passkeyId };
+    },
+    // Deleting a passkey cascades to its push subscriptions, whose endpoints
+    // and keys are secrets.
+    { erase: true },
+  );
   store.notifier.notify(everySession);
   return removed;
 }
