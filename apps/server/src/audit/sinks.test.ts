@@ -222,6 +222,30 @@ describe("the file sink", () => {
     expect(readFileSync(outside, "utf8")).toBe("keep\n");
   });
 
+  it("refuses a symlink to the same moved inode on the same day", async () => {
+    const sink = open();
+    await sink.deliver([record(1)]);
+    const moved = path.join(root, "audit", "moved");
+    renameSync(path.join(root, "audit", "audit.jsonl"), moved);
+    symlinkSync(moved, path.join(root, "audit", "audit.jsonl"));
+    await expect(sink.deliver([record(2)])).rejects.toThrow();
+    await sink.close();
+    expect(read("moved")).toBe(`${record(1).json}\n`);
+  });
+
+  it("refuses a symlink to the same moved inode on rollover without writing through it", async () => {
+    const sink = open();
+    await sink.deliver([record(1)]);
+    const moved = path.join(root, "audit", "moved");
+    renameSync(path.join(root, "audit", "audit.jsonl"), moved);
+    symlinkSync(moved, path.join(root, "audit", "audit.jsonl"));
+    now += day;
+    await expect(sink.deliver([record(2)])).rejects.toThrow();
+    await sink.close();
+    expect(existsSync(path.join(root, "audit", "audit-2026-11-26.jsonl"))).toBe(false);
+    expect(read("moved")).toBe(`${record(1).json}\n`);
+  });
+
   it("closes only once the delivery under way has finished", async () => {
     const sink = open();
     const delivering = sink.deliver([record(1)]);
