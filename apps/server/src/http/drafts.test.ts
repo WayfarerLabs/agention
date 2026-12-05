@@ -20,7 +20,7 @@ import {
 } from "@wayfarerlabs/agention-api";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { findOperator, sweepFiles } from "../store/index.ts";
-import { threadKept } from "../store/thread-lists.ts";
+import { threadKept } from "../store/thread-filters.ts";
 import { draftOperations } from "./draft-operations.ts";
 import { uploaded } from "./file-test-support.ts";
 import { grantable } from "./general-operations.ts";

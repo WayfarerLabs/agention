@@ -5,7 +5,8 @@ import { seenStep } from "./presence.ts";
 import { revokeRegistration } from "./registrations.ts";
 import { defaultQuietAfter } from "./store.ts";
 import { type Agent, Fixture } from "./test-fixture.ts";
-import { countThreads, listThreads } from "./thread-lists.ts";
+import { countThreads } from "./thread-counts.ts";
+import { listThreads } from "./thread-lists.ts";
 
 let fixture: Fixture;
 let agent: Agent;
