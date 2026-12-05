@@ -46,9 +46,9 @@ index of those docs.
   `AGENTION_SESSION`, or Agentworks's own `AGENTWORKS_AGENT` and `AGENTWORKS_SESSION`, only default
   the session's names (`docs/operator-guide.md` "Agents"), a transcription provider for voice, off
   until the operator chooses one, reached through the OpenAI-compatible API
-  (`docs/operator-guide.md` "Voice", ADR 0002), programs the operator runs that call the operator
-  API with an API key they created (`docs/operator-guide.md` "API keys", ADR 0003), and the
-  browsers' push services (Google's, Mozilla's, Apple's, and Microsoft's), which the server sends
+  (`docs/operator-guide.md` "Voice", ADR 0002), programs the operator runs that call the general API
+  with an API key they created (`docs/operator-guide.md` "API keys", ADR 0003), and the browsers'
+  push services (Google's, Mozilla's, Apple's, and Microsoft's), which the server sends
   notifications to, with no account, only once the operator turns notifications on for a device
   (`docs/operator-guide.md` "Notifications", ADR 0008)
 - Product shape, which selects the `project-review` conditional checks: long-lived managed entities
@@ -105,15 +105,16 @@ index of those docs.
   `apps/web/public/favicon.svg` and `apps/web/icons/maskable.svg` by `apps/web/generate-icons.ts`
   through `scripts/generate-icons.sh`, with no drift check (`CONTRIBUTING.md` "App icons")
 - Everything CI requires on a pull request, in order: `.github/workflows/ci.yml`: the `check` job
-  runs `scripts/check.sh`, whose gates `CONTRIBUTING.md` "Checks" lists in order; then `ci-success`,
-  the one required check, which passes only when `check` succeeded
+  runs `scripts/check.sh`, whose gates `CONTRIBUTING.md` "Checks" lists in order, and `oldest-node`
+  runs `scripts/check.sh --fast` and `--packages` on Node 24, the oldest supported line; then
+  `ci-success`, the one required check, passes only when both `check` and `oldest-node` succeeded
 
 ## Invariants and collateral
 
 - Trust model, security checklist, and invariants reviewers check clause by clause: `SECURITY.md`
-  "Security model", with "Voice", "API keys", "Audit log", "Attachments", "Private files" and "The
-  agent bridge"; the project checks A1 to A22 in `docs/review-checklist.md`; the deliberate limits
-  in ADR 0001 "Not doing"
+  "Security model", with "Voice", "Notifications", "API keys", "Audit log", "Attachments", "Drafts",
+  "Private files" and "The agent bridge"; the project checks A1 to A22 in
+  `docs/review-checklist.md`; the deliberate limits in ADR 0001 "Not doing"
 - Collateral to keep in sync: docs `README.md`, `CONTRIBUTING.md`, `SECURITY.md`,
   `docs/architecture.md`, `docs/operator-guide.md`, `docs/web-ui.md`, `docs/operator-api.md`,
   `docs/tunnel.md`, `docs/adrs/`, `docs/review-checklist.md`, `docs/live-testing.md`, this file, and

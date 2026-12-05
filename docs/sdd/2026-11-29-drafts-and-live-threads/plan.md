@@ -89,7 +89,7 @@ Done when: every box above is checked, the named tests pass, and gates and CI pa
       notes, and a file started on the phone and finished on the desktop, found by the filter;
       messages held and shown while writing; words kept when an ask changes; reading by the rule.
 - [ ] Permanent docs describe drafts, holding, and reading with no reference to this SDD.
-- [ ] The effort ships in a release.
+- [x] The effort ships in a release (v0.9.0, #216).
 - [ ] The reader of browser drafts kept under `agention.draft.<id>` removed in the first release
       more than 30 days after the one that ships P1.
 - [ ] `locked.md` written and the development contract's active list updated.

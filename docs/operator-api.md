@@ -15,7 +15,7 @@ The general API is at your origin under `/api/`.
 - **Every request states the version** your program speaks, in the header `Agention-API: 11`, and
   every answer states the version the server speaks in the same header. A request stating none, or a
   version the server does not serve, is refused as `unsupported_version`, status 400, before the
-  server reads anything else of it, naming the versions it serves.
+  server reads its body or runs any operation, naming the versions it serves.
 - **Every request carries an API key** as a bearer token, `Authorization: Bearer agention_...`, and
   no cookie: a request carrying one is refused.
 - **A key that is mistyped, revoked or expired** is refused as `unauthenticated`, status 401.
@@ -193,4 +193,6 @@ everything else stays as it was.
 | `/attention`, web only                                                      | `countAttention`, `GET /attention`, under `threads:read`                                                             |
 
 A request to `/api/operator` or any path under it is refused as `unsupported_version`, naming the
-general API and its header.
+general API and its header. A program written for version 1 of the operator API also moves from
+per-session thread numbers to system-wide thread numbers (`/t/<id>`, `id`, and `thread_id`), which
+version 2 introduced.

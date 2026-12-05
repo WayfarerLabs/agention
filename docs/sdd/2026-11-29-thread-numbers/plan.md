@@ -70,10 +70,10 @@ by `id` and `thread_id` and refuses the old shapes; the audit log names `#123` a
 
 ## After review of the build
 
-- [ ] The old-format readers gathered into modules removed whole, with their own tests, and every
-      remaining call site marked with agention#218 (ruling 8).
-- [ ] A message address whose target is at or below the archive mark shows and focuses it (outside
-      review M217-3).
+- [x] The old-format readers gathered into modules removed whole, with their own tests, and every
+      remaining call site marked with agention#218 (ruling 8, #217).
+- [x] A message address whose target is at or below the archive mark shows and focuses it (outside
+      review M217-3, #217).
 
 ## Closeout
 

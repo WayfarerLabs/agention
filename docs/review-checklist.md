@@ -460,26 +460,26 @@ from a payload.
 ## A22. The operator's drafts
 
 The server keeps the operator's drafts, one per thread and one per session for a new thread (ADR
-0014; `SECURITY.md` "Drafts live on the server"; `docs/architecture.md` "Drafts"). Their operations
-are under `drafts:read` and `drafts:write`, scopes no key may hold, and the authorization policy
-keeps them to a passkey's sign-in, so no API key or agent reaches one, and an agent learns nothing
-of a draft until it is sent; the thread list's `draft` filter and its counts say only whether one
-exists. Every save and discard states the revision it builds on, and one that is not current is a
-`conflict`; revisions only rise, every end moves the key on to a new revision, even of a draft
-already ended or never written, a draft that ends keeps its row with no content, and rows are never
-removed, so a stale save never brings back words sent or discarded. A page whose base is in doubt,
-after a save whose answer was lost or a keepalive save, fences it with an answered write before a
-send or a discard states it, never with a read alone. A web write that states `draft_revision` ends
-the draft in its own transaction, only when it appends and only at that revision, keeping the
-write's request id on the ended draft, and the revision stays out of the write's digest; a save that
-names sends that did not land, as far as the page knows, spends them, and a spent send stating an
-older revision is refused. The browser keeps a copy for each page only until the server confirms it,
-each page writing and forgetting only its own, and meets a server draft that differs, live or ended,
-with the one offer rather than saving over it; a page gone's copy is taken up by another page or the
-retry only once the browser has let go of that page's lock, never an open page's; only a key that
-never had a draft takes a copy unasked, and a copy kept as a send went is judged sent only by a
-draft ended with that write's request id. A part added to the document reads as empty from a draft
-stored without it, so every stored draft still reads. Drafts record no audit event. Look for a draft
+0014; `SECURITY.md` "Drafts"; `docs/architecture.md` "Drafts"). Their operations are under
+`drafts:read` and `drafts:write`, scopes no key may hold, and the authorization policy keeps them to
+a passkey's sign-in, so no API key or agent reaches one, and an agent learns nothing of a draft
+until it is sent; the thread list's `draft` filter and its counts say only whether one exists. Every
+save and discard states the revision it builds on, and one that is not current is a `conflict`;
+revisions only rise, every end moves the key on to a new revision, even of a draft already ended or
+never written, a draft that ends keeps its row with no content, and rows are never removed, so a
+stale save never brings back words sent or discarded. A page whose base is in doubt, after a save
+whose answer was lost or a keepalive save, fences it with an answered write before a send or a
+discard states it, never with a read alone. A web write that states `draft_revision` ends the draft
+in its own transaction, only when it appends and only at that revision, keeping the write's request
+id on the ended draft, and the revision stays out of the write's digest; a save that names sends
+that did not land, as far as the page knows, spends them, and a spent send stating an older revision
+is refused. The browser keeps a copy for each page only until the server confirms it, each page
+writing and forgetting only its own, and meets a server draft that differs, live or ended, with the
+one offer rather than saving over it; a page gone's copy is taken up by another page or the retry
+only once the browser has let go of that page's lock, never an open page's; only a key that never
+had a draft takes a copy unasked, and a copy kept as a send went is judged sent only by a draft
+ended with that write's request id. A part added to the document reads as empty from a draft stored
+without it, so every stored draft still reads. Drafts record no audit event. Look for a draft
 operation under a scope a key may hold or that the policy lets an API key or an agent call, a
 draft's content in an answer to a key or an agent or in a log line, a save that skips the revision
 check or lowers a revision, a send that ends a newer draft or ends one on a replay, a page that
