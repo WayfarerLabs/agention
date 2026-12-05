@@ -6,7 +6,9 @@ Date: 2026-11-26
 
 Accepted. Its "One crossing is intended" is amended by [ADR 0008](0008-web-push-to-the-operator.md)
 with a second: replacing or removing a view that notifies, under `saved-views:write`, changes what
-notifies.
+notifies. Its "No default view" holds, with the Threads tab returning, while the page stays open, to
+the list as the operator left it there (the operator's direction, 2026-12-05); a fresh page and the
+tab pressed on its own list still open the list with no filter on.
 
 ## Context
 
