@@ -83,7 +83,7 @@ function NameField({
 }
 
 // What a name form names.
-export type NamedKind = "group" | "tag" | "view";
+type NamedKind = "group" | "tag" | "view";
 
 // Each kind's name as the API takes it: its rule, its longest, and how it is
 // typed, a group's and a view's as written, trimmed, and a tag's in

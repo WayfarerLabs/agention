@@ -10,14 +10,8 @@ import {
   useLayoutEffect,
   useRef,
 } from "react";
-import {
-  type FoldLevel,
-  PathParts,
-  placeOf,
-  SettledMark,
-  Tags,
-  ThreadTitle,
-} from "../../components.tsx";
+import { PathParts, placeOf, SettledMark, Tags, ThreadTitle } from "../../components.tsx";
+import type { FoldLevel } from "../../Fold.tsx";
 import {
   absenceOf,
   absenceWords,

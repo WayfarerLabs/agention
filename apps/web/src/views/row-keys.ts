@@ -27,7 +27,7 @@ export const threadRows: Rows = { row: ".thread-row", lead: "a.thread-link" };
 export const sessionRows: Rows = { row: ".session-row", lead: ".session-lead" };
 
 // A header's bar, beside the body it folds, and its fold's button
-// (components.tsx, Fold).
+// (Fold.tsx, Fold).
 const head = ".fold-head";
 const foldBody = ".fold-body";
 const headerButton = ".fold-toggle";
@@ -38,7 +38,7 @@ export const stopsOf = ({ lead }: Rows): HTMLElement[] =>
   Array.from(document.querySelectorAll<HTMLElement>(`:is(${headerButton}, ${lead})`));
 
 // isHeader says whether a stop is a header's.
-export const isHeader = (stop: HTMLElement): boolean => stop.matches(headerButton);
+const isHeader = (stop: HTMLElement): boolean => stop.matches(headerButton);
 
 // focusOnStop says whether focus is on a stop of either list, which the
 // arrow keys need to act.

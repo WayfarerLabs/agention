@@ -21,8 +21,8 @@ import { VoiceSection } from "./Voice.tsx";
 // Settings view gives it, and loads only the data it shows. A section that
 // changes a secret offers a recent sign-in itself (RecentSignIn.tsx).
 
-export const settingsGroups = ["Access", "Features"] as const;
-export type SettingsGroup = (typeof settingsGroups)[number];
+const settingsGroups = ["Access", "Features"] as const;
+type SettingsGroup = (typeof settingsGroups)[number];
 
 // What the Settings view gives the open section's component.
 export interface SectionProps {

@@ -21,7 +21,7 @@ export const inputReach = 500;
 
 // The input that counts as the operator's own. A scroll does not, since the
 // page scrolls itself on a jump, a focus move, or new content.
-export const inputEvents = ["wheel", "touchstart", "touchmove", "keydown", "pointerdown"] as const;
+const inputEvents = ["wheel", "touchstart", "touchmove", "keydown", "pointerdown"] as const;
 
 interface Marker {
   onScreen: boolean;

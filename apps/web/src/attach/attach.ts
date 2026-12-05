@@ -37,7 +37,7 @@ import { useSession } from "../session.tsx";
 
 // How an added file's upload stands. An uploaded file waits on the server
 // until a message names it; expired, the server no longer holds it.
-export type UploadState =
+type UploadState =
   | { kind: "waiting" }
   | { kind: "uploading"; sent: number }
   | { kind: "uploaded"; upload: string; expiresAt: string }
@@ -73,7 +73,7 @@ const pastedTypes: Readonly<Record<string, string>> = {
 // a screenshot's, which it attaches in place of inserting anything. A paste
 // that carries text as well stays text, since some programs, such as a
 // spreadsheet's cells, put a picture of what was copied beside its text.
-export function pastedImages(data: DataTransfer | null): File[] {
+function pastedImages(data: DataTransfer | null): File[] {
   if (data === null || Array.from(data.types).includes("text/plain")) {
     return [];
   }
@@ -84,7 +84,7 @@ const twoDigits = (value: number) => String(value).padStart(2, "0");
 
 // pastedName names a pasted image by when it was pasted, in local time, as
 // pasted-YYYYMMDD-HHMMSS with its type's extension.
-export function pastedName(type: string, at: Date): string {
+function pastedName(type: string, at: Date): string {
   const date = `${at.getFullYear()}${twoDigits(at.getMonth() + 1)}${twoDigits(at.getDate())}`;
   const time = `${twoDigits(at.getHours())}${twoDigits(at.getMinutes())}${twoDigits(at.getSeconds())}`;
   return `pasted-${date}-${time}.${pastedTypes[type] ?? "bin"}`;
@@ -158,7 +158,7 @@ export function expireRefused(draft: DraftFiles, failure: unknown, sent: readonl
 
 // draftFilesOf gives the files a draft keeps: the finished uploads and the
 // kept files, in the list's order.
-export function draftFilesOf(files: readonly DraftFile[]): SavedDraftFile[] {
+function draftFilesOf(files: readonly DraftFile[]): SavedDraftFile[] {
   return files.flatMap((file): SavedDraftFile[] =>
     file.kind === "kept"
       ? [{ kind: "kept", name: file.name, size: file.size }]

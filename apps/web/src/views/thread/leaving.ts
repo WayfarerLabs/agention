@@ -5,7 +5,7 @@ import { leaveNotice } from "../../notice.ts";
 import { currentListView, listHref, navigate } from "../../router.tsx";
 import { threadHref } from "../../routes.ts";
 import type { ListedThread } from "../list/listing.ts";
-import type { AfterSending, Destination } from "./Composer.tsx";
+import type { AfterSending, Destination } from "./AfterSending.tsx";
 import { type Direction, neighborIn, useAutoAdvance } from "./neighbor-thread.ts";
 import type { ThreadTarget } from "./writer.ts";
 

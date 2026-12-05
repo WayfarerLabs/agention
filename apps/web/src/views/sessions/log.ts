@@ -27,7 +27,7 @@ export interface LogLine {
 // changesOf says what an entry changed against the entry before it, or
 // against nothing for the session's first. A field an entry leaves as it was,
 // or clears, as a new goal clears the percent, is no change of its own.
-export function changesOf(entry: SessionUpdate, before: SessionUpdate | undefined): Change[] {
+function changesOf(entry: SessionUpdate, before: SessionUpdate | undefined): Change[] {
   const changes: Change[] = [];
   if (before === undefined || before.state !== entry.state || before.outcome !== entry.outcome) {
     changes.push({

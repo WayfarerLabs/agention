@@ -102,7 +102,7 @@ export interface Lone {
 
 // What the view shows: groups, each holding its agents; agents, as grouped
 // by agent or by session group while no session is in any; or sessions.
-export type Arranged =
+type Arranged =
   | { kind: "groups"; groups: GroupFold[] }
   | { kind: "agents"; agents: Held[] }
   | { kind: "sessions"; sessions: Lone[] };

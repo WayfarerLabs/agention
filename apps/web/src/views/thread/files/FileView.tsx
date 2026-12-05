@@ -17,7 +17,7 @@ export const textPreviewBytes = 256 * 1024;
 
 // How a served type shows: drawn as an image, played as video or audio, read
 // as text, opened in a tab of its own as a PDF is, or downloaded alone.
-export type Display = "image" | "video" | "audio" | "text" | "pdf" | "download";
+type Display = "image" | "video" | "audio" | "text" | "pdf" | "download";
 
 function displayOf(served: ServedType): Display {
   if (served.startsWith("image/")) {

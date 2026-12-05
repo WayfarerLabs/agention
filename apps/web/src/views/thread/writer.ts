@@ -122,7 +122,7 @@ export interface Draft extends CodeLinks {
 
 // Why each of the composer's boxes, and its settling, cannot be sent as it
 // stands, if it cannot.
-export interface DraftProblems {
+interface DraftProblems {
   text?: string;
   detail?: string;
   settles?: string;
@@ -226,7 +226,7 @@ export function withoutAnswer(staged: Staged | undefined, ask: number): Staged |
 // ForDraft gives the revision of the draft a write is sent from, which the
 // write ends, for the write's request id, which the draft it ends keeps
 // (DraftHolder.forSend).
-export type ForDraft = (requestId: string) => Promise<number>;
+type ForDraft = (requestId: string) => Promise<number>;
 
 // What a write says, without the fields the writer adds.
 export type WriteContent = Omit<

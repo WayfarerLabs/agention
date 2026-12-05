@@ -5,7 +5,7 @@ import type { DraftHolder } from "./holder.ts";
 
 // The outcome of a write sent from a draft: either the server accepted it, or
 // the send did not land and the holder should resume saving.
-export type DraftSendOutcome<T> =
+type DraftSendOutcome<T> =
   | {
       kind: "sent";
       standing: DraftStanding;

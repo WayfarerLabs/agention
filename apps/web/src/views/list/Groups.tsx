@@ -11,14 +11,8 @@ import {
   type ThreadsView,
 } from "@wayfarerlabs/agention-api";
 import type { ReactNode } from "react";
-import {
-  Fold,
-  type FoldDepth,
-  type FoldLevel,
-  PathParts,
-  pathWord,
-  type Place,
-} from "../../components.tsx";
+import { PathParts, pathWord, type Place } from "../../components.tsx";
+import { Fold, type FoldDepth, type FoldLevel } from "../../Fold.tsx";
 import { type Folds, useFolds } from "../../device.ts";
 import { Swatch, usePalette } from "../../organizing.tsx";
 import { plural, priorityLabel, priorityShown, priorityTone, Since } from "../../format.tsx";

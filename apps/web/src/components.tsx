@@ -1,15 +1,9 @@
 import { maxListed } from "@wayfarerlabs/agention-api";
 import {
-  type FocusEvent,
   type FormEvent,
   Fragment,
-  type HTMLAttributes,
-  type KeyboardEvent,
   type ReactNode,
   type RefObject,
-  createContext,
-  useCallback,
-  useContext,
   useEffect,
   useId,
   useLayoutEffect,
@@ -19,7 +13,7 @@ import {
 import type { ThreadSummary } from "@wayfarerlabs/agention-api";
 import { describeFailure } from "./api.ts";
 import { settlerWords } from "./format.tsx";
-import { Icon, type IconName, SettledFlag } from "./icons.tsx";
+import { SettledFlag } from "./icons.tsx";
 import { serverName } from "./server-name.ts";
 
 // Pieces the views share.
@@ -431,126 +425,6 @@ export function MoreButton({
   );
 }
 
-// The heading levels a fold's header can sit at.
-export type FoldLevel = 2 | 3 | 4 | 5;
-
-// How deep a fold sits among those holding it: outer, a tinted bar that stays
-// at the top while its group scrolls under it; inner, a light subheader; or
-// innermost, a quieter subheader still, for a third level of folds.
-export type FoldDepth = "outer" | "inner" | "innermost";
-
-const foldClasses: Record<FoldDepth, [section: string, head: string]> = {
-  outer: ["group", "group-head"],
-  inner: ["subgroup", "subgroup-head"],
-  innermost: ["subgroup innermost", "subgroup-head"],
-};
-
-// The property of an outer fold holding how tall its header is, which stays
-// at the top of the list over what scrolls under it, so what scrolls into
-// view in the fold keeps clear of it (styles.css, .fold-body).
-const foldHeadHeight = "--fold-head-height";
-
-// What takes a drop, as a fold's head can: the handlers it takes one by.
-export type DropProps = Pick<HTMLAttributes<HTMLElement>, "onDragOver" | "onDragLeave" | "onDrop">;
-
-// What a fold's header is labelled: a plain label, which sits in the
-// fold's button and names it; or, given the name the button goes by, as in
-// "Agent builder", a label beside the button, which can be a link, such as to
-// the threads it heads.
-type FoldLabel = { name?: undefined; label: string } | { name: string; label: ReactNode };
-
-// Fold is what a header folds: a bar holding a heading, then any marks,
-// wrapping where the width ends, and any actions, kept together at the
-// bar's right end, and beneath it what it holds, shown only while unfolded,
-// so nothing folded away loads or reads. Its depth sets the bar's style, and
-// an outer bar, which stays at the top of the list, keeps what scrolls into
-// view beneath it clear of it, however tall it wraps. The heading leads with
-// the fold's disclosure button, its chevron turned while folded, and goes by
-// the button's name alone, so a linked label beside the button does not say
-// it twice. The marks can hold links, and the actions controls, such as an
-// options menu. The button stretches under the bar, so a click anywhere on it
-// but on a link or a control folds or unfolds it, as on a plain label or a
-// plain mark; keyboards and assistive technology use the button. A fold can
-// take a class of its own beside its depth's, and what takes a drop on its
-// head. Folding moves focus out of what it hides to its button, so focus is
-// never lost.
-export function Fold({
-  level,
-  depth,
-  marks,
-  actions,
-  folded,
-  toggle,
-  children,
-  className,
-  drop,
-  ...labelled
-}: FoldLabel & {
-  level: FoldLevel;
-  depth: FoldDepth;
-  marks?: ReactNode;
-  actions?: ReactNode;
-  folded: boolean;
-  toggle: () => void;
-  children: ReactNode;
-  className?: string | undefined;
-  drop?: DropProps | undefined;
-}) {
-  const body = useId();
-  const button = useId();
-  const Heading = `h${level}` as const;
-  const [section, head] = foldClasses[depth];
-  const shown = <span className="group-label">{labelled.label}</span>;
-  const plain = labelled.name === undefined;
-  const fold = useRef<HTMLElement>(null);
-  const bar = useRef<HTMLDivElement>(null);
-  const toggler = useRef<HTMLButtonElement>(null);
-  const held = useRef<HTMLDivElement>(null);
-  // Folding hides what holds focus, if anything does, so focus moves to the
-  // fold's button first, however the fold was made: by a click, which not
-  // every browser moves focus to the button by, a tap, or a key.
-  const flip = () => {
-    if (!folded && held.current?.contains(document.activeElement) === true) {
-      toggler.current?.focus();
-    }
-    toggle();
-  };
-  // Only an outer header stays at the top of the list; an inner one scrolls
-  // with its fold, so it measures nothing.
-  useScrollClearOf(depth === "outer" ? bar : null, foldHeadHeight, fold);
-  return (
-    <section ref={fold} className={className === undefined ? section : `${section} ${className}`}>
-      <div ref={bar} className="fold-head" {...drop}>
-        <div className={head}>
-          <div className="fold-main">
-            <Heading className="fold-title" aria-labelledby={plain ? undefined : button}>
-              <button
-                ref={toggler}
-                type="button"
-                id={button}
-                className="fold-toggle"
-                aria-expanded={!folded}
-                aria-controls={body}
-                aria-label={labelled.name}
-                onClick={flip}
-              >
-                <Icon name="expand" />
-                {plain && shown}
-              </button>
-              {!plain && shown}
-            </Heading>
-            <span className="fold-end">{marks}</span>
-          </div>
-          {actions !== undefined && <span className="fold-actions">{actions}</span>}
-        </div>
-      </div>
-      <div ref={held} id={body} className="fold-body" hidden={folded}>
-        {!folded && children}
-      </div>
-    </section>
-  );
-}
-
 // Sheet is a modal dialog rising from the bottom on a phone and a panel on a
 // wide screen, as the filter sheet is, open from the moment it mounts with
 // focus on its heading, so a phone's keyboard does not rise over it. Its body
@@ -619,143 +493,6 @@ export function Sheet({
         </form>
       )}
     </dialog>
-  );
-}
-
-// An options menu's way to close as an item is chosen.
-const MenuChoice = createContext<() => void>(() => {});
-
-// OptionsMenu is a button of three dots, or of icon, and the short menu of
-// items it discloses over what is around it, below the button unless the
-// stylesheet places it elsewhere, as it does Attach's. Escape, choosing an
-// item, a tap elsewhere, or focus moving on to another control closes it.
-// Focus returns to the button, without scrolling to it, unless it went to
-// that control or the tap landed on one. Choosing an item returns focus
-// before the item acts, so an item that opens something, such as a sheet or a
-// question, takes focus on to it. notes follow the items, such as why one
-// waits. button, when given, is the caller's hold on the button, for focus to
-// come back to later. buttonClass lets the button look as the control the
-// menu stands in for, such as Attach.
-export function OptionsMenu({
-  label,
-  open,
-  setOpen,
-  button,
-  icon = "options",
-  buttonClass = "options-button",
-  disabled,
-  notes,
-  children,
-}: {
-  label: string;
-  open: boolean;
-  setOpen: (open: boolean) => void;
-  button?: RefObject<HTMLButtonElement | null>;
-  icon?: IconName;
-  buttonClass?: string;
-  disabled?: boolean;
-  notes?: ReactNode;
-  children: ReactNode;
-}) {
-  const id = useId();
-  const root = useRef<HTMLDivElement>(null);
-  const own = useRef<HTMLButtonElement>(null);
-  const opener = button ?? own;
-  const setOpenRef = useRef(setOpen);
-  setOpenRef.current = setOpen;
-  const shut = useCallback(() => setOpenRef.current(false), []);
-  useTapOutside(open, root, opener, shut);
-  const close = useCallback(() => {
-    shut();
-    opener.current?.focus({ preventScroll: true });
-  }, [shut, opener]);
-  const onKeyDown = (event: KeyboardEvent) => {
-    if (open && event.key === "Escape") {
-      event.preventDefault();
-      close();
-    }
-  };
-  // Focus moving on to a control outside, as Tab past the last item does,
-  // closes the menu so it never lies over that control. Focus a tap leaves on
-  // a region that takes it only from script, such as the page's main region,
-  // is the click's to settle.
-  const onBlur = (event: FocusEvent) => {
-    const next = event.relatedTarget;
-    if (
-      open &&
-      next instanceof HTMLElement &&
-      next.tabIndex >= 0 &&
-      root.current?.contains(next) !== true
-    ) {
-      shut();
-    }
-  };
-  return (
-    <div
-      className={open ? "options open" : "options"}
-      ref={root}
-      onKeyDown={onKeyDown}
-      onBlur={onBlur}
-    >
-      <button
-        ref={opener}
-        type="button"
-        className={buttonClass}
-        aria-label={label}
-        aria-expanded={open}
-        aria-controls={open ? id : undefined}
-        disabled={disabled}
-        onClick={() => setOpen(!open)}
-      >
-        <Icon name={icon} />
-      </button>
-      {open && (
-        <div id={id} className="options-menu">
-          <MenuChoice.Provider value={close}>
-            <ul>{children}</ul>
-          </MenuChoice.Provider>
-          {notes}
-        </div>
-      )}
-    </div>
-  );
-}
-
-// anyMenuOpen says whether an options menu is open on the page, which keeps
-// the page's keyboard shortcuts from acting over it.
-export const anyMenuOpen = () => document.querySelector(".options.open") !== null;
-
-// MenuItem is an item of an options menu: choosing it closes the menu, focus
-// returning to its button, and then does what the item does.
-export function MenuItem({
-  onChoose,
-  disabled,
-  describedBy,
-  className,
-  children,
-}: {
-  onChoose: () => void;
-  disabled?: boolean | undefined;
-  describedBy?: string | undefined;
-  className?: string | undefined;
-  children: ReactNode;
-}) {
-  const close = useContext(MenuChoice);
-  return (
-    <li>
-      <button
-        type="button"
-        className={className}
-        disabled={disabled}
-        aria-describedby={describedBy}
-        onClick={() => {
-          close();
-          onChoose();
-        }}
-      >
-        {children}
-      </button>
-    </li>
   );
 }
 
