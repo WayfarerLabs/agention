@@ -1,39 +1,73 @@
 // The web UI's service worker, which shows each push as a notification and
-// opens its thread when the operator opens one. It is push-only: no fetch
-// handler, no cache. It takes no URL from a payload: a thread's route is
-// built from its identifiers, on the worker's own origin. It loads no schema
-// library, so it stays a few kilobytes, which browsers fetch whole at each
-// start of the web UI: it checks what it reads by hand, in push-data.ts.
+// opens its thread when the operator opens one, and closes a thread's
+// notifications on a close push. It is push-only: no fetch handler, no
+// cache. It takes no URL from a payload: a thread's route is built from its
+// identifiers, on the worker's own origin. It loads no schema library, so it
+// stays a few kilobytes, which browsers fetch whole at each start of the web
+// UI: it checks what it reads by hand, in push-data.ts.
 import { matchRoute } from "../routes.ts";
-import { payloadOf, reasonWords, threadOf } from "./push-data.ts";
+import { inOrder, onClose, onNotification, type WorkerParts } from "./closes.ts";
+import {
+  canCloseQuestion,
+  closingOf,
+  isCanClose,
+  payloadOf,
+  reasonWords,
+  threadOf,
+} from "./push-data.ts";
+import { indexedDbRecord } from "./push-record.ts";
 
 declare const self: ServiceWorkerGlobalScope;
 
+// What the steps of closes.ts reach of this worker.
+const parts: WorkerParts = {
+  record: indexedDbRecord(),
+  showing: (tag) => self.registration.getNotifications({ tag }),
+  show: (title, options) => self.registration.showNotification(title, options),
+  now: () => Date.now(),
+};
+
+// Each push is handled once the ones before it are (closes.ts).
+const handled = inOrder();
+
 self.addEventListener("push", (event) => {
-  event.waitUntil(show(event.data));
+  const { data } = event;
+  event.waitUntil(handled(() => handle(data)));
 });
 
-async function show(data: PushMessageData | null): Promise<void> {
+async function handle(data: PushMessageData | null): Promise<void> {
+  const closing = closingOf(data);
+  if (closing !== undefined) {
+    return onClose(parts, closing);
+  }
   const payload = payloadOf(data);
   if (payload === undefined) {
     // A push must always show something, or browsers revoke the permission.
     return self.registration.showNotification("Agention", { body: "Something needs you" });
   }
-  const { thread, title, why } = payload;
+  const { thread, seq, title, why } = payload;
   // The tag is the thread, so a later notification of it replaces this one
   // where the browser honors tags; it alerts again, since a thread notifies
-  // again only once it was read. It keeps when it was shown, so the page
-  // closes it only by what the thread's state said after then
-  // (push/clearing.ts).
+  // again only once it was read. It keeps the message that notified, which a
+  // close compares, and when it was shown, so the page closes it only by what
+  // the thread's state said after then (push/clearing.ts).
   const options: ReplacingOptions = {
     body: reasonWords[why],
     tag: thread.tag,
     renotify: true,
-    data: { ...thread.data, shown_at: Date.now() },
+    data: { ...thread.data, ...(seq === undefined ? {} : { seq }), shown_at: Date.now() },
     icon: "/icons/192.png",
   };
-  return self.registration.showNotification(thread.heading(title), options);
+  return onNotification(parts, payload, thread.heading(title), options);
 }
+
+// The page asks whether this worker closes notifications as it turns the
+// device on and refreshes it (push/subscription.ts), and states the answer.
+self.addEventListener("message", (event) => {
+  if (isCanClose(event.data)) {
+    event.ports[0]?.postMessage(canCloseQuestion);
+  }
+});
 
 // The Notifications API's renotify, which TypeScript's library leaves out:
 // a notification replacing one of the same tag alerts again.

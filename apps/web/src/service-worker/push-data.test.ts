@@ -1,6 +1,15 @@
-import { pushPayload } from "@wayfarerlabs/agention-api";
+import { pushClose, pushPayload } from "@wayfarerlabs/agention-api";
 import { describe, expect, it } from "vitest";
-import { isReason, type Notified, payloadOf, shownAtOf, threadOf } from "./push-data.ts";
+import {
+  closingOf,
+  isCanClose,
+  isReason,
+  type Notified,
+  notifiedSeqOf,
+  payloadOf,
+  shownAtOf,
+  threadOf,
+} from "./push-data.ts";
 
 // The service worker's hand checks of what it reads, at their boundaries.
 
@@ -84,6 +93,7 @@ describe("payloadOf", () => {
   // A payload as the server sends it.
   const payload = {
     thread_id: 41,
+    seq: 7,
     title: "Ship it?",
     why: "blocking",
     // Old format (agention#218): the fields older service workers read.
@@ -95,6 +105,7 @@ describe("payloadOf", () => {
   // the thread.
   const shownOf = (pushed: typeof payload) => ({
     thread: { thread_id: pushed.thread_id },
+    seq: pushed.seq,
     title: pushed.title,
     why: pushed.why,
   });
@@ -123,6 +134,20 @@ describe("payloadOf", () => {
 
   it("reads nothing from a push without data", () => {
     expect(payloadOf(null)).toBeUndefined();
+  });
+
+  it("reads a payload naming no message, as a server before closing sent, as one without", () => {
+    const { seq: _, ...older } = payload;
+    expect(plain(payloadOf(json(older)))).toEqual({
+      thread: { thread_id: 41 },
+      title: "Ship it?",
+      why: "blocking",
+    });
+    expect(plain(payloadOf(json({ ...payload, seq: 0 })))?.seq).toBeUndefined();
+  });
+
+  it("reads nothing from a close", () => {
+    expect(payloadOf(json({ type: "close", thread_id: 41, seq: 7 }))).toBeUndefined();
   });
 
   it.each(["", "{", "not json", '{"thread_id":41,}'])("reads nothing from text %j", (text) => {
@@ -189,5 +214,55 @@ describe("a thread named by its session and its number within it alone", () => {
     ["a bad name", { ...old, thread_id: 0, agent: "a/b" }],
   ])("is not read beside a bad thread number with %s", (_, value) => {
     expect(threadOf(value)).toBeUndefined();
+  });
+});
+
+describe("closingOf", () => {
+  const json = (value: unknown) => ({ text: () => JSON.stringify(value) });
+
+  it("reads a close as the server sends it, which the API's schema takes too", () => {
+    const close = { type: "close", thread_id: 41, seq: 7 };
+    expect(closingOf(json(close))).toEqual({ threadId: 41, seq: 7 });
+    expect(pushClose.parse(close)).toEqual(close);
+  });
+
+  it.each([
+    ["no type", { thread_id: 41, seq: 7 }],
+    ["another type", { type: "open", thread_id: 41, seq: 7 }],
+    ["no thread", { type: "close", seq: 7 }],
+    ["thread 0", { type: "close", thread_id: 0, seq: 7 }],
+    ["no message", { type: "close", thread_id: 41 }],
+    ["message 0", { type: "close", thread_id: 41, seq: 0 }],
+    ["message 1.5", { type: "close", thread_id: 41, seq: 1.5 }],
+    ["a notification", { thread_id: 41, seq: 7, title: "Ship it?", why: "open" }],
+  ])("reads nothing from a push with %s", (_, value) => {
+    expect(closingOf(json(value))).toBeUndefined();
+  });
+
+  it("reads nothing from a push without data, or not JSON", () => {
+    expect(closingOf(null)).toBeUndefined();
+    expect(closingOf({ text: () => "{" })).toBeUndefined();
+  });
+});
+
+describe("notifiedSeqOf", () => {
+  it("reads the message a notification keeps", () => {
+    expect(notifiedSeqOf({ thread_id: 41, seq: 7, shown_at: 1 })).toBe(7);
+  });
+
+  it.each([{ thread_id: 41 }, { seq: "7" }, { seq: 2 ** 53 }, null, undefined])(
+    "reads none from %j",
+    (value) => {
+      expect(notifiedSeqOf(value)).toBeUndefined();
+    },
+  );
+});
+
+describe("the page's question whether the worker closes notifications", () => {
+  it("is told from its answer, and from anything else", () => {
+    expect(isCanClose({ type: "can-close" })).toBe(true);
+    expect(isCanClose({ type: "open-thread", thread_id: 1 })).toBe(false);
+    expect(isCanClose("can-close")).toBe(false);
+    expect(isCanClose(null)).toBe(false);
   });
 });

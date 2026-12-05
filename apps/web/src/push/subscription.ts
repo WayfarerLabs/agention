@@ -6,6 +6,7 @@ import {
 } from "@wayfarerlabs/agention-api";
 import { ApiFailure, PageFailure, request } from "../api.ts";
 import { keepDeviceNotifications, readDeviceNotifications, type StopReason } from "../device.ts";
+import { canCloseQuestion, isCanClose } from "../service-worker/push-data.ts";
 
 // This browser's push subscription, which the server sends this device's
 // notifications to. The operator turns it on from Settings, with a tap;
@@ -86,25 +87,86 @@ function underKey(subscription: PushSubscription, publicKey: string): boolean {
   return held.length === wanted.length && held.every((byte, index) => byte === wanted[index]);
 }
 
+// How long the page waits for the active service worker to say it closes
+// notifications: a worker from before closing has no listener and never
+// answers, so it cannot close. The operator's own taps, turning the device on
+// or off, wait briefly: turning on asks a worker it has just waited to become
+// active, which answers at once, and turning off ends the device anyway. A
+// refresh, in the background as the web UI starts, may ask one the browser
+// must first start, which on a slow phone can take seconds, and a wait too
+// short there would state a closing worker as one that cannot, and back
+// again on the next.
+export const promptAnswerWait = 3_000;
+export const refreshAnswerWait = 10_000;
+
+// workerCanClose asks a registration's active worker whether it closes a
+// notification on a close push, the worker pushes reach, so a newer worker
+// still waiting for every window to close is never stated before it serves.
+async function workerCanClose(
+  registration: ServiceWorkerRegistration | undefined,
+  wait: number,
+): Promise<boolean> {
+  const worker = registration?.active;
+  if (worker === null || worker === undefined) {
+    return false;
+  }
+  const channel = new MessageChannel();
+  try {
+    return await new Promise<boolean>((resolve) => {
+      const timer = setTimeout(() => resolve(false), wait);
+      channel.port1.onmessage = (event) => {
+        clearTimeout(timer);
+        resolve(isCanClose(event.data));
+      };
+      try {
+        worker.postMessage(canCloseQuestion, [channel.port2]);
+      } catch {
+        // A worker the page cannot ask is not stated as closing.
+        clearTimeout(timer);
+        resolve(false);
+      }
+    });
+  } finally {
+    channel.port1.close();
+  }
+}
+
 // subscriptionInput is a subscription as the server takes it, with this
-// device's label.
-function subscriptionInput(subscription: PushSubscription): PushSubscriptionInput {
+// device's label, and whether the registration's active worker closes
+// notifications, waiting for its answer as long as given.
+async function subscriptionInput(
+  subscription: PushSubscription,
+  registration: ServiceWorkerRegistration | undefined,
+  wait: number,
+): Promise<PushSubscriptionInput> {
   const { endpoint = "", keys = {} } = subscription.toJSON();
   return {
     endpoint,
     keys: { p256dh: keys.p256dh ?? "", auth: keys.auth ?? "" },
     label: deviceLabel(navigator.userAgent),
+    can_close: await workerCanClose(registration, wait),
   };
 }
 
+// A subscription the browser holds for the web UI, and the registration
+// holding it.
+interface Held {
+  subscription: PushSubscription;
+  registration: ServiceWorkerRegistration;
+}
+
 // heldSubscription gives the subscription the browser holds for the web UI,
-// if any, without waiting for a worker that is not there.
-async function heldSubscription(): Promise<PushSubscription | null> {
+// if any, with its registration, without waiting for a worker that is not
+// there.
+async function heldSubscription(): Promise<Held | undefined> {
   if (!pushSupported()) {
-    return null;
+    return undefined;
   }
   const registration = await navigator.serviceWorker.getRegistration("/");
-  return (await registration?.pushManager.getSubscription()) ?? null;
+  const subscription = await registration?.pushManager.getSubscription();
+  return registration === undefined || subscription === undefined || subscription === null
+    ? undefined
+    : { subscription, registration };
 }
 
 // unsubscribeHere ends the browser's subscription, if it holds one. A
@@ -112,7 +174,7 @@ async function heldSubscription(): Promise<PushSubscription | null> {
 // forgot it.
 async function unsubscribeHere(): Promise<void> {
   try {
-    await (await heldSubscription())?.unsubscribe();
+    await (await heldSubscription())?.subscription.unsubscribe();
   } catch {
     // Nothing more to do here: the server sends to it no more.
   }
@@ -159,7 +221,7 @@ export async function turnOn(publicKey: string, csrf: string | undefined): Promi
   try {
     ({ device } = await request<PushDeviceResult>("POST", "/notifications/devices", {
       csrf,
-      body: subscriptionInput(subscription),
+      body: await subscriptionInput(subscription, registration, promptAnswerWait),
     }));
   } catch (failure) {
     await unsubscribeHere();
@@ -226,13 +288,16 @@ export async function turnOff(device: PushDevice | undefined, csrf: string | und
     failure instanceof ApiFailure && failure.code === "not_found";
   let current = device;
   if (current === undefined) {
-    const subscription = await heldSubscription();
-    if (subscription !== null) {
+    const held = await heldSubscription();
+    if (held !== undefined) {
       try {
         ({ device: current } = await request<PushDeviceResult>(
           "POST",
           "/notifications/devices/refresh",
-          { csrf, body: subscriptionInput(subscription) },
+          {
+            csrf,
+            body: await subscriptionInput(held.subscription, held.registration, promptAnswerWait),
+          },
         ));
       } catch (failure) {
         if (!notFound(failure)) {
@@ -273,26 +338,27 @@ async function stop(why: StopReason): Promise<void> {
 
 // refreshDevice runs while this device's notifications are on, as the web UI
 // starts and after an in-app sign-in: it tells the server the browser's
-// subscription as it is now, which also moves it to this browser's newest
-// session. A browser that holds none, or one under another key, dropped
-// them; one the server does not know was removed from another device or
-// ended by its push service. Either way the device's notifications have
+// subscription as it is now, and whether the active worker closes
+// notifications, which also moves it to this browser's newest session. A
+// browser that holds none, or one under another key, dropped them; one the
+// server does not know was removed from another device or ended by its push
+// service. Either way the device's notifications have
 // stopped, and only turning them on again, with a tap, subscribes it again.
 // Any other failure leaves them on, for the next start to try again.
 export async function refreshDevice(csrf: string | undefined): Promise<void> {
   if (readDeviceNotifications().state !== "on" || !pushSupported()) {
     return;
   }
-  const subscription = await heldSubscription();
+  const held = await heldSubscription();
   const { public_key } = await loadNotifications();
-  if (subscription === null || !underKey(subscription, public_key)) {
+  if (held === undefined || !underKey(held.subscription, public_key)) {
     await stop("dropped");
     return;
   }
   try {
     await request<PushDeviceResult>("POST", "/notifications/devices/refresh", {
       csrf,
-      body: subscriptionInput(subscription),
+      body: await subscriptionInput(held.subscription, held.registration, refreshAnswerWait),
     });
   } catch (failure) {
     if (failure instanceof ApiFailure && failure.code === "not_found") {

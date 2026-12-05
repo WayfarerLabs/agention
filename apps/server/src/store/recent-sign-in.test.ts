@@ -38,6 +38,7 @@ const device = () => {
       auth: randomBytes(16).toString("base64url"),
     },
     label: "Chrome on Android",
+    can_close: false,
   };
 };
 

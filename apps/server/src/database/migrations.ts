@@ -1096,4 +1096,13 @@ export const migrations: readonly string[] = [
     SELECT RAISE(ABORT, 'a scheduled test message never changes');
   END;
   `,
+  `
+  -- Whether the device's service worker closes a notification on a close
+  -- push, which the web UI states on turning the device on and on every
+  -- refresh by asking its active worker. A worker from before closing never
+  -- answers and would show a close as a generic notification, so a device is
+  -- sent closes only while this is 1.
+  ALTER TABLE push_subscriptions ADD COLUMN can_close INTEGER NOT NULL DEFAULT 0
+    CHECK (can_close IN (0, 1));
+  `,
 ];

@@ -178,9 +178,10 @@ index of those docs.
   having no Apple device; Web Push through Edge on Windows is unaccepted, since on the operator's
   machine Windows' own push client refused Edge a channel before any request left it, while Chrome
   on Windows and on Android are accepted; and the browser tests stub the page's push subscription
-  and the notifications it lists, and record what the service worker shows, since the headless shell
-  has no push service and shows no notification, so delivery through a real push service, and
-  closing a real notification, are checked only on the operator's devices (`docs/live-testing.md`)
+  and the notifications it lists, and record what the service worker shows and list and close that,
+  since the headless shell has no push service and shows no notification, so delivery through a real
+  push service, closing a real notification, and a browser's allowance for pushes that leave nothing
+  showing are checked only on the operator's devices (`docs/live-testing.md`)
 
 ## Process
 

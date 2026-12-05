@@ -1,0 +1,97 @@
+import type { Kept, PushRecord } from "./closes.ts";
+
+// What the service worker keeps of its pushes, in an IndexedDB database of
+// its own, which outlives the worker between pushes and a restart of the
+// browser: for each thread, in one store each, the highest message a close of
+// it named and the highest message of it the worker showed, each with when
+// that highest one arrived, by the device's clock. It holds thread numbers and
+// sequences, never a title or text. A device whose site data is cleared loses
+// it, as it loses its subscription with it.
+
+const databaseName = "agention-service-worker";
+const stores: Record<Kept, string> = { closed: "closes", shown: "shown" };
+
+// A message kept of a thread, as a store holds it, keyed by its thread.
+interface KeptRow {
+  thread_id: number;
+  seq: number;
+  at: number;
+}
+
+// requested resolves with a request's result once it succeeds.
+const requested = <T>(request: IDBRequest<T>): Promise<T> =>
+  new Promise((resolve, reject) => {
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error ?? new Error("an IndexedDB request failed"));
+  });
+
+// committed resolves once a transaction has committed.
+const committed = (transaction: IDBTransaction): Promise<void> =>
+  new Promise((resolve, reject) => {
+    transaction.oncomplete = () => resolve();
+    transaction.onerror = () => reject(transaction.error ?? new Error("a transaction failed"));
+    transaction.onabort = () => reject(transaction.error ?? new Error("a transaction aborted"));
+  });
+
+// openRecord opens the worker's database, making its stores the first time.
+function openRecord(): Promise<IDBDatabase> {
+  const request = indexedDB.open(databaseName, 1);
+  request.onupgradeneeded = () => {
+    for (const store of Object.values(stores)) {
+      request.result.createObjectStore(store, { keyPath: "thread_id" });
+    }
+  };
+  return requested(request);
+}
+
+// indexedDbRecord is the worker's record in IndexedDB, opened at its first use
+// and kept open for the worker's life; a failure to open is tried again at the
+// next use.
+export function indexedDbRecord(): PushRecord {
+  let opening: Promise<IDBDatabase> | undefined;
+  const database = () => {
+    opening ??= openRecord().catch((error: unknown) => {
+      opening = undefined;
+      throw error;
+    });
+    return opening;
+  };
+  return {
+    async keep(kind, threadId, seq, at) {
+      const transaction = (await database()).transaction(stores[kind], "readwrite");
+      const done = committed(transaction);
+      const store = transaction.objectStore(stores[kind]);
+      const kept = (await requested(store.get(threadId))) as KeptRow | undefined;
+      // A lower message leaves the row, its time included, so the time is
+      // always that of the highest message, which forgetting goes by.
+      if (seq >= (kept?.seq ?? 0)) {
+        store.put({ thread_id: threadId, seq, at } satisfies KeptRow);
+      }
+      await done;
+    },
+    async highest(kind, threadId) {
+      const transaction = (await database()).transaction(stores[kind], "readonly");
+      const kept = (await requested(transaction.objectStore(stores[kind]).get(threadId))) as
+        KeptRow | undefined;
+      return kept?.seq;
+    },
+    async forget(before) {
+      const transaction = (await database()).transaction(Object.values(stores), "readwrite");
+      const done = committed(transaction);
+      for (const store of Object.values(stores)) {
+        const cursor = transaction.objectStore(store).openCursor();
+        cursor.onsuccess = () => {
+          const at = cursor.result;
+          if (at === null) {
+            return;
+          }
+          if ((at.value as KeptRow).at < before) {
+            at.delete();
+          }
+          at.continue();
+        };
+      }
+      await done;
+    },
+  };
+}
