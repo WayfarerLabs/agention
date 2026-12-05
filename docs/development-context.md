@@ -13,7 +13,8 @@ index of those docs.
   (`docs/sdd/2026-11-25-saved-views/`), accepted 2026-11-25, the audit log
   (`docs/sdd/2026-11-24-audit-log/`), accepted 2026-11-25, notifications
   (`docs/sdd/2026-11-23-notifications/`), accepted 2026-11-25, settled threads
-  (`docs/sdd/2026-11-27-settled-threads/`), accepted 2026-11-27, thread numbers
+  (`docs/sdd/2026-11-27-settled-threads/`), accepted 2026-11-27, session monitoring and nudge
+  (`docs/sdd/2026-11-23-session-monitoring-and-nudge/`), accepted 2026-11-27, thread numbers
   (`docs/sdd/2026-11-29-thread-numbers/`), accepted 2026-11-29, drafts and live threads
   (`docs/sdd/2026-11-29-drafts-and-live-threads/`), accepted 2026-11-30, the actor API
   (`docs/sdd/2026-11-29-actor-api/`), accepted 2026-11-30, folding (`docs/sdd/2026-12-03-folding/`),
@@ -167,7 +168,8 @@ index of those docs.
 - Test beds: local loopback runs with temporary state; a live instance behind `tailscale serve` on
   an operator-chosen host, the operator running every Tailscale command; real-phone passkey
   acceptance, and dictation with a real transcription provider, by the operator; Codex used only for
-  basic plugin-integration prompts (an operator bound); private inventory location: none
+  basic plugin-integration prompts and live checks of monitoring and the nudge (an operator bound);
+  private inventory location: none
 - Known acceptance gaps and standing issues not to re-report: the residual `fast-uri` and `katex`
   advisories recorded in `CONTRIBUTING.md` "Dependencies"; live Codex checks need an authenticated
   Codex session; the macOS launchd setup is untested (`docs/operator-guide.md` "macOS: a launchd
