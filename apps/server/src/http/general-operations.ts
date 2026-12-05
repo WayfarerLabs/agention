@@ -59,7 +59,7 @@ import {
   threadPage,
   threadIdParams,
   threadCreateInput,
-  agentMessageSendInput,
+  messageSendInput,
   threadsQuery,
   threadsView,
   waitQuery,
@@ -130,7 +130,7 @@ const operatorWaitRetry = 1000;
 
 // The session's own operations, which only the session reaches: reporting
 // its status, its own list of threads, and its own wait.
-export const updateSessionOperation = operation({
+const updateSessionOperation = operation({
   name: "updateSession",
   method: "POST",
   path: "/s/:agent/:session/status",
@@ -142,7 +142,7 @@ export const updateSessionOperation = operation({
   handler: ({ store, identity, params, body }) => updateSession(store, identity, params, body),
 });
 
-export const listSessionThreadsOperation = operation({
+const listSessionThreadsOperation = operation({
   name: "listSessionThreads",
   method: "GET",
   path: "/s/:agent/:session/threads",
@@ -157,7 +157,7 @@ export const listSessionThreadsOperation = operation({
 
 // The long poll ends when a message it reports commits, the credential is
 // revoked, the client disconnects, the server shuts down or the wait ends.
-export const waitForSessionThreadsOperation = operation({
+const waitForSessionThreadsOperation = operation({
   name: "waitForSessionThreads",
   method: "GET",
   path: "/s/:agent/:session/wait",
@@ -715,7 +715,7 @@ export const generalOperationsFor = <SB, SR, TB, TR>(
 // call each. Its sends and starts never end a draft: their inputs have no field
 // for one.
 export const generalOperations = generalOperationsFor({
-  send: { body: agentMessageSendInput, response: writeResult, write: sendMessage },
+  send: { body: messageSendInput, response: writeResult, write: sendMessage },
   start: {
     body: threadCreateInput,
     response: writeResult,

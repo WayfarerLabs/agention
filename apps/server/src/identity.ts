@@ -110,6 +110,32 @@ export function identityForRegistration(
   };
 }
 
+// browserSessionIdentity builds the operator's identity from a browser
+// session: every session, with every scope, signed in when the session opened.
+export function browserSessionIdentity(session: {
+  actor: number;
+  hash: Uint8Array;
+  id: string;
+  passkeyId: number;
+  createdAt: number;
+  origin: RequestOrigin;
+}): Identity {
+  return {
+    actor: session.actor,
+    actorType: "person",
+    method: "passkey",
+    credential: {
+      kind: "browser_session",
+      hash: session.hash,
+      id: session.id,
+      passkeyId: session.passkeyId,
+    },
+    signedInAt: session.createdAt,
+    grants: { sessions: "all", scopes },
+    origin: session.origin,
+  };
+}
+
 // identityForBrowserSession builds the operator's identity from a browser
 // session: every session, with every scope, signed in when the session opened.
 export function identityForBrowserSession(
@@ -117,26 +143,27 @@ export function identityForBrowserSession(
   hash: Uint8Array,
   origin: RequestOrigin,
 ): Identity | undefined {
-  const row = db
-    .prepare(
-      `SELECT a.id AS actor_id, b.id, b.passkey_id, b.created_at
-       FROM browser_sessions b JOIN actors a ON a.person_id = b.person_id
-       WHERE b.hash = ?`,
-    )
-    .get(hash) as
-    { actor_id: number; id: string; passkey_id: number; created_at: number } | undefined;
-  if (row === undefined) {
-    return undefined;
-  }
-  return {
-    actor: row.actor_id,
-    actorType: "person",
-    method: "passkey",
-    credential: { kind: "browser_session", hash, id: row.id, passkeyId: row.passkey_id },
-    signedInAt: row.created_at,
-    grants: { sessions: "all", scopes },
-    origin,
-  };
+  const row = db.one<{
+    actor_id: number;
+    id: string;
+    passkey_id: number;
+    created_at: number;
+  }>(
+    `SELECT a.id AS actor_id, b.id, b.passkey_id, b.created_at
+     FROM browser_sessions b JOIN actors a ON a.person_id = b.person_id
+     WHERE b.hash = ?`,
+    hash,
+  );
+  return row === undefined
+    ? undefined
+    : browserSessionIdentity({
+        actor: row.actor_id,
+        hash,
+        id: row.id,
+        passkeyId: row.passkey_id,
+        createdAt: row.created_at,
+        origin,
+      });
 }
 
 // identityForApiKey builds the identity of an API key its verifier found

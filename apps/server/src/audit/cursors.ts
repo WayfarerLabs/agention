@@ -107,10 +107,11 @@ export function readBatch(store: Store, delivered: number): AuditRecord[] {
 // deliverable to that sink.
 export function nextOpenEnd(store: Store, delivered: number): number | undefined {
   const { db } = store;
-  return db.transaction(() => {
-    const row = db.prepare(openEndQuery).get({ delivered, now: store.clock() }) as {
-      ends: number | null;
-    };
+  return db.readTransaction(() => {
+    const row = db.mustOne<{ ends: number | null }>(openEndQuery, {
+      delivered,
+      now: store.clock(),
+    });
     return row.ends ?? undefined;
   });
 }
@@ -172,10 +173,11 @@ export interface Lag {
 
 export function lagOf(store: Store, delivered: number): Lag {
   const { db } = store;
-  return db.transaction(() => {
-    const row = db
-      .prepare("SELECT count(*) AS behind, min(time) AS oldest FROM audit_events WHERE seq > ?")
-      .get(delivered) as { behind: number; oldest: number | null };
+  return db.readTransaction(() => {
+    const row = db.mustOne<{ behind: number; oldest: number | null }>(
+      "SELECT count(*) AS behind, min(time) AS oldest FROM audit_events WHERE seq > ?",
+      delivered,
+    );
     return { behind: row.behind, oldest: row.oldest ?? undefined };
   });
 }
@@ -183,13 +185,12 @@ export function lagOf(store: Store, delivered: number): Lag {
 // cursorsOf lists every cursor the database holds, by kind.
 export function cursorsOf(store: Store): { kind: SinkKind; delivered: number }[] {
   const { db } = store;
-  return db.transaction(() =>
-    (
-      db.prepare("SELECT name, delivered_seq FROM audit_sinks ORDER BY name").all() as {
-        name: SinkKind;
-        delivered_seq: number;
-      }[]
-    ).map((row) => ({ kind: row.name, delivered: row.delivered_seq })),
+  return db.readTransaction(() =>
+    db
+      .all<{ name: SinkKind; delivered_seq: number }>(
+        "SELECT name, delivered_seq FROM audit_sinks ORDER BY name",
+      )
+      .map((row) => ({ kind: row.name, delivered: row.delivered_seq })),
   );
 }
 

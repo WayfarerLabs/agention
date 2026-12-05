@@ -64,18 +64,16 @@ export function readNotifications(
   publicKey: string,
 ): NotificationsState {
   const { db } = store;
-  return db.transaction(() => {
+  return db.readTransaction(() => {
     const now = store.clock();
     authorizeScope(db, identity, "notifications:read", now);
     const current = browserSessionOf(identity)?.id;
-    const devices = (
-      db
-        .prepare(
-          `SELECT id, label, session_id, created_at, accepted_at FROM push_subscriptions
-           ORDER BY id`,
-        )
-        .all() as unknown as DeviceRow[]
-    ).map((row) => deviceOf(row, current));
+    const devices = db
+      .all<DeviceRow>(
+        `SELECT id, label, session_id, created_at, accepted_at FROM push_subscriptions
+         ORDER BY id`,
+      )
+      .map((row) => deviceOf(row, current));
     const notifying = (
       db.prepare("SELECT id FROM saved_views WHERE notifies = 1 ORDER BY id").all() as {
         id: number;
@@ -158,12 +156,11 @@ const deviceOf = (row: DeviceRow, current: string | undefined): PushDevice => ({
 // readDevice reads a device as Settings list it.
 const readDevice = (db: Database, id: number, current: string): PushDevice =>
   deviceOf(
-    db
-      .prepare(
-        `SELECT id, label, session_id, created_at, accepted_at FROM push_subscriptions
-         WHERE id = ?`,
-      )
-      .get(id) as unknown as DeviceRow,
+    db.mustOne<DeviceRow>(
+      `SELECT id, label, session_id, created_at, accepted_at FROM push_subscriptions
+       WHERE id = ?`,
+      id,
+    ),
     current,
   );
 
@@ -473,9 +470,9 @@ export function checkNotification(
        ON CONFLICT (actor_id, thread_id) DO UPDATE SET notified_seq = excluded.notified_seq`,
     ).run(operator, message.threadId, message.seq);
     const thread = readThread(store, message.threadId, operator, now);
-    const targets = db
-      .prepare("SELECT id, endpoint, p256dh, auth FROM push_subscriptions ORDER BY id")
-      .all() as unknown as PushTarget[];
+    const targets = db.all<PushTarget>(
+      "SELECT id, endpoint, p256dh, auth FROM push_subscriptions ORDER BY id",
+    );
     return {
       threadId: message.threadId,
       seq: message.seq,

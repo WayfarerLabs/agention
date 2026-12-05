@@ -27,14 +27,12 @@ const vacuumStepPages = 2048;
 // keeps its free pages for reuse. It answers how many files it removed.
 export async function sweepFiles(store: Store): Promise<number> {
   const { db } = store;
-  const candidates = db.transaction(
-    () =>
-      db
-        .prepare(
-          `SELECT id FROM files WHERE attached_at IS NULL
-             AND (completed_at IS NULL OR completed_at <= ?)`,
-        )
-        .all(store.clock() - pendingLifetime) as { id: number }[],
+  const candidates = db.readTransaction(() =>
+    db.all<{ id: number }>(
+      `SELECT id FROM files WHERE attached_at IS NULL
+         AND (completed_at IS NULL OR completed_at <= ?)`,
+      store.clock() - pendingLifetime,
+    ),
   );
   const swept = candidates.filter(({ id }) => !store.uploadsInFlight.has(id));
   for (const { id } of swept) {

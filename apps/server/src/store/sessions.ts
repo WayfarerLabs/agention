@@ -62,12 +62,11 @@ interface UpdateRow extends Status {
 
 // The latest entry of a session's log, found through the primary key.
 function latestUpdate(db: Database, sessionId: number): UpdateRow | undefined {
-  return db
-    .prepare(
-      `SELECT seq, state, outcome, title, goal, percent, note, inferred, created_at
-       FROM session_updates WHERE session_id = ? ORDER BY seq DESC LIMIT 1`,
-    )
-    .get(sessionId) as unknown as UpdateRow | undefined;
+  return db.one<UpdateRow>(
+    `SELECT seq, state, outcome, title, goal, percent, note, inferred, created_at
+     FROM session_updates WHERE session_id = ? ORDER BY seq DESC LIMIT 1`,
+    sessionId,
+  );
 }
 
 // merged applies an update to the current status, which is undefined before
@@ -296,19 +295,18 @@ export function sessionLog(
   query: SessionLogQuery,
 ): SessionLog {
   const { db } = store;
-  return db.transaction(() => {
+  return db.readTransaction(() => {
     const sessionId = authorizeLogReader(db, identity, "sessions:read", target, store.clock());
-    const rows = db
-      .prepare(
-        `SELECT seq, state, outcome, title, goal, percent, note, inferred, created_at
-         FROM session_updates WHERE session_id = :session AND (:before IS NULL OR seq < :before)
-         ORDER BY seq DESC LIMIT :limit`,
-      )
-      .all({
+    const rows = db.all<UpdateRow>(
+      `SELECT seq, state, outcome, title, goal, percent, note, inferred, created_at
+       FROM session_updates WHERE session_id = :session AND (:before IS NULL OR seq < :before)
+       ORDER BY seq DESC LIMIT :limit`,
+      {
         session: sessionId,
         before: query.before ?? null,
         limit: query.limit,
-      }) as unknown as UpdateRow[];
+      },
+    );
     return {
       updates: rows.map(toUpdate),
       read_through: readMarkOf(db, identity.actor, sessionId),
@@ -499,35 +497,33 @@ export function listSessions(store: Store, identity: Identity, query: SessionsQu
     query.cursor === undefined
       ? undefined
       : decodeCursor("sessions", query.cursor, ["string"], "cursor");
-  return db.transaction(() => {
+  return db.readTransaction(() => {
     const now = store.clock();
     authorizeScope(db, identity, "sessions:read", now);
     const viewing = viewerAndCutoff(store, identity.actor, now);
-    const agents = db
-      .prepare(
-        `SELECT id, name FROM agents WHERE :after = 0 OR name > :agent ORDER BY name LIMIT :limit`,
-      )
-      .all({
+    const agents = db.all<{ id: number; name: string }>(
+      `SELECT id, name FROM agents WHERE :after = 0 OR name > :agent ORDER BY name LIMIT :limit`,
+      {
         after: position === undefined ? 0 : 1,
         agent: position?.[0] ?? "",
         limit: query.limit + 1,
-      }) as { id: number; name: string }[];
+      },
+    );
     const page = pageOf(agents, query.limit);
-    const sessions = db
-      .prepare(
-        `SELECT * FROM (
-           SELECT ${sessionColumns},
-             row_number() OVER (PARTITION BY s.agent_id ORDER BY ${sessionOrder}) AS place
-           ${sessionSources}
-           WHERE s.agent_id IN (SELECT value FROM json_each(:agents))
-         )
-         WHERE place <= :listed ORDER BY agent_id, place`,
-      )
-      .all({
+    const sessions = db.all<SessionRow>(
+      `SELECT * FROM (
+         SELECT ${sessionColumns},
+           row_number() OVER (PARTITION BY s.agent_id ORDER BY ${sessionOrder}) AS place
+         ${sessionSources}
+         WHERE s.agent_id IN (SELECT value FROM json_each(:agents))
+       )
+       WHERE place <= :listed ORDER BY agent_id, place`,
+      {
         ...viewing,
         agents: JSON.stringify(page.rows.map((agent) => agent.id)),
         listed: maxListed + 1,
-      }) as unknown as SessionRow[];
+      },
+    );
     const toSummary = summarizer(db, viewing, sessions);
     const agentTags = tagsOf(
       db,
@@ -561,13 +557,14 @@ export function getSession(
   target: SessionTarget,
 ): SessionSummary {
   const { db } = store;
-  return db.transaction(() => {
+  return db.readTransaction(() => {
     const now = store.clock();
     const sessionId = authorizeSession(db, identity, "sessions:read", target, now);
     const viewing = viewerAndCutoff(store, identity.actor, now);
-    const row = db
-      .prepare(`SELECT ${sessionColumns} ${sessionSources} WHERE s.id = :session`)
-      .get({ ...viewing, session: sessionId }) as unknown as SessionRow;
+    const row = db.mustOne<SessionRow>(
+      `SELECT ${sessionColumns} ${sessionSources} WHERE s.id = :session`,
+      { ...viewing, session: sessionId },
+    );
     return summarizer(db, viewing, [row])(row);
   });
 }

@@ -120,16 +120,15 @@ export function authorFrom({ person, agent, session, test }: ActorNames): Author
 
 // authorOf names an actor as the API shows it.
 export function authorOf(db: Database, actorId: number): Author {
-  const row = db
-    .prepare(
-      `SELECT g.name AS agent, s.name AS session, p.name AS person,
-         a.test_session_id IS NOT NULL AS test
-       FROM actors a
-       LEFT JOIN sessions s ON s.id = a.session_id
-       LEFT JOIN agents g ON g.id = s.agent_id
-       LEFT JOIN people p ON p.id = a.person_id
-       WHERE a.id = ?`,
-    )
-    .get(actorId) as unknown as ActorNames;
+  const row = db.mustOne<ActorNames>(
+    `SELECT g.name AS agent, s.name AS session, p.name AS person,
+       a.test_session_id IS NOT NULL AS test
+     FROM actors a
+     LEFT JOIN sessions s ON s.id = a.session_id
+     LEFT JOIN agents g ON g.id = s.agent_id
+     LEFT JOIN people p ON p.id = a.person_id
+     WHERE a.id = ?`,
+    actorId,
+  );
   return authorFrom(row);
 }

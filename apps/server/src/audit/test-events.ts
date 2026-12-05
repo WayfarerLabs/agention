@@ -31,9 +31,7 @@ export function lastSeq(db: Database): number {
 
 // eventsAfter reads the events after a sequence, in order.
 export function eventsAfter(db: Database, after = 0): StoredEvent[] {
-  return db
-    .prepare("SELECT * FROM audit_events WHERE seq > ? ORDER BY seq")
-    .all(after) as unknown as StoredEvent[];
+  return db.all<StoredEvent>("SELECT * FROM audit_events WHERE seq > ? ORDER BY seq", after);
 }
 
 // An event parsed, for reading its fields in a test.

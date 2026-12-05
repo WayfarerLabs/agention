@@ -1,7 +1,7 @@
 import {
-  type AgentMessageSendInput,
-  agentMessageSendInput,
+  type MessageSendInput,
   messageSendInput,
+  webMessageSendInput,
   sessionThreadsQuery,
   threadCreateInput,
   threadFilters,
@@ -54,7 +54,7 @@ function failure(fn: () => unknown): { code: string; field: string | undefined }
 // settle writes a settling message as the identity, with its text.
 const settle = (
   identity = agent.identity,
-  fields: Partial<Record<keyof AgentMessageSendInput, unknown>> = {},
+  fields: Partial<Record<keyof MessageSendInput, unknown>> = {},
   number = 1,
 ) =>
   fixture.write(identity, target(number), { text: "Merged, so done.", settles: true, ...fields });
@@ -149,7 +149,7 @@ describe("a settling message", () => {
   });
 
   it("is refused without text, by each mount's schema", () => {
-    for (const schema of [messageSendInput, agentMessageSendInput]) {
+    for (const schema of [messageSendInput, webMessageSendInput]) {
       const parsed = schema.safeParse({ request_id: "r", seen_through: 1, settles: true });
       expect(parsed.error?.issues.map((issue) => issue.path)).toContainEqual(["settles"]);
       const withDetail = schema.safeParse({
@@ -172,7 +172,7 @@ describe("a settling message", () => {
         fixture.store,
         agent.identity,
         target(),
-        agentMessageSendInput.parse({ request_id: id, seen_through: 1, text: "Done.", settles }),
+        messageSendInput.parse({ request_id: id, seen_through: 1, text: "Done.", settles }),
       );
     write(undefined);
     expect(failure(() => write(true))).toEqual({
@@ -183,7 +183,7 @@ describe("a settling message", () => {
 
   it("replayed after a later message, answers its first result and settles nothing again", () => {
     fixture.createThread(agent, { text: "Report." });
-    const input = agentMessageSendInput.parse({
+    const input = messageSendInput.parse({
       request_id: requestId(),
       seen_through: 1,
       text: "Merged, so done.",

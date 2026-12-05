@@ -25,8 +25,13 @@ import {
 import { challengeLifetime } from "../auth/sealed-challenges.ts";
 import { unauthenticated } from "../errors.ts";
 import { admitCall, type WebRouteName } from "../policy.ts";
-import { findOperator, type Store } from "../store/index.ts";
-import { refreshDevice, turnOffDevice, turnOnDevice } from "../store/notifications.ts";
+import {
+  findOperator,
+  refreshDevice,
+  type Store,
+  turnOffDevice,
+  turnOnDevice,
+} from "../store/index.ts";
 import { parseBody } from "./input.ts";
 import { addOldThreadLookup } from "./old-format.ts";
 import { addOperations, type IdentityEnv, type Services } from "./operations.ts";

@@ -7,7 +7,7 @@ import {
   type PullRequestRollup,
   type SummaryLinks,
 } from "@wayfarerlabs/agention-api";
-import type { Database } from "../database/database.ts";
+import type { Database, SqlRow } from "../database/database.ts";
 
 // The pull requests and branches a message names: writing them with it,
 // reading them back with it, and rolling them up for its thread and its
@@ -87,13 +87,12 @@ export function readLinks(
   db: Database,
   span: { thread: number; after: number; last: number },
 ): Map<number, MessageLinks> {
-  const rows = db
-    .prepare(
-      `SELECT seq, kind, repo, number, branch, url FROM message_links
-       WHERE thread_id = :thread AND seq > :after AND seq <= :last
-       ORDER BY seq, kind, position`,
-    )
-    .all(span) as unknown as LinkRow[];
+  const rows = db.all<LinkRow>(
+    `SELECT seq, kind, repo, number, branch, url FROM message_links
+     WHERE thread_id = :thread AND seq > :after AND seq <= :last
+     ORDER BY seq, kind, position`,
+    span,
+  );
   const bySeq = new Map<number, MessageLinks>();
   for (const row of rows) {
     const links = bySeq.get(row.seq) ?? {};
@@ -113,28 +112,28 @@ export function readLinks(
 // one message, in its order. A message names a key once, so its sequence
 // orders the mentions of a key. One row past maxListed says some were left
 // out.
-function rolledUp<K extends LinkKind>(db: Database, threadId: number, kind: K) {
-  const rows = db
-    .prepare(
-      `WITH mentions AS (
-         SELECT k.seq, k.position, k.repo, k.number, k.branch,
-           row_number() OVER (PARTITION BY k.link_key ORDER BY k.seq DESC) AS newest,
-           first_value(k.url) OVER (
-             PARTITION BY k.link_key ORDER BY k.url IS NULL, k.seq DESC
-             ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
-           ) AS url
-         FROM ${liveLinks}
-         WHERE k.thread_id = :thread AND k.kind = :kind
-       )
-       SELECT seq, :kind AS kind, repo, number, branch, url FROM mentions
-       WHERE newest = 1
-       ORDER BY seq DESC, position
-       LIMIT :limit`,
-    )
-    .all({ thread: threadId, kind, limit: maxListed + 1 }) as unknown as Extract<
-    LinkRow,
-    { kind: K }
-  >[];
+function rolledUp<R extends (PullRequestRow | BranchRow) & SqlRow<R>>(
+  db: Database,
+  threadId: number,
+  kind: R["kind"],
+) {
+  const rows = db.all<R>(
+    `WITH mentions AS (
+       SELECT k.seq, k.position, k.repo, k.number, k.branch,
+         row_number() OVER (PARTITION BY k.link_key ORDER BY k.seq DESC) AS newest,
+         first_value(k.url) OVER (
+           PARTITION BY k.link_key ORDER BY k.url IS NULL, k.seq DESC
+           ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
+         ) AS url
+       FROM ${liveLinks}
+       WHERE k.thread_id = :thread AND k.kind = :kind
+     )
+     SELECT seq, :kind AS kind, repo, number, branch, url FROM mentions
+     WHERE newest = 1
+     ORDER BY seq DESC, position
+     LIMIT :limit`,
+    { thread: threadId, kind, limit: maxListed + 1 },
+  );
   return { rows: rows.slice(0, maxListed), truncated: rows.length > maxListed };
 }
 
@@ -144,8 +143,8 @@ export function threadLinks(
   db: Database,
   threadId: number,
 ): { pull_requests: PullRequestRollup; branches: BranchRollup } {
-  const pulls = rolledUp(db, threadId, "pull_request");
-  const branches = rolledUp(db, threadId, "branch");
+  const pulls = rolledUp<PullRequestRow>(db, threadId, "pull_request");
+  const branches = rolledUp<BranchRow>(db, threadId, "branch");
   return {
     pull_requests: { links: pulls.rows.map(pullRequestOf), truncated: pulls.truncated },
     branches: { links: branches.rows.map(branchOf), truncated: branches.truncated },
@@ -171,30 +170,31 @@ export function summaryLinksFor(
   // Each thread's distinct entries, one row each; the bare columns are those
   // of a thread's one entry when it has only one, the only case they are
   // read.
-  const rows = db
-    .prepare(
-      `WITH mentions AS (
-         SELECT k.thread_id, k.kind, k.repo, k.number, k.branch,
-           row_number() OVER (PARTITION BY k.thread_id, k.link_key ORDER BY k.seq DESC)
-             AS newest,
-           first_value(k.url) OVER (
-             PARTITION BY k.thread_id, k.link_key ORDER BY k.url IS NULL, k.seq DESC
-             ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
-           ) AS url
-         FROM ${liveLinks}
-         WHERE k.thread_id IN (SELECT value FROM json_each(:threads))
-       )
-       SELECT thread_id, kind, repo, number, branch, url,
-         count(*) FILTER (WHERE kind = 'pull_request') AS pull_requests,
-         count(*) FILTER (WHERE kind = 'branch') AS branches
-       FROM mentions WHERE newest = 1
-       GROUP BY thread_id`,
-    )
-    .all({ threads: JSON.stringify(threadIds) }) as unknown as (LinkFields & {
-    thread_id: number;
-    pull_requests: number;
-    branches: number;
-  })[];
+  const rows = db.all<
+    LinkFields & {
+      thread_id: number;
+      pull_requests: number;
+      branches: number;
+    }
+  >(
+    `WITH mentions AS (
+       SELECT k.thread_id, k.kind, k.repo, k.number, k.branch,
+         row_number() OVER (PARTITION BY k.thread_id, k.link_key ORDER BY k.seq DESC)
+           AS newest,
+         first_value(k.url) OVER (
+           PARTITION BY k.thread_id, k.link_key ORDER BY k.url IS NULL, k.seq DESC
+           ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
+         ) AS url
+       FROM ${liveLinks}
+       WHERE k.thread_id IN (SELECT value FROM json_each(:threads))
+     )
+     SELECT thread_id, kind, repo, number, branch, url,
+       count(*) FILTER (WHERE kind = 'pull_request') AS pull_requests,
+       count(*) FILTER (WHERE kind = 'branch') AS branches
+     FROM mentions WHERE newest = 1
+     GROUP BY thread_id`,
+    { threads: JSON.stringify(threadIds) },
+  );
   const byThread = new Map(
     rows.map((row): [number, SummaryLinks] => [
       row.thread_id,

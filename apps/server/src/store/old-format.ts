@@ -23,13 +23,13 @@ export function findThreadId(
   target: SessionTarget & { number: number },
 ): { id: number } {
   const { db } = store;
-  return db.transaction(() => {
+  return db.readTransaction(() => {
     const sessionId = authorizeSession(db, identity, "threads:read", target, store.clock());
-    const row = db
-      .prepare(
-        `SELECT id FROM threads t WHERE session_id = ? AND number = ? AND NOT ${testThread("t")}`,
-      )
-      .get(sessionId, target.number) as { id: number } | undefined;
+    const row = db.one<{ id: number }>(
+      `SELECT id FROM threads t WHERE session_id = ? AND number = ? AND NOT ${testThread("t")}`,
+      sessionId,
+      target.number,
+    );
     if (row === undefined) {
       throw notFound();
     }
@@ -40,11 +40,10 @@ export function findThreadId(
 // sessionThreadOf names a thread by its session and its number within it,
 // as the push payload does for older service workers.
 export function sessionThreadOf(store: Store, id: number): SessionThread {
-  return store.db
-    .prepare(
-      `SELECT a.name AS agent, s.name AS session, t.number AS thread
-       FROM threads t JOIN sessions s ON s.id = t.session_id JOIN agents a ON a.id = s.agent_id
-       WHERE t.id = ?`,
-    )
-    .get(id) as unknown as SessionThread;
+  return store.db.mustOne<SessionThread>(
+    `SELECT a.name AS agent, s.name AS session, t.number AS thread
+     FROM threads t JOIN sessions s ON s.id = t.session_id JOIN agents a ON a.id = s.agent_id
+     WHERE t.id = ?`,
+    id,
+  );
 }

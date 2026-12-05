@@ -19,7 +19,7 @@ import {
 import type { GroupRef } from "../audit/actions.ts";
 import type { Database } from "../database/database.ts";
 import { ApiError, invalidInput, notFound } from "../errors.ts";
-import type { Identity } from "../identity.ts";
+import { authorizeScope, type Identity } from "../identity.ts";
 import { findAgentId, resolveSession } from "./directory.ts";
 import { renameTagInSavedViews } from "./saved-views.ts";
 import { operate, type Store } from "./store.ts";
@@ -55,22 +55,21 @@ function colorInTurn(count: number): Color {
 // and how many agents and sessions carry it, at most maxListed of them, saying
 // when it leaves any out.
 export function listGroupsAndTags(store: Store, identity: Identity): GroupsAndTags {
-  return operate(store, identity, "sessions:read", (db) => {
-    const groups = db
-      .prepare(
-        `SELECT g.id, g.name, g.color, count(m.session_id) AS sessions
-         FROM session_groups g LEFT JOIN session_group_members m ON m.group_id = g.id
-         GROUP BY g.id ORDER BY g.position`,
-      )
-      .all() as { id: number; name: string; color: Color; sessions: number }[];
-    const tags = db
-      .prepare(
-        `SELECT t.name, t.color,
-           (SELECT count(*) FROM agent_tags a WHERE a.name = t.name) AS agents,
-           (SELECT count(*) FROM session_tags s WHERE s.name = t.name) AS sessions
-         FROM tags t ORDER BY t.name LIMIT ?`,
-      )
-      .all(maxListed + 1) as { name: string; color: Color; agents: number; sessions: number }[];
+  const { db } = store;
+  return db.readTransaction(() => {
+    authorizeScope(db, identity, "sessions:read", store.clock());
+    const groups = db.all<{ id: number; name: string; color: Color; sessions: number }>(
+      `SELECT g.id, g.name, g.color, count(m.session_id) AS sessions
+       FROM session_groups g LEFT JOIN session_group_members m ON m.group_id = g.id
+       GROUP BY g.id ORDER BY g.position`,
+    );
+    const tags = db.all<{ name: string; color: Color; agents: number; sessions: number }>(
+      `SELECT t.name, t.color,
+         (SELECT count(*) FROM agent_tags a WHERE a.name = t.name) AS agents,
+         (SELECT count(*) FROM session_tags s WHERE s.name = t.name) AS sessions
+       FROM tags t ORDER BY t.name LIMIT ?`,
+      maxListed + 1,
+    );
     return {
       groups: groups.map((group) => ({ ...group })),
       tags: tags.slice(0, maxListed).map((tag) => ({ ...tag })),
@@ -169,9 +168,7 @@ export function recolorGroup(
 export function orderGroups(store: Store, identity: Identity, input: GroupOrderInput): void {
   operate(store, identity, "sessions:write", (db, record) => {
     const names = new Map(
-      (db.prepare("SELECT id, name FROM session_groups").all() as unknown as GroupRef[]).map(
-        (row) => [row.id, row.name],
-      ),
+      db.all<GroupRef>("SELECT id, name FROM session_groups").map((row) => [row.id, row.name]),
     );
     const ids = [...names.keys()];
     const given = new Set(input.groups);

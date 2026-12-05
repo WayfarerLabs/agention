@@ -133,24 +133,28 @@ export function readAttachments(
   db: Database,
   span: { thread: number; after: number; last: number },
 ): Map<number, AttachmentRead[]> {
-  const rows = db
-    .prepare(
-      `SELECT a.seq, a.name, f.ref, f.size, f.type, ${missingFile("f")} AS missing
-       FROM attachments a JOIN files f ON f.id = a.file_id
-       WHERE a.thread_id = :thread AND a.seq > :after AND a.seq <= :last
-       ORDER BY a.seq, a.position`,
-    )
-    .all(span) as unknown as {
+  const rows = db.all<{
     seq: number;
     name: string;
     ref: string;
     size: number;
     type: string;
     missing: number;
-  }[];
+  }>(
+    `SELECT a.seq, a.name, f.ref, f.size, f.type, ${missingFile("f")} AS missing
+     FROM attachments a JOIN files f ON f.id = a.file_id
+     WHERE a.thread_id = :thread AND a.seq > :after AND a.seq <= :last
+     ORDER BY a.seq, a.position`,
+    span,
+  );
   const bySeq = new Map<number, AttachmentRead[]>();
   for (const row of rows) {
-    bySeq.set(row.seq, [...(bySeq.get(row.seq) ?? []), attachmentOfRow(row)]);
+    let bucket = bySeq.get(row.seq);
+    if (bucket === undefined) {
+      bucket = [];
+      bySeq.set(row.seq, bucket);
+    }
+    bucket.push(attachmentOfRow(row));
   }
   return bySeq;
 }
@@ -176,12 +180,11 @@ export function attachmentOfRow(row: {
 // and their bytes. A replaced message keeps its files, but they count only
 // while a live message, such as the replacement that kept them, carries them.
 export function threadFileTotals(db: Database, threadId: number): FileTotals {
-  return db
-    .prepare(
-      `SELECT count(*) AS count, COALESCE(SUM(size), 0) AS bytes FROM files
-       WHERE id IN (SELECT a.file_id FROM attachments a
-         JOIN live_messages l ON l.thread_id = a.thread_id AND l.seq = a.seq
-         WHERE a.thread_id = ?)`,
-    )
-    .get(threadId) as unknown as FileTotals;
+  return db.mustOne<FileTotals>(
+    `SELECT count(*) AS count, COALESCE(SUM(size), 0) AS bytes FROM files
+     WHERE id IN (SELECT a.file_id FROM attachments a
+       JOIN live_messages l ON l.thread_id = a.thread_id AND l.seq = a.seq
+       WHERE a.thread_id = ?)`,
+    threadId,
+  );
 }

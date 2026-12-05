@@ -11,7 +11,7 @@ import {
 } from "@wayfarerlabs/agention-api";
 import type { Database } from "../database/database.ts";
 import { ApiError, invalidInput, notFound } from "../errors.ts";
-import type { Identity } from "../identity.ts";
+import { authorizeScope, type Identity } from "../identity.ts";
 import { operate, type Store } from "./store.ts";
 
 // The operator's saved views. Only the operator reaches them, through the
@@ -85,10 +85,10 @@ function viewName(db: Database, id: number): string {
 // listSavedViews lists every view, by name, ignoring the case of ASCII
 // letters, as the column's collation orders it.
 export function listSavedViews(store: Store, identity: Identity): SavedViewList {
-  return operate(store, identity, "saved-views:read", (db) => {
-    const rows = db
-      .prepare("SELECT id, name, view FROM saved_views ORDER BY name, id")
-      .all() as unknown as ViewRow[];
+  const { db } = store;
+  return db.readTransaction(() => {
+    authorizeScope(db, identity, "saved-views:read", store.clock());
+    const rows = db.all<ViewRow>("SELECT id, name, view FROM saved_views ORDER BY name, id");
     return { views: rows.map(savedViewOf) };
   });
 }
@@ -205,12 +205,11 @@ export function removeSavedView(store: Store, identity: Identity, id: number): v
 // scope: renaming the tag renames it everywhere it is named, as it does on
 // everything carrying it.
 export function renameTagInSavedViews(db: Database, from: string, to: string): void {
-  const rows = db
-    .prepare(
-      `SELECT id, name, view FROM saved_views
-       WHERE EXISTS (SELECT 1 FROM json_each(view, '$.tag') WHERE value = ?)`,
-    )
-    .all(from) as unknown as ViewRow[];
+  const rows = db.all<ViewRow>(
+    `SELECT id, name, view FROM saved_views
+     WHERE EXISTS (SELECT 1 FROM json_each(view, '$.tag') WHERE value = ?)`,
+    from,
+  );
   const write = db.prepare("UPDATE saved_views SET view = ? WHERE id = ?");
   for (const row of rows) {
     const view = readView(row.view);

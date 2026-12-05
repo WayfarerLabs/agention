@@ -1,5 +1,5 @@
 import {
-  type AgentMessageSendInput,
+  type MessageSendInput,
   type Ask,
   type DraftStanding,
   type Answer,
@@ -120,14 +120,13 @@ export function authorizeThread(
   now: number,
   field?: string,
 ): StoredThread {
-  const thread = db
-    .prepare(
-      `SELECT t.id, t.session_id, t.number, t.requester_actor_id, t.audience_actor_id,
-         t.last_seq, a.name AS agent, s.name AS session, ${testThread("t")} AS test
-       FROM threads t JOIN sessions s ON s.id = t.session_id JOIN agents a ON a.id = s.agent_id
-       WHERE t.id = ?`,
-    )
-    .get(id) as unknown as StoredThread | undefined;
+  const thread = db.one<StoredThread>(
+    `SELECT t.id, t.session_id, t.number, t.requester_actor_id, t.audience_actor_id,
+       t.last_seq, a.name AS agent, s.name AS session, ${testThread("t")} AS test
+     FROM threads t JOIN sessions s ON s.id = t.session_id JOIN agents a ON a.id = s.agent_id
+     WHERE t.id = ?`,
+    id,
+  );
   authorize(db, identity, scope, thread?.session_id, now, field);
   if (thread === undefined || (thread.test === 1 && !seesTests(identity))) {
     throw notFound(field);
@@ -466,14 +465,14 @@ interface StoredMessage {
 }
 
 function findMessage(db: Database, threadId: number, seq: number): StoredMessage | undefined {
-  return db
-    .prepare(
-      `SELECT m.seq, m.actor_id,
-         EXISTS (SELECT 1 FROM live_messages l WHERE l.thread_id = m.thread_id AND l.seq = m.seq)
-           AS live
-       FROM messages m WHERE m.thread_id = ? AND m.seq = ?`,
-    )
-    .get(threadId, seq) as unknown as StoredMessage | undefined;
+  return db.one<StoredMessage>(
+    `SELECT m.seq, m.actor_id,
+       EXISTS (SELECT 1 FROM live_messages l WHERE l.thread_id = m.thread_id AND l.seq = m.seq)
+         AS live
+     FROM messages m WHERE m.thread_id = ? AND m.seq = ?`,
+    threadId,
+    seq,
+  );
 }
 
 interface StoredAsk {
@@ -485,16 +484,16 @@ interface StoredAsk {
 }
 
 function findAsk(db: Database, threadId: number, number: number): StoredAsk | undefined {
-  return db
-    .prepare(
-      `SELECT a.number, a.suggestions, a.multiple,
-         EXISTS (SELECT 1 FROM live_messages l WHERE l.thread_id = a.thread_id AND l.seq = a.seq)
-           AS live,
-         EXISTS (SELECT 1 FROM open_asks o WHERE o.thread_id = a.thread_id AND o.number = a.number)
-           AS open
-       FROM asks a WHERE a.thread_id = ? AND a.number = ?`,
-    )
-    .get(threadId, number) as unknown as StoredAsk | undefined;
+  return db.one<StoredAsk>(
+    `SELECT a.number, a.suggestions, a.multiple,
+       EXISTS (SELECT 1 FROM live_messages l WHERE l.thread_id = a.thread_id AND l.seq = a.seq)
+         AS live,
+       EXISTS (SELECT 1 FROM open_asks o WHERE o.thread_id = a.thread_id AND o.number = a.number)
+         AS open
+     FROM asks a WHERE a.thread_id = ? AND a.number = ?`,
+    threadId,
+    number,
+  );
 }
 
 // numbered names asks by number in a sentence: "ask 3", "asks 3 and 4".
@@ -860,7 +859,7 @@ export function sendMessage(
   store: Store,
   identity: Identity,
   target: ThreadTarget,
-  input: AgentMessageSendInput,
+  input: MessageSendInput,
 ): WriteResult {
   return writeMessage(store, identity, target, input).result;
 }
@@ -871,7 +870,7 @@ export function sendDraftedMessage(
   store: Store,
   identity: Identity,
   target: ThreadTarget,
-  input: AgentMessageSendInput,
+  input: MessageSendInput,
   drafted: Drafted,
 ): WebWriteResult {
   return withDraft(writeMessage(store, identity, target, input, drafted));
@@ -883,7 +882,7 @@ function writeMessage(
   store: Store,
   identity: Identity,
   target: ThreadTarget,
-  input: AgentMessageSendInput,
+  input: MessageSendInput,
   drafted?: Drafted,
 ): Written {
   const { db } = store;
@@ -1059,7 +1058,7 @@ export function getThread(
   query: ThreadGetQuery,
 ): ThreadGetResult {
   const { db } = store;
-  return db.transaction(() => {
+  return db.readTransaction(() => {
     const now = store.clock();
     const stored = authorizeThread(db, identity, "threads:read", target.id, now);
     return {
