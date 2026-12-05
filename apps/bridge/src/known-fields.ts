@@ -15,6 +15,12 @@ export function unknownField(
   if (schema instanceof z.ZodOptional || schema instanceof z.ZodDefault) {
     return unknownField(schema.unwrap() as z.ZodType, value, path);
   }
+  if (schema instanceof z.ZodPipe) {
+    return (
+      unknownField(schema.in as z.ZodType, value, path) ??
+      unknownField(schema.out as z.ZodType, value, path)
+    );
+  }
   if (schema instanceof z.ZodArray) {
     if (!Array.isArray(value)) {
       return undefined;

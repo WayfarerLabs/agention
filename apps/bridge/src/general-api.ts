@@ -279,6 +279,7 @@ export class GeneralApi {
       throw this.#unreachable(error, upload.signal, watchdog.expired);
     } finally {
       watchdog.stop();
+      // Consumes the caller's FileHandle by closing the underlying read stream.
       source?.destroy();
     }
     return this.#answer(answer).body;
