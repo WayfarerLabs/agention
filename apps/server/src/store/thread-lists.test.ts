@@ -18,13 +18,9 @@ import { archiveThread, markRead } from "./marks.ts";
 import { encodeCursor } from "./opaque-cursors.ts";
 import { revokeRegistration } from "./registrations.ts";
 import { type Agent, Fixture, hour, start as began, unusedThreadId } from "./test-fixture.ts";
-import {
-  countThreads,
-  ftsQuery,
-  listSessionThreads,
-  listThreads,
-  searchNumbers,
-} from "./thread-lists.ts";
+import { countThreads } from "./thread-counts.ts";
+import { ftsQuery, searchNumbers } from "./thread-filters.ts";
+import { listSessionThreads, listThreads } from "./thread-lists.ts";
 
 // Its subject is the operator's whole list, so it starts with no other session's threads
 // (otherThreads).

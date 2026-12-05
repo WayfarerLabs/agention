@@ -10,12 +10,8 @@ import {
 } from "@wayfarerlabs/agention-api";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { type Agent, Fixture } from "./test-fixture.ts";
-import {
-  countThreads,
-  findThreadNeighbors,
-  listSessionThreads,
-  listThreads,
-} from "./thread-lists.ts";
+import { countThreads } from "./thread-counts.ts";
+import { findThreadNeighbors, listSessionThreads, listThreads } from "./thread-lists.ts";
 import { pollEverySession, pollThreads } from "./wait.ts";
 import { sendMessage } from "./threads.ts";
 

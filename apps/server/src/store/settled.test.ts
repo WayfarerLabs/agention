@@ -11,7 +11,8 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ApiError } from "../errors.ts";
 import { type Agent, Fixture, requestId } from "./test-fixture.ts";
 import { actOnMatchingThreads } from "./thread-actions.ts";
-import { asOf, countThreads, listSessionThreads, listThreads } from "./thread-lists.ts";
+import { countThreads } from "./thread-counts.ts";
+import { asOf, listSessionThreads, listThreads } from "./thread-lists.ts";
 import { sendMessage } from "./threads.ts";
 
 // Settled threads: a message settles its thread, which stays Settled while

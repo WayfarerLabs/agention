@@ -9,7 +9,7 @@ import { authorizeScope, type Identity, sessionScope } from "../identity.ts";
 import { type Channel, everySession } from "./notifier.ts";
 import { decodeCursor, encodeCursor } from "./opaque-cursors.ts";
 import type { Store } from "./store.ts";
-import { inSession, reached } from "./thread-lists.ts";
+import { inSession, reached } from "./thread-filters.ts";
 import {
   latestPosition,
   pageOf,
