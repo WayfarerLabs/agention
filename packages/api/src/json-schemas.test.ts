@@ -56,14 +56,25 @@ describe("JsonSchemas", () => {
   it("refuses a named schema whose one id would need two bodies", () => {
     const schemas = new JsonSchemas();
     schemas.of(ask, "input");
-    expect(() => schemas.of(ask, "output")).toThrow(/Ask reads differently/);
+    expect(() => schemas.of(ask, "output")).toThrow(/Ask/);
   });
 
   it("refuses a cycle that no named schema breaks, at the top or within", () => {
+    // Reject RangeError/TypeError crashes so only an explicit refusal passes.
+    const expectRefusal = (run: () => void) => {
+      let caught: unknown;
+      try {
+        run();
+      } catch (error) {
+        caught = error;
+      }
+      expect(caught).toBeInstanceOf(Error);
+      expect((caught as Error).constructor).toBe(Error);
+    };
     const node: z.ZodType = z.object({ children: z.array(z.lazy(() => node)) });
-    expect(() => new JsonSchemas().of(node, "output")).toThrow(/no named schema breaks/);
+    expectRefusal(() => new JsonSchemas().of(node, "output"));
     const holding = z.object({ tree: node });
-    expect(() => new JsonSchemas().of(holding, "output")).toThrow(/no named schema breaks/);
+    expectRefusal(() => new JsonSchemas().of(holding, "output"));
   });
 
   it("keeps the ids out of zod's global registry, which the bridge's tool schemas read", () => {

@@ -232,7 +232,7 @@ function noticeSection(name: string, packages: PackageNotice[]): string {
   if (packages.length === 0) {
     return `${title}${name} includes no third-party packages.\n`;
   }
-  const sections = packages.map(formatNotice).sort();
+  const sections = [...new Set(packages.map(formatNotice))].sort();
   return `${title}${name} includes the third-party packages below, each under the license shown with it.\n\n${sections.join("\n")}`;
 }
 

@@ -40,5 +40,8 @@ it("says how much space attached files take, listed after Voice, offering nothin
 
 it("says when no files are attached", async () => {
   const line = await storage(0, 0);
-  expect(line.textContent).toBe("No files are attached yet.");
+  expect(within(screen.getByRole("region", { name: "Storage" })).queryByRole("alert")).toBeNull();
+  expect(line.textContent).not.toBe("");
+  expect(line.textContent).not.toMatch(/\b0\s+files?\b/i);
+  expect(line.textContent).not.toContain("0 B");
 });

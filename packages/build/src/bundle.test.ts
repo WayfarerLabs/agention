@@ -304,6 +304,19 @@ describe("bundle", () => {
       expect(notices).toContain(text);
     }
   });
+
+  it("deduplicates identical package notices within a section", async () => {
+    const root = tempDir();
+    put(join(root, "src/main.ts"), 'console.log("server");\n');
+    const duplicate = { name: "ui-lib", version: "4.5.6", license: "MIT", texts: ["same text"] };
+
+    await bundle(join(root, "src/main.ts"), join(root, "dist/out.js"), {
+      alsoShips: { name: "the web UI", packages: [duplicate, duplicate] },
+    });
+    const notices = readFileSync(join(root, "dist", noticesFile), "utf8");
+
+    expect(notices.match(/ui-lib 4\.5\.6/g)).toHaveLength(1);
+  });
 });
 
 describe("bundleScript", () => {
