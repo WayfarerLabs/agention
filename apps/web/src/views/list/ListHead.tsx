@@ -7,6 +7,7 @@ import {
 } from "@wayfarerlabs/agention-api";
 import { type RefObject, useCallback, useLayoutEffect, useRef, useState } from "react";
 import { PickList } from "../../icon-controls.tsx";
+import { useFieldShortcuts } from "../../keyboard.tsx";
 import { unfiltered } from "../../router.tsx";
 import { HeadButton, ReverseCheckbox } from "../list-head.tsx";
 import { SearchBox, type SearchText } from "./search.tsx";
@@ -109,7 +110,11 @@ interface HeadSavedViews {
 }
 
 // ListHead is the thread list's head. Choosing another order takes it in its
-// own direction.
+// own direction. Escape on any of its controls but the search field, which
+// keeps its own, leaves the head for the list (leave), and so does a pick of
+// the order or the grouping, once the list picked shows (picked); a choice
+// made by keys browsing a closed pick list's options leaves focus there, so
+// they go on browsing.
 export function ListHead({
   view,
   saved,
@@ -122,6 +127,8 @@ export function ListHead({
   openSheet,
   sorting,
   grouping,
+  leave,
+  picked,
 }: {
   view: ThreadsView;
   saved: HeadSavedViews;
@@ -137,7 +144,13 @@ export function ListHead({
   // The order's select and the grouping's.
   sorting: RefObject<HTMLSelectElement | null>;
   grouping: RefObject<HTMLSelectElement | null>;
+  // Puts focus on the list at once.
+  leave: () => void;
+  // Puts focus on the list once the list a pick chose shows, unless it has
+  // left the pick list meanwhile.
+  picked: (from: HTMLElement | null) => void;
 }) {
+  const keys = useFieldShortcuts("List head", { leaveListHead: leave });
   if (field.open) {
     return (
       <div className="list-head">
@@ -155,7 +168,7 @@ export function ListHead({
     );
   }
   return (
-    <div className="list-head">
+    <div className="list-head" onKeyDown={keys}>
       <HeadButton
         icon="bookmark"
         name={saved.name}
@@ -188,9 +201,12 @@ export function ListHead({
           options={threadSort.options.map((each) => ({ value: each, label: sortLabel[each] }))}
           marked={view.sort !== unfiltered.sort}
           select={sorting}
-          choose={(value) =>
-            choose({ sort: threadSort.safeParse(value).data ?? view.sort, reverse: false })
-          }
+          choose={(value, browsed) => {
+            if (!browsed) {
+              picked(sorting.current);
+            }
+            choose({ sort: threadSort.safeParse(value).data ?? view.sort, reverse: false });
+          }}
         />
         <ReverseCheckbox
           labels={directionLabel[view.sort]}
@@ -208,7 +224,12 @@ export function ListHead({
         ]}
         marked={view.group !== undefined}
         select={grouping}
-        choose={(value) => choose({ group: threadGrouping.safeParse(value).data })}
+        choose={(value, browsed) => {
+          if (!browsed) {
+            picked(grouping.current);
+          }
+          choose({ group: threadGrouping.safeParse(value).data });
+        }}
       />
     </div>
   );

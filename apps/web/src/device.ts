@@ -150,18 +150,32 @@ function changeFolds(key: string, next: (folds: FoldRecord) => FoldRecord): void
 const isFolded = ({ all, except }: FoldRecord, name: string) =>
   (all === "folded") !== except.has(name);
 
+// What a header stands for, whatever arrangement shows it: the tree its
+// folds belong to, and its name there. Names are unique within one tree
+// only, as an agent named waiting beside the sessions view's Waiting for
+// approval shows; and one tree's names keep their meaning across the keys it
+// is kept under, as a session's header does whether the thread list is
+// grouped by session or by topic.
+export interface KeptFold {
+  under: string;
+  as: string;
+}
+
 // Folds are what this browser folded, or unfolded, of a view's headers, by
 // name, such as the thread list's groups, kept under one key: whether a
-// header is folded, and a way to flip it. Every Folds of one key holds the
-// same folds.
+// header is folded, a way to flip it, and where a header's fold is kept.
+// Every Folds of one key holds the same folds.
 export interface Folds {
   folded(name: string): boolean;
   toggle(name: string): void;
+  kept(name: string): KeptFold;
 }
 
 // useFolds gives the folds kept under key, every header starting unfolded
-// until the operator folds it, or Fold all folds them all.
-export function useFolds(key: string): Folds {
+// until the operator folds it, or Fold all folds them all. tree names the
+// tree its headers belong to (KeptFold): the key itself, unless one tree is
+// kept under several keys, as the thread list's is, one for each grouping.
+export function useFolds(key: string, tree: string = key): Folds {
   const subscribe = useCallback(
     (listener: () => void) => {
       const kept = foldsUnder(key);
@@ -178,6 +192,7 @@ export function useFolds(key: string): Folds {
   const folds = useSyncExternalStore(subscribe, () => foldsUnder(key).folds);
   return {
     folded: (name) => isFolded(folds, name),
+    kept: (name) => ({ under: tree, as: name }),
     toggle: (name) =>
       changeFolds(key, ({ all, except }) => {
         const next = new Set(except);

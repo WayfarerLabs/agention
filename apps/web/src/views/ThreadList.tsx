@@ -38,8 +38,8 @@ import {
 import { matchRoute } from "../routes.ts";
 import { currentViews, loadSavedViews, useSavedViewsOpener } from "../saved-views.ts";
 import type { ListShown } from "./filter-links.tsx";
-import { FoldAllButtons, type WholeFolds } from "./list-head.tsx";
-import { beforeFoldingAll, foldTree } from "./row-keys.ts";
+import { type BackToList, FoldAllButtons, useBackToList, type WholeFolds } from "./list-head.tsx";
+import { beforeFoldingAll, foldTree, threadRows } from "./row-keys.ts";
 import { ListBeside } from "./side-by-side.tsx";
 import { Chips, chipsOf } from "./list/Chips.tsx";
 import { FilterSheet } from "./list/FilterSheet.tsx";
@@ -113,6 +113,8 @@ export function ThreadList() {
   const grouping = useRef<HTMLSelectElement>(null);
   const field = useHeadSearch(search, view.search);
   const searchId = useId();
+  // The way back to the list from its head.
+  const back = useBackToList(threadRows);
   // A chip removed, or a header's link followed, leaves the control that had
   // focus gone, so focus moves to Filters, or, while the search field takes
   // the head's row, to the field.
@@ -182,6 +184,8 @@ export function ThreadList() {
         openSheet={openSheet}
         sorting={sorting}
         grouping={grouping}
+        leave={back.leave}
+        picked={back.picked}
       />
       {/* The search's chip hides while the field shows the search. */}
       <Chips
@@ -229,6 +233,7 @@ export function ThreadList() {
         }}
         empty={on > 0 ? "No threads match these filters." : "No threads to show."}
         onTotal={onTotal}
+        back={back}
         count={onTouch ? undefined : count}
         head={{
           search: field.show,
@@ -279,11 +284,13 @@ function ListTotal({ total }: { total: number | undefined }) {
 // its foot, while it has rows, one bar acts on threads (ListBar): on every
 // thread shown (ShownActions) while none is selected, its caption saying
 // what the status region says, and on those selected (SelectionActions)
-// while any are. Escape within the list clears the selection.
+// while any are. Escape within the list clears the selection. Once it shows
+// its threads, it settles focus its head owes it (back).
 function ListBody({
   list,
   empty,
   onTotal,
+  back,
   count,
   head,
 }: {
@@ -291,6 +298,7 @@ function ListBody({
   list: ListShown;
   empty: string;
   onTotal: (total: number) => void;
+  back: BackToList;
   // What stands at the end of the row holding Select all, as it loads too.
   count: ReactNode;
   head: Pick<ListKeys, "search" | "filters" | "sort" | "grouping" | "foldAll" | "unfoldAll">;
@@ -334,6 +342,14 @@ function ListBody({
       onTotal(data.total);
     }
   }, [data, onTotal]);
+  // Focus the head owes the list goes to it in the commit that shows its
+  // threads.
+  const { shown: settle } = back;
+  useLayoutEffect(() => {
+    if (shown !== undefined) {
+      settle();
+    }
+  }, [shown, settle]);
   const body = useRef<HTMLDivElement>(null);
   // The threads shown, by key: those loaded but for any under a folded
   // header, which renders none. They are read from the rows on the page after

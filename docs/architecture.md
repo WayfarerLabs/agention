@@ -3063,15 +3063,16 @@ comments give the document's handler and its rules, among them `modified`, for A
 
 - **Binding.** While it is mounted, each place's view gives every shortcut of its place its action,
   through a hook typed by the place (`useShortcuts` for the thread list, a thread, the sessions'
-  rows and a session, `useFieldShortcuts` for the composer and an ask's card, whose keys act within
-  their text fields from a key handler on them, and the provider for those that act anywhere), so a
-  place binds exactly its declared shortcuts, and no shortcut listed goes without an action. An
-  ask's card sends through the composer, which keeps what its Send shortcut does in a ref the thread
-  page passes to the cards (`sendByKey`), since the answer goes with the composer's message. Only
-  one component holds a shortcut's action at a time; a second registering one throws. The actions,
-  and the document's handler, go on in layout effects, in the commit that shows the page, so a key
-  pressed once the page shows always reaches its action. Each action does what a control on the page
-  does, only while that control could, and otherwise nothing.
+  rows and a session, `useFieldShortcuts` for the field places, the thread list's head, the
+  composer, an ask's card, a registration's names, and Settings, whose keys act within them, their
+  text fields and pick lists included, from a key handler on the place, and the provider for those
+  that act anywhere), so a place binds exactly its declared shortcuts, and no shortcut listed goes
+  without an action. An ask's card sends through the composer, which keeps what its Send shortcut
+  does in a ref the thread page passes to the cards (`sendByKey`), since the answer goes with the
+  composer's message. Only one component holds a shortcut's action at a time; a second registering
+  one throws. The actions, and the document's handler, go on in layout effects, in the commit that
+  shows the page, so a key pressed once the page shows always reaches its action. Each action does
+  what a control on the page does, only while that control could, and otherwise nothing.
 - **What the switch turns off.** The Keyboard shortcuts switch exists because single keys and
   `Escape` collide with screen readers and voice control, which take such keys for their own. A
   chord, a key with Ctrl or Meta held, pressed in a text field does not, so exactly one exception
@@ -3109,6 +3110,22 @@ comments give the document's handler and its rules, among them `modified`, for A
   whose state gives them its action (`useMarkKeys` in `ListBar.tsx`); and `s` and `b` open the
   head's pick lists with `showPicker` where the browser allows it (`openPicker` in
   `src/icon-controls.tsx`).
+- **Back from a list's head.** The document's handler leaves a `select` its keys, so focus on a
+  head's pick lists would hold the list's keys off; the thread list's head and the sessions' are
+  therefore one field place, whose `Escape` puts focus on the list (`useBackToList` in
+  `src/views/list-head.tsx`, over `enterList` in `row-keys.ts`): on the header or row that last held
+  focus in the list's pane, the same element or, on a list drawn afresh, the one standing for the
+  same thing: a header by the tree its fold belongs to and its name there, which `Fold`'s button
+  carries (`kept`), since a name is unique within one tree alone, the sessions view's groups and
+  agents being two, while the thread list's one tree, kept under a key for each grouping, names a
+  header the same under every grouping that shows it; and a row by the path its lead goes to,
+  whatever query it carries; or else the open row, or else the first stop. A pick of the order or
+  the grouping does the same once the list it picked shows, and so does an `Escape` pressed while
+  the list has no stop yet, each owed only until focus leaves the control it was pressed on. Chrome
+  on Windows and Linux chooses with each arrow on a closed `select`, firing `change` as it goes,
+  which the page cannot tell from a pick by the event alone, so `PickList` tells its caller whether
+  a key that browses the options was down on the `select` as it changed; such a choice leaves focus
+  where it is, so the arrows go on through the options.
 - **Two keys.** `g` and `z` are prefixes, derived from the declared keys of two steps, and any other
   key after one does what it does alone. **Fold all** and **Unfold all** sit behind `z`, after Vim's
   folds, rather than on single keys the operator could press by accident on a long list.

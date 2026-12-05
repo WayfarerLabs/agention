@@ -70,6 +70,13 @@ choices and changes nothing until you choose one; a small box marks a checkbox, 
 off and filled, with the control tinted and outlined, while it is on; and a button, which acts when
 pressed or opens a dialog or a menu of things to do, has nothing there.
 
+`Esc` on any of the head's controls, other than the open search field, puts focus back on the list,
+and so does choosing an order in **Sort** or a grouping in **Group**, once the list it chose shows:
+on the thread or header that last had focus there, if the list still shows it, or else, beside an
+open thread, that thread's row, or else the first thread or header. The list's keys then act again.
+An order or a grouping chosen with the arrow keys on the closed pick list, as some browsers do,
+leaves focus on it, so the arrows go on through the choices; `Esc` then returns to the list.
+
 ### Search, sorting, grouping, and filters
 
 - **Search** opens the search field in the row's place, holding the search on, such as
@@ -866,7 +873,9 @@ a session.
   **Group** or **Agent**, **Fold all** and **Unfold all**, beside **Group**, fold or unfold every
   group and agent at once, as the thread list's do, those that arrive afterwards included, and this
   browser keeps them with the folds, whichever way you group. **Waiting for approval**, which holds
-  what needs you now, keeps its own fold.
+  what needs you now, keeps its own fold. Its head gives focus back to the rows as the thread list's
+  does: `Esc` on its controls, and a pick of **Sort** or **Group**, put focus on the session or
+  header that last had focus there.
 
 ## Settings
 
@@ -1025,8 +1034,9 @@ They act only while focus is outside a text field, an open menu and a dialog, an
 Alt or Cmd held unless the key needs it; AltGr, which types a key such as `]` on many keyboards,
 counts as none for the punctuation it types, though Ctrl and Alt with a letter, a digit or a key
 that types nothing, such as Esc, never act. The keys the table lists for a field, such as the
-composer's, are the exception: they act within those text fields. On a phone without a keyboard
-nothing changes. Press `?` anywhere to list them all.
+composer's, and for the list's head are the exception: they act within those text fields and on
+those controls, its pick lists included. On a phone without a keyboard nothing changes. Press `?`
+anywhere to list them all.
 
 | Where           | Key                             | What it does                                                                                                                                                                                |
 | --------------- | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -1046,6 +1056,7 @@ nothing changes. Press `?` anywhere to list them all.
 | The thread list | `f`                             | Opens **Filters**                                                                                                                                                                           |
 | The thread list | `s`                             | Puts focus on the order, opening its choices where the browser can                                                                                                                          |
 | The thread list | `b`                             | Puts focus on the grouping, opening its choices where the browser can                                                                                                                       |
+| A list's head   | `Esc`                           | Puts focus back on the list, on the thread, session, or header that last had focus there; in the thread list's open search field, closes it                                                 |
 | A thread        | `u` or `Esc`                    | Returns to the thread list; held, it acts once, so `Esc` held in a field leaves the field and stays on the thread                                                                           |
 | A thread        | `r`                             | Puts focus in the composer's message box                                                                                                                                                    |
 | A thread        | `e`                             | **Archive all**, then where **Auto-advance** says; while an ask is open to you, says why it waits                                                                                           |
