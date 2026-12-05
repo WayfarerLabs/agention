@@ -9,11 +9,18 @@ import { createServer, type Server } from "node:https";
 import { connect, type Socket } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { PassThrough, Writable } from "node:stream";
+import { PassThrough, Readable, Writable } from "node:stream";
 import { setTimeout as delay } from "node:timers/promises";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { GeneralApi, answerTimeout, transferIdle, uploadDrainFloor } from "./general-api.ts";
-import { ApiFailure, BridgeError } from "./errors.ts";
+import {
+  GeneralApi,
+  answerTimeout,
+  maxAnswerBytes,
+  transferIdle,
+  uploadDrainFloor,
+} from "./general-api.ts";
+import { AnswerTooLargeError, ApiFailure, BridgeError } from "./errors.ts";
+import { answerThatFits } from "./fit.ts";
 import type { SessionKey } from "./key-file.ts";
 import { certificate } from "./test-harness.ts";
 
@@ -134,6 +141,102 @@ describe("a request", () => {
     probe.destroy();
     expect(opened).toEqual([probePort]);
   });
+
+  it("refuses a JSON answer whose Content-Length exceeds maxAnswerBytes", async () => {
+    const api = await serve((_request, response) => {
+      response.writeHead(200, {
+        "content-type": "application/json",
+        "content-length": String(maxAnswerBytes + 1),
+        [generalApiHeader]: String(generalApi.version),
+      });
+      response.flushHeaders();
+    });
+    await expect(
+      api.request(key, { method: "GET", path: "/s/builder/main/threads" }),
+    ).rejects.toBeInstanceOf(BridgeError);
+  });
+
+  it("refuses a chunked JSON answer that streams past maxAnswerBytes", async () => {
+    const piece = Buffer.alloc(1024 * 1024, 0x20);
+    const api = await serve((_request, response) => {
+      response.writeHead(200, {
+        "content-type": "application/json",
+        [generalApiHeader]: String(generalApi.version),
+      });
+      let sent = 0;
+      const pump = () => {
+        while (!response.destroyed && sent <= maxAnswerBytes + piece.length) {
+          sent += piece.length;
+          if (!response.write(piece)) {
+            response.once("drain", pump);
+            return;
+          }
+        }
+        if (!response.destroyed) {
+          response.end();
+        }
+      };
+      pump();
+    });
+    await expect(
+      api.request(key, { method: "GET", path: "/s/builder/main/threads" }),
+    ).rejects.toBeInstanceOf(AnswerTooLargeError);
+  });
+
+  it("shrinks a paginated request when a multi-message page exceeds maxAnswerBytes", async () => {
+    const requestedLimits: number[] = [];
+    const api = await serve((request, response) => {
+      const limit = Number(
+        new URL(request.url ?? "/", "https://localhost").searchParams.get("limit"),
+      );
+      requestedLimits.push(limit);
+      if (limit > 10) {
+        response.writeHead(200, {
+          "content-type": "application/json",
+          "content-length": String(maxAnswerBytes + 1),
+          [generalApiHeader]: String(generalApi.version),
+        });
+        response.flushHeaders();
+        return;
+      }
+      const body = JSON.stringify({
+        messages: Array.from({ length: limit }, (_, index) => ({ seq: index + 1, text: "ok" })),
+      });
+      response.writeHead(200, {
+        "content-type": "application/json",
+        "content-length": String(Buffer.byteLength(body)),
+        [generalApiHeader]: String(generalApi.version),
+      });
+      response.end(body);
+    });
+    const result = (await answerThatFits(100, "messages", (pageSize) =>
+      api.request(key, { method: "GET", path: "/t/1", query: { after: 0, limit: pageSize } }),
+    )) as { messages: { seq: number; text: string }[] };
+    expect(requestedLimits).toEqual([100, 50, 25, 12, 6]);
+    expect(result.messages).toHaveLength(6);
+  });
+
+  it("fails with AnswerTooLargeError when even a one-item page exceeds maxAnswerBytes", async () => {
+    const requestedLimits: number[] = [];
+    const api = await serve((request, response) => {
+      const limit = Number(
+        new URL(request.url ?? "/", "https://localhost").searchParams.get("limit"),
+      );
+      requestedLimits.push(limit);
+      response.writeHead(200, {
+        "content-type": "application/json",
+        "content-length": String(maxAnswerBytes + 1),
+        [generalApiHeader]: String(generalApi.version),
+      });
+      response.flushHeaders();
+    });
+    await expect(
+      answerThatFits(4, "messages", (pageSize) =>
+        api.request(key, { method: "GET", path: "/t/1", query: { after: 0, limit: pageSize } }),
+      ),
+    ).rejects.toBeInstanceOf(AnswerTooLargeError);
+    expect(requestedLimits).toEqual([4, 2, 1]);
+  });
 });
 
 describe("an upload", () => {
@@ -241,6 +344,73 @@ describe("an upload", () => {
       deadlines.stop();
     }
   });
+
+  it("destroys the file read stream when the server refuses early", async () => {
+    const api = await serve((_request, response) => {
+      response.writeHead(401, {
+        "content-type": "application/json",
+        [generalApiHeader]: String(generalApi.version),
+      });
+      response.end(JSON.stringify({ error: { code: "unauthenticated", message: "refused" } }));
+    });
+    let pushed = false;
+    const stream = new Readable({
+      read() {
+        if (!pushed) {
+          pushed = true;
+          // Push a first chunk so Node flushes the request headers, then leave
+          // the rest of the body open until the early refusal tears it down.
+          this.push(Buffer.alloc(16));
+        }
+      },
+    });
+    const fakeHandle = { createReadStream: () => stream } as unknown as FileHandle;
+    await expect(upload(api, fakeHandle, 1024)).rejects.toBeInstanceOf(ApiFailure);
+    expect(stream.destroyed).toBe(true);
+  });
+
+  it("reports a local file read error without claiming the server is unreachable", async () => {
+    const api = await serve((request) => {
+      request.resume();
+    });
+    const ioError = Object.assign(new Error("input/output error"), { code: "EIO" });
+    const stream = new Readable({
+      read() {
+        queueMicrotask(() => this.destroy(ioError));
+      },
+    });
+    const fakeHandle = { createReadStream: () => stream } as unknown as FileHandle;
+    const failure = await upload(api, fakeHandle, 1024).catch((error: unknown) => error);
+    expect(failure).toBeInstanceOf(BridgeError);
+    expect((failure as BridgeError).message).toContain("EIO");
+    expect((failure as BridgeError).message).not.toContain(api.origin);
+  });
+
+  it("reports a dropped early response as a server failure rather than a file read error", async () => {
+    const api = await serve((_request, response) => {
+      response.writeHead(413, {
+        "content-type": "application/json",
+        "content-length": "256",
+        [generalApiHeader]: String(generalApi.version),
+      });
+      response.write('{"error":', () => setTimeout(() => response.socket?.destroy(), 50));
+    });
+    let pushed = false;
+    const stream = new Readable({
+      read() {
+        if (!pushed) {
+          pushed = true;
+          this.push(Buffer.alloc(16));
+        }
+      },
+    });
+    const fakeHandle = { createReadStream: () => stream } as unknown as FileHandle;
+    const failure = await upload(api, fakeHandle, 1024).catch((error: unknown) => error);
+    expect(failure).toBeInstanceOf(BridgeError);
+    expect((failure as BridgeError).message).toContain(api.origin);
+    expect((failure as BridgeError).message).not.toContain("ERR_STREAM_PREMATURE_CLOSE");
+    expect(stream.destroyed).toBe(true);
+  });
 });
 
 describe("a download", () => {
@@ -328,6 +498,24 @@ describe("a download", () => {
     into.on("data", (chunk: Buffer) => chunks.push(chunk));
     await expect(download(api, into)).rejects.toBeInstanceOf(BridgeError);
     expect(chunks).toEqual([]);
+  });
+
+  it("destroys a 2xx download response whose server version is missing", async () => {
+    let closed = false;
+    const api = await serve((_request, answer) => {
+      answer.writeHead(200, {
+        "content-type": "text/plain; charset=utf-8",
+        "content-length": String(1024 * 1024),
+      });
+      answer.flushHeaders();
+      answer.on("close", () => {
+        closed = true;
+      });
+    });
+    const into = new PassThrough();
+    await expect(download(api, into)).rejects.toBeInstanceOf(BridgeError);
+    await until(() => closed);
+    expect(closed).toBe(true);
   });
 
   it("leaves a failure to write what arrives to its caller", async () => {

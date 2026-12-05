@@ -2388,7 +2388,10 @@ open file with its `Content-Length`, the size the file had when it was opened, s
 it chunked: a file that grows sends only that much, and one that shrinks while it is read fails the
 upload, saying the file changed. A download streams into its file, and an answer that does not state
 a length of at most 100 MiB is refused before any of it is written; Node then holds the body to that
-length.
+length. Non-file answers are capped at 32 MiB (checked both by `Content-Length` when stated and as
+bytes arrive) so a misconfigured origin, proxy, or oversized page cannot exhaust bridge memory;
+paginated reads (`answerThatFits`) automatically retry with a smaller page size when a multi-item
+page exceeds that bound.
 
 ### General API version
 
