@@ -12,8 +12,9 @@ import {
 } from "react";
 import { anyMenuOpen, Sheet } from "./components.tsx";
 import { useDeviceChoice } from "./device.ts";
-import { Link, navigate, useLocation } from "./router.tsx";
+import { Link, useLocation } from "./router.tsx";
 import { openSavedViews } from "./saved-views.ts";
+import { goToTab, sessionsTab, settingsTab, threadsTab } from "./tabs.ts";
 import { focusOnStop } from "./views/row-keys.ts";
 
 // Keyboard shortcuts: single keys, in the manner of mail and code-review
@@ -618,9 +619,9 @@ export function KeyboardProvider({ children }: { children: ReactNode }) {
   }, []);
   useRegistered<"Anywhere">(register, {
     help: () => setHelpOpen(true),
-    goThreads: () => navigate("/"),
-    goSessions: () => navigate("/sessions"),
-    goSettings: () => navigate("/settings"),
+    goThreads: () => goToTab(threadsTab),
+    goSessions: () => goToTab(sessionsTab),
+    goSettings: () => goToTab(settingsTab),
     goSavedViews: openSavedViews,
   });
 

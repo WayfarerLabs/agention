@@ -9,6 +9,14 @@ The web UI is laid out for a phone first and follows the browser's light or dark
 mouse or a trackpad, its controls and spacing are more compact than on a touch screen. Every view
 refreshes itself every 10 seconds while it is visible, and as soon as you return to it.
 
+The tabs, **Threads**, **Sessions**, and **Settings**, take you between the views. From another tab,
+**Threads** and **Sessions**, and `g` then `t` or `s`, return to the view as you last left it while
+you stay signed in on the page: the thread list with its filters, order, grouping, and search, and
+any thread open from it, or the sessions as you arranged them, and any session open. From a thread
+or a session they go to the list it was opened from, as `u` does, and on the list itself they open
+it afresh, the thread list with no filter on or the sessions as they first show. Reloading the page
+keeps the view on screen as it is.
+
 On a screen at least 1024 pixels wide at the browser's usual text size, a desktop's, **Threads**
 shows the thread list and the thread you open side by side across the window, the list on the left;
 on a narrower screen, or with text enlarged until they no longer fit, it shows one at a time, as on
@@ -996,7 +1004,8 @@ has the same ones, and a backup holds them. Agents never see them, and they gran
   **Read by agent** on cannot notify, and its switch stays off, saying which filter keeps it so. The
   starting view **Blocking asks** notifies until you turn it off.
 
-**Threads** and `g` then `t` still open the list with no filter on: no view takes its place.
+No view takes the list's place: **Threads** and `g` then `t` return to the list as you left it, and
+on the list open it with no filter on.
 
 A view naming a session group or a tag keeps naming it after you rename it. One naming a group or a
 tag you removed keeps that filter, whose chip says the group or tag was removed, and keeps no
@@ -1017,7 +1026,7 @@ anywhere to list them all.
 | Where           | Key                             | What it does                                                                                                                                                                                |
 | --------------- | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Anywhere        | `?`                             | Lists the shortcuts                                                                                                                                                                         |
-| Anywhere        | `g` then `t`, `s` or `,`        | Goes to Threads, Sessions or Settings, the second key within 1.5 seconds; any other key after `g`, as after `z`, does what it does alone                                                    |
+| Anywhere        | `g` then `t`, `s` or `,`        | Goes to Threads, Sessions or Settings, Threads and Sessions as you left them, the second key within 1.5 seconds; any other key after `g`, as after `z`, does what it does alone             |
 | Anywhere        | `g` then `v`                    | Opens **Saved views**, going to the thread list first where it is not on screen                                                                                                             |
 | The thread list | `j` and `k`, or `Down` and `Up` | Moves to the next or previous thread or header shown, stopping at either end                                                                                                                |
 | The thread list | `l` or `Right`                  | Unfolds the header that has focus, or once unfolded, moves to the first thing under it                                                                                                      |
