@@ -26,7 +26,14 @@ packages_dir=""
 case "$#:${1:-}" in
     0:) ;;
     1:--fast) mode=fast ;;
-    2:--packages) mode=packages packages_dir="$2" ;;
+    2:--packages)
+        if [[ -z "$2" ]]; then
+            echo "$usage" >&2
+            exit 2
+        fi
+        mode=packages
+        packages_dir="$2"
+        ;;
     1:-h | 1:--help) echo "$usage" && exit 0 ;;
     *) echo "$usage" >&2 && exit 2 ;;
 esac
@@ -125,12 +132,15 @@ check_server_serves() {
     "$dir/install/node_modules/.bin/agention" serve --data "$dir/data" \
         --origin https://agention.invalid --listen 127.0.0.1:0 2>"$dir/serve.log" &
     pid=$!
+    serve_pid="$pid"
     for _ in {1..100}; do
         port="$(sed -n 's|.* on http://127\.0\.0\.1:\([0-9]*\)$|\1|p' "$dir/serve.log")"
         [[ -n "$port" ]] && break
+        kill -0 "$pid" 2>/dev/null || break
         sleep 0.1
     done
-    node -e '
+    if [[ -n "$port" ]]; then
+        node -e '
         const { readFileSync } = require("node:fs");
         const http = require("node:http");
         const { brotliDecompressSync } = require("node:zlib");
@@ -177,7 +187,9 @@ check_server_serves() {
             }
         })().catch((error) => { console.error(error.message); process.exit(1); });
     ' "$port" "$dir/package/web" || status=$?
-    kill "$pid" && wait "$pid" || true
+    fi
+    kill "$pid" 2>/dev/null && wait "$pid" 2>/dev/null || true
+    serve_pid=""
     if [[ $status -ne 0 || -z "$port" ]]; then
         echo "apps/server: the installed server did not serve its web UI or begin a sign-in:" >&2
         cat "$dir/serve.log" >&2
@@ -231,7 +243,7 @@ fi
 if [[ $mode != fast ]]; then
     step "Build"
     scratch="$(mktemp -d)"
-    trap 'rm -rf "$scratch"' EXIT
+    trap 'if [[ -n "${serve_pid:-}" ]]; then kill "$serve_pid" 2>/dev/null && wait "$serve_pid" 2>/dev/null || true; fi; rm -rf "$scratch"' EXIT
     # The server's build runs the web UI's build first and ships it.
     npm run --silent --workspace apps/server build
     npm run --silent --workspace apps/bridge build

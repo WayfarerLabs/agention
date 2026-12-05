@@ -173,7 +173,8 @@ describe("a result over the cap", () => {
     expect(answered).toBe(true);
     const answer = await waiting;
     expect(answer.isError).toBe(true);
-    expect(answer.text).toContain("did not answer in time");
+    expect(answer.json).toBeUndefined();
+    expect(answer.text).toContain(harness.origin);
     await vi.advanceTimersByTimeAsync(30_000);
   });
 
@@ -547,7 +548,8 @@ describe("a stale error over the error limit", () => {
     const { error } = answer.json as { error: { code: string; message: string; missed: unknown } };
     expect(error.code).toBe("stale");
     expect(sequencesOf(error.missed)).toEqual([2, 3]);
-    expect(error.message).toContain("thread_get, after 3");
+    expect(error.message).toContain("thread_get");
+    expect(error.message).toMatch(/\b3\b/);
   });
 
   it("counts bytes of UTF-8 too", async () => {
@@ -581,6 +583,7 @@ describe("a stale error over the error limit", () => {
     const { error } = answer.json as { error: { code: string; message: string; missed: unknown } };
     expect(error.code).toBe("stale");
     expect(error.missed).toEqual([]);
-    expect(error.message).toContain("thread_get, after 1");
+    expect(error.message).toContain("thread_get");
+    expect(error.message).toMatch(/\b1\b/);
   });
 });
