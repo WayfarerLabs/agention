@@ -5,8 +5,10 @@
 // under it folded, moves down to a thread or a session and opens it beside
 // the list, folds back up to the top, and unfolds the whole list again, by
 // key and by pointer; a header that arrives after Fold all arrives folded;
-// on a header, x and U change nothing; and beside the list, the arrows
-// scroll the thread and h folds nothing.
+// on a header, x and U change nothing; beside the list, the arrows scroll
+// the thread and h folds nothing; and from the list's head, Escape and a pick
+// give focus back to the list, while the arrows browsing a closed pick list
+// keep it there.
 import type { BrowserContext, Page, Request } from "@playwright/test";
 import type { PublicKey, WriteResult } from "@wayfarerlabs/agention-api";
 import { registrationCode } from "@wayfarerlabs/agention-api/registration-code";
@@ -237,6 +239,44 @@ test("the thread list folds whole, and opens again a level at a time, by key and
   expect(await shownHeaders()).toEqual(["No group", "Group Work"]);
   await list.getByRole("button", { name: "Unfold all", exact: true }).click();
   await expect(list.locator("li.thread-row")).toHaveCount(5);
+});
+
+test("the list's head gives focus back to the list on Escape and after a pick, but not as the arrows browse a closed pick list", async () => {
+  await page.goto("/?group=session_group");
+  const list = page.getByRole("region", { name: "Thread list" });
+  const rowLink = (title: string) =>
+    list.getByRole("link", { name: new RegExp(`^#\\d+ ${title}`) });
+  const grouping = list.getByRole("combobox", { name: "Group" });
+  await expect(rowLink("Alpha one")).toBeVisible();
+  await rowLink("Alpha one").focus();
+  await list.getByRole("button", { name: /^Filters/ }).focus();
+  await press("Escape");
+  await expect(rowLink("Alpha one")).toBeFocused();
+
+  // In Chromium on Linux, as on Windows, an arrow on the closed select
+  // chooses the next option at once: focus stays, so the arrows go on.
+  await grouping.focus();
+  await press("ArrowDown");
+  await expect(page).toHaveURL(/\?group=session$/);
+  await expect(rowLink("Alpha one")).toBeVisible();
+  await expect(grouping).toBeFocused();
+  await press("ArrowDown");
+  await expect(page).toHaveURL(/\?group=topic$/);
+  await expect(grouping).toBeFocused();
+  await press("Escape");
+  await expect(rowLink("Alpha one")).toBeFocused();
+
+  // A pick, made with focus on the pick list as a click or a tap puts it,
+  // returns focus once the list picked shows.
+  await grouping.focus();
+  await grouping.selectOption("Agent");
+  await expect(page).toHaveURL(/\?group=agent$/);
+  await expect(rowLink("Alpha one")).toBeFocused();
+  const sort = list.getByRole("combobox", { name: "Sort" });
+  await sort.focus();
+  await sort.selectOption("Created");
+  await expect(page).toHaveURL(/\?sort=created&group=agent$/);
+  await expect(rowLink("Alpha one")).toBeFocused();
 });
 
 test("the Sessions tab folds whole, and opens again down to a session's row, by key and by pointer", async () => {

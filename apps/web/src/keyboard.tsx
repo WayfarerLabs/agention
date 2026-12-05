@@ -22,11 +22,11 @@ import { focusOnStop } from "./views/row-keys.ts";
 // them. Every shortcut is declared once, in shortcuts below, which the help
 // overlay lists whole. While it is mounted, the view of each place gives every
 // shortcut of that place its action (useShortcuts), and the field places
-// (fieldPlaces) take their own, which act within their text fields, from a
-// key handler on those fields (useFieldShortcuts); each must give exactly its
-// place's shortcuts, so none listed goes without an action. The operator
-// turns them off in Settings, and this browser keeps the choice; staysOn says
-// which stay on regardless.
+// (fieldPlaces) take their own, which act within them, their text fields and
+// pick lists included, from a key handler on the place (useFieldShortcuts);
+// each must give exactly its place's shortcuts, so none listed goes without
+// an action. The operator turns them off in Settings, and this browser keeps
+// the choice; staysOn says which stay on regardless.
 //
 // The handler listens on the document, after the page's own handlers, so a
 // control that handles a key itself, such as a menu's Escape, keeps it. A
@@ -59,11 +59,12 @@ import { focusOnStop } from "./views/row-keys.ts";
 // choice, or the divider, so they never reach across.
 
 // Where a shortcut acts: anywhere, on the thread list, on a thread's page,
-// on the sessions' rows, on a session's page, or within the text fields of
-// a field place (fieldPlaces).
+// on the sessions' rows, on a session's page, or within a field place
+// (fieldPlaces).
 const shortcutPlaces = [
   "Anywhere",
   "Thread list",
+  "List head",
   "Thread",
   "Session list",
   "Session",
@@ -74,8 +75,12 @@ const shortcutPlaces = [
 ] as const;
 export type ShortcutPlace = (typeof shortcutPlaces)[number];
 
-// The places whose shortcuts act within their text fields.
+// The places whose shortcuts act within them, their text fields and pick
+// lists included, from a key handler of their own: the thread list's head,
+// whose pick lists take the single keys the other places use, and the
+// places of text fields.
 const fieldPlaces = [
+  "List head",
   "Composer",
   "Ask card",
   "Registration",
@@ -98,6 +103,7 @@ type FieldPlace = (typeof fieldPlaces)[number];
 const reachesAcross: Record<ShortcutPlace, boolean> = {
   Anywhere: true,
   "Thread list": true,
+  "List head": false,
   Thread: false,
   "Session list": true,
   Session: false,
@@ -208,6 +214,11 @@ export const shortcuts = {
     place: "Thread list",
     keys: ["b"],
     description: "Choose how the list is grouped",
+  },
+  leaveListHead: {
+    place: "List head",
+    keys: ["Escape"],
+    description: "Leave the list's head for the list",
   },
   backToList: {
     place: "Thread",

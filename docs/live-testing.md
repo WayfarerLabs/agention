@@ -287,7 +287,10 @@ disagreement is the finding.
   the point; opening a thread and leaving it, a jump to a message's address, and messages arriving
   or shown reading nothing until the operator acts with them on screen, a wheel, a drag, a tap and
   typing each reading what is on screen after about a second, a message a scroll never reaches
-  staying unread, a fling past messages reading none, and **Mark read** and `I` on the thread
+  staying unread, a fling past messages reading none, and **Mark read** and `I` on the thread; `Esc`
+  on each control of the thread list's and the Sessions tab's heads and a pick of an order or a
+  grouping there putting focus back on the list, and the arrows on a closed pick list, choosing as
+  they go or opening its picker, never taking focus from it, in each browser
   (`docs/operator-guide.md` "Signing in", "Adding it to a phone or a desktop", "Voice",
   "Attachments" and "Approving agents"; `docs/web-ui.md`). Real-phone passkeys, the web UI added to
   a phone's home screen and opening standalone, Send above a phone's keyboard while writing,

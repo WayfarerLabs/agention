@@ -18,9 +18,10 @@ import {
   Status,
   useFocusWhenShown,
 } from "../../components.tsx";
-import { foldAllUnder, unfoldAllUnder, useFolds } from "../../device.ts";
+import { foldAllUnder, type KeptFold, unfoldAllUnder, useFolds } from "../../device.ts";
 import { plural, Spoken } from "../../format.tsx";
 import { PickList } from "../../icon-controls.tsx";
+import { useFieldShortcuts } from "../../keyboard.tsx";
 import { Swatch, usePalette } from "../../organizing.tsx";
 import { BlockedLink, FilterLink } from "../filter-links.tsx";
 import {
@@ -30,7 +31,12 @@ import {
   useDropTarget,
   useGroupOrder,
 } from "../group-order.tsx";
-import { FoldAllButtons, ReverseCheckbox, type WholeFolds } from "../list-head.tsx";
+import {
+  type BackToList,
+  FoldAllButtons,
+  ReverseCheckbox,
+  type WholeFolds,
+} from "../list-head.tsx";
 import { beforeFoldingAll } from "../row-keys.ts";
 import {
   arrange,
@@ -136,19 +142,25 @@ const groupLabel: Record<SessionGrouping, string> = {
 // marked while set to anything but their defaults, then, while the sessions
 // fold under headers, Fold all and Unfold all. Choosing another sort takes
 // it in its own direction; another grouping keeps the sort while it offers
-// it.
+// it. As in the thread list's head, Escape on its controls and a pick of
+// the sort or the grouping give focus back to the rows (back).
 export function SessionsHead({
   view,
   choose,
   whole,
+  back,
 }: {
   view: SessionsView;
   choose: (view: SessionsView) => void;
   whole: WholeFolds | undefined;
+  back: BackToList;
 }) {
   const { sort } = view;
+  const sorting = useRef<HTMLSelectElement>(null);
+  const grouping = useRef<HTMLSelectElement>(null);
+  const keys = useFieldShortcuts("List head", { leaveListHead: back.leave });
   return (
-    <div className="list-head">
+    <div className="list-head" onKeyDown={keys}>
       <div className="sort-control">
         <PickList
           icon="sort"
@@ -156,13 +168,17 @@ export function SessionsHead({
           value={sort}
           options={sortsOf(view.group).map((each) => ({ value: each, label: sortLabel[each] }))}
           marked={sort !== defaultSortOf(view.group)}
-          choose={(value) =>
+          select={sorting}
+          choose={(value, browsed) => {
+            if (!browsed) {
+              back.picked(sorting.current);
+            }
             choose({
               ...view,
               sort: sessionSorts.find((each) => each === value) ?? sort,
               reverse: false,
-            })
-          }
+            });
+          }}
         />
         {sort !== "manual" && (
           <ReverseCheckbox
@@ -178,9 +194,13 @@ export function SessionsHead({
         value={view.group}
         options={sessionGroupings.map((each) => ({ value: each, label: groupLabel[each] }))}
         marked={view.group !== "session_group"}
-        choose={(value) =>
-          choose(regrouped(view, sessionGroupings.find((each) => each === value) ?? view.group))
-        }
+        select={grouping}
+        choose={(value, browsed) => {
+          if (!browsed) {
+            back.picked(grouping.current);
+          }
+          choose(regrouped(view, sessionGroupings.find((each) => each === value) ?? view.group));
+        }}
       />
       {whole !== undefined && <FoldAllButtons {...whole} />}
     </div>
@@ -226,6 +246,7 @@ export function WaitingFold({
         </span>
       }
       className="waiting-fold"
+      kept={folds.kept(waitingFold)}
       folded={folds.folded(waitingFold)}
       toggle={() => folds.toggle(waitingFold)}
     >
@@ -307,6 +328,7 @@ export function SessionFolds({
             group={group}
             agents={held}
             truncated={truncated}
+            kept={folds.kept(key)}
             folded={folds.folded(key)}
             toggle={() => folds.toggle(key)}
             moves={
@@ -348,6 +370,7 @@ function GroupFoldOf({
   group,
   agents,
   truncated,
+  kept,
   folded,
   toggle,
   moves,
@@ -356,6 +379,8 @@ function GroupFoldOf({
   group: GroupRef | undefined;
   agents: Held[];
   truncated: boolean;
+  // Where this browser keeps the group's fold.
+  kept: KeptFold;
   folded: boolean;
   toggle: () => void;
   moves: { drag: Drag; dragging: boolean; buttons: ReactNode } | undefined;
@@ -376,6 +401,7 @@ function GroupFoldOf({
       level={3}
       depth="outer"
       name={group === undefined ? name : `Group ${name}`}
+      kept={kept}
       label={
         <FilterLink
           narrowing={narrowing}
@@ -550,6 +576,7 @@ function AgentFolds({
             }
           />
         }
+        kept={folds.kept(fold)}
         folded={folds.folded(fold)}
         toggle={() => folds.toggle(fold)}
       >

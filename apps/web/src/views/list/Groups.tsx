@@ -238,6 +238,7 @@ function GroupFold({
           <RollupMarks rollup={rollup} presence={presence} label={label} list={list} />
         )
       }
+      kept={folds.kept(header)}
       folded={folds.folded(header)}
       toggle={() => folds.toggle(header)}
     >
@@ -250,6 +251,11 @@ function GroupFold({
 // header starting unfolded, or, once Fold all folded them all, those
 // unfolded on their own since (device.ts, useFolds).
 export const groupFoldKey = (grouping: ThreadGrouping) => `agention.collapsed-groups.${grouping}`;
+
+// The tree every grouping's headers belong to, whose names say what each
+// heads whatever the grouping, so a header shown under two groupings is the
+// same header (KeptFold).
+export const groupFoldTree = "agention.collapsed-groups";
 
 // gather groups items by a key, in the order each key first appears.
 function gather<T>(items: readonly T[], key: (item: T) => string): [string, T[]][] {
@@ -315,7 +321,7 @@ export function GroupedRows({
   grouping: ThreadGrouping;
   list: ListShown;
 }) {
-  const folds = useFolds(groupFoldKey(grouping));
+  const folds = useFolds(groupFoldKey(grouping), groupFoldTree);
   const palette = usePalette();
   const heads = headsOf(groups);
   const top: Placement = { level: 2, depth: "outer" };

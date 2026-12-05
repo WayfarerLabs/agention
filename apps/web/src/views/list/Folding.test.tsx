@@ -235,6 +235,36 @@ describe("moving through the list grouped", () => {
   });
 });
 
+describe("returning to the list from its head", () => {
+  it("puts focus back on the header that had it after a pick of the order redraws the list", async () => {
+    await openList();
+    const before = header("No group");
+    before.focus();
+    const sort = screen.getByRole<HTMLSelectElement>("combobox", { name: "Sort" });
+    sort.focus();
+    fireEvent.change(sort, { target: { value: "latest" } });
+    await waitFor(() => expect(window.location.search).toBe("?sort=latest&group=session_group"));
+    await waitFor(() => expect(document.activeElement).toBe(header("No group")));
+    // The list was drawn afresh: the header is another element.
+    expect(header("No group")).not.toBe(before);
+    expect(at()).toBe("No group");
+  });
+
+  it("puts focus back on a session's header after a pick of the grouping that shows it too", async () => {
+    // Grouped by session and by topic, with no topics, the list shows the
+    // same session headers, whose folds are kept under each grouping's key.
+    await openList("/?group=session");
+    const before = header("Agent builder Session side");
+    before.focus();
+    const group = screen.getByRole<HTMLSelectElement>("combobox", { name: "Group" });
+    group.focus();
+    fireEvent.change(group, { target: { value: "topic" } });
+    await waitFor(() => expect(window.location.search).toBe("?group=topic"));
+    await waitFor(() => expect(document.activeElement).toBe(header("Agent builder Session side")));
+    expect(header("Agent builder Session side")).not.toBe(before);
+  });
+});
+
 describe("folding the list whole", () => {
   it("folds every header with Fold all and z then m, and unfolds them with Unfold all and z then r", async () => {
     await openList();

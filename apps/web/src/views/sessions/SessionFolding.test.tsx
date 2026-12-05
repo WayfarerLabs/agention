@@ -155,6 +155,74 @@ describe("moving through the sessions", () => {
   });
 });
 
+describe("the sessions' head", () => {
+  const head = () => document.querySelector<HTMLElement>(".list-head") as HTMLElement;
+  const side = () => screen.getByRole("link", { name: /^Session (builder\/)?side$/ });
+
+  it("leaves for the row that last had focus with Escape, and after a pick, but not as keys browse a pick list", async () => {
+    await open();
+    side().focus();
+    const grouping = within(head()).getByRole<HTMLSelectElement>("combobox", { name: "Group" });
+    const sorting = within(head()).getByRole<HTMLSelectElement>("combobox", { name: "Sort" });
+    grouping.focus();
+    expect(press("Escape")).toBe(false);
+    expect(document.activeElement).toBe(side());
+    sorting.focus();
+    fireEvent.change(sorting, { target: { value: "alphabetic" } });
+    await waitFor(() => expect(window.location.search).toBe("?sort=alphabetic"));
+    await waitFor(() => expect(document.activeElement).toBe(side()));
+    grouping.focus();
+    fireEvent.keyDown(grouping, { key: "ArrowDown" });
+    fireEvent.change(grouping, { target: { value: "agent" } });
+    await waitFor(() => expect(window.location.search).toBe("?group=agent"));
+    expect(document.activeElement).toBe(grouping);
+    fireEvent.keyUp(grouping, { key: "ArrowDown" });
+    press("Escape");
+    expect(document.activeElement).toBe(side());
+  });
+
+  it("tells apart headers whose folds share a name under different keys as it puts focus back", async () => {
+    // An agent named waiting, as Waiting for approval's fold is, and one
+    // named none, as No group's is, each with a session in no group.
+    api.on("GET", "/sessions", {
+      body: {
+        agents: [
+          ...agents,
+          { agent: "waiting", tags: [], sessions: [session("main")], truncated: false },
+          { agent: "none", tags: [], sessions: [session("main")], truncated: false },
+        ],
+      },
+    });
+    api.on("GET", "/groups-and-tags", { body: known });
+    renderAt("/sessions");
+    await screen.findByRole("button", { name: "Waiting for approval" });
+    await screen.findByRole("button", { name: "Agent waiting" });
+    const grouping = () =>
+      within(head()).getByRole<HTMLSelectElement>("combobox", { name: "Group" });
+    header("Agent waiting").focus();
+    grouping().focus();
+    fireEvent.change(grouping(), { target: { value: "agent" } });
+    await waitFor(() => expect(window.location.search).toBe("?group=agent"));
+    await waitFor(() => expect(at()).toBe("Agent waiting"));
+    header("Agent none").focus();
+    grouping().focus();
+    fireEvent.change(grouping(), { target: { value: "session_group" } });
+    // Grouping by Group keeps the agents' alphabetic order.
+    await waitFor(() => expect(window.location.search).toBe("?sort=alphabetic"));
+    await waitFor(() => expect(at()).toBe("Agent none"));
+  });
+
+  it("puts focus back on the header that had it after a pick of the sort", async () => {
+    await open("/sessions?group=agent");
+    header("Agent reviewer").focus();
+    const sorting = within(head()).getByRole<HTMLSelectElement>("combobox", { name: "Sort" });
+    sorting.focus();
+    fireEvent.change(sorting, { target: { value: "registered" } });
+    await waitFor(() => expect(window.location.search).toBe("?group=agent&sort=registered"));
+    await waitFor(() => expect(at()).toBe("Agent reviewer"));
+  });
+});
+
 describe("folding the sessions whole", () => {
   it("folds every group and agent, Waiting for approval keeping its state, and focus moving to the group that held it", async () => {
     await open();
