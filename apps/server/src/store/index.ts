@@ -74,12 +74,8 @@ export { findSessionNames } from "./session-names.ts";
 export { getSession, listSessions, readSessionLog, sessionLog, updateSession } from "./sessions.ts";
 export { createStore, type Store } from "./store.ts";
 export { deliverDueTests, deliverTestsRegularly, scheduleTest } from "./test-messages.ts";
-export {
-  countThreads,
-  findThreadNeighbors,
-  listSessionThreads,
-  listThreads,
-} from "./thread-lists.ts";
+export { countThreads } from "./thread-counts.ts";
+export { findThreadNeighbors, listSessionThreads, listThreads } from "./thread-lists.ts";
 export {
   createThread,
   getThread,

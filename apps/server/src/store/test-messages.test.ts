@@ -21,7 +21,8 @@ import {
   scheduleTest,
 } from "./test-messages.ts";
 import { type Agent, Fixture, testOrigin } from "./test-fixture.ts";
-import { asOf, countThreads, listSessionThreads, listThreads, threadKept } from "./thread-lists.ts";
+import { countThreads } from "./thread-counts.ts";
+import { asOf, listSessionThreads, listThreads, threadKept } from "./thread-lists.ts";
 import { getThread } from "./threads.ts";
 import { pollEverySession, waitForThreads } from "./wait.ts";
 
