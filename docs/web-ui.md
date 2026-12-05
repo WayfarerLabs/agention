@@ -9,6 +9,14 @@ The web UI is laid out for a phone first and follows the browser's light or dark
 mouse or a trackpad, its controls and spacing are more compact than on a touch screen. Every view
 refreshes itself every 10 seconds while it is visible, and as soon as you return to it.
 
+The tabs, **Threads**, **Sessions**, and **Settings**, take you between the views. From another tab,
+**Threads** and **Sessions**, and `g` then `t` or `s`, return to the view as you last left it while
+you stay signed in on the page: the thread list with its filters, order, grouping, and search, and
+any thread open from it, or the sessions as you arranged them, and any session open. From a thread
+or a session they go to the list it was opened from, as `u` does, and on the list itself they open
+it afresh, the thread list with no filter on or the sessions as they first show. Reloading the page
+keeps the view on screen as it is.
+
 On a screen at least 1024 pixels wide at the browser's usual text size, a desktop's, **Threads**
 shows the thread list and the thread you open side by side across the window, the list on the left;
 on a narrower screen, or with text enlarged until they no longer fit, it shows one at a time, as on
@@ -70,6 +78,13 @@ choices and changes nothing until you choose one; a small box marks a checkbox, 
 off and filled, with the control tinted and outlined, while it is on; and a button, which acts when
 pressed or opens a dialog or a menu of things to do, has nothing there.
 
+`Esc` on any of the head's controls, other than the open search field, puts focus back on the list,
+and so does choosing an order in **Sort** or a grouping in **Group**, once the list it chose shows:
+on the thread or header that last had focus there, if the list still shows it, or else, beside an
+open thread, that thread's row, or else the first thread or header. The list's keys then act again.
+An order or a grouping chosen with the arrow keys on the closed pick list, as some browsers do,
+leaves focus on it, so the arrows go on through the choices; `Esc` then returns to the list.
+
 - **Search** opens the search field in the row's place, holding the search on, such as
   **"release"**, which its chip shows, with focus in it; this is where you change the search. Its
   cross, or Escape, closes it, applying what you typed at once, and so does Enter. Text the search
@@ -119,15 +134,17 @@ pressed or opens a dialog or a menu of things to do, has nothing there.
   page in the sessions view; an agent's, a topic's and a group's have none. The chevron before a
   header's name collapses everything under it or expands it again, as a click anywhere else on the
   header does but on a link. Every header starts expanded, and this browser keeps the ones you
-  collapse, for each way of grouping, a session group's however you rename it. **Fold all** and
-  **Unfold all**, two chevrons pointing together and apart, stand just before the count of threads
-  at the right end of the row above the first header, and fold or unfold every header of the list,
-  at every level, at once. A header that arrives afterwards, as the list loads more or a new group,
-  session, topic, or agent appears, arrives folded after **Fold all** and unfolded after **Unfold
-  all**, until you fold or unfold it on its own, so unfolding one header after **Fold all** shows
-  the headers under it folded, and you open the list a level at a time. This browser keeps what they
-  did with the rest of the folds, for each way of grouping. Nothing folded loads, so **Unfold all**
-  on a long list shows only what the list has loaded.
+  collapse, for each way of grouping, a session group's however you rename it. One button stands
+  just before the count of threads at the right end of the row above the first header: **Fold all**,
+  two chevrons pointing together, while any header the list holds is expanded, at any level and
+  whether or not a folded header hides it, which folds every header, at every level, at once; and
+  once every one is folded, **Unfold all**, two chevrons pointing apart, which unfolds them all. A
+  header that arrives afterwards, as the list loads more or a new group, session, topic, or agent
+  appears, arrives folded after **Fold all** and unfolded after **Unfold all**, until you fold or
+  unfold it on its own, so unfolding one header after **Fold all** shows the headers under it
+  folded, and you open the list a level at a time. This browser keeps what they did with the rest of
+  the folds, for each way of grouping. Nothing folded loads, so **Unfold all** on a long list shows
+  only what the list has loaded.
 - Every way of narrowing the list is a filter. Different filters combine, each narrowing what the
   others keep; several values chosen in one filter, such as two agents, each keep their own threads.
   **Filters** opens a sheet holding them all, each a row of choices whose first turns it off, and
@@ -199,8 +216,8 @@ pressed or opens a dialog or a menu of things to do, has nothing there.
 - At the right end of the row just above the first thread, the list says how many threads its
   filters keep, such as **143 threads**: the row holding **Select all** with a mouse or a trackpad,
   and on a touch screen, which shows **Select all** only while anything is selected, the row of
-  chips, which holds it alone while no filter is on. Grouped, **Fold all** and **Unfold all** stand
-  just before it, and the three wrap together to a line of their own where the row has no room. It
+  chips, which holds it alone while no filter is on. Grouped, **Fold all** or **Unfold all** stands
+  just before it, and the two wrap together to a line of their own where the row has no room. It
   follows the filters, and threads arriving or leaving; it says nothing while the count is not yet
   known, holding its place so nothing beside or beneath it moves, and stays while another order or
   grouping loads. The bar at the foot of the list says how many of them are shown.
@@ -841,9 +858,12 @@ From the top:
   and put it in that one's place, which changes your groups' order everywhere, as
   [Groups and tags](#groups-and-tags) does in Settings. While a move is under way, the groups take
   no other; one another browser made stale is refused, and the groups show as they are. Grouped by
-  **Group** or **Agent**, **Fold all** and **Unfold all**, beside **Group**, fold or unfold every
-  group and agent at once, as the thread list's do, those that arrive afterwards included, and this
-  browser keeps them with the folds, whichever way you group. **Waiting for approval**, which holds
+  **Group** or **Agent**, one button beside **Group** folds or unfolds every group and agent at
+  once, as the thread list's does, those that arrive afterwards included: **Fold all** while any
+  group or agent the arrangement shows is expanded, and **Unfold all** once all are folded. Its head
+  gives focus back to the rows as the thread list's does: `Esc` on its controls, and a pick of
+  **Sort** or **Group**, put focus on the session or header that last had focus there. This browser
+  keeps what it did with the folds, whichever way you group. **Waiting for approval**, which holds
   what needs you now, keeps its own fold.
 
 ## Settings
@@ -987,7 +1007,8 @@ has the same ones, and a backup holds them. Agents never see them, and they gran
   **Read by agent** on cannot notify, and its switch stays off, saying which filter keeps it so. The
   starting view **Blocking asks** notifies until you turn it off.
 
-**Threads** and `g` then `t` still open the list with no filter on: no view takes its place.
+No view takes the list's place: **Threads** and `g` then `t` return to the list as you left it, and
+on the list open it with no filter on.
 
 A view naming a session group or a tag keeps naming it after you rename it. One naming a group or a
 tag you removed keeps that filter, whose chip says the group or tag was removed, and keeps no
@@ -1001,13 +1022,14 @@ They act only while focus is outside a text field, an open menu and a dialog, an
 Alt or Cmd held unless the key needs it; AltGr, which types a key such as `]` on many keyboards,
 counts as none for the punctuation it types, though Ctrl and Alt with a letter, a digit or a key
 that types nothing, such as Esc, never act. The keys the table lists for a field, such as the
-composer's, are the exception: they act within those text fields. On a phone without a keyboard
-nothing changes. Press `?` anywhere to list them all.
+composer's, and for the list's head are the exception: they act within those text fields and on
+those controls, its pick lists included. On a phone without a keyboard nothing changes. Press `?`
+anywhere to list them all.
 
 | Where           | Key                             | What it does                                                                                                                                                                                |
 | --------------- | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Anywhere        | `?`                             | Lists the shortcuts                                                                                                                                                                         |
-| Anywhere        | `g` then `t`, `s` or `,`        | Goes to Threads, Sessions or Settings, the second key within 1.5 seconds; any other key after `g`, as after `z`, does what it does alone                                                    |
+| Anywhere        | `g` then `t`, `s` or `,`        | Goes to Threads, Sessions or Settings, Threads and Sessions as you left them, the second key within 1.5 seconds; any other key after `g`, as after `z`, does what it does alone             |
 | Anywhere        | `g` then `v`                    | Opens **Saved views**, going to the thread list first where it is not on screen                                                                                                             |
 | The thread list | `j` and `k`, or `Down` and `Up` | Moves to the next or previous thread or header shown, stopping at either end                                                                                                                |
 | The thread list | `l` or `Right`                  | Unfolds the header that has focus, or once unfolded, moves to the first thing under it                                                                                                      |
@@ -1022,6 +1044,7 @@ nothing changes. Press `?` anywhere to list them all.
 | The thread list | `f`                             | Opens **Filters**                                                                                                                                                                           |
 | The thread list | `s`                             | Puts focus on the order, opening its choices where the browser can                                                                                                                          |
 | The thread list | `b`                             | Puts focus on the grouping, opening its choices where the browser can                                                                                                                       |
+| A list's head   | `Esc`                           | Puts focus back on the list, on the thread, session, or header that last had focus there; in the thread list's open search field, closes it                                                 |
 | A thread        | `u` or `Esc`                    | Returns to the thread list; held, it acts once, so `Esc` held in a field leaves the field and stays on the thread                                                                           |
 | A thread        | `r`                             | Puts focus in the composer's message box                                                                                                                                                    |
 | A thread        | `e`                             | **Archive all**, then where **Auto-advance** says; while an ask is open to you, says why it waits                                                                                           |

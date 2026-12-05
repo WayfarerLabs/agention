@@ -5,14 +5,17 @@
 // under it folded, moves down to a thread or a session and opens it beside
 // the list, folds back up to the top, and unfolds the whole list again, by
 // key and by pointer; a header that arrives after Fold all arrives folded;
-// on a header, x and U change nothing; and beside the list, the arrows
-// scroll the thread and h folds nothing.
+// on a header, x and U change nothing; beside the list, the arrows scroll
+// the thread and h folds nothing; from the list's head, Escape and a pick
+// give focus back to the list, while the arrows browsing a closed pick list
+// keep it there; and on a phone, the one button folding or unfolding the
+// whole list leaves the count on the chips' line.
 import type { BrowserContext, Page, Request } from "@playwright/test";
 import type { PublicKey, WriteResult } from "@wayfarerlabs/agention-api";
 import { registrationCode } from "@wayfarerlabs/agention-api/registration-code";
 import { Agent, callWithKey } from "./agent.ts";
 import { signIn, threads } from "./files.ts";
-import { type Agention, approve, expect, test } from "./fixtures.ts";
+import { type Agention, approve, expect, resize, test, totalAtRight } from "./fixtures.ts";
 
 test.describe.configure({ mode: "serial" });
 
@@ -229,14 +232,84 @@ test("the thread list folds whole, and opens again a level at a time, by key and
   await expect(header("Agent deployer Session main")).toHaveAttribute("aria-expanded", "false");
   await expect(header("Agent reviewer Session main")).toHaveAttribute("aria-expanded", "false");
 
-  // With a pointer, the controls do the same. Written last, deployer's
-  // thread put no group first.
-  await list.getByRole("button", { name: "Unfold all", exact: true }).click();
-  await expect(list.locator("li.thread-row")).toHaveCount(5);
+  // With a pointer, the one button does the same: Fold all while a header
+  // is unfolded, as No group is, and Unfold all once every one is folded.
+  // Written last, deployer's thread put no group first.
   await list.getByRole("button", { name: "Fold all", exact: true }).click();
   expect(await shownHeaders()).toEqual(["No group", "Group Work"]);
   await list.getByRole("button", { name: "Unfold all", exact: true }).click();
   await expect(list.locator("li.thread-row")).toHaveCount(5);
+  await expect(list.getByRole("button", { name: "Fold all", exact: true })).toBeVisible();
+});
+
+test("the list's head gives focus back to the list on Escape and after a pick, but not as the arrows browse a closed pick list", async () => {
+  await page.goto("/?group=session_group");
+  const list = page.getByRole("region", { name: "Thread list" });
+  const rowLink = (title: string) =>
+    list.getByRole("link", { name: new RegExp(`^#\\d+ ${title}`) });
+  const grouping = list.getByRole("combobox", { name: "Group" });
+  await expect(rowLink("Alpha one")).toBeVisible();
+  await rowLink("Alpha one").focus();
+  await list.getByRole("button", { name: /^Filters/ }).focus();
+  await press("Escape");
+  await expect(rowLink("Alpha one")).toBeFocused();
+
+  // In Chromium on Linux, as on Windows, an arrow on the closed select
+  // chooses the next option at once: focus stays, so the arrows go on.
+  await grouping.focus();
+  await press("ArrowDown");
+  await expect(page).toHaveURL(/\?group=session$/);
+  await expect(rowLink("Alpha one")).toBeVisible();
+  await expect(grouping).toBeFocused();
+  await press("ArrowDown");
+  await expect(page).toHaveURL(/\?group=topic$/);
+  await expect(grouping).toBeFocused();
+  await press("Escape");
+  await expect(rowLink("Alpha one")).toBeFocused();
+
+  // A pick, made with focus on the pick list as a click or a tap puts it,
+  // returns focus once the list picked shows.
+  await grouping.focus();
+  await grouping.selectOption("Agent");
+  await expect(page).toHaveURL(/\?group=agent$/);
+  await expect(rowLink("Alpha one")).toBeFocused();
+  const sort = list.getByRole("combobox", { name: "Sort" });
+  await sort.focus();
+  await sort.selectOption("Created");
+  await expect(page).toHaveURL(/\?sort=created&group=agent$/);
+  await expect(rowLink("Alpha one")).toBeFocused();
+});
+
+test("on a phone, down to the narrowest, the one button folding the list keeps the count on the chips' line, and the Sessions tab's head on one row", async () => {
+  const wide = page.viewportSize() ?? { width: 1280, height: 800 };
+  const row = page.locator(".filter-row");
+  const end = row.locator(".list-end");
+  try {
+    // Where two buttons stood, the count, with the button before it, wrapped
+    // to a line of its own beside one chip at 320 pixels and two at 390.
+    for (const [width, address] of [
+      [320, "/?unread=true&group=session"],
+      [390, "/?search=one&unread=true&group=session"],
+    ] as const) {
+      await resize(page, { width, height: 844 });
+      await page.goto(address);
+      await expect(end.getByRole("button", { name: /^(Fold|Unfold) all$/ })).toHaveCount(1);
+      await totalAtRight(row, row.locator(".chip").first());
+    }
+    const head = page.locator(".list-head");
+    for (const width of [320, 390]) {
+      await resize(page, { width, height: 844 });
+      await page.goto("/sessions?sort=alphabetic");
+      await expect(head.getByRole("button", { name: /^(Fold|Unfold) all$/ })).toHaveCount(1);
+      const tops = await head
+        .locator(".icon-control")
+        .evaluateAll((controls) => controls.map((each) => each.getBoundingClientRect().top));
+      expect(tops).toHaveLength(4);
+      expect(new Set(tops).size).toBe(1);
+    }
+  } finally {
+    await resize(page, wide);
+  }
 });
 
 test("the Sessions tab folds whole, and opens again down to a session's row, by key and by pointer", async () => {

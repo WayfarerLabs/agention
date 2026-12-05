@@ -43,10 +43,12 @@ without a pointer or tabbing to the header's button.
 ### Folding a whole list
 
 - **F1.** The thread list, grouped, and the Sessions tab, grouped by **Group** or **Agent**, each
-  offer **Fold all** and **Unfold all**, which fold or unfold every header of the list's tree, at
-  every level: the thread list's group, session, topic, and agent headers, and the Sessions tab's
-  groups and agents (ruling 1). The Sessions tab's **Waiting for approval**, which holds what needs
-  the operator now, and any fold outside the tree keep their own state.
+  offer **Fold all** and **Unfold all** as one button that shows **Fold all** while any header of
+  the tree is unfolded and **Unfold all** once every one is folded (ruling 6), which fold or unfold
+  every header of the list's tree, at every level: the thread list's group, session, topic, and
+  agent headers, and the Sessions tab's groups and agents (ruling 1). The Sessions tab's **Waiting
+  for approval**, which holds what needs the operator now, and any fold outside the tree keep their
+  own state.
 - **F2.** After **Fold all**, a header that arrives later, as the list loads more or a new group,
   agent, or session appears, arrives folded, and after **Unfold all** unfolded, until the operator
   folds or unfolds it on its own. Unfolding one header after **Fold all** shows the headers under it
@@ -149,3 +151,8 @@ Answers in Agention (thread 436 of `agention-claude/agention-claude`, 2026-12-03
 5. On K7, 2026-12-04: "Mark the selection (Recommended)" for "With threads selected and focus on a
    group header, should I and U mark the selected threads?", the recommendation reading "As the
    build does now; nothing selected means nothing happens on a header."
+6. On the staging check, 2026-12-05, in thread 421, verbatim: "My only other complaint is that the
+   fold and unfold buttons are quite large on mobile and seem to force another row. Maybe this is a
+   toggle? I think fold all is more valuable that unfold all. So maybe if anything is unfolded, the
+   button is fold all. Then if everything is folded, it's unfold all? It should visually toggle."
+   This replaces the two buttons of ruling 4's placement with one.

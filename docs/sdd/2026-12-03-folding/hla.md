@@ -16,7 +16,7 @@ and the arrows standing in for the letters.
 | What a browser keeps      | Per storage key, a default (folded or not) and the names that differ from it |
 | Fold all and unfold all   | Set the default for the tree's keys and clear their exceptions               |
 | Keeping old folds         | A kept set is the names folded, the exceptions to an unfolded default        |
-| The controls              | Two icon buttons: the thread list's count row, the Sessions tab's head       |
+| The controls              | One icon button: the thread list's count row, the Sessions tab's head        |
 | Moving through a list     | One ordered set of stops read from the page: headers and rows                |
 | The current stop          | The header or row holding focus; elsewhere, the open row as today            |
 | Folding from the keyboard | The stop's header button, by its `aria-expanded`; the parent by its `Fold`   |
@@ -50,19 +50,21 @@ changes.
 
 ## The controls
 
-**Fold all** and **Unfold all** are two icon buttons, with the icons Material calls `unfold_less`
-and `unfold_more` and their names as tooltips, shown while the list has a tree: the thread list
-grouped any way, and the Sessions tab grouped by **Group** or **Agent**. They take effect at once
-and are kept with the folds.
+**Fold all** and **Unfold all** are one icon button (FRD ruling 6): **Fold all**, with the icon
+Material calls `unfold_less`, while any header of the tree is unfolded, and **Unfold all**, with
+`unfold_more`, once every one is folded, its name its tooltip and accessible name. **Waiting for
+approval** and folds outside the tree do not count. It shows while the list has a tree: the thread
+list grouped any way, and the Sessions tab grouped by **Group** or **Agent**. It takes effect at
+once and is kept with the folds; the same element stays, so focus stays on it as it turns.
 
-- **The thread list** puts them in the row just above the first header, before the count of threads
-  at its right end, wherever the count shows: beside the chips by touch, beside **Select all** with
-  a pointer. That row wraps by design; at a phone's width with chips on, the buttons and the count
-  take a line of their own. Its head has no room: its one row of icons is measured to fit a phone
-  320 pixels wide by touch, with words from 44rem, and browser tests hold both (`styles.css`
-  `.list-head`, `operator.spec.ts`).
+- **The thread list** puts it in the row just above the first header, before the count of threads at
+  its right end, wherever the count shows: beside the chips by touch, beside **Select all** with a
+  pointer. That row wraps by design; one button keeps the count on the chips' line at a phone's
+  width where two pushed it onto a line of its own. Its head has no room: its one row of icons is
+  measured to fit a phone 320 pixels wide by touch, with words from 44rem, and browser tests hold
+  both (`styles.css` `.list-head`, `operator.spec.ts`).
 - **The Sessions tab**, whose head holds only **Sort** and **Group**, puts them in its head beside
-  **Group**, as `HeadButton`s with their icons alone.
+  **Group**, as a `HeadButton` with its icon alone.
 
 ## The keyboard
 

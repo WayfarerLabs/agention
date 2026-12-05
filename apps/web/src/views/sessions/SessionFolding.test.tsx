@@ -1,6 +1,7 @@
 import type { GroupsAndTags, SessionsPage, SessionSummary } from "@wayfarerlabs/agention-api";
-import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { navigate } from "../../router.tsx";
 import { FakeApi, registration, renderAt, sessionSummary } from "../../test-support.tsx";
 
 // The sessions view folded whole and moved through by key: Waiting for
@@ -155,6 +156,74 @@ describe("moving through the sessions", () => {
   });
 });
 
+describe("the sessions' head", () => {
+  const head = () => document.querySelector<HTMLElement>(".list-head") as HTMLElement;
+  const side = () => screen.getByRole("link", { name: /^Session (builder\/)?side$/ });
+
+  it("leaves for the row that last had focus with Escape, and after a pick, but not as keys browse a pick list", async () => {
+    await open();
+    side().focus();
+    const grouping = within(head()).getByRole<HTMLSelectElement>("combobox", { name: "Group" });
+    const sorting = within(head()).getByRole<HTMLSelectElement>("combobox", { name: "Sort" });
+    grouping.focus();
+    expect(press("Escape")).toBe(false);
+    expect(document.activeElement).toBe(side());
+    sorting.focus();
+    fireEvent.change(sorting, { target: { value: "alphabetic" } });
+    await waitFor(() => expect(window.location.search).toBe("?sort=alphabetic"));
+    await waitFor(() => expect(document.activeElement).toBe(side()));
+    grouping.focus();
+    fireEvent.keyDown(grouping, { key: "ArrowDown" });
+    fireEvent.change(grouping, { target: { value: "agent" } });
+    await waitFor(() => expect(window.location.search).toBe("?group=agent"));
+    expect(document.activeElement).toBe(grouping);
+    fireEvent.keyUp(grouping, { key: "ArrowDown" });
+    press("Escape");
+    expect(document.activeElement).toBe(side());
+  });
+
+  it("tells apart headers whose folds share a name under different keys as it puts focus back", async () => {
+    // An agent named waiting, as Waiting for approval's fold is, and one
+    // named none, as No group's is, each with a session in no group.
+    api.on("GET", "/sessions", {
+      body: {
+        agents: [
+          ...agents,
+          { agent: "waiting", tags: [], sessions: [session("main")], truncated: false },
+          { agent: "none", tags: [], sessions: [session("main")], truncated: false },
+        ],
+      },
+    });
+    api.on("GET", "/groups-and-tags", { body: known });
+    renderAt("/sessions");
+    await screen.findByRole("button", { name: "Waiting for approval" });
+    await screen.findByRole("button", { name: "Agent waiting" });
+    const grouping = () =>
+      within(head()).getByRole<HTMLSelectElement>("combobox", { name: "Group" });
+    header("Agent waiting").focus();
+    grouping().focus();
+    fireEvent.change(grouping(), { target: { value: "agent" } });
+    await waitFor(() => expect(window.location.search).toBe("?group=agent"));
+    await waitFor(() => expect(at()).toBe("Agent waiting"));
+    header("Agent none").focus();
+    grouping().focus();
+    fireEvent.change(grouping(), { target: { value: "session_group" } });
+    // Grouping by Group keeps the agents' alphabetic order.
+    await waitFor(() => expect(window.location.search).toBe("?sort=alphabetic"));
+    await waitFor(() => expect(at()).toBe("Agent none"));
+  });
+
+  it("puts focus back on the header that had it after a pick of the sort", async () => {
+    await open("/sessions?group=agent");
+    header("Agent reviewer").focus();
+    const sorting = within(head()).getByRole<HTMLSelectElement>("combobox", { name: "Sort" });
+    sorting.focus();
+    fireEvent.change(sorting, { target: { value: "registered" } });
+    await waitFor(() => expect(window.location.search).toBe("?group=agent&sort=registered"));
+    await waitFor(() => expect(at()).toBe("Agent reviewer"));
+  });
+});
+
 describe("folding the sessions whole", () => {
   it("folds every group and agent, Waiting for approval keeping its state, and focus moving to the group that held it", async () => {
     await open();
@@ -189,6 +258,48 @@ describe("folding the sessions whole", () => {
     fireEvent.click(header("Fold all"));
     expect(at()).toBe(registrationRow);
     expect(expanded("Group Billing")).toBe(false);
+  });
+
+  it("turns its one button to Unfold all once every group and agent is folded, whatever Waiting for approval holds, and back once one is unfolded", async () => {
+    await open();
+    const button = () => screen.getByRole("button", { name: /^(Fold|Unfold) all$/ });
+    const toggle = button();
+    expect(toggle.getAttribute("aria-label")).toBe("Fold all");
+    // Waiting for approval folded or not changes nothing.
+    fireEvent.click(header("Waiting for approval"));
+    expect(toggle.getAttribute("aria-label")).toBe("Fold all");
+    fireEvent.click(toggle);
+    expect(button()).toBe(toggle);
+    expect(toggle.getAttribute("aria-label")).toBe("Unfold all");
+    expect(stops()).toEqual(["Waiting for approval", "Group Billing", "No group"]);
+    fireEvent.click(header("Waiting for approval"));
+    expect(toggle.getAttribute("aria-label")).toBe("Unfold all");
+    // A group unfolded turns it back, and so does an agent unfolded within
+    // it, though the group folds again over it.
+    fireEvent.click(header("Group Billing"));
+    expect(toggle.getAttribute("aria-label")).toBe("Fold all");
+    fireEvent.click(header("Agent builder"));
+    fireEvent.click(header("Group Billing"));
+    expect(toggle.getAttribute("aria-label")).toBe("Fold all");
+    fireEvent.click(header("Group Billing"));
+    fireEvent.click(header("Agent builder"));
+    fireEvent.click(header("Group Billing"));
+    expect(toggle.getAttribute("aria-label")).toBe("Unfold all");
+    fireEvent.click(toggle);
+    expect(stops()).toEqual(everything);
+    expect(toggle.getAttribute("aria-label")).toBe("Fold all");
+  });
+
+  it("counts only the headers of the grouping shown, so a group unfolded before grouping by agent leaves Unfold all", async () => {
+    await open();
+    const button = () => screen.getByRole("button", { name: /^(Fold|Unfold) all$/ });
+    fireEvent.click(button());
+    fireEvent.click(header("Group Billing"));
+    expect(button().getAttribute("aria-label")).toBe("Fold all");
+    act(() => navigate("/sessions?group=agent", { replace: true }));
+    await screen.findByRole("button", { name: "Agent reviewer" });
+    expect(screen.queryByRole("button", { name: "Group Billing" })).toBeNull();
+    expect(button().getAttribute("aria-label")).toBe("Unfold all");
   });
 
   it("folds the agents grouped by agent, and offers no Fold all grouped by session, where z then m does nothing", async () => {

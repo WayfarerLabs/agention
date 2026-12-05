@@ -89,6 +89,10 @@ function subscribe(onChange: () => void): () => void {
 
 const currentPath = () => window.location.pathname + window.location.search;
 
+// followNavigation runs run each time the page follows a navigation, until
+// the returned function takes it away.
+export const followNavigation = subscribe;
+
 // afterNextNavigation runs run once, as the page next follows a navigation.
 export function afterNextNavigation(run: () => void): void {
   window.addEventListener(navigated, run, { once: true });

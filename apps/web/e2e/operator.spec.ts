@@ -844,8 +844,8 @@ test("at a phone's width, down to the narrowest, the list's head holds its icons
     await resize(page, { width, height: 844 });
     await expect(page.getByRole("button", { name: /^Filters, 2 on$/ })).toBeVisible();
     // By touch, the count stands at the right end of the chips' row, with
-    // Fold all and Unfold all before it, the three wrapping together to a
-    // line of their own where the chips leave them no room.
+    // the button folding or unfolding the list before it, the two wrapping
+    // together to a line of their own where the chips leave them no room.
     await totalAtRight(
       page.locator(".filter-row"),
       page.locator(".filter-row").getByRole("button", { name: "Fold all", exact: true }),
@@ -1640,14 +1640,18 @@ test("the sessions view moves its groups in their manual order, and groups and s
   await page.goBack();
   await expect(page).toHaveURL(/\/sessions\?group=session&reverse=true$/);
   await expect(page.getByRole("combobox", { name: "Group" })).toHaveValue("session");
-  // Ops goes again, in Settings, leaving deployer/main in no group, and the
-  // Sessions tab opens on its default arrangement.
+  // Ops goes again, in Settings, leaving deployer/main in no group. The
+  // Sessions tab returns to the arrangement as left, and on the tab, opens
+  // its default arrangement.
   await page.getByRole("link", { name: "Settings" }).click();
   await page.getByRole("link", { name: "Groups and tags" }).click();
   const ops = page.getByRole("article", { name: "Group Ops" });
   await ops.getByRole("button", { name: "Remove" }).click();
   await ops.getByRole("button", { name: "Remove this group" }).click();
   await expect(ops).toHaveCount(0);
+  await page.getByRole("link", { name: /^Sessions/ }).click();
+  await expect(page).toHaveURL(/\/sessions\?group=session&reverse=true$/);
+  await expect(page.getByRole("combobox", { name: "Group" })).toHaveValue("session");
   await page.getByRole("link", { name: /^Sessions/ }).click();
   await expect(page).toHaveURL(/\/sessions$/);
   await expect(page.getByRole("button", { name: /^No group/ })).toBeVisible();
