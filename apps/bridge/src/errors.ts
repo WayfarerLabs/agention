@@ -28,6 +28,13 @@ export class BridgeError extends Error {
   override name = "BridgeError";
 }
 
+// AnswerTooLargeError is a BridgeError raised when a non-file HTTP answer
+// exceeds the raw response size bound; answerThatFits catches it on paginated
+// reads to ask for a smaller page before failing.
+export class AnswerTooLargeError extends BridgeError {
+  override name = "AnswerTooLargeError";
+}
+
 // detailOf names a failure of Node's, such as a file's or a connection's, by
 // its code, else its message, for a BridgeError to give in brackets.
 export function detailOf(error: unknown): string {

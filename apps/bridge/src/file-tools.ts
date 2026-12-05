@@ -228,7 +228,15 @@ export function registerFileTools(
           message: "This image is too large to show here; read the file at path.",
         };
       }
-      const bytes = readFileSync(fetched);
+      let bytes: Buffer;
+      try {
+        bytes = readFileSync(fetched);
+      } catch (error) {
+        throw new BridgeError(
+          `The fetched file at ${fetched} could not be read (${detailOf(error)}); call file_get ` +
+            "again.",
+        );
+      }
       if (!signature(bytes)) {
         return answer;
       }

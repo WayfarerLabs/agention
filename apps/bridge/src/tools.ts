@@ -503,7 +503,7 @@ export function registerTools(server: McpServer, connection: Connection): void {
       const timer = setTimeout(
         () => budget.abort(new DOMException("The wait's budget ran out.", "TimeoutError")),
         input.wait_seconds * 1000 + answerTimeout,
-      );
+      ).unref();
       const call = AbortSignal.any([signal, budget.signal]);
       let nextWait = input.wait_seconds;
       try {
@@ -589,7 +589,7 @@ function pause(milliseconds: number, signal: AbortSignal): Promise<void> {
       signal.removeEventListener("abort", end);
       resolve();
     };
-    const timer = setTimeout(end, milliseconds);
+    const timer = setTimeout(end, milliseconds).unref();
     signal.addEventListener("abort", end);
   });
 }

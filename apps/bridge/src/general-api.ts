@@ -10,12 +10,18 @@ import packageJson from "../package.json" with { type: "json" };
 import type { FileHandle } from "node:fs/promises";
 import type { ClientRequest, IncomingMessage, OutgoingHttpHeaders } from "node:http";
 import { Agent, request as httpsRequest, type RequestOptions } from "node:https";
-import { type Duplex, Transform, type Writable } from "node:stream";
-import { text as readText } from "node:stream/consumers";
+import { type Duplex, type Readable, Transform, type Writable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import type { TLSSocket } from "node:tls";
 import { type ConnectAddress, formatAddress } from "./connect-address.ts";
-import { ApiFailure, BridgeError, detailOf, operatorProblem, settingProblem } from "./errors.ts";
+import {
+  AnswerTooLargeError,
+  ApiFailure,
+  BridgeError,
+  detailOf,
+  operatorProblem,
+  settingProblem,
+} from "./errors.ts";
 import type { SessionKey } from "./key-file.ts";
 
 // How long a token the bridge mints stays valid. The server accepts a token
@@ -42,6 +48,11 @@ export const transferIdle = 30_000;
 // taken the bytes, which may be megabytes the server has still to receive.
 // So an upload's answer has answerTimeout and the file's size at this rate.
 export const uploadDrainFloor = 64 * 1024;
+
+// The most bytes one non-file HTTP answer may take, bounding bridge memory if
+// AGENTION_URL points elsewhere or a large multi-message page exceeds it;
+// paginated reads (answerThatFits) retry with a smaller page size when hit.
+export const maxAnswerBytes = 32 * 1024 * 1024;
 
 // uploadAnswerTimeout is how long an upload's answer has to arrive once its
 // bytes are written.
@@ -174,9 +185,12 @@ export class GeneralApi {
         url,
         { method: request.method, headers, signal: AbortSignal.any(signals) },
         (outgoing) => outgoing.end(sent),
-        answerOf,
+        (response) => this.#answerOf(response),
       );
     } catch (error) {
+      if (error instanceof BridgeError) {
+        throw error;
+      }
       throw this.#unreachable(error, request.signal, watchdog.expired);
     } finally {
       watchdog.stop();
@@ -196,6 +210,9 @@ export class GeneralApi {
     const watchdog = new Watchdog();
     const signals = [watchdog.signal, ...(upload.signal === undefined ? [] : [upload.signal])];
     let changed = false;
+    let requestEnded = false;
+    let readFailure: unknown;
+    let source: Readable | undefined;
     const sent = (): void => watchdog.arm(uploadAnswerTimeout(upload.size), "answer");
     const send = (outgoing: ClientRequest): void => {
       watchdog.arm(transferIdle, "stalled");
@@ -217,12 +234,23 @@ export class GeneralApi {
           done(changed ? new Error("the file shrank while it was read") : null);
         },
       });
-      const source = upload.file.createReadStream({
+      const stream = upload.file.createReadStream({
         start: 0,
         end: upload.size - 1,
         autoClose: false,
       });
-      pipeline(source, counted, outgoing).then(sent, () => undefined);
+      source = stream;
+      const markEnded = () => {
+        requestEnded = true;
+      };
+      outgoing.once("error", markEnded);
+      outgoing.once("close", markEnded);
+      stream.once("error", (error) => {
+        if (!requestEnded) {
+          readFailure = error;
+        }
+      });
+      pipeline(stream, counted, outgoing).then(sent, () => undefined);
     };
     let answer: Answer;
     try {
@@ -230,7 +258,7 @@ export class GeneralApi {
         url,
         { method: "POST", headers, signal: AbortSignal.any(signals) },
         send,
-        answerOf,
+        (response) => this.#answerOf(response),
       );
     } catch (error) {
       if (changed) {
@@ -239,9 +267,20 @@ export class GeneralApi {
             "once it stops changing.",
         );
       }
+      if (error instanceof BridgeError) {
+        throw error;
+      }
+      if (readFailure !== undefined) {
+        throw new BridgeError(
+          `The file could not be read (${detailOf(readFailure)}); check that it is still ` +
+            "readable and try again.",
+        );
+      }
       throw this.#unreachable(error, upload.signal, watchdog.expired);
     } finally {
       watchdog.stop();
+      // Consumes the caller's FileHandle by closing the underlying read stream.
+      source?.destroy();
     }
     return this.#answer(answer).body;
   }
@@ -268,19 +307,25 @@ export class GeneralApi {
     const receive = async (response: IncomingMessage): Promise<Answer | Downloaded> => {
       const status = response.statusCode ?? 0;
       if (status < 200 || status >= 300) {
-        return answerOf(response);
+        return this.#answerOf(response);
       }
-      this.#requireVersion(versionOf(response));
+      try {
+        this.#requireVersion(versionOf(response));
+      } catch (error) {
+        response.destroy();
+        throw error;
+      }
       // Agention's server states a file's length, which Node then holds the
       // body to, and serves none larger than a file may be. Nothing of an
       // answer that does otherwise is written, so a server at the wrong
       // origin cannot fill the disk.
       const stated = response.headers["content-length"];
-      if (stated === undefined || Number(stated) > maxFileBytes) {
+      const statedBytes = stated !== undefined && /^\d+$/.test(stated) ? Number(stated) : undefined;
+      if (statedBytes === undefined || statedBytes > maxFileBytes) {
         response.destroy();
         throw operatorProblem(
           `The server at ${this.origin} answered with a file ` +
-            `${stated === undefined ? "without stating its length" : "larger than a file may be"}, ` +
+            `${statedBytes === undefined ? "without stating a valid length" : "larger than a file may be"}, ` +
             "which an Agention server never does",
           "check that AGENTION_URL is the Agention server's origin and that nothing on the way " +
             `changes its answers, ${restartAfterURL}`,
@@ -509,6 +554,42 @@ export class GeneralApi {
       `check that it is running and that AGENTION_URL is its origin, ${restartAfterURL}`,
     );
   }
+
+  // answerOf reads a non-file response body up to maxAnswerBytes so a
+  // misconfigured origin, proxy, or oversized page cannot exhaust bridge
+  // memory. Paginated reads catch AnswerTooLargeError to shrink the page.
+  async #answerOf(response: IncomingMessage): Promise<Answer> {
+    const tooLarge = () =>
+      new AnswerTooLargeError(
+        operatorProblem(
+          `The server at ${this.origin} answered with a body larger than ` +
+            `${maxAnswerBytes / 1024 ** 2} MiB`,
+          "check that AGENTION_URL is the Agention server's origin and that nothing on the way " +
+            `changes its answers, ${restartAfterURL}`,
+        ).message,
+      );
+    const stated = response.headers["content-length"];
+    if (stated !== undefined && /^\d+$/.test(stated) && Number(stated) > maxAnswerBytes) {
+      response.destroy();
+      throw tooLarge();
+    }
+    const chunks: Buffer[] = [];
+    let total = 0;
+    for await (const chunk of response) {
+      const piece = chunk as Buffer;
+      total += piece.length;
+      if (total > maxAnswerBytes) {
+        response.destroy();
+        throw tooLarge();
+      }
+      chunks.push(piece);
+    }
+    return {
+      status: response.statusCode ?? 0,
+      version: versionOf(response),
+      text: Buffer.concat(chunks, total).toString("utf8"),
+    };
+  }
 }
 
 // An answer that is not a file's bytes: its status, the general API version
@@ -532,11 +613,6 @@ function versionOf(response: IncomingMessage): string | undefined {
   return typeof stated === "string" ? stated : undefined;
 }
 
-async function answerOf(response: IncomingMessage): Promise<Answer> {
-  const text = await readText(response);
-  return { status: response.statusCode ?? 0, version: versionOf(response), text };
-}
-
 // The limits a request runs under: the time its answer has to arrive, and
 // the time a transfer's bytes may stop moving.
 type Limit = "answer" | "stalled";
@@ -544,10 +620,12 @@ type Limit = "answer" | "stalled";
 // Watchdog aborts its signal once the limit it was last armed with runs out,
 // and says which limit that was. A transfer re-arms it as its bytes move. Its
 // timer never holds the process open, so a bridge whose host has gone exits
-// even while a call waits.
+// even while a call waits. Once stopped, late re-arms from tearing-down
+// streams are ignored.
 class Watchdog {
   readonly #controller = new AbortController();
   #timer: NodeJS.Timeout | undefined;
+  #stopped = false;
   expired: Limit | undefined;
 
   get signal(): AbortSignal {
@@ -555,6 +633,9 @@ class Watchdog {
   }
 
   arm(milliseconds: number, limit: Limit): void {
+    if (this.#stopped) {
+      return;
+    }
     clearTimeout(this.#timer);
     this.#timer = setTimeout(() => {
       this.expired = limit;
@@ -563,6 +644,7 @@ class Watchdog {
   }
 
   stop(): void {
+    this.#stopped = true;
     clearTimeout(this.#timer);
   }
 }
@@ -607,7 +689,7 @@ class OriginAgent extends Agent {
     const timer = setTimeout(
       () => socket.destroy(Object.assign(new Error("ETIMEDOUT"), { code: "ETIMEDOUT" })),
       connectTimeout,
-    );
+    ).unref();
     const stop = () => clearTimeout(timer);
     socket.once("secureConnect", stop).once("close", stop);
     return socket;
