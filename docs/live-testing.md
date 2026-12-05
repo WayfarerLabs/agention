@@ -284,8 +284,10 @@ disagreement is the finding.
   list filtered by it, alone from a message or the thread's fold and added to the list on screen
   from a row, but selecting the row in its place when held by touch, and when tapped while a touch
   selection is under way, the forge link beside a message's or the fold's entry opening the forge's
-  page in a new tab, and the filter sheet's **Pull request** and **Branch** with their counts,
-  chips, and the address, on a phone's width too; and settled threads: the composer's **Settle the
+  page in a new tab, the filter sheet's **Pull request** and **Branch** with their counts, chips,
+  and the address, and the git control in the composer and the New Thread sheet, adding a pasted URL
+  or a short form, saying why it refuses one, and **Remove**, to a reply or a new thread naming a
+  pull request alone, on a phone's width too; and settled threads: the composer's **Settle the
   thread**, refused before sending without text and by the server with an ask open, shown at the
   toggle with the draft kept, and loaded by an edit or a change of answers of a settling message;
   the message's **Settled the thread**; the thread's head showing the **Settled** flag, who settled

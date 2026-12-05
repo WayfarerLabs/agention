@@ -81,6 +81,6 @@
 
 ## Closeout
 
-- [ ] Load-bearing content promoted to architecture, the operator guide, the security model and the
-      skill; no permanent doc points into this directory.
-- [ ] `locked.md` written.
+- [x] Load-bearing content promoted to architecture, the operator guide, the security model and the
+      skill; no permanent doc points into this directory. (#291)
+- [x] `locked.md` written. (#291)

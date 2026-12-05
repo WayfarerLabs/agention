@@ -465,8 +465,8 @@ first release more than 30 days after the one that numbered them.
   requests and branches**, folded, with how many there are, listing each once, pull requests and
   then branches, each the most recently named first. Each short form opens the thread list narrowed
   to it alone, with no other filter on, so it shows every session's threads that name it, in the
-  order and grouping you left the list in, as the thread's agent, session, and topic do. When the
-  agent gave its URL, a small link beside it opens its page on GitHub in a new tab, followed by the
+  order and grouping you left the list in, as the thread's agent, session, and topic do. When its
+  writer gave its URL, a small link beside it opens its page on GitHub in a new tab, followed by the
   site's name. A replaced message keeps its own, but they leave the thread's list unless its
   replacement names them again. They are what the writer declared: Agention never contacts GitHub,
   so a link says nothing about whether the pull request is open, merged, or still exists, which the
