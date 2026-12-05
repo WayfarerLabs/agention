@@ -2777,11 +2777,11 @@ so focus in the sessions' **Waiting for approval**, which it leaves open, stays 
 After a navigation the shell moves focus to where it lands (`focusLanding` in `src/components.tsx`),
 the place a view marks with `data-landing`, its heading or else the place itself: side by side the
 thread's pane, on a phone the page's content, or on returning to the list, the row of the thread
-just left (`src/views/list/beside.ts`). A landing with no heading yet, as a thread's while it loads,
-is pending: the first heading to show in it (`PageHeading`) takes focus as it shows, while focus is
-still on the landing itself or on nothing, as when the control that had it went, never from where
-the operator has put it meanwhile. Crossing the breakpoint, if it took away what held focus, moves
-focus to where a navigation lands.
+just left (`src/views/side-by-side.tsx`). A landing with no heading yet, as a thread's while it
+loads, is pending: the first heading to show in it (`PageHeading`) takes focus as it shows, while
+focus is still on the landing itself or on nothing, as when the control that had it went, never from
+where the operator has put it meanwhile. Crossing the breakpoint, if it took away what held focus,
+moves focus to where a navigation lands.
 
 A row that goes while it holds focus passes it to the page's heading, unless the list's bar owes the
 rows focus (`RowFocusOwed`, `src/views/list/focus-owed.ts`, whose comment says when).

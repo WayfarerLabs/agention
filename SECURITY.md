@@ -414,6 +414,9 @@ files in its database, so they are in every backup.
   file's address never change, so seeking a video or reopening a photo does not fetch it again on a
   phone's data plan. The price is deliberate: a file stays in that browser's cache after signing
   out, so on a shared device clear the browser's data for the server's site.
+
+### Drafts
+
 - **Drafts live on the server.** The operator's drafts, everything a reply or a new thread holds
   before it is sent, files named included, are kept in the database, so they are in every backup,
   and stay after a draft ends only as an empty row holding its revision. Only the browser session
