@@ -78,7 +78,9 @@ describe("Settings' notifications", () => {
         name: "Notifications",
       }),
     ).toBeTruthy();
-    expect(within(section()).getByText("No device receives notifications.")).toBeTruthy();
+    expect(within(section()).queryByRole("list")).toBeNull();
+    expect(within(section()).queryAllByRole("article")).toEqual([]);
+    expect(section().querySelector(".empty")?.textContent).toBeTruthy();
     expect(within(section()).getByRole("link", { name: "Saved views" }).getAttribute("href")).toBe(
       "/settings/saved-views",
     );

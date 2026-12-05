@@ -1,5 +1,4 @@
 import { readdirSync, realpathSync, writeFileSync } from "node:fs";
-import { open } from "node:fs/promises";
 import path from "node:path";
 import { maxLinks, maxUrlLength, type SessionsPage } from "@wayfarerlabs/agention-api";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -30,7 +29,9 @@ if (releases === undefined || releases === "") {
       "scripts/check-agent-compatibility.sh sets it",
   );
 }
-const versions = readdirSync(releases).sort();
+const versions = readdirSync(releases).sort((a, b) =>
+  a.localeCompare(b, undefined, { numeric: true }),
+);
 if (versions.length === 0) {
   throw new Error(`${releases} holds no installed bridge release`);
 }
@@ -174,9 +175,9 @@ async function driveEveryTool(
   const numbers = async (args: Record<string, unknown>) =>
     ((await call("thread_list", args)).threads as { id: number }[])
       .map((thread) => harness.server.fixture.numberOf(thread.id))
-      .sort();
+      .sort((a, b) => a - b);
   // The session's thread, by its number within the session, as its id.
-  const id = (number: number) => harness.threadId("builder", "main", number);
+  const id = (number: number) => harness.threadId(agent, session, number);
   // The session's status, as the operator's sessions view shows it.
   const status = async () =>
     (
@@ -355,36 +356,22 @@ async function driveEveryTool(
     size: carried.size,
   });
 
-  // A message of the agent's own carrying a file, written through the API,
+  // A message of the agent's own carrying a file, uploaded through the bridge,
   // which the bridge then replaces without keeping it: the file stays with
   // the message it replaced, and leaves the thread's totals, which count
   // the files of live messages only.
-  const { api, key } = harness.asAgent();
   const report = path.join(harness.home, "report.txt");
   writeFileSync(report, "The report.\n");
-  const file = await open(report, "r");
-  let upload: string;
-  try {
-    ({ upload } = (await api.upload(key, {
-      path: `/s/${agent}/${session}/uploads`,
-      query: { name: "report.txt" },
-      file,
-      size: (await file.stat()).size,
-      type: "text/plain",
-    })) as { upload: string });
-  } finally {
-    await file.close();
-  }
-  await api.request(key, {
-    method: "POST",
-    path: `/t/${String(id(3))}/messages`,
-    body: {
+  const { upload } = (await call("file_upload", { path: report })) as { upload: string };
+  expect(
+    await call("message_send", {
+      thread_id: id(3),
       request_id: "compat-8",
       seen_through: 2,
       text: "The report.",
       attachments: [{ upload }],
-    },
-  });
+    }),
+  ).toEqual({ thread_id: id(3), seq: 3 });
   expect(
     await call("message_send", {
       thread_id: id(3),
@@ -403,18 +390,6 @@ async function driveEveryTool(
     ],
   });
   expect((replaced.messages as object[])[1]).not.toHaveProperty("attachments");
-  const notes = path.join(harness.home, "notes.txt");
-  writeFileSync(notes, "Notes.\n");
-  const uploaded = await call("file_upload", { path: notes });
-  expect(
-    await call("message_send", {
-      thread_id: id(3),
-      request_id: "compat-10",
-      seen_through: 4,
-      text: "My notes.",
-      attachments: [{ upload: uploaded.upload }],
-    }),
-  ).toEqual({ thread_id: id(3), seq: 5 });
 
   // A status reported beside a write.
   expect(
