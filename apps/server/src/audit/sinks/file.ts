@@ -12,7 +12,6 @@ import {
   readdirSync,
   readSync,
   renameSync,
-  statSync,
   unlinkSync,
   write,
   writeSync,
@@ -213,13 +212,16 @@ export class FileSink implements Sink {
     }
   }
 
-  // atItsPath says whether the open file is still the one at the current
-  // file's path.
+  // atItsPath says whether the open file is still the regular file at the
+  // current file's path, never following a symlink.
   #atItsPath(fd: number): boolean {
     let atPath;
     try {
-      atPath = statSync(this.#current);
+      atPath = lstatSync(this.#current);
     } catch {
+      return false;
+    }
+    if (!atPath.isFile()) {
       return false;
     }
     const open = fstatSync(fd);
