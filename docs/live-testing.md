@@ -293,7 +293,9 @@ disagreement is the finding.
   they go or opening its picker, never taking focus from it, in each browser; the Threads and
   Sessions tabs, and `g` then `t` or `s`, returning from another tab to the list or the sessions as
   left, with what was open there, from a thread or a session to the list it was opened from, and
-  forgetting it all on signing out, on a phone and side by side (`docs/operator-guide.md` "Signing
+  forgetting it all on signing out, on a phone and side by side; the one button folding or unfolding
+  a whole list, on the thread list's count row and the Sessions tab's head, turning as headers fold
+  and unfold, and leaving the count on the chips' line on a phone (`docs/operator-guide.md` "Signing
   in", "Adding it to a phone or a desktop", "Voice", "Attachments" and "Approving agents";
   `docs/web-ui.md`). Real-phone passkeys, the web UI added to a phone's home screen and opening
   standalone, Send above a phone's keyboard while writing, dictation with a real provider, diagrams

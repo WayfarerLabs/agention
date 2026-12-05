@@ -1,5 +1,5 @@
 import type { ThreadSummary } from "@wayfarerlabs/agention-api";
-import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   FakeApi,
@@ -12,6 +12,7 @@ import {
   threadSummary,
   titleOf,
 } from "../../test-support.tsx";
+import { navigate } from "../../router.tsx";
 import type { ListedThread } from "./listing.ts";
 
 // The thread list, grouped, folded whole and moved through by key: its
@@ -292,6 +293,73 @@ describe("folding the list whole", () => {
     expect(stops()).toEqual(["Group Billing", "No group"]);
     fireEvent.click(header("Unfold all"));
     expect(stops()).toEqual(everything);
+  });
+
+  it("turns its one button to Unfold all once every header is folded, and back to Fold all once one is unfolded, keeping focus", async () => {
+    await openList();
+    // The one button, whichever it shows.
+    const button = () => screen.getByRole("button", { name: /^(Fold|Unfold) all$/ });
+    const toggle = button();
+    expect(toggle.getAttribute("aria-label")).toBe("Fold all");
+    toggle.focus();
+    fireEvent.click(toggle);
+    expect(stops()).toEqual(["Group Billing", "No group"]);
+    expect(button()).toBe(toggle);
+    expect(toggle.getAttribute("aria-label")).toBe("Unfold all");
+    expect(toggle.getAttribute("title")).toBe("Unfold all");
+    // Unfolding a header turns it back, and folding that header again by
+    // hand leaves every header folded once more.
+    header("Group Billing").focus();
+    press("l");
+    expect(toggle.getAttribute("aria-label")).toBe("Fold all");
+    press("h");
+    expect(toggle.getAttribute("aria-label")).toBe("Unfold all");
+    toggle.focus();
+    fireEvent.click(toggle);
+    expect(stops()).toEqual(everything);
+    expect(toggle.getAttribute("aria-label")).toBe("Fold all");
+    // z then m and z then r turn it too.
+    pressAll("z", "m");
+    expect(toggle.getAttribute("aria-label")).toBe("Unfold all");
+    pressAll("z", "r");
+    expect(toggle.getAttribute("aria-label")).toBe("Fold all");
+  });
+
+  it("turns its one button to Unfold all once every header is folded by hand", async () => {
+    await openList();
+    const button = () => screen.getByRole("button", { name: /^(Fold|Unfold) all$/ });
+    // Inner headers first, while their outer ones show them.
+    for (const name of [
+      "Agent builder Session main",
+      "Agent builder Session side",
+      "Agent reviewer Session main",
+      "Group Billing",
+    ]) {
+      fireEvent.click(header(name));
+      expect(button().getAttribute("aria-label")).toBe("Fold all");
+    }
+    fireEvent.click(header("No group"));
+    expect(button().getAttribute("aria-label")).toBe("Unfold all");
+    fireEvent.click(button());
+    expect(stops()).toEqual(everything);
+  });
+
+  it("counts only the headers the list holds, so one unfolded and then filtered out leaves Unfold all", async () => {
+    api.on("GET", "/threads", (call): Reply => {
+      const agents = call.url.searchParams.getAll("agent");
+      const kept = threads.filter((thread) => agents.length === 0 || agents.includes(thread.agent));
+      return { body: { threads: kept, total: kept.length } };
+    });
+    renderAt("/?group=session_group");
+    await screen.findByRole("heading", { name: /Review/ });
+    const button = () => screen.getByRole("button", { name: /^(Fold|Unfold) all$/ });
+    fireEvent.click(button());
+    fireEvent.click(header("No group"));
+    expect(button().getAttribute("aria-label")).toBe("Fold all");
+    act(() => navigate("/?agent=builder&group=session_group", { replace: true }));
+    await waitFor(() => expect(screen.queryByRole("button", { name: "No group" })).toBeNull());
+    await screen.findByRole("button", { name: "Agent builder Session main" });
+    expect(button().getAttribute("aria-label")).toBe("Unfold all");
   });
 
   it("keeps each grouping's folds apart, and shows no Fold all ungrouped", async () => {

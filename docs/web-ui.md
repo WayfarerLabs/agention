@@ -134,15 +134,17 @@ leaves focus on it, so the arrows go on through the choices; `Esc` then returns 
   page in the sessions view; an agent's, a topic's and a group's have none. The chevron before a
   header's name collapses everything under it or expands it again, as a click anywhere else on the
   header does but on a link. Every header starts expanded, and this browser keeps the ones you
-  collapse, for each way of grouping, a session group's however you rename it. **Fold all** and
-  **Unfold all**, two chevrons pointing together and apart, stand just before the count of threads
-  at the right end of the row above the first header, and fold or unfold every header of the list,
-  at every level, at once. A header that arrives afterwards, as the list loads more or a new group,
-  session, topic, or agent appears, arrives folded after **Fold all** and unfolded after **Unfold
-  all**, until you fold or unfold it on its own, so unfolding one header after **Fold all** shows
-  the headers under it folded, and you open the list a level at a time. This browser keeps what they
-  did with the rest of the folds, for each way of grouping. Nothing folded loads, so **Unfold all**
-  on a long list shows only what the list has loaded.
+  collapse, for each way of grouping, a session group's however you rename it. One button stands
+  just before the count of threads at the right end of the row above the first header: **Fold all**,
+  two chevrons pointing together, while any header the list holds is expanded, at any level and
+  whether or not a folded header hides it, which folds every header, at every level, at once; and
+  once every one is folded, **Unfold all**, two chevrons pointing apart, which unfolds them all. A
+  header that arrives afterwards, as the list loads more or a new group, session, topic, or agent
+  appears, arrives folded after **Fold all** and unfolded after **Unfold all**, until you fold or
+  unfold it on its own, so unfolding one header after **Fold all** shows the headers under it
+  folded, and you open the list a level at a time. This browser keeps what they did with the rest of
+  the folds, for each way of grouping. Nothing folded loads, so **Unfold all** on a long list shows
+  only what the list has loaded.
 - Every way of narrowing the list is a filter. Different filters combine, each narrowing what the
   others keep; several values chosen in one filter, such as two agents, each keep their own threads.
   **Filters** opens a sheet holding them all, each a row of choices whose first turns it off, and
@@ -214,8 +216,8 @@ leaves focus on it, so the arrows go on through the choices; `Esc` then returns 
 - At the right end of the row just above the first thread, the list says how many threads its
   filters keep, such as **143 threads**: the row holding **Select all** with a mouse or a trackpad,
   and on a touch screen, which shows **Select all** only while anything is selected, the row of
-  chips, which holds it alone while no filter is on. Grouped, **Fold all** and **Unfold all** stand
-  just before it, and the three wrap together to a line of their own where the row has no room. It
+  chips, which holds it alone while no filter is on. Grouped, **Fold all** or **Unfold all** stands
+  just before it, and the two wrap together to a line of their own where the row has no room. It
   follows the filters, and threads arriving or leaving; it says nothing while the count is not yet
   known, holding its place so nothing beside or beneath it moves, and stays while another order or
   grouping loads. The bar at the foot of the list says how many of them are shown.
@@ -856,12 +858,13 @@ From the top:
   and put it in that one's place, which changes your groups' order everywhere, as
   [Groups and tags](#groups-and-tags) does in Settings. While a move is under way, the groups take
   no other; one another browser made stale is refused, and the groups show as they are. Grouped by
-  **Group** or **Agent**, **Fold all** and **Unfold all**, beside **Group**, fold or unfold every
-  group and agent at once, as the thread list's do, those that arrive afterwards included, and this
-  browser keeps them with the folds, whichever way you group. **Waiting for approval**, which holds
-  what needs you now, keeps its own fold. Its head gives focus back to the rows as the thread list's
-  does: `Esc` on its controls, and a pick of **Sort** or **Group**, put focus on the session or
-  header that last had focus there.
+  **Group** or **Agent**, one button beside **Group** folds or unfolds every group and agent at
+  once, as the thread list's does, those that arrive afterwards included: **Fold all** while any
+  group or agent the arrangement shows is expanded, and **Unfold all** once all are folded. Its head
+  gives focus back to the rows as the thread list's does: `Esc` on its controls, and a pick of
+  **Sort** or **Group**, put focus on the session or header that last had focus there. This browser
+  keeps what it did with the folds, whichever way you group. **Waiting for approval**, which holds
+  what needs you now, keeps its own fold.
 
 ## Settings
 

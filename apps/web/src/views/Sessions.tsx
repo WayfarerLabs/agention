@@ -70,10 +70,11 @@ import { Panes, useSideBySide } from "./side-by-side.tsx";
 // sessions among them, links to those threads on the thread list, and
 // following one never folds anything; a header's chevron folds it, as a
 // click on the rest of its bar does, and while the sessions fold under
-// headers, the head's Fold all and Unfold all fold and unfold every group
-// and agent. The view reads every session and every registration waiting
-// before it shows any, so it arranges them whole. It refreshes as every view
-// does. The operator's groups and tags load beside the sessions, for their
+// headers, the head's one button folds every group and agent, Fold all,
+// while any is unfolded, and unfolds them, Unfold all, once all are folded.
+// The view reads every session and every registration waiting before it
+// shows any, so it arranges them whole. It refreshes as every view does.
+// The operator's groups and tags load beside the sessions, for their
 // colors and the groups' order; a session's group and an agent's or a
 // session's tags are picked from their options menus, each pick applied at
 // once. This browser keeps the groups and agents it folds. What a fold hides
@@ -228,7 +229,13 @@ export function Sessions({
               </p>
             ) : (
               <>
-                <SessionsHead view={view} choose={choose} whole={whole} back={back} />
+                <SessionsHead
+                  view={view}
+                  agents={agents}
+                  choose={choose}
+                  whole={whole}
+                  back={back}
+                />
                 {/* The groups and tags color the view and give the groups'
                     order, so a failed load of them says so, with a retry. */}
                 {known.failure !== undefined && (

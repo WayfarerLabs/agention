@@ -1051,9 +1051,10 @@ legend {
   text-align: end;
 }
 
-/* The count, and grouped, Fold all and Unfold all just before it, kept
-   together and pushed to the row's right end. Where the row has no room left
-   for them, they wrap as one to the right end of a line of their own. */
+/* The count, and grouped, the button folding or unfolding the list's
+   headers just before it, kept together and pushed to the row's right end.
+   Where the row has no room left for them, they wrap as one to the right end
+   of a line of their own. */
 .list-end {
   display: flex;
   flex: none;

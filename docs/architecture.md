@@ -3182,16 +3182,22 @@ the origin separating servers: choices and folds in `src/device.ts`, and copies 
   of every name folded could not say that, and would miss everything loaded after it. They take a
   list of names to leave as they were, which the sessions view gives for **Waiting for approval**,
   kept under the groups' key, so its state is written as a name differing from the new default where
-  it does. Toggling one header adds or removes its name. While the default is unfolded, the record
-  is a plain list of the names folded, the shape every key had before **Fold all**, so the names an
-  older release kept keep their meaning; after **Fold all** it is an object, `all` holding the
-  default and `except` the names unfolded since. An older release reads the object as no names,
-  every header unfolded, and its next fold writes a plain list back, dropping the default; nothing
-  worse follows. Every part of a page that folds under one key shares one record, so the folds of
-  one group never overwrite another's. The page reads a key's record from storage while anything on
-  it reads the key, and afresh once nothing does, but a record whose latest change the browser
-  refused to keep it holds until it closes, so **Fold all** pressed before the list has loaded, or
-  folding away every header that read a key, still holds where storage is full or disabled.
+  it does. The one button that does both shows **Unfold all** while every header of the tree the
+  list holds now is folded (`everyFolded`), and **Fold all** otherwise: the headers at every level,
+  folded away or not, named as the list draws them (`treeHeaders` in `src/views/list/Groups.tsx` and
+  in `src/views/sessions/SessionFolds.tsx`, the latter for the grouping on screen alone), so a
+  header kept from a list no longer on screen counts for nothing. Before the list holds any header,
+  the record's default says. Toggling one header adds or removes its name. While the default is
+  unfolded, the record is a plain list of the names folded, the shape every key had before **Fold
+  all**, so the names an older release kept keep their meaning; after **Fold all** it is an object,
+  `all` holding the default and `except` the names unfolded since. An older release reads the object
+  as no names, every header unfolded, and its next fold writes a plain list back, dropping the
+  default; nothing worse follows. Every part of a page that folds under one key shares one record,
+  so the folds of one group never overwrite another's. The page reads a key's record from storage
+  while anything on it reads the key, and afresh once nothing does, but a record whose latest change
+  the browser refused to keep it holds until it closes, so **Fold all** pressed before the list has
+  loaded, or folding away every header that read a key, still holds where storage is full or
+  disabled.
 - **Copies of drafts:** a draft the server has not yet confirmed, one for each page holding it,
   under `agention.draft-pending.<key>@<page>`, the key `t.<id>` for a thread's and
   `s.<agent>/<session>` for a new thread's, and the page a random name its draft's holder takes as

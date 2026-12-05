@@ -65,17 +65,19 @@ export interface WholeFolds {
   unfoldAll: () => void;
 }
 
-// FoldAllButtons are a list's Fold all and Unfold all, buttons of the head's
-// kind showing their icons alone, two chevrons pointing together and apart,
-// named in words, which are their tooltips: in the sessions view's head, and
-// in the thread list's row just above its first header, since its head has
-// no room. Each takes effect at once.
-export function FoldAllButtons({ foldAll, unfoldAll }: WholeFolds) {
-  return (
-    <>
-      <HeadButton icon="fold-all" name="Fold all" onClick={foldAll} />
-      <HeadButton icon="unfold-all" name="Unfold all" onClick={unfoldAll} />
-    </>
+// FoldAllButton is a list's one button folding and unfolding its whole tree,
+// of the head's kind, showing its icon alone, named in words, which are its
+// tooltip: Fold all, two chevrons pointing together, while any header of the
+// tree is unfolded, and once every one is folded (folded, as everyFolded
+// says), Unfold all, two chevrons pointing apart. It is in the sessions
+// view's head, and in the thread list's row just above its first header,
+// since its head has no room. It takes effect at once, and stays the one
+// button as it turns, so it keeps focus.
+export function FoldAllButton({ whole, folded }: { whole: WholeFolds; folded: boolean }) {
+  return folded ? (
+    <HeadButton icon="unfold-all" name="Unfold all" onClick={whole.unfoldAll} />
+  ) : (
+    <HeadButton icon="fold-all" name="Fold all" onClick={whole.foldAll} />
   );
 }
 

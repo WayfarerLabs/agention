@@ -301,6 +301,62 @@ function headsOf(groups: ThreadGroups | undefined) {
   };
 }
 
+type Heads = ReturnType<typeof headsOf>;
+
+// Where the tree branches below its top, as GroupedRows draws it and
+// treeHeaders names it: grouped by topic, a session's topics when it carries
+// two or more, as its roll-up or the rows loaded say; grouped by session
+// group, the groups when the list holds two or more, no group among them,
+// as the roll-ups or the rows loaded say, the sessions heading the list
+// otherwise, as grouped by session or by topic; and grouped by agent, an
+// agent's sessions when it has two or more, as the roll-ups or the rows
+// loaded say.
+const topicsBranch = (
+  grouping: ThreadGrouping,
+  session: SessionGroup | undefined,
+  loaded: number,
+) => grouping === "topic" && Math.max(session?.topics?.length ?? 0, loaded) >= 2;
+const groupsBranch = (grouping: ThreadGrouping, heads: Heads, loaded: number) =>
+  grouping === "session_group" && Math.max(heads.groups, loaded) >= 2;
+const sessionsBranch = (heads: Heads, agent: string, loaded: number) =>
+  Math.max(heads.sessionsOf(agent), loaded) >= 2;
+
+// treeHeaders names every header of the list's tree as GroupedRows draws it
+// for the threads loaded, at every level, folded away or not, as this
+// browser keeps their folds.
+export function treeHeaders(
+  threads: ListedThread[],
+  groups: ThreadGroups | undefined,
+  grouping: ThreadGrouping,
+): string[] {
+  const heads = headsOf(groups);
+  if (grouping === "agent") {
+    return gather(threads, (thread) => thread.agent).flatMap(([agent, held]) => {
+      const sessions = gather(held, pathOf);
+      return [
+        agentHeader(agent),
+        ...(sessionsBranch(heads, agent, sessions.length)
+          ? sessions.map(([path]) => sessionHeader(path))
+          : []),
+      ];
+    });
+  }
+  const sessionHeaders = (held: ListedThread[]) =>
+    gather(held, pathOf).flatMap(([path, inSession]) => {
+      const topics = gather(inSession, (thread) => thread.topic ?? "");
+      return [
+        sessionHeader(path),
+        ...(topicsBranch(grouping, heads.session(path), topics.length)
+          ? topics.map(([, onTopic]) => topicHeader(path, onTopic[0]?.topic))
+          : []),
+      ];
+    });
+  const sessionGroups = gather(threads, groupKeyOf);
+  return groupsBranch(grouping, heads, sessionGroups.length)
+    ? sessionGroups.flatMap(([key, held]) => [groupHeader(key), ...sessionHeaders(held)])
+    : sessionHeaders(threads);
+}
+
 const rowsOf = (threads: ListedThread[], level: FoldLevel, list: ListShown) => (
   <ul className="threads">
     {threads.map((thread) => (
@@ -332,10 +388,7 @@ export function GroupedRows({
         const [first] = inSession;
         const session = heads.session(path);
         const topics = gather(inSession, (thread) => thread.topic ?? "");
-        // Grouped by topic, a session's topics branch when it carries two or
-        // more, as its roll-up or the rows loaded say.
-        const branches =
-          grouping === "topic" && Math.max(session?.topics?.length ?? 0, topics.length) >= 2;
+        const branches = topicsBranch(grouping, session, topics.length);
         const inner = under(at);
         return (
           <GroupFold
@@ -381,11 +434,7 @@ export function GroupedRows({
         );
       });
     const sessionGroups = gather(threads, groupKeyOf);
-    // Grouped by session group, the groups branch when the list holds two or
-    // more, no group among them, as the roll-ups or the rows loaded say;
-    // with every session in one, or none in any, the sessions head the list,
-    // as they do grouped by session or by topic.
-    if (grouping !== "session_group" || Math.max(heads.groups, sessionGroups.length) < 2) {
+    if (!groupsBranch(grouping, heads, sessionGroups.length)) {
       return sessionFolds(threads, top);
     }
     return sessionGroups.map(([key, held]) => {
@@ -420,9 +469,7 @@ export function GroupedRows({
   }
   return gather(threads, (thread) => thread.agent).map(([agent, held]) => {
     const sessions = gather(held, pathOf);
-    // An agent's sessions branch when it has two or more, as the roll-ups or
-    // the rows loaded say.
-    const branches = Math.max(heads.sessionsOf(agent), sessions.length) >= 2;
+    const branches = sessionsBranch(heads, agent, sessions.length);
     const inner = under(top);
     return (
       <GroupFold

@@ -19,7 +19,7 @@ import {
 import { changeLanded, query, request } from "../api.ts";
 import { Loadable, MoreButton, PageHeading, Status, usePageTitle } from "../components.tsx";
 import { useFollowing, usePages, useResource } from "../data.ts";
-import { foldAllUnder, unfoldAllUnder } from "../device.ts";
+import { everyFolded, foldAllUnder, unfoldAllUnder, useFolds } from "../device.ts";
 import { plural } from "../format.tsx";
 import { openPicker } from "../icon-controls.tsx";
 import { useMedia } from "../media.ts";
@@ -38,13 +38,13 @@ import {
 import { matchRoute } from "../routes.ts";
 import { currentViews, loadSavedViews, useSavedViewsOpener } from "../saved-views.ts";
 import type { ListShown } from "./filter-links.tsx";
-import { type BackToList, FoldAllButtons, useBackToList, type WholeFolds } from "./list-head.tsx";
+import { type BackToList, FoldAllButton, useBackToList, type WholeFolds } from "./list-head.tsx";
 import { beforeFoldingAll, foldTree, threadRows } from "./row-keys.ts";
 import { ListBeside } from "./side-by-side.tsx";
 import { Chips, chipsOf } from "./list/Chips.tsx";
 import { FilterSheet } from "./list/FilterSheet.tsx";
 import { RowFocusOwed } from "./list/focus-owed.ts";
-import { groupFoldKey, GroupedRows } from "./list/Groups.tsx";
+import { groupFoldKey, GroupedRows, treeHeaders } from "./list/Groups.tsx";
 import { ListBar, type MarkKey, ShownActions } from "./list/ListBar.tsx";
 import { distinct, type ListedThread } from "./list/listing.ts";
 import { ListHead, useHeadSearch } from "./list/ListHead.tsx";
@@ -66,9 +66,9 @@ import { ThreadRow } from "./list/ThreadRow.tsx";
 // reverses it; and how the list is grouped. Each filter that is on shows
 // beneath as a chip that removes it. How many threads the filters keep
 // stands at the right end of the row just above the first thread (ListTotal),
-// and grouped, Fold all and Unfold all just before it (ListEnd), since the
-// head has no room for them. Grouped, each header's links add its group, and
-// a mark's filter, to the filters on. All of it lives in the address but the
+// and grouped, the button folding or unfolding them all just before it
+// (ListEnd), since the head has no room for it. Grouped, each header's links
+// add its group, and a mark's filter, to the filters on. All of it lives in the address but the
 // folds, which this browser keeps. The head stays put while the list below
 // it loads afresh, so its controls keep focus.
 
@@ -160,7 +160,22 @@ export function ThreadList() {
           },
           unfoldAll: () => unfoldAllUnder(grouped),
         };
-  const count = <ListEnd total={total} whole={whole} />;
+  // The headers of the list's tree, as the list on screen holds them, which
+  // say which of Fold all and Unfold all the button shows; none while
+  // another list loads.
+  const [heads, setHeads] = useState<{ here: string; names: readonly string[] }>();
+  const headers = heads?.here === here ? heads.names : noHeaders;
+  const onHeaders = useCallback((names: readonly string[]) => setHeads({ here, names }), [here]);
+  const count = (
+    <ListEnd
+      total={total}
+      folds={
+        grouped === undefined || whole === undefined
+          ? undefined
+          : { foldKey: grouped, whole, headers }
+      }
+    />
+  );
   // The operator's saved views, which name the button by those whose list is
   // on screen, and fill its sheet, open while it is mounted.
   const savedViews = useResource(loadSavedViews);
@@ -233,6 +248,7 @@ export function ThreadList() {
         }}
         empty={on > 0 ? "No threads match these filters." : "No threads to show."}
         onTotal={onTotal}
+        onHeaders={onHeaders}
         back={back}
         count={onTouch ? undefined : count}
         head={{
@@ -250,17 +266,36 @@ export function ThreadList() {
   );
 }
 
+// The list's tree, while it is grouped: the key this browser keeps its
+// folds under, Fold all and Unfold all, and the headers the list holds.
+interface ListFolds {
+  foldKey: string;
+  whole: WholeFolds;
+  headers: readonly string[];
+}
+
 // ListEnd is what stands at the right end of the row just above the list's
-// first thread or header: grouped, Fold all and Unfold all, then how many
+// first thread or header: grouped, Fold all or Unfold all, then how many
 // threads the filters keep.
-function ListEnd({ total, whole }: { total: number | undefined; whole: WholeFolds | undefined }) {
+function ListEnd({ total, folds }: { total: number | undefined; folds: ListFolds | undefined }) {
   return (
     <span className="list-end">
-      {whole !== undefined && <FoldAllButtons {...whole} />}
+      {folds !== undefined && <ListFoldAll {...folds} />}
       <ListTotal total={total} />
     </span>
   );
 }
+
+// ListFoldAll is the grouped list's one button folding or unfolding its
+// whole tree, which shows Unfold all once every header the list holds is
+// folded.
+function ListFoldAll({ foldKey, whole, headers }: ListFolds) {
+  const folds = useFolds(foldKey);
+  return <FoldAllButton whole={whole} folded={everyFolded([[folds, headers]])} />;
+}
+
+// No headers, while the list is ungrouped or loads.
+const noHeaders: readonly string[] = [];
 
 // ListTotal says how many threads the filters keep, or nothing while that is
 // not known, in plain text read in place, in a box that keeps one width
@@ -284,12 +319,14 @@ function ListTotal({ total }: { total: number | undefined }) {
 // its foot, while it has rows, one bar acts on threads (ListBar): on every
 // thread shown (ShownActions) while none is selected, its caption saying
 // what the status region says, and on those selected (SelectionActions)
-// while any are. Escape within the list clears the selection. Once it shows
-// its threads, it settles focus its head owes it (back).
+// while any are. Escape within the list clears the selection. It tells the
+// list the headers of its tree as it loads (onHeaders), and once it shows its
+// threads, settles focus its head owes it (back).
 function ListBody({
   list,
   empty,
   onTotal,
+  onHeaders,
   back,
   count,
   head,
@@ -298,6 +335,7 @@ function ListBody({
   list: ListShown;
   empty: string;
   onTotal: (total: number) => void;
+  onHeaders: (names: readonly string[]) => void;
   back: BackToList;
   // What stands at the end of the row holding Select all, as it loads too.
   count: ReactNode;
@@ -342,6 +380,14 @@ function ListBody({
       onTotal(data.total);
     }
   }, [data, onTotal]);
+  const headers = useMemo(
+    () =>
+      shown === undefined || view.group === undefined
+        ? noHeaders
+        : treeHeaders(shown.rows, shown.groups, view.group),
+    [shown, view.group],
+  );
+  useEffect(() => onHeaders(headers), [headers, onHeaders]);
   // Focus the head owes the list goes to it in the commit that shows its
   // threads.
   const { shown: settle } = back;
