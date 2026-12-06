@@ -1856,7 +1856,7 @@ describe("messages that arrive while the operator writes", () => {
     expect(sendButton().disabled).toBe(true);
     // The revised ask, 2, is open on message 2.
     fireEvent.change(within(words).getByRole("combobox"), { target: { value: "2" } });
-    fireEvent.click(within(words).getByRole("button", { name: "Move to ask" }));
+    fireEvent.click(within(words).getByRole("button", { name: "Ask" }));
     expect(waiting()).toBeNull();
     fireEvent.click(choice(/^Postgres/, 2));
     expect(await send()).toMatchObject({
@@ -1875,11 +1875,9 @@ describe("messages that arrive while the operator writes", () => {
     const words = await screen.findByRole("region", {
       name: "Words waiting for you to place them",
     });
-    expect(within(words).getByRole("button", { name: "Move to ask" })).toBeTruthy();
+    expect(within(words).getByRole("button", { name: "Ask" })).toBeTruthy();
     fireEvent.click(within(card(2)).getByRole("button", { name: "Decline to answer" }));
-    await waitFor(() =>
-      expect(within(words).queryByRole("button", { name: "Move to ask" })).toBeNull(),
-    );
+    await waitFor(() => expect(within(words).queryByRole("button", { name: "Ask" })).toBeNull());
     expect(within(words).getByText("Small data.")).toBeTruthy();
   });
 
@@ -1964,7 +1962,7 @@ describe("messages that arrive while the operator writes", () => {
     const words = await screen.findByRole("region", {
       name: "Words waiting for you to place them",
     });
-    fireEvent.click(within(words).getByRole("button", { name: "Put in reply" }));
+    fireEvent.click(within(words).getByRole("button", { name: "Message" }));
     expect(textBox().value).toBe("Small data.");
     expect(await send()).toMatchObject({ text: "Small data.", seen_through: 3 });
     expect(page.bodies()[1]).not.toHaveProperty("replaces");
@@ -1984,7 +1982,7 @@ describe("messages that arrive while the operator writes", () => {
     });
     expect(within(words).getByText("Edited here.")).toBeTruthy();
     expect(sendButton().disabled).toBe(true);
-    fireEvent.click(within(words).getByRole("button", { name: "Remove" }));
+    fireEvent.click(within(words).getByRole("button", { name: "Discard" }));
     expect(waiting()).toBeNull();
   });
 

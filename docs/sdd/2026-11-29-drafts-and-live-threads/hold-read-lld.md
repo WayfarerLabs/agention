@@ -232,17 +232,17 @@ threadDraft = threadDraft.extend({ waiting: z.array(waitingWords).default([]) })
 - **The list.** A new `WaitingWords` in the composer, above the staged answers
   (`Composer.tsx:606-644`), lists each entry: what it was written for (ask N on message #M, or the
   message a change or an edit replaced) and its words, offering:
-  - **Move to ask**, for an answer's words, choosing among the asks open at the point on the view's
-    live messages (`openAsksIn`, `thread-at.ts`, which the composer works out from the hold's
-    messages): the words join that ask's card, after any words already there, as notes beside its
-    picks or as its answer, through `withAnswer` (`writer.ts:172-182`), so an ask with suggested
-    answers waits for a pick as words alone do today (`writer.ts:36-37`). Unavailable while a change
-    or an edit is staged, as the cards are (`Messages.tsx:365-370`), and once `maxAnswers` are
-    staged; an ask declined on its card is never offered, since its card takes no words, and words
-    that cannot land on the card chosen stay waiting.
-  - **Put in reply**: the words join the message box, and a detail the Details box, after a blank
-    line when the box holds text, and the Details box opens.
-  - **Remove**, as removing a staged answer does (`Composer.tsx:611-621`).
+  - **Ask**, for an answer's words, choosing among the asks open at the point on the view's live
+    messages (`openAsksIn`, `thread-at.ts`, which the composer works out from the hold's messages):
+    the words join that ask's card, after any words already there, as notes beside its picks or as
+    its answer, through `withAnswer` (`writer.ts:172-182`), so an ask with suggested answers waits
+    for a pick as words alone do today (`writer.ts:36-37`). Unavailable while a change or an edit is
+    staged, as the cards are (`Messages.tsx:365-370`), and once `maxAnswers` are staged; an ask
+    declined on its card is never offered, since its card takes no words, and words that cannot land
+    on the card chosen stay waiting.
+  - **Message**: the words join the message box, and a detail the Details box, after a blank line
+    when the box holds text, and the Details box opens.
+  - **Discard**, as removing a staged answer does (`Composer.tsx:611-621`).
 - **Send waits** while any wait: the composer's reason Send waits (`Composer.tsx`, `waiting`, read
   before `sendWait`, `apps/web/src/attach/attach.ts:229-236`) names them first, beside Send, and
   Send is ready only once `sendable` holds and nothing gives a reason to wait.
@@ -483,7 +483,7 @@ asserts wording: the notice's changes and the offer's count are asserted as data
   - Api: a draft without `waiting` parses with it empty; waiting words make a draft non-empty and
     two drafts differ by them.
   - Store: waiting words round-trip; a stored draft saved without them reads with none.
-  - Web: the list's Move to ask, Put in reply, and Remove; Send waits while any remain.
+  - Web: the list's Ask, Message, and Discard; Send waits while any remain.
   - Browser: the agent revises an ask the operator has picked and written notes on; showing says so,
     clears the picks, and keeps the notes waiting; moved to the revised ask, they send.
 - **H4.**

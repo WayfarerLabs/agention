@@ -289,13 +289,13 @@ disagreement is the finding.
   thread holding still while a reply is written, the agent's new messages behind **Show 1 new
   message**, a draft opened on another device holding what arrived since it was written, showing
   them with nothing to change and with an answered or revised ask, **Show them** and **Keep
-  writing**, the words that wait moved to an ask, put in the reply and removed, **Send** waiting on
-  them, a send refused for messages waiting and the offer in its place, and **Archive all** through
-  the point; opening a thread and leaving it, a jump to a message's address, and messages arriving
-  or shown reading nothing until the operator acts with them on screen, a wheel, a drag, a tap and
-  typing each reading what is on screen after about a second, a message a scroll never reaches
-  staying unread, a fling past messages reading none, and **Mark read** and `I` on the thread
-  (`docs/operator-guide.md` "Signing in", "Adding it to a phone or a desktop", "Voice",
+  writing**, the words that wait placed by **Ask**, **Message**, and **Discard**, **Send** waiting
+  on them, a send refused for messages waiting and the offer in its place, and **Archive all**
+  through the point; opening a thread and leaving it, a jump to a message's address, and messages
+  arriving or shown reading nothing until the operator acts with them on screen, a wheel, a drag, a
+  tap and typing each reading what is on screen after about a second, a message a scroll never
+  reaches staying unread, a fling past messages reading none, and **Mark read** and `I` on the
+  thread (`docs/operator-guide.md` "Signing in", "Adding it to a phone or a desktop", "Voice",
   "Attachments" and "Approving agents"; `docs/web-ui.md`). Real-phone passkeys, the web UI added to
   a phone's home screen and opening standalone, Send above a phone's keyboard while writing,
   dictation with a real provider, diagrams and their viewer in iOS Safari, what each item of
