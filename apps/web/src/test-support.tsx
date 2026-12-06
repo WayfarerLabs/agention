@@ -703,6 +703,28 @@ export function installPasskeys(json: Record<string, unknown>) {
   return { FakePublicKeyCredential, credentials };
 }
 
+// signInAgainFor finds the offer to sign in again under a control held back
+// for want of a recent sign-in: the button, not itself held, that is
+// described by a reason the control is described by too, and that follows the
+// control in the page. It gives undefined when no such offer stands.
+export function signInAgainFor(control: HTMLElement): HTMLButtonElement | undefined {
+  const describedBy = (element: Element) =>
+    (element.getAttribute("aria-describedby") ?? "").split(" ").filter((id) => id !== "");
+  const reasons = describedBy(control);
+  const offers = [...document.querySelectorAll<HTMLButtonElement>("button")].filter(
+    (button) =>
+      button !== control &&
+      !button.disabled &&
+      describedBy(button).some((id) => reasons.includes(id)),
+  );
+  expect(offers.length).toBeLessThanOrEqual(1);
+  const [offer] = offers;
+  if (offer !== undefined) {
+    expect(control.compareDocumentPosition(offer) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  }
+  return offer;
+}
+
 // Settings with voice on, through a key set in Settings, as a test serves
 // them for dictation to show.
 export const voiceOn = {

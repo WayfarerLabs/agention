@@ -310,7 +310,8 @@ You can hold up to 20 passkeys, one for each device. In **Settings**, under **Pa
 - **Remove any passkey but your last**, which signs out every browser it signed in.
 
 Adding or removing a passkey needs a sign-in within the last 10 minutes, as do changes to API keys
-and voice; Settings offers to sign in again while yours is older.
+and voice. While yours is older, Settings offers to sign in again right under each control that
+needs it, and signing in there unlocks every such change for the next 10 minutes.
 
 To replace your passkeys, after losing your devices for example, run `agention passkey-link` again.
 Using the new link replaces all your passkeys with the one it registers, signs out every browser and
@@ -570,10 +571,10 @@ on for a device.
 
 On each device, open **Settings**, **Notifications**, and turn on **Notifications on this device**,
 then allow notifications when the browser asks. Turning a device on needs a sign-in within the last
-10 minutes, which the section offers first. The section lists every device that receives
-notifications, with when it was turned on and when the server last sent to it, and **Remove** on
-each: removing this device turns it off, and removing another needs a recent sign-in, as revoking an
-API key does.
+10 minutes: while yours is older, the switch is unavailable, with **Sign in again** right under it.
+The section lists every device that receives notifications, with when it was turned on and when the
+server last sent to it, and **Remove** on each: removing this device turns it off, and removing
+another needs a recent sign-in, as revoking an API key does.
 
 - **Android, in Chrome:** notifications arrive with or without Agention
   [added to the home screen](#adding-it-to-a-phone-or-a-desktop), and with the screen off.

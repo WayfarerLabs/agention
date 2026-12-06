@@ -3409,10 +3409,12 @@ one component, and a slug no section has is Not found. `/passkeys`, where passke
 their own, redirects to `/settings/passkeys`, replacing the history entry. The layout is decided in
 CSS alone, so `/settings` mounts the first section, and so loads it, on every width.
 
-Each section loads only its own data, and a section that changes a secret, Passkeys, API keys and
-Voice, offers to sign in again while the sign-in is not recent (`RecentSignIn.tsx`): API keys reads
-`recent` from the key list, and Passkeys and Voice from the passkey list. Signing in again moves
-focus to the open section's heading.
+Each section loads only its own data. In the sections whose changes need a recent sign-in, Passkeys,
+API keys, Notifications, and Voice, each control for such a change is held back while the sign-in is
+not recent, with the offer to sign in again right under it, or under the row of controls it holds
+back (`RecentSignIn.tsx`), whose reason each held control names in its `aria-describedby`. API keys
+reads `recent` from the key list, Notifications from its state, and Passkeys and Voice from the
+passkey list. Signing in again moves focus to the control the offer unlocked.
 
 - **Voice.** The voice form starts afresh from what the server holds whenever that changes, and
   normalizes a base URL with the API's own reader; which hosts it may reach is the server's to

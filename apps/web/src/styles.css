@@ -653,6 +653,19 @@ legend {
   background: var(--color-warning-bg);
 }
 
+/* The offer to sign in again, right under the control it holds back
+   (RecentSignIn), its reason close under its button. Its label can carry
+   a passkey's or key's name, unbroken, so it wraps within the column. */
+.recent-sign-in > .actions {
+  margin-bottom: 0;
+}
+
+.recent-sign-in button {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
 .status {
   color: var(--color-success);
   font-weight: 600;

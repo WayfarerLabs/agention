@@ -10,6 +10,7 @@ import {
   noSettings,
   renderAt,
   signedIn,
+  signInAgainFor,
 } from "../../test-support.tsx";
 
 let api: FakeApi;
@@ -60,8 +61,6 @@ function expectMaskedKey(ending: string | null) {
   expect(key.value.slice(0, -4)).toMatch(maskOnly);
   expect(ending === null ? key.value : key.value.slice(-4)).toMatch(ending ?? maskOnly);
 }
-const describer = (element: HTMLElement) =>
-  document.getElementById(element.getAttribute("aria-describedby") ?? "");
 
 // The settings these tests answer with: the voice settings given, on a server
 // without files.
@@ -93,28 +92,45 @@ function answerSaves(settings: VoiceAnswer) {
 }
 
 describe("voice in Settings", () => {
-  it("offers to sign in again up front, holding back voice changes until then", async () => {
+  it("offers to sign in again under Save and Turn off, holding them back until then", async () => {
     installPasskeys({ id: "laptop", rawId: "laptop", type: "public-key", response: {} });
     passkeysRecent(false);
     await open({ voice: voice() });
-    const again = await within(section()).findByRole("button", { name: "Sign in again" });
     for (const control of [button("Save"), button("Turn off")]) {
       expect(control.disabled).toBe(true);
-      expect(describer(control)).not.toBeNull();
     }
+    // One offer serves the row of controls it holds back.
+    const offer = signInAgainFor(button("Save"));
+    expect(offer).toBeDefined();
+    expect(signInAgainFor(button("Turn off"))).toBe(offer);
     expect(
-      again.compareDocumentPosition(button("Save")) & Node.DOCUMENT_POSITION_FOLLOWING,
+      button("Turn off").compareDocumentPosition(offer as HTMLElement) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
     api
       .on("POST", "/auth/signin/begin", { body: { options: { challenge: "xyz" } } })
       .on("POST", "/auth/signin/finish", { body: signedIn });
     passkeysRecent(true);
-    fireEvent.click(again);
+    fireEvent.click(offer as HTMLElement);
     await waitFor(() => expect(button("Save").disabled).toBe(false));
-    // Focus goes to the section's heading, not to nothing, as the offer goes.
-    await waitFor(() =>
-      expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Voice" })),
-    );
+    expect(button("Turn off").disabled).toBe(false);
+    expect(signInAgainFor(button("Save"))).toBeUndefined();
+    // Focus goes to Save, which the offer unlocked, so the next press saves.
+    await waitFor(() => expect(document.activeElement).toBe(button("Save")));
+  });
+
+  it("keeps what was typed while signing in again", async () => {
+    installPasskeys({ id: "laptop", rawId: "laptop", type: "public-key", response: {} });
+    passkeysRecent(false);
+    await open({ voice: voice() });
+    fireEvent.change(field("Model"), { target: { value: "whisper-large" } });
+    api
+      .on("POST", "/auth/signin/begin", { body: { options: { challenge: "xyz" } } })
+      .on("POST", "/auth/signin/finish", { body: signedIn });
+    passkeysRecent(true);
+    fireEvent.click(signInAgainFor(button("Save")) as HTMLElement);
+    await waitFor(() => expect(button("Save").disabled).toBe(false));
+    expect(field("Model").value).toBe("whisper-large");
   });
 
   it("is off until set up, then offers OpenAI first, which needs a key", async () => {
