@@ -27,7 +27,9 @@
       refreshing state its answer. (#272)
 - [x] The follow-up close removed by FRD ruling 5, with its check and test; the sender box above
       records it as built. (#272)
-- [ ] Tests at the levels the HLA's "Testing" names; gates and CI pass.
+- [x] Tests at the levels the HLA's "Testing" names; gates and CI pass. (#272; on the operator's
+      devices, Android Chrome and Edge on Windows, 2026-12-06; Chrome on Windows and a phone not yet
+      loaded since the upgrade by their stand-ins, FRD ruling 6)
 - [x] Docs: a new ADR beside ADR 0008 (closes, notifying again after falling out by Q2, and the API
       key crossing); `docs/architecture.md` "Notifications" and "Closing notifications";
       `docs/web-ui.md`; the operator guide; `SECURITY.md`; review checks A18 and A21; the live
@@ -39,5 +41,5 @@ Done when: the FRD's definition of done holds on the operator's devices.
 
 ## Closeout
 
-- [ ] Permanent docs carry everything the codebase relies on; `locked.md` written; the development
-      contract no longer lists this effort as active.
+- [x] Permanent docs carry everything the codebase relies on; `locked.md` written; the development
+      contract no longer lists this effort as active. (#291)
