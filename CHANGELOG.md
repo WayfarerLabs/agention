@@ -1,5 +1,43 @@
 # Changelog
 
+## [0.10.0](https://github.com/WayfarerLabs/agention/compare/v0.9.1...v0.10.0) (2026-12-06)
+
+
+### Features
+
+* **api:** read one session and find sessions by name ([527bbcd](https://github.com/WayfarerLabs/agention/commit/527bbcd3bca2b003df394f17750d3ea2c7c6a46e))
+* **api:** read the audit log in general API version 11 ([e17d40e](https://github.com/WayfarerLabs/agention/commit/e17d40e2b4bb765af23235013e9975d1482d6aa4))
+* **bridge:** let an agent test that messages reach it with message_test ([118ce95](https://github.com/WayfarerLabs/agention/commit/118ce95b0a8114c2e1ffd7c0654e4b5fe3c90822))
+* **server:** close notifications on the operator's other devices ([ebc20fb](https://github.com/WayfarerLabs/agention/commit/ebc20fb972ddcffafe1c5fe3e9c2792d34fe4c22))
+* **server:** deliver test messages a session schedules to itself, hidden from the operator ([d5ed707](https://github.com/WayfarerLabs/agention/commit/d5ed707ee4fc7811f979578c365a857bc31f60f0))
+* **server:** find each notification's end, and stop notifying on a settling message ([7669078](https://github.com/WayfarerLabs/agention/commit/76690784a400624df80833cb813f8a47d412d30e))
+* **server:** read the audit log through the general API ([888ac3a](https://github.com/WayfarerLabs/agention/commit/888ac3aa049fd65c66986f577de1284093b52866))
+* session problems, with a warning mark rolled up to agents and groups ([45ea744](https://github.com/WayfarerLabs/agention/commit/45ea7449df9d2b24c618ff3b3329ec630610f404))
+* **web:** close a thread's notifications on a close push ([66d9fe2](https://github.com/WayfarerLabs/agention/commit/66d9fe24e87ab322bac210cc1d3a39d28771d916))
+* **web:** drop the Sessions tab's Credentials and past requests ([5bf3124](https://github.com/WayfarerLabs/agention/commit/5bf31248d74ac4abf4a53e0549dbd9cdedf03b10))
+* **web:** find any agent or session from the Sessions tab, and open one past the list ([c60d802](https://github.com/WayfarerLabs/agention/commit/c60d8029ef28571a1de5f4494150fe26a12f941b))
+* **web:** fold and unfold whole lists, and move through their headers by key ([481cb68](https://github.com/WayfarerLabs/agention/commit/481cb68b75be8e9e2c595a55db4a0537688e097d))
+* **web:** keep a list's folds as a default and the headers apart from it ([28cff9d](https://github.com/WayfarerLabs/agention/commit/28cff9de53c3fcd045bda4b59f85fdfd38512142))
+* **web:** let the operator resize the list beside what is open ([3c1fd9e](https://github.com/WayfarerLabs/agention/commit/3c1fd9e574c6b98f9a2fa4cd5202a2b1b2099bfa)), closes [#250](https://github.com/WayfarerLabs/agention/issues/250)
+* **web:** show the audit log and each API key's recent activity in Settings ([f255054](https://github.com/WayfarerLabs/agention/commit/f2550540b2a038e1ac55239b25fa81326a186389))
+
+
+### Bug Fixes
+
+* **bridge:** tighten stream teardown, response bounds, timer unref, and schema traversal ([e42db9c](https://github.com/WayfarerLabs/agention/commit/e42db9ca193a8e5d6d0cb8533e427e870919b2de))
+* **bridge:** walk ZodPipe in unknownField and document upload handle ownership ([f41bcbd](https://github.com/WayfarerLabs/agention/commit/f41bcbd9bcab140f782c577caea504bcf38788d9))
+* **deps:** take DOMPurify 3.5.0 for GHSA-hrxw-jjj6-2g2j ([bcd7fc2](https://github.com/WayfarerLabs/agention/commit/bcd7fc26f5264ee118c7bea8bdec14dfb7c4b930))
+* **server:** erase push subscription secrets on removal and wrap notification helpers in transactions ([7f6b62d](https://github.com/WayfarerLabs/agention/commit/7f6b62dffe0d7ff07c2b85b36d267895e4debc62))
+* **server:** fix write check ordering, audit lookup guards, and upload/push/sink edge cases ([829872d](https://github.com/WayfarerLabs/agention/commit/829872d18d959d9b5a8ecdc618867741d356c721))
+* **server:** reject symlinks in audit file sink path identity check ([733e961](https://github.com/WayfarerLabs/agention/commit/733e961be9b8c0c32f04085c9ea9611e2f8fd2b6))
+* **web:** head the filter's sessions Current filter ([883cbbd](https://github.com/WayfarerLabs/agention/commit/883cbbde4c79456b851bb1d517291bef75a6c1a5))
+* **web:** hold the new-thread sheet open while dictation is under way ([8eadb51](https://github.com/WayfarerLabs/agention/commit/8eadb51ff2c5541b95fd8dea59e304f550489df4))
+* **web:** keep New thread's session current while writing, and own up to sessions left out ([2468108](https://github.com/WayfarerLabs/agention/commit/2468108ec6e434701f91c25d9144b9dcbbe114b9))
+* **web:** leave every field where text is composed with Escape ([5b51bed](https://github.com/WayfarerLabs/agention/commit/5b51bedc8f2671ff3620fb84e653e177b59682bc))
+* **web:** resolve draft discard, send-guard, hold, and lifecycle bugs ([7cd9be1](https://github.com/WayfarerLabs/agention/commit/7cd9be1fca9c7b61d52f665bf6fb6959d805599b))
+* **web:** say a session's state is not known once the list leaves it out ([eb515a5](https://github.com/WayfarerLabs/agention/commit/eb515a53eaa32586d88a4c2ce62e764e41830f40))
+* **web:** show Filters' count as a plain number, not a badge ([d0950fe](https://github.com/WayfarerLabs/agention/commit/d0950fe27ada13d895dcbca2a79dd8b9f2f1ea30))
+
 ## [0.9.1](https://github.com/WayfarerLabs/agention/compare/v0.9.0...v0.9.1) (2026-12-02)
 
 
