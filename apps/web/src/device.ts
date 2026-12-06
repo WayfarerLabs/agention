@@ -163,12 +163,25 @@ export interface KeptFold {
 
 // Folds are what this browser folded, or unfolded, of a view's headers, by
 // name, such as the thread list's groups, kept under one key: whether a
-// header is folded, a way to flip it, and where a header's fold is kept.
-// Every Folds of one key holds the same folds.
+// header is folded, whether a header not named yet starts folded, as after
+// Fold all, a way to flip one, and where a header's fold is kept. Every
+// Folds of one key holds the same folds.
 export interface Folds {
   folded(name: string): boolean;
+  startFolded: boolean;
   toggle(name: string): void;
   kept(name: string): KeptFold;
+}
+
+// everyFolded says whether every header of a list's tree is folded, each
+// tree part given as the folds keeping its headers and the names of those
+// the list holds now, at every level, shown or folded away. Before the list
+// holds any, it says whether headers start folded under every part, as
+// after Fold all.
+export function everyFolded(parts: readonly (readonly [Folds, readonly string[]])[]): boolean {
+  return parts.every(([, names]) => names.length === 0)
+    ? parts.every(([folds]) => folds.startFolded)
+    : parts.every(([folds, names]) => names.every((name) => folds.folded(name)));
 }
 
 // useFolds gives the folds kept under key, every header starting unfolded
@@ -192,6 +205,7 @@ export function useFolds(key: string, tree: string = key): Folds {
   const folds = useSyncExternalStore(subscribe, () => foldsUnder(key).folds);
   return {
     folded: (name) => isFolded(folds, name),
+    startFolded: folds.all === "folded",
     kept: (name) => ({ under: tree, as: name }),
     toggle: (name) =>
       changeFolds(key, ({ all, except }) => {

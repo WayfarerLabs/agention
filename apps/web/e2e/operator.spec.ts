@@ -826,11 +826,17 @@ async function fitsAcross(box: Locator, area: Locator): Promise<void> {
   ).toBe(true);
 }
 
-// onOneRow checks that the controls a head holds stand on one row.
+// onOneRow checks that the controls a head holds stand on one row, but for
+// Fold all and Unfold all, which fit its end as its room allows, as
+// folding.spec.ts checks.
 async function onOneRow(head: Locator): Promise<void> {
   const tops = await head
     .locator(".icon-control")
-    .evaluateAll((controls) => controls.map((each) => each.getBoundingClientRect().top));
+    .evaluateAll((controls) =>
+      controls
+        .filter((each) => each.closest(".fold-controls") === null)
+        .map((each) => each.getBoundingClientRect().top),
+    );
   expect(tops.length).toBeGreaterThan(0);
   expect(new Set(tops).size).toBe(1);
 }
@@ -844,12 +850,9 @@ test("at a phone's width, down to the narrowest, the list's head holds its icons
     await resize(page, { width, height: 844 });
     await expect(page.getByRole("button", { name: /^Filters, 2 on$/ })).toBeVisible();
     // By touch, the count stands at the right end of the chips' row, with
-    // Fold all and Unfold all before it, the three wrapping together to a
-    // line of their own where the chips leave them no room.
-    await totalAtRight(
-      page.locator(".filter-row"),
-      page.locator(".filter-row").getByRole("button", { name: "Fold all", exact: true }),
-    );
+    // Select all before it, though nothing is selected, the two wrapping
+    // together to a line of their own where the chips leave them no room.
+    await totalAtRight(page.locator(".filter-row"), page.locator(".filter-row .select-all"));
     await fitsAcross(head, page.locator("main"));
     await onOneRow(head);
     await expect(head.locator(".set-mark")).toHaveCount(3);
@@ -879,11 +882,22 @@ test("at a phone's width, down to the narrowest, the list's head holds its icons
     );
     await page.getByRole("button", { name: "Close search" }).click();
   }
-  // The count holds its place while it loads, blank, so the chips' row it
-  // ends, and the list after it, stand still as it arrives, with chips and
-  // with none.
+  // The count holds its place while it loads, blank, and Select all its
+  // own, unseen, so the chips' row they end, and the list after it, stand
+  // still as they arrive, with chips and with none, and as a list with no
+  // threads arrives, where Select all keeps holding its place.
   await rowHoldsStill(page, "/?search=deep&unread=true", page.locator(".filter-row"));
   await rowHoldsStill(page, "/", page.locator(".filter-row"));
+  for (const width of [360, 320]) {
+    await resize(page, { width, height: 844 });
+    await rowHoldsStill(
+      page,
+      "/?search=deep&unread=true&agent=an-agent-with-no-threads",
+      page.locator(".filter-row"),
+    );
+    await expect(page.locator("p.empty")).toBeVisible();
+  }
+  await page.goto("/");
   // With no filter on, the chips' row holds the count alone, at its right
   // end, just above the first thread.
   const total = page.locator(".list-total");

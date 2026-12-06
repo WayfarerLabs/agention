@@ -1,6 +1,7 @@
 import type { GroupsAndTags, SessionsPage, SessionSummary } from "@wayfarerlabs/agention-api";
-import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { navigate } from "../../router.tsx";
 import { FakeApi, registration, renderAt, sessionSummary } from "../../test-support.tsx";
 
 // The sessions view folded whole and moved through by key: Waiting for
@@ -62,6 +63,17 @@ function press(key: string): boolean {
 const pressAll = (...keys: string[]) => keys.forEach((key) => press(key));
 
 const header = (name: string) => screen.getAllByRole("button", { name })[0] as HTMLElement;
+
+// The head's pair of Fold all and Unfold all, and the one button turning
+// between them, which jsdom, laying out nothing, shows together where a
+// browser shows one or the other by the room the head leaves (styles.css,
+// .fold-controls).
+const foldPair = (name: string) =>
+  within(document.querySelector<HTMLElement>(".fold-pair") as HTMLElement).getByRole("button", {
+    name,
+  });
+const foldToggle = () =>
+  within(document.querySelector<HTMLElement>(".fold-one") as HTMLElement).getByRole("button");
 const expanded = (name: string) => header(name).getAttribute("aria-expanded") === "true";
 const registrationRow = `Registration ${waiting.code} for deployer/main`;
 
@@ -247,24 +259,66 @@ describe("folding the sessions whole", () => {
     // its row stays as Fold all leaves it.
     header("Waiting for approval").focus();
     press("h");
-    fireEvent.click(header("Fold all"));
+    fireEvent.click(foldPair("Fold all"));
     expect(expanded("Waiting for approval")).toBe(false);
-    fireEvent.click(header("Unfold all"));
+    fireEvent.click(foldPair("Unfold all"));
     expect(expanded("Waiting for approval")).toBe(false);
     press("l");
     press("j");
     expect(at()).toBe(registrationRow);
-    fireEvent.click(header("Fold all"));
+    fireEvent.click(foldPair("Fold all"));
     expect(at()).toBe(registrationRow);
     expect(expanded("Group Billing")).toBe(false);
   });
 
+  it("turns its one button to Unfold all once every group and agent is folded, whatever Waiting for approval holds, and back once one is unfolded", async () => {
+    await open();
+    const button = foldToggle;
+    const toggle = button();
+    expect(toggle.getAttribute("aria-label")).toBe("Fold all");
+    // Waiting for approval folded or not changes nothing.
+    fireEvent.click(header("Waiting for approval"));
+    expect(toggle.getAttribute("aria-label")).toBe("Fold all");
+    fireEvent.click(toggle);
+    expect(button()).toBe(toggle);
+    expect(toggle.getAttribute("aria-label")).toBe("Unfold all");
+    expect(stops()).toEqual(["Waiting for approval", "Group Billing", "No group"]);
+    fireEvent.click(header("Waiting for approval"));
+    expect(toggle.getAttribute("aria-label")).toBe("Unfold all");
+    // A group unfolded turns it back, and so does an agent unfolded within
+    // it, though the group folds again over it.
+    fireEvent.click(header("Group Billing"));
+    expect(toggle.getAttribute("aria-label")).toBe("Fold all");
+    fireEvent.click(header("Agent builder"));
+    fireEvent.click(header("Group Billing"));
+    expect(toggle.getAttribute("aria-label")).toBe("Fold all");
+    fireEvent.click(header("Group Billing"));
+    fireEvent.click(header("Agent builder"));
+    fireEvent.click(header("Group Billing"));
+    expect(toggle.getAttribute("aria-label")).toBe("Unfold all");
+    fireEvent.click(toggle);
+    expect(stops()).toEqual(everything);
+    expect(toggle.getAttribute("aria-label")).toBe("Fold all");
+  });
+
+  it("counts only the headers of the grouping shown, so a group unfolded before grouping by agent leaves Unfold all", async () => {
+    await open();
+    const button = foldToggle;
+    fireEvent.click(button());
+    fireEvent.click(header("Group Billing"));
+    expect(button().getAttribute("aria-label")).toBe("Fold all");
+    act(() => navigate("/sessions?group=agent", { replace: true }));
+    await screen.findByRole("button", { name: "Agent reviewer" });
+    expect(screen.queryByRole("button", { name: "Group Billing" })).toBeNull();
+    expect(button().getAttribute("aria-label")).toBe("Unfold all");
+  });
+
   it("folds the agents grouped by agent, and offers no Fold all grouped by session, where z then m does nothing", async () => {
     await open("/sessions?group=agent");
-    fireEvent.click(header("Fold all"));
+    fireEvent.click(foldPair("Fold all"));
     expect(expanded("Agent builder")).toBe(false);
     expect(expanded("Agent reviewer")).toBe(false);
-    fireEvent.click(header("Unfold all"));
+    fireEvent.click(foldPair("Unfold all"));
     cleanup();
     window.localStorage.clear();
     await open("/sessions?group=session");
@@ -280,7 +334,7 @@ describe("folding the sessions whole", () => {
     vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
       throw new DOMException("Storage is full.", "QuotaExceededError");
     });
-    fireEvent.click(header("Fold all"));
+    fireEvent.click(foldPair("Fold all"));
     expect(screen.queryByRole("button", { name: "Agent reviewer" })).toBeNull();
     fireEvent.click(header("Group Billing"));
     expect(expanded("Agent builder")).toBe(false);

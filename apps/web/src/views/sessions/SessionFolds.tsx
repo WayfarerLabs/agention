@@ -11,7 +11,13 @@ import type { Agents } from "../../api.ts";
 import { Failure, LeftOut, PathParts, Status, useFocusWhenShown } from "../../components.tsx";
 import { Fold } from "../../Fold.tsx";
 import { MenuItem, OptionsMenu } from "../../OptionsMenu.tsx";
-import { foldAllUnder, type KeptFold, unfoldAllUnder, useFolds } from "../../device.ts";
+import {
+  everyFolded,
+  foldAllUnder,
+  type KeptFold,
+  unfoldAllUnder,
+  useFolds,
+} from "../../device.ts";
 import { plural, Spoken } from "../../format.tsx";
 import { PickList } from "../../icon-controls.tsx";
 import { useFieldShortcuts } from "../../keyboard.tsx";
@@ -26,7 +32,7 @@ import {
 } from "../group-order.tsx";
 import {
   type BackToList,
-  FoldAllButtons,
+  FoldAllControls,
   ReverseCheckbox,
   type WholeFolds,
 } from "../list-head.tsx";
@@ -130,20 +136,73 @@ const groupLabel: Record<SessionGrouping, string> = {
   session: "Session",
 };
 
+// The fold this browser keeps for an agent's header: by the group's id and
+// the agent's name under a group, and by its name alone in no group or
+// ungrouped, so an agent under two groups folds under each apart.
+const agentFoldOf = (agent: string, group: GroupRef | typeof noGroup | undefined) =>
+  group === undefined || group === noGroup ? agent : `${group.id}/${agent}`;
+
+// treeHeaders names the headers of the view's tree as it arranges the
+// agents, under the keys this browser keeps their folds by: each group's
+// and each agent's, Waiting for approval apart, which keeps its own fold.
+function treeHeaders(view: SessionsView, agents: Agents) {
+  const arranged = arrange(view, agents, []);
+  if (arranged.kind === "sessions") {
+    return { groups: [], agents: [] };
+  }
+  if (arranged.kind === "agents") {
+    return { groups: [], agents: arranged.agents.map((entry) => entry.agent) };
+  }
+  return {
+    groups: arranged.groups.map((fold) => groupKeyOf(fold.group)),
+    agents: arranged.groups.flatMap((fold) =>
+      fold.agents.map((entry) => agentFoldOf(entry.agent, fold.group)),
+    ),
+  };
+}
+
+// SessionsFoldAll is the view's Fold all and Unfold all, which, as one
+// button, shows Unfold all once every group and agent it arranges is folded.
+function SessionsFoldAll({
+  view,
+  agents,
+  whole,
+}: {
+  view: SessionsView;
+  agents: Agents;
+  whole: WholeFolds;
+}) {
+  const groups = useFolds(foldedGroups);
+  const agentFolds = useFolds(foldedAgents);
+  const headers = treeHeaders(view, agents);
+  return (
+    <FoldAllControls
+      whole={whole}
+      folded={everyFolded([
+        [groups, headers.groups],
+        [agentFolds, headers.agents],
+      ])}
+    />
+  );
+}
+
 // SessionsHead holds the view's sort, beside the checkbox reversing it, and
 // its grouping, as the thread list's head does, the sort and the grouping
 // marked while set to anything but their defaults, then, while the sessions
-// fold under headers, Fold all and Unfold all. Choosing another sort takes
+// fold under headers, Fold all and Unfold all at the row's end, fitting it
+// as the thread list's do (FoldAllControls). Choosing another sort takes
 // it in its own direction; another grouping keeps the sort while it offers
 // it. As in the thread list's head, Escape on its controls and a pick of
 // the sort or the grouping give focus back to the rows (back).
 export function SessionsHead({
   view,
+  agents,
   choose,
   whole,
   back,
 }: {
   view: SessionsView;
+  agents: Agents;
   choose: (view: SessionsView) => void;
   whole: WholeFolds | undefined;
   back: BackToList;
@@ -195,7 +254,7 @@ export function SessionsHead({
           choose(regrouped(view, sessionGroupings.find((each) => each === value) ?? view.group));
         }}
       />
-      {whole !== undefined && <FoldAllButtons {...whole} />}
+      {whole !== undefined && <SessionsFoldAll view={view} agents={agents} whole={whole} />}
     </div>
   );
 }
@@ -508,8 +567,7 @@ function AgentFolds({
     // whether any of the sessions it lists has some, but not how many.
     const rollup = entry.truncated ? undefined : composeSessions(entry.sessions);
     const sessions = plural(entry.sessions.length, "session");
-    const fold =
-      inGroup === undefined || inGroup === noGroup ? entry.agent : `${inGroup}/${entry.agent}`;
+    const fold = agentFoldOf(entry.agent, group);
     const narrowing: Partial<ThreadsView> = {
       agent: [entry.agent],
       ...(inGroup === undefined ? {} : { session_group: [inGroup] }),

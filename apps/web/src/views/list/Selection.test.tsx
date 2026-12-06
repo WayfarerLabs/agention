@@ -220,7 +220,7 @@ describe("focus and the bar's one action", () => {
     }
   });
 
-  it("on a touch screen, moves focus that an action left to the page's heading without scrolling", async () => {
+  it("on a touch screen, moves focus that an action left to Select all without scrolling", async () => {
     onTouch();
     api.on("POST", "/threads/actions", () => {
       threads = threads.map((thread) => ({ ...thread, unread: 0 }));
@@ -232,12 +232,12 @@ describe("focus and the bar's one action", () => {
     bulk("Mark all read").focus();
     fireEvent.click(bulk("Mark all read"));
     await waitFor(() => expect(bulk("Mark all read").disabled).toBe(true));
-    const heading = screen.getByRole("heading", { level: 1 });
-    await waitFor(() => expect(document.activeElement).toBe(heading));
-    const onHeading = focus.mock.contexts.flatMap((context, index) =>
-      context === heading ? [focus.mock.calls[index]] : [],
+    const selectAll = screen.getByRole("checkbox", { name: "Select all" });
+    await waitFor(() => expect(document.activeElement).toBe(selectAll));
+    const onSelectAll = focus.mock.contexts.flatMap((context, index) =>
+      context === selectAll ? [focus.mock.calls[index]] : [],
     );
-    expect(onHeading).toEqual([[{ preventScroll: true }]]);
+    expect(onSelectAll).toEqual([[{ preventScroll: true }]]);
   });
 
   it("returns focus to the action that failed while the selection stays, asked first or not", async () => {

@@ -18,6 +18,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { createPortal } from "react-dom";
 import { ApiFailure, query, request } from "../../api.ts";
 import { BarButton, BarCaption, BarSlots } from "../../action-bar.tsx";
 import { Confirmation, focusLeftWith } from "../../components.tsx";
@@ -34,24 +35,32 @@ import type { Selection } from "./selection.tsx";
 // filters keep; and the actions the bar at the list's foot holds while
 // anything is selected, which act on what is.
 
-// SelectHead is the row above the list's first thread, with a mouse or a
-// trackpad, or on a touch screen while anything is selected: the list's
-// header checkbox; once every thread shown is selected while the list holds
-// more, the offer to select all of them, or to go back to those shown, in a
-// region that announces it, on the line beneath; and at the end of the
-// checkbox's line what the list puts there (count), which the row holds
-// while the list loads or has no rows too, without the rest.
+// SelectHead is the list's header checkbox, Select all, with, once every
+// thread shown is selected while the list holds more, the offer to select
+// all of them, or to go back to those shown, in a region that announces it,
+// on the line beneath. With a mouse or a trackpad they make the row above
+// the list's first thread, at the end of the checkbox's line what the list
+// puts there (count), which the row holds while the list loads or has no
+// rows too, without the rest. On a touch screen, where no checkbox stands
+// beside a row until a selection starts, Select all stands in the place the
+// list gives it outside its rows (at), so it takes no row of its own,
+// holding that place unseen while the list loads or has no rows, as the
+// count beside it holds its own, so the row it shares stands still whatever
+// arrives; and the offer stands alone above the list's first thread.
 export function SelectHead({
   selection,
   total,
   checkbox,
   count,
+  at,
 }: {
   selection: Selection;
   // How many threads the list holds, while it has rows.
   total: number | undefined;
   checkbox: RefObject<HTMLInputElement | null>;
   count?: ReactNode;
+  // On a touch screen, where Select all stands, once that place is shown.
+  at: HTMLElement | null;
 }) {
   const { chosen, everything, wholePage, shown } = selection;
   const indeterminate = chosen.length > 0 && !wholePage;
@@ -60,58 +69,75 @@ export function SelectHead({
       checkbox.current.indeterminate = indeterminate;
     }
   });
-  if (selection.touch && !selection.selecting) {
-    return null;
+  if (total === undefined) {
+    if (!selection.touch) {
+      return <div className="select-head">{count}</div>;
+    }
+    return (
+      at !== null &&
+      createPortal(
+        <label className="check select-all holding" aria-hidden="true">
+          <input type="checkbox" disabled tabIndex={-1} />
+          Select all
+        </label>,
+        at,
+      )
+    );
+  }
+  const selectAll = (
+    <label className="check select-all">
+      <input
+        ref={checkbox}
+        type="checkbox"
+        checked={wholePage}
+        onChange={() => selection.selectPage(!wholePage)}
+      />
+      Select all
+    </label>
+  );
+  const banner = (
+    <div className="select-banner" aria-live="polite">
+      {everything ? (
+        <p>
+          All {plural(total, "thread")} that match are selected.{" "}
+          <button type="button" className="link" onClick={() => selection.selectEverything(false)}>
+            Select only the {shown} shown
+          </button>
+        </p>
+      ) : (
+        wholePage &&
+        total > shown && (
+          <p>
+            All {plural(shown, "thread")} shown are selected.{" "}
+            {total > maxActionThreads ? (
+              `Narrow the filters to act on all ${total} that match: at most ${maxActionThreads} at once.`
+            ) : (
+              <button
+                type="button"
+                className="link"
+                onClick={() => selection.selectEverything(true)}
+              >
+                Select all {plural(total, "thread")} that match
+              </button>
+            )}
+          </p>
+        )
+      )}
+    </div>
+  );
+  if (selection.touch) {
+    return (
+      <>
+        {at !== null && createPortal(selectAll, at)}
+        {banner}
+      </>
+    );
   }
   return (
     <div className="select-head">
-      {total !== undefined && (
-        <>
-          <label className="check select-all">
-            <input
-              ref={checkbox}
-              type="checkbox"
-              checked={wholePage}
-              onChange={() => selection.selectPage(!wholePage)}
-            />
-            Select all
-          </label>
-          {count}
-          <div className="select-banner" aria-live="polite">
-            {everything ? (
-              <p>
-                All {plural(total, "thread")} that match are selected.{" "}
-                <button
-                  type="button"
-                  className="link"
-                  onClick={() => selection.selectEverything(false)}
-                >
-                  Select only the {shown} shown
-                </button>
-              </p>
-            ) : (
-              wholePage &&
-              total > shown && (
-                <p>
-                  All {plural(shown, "thread")} shown are selected.{" "}
-                  {total > maxActionThreads ? (
-                    `Narrow the filters to act on all ${total} that match: at most ${maxActionThreads} at once.`
-                  ) : (
-                    <button
-                      type="button"
-                      className="link"
-                      onClick={() => selection.selectEverything(true)}
-                    >
-                      Select all {plural(total, "thread")} that match
-                    </button>
-                  )}
-                </p>
-              )
-            )}
-          </div>
-        </>
-      )}
-      {total === undefined && count}
+      {selectAll}
+      {count}
+      {banner}
     </div>
   );
 }
