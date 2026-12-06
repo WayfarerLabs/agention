@@ -468,13 +468,6 @@ which needs the network.
   `min-release-age-exclude` in `.npmrc`. Record the advisory and the releases in this list, and
   remove the record and the exclusions at the first deliberate update after the releases turn seven
   days old.
-- `cross-spawn` is locked at 7.1.1, published 2026-11-28, ahead of the seven-day wait, for
-  `GHSA-ghv9-86vm-4v8m` (critical), first fixed in 7.1.0, and `GHSA-w3gc-668g-rf8f` (high), which
-  7.1.0 left open and 7.1.1 fixes. `.npmrc` excludes `cross-spawn` from the wait. It comes from
-  `@modelcontextprotocol/client`, whose `^7.0.5` range already admits 7.1.1, so only the lockfile
-  moved. Only the bridge's tests run it, and both advisories affect Windows alone. 7.1.1 has a
-  verified registry signature and no provenance attestation. Remove this entry and the exclusion at
-  the first deliberate update on or after 2026-12-06.
 - An `overrides` entry in the root `package.json` replaces a vulnerable transitive dependency that
   its parent pins exactly, with the parent named so the override reaches nothing else, at the
   release closest to the parent's pin that fixes the advisory. Remove it once the parent depends on
