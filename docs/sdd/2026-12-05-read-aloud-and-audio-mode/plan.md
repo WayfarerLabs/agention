@@ -10,7 +10,7 @@
 
 - [x] Requirements and prior-art research drafted, with the open choices asked in Agention (thread
       466 of `agention-claude/agention-claude`; agention#37; #283).
-- [x] Requirements reviewed in the private review loop (project review and complexity pass, two
+- [x] Requirements reviewed in the private review loop (project review and complexity pass, three
       rounds), findings disposed (#283).
 - [ ] The operator accepts the FRD; rulings recorded verbatim in it.
 - [ ] HLA and plan drafted and reviewed (project review and complexity pass), findings disposed.
@@ -20,9 +20,12 @@
 
 Planned with the HLA.
 
-## P2: Audio Mode (A1 to A8)
+## P2: Audio Mode (A1 to A9)
 
-Planned with the HLA.
+Planned with the HLA. Audio Mode sends only through the thread's existing writer, stating as
+`seen_through` the last message it read aloud in full, which gives replay rather than a second send,
+the stale refusal for anything new, and A8. The HLA says what an uncertain send becomes once Audio
+Mode reads new arrivals, since the writer drops the request id when newer messages show.
 
 ## Closeout
 

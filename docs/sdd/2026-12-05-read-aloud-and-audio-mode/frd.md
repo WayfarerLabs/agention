@@ -85,28 +85,42 @@ their own words.
 **A5. Heard back before anything is sent.** Before anything is sent, Audio Mode reads back what it
 heard and what it will do, says it is listening, and waits for the operator to say to send it or to
 cancel it. Nothing is sent without that word: silence, or anything else, cancels, and Audio Mode
-says so. A command Audio Mode did not understand is said to be not understood, and nothing happens.
+says so. Words that were not sent are not kept: the operator says them again. A command Audio Mode
+did not understand is said to be not understood, and nothing happens.
 
 **A6. Listening only when asked.** Audio Mode listens only for a command the operator started with a
-control on the screen, and for that command's confirmation. It never listens on its own, and says
-when it starts and stops listening.
+control on the screen, and for that command's confirmation. It never listens on its own or while it
+is reading: starting a command stops what it is reading. It says when it starts and stops listening.
 
 **A7. Audio goes where dictation's goes.** What the operator says in Audio Mode is transcribed as
 dictation is, through the server, under dictation's rules. Audio Mode is offered only while voice is
 on.
 
 **A8. Hearing is seeing.** Hearing a message read in full reads its thread through it, as seeing it
-on the screen does. One stopped part-way is not read.
+on the screen does. One stopped part-way is not read. An answer or reply is sent only once
+everything in its thread has been heard in full, so nothing is marked read unheard.
+
+**A9. Failures are said.** While its page is showing, Audio Mode never stops reading or listening
+without saying so. When the network, the transcription, or the microphone fails, it says what
+happened and whether anything was sent. A send whose outcome it cannot know is said to be one that
+may have been sent, never that nothing was, and nothing is sent twice. When something new arrived in
+a thread after it was read, including an answer, withdrawal, or change made elsewhere, nothing is
+sent: Audio Mode reads what arrived, and the operator answers again if an ask is still open.
 
 ### Engineering
 
 **E1. Agents unchanged.** No agent route, tool, or answer changes, and the agent API version stays
 as it is.
 
-**E2. Collateral.** An ADR amends ADR 0002's decision that read aloud stays on the device, only when
-asked, with no setting, and notes that the voice settings are kept on the device rather than in the
-database. The operator guide, the web UI guide, SECURITY.md, the architecture document, and the live
-tests describe read aloud's voices, where their words go, and Audio Mode.
+**E2. Collateral.** An ADR amends ADR 0002: its decision that read aloud stays on the device, only
+when asked, with no setting, and its premise that the operator controls what is sent, which in Audio
+Mode rests on the provider's transcription of the confirmation. It notes that the voice settings are
+kept on the device rather than in the database. The operator guide, the web UI guide, SECURITY.md,
+the architecture document, and the live tests describe read aloud's voices, where their words go,
+and Audio Mode. The web UI guide says Audio Mode is for use only where it is safe to listen and
+speak, and SECURITY.md that the transcription provider hears the confirmation: a provider that heard
+"cancel" as "send", or a passenger or radio saying "send", could send what was read back, though
+never change it.
 
 ## Out of scope
 
@@ -131,7 +145,8 @@ tests describe read aloud's voices, where their words go, and Audio Mode.
   threads in Priority order, taking a pressing arrival next; moves on, repeats, and stops by its
   controls; stops when its page is hidden and picks up when it shows; answers an ask, including one
   with several answers or none suggested, and sends a reply by voice after the read-back; sends
-  nothing on a cancel or a silence; and what was heard in full reads as read on another device.
+  nothing on a cancel or a silence; says, when the network is cut mid-answer, that the answer may
+  have been sent; and what was heard in full reads as read on another device.
 - Audio Mode is not offered while voice is off, and the agent API version is unchanged.
 - The collateral E2 names is current, and the live tests cover read aloud's voices and Audio Mode.
 
@@ -141,7 +156,7 @@ The operator is asked these in Agention (thread 466). Until answered, this draft
 named here.
 
 1. **Phases** (ask 1): better read aloud first, usable on its own (R1 to R4), then Audio Mode (A1 to
-   A8) in the same design.
+   A9) in the same design.
 2. **Where Audio Mode is used** (ask 3): in a car with the phone in a mount, screen on. A pocket, a
    bike, or walking needs choice 4's provider voice.
 3. **What voice may do** (ask 4): answer asks and reply, each heard back first (A4, A5).
@@ -158,6 +173,10 @@ named here.
    as the default would send every message read aloud to Google or Microsoft without that choice.
    Which voice is best is the HLA's to settle, from the per-language quality rankings the research
    found.
+7. **When Audio Mode listens** (ask 9): only after a tap (A6), so it never hears the car unasked and
+   costs a transcription only when the operator speaks. Listening on its own for a few seconds after
+   each ask would answer without touching the screen, at the price of sending whatever the car's
+   microphone hears then to the transcription provider, and a transcription after every ask.
 
 ## Operator rulings, 2026-12-05 onward
 
