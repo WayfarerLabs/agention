@@ -888,10 +888,13 @@ receive notifications, as [Notifications](operator-guide.md#notifications) descr
 (`/settings/sign-out`), which signs this browser out, forgetting the copies of drafts it had yet to
 save, and leaves your others signed in. On a wide screen the sections are listed beside the one
 open; on a phone Settings opens on the list, and each section has a link back to it. `/passkeys`
-leads to Passkeys. While your sign-in is too old for a change to passkeys, API keys or voice, or to
-turn this device's notifications on or remove another device, those sections offer **Sign in again**
-first. Signing out also ends this browser's notifications. Turning this device on, and each start of
-Agention while it is on, tells the server whether this browser's Agention can close notifications
+leads to Passkeys. While your sign-in is too old for a change to passkeys, API keys, or voice, or to
+turn this device's notifications on or remove another device, each control for that change is
+unavailable, with a **Sign in again** button right under it that names what it unlocks, as **Sign in
+again to turn on notifications**, and says why. Signing in there unlocks every such change for the
+next 10 minutes and moves focus to the control under which you signed in, so the next tap makes the
+change. Signing out also ends this browser's notifications. Turning this device on, and each start
+of Agention while it is on, tells the server whether this browser's Agention can close notifications
 when a thread stops needing you, so it is sent closes only once it can. While you are signed in, the
 page also closes this device's notifications of threads you have read or archived, or that an agent
 settled, as [When a notification closes](operator-guide.md#when-a-notification-closes) describes.

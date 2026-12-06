@@ -28,7 +28,8 @@ import type { SectionProps } from "./sections.ts";
 // signed this browser in marked. They add one on this device, rename any, and
 // remove any but the last. Another device signs in with a passkey they hold
 // and adds its own there. Adding and removing need a recent sign-in, which
-// the section offers up front; the list says whether the sign-in is recent.
+// the section offers under each control it holds back; the list says whether
+// the sign-in is recent.
 
 // nameProblem says why a passkey name cannot be sent: a blank one.
 export const nameProblem = (name: string) =>
@@ -74,52 +75,32 @@ export function PasskeyNameField({
   );
 }
 
-// PasskeysSection is Settings' section of passkeys: the offer to sign in
-// again while the list says the sign-in is not recent, then the list.
+// PasskeysSection is Settings' section of passkeys: the list, and adding one
+// here.
 export function PasskeysSection({ focusHeading }: SectionProps) {
   const passkeys = useResource(loadPasskeys);
-  const recentHint = useId();
   const fieldKeys = useFieldShortcuts("Settings", { leaveSettingsField: focusHeading });
   return (
-    <>
-      <RecentSignIn
-        recent={passkeys.data?.recent}
-        need="Adding or removing a passkey"
-        hint={recentHint}
-        refresh={passkeys.refresh}
-        focusHeading={focusHeading}
-      />
-      <Loadable data={passkeys.data} failure={passkeys.failure} retry={passkeys.refresh}>
-        {(data) => (
-          <Passkeys
-            data={data}
-            refresh={passkeys.refresh}
-            recentHint={recentHint}
-            fieldKeys={fieldKeys}
-          />
-        )}
-      </Loadable>
-    </>
+    <Loadable data={passkeys.data} failure={passkeys.failure} retry={passkeys.refresh}>
+      {(data) => <Passkeys data={data} refresh={passkeys.refresh} fieldKeys={fieldKeys} />}
+    </Loadable>
   );
 }
 
-// Passkeys lists the operator's passkeys. recentHint names what says a
-// recent sign-in is needed, while one is.
+// Passkeys lists the operator's passkeys. The last one cannot be removed,
+// recent sign-in or not, so it is never offered one.
 function Passkeys({
   data,
   refresh,
-  recentHint,
   fieldKeys,
 }: {
   data: PasskeyList;
-  refresh: () => void;
-  recentHint: string;
+  refresh: () => Promise<unknown>;
   // The section's key handler for its text fields, whose Escape leaves for
   // its heading (useFieldShortcuts).
   fieldKeys: (event: KeyboardEvent) => void;
 }) {
   const onlyHint = useId();
-  const recent = data.recent ? undefined : recentHint;
   const only = data.passkeys.length === 1;
   return (
     <>
@@ -128,8 +109,8 @@ function Passkeys({
           <PasskeyItem
             key={passkey.id}
             passkey={passkey}
-            removable={data.recent && !only}
-            describedBy={recent ?? (only ? onlyHint : undefined)}
+            held={!data.recent && !only}
+            onlyHint={only ? onlyHint : undefined}
             refresh={refresh}
           />
         ))}
@@ -139,26 +120,30 @@ function Passkeys({
           Your only passkey cannot be removed: add another first.
         </p>
       )}
-      <AddHere recent={data.recent} describedBy={recent} refresh={refresh} fieldKeys={fieldKeys} />
+      <AddHere recent={data.recent} refresh={refresh} fieldKeys={fieldKeys} />
     </>
   );
 }
 
 function PasskeyItem({
   passkey,
-  removable,
-  describedBy,
+  held,
+  onlyHint,
   refresh,
 }: {
   passkey: PasskeySummary;
-  removable: boolean;
-  describedBy: string | undefined;
-  refresh: () => void;
+  // Whether Remove is held back for want of a recent sign-in.
+  held: boolean;
+  // What says why the only passkey cannot be removed, when it is the only one.
+  onlyHint: string | undefined;
+  refresh: () => Promise<unknown>;
 }) {
+  const id = useId();
   const session = useSession();
   const action = useAction();
   const [renaming, setRenaming] = useState(false);
   const renameButton = useRef<HTMLButtonElement>(null);
+  const removeButton = useRef<HTMLButtonElement>(null);
   const [status, setStatus] = useState("");
 
   const remove = async () => {
@@ -227,28 +212,38 @@ function PasskeyItem({
             }}
           />
         ) : (
-          <div className="actions">
-            <button
-              ref={renameButton}
-              type="button"
-              className="secondary"
-              onClick={() => setRenaming(true)}
-            >
-              Rename
-            </button>
-            <ConfirmButton
-              label="Remove"
-              confirmLabel="Remove this passkey"
-              question={
-                passkey.current
-                  ? `Remove ${passkey.name}? It signed this browser in, so this browser signs out too.`
-                  : `Remove ${passkey.name}? Every browser it signed in signs out.`
-              }
-              disabled={!removable || action.pending}
-              describedBy={describedBy}
-              onConfirm={() => void remove()}
+          <>
+            <div className="actions">
+              <button
+                ref={renameButton}
+                type="button"
+                className="secondary"
+                onClick={() => setRenaming(true)}
+              >
+                Rename
+              </button>
+              <ConfirmButton
+                label="Remove"
+                confirmLabel="Remove this passkey"
+                question={
+                  passkey.current
+                    ? `Remove ${passkey.name}? It signed this browser in, so this browser signs out too.`
+                    : `Remove ${passkey.name}? Every browser it signed in signs out.`
+                }
+                disabled={held || onlyHint !== undefined || action.pending}
+                describedBy={held ? `${id}-recent` : onlyHint}
+                onConfirm={() => void remove()}
+                ref={removeButton}
+              />
+            </div>
+            <RecentSignIn
+              held={held}
+              unlocks={`remove ${passkey.name}`}
+              reason={`${id}-recent`}
+              refresh={refresh}
+              control={removeButton}
             />
-          </div>
+          </>
         )}
         <Failure failure={action.failure} />
         {status !== "" && <Status>{status}</Status>}
@@ -304,16 +299,15 @@ function RenameForm({
   );
 }
 
-// AddHere adds a passkey on this device, under the name given.
+// AddHere adds a passkey on this device, under the name given, offering to
+// sign in again under Add while it is held back.
 function AddHere({
   recent,
-  describedBy,
   refresh,
   fieldKeys,
 }: {
   recent: boolean;
-  describedBy: string | undefined;
-  refresh: () => void;
+  refresh: () => Promise<unknown>;
   // The section's key handler for its text fields, whose Escape leaves for
   // its heading (useFieldShortcuts).
   fieldKeys: (event: KeyboardEvent) => void;
@@ -323,6 +317,7 @@ function AddHere({
   const [problem, setProblem] = useState<string>();
   const [status, setStatus] = useState("");
   const id = useId();
+  const addButton = useRef<HTMLButtonElement>(null);
   const add = async (event: FormEvent) => {
     event.preventDefault();
     setStatus("");
@@ -360,13 +355,21 @@ function AddHere({
           <Failure failure={action.failure} />
           <div className="actions">
             <button
+              ref={addButton}
               type="submit"
               disabled={!recent || action.pending}
-              aria-describedby={describedBy}
+              aria-describedby={recent ? undefined : `${id}-recent`}
             >
               Add a passkey
             </button>
           </div>
+          <RecentSignIn
+            held={!recent}
+            unlocks="add a passkey"
+            reason={`${id}-recent`}
+            refresh={refresh}
+            control={addButton}
+          />
           {status !== "" && <Status>{status}</Status>}
         </form>
       ) : (

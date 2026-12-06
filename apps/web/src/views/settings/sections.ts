@@ -19,7 +19,8 @@ import { VoiceSection } from "./Voice.tsx";
 //
 // A section's component holds everything below its heading, which the
 // Settings view gives it, and loads only the data it shows. A section that
-// changes a secret offers a recent sign-in itself (RecentSignIn.tsx).
+// changes a secret offers a recent sign-in itself, under each control that
+// needs one (RecentSignIn.tsx).
 
 const settingsGroups = ["Access", "Features"] as const;
 type SettingsGroup = (typeof settingsGroups)[number];
