@@ -10,14 +10,8 @@ import {
   type ThreadSummary,
   type ThreadsView,
 } from "@wayfarerlabs/agention-api";
-import {
-  type ReactNode,
-  type RefObject,
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-} from "react";
+import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { ApiFailure, query, request } from "../../api.ts";
 import { BarButton, BarCaption, BarSlots } from "../../action-bar.tsx";
 import { Confirmation, focusLeftWith } from "../../components.tsx";
@@ -29,29 +23,39 @@ import { actionLabel, actOn, outcome, targetsOf } from "./actions.ts";
 import { type BarActing, rowOf, useMarkKeys, withFocus } from "./ListBar.tsx";
 import type { Selection } from "./selection.tsx";
 
-// The selection's controls: the header above the list, its checkbox
+// The selection's controls: the header checkbox, labelled with the count,
 // selecting every thread shown and the offer to select every thread the
 // filters keep; and the actions the bar at the list's foot holds while
 // anything is selected, which act on what is.
 
-// SelectHead is the row above the list's first thread, with a mouse or a
-// trackpad, or on a touch screen while anything is selected: the list's
-// header checkbox; once every thread shown is selected while the list holds
-// more, the offer to select all of them, or to go back to those shown, in a
-// region that announces it, on the line beneath; and at the end of the
-// checkbox's line what the list puts there (count), which the row holds
-// while the list loads or has no rows too, without the rest.
+// SelectHead is the list's header checkbox, which selects every thread shown,
+// labelled with how many threads the filters keep, its name going on to say
+// what it selects, so the name begins with the words it shows, with, once every
+// thread shown is selected while the list holds more, the offer to select
+// all of them, or to go back to those shown, in a region that announces it,
+// above the list's first thread. The checkbox stands in the place the list
+// gives it at the end of the chips' row (at), so it takes no row of its own.
+// While the list loads, the place holds the count (count) with the
+// checkbox's room unseen, so the row stands still as the list arrives; a list
+// with no rows shows the count alone.
 export function SelectHead({
   selection,
   total,
-  checkbox,
   count,
+  empty,
+  checkbox,
+  at,
 }: {
   selection: Selection;
   // How many threads the list holds, while it has rows.
   total: number | undefined;
+  // How many threads the filters keep, shown while the list has no rows.
+  count: number | undefined;
+  // Whether the list has loaded with no rows.
+  empty: boolean;
   checkbox: RefObject<HTMLInputElement | null>;
-  count?: ReactNode;
+  // Where the checkbox stands, once that place is shown.
+  at: HTMLElement | null;
 }) {
   const { chosen, everything, wholePage, shown } = selection;
   const indeterminate = chosen.length > 0 && !wholePage;
@@ -60,60 +64,83 @@ export function SelectHead({
       checkbox.current.indeterminate = indeterminate;
     }
   });
-  if (selection.touch && !selection.selecting) {
-    return null;
+  if (total === undefined) {
+    // While the list loads, the checkbox's room is held unseen, and, while the
+    // count is not yet known, a one-digit count's; a list with no rows shows
+    // its count alone.
+    return (
+      at !== null &&
+      createPortal(
+        <span className="check select-all">
+          {!empty && (
+            <input type="checkbox" className="holding" disabled tabIndex={-1} aria-hidden="true" />
+          )}
+          {count === undefined && (
+            <span className="holding" aria-hidden="true">
+              {plural(0, "thread")}
+            </span>
+          )}
+          <ListTotal total={count} />
+        </span>,
+        at,
+      )
+    );
   }
-  return (
-    <div className="select-head">
-      {total !== undefined && (
-        <>
-          <label className="check select-all">
-            <input
-              ref={checkbox}
-              type="checkbox"
-              checked={wholePage}
-              onChange={() => selection.selectPage(!wholePage)}
-            />
-            Select all
-          </label>
-          {count}
-          <div className="select-banner" aria-live="polite">
-            {everything ? (
-              <p>
-                All {plural(total, "thread")} that match are selected.{" "}
-                <button
-                  type="button"
-                  className="link"
-                  onClick={() => selection.selectEverything(false)}
-                >
-                  Select only the {shown} shown
-                </button>
-              </p>
+  const selectAll = (
+    <label className="check select-all">
+      <input
+        ref={checkbox}
+        type="checkbox"
+        aria-label={`${plural(total, "thread")}, select all shown`}
+        checked={wholePage}
+        onChange={() => selection.selectPage(!wholePage)}
+      />
+      <ListTotal total={total} />
+    </label>
+  );
+  const banner = (
+    <div className="select-banner" aria-live="polite">
+      {everything ? (
+        <p>
+          All {plural(total, "thread")} that match are selected.{" "}
+          <button type="button" className="link" onClick={() => selection.selectEverything(false)}>
+            Select only the {shown} shown
+          </button>
+        </p>
+      ) : (
+        wholePage &&
+        total > shown && (
+          <p>
+            All {plural(shown, "thread")} shown are selected.{" "}
+            {total > maxActionThreads ? (
+              `Narrow the filters to act on all ${total} that match: at most ${maxActionThreads} at once.`
             ) : (
-              wholePage &&
-              total > shown && (
-                <p>
-                  All {plural(shown, "thread")} shown are selected.{" "}
-                  {total > maxActionThreads ? (
-                    `Narrow the filters to act on all ${total} that match: at most ${maxActionThreads} at once.`
-                  ) : (
-                    <button
-                      type="button"
-                      className="link"
-                      onClick={() => selection.selectEverything(true)}
-                    >
-                      Select all {plural(total, "thread")} that match
-                    </button>
-                  )}
-                </p>
-              )
+              <button
+                type="button"
+                className="link"
+                onClick={() => selection.selectEverything(true)}
+              >
+                Select all {plural(total, "thread")} that match
+              </button>
             )}
-          </div>
-        </>
+          </p>
+        )
       )}
-      {total === undefined && count}
     </div>
   );
+  return (
+    <>
+      {at !== null && createPortal(selectAll, at)}
+      {banner}
+    </>
+  );
+}
+
+// ListTotal says how many threads the filters keep, or nothing while that is
+// not known, in plain text read in place, in the header checkbox's box, which
+// keeps one width either way (styles.css, .list-end .select-all).
+function ListTotal({ total }: { total: number | undefined }) {
+  return <span className="list-total">{total === undefined ? "" : plural(total, "thread")}</span>;
 }
 
 // Each action's button in the bar: its icon, and the short label it shows

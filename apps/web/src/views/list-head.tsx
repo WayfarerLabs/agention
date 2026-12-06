@@ -1,6 +1,7 @@
-import type { Ref } from "react";
+import { type Ref, useEffect, useMemo, useRef } from "react";
 import { IconCheckbox, SetMark } from "../icon-controls.tsx";
 import { Icon, type IconName } from "../icons.tsx";
+import { enterList, type Rows, stopOf } from "./row-keys.ts";
 
 // What a list's head holds beside its pick lists, as the thread list's and
 // the sessions view's do: its buttons, and the checkbox that reverses its
@@ -64,18 +65,98 @@ export interface WholeFolds {
   unfoldAll: () => void;
 }
 
-// FoldAllButtons are a list's Fold all and Unfold all, buttons of the head's
-// kind showing their icons alone, two chevrons pointing together and apart,
-// named in words, which are their tooltips: in the sessions view's head, and
-// in the thread list's row just above its first header, since its head has
-// no room. Each takes effect at once.
-export function FoldAllButtons({ foldAll, unfoldAll }: WholeFolds) {
+// FoldAllControls are a list's Fold all and Unfold all, last in its head's
+// row: buttons of the head's kind showing their icons alone, two chevrons
+// pointing together and apart, named in words, which are their tooltips.
+// The page's styles fit them to the room the row's other controls leave
+// (styles.css, .fold-controls): side by side where it has room for both;
+// where it has room for one, the one button turning between them, Fold all
+// while any header of the tree is unfolded and Unfold all once every one is
+// folded (folded, as everyFolded says), the same element either way, so it
+// keeps focus as it turns; and where it has room for neither, both on a line
+// of their own beneath it. Both ways are rendered, and the styles show one.
+// Each takes effect at once.
+export function FoldAllControls({ whole, folded }: { whole: WholeFolds; folded: boolean }) {
   return (
-    <>
-      <HeadButton icon="fold-all" name="Fold all" onClick={foldAll} />
-      <HeadButton icon="unfold-all" name="Unfold all" onClick={unfoldAll} />
-    </>
+    <div className="fold-controls">
+      <div className="fold-pair">
+        <HeadButton icon="fold-all" name="Fold all" onClick={whole.foldAll} />
+        <HeadButton icon="unfold-all" name="Unfold all" onClick={whole.unfoldAll} />
+      </div>
+      <div className="fold-one">
+        {folded ? (
+          <HeadButton icon="unfold-all" name="Unfold all" onClick={whole.unfoldAll} />
+        ) : (
+          <HeadButton icon="fold-all" name="Fold all" onClick={whole.foldAll} />
+        )}
+      </div>
+    </div>
   );
+}
+
+// What a list's head does to give focus back to the list (useBackToList).
+export interface BackToList {
+  // Puts focus on the list at once, or, while it has no header or row, as
+  // while it loads, once it shows.
+  leave: () => void;
+  // Puts focus on the list once the list a pick in the head chose shows,
+  // should focus still be on the pick list then.
+  picked: (from: HTMLElement | null) => void;
+  // Settles focus owed, once the list shows what its head chose.
+  shown: () => void;
+}
+
+// useBackToList gives a list's head the way back to the list (enterList), as
+// Escape on its controls and a pick of its order or grouping take it: onto
+// the header or row that last held focus in the list's pane, kept as focus
+// moves there. A pick, or an Escape while the list has no header or row,
+// owes the list focus from the control it was pressed on, which the list
+// takes once it next shows (shown), until focus leaves that control.
+export function useBackToList(rows: Rows): BackToList {
+  const last = useRef<HTMLElement>(undefined);
+  const owed = useRef<HTMLElement>(undefined);
+  useEffect(() => {
+    const note = (event: FocusEvent) => {
+      const target = event.target;
+      if (target instanceof Element && target.closest(".list-pane") !== null) {
+        last.current = stopOf(target, rows) ?? last.current;
+      }
+    };
+    document.addEventListener("focusin", note);
+    return () => document.removeEventListener("focusin", note);
+  }, [rows]);
+  return useMemo(() => {
+    const owe = (from: Element | null) => {
+      if (!(from instanceof HTMLElement)) {
+        return;
+      }
+      owed.current = from;
+      from.addEventListener(
+        "blur",
+        () => {
+          if (owed.current === from) {
+            owed.current = undefined;
+          }
+        },
+        { once: true },
+      );
+    };
+    return {
+      leave: () => {
+        if (!enterList(rows, last.current)) {
+          owe(document.activeElement);
+        }
+      },
+      picked: owe,
+      shown: () => {
+        const from = owed.current;
+        owed.current = undefined;
+        if (from !== undefined && document.activeElement === from) {
+          enterList(rows, last.current);
+        }
+      },
+    };
+  }, [rows]);
 }
 
 // ReverseCheckbox is the checkbox that reverses the list's order, on while

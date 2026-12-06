@@ -1,4 +1,4 @@
-import type { Ref } from "react";
+import { type KeyboardEvent, type Ref, useRef } from "react";
 import { Icon, type IconName } from "./icons.tsx";
 
 // Compact controls: an icon in a box the size of a touch, named for assistive
@@ -30,11 +30,37 @@ export function SetMark() {
   return <span className="set-mark" aria-hidden="true" />;
 }
 
+// browsing says whether a key pressed on a closed select moves through its
+// options, as the arrows, Home, End, the page keys, and typing a letter do,
+// which on some browsers and systems, Chrome's on Windows and Linux among
+// them, changes its choice with each press, firing a change. Space, Enter,
+// and Alt with an arrow open its picker instead.
+const browsing = (event: KeyboardEvent) =>
+  !event.altKey &&
+  !event.ctrlKey &&
+  !event.metaKey &&
+  (browsingKeys.has(event.key) || (event.key.length === 1 && event.key !== " "));
+
+const browsingKeys = new Set([
+  "ArrowUp",
+  "ArrowDown",
+  "ArrowLeft",
+  "ArrowRight",
+  "Home",
+  "End",
+  "PageUp",
+  "PageDown",
+]);
+
 // PickList is a pick list: its icon, the choice it holds in words where
 // there is room, and its name with those words as its tooltip. Its options
 // say in full what each choice is or does, since the picker has the room the
 // control lacks; one whose words are too long for the control gives shorter
-// ones to show there.
+// ones to show there. It tells choose whether the choice came while a key
+// browsing the closed select was down on it (browsing), so a caller that
+// moves focus on after a pick leaves those keys to go on through the
+// options; a choice from the picker, by pointer, touch, or its own keys, is a
+// pick.
 export function PickList<Value extends string>({
   icon,
   label,
@@ -54,9 +80,14 @@ export function PickList<Value extends string>({
   disabled?: boolean;
   // The caller's hold on its select, for a key that opens it (openPicker).
   select?: Ref<HTMLSelectElement>;
-  // Told the value chosen, one of the options'.
-  choose: (value: Value) => void;
+  // Told the value chosen, one of the options', and whether it came from a
+  // key browsing the closed select rather than a pick.
+  choose: (value: Value, browsed: boolean) => void;
 }) {
+  // Whether a browsing key is down on the select: from its keydown until its
+  // keyup, or the select losing focus, which a picker opened by the key may
+  // take the keyup from.
+  const keyed = useRef(false);
   const chosen = options.find((each) => each.value === value);
   const shown = chosen?.shown ?? chosen?.label ?? "";
   return (
@@ -71,10 +102,19 @@ export function PickList<Value extends string>({
         aria-label={label}
         value={value}
         disabled={disabled}
+        onKeyDown={(event) => {
+          keyed.current = browsing(event);
+        }}
+        onKeyUp={() => {
+          keyed.current = false;
+        }}
+        onBlur={() => {
+          keyed.current = false;
+        }}
         onChange={(event) => {
           const picked = options.find((each) => each.value === event.target.value);
           if (picked !== undefined) {
-            choose(picked.value);
+            choose(picked.value, keyed.current);
           }
         }}
       >

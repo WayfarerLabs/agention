@@ -67,8 +67,8 @@ it("gives focus to the first heading to show in the landing, and no other after 
 function Nested({ depth }: { depth: FoldDepth }) {
   const fold = { folded: false, toggle: () => {} };
   return (
-    <Fold level={2} depth={depth} label="Outer" {...fold}>
-      <Fold level={3} depth="inner" label="Inner" {...fold}>
+    <Fold level={2} depth={depth} label="Outer" kept={{ under: "test", as: "outer" }} {...fold}>
+      <Fold level={3} depth="inner" label="Inner" kept={{ under: "test", as: "inner" }} {...fold}>
         <p>A row</p>
       </Fold>
     </Fold>

@@ -13,7 +13,6 @@ import { absoluteTime, sinceTime } from "../format.tsx";
 import { Icon, type IconName } from "../icons.tsx";
 import { leaveNotice } from "../notice.ts";
 import { navigate } from "../router.tsx";
-import { longPress } from "./list/selection.tsx";
 import {
   csrf,
   FakeApi,
@@ -689,37 +688,52 @@ describe("the thread list", () => {
     await waitFor(() => expect(kept()?.textContent).toContain("3"));
   });
 
-  it("puts how many threads the filters keep on the row holding Select all with a pointer, and on the chips' row by touch, there alone with no filter on", async () => {
-    serve([threadSummary({ id: 1, title: "One" })]);
+  it("puts the header checkbox, labelled with how many threads the filters keep, at the end of the chips' row with a pointer and by touch, there alone with no filter on, which selects every thread shown", async () => {
+    serve([threadSummary({ id: 1, title: "One" }), threadSummary({ id: 2, title: "Two" })]);
     const rowOf = () => document.querySelector(".list-end")?.parentElement?.className;
-    renderAt("/?unread=true");
-    await screen.findByRole("checkbox", { name: "Select all" });
-    expect(rowOf()).toBe("select-head");
-    cleanup();
-    vi.stubGlobal("matchMedia", (query: string) => ({
+    const selectAll = () =>
+      screen.getByRole<HTMLInputElement>("checkbox", { name: /^\d+ threads?, select all shown$/ });
+    const touchScreen = (query: string) => ({
       media: query,
       matches: query === "(pointer: coarse)",
       addEventListener: () => undefined,
       removeEventListener: () => undefined,
-    }));
-    for (const path of ["/?unread=true", "/"]) {
-      renderAt(path);
-      await screen.findByRole("heading", { name: titled("One") });
-      expect(rowOf()).toBe("filter-row");
-      expect(chips()).toHaveLength(path === "/" ? 0 : 1);
-      expect(screen.queryByRole("checkbox", { name: "Select all" })).toBeNull();
-      cleanup();
+    });
+    for (const onTouch of [false, true]) {
+      if (onTouch) {
+        vi.stubGlobal("matchMedia", touchScreen);
+      }
+      for (const path of ["/?unread=true", "/"]) {
+        renderAt(path);
+        await screen.findByRole("heading", { name: titled("One") });
+        expect(rowOf()).toBe("filter-row");
+        expect(chips()).toHaveLength(path === "/" ? 0 : 1);
+        expect(selectAll().closest(".list-end")).not.toBeNull();
+        expect(document.querySelectorAll(".list-total")).toHaveLength(1);
+        // By touch, no row shows a checkbox until a selection starts.
+        expect(screen.queryAllByRole("checkbox", { name: titled("One") })).toHaveLength(
+          onTouch ? 0 : 1,
+        );
+        cleanup();
+      }
     }
-    // Selecting by touch shows Select all, and the count stays on the chips'
-    // row, shown once.
+    // Ticking it selects every thread shown, which a tap then selects or
+    // unselects; the count stays on the chips' row, shown once.
     renderAt("/?unread=true");
-    const row = (await screen.findByRole("heading", { name: titled("One") })).closest("a");
-    fireEvent.pointerDown(row as Element, { pointerType: "touch", isPrimary: true });
-    await new Promise((resolve) => setTimeout(resolve, longPress + 50));
-    fireEvent.pointerUp(row as Element, { pointerType: "touch", isPrimary: true });
-    // The click that follows the lift, which the selecting press swallows.
+    await screen.findByRole("heading", { name: titled("One") });
+    fireEvent.click(selectAll());
+    for (const title of ["One", "Two"]) {
+      expect(screen.getByRole<HTMLInputElement>("checkbox", { name: titled(title) }).checked).toBe(
+        true,
+      );
+    }
+    expect(selectAll().checked).toBe(true);
+    const row = screen.getByRole("heading", { name: titled("One") }).closest("a");
     fireEvent.click(row as Element);
-    await screen.findByRole("checkbox", { name: "Select all" });
+    expect(window.location.pathname).toBe("/");
+    expect(screen.getByRole<HTMLInputElement>("checkbox", { name: titled("One") }).checked).toBe(
+      false,
+    );
     expect(document.querySelectorAll(".list-total")).toHaveLength(1);
     expect(rowOf()).toBe("filter-row");
   });
@@ -2181,7 +2195,8 @@ describe("bulk marks", () => {
       });
     renderAt("/");
     await screen.findByText("Notes");
-    const selectAll = () => screen.getByRole("checkbox", { name: "Select all" });
+    const selectAll = () =>
+      screen.getByRole<HTMLInputElement>("checkbox", { name: /^\d+ threads?, select all shown$/ });
     bulk("Mark all read").focus();
     fireEvent.click(bulk("Mark all read"));
     // Nothing is left unread, so Mark all read cannot act, and focus goes

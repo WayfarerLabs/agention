@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { request } from "./api.ts";
 import { keepCopy, readCopy, signOutMark, threadKey } from "./drafts/device.ts";
 import { retryAgain, saveCopy } from "./drafts/sync.ts";
-import { navigate, safeReturnPath } from "./router.tsx";
+import { listViewOf, navigate, safeReturnPath, showList } from "./router.tsx";
 import { matchRoute } from "./routes.ts";
 import {
   csrf,
@@ -20,6 +20,7 @@ import {
   titled,
   copyNow,
   keepAs,
+  registration,
 } from "./test-support.tsx";
 
 let api: FakeApi;
@@ -595,6 +596,122 @@ describe("the shell", () => {
     fireEvent.click(screen.getByRole("link", { name: "Sessions" }));
     const heading = await screen.findByRole("heading", { level: 1, name: "Sessions" });
     expect(document.activeElement).toBe(heading);
+  });
+
+  it("returns each tab to where it was left, from its link and its g key, and goes to its own page from within it", async () => {
+    api.on("GET", "/registrations", { body: { registrations: [] } });
+    const list = "/?unread=true&sort=due&group=agent";
+    renderAt(list);
+    await screen.findByRole("heading", { level: 1, name: "Threads" });
+    const views = screen.getByRole("navigation", { name: "Views" });
+    const tab = (name: string) => within(views).getByRole("link", { name });
+    const here = () => window.location.pathname + window.location.search;
+    expect(tab("Threads").getAttribute("href")).toBe("/");
+    fireEvent.click(tab("Sessions"));
+    await screen.findByRole("heading", { level: 1, name: "Sessions" });
+    // As the head's grouping chooses it.
+    act(() => navigate("/sessions?group=agent", { replace: true }));
+    expect(tab("Threads").getAttribute("href")).toBe(list);
+    expect(tab("Sessions").getAttribute("href")).toBe("/sessions");
+    fireEvent.click(tab("Threads"));
+    await waitFor(() => expect(here()).toBe(list));
+    expect(tab("Sessions").getAttribute("href")).toBe("/sessions?group=agent");
+    const press = (key: string) => fireEvent.keyDown(document.body, { key });
+    press("g");
+    press("s");
+    await waitFor(() => expect(here()).toBe("/sessions?group=agent"));
+    press("g");
+    press("t");
+    await waitFor(() => expect(here()).toBe(list));
+    // On the tab, its link and its key go to its own page, as they always
+    // have.
+    press("g");
+    press("t");
+    await waitFor(() => expect(here()).toBe("/"));
+    expect(tab("Sessions").getAttribute("href")).toBe("/sessions?group=agent");
+  });
+
+  it("returns the Threads tab to a thread left open, with the list it returns to", async () => {
+    api.on("GET", "/registrations", { body: { registrations: [] } });
+    const thread = threadSummary({ id: 47, unread: 0, last_seq: 1 });
+    api.on("GET", "/t/47", { body: threadAnswer(thread, [message(1)]) });
+    renderAt("/t/47", { from: "/?group=agent" });
+    await screen.findByRole("heading", { level: 1, name: titled(thread.title) });
+    const views = screen.getByRole("navigation", { name: "Views" });
+    fireEvent.click(within(views).getByRole("link", { name: "Sessions" }));
+    await screen.findByRole("heading", { level: 1, name: "Sessions" });
+    fireEvent.click(within(views).getByRole("link", { name: "Threads" }));
+    await screen.findByRole("heading", { level: 1, name: titled(thread.title) });
+    expect(window.location.pathname).toBe("/t/47");
+    expect(window.history.state).toEqual({ from: "/?group=agent" });
+  });
+
+  it("goes from a page within a tab to the list it returns to, by its tab and its g key, and on the list to the list afresh", async () => {
+    api.on("GET", "/registrations", (call) => ({
+      body: {
+        registrations: call.url.searchParams.get("status") === "pending" ? [registration()] : [],
+      },
+    }));
+    const thread = threadSummary({ id: 47, unread: 0, last_seq: 1 });
+    api.on("GET", "/t/47", { body: threadAnswer(thread, [message(1)]) });
+    renderAt("/t/47", { from: "/?group=agent" });
+    await screen.findByRole("heading", { level: 1, name: titled(thread.title) });
+    const views = screen.getByRole("navigation", { name: "Views" });
+    const tab = (name: string) => within(views).getByRole("link", { name });
+    const here = () => window.location.pathname + window.location.search;
+    expect(tab("Threads").getAttribute("href")).toBe("/?group=agent");
+    // Another list chosen beside the thread changes only the entry's state,
+    // which the link's address follows.
+    act(() => showList({ ...listViewOf(new URLSearchParams()), unread: true }));
+    expect(tab("Threads").getAttribute("href")).toBe("/?unread=true");
+    act(() => showList(listViewOf(new URLSearchParams("group=agent"))));
+    fireEvent.click(tab("Threads"));
+    await waitFor(() => expect(here()).toBe("/?group=agent"));
+    // On the list, the tab opens the list afresh.
+    expect(tab("Threads").getAttribute("href")).toBe("/");
+    fireEvent.click(tab("Threads"));
+    await waitFor(() => expect(here()).toBe("/"));
+    // From a registration's page, to the rows as it arranges them.
+    act(() => navigate(`/registrations/${registration().id}?group=agent`));
+    await waitFor(() => expect(tab("Sessions").getAttribute("href")).toBe("/sessions?group=agent"));
+    fireEvent.keyDown(document.body, { key: "g" });
+    fireEvent.keyDown(document.body, { key: "s" });
+    await waitFor(() => expect(here()).toBe("/sessions?group=agent"));
+  });
+
+  it("forgets where the tabs were left once the sign-in ends", async () => {
+    const assertion = {
+      id: "cred",
+      rawId: "cred",
+      type: "public-key",
+      clientExtensionResults: {},
+      response: {
+        clientDataJSON: "e30",
+        authenticatorData: "AA",
+        signature: "AA",
+        // cspell:disable-next-line
+        userHandle: "dXNlcg",
+      },
+    };
+    installPasskeys(assertion);
+    api
+      .on("GET", "/registrations", { body: { registrations: [] } })
+      .on("GET", "/passkeys", { body: { passkeys: [], recent: true } })
+      .on("POST", "/auth/signout", { body: signedOut })
+      .on("POST", "/auth/signin/begin", {
+        body: { options: { challenge: "abc", rpId: "agention.test" } },
+      })
+      .on("POST", "/auth/signin/finish", { body: signedIn });
+    renderAt("/sessions?group=agent");
+    await screen.findByRole("heading", { level: 1, name: "Sessions" });
+    act(() => navigate("/settings/sign-out"));
+    const tab = (name: string) =>
+      within(screen.getByRole("navigation", { name: "Views" })).getByRole("link", { name });
+    expect(tab("Sessions").getAttribute("href")).toBe("/sessions?group=agent");
+    fireEvent.click(await screen.findByRole("button", { name: "Sign out" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Sign in with a passkey" }));
+    await screen.findByRole("heading", { level: 1, name: "Threads" });
+    expect(tab("Sessions").getAttribute("href")).toBe("/sessions");
   });
 
   it("says when the server cannot be reached, and tries again", async () => {

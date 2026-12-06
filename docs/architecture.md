@@ -2678,6 +2678,7 @@ that file does and why.
 | --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `src/routes.ts`       | The routes the web UI has, which the service worker also judges windows by                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | `src/router.tsx`      | Navigation between the routes, over the History API                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| `src/tabs.ts`         | The navigation's tabs, and where the operator left each, which its link and its `g` key return to                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | `src/session.tsx`     | The browser's sign-in, as `GET /session` reports it                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | `src/data.ts`         | The data hooks: loading, live refresh, answers out of order, an ended sign-in, and marking read what a view has read                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | `src/api.ts`          | The web API's client                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
@@ -2731,8 +2732,16 @@ which the files of `src/views/list/` implement.
 - **The head** (`ListHead.tsx`) is built from the buttons the sessions view's head shares
   (`src/views/list-head.tsx`) and the compact controls the composer's After sending shares too
   (`src/icon-controls.tsx`), whose header comment gives the one convention that tells a pick list, a
-  checkbox and a button apart wherever they appear. The search text is one filter, which the head's
-  field and the filter sheet's both edit (`search.tsx`).
+  checkbox and a button apart wherever they appear. **Fold all** and **Unfold all**
+  (`FoldAllControls`, in both heads) fit the room the row's other controls leave them by CSS alone,
+  not by the screen's width, since the two heads hold different controls whose words come and go
+  with their width: their group grows to fill what the row leaves, at least one button wide, or
+  wraps to a line of its own, and as a container of its own a size query shows the pair or the one
+  button turning between them, both rendered (`styles.css` `.fold-controls`). What they show never
+  changes the room they are given, so the fit cannot flip back and forth; the list's pane beside a
+  thread keeps a stable scrollbar gutter, so a scrollbar coming and going does not change it either.
+  The search text is one filter, which the head's field and the filter sheet's both edit
+  (`search.tsx`).
 - **Pull requests and branches**, wherever they show (`src/views/code-links.tsx`), link to the list
   filtered by their short form: on a thread page to the list with that filter alone
   (`narrowedHref`), as the thread's agent, session and topic link, and on a row through the header
@@ -2794,6 +2803,18 @@ to, a thread's list to return to or the list's address, so the entry, a reload, 
 agree. The router has the one listener to `popstate`, and runs the corrections views register
 (`correctPoppedEntry`) within it, with telling the page: a listener of its own would run only once
 the page had rendered the entry uncorrected.
+
+The tabs (`src/tabs.ts`, which the navigation and the `g` keys share) keep where the operator left
+the Threads and Sessions tabs: the shell records the address and the history entry's state of each
+navigation on either, so a change the page announces without moving, as `showList` beside a thread,
+counts too. From another tab, a tab's link and its `g` key go back there, the state included, so a
+thread left open still returns to its list; from a page within the tab, to the list that page
+returns to (`fromWithin`); and on the tab's own page, to that page afresh. A thread's list can
+change with no move, as `showList` beside it, so each tab's link follows every announced navigation
+(`useTabHref`), keeping the address a middle click opens current. The record lives in the page's
+memory alone, since a reload keeps the address on screen. The shell follows navigation from its
+start, so a page shown before the sign-in is confirmed counts, and forgets the record whenever no
+one is signed in, so ending the sign-in forgets it.
 
 A row's link records the list on screen as it is followed. The open thread's row is
 `aria-current="page"`, and opening it again moves focus into the thread's pane. The page keeps one
@@ -3063,15 +3084,16 @@ comments give the document's handler and its rules, among them `modified`, for A
 
 - **Binding.** While it is mounted, each place's view gives every shortcut of its place its action,
   through a hook typed by the place (`useShortcuts` for the thread list, a thread, the sessions'
-  rows and a session, `useFieldShortcuts` for the composer and an ask's card, whose keys act within
-  their text fields from a key handler on them, and the provider for those that act anywhere), so a
-  place binds exactly its declared shortcuts, and no shortcut listed goes without an action. An
-  ask's card sends through the composer, which keeps what its Send shortcut does in a ref the thread
-  page passes to the cards (`sendByKey`), since the answer goes with the composer's message. Only
-  one component holds a shortcut's action at a time; a second registering one throws. The actions,
-  and the document's handler, go on in layout effects, in the commit that shows the page, so a key
-  pressed once the page shows always reaches its action. Each action does what a control on the page
-  does, only while that control could, and otherwise nothing.
+  rows and a session, `useFieldShortcuts` for the field places, the thread list's head, the
+  composer, an ask's card, a registration's names, and Settings, whose keys act within them, their
+  text fields and pick lists included, from a key handler on the place, and the provider for those
+  that act anywhere), so a place binds exactly its declared shortcuts, and no shortcut listed goes
+  without an action. An ask's card sends through the composer, which keeps what its Send shortcut
+  does in a ref the thread page passes to the cards (`sendByKey`), since the answer goes with the
+  composer's message. Only one component holds a shortcut's action at a time; a second registering
+  one throws. The actions, and the document's handler, go on in layout effects, in the commit that
+  shows the page, so a key pressed once the page shows always reaches its action. Each action does
+  what a control on the page does, only while that control could, and otherwise nothing.
 - **What the switch turns off.** The Keyboard shortcuts switch exists because single keys and
   `Escape` collide with screen readers and voice control, which take such keys for their own. A
   chord, a key with Ctrl or Meta held, pressed in a text field does not, so exactly one exception
@@ -3109,6 +3131,22 @@ comments give the document's handler and its rules, among them `modified`, for A
   whose state gives them its action (`useMarkKeys` in `ListBar.tsx`); and `s` and `b` open the
   head's pick lists with `showPicker` where the browser allows it (`openPicker` in
   `src/icon-controls.tsx`).
+- **Back from a list's head.** The document's handler leaves a `select` its keys, so focus on a
+  head's pick lists would hold the list's keys off; the thread list's head and the sessions' are
+  therefore one field place, whose `Escape` puts focus on the list (`useBackToList` in
+  `src/views/list-head.tsx`, over `enterList` in `row-keys.ts`): on the header or row that last held
+  focus in the list's pane, the same element or, on a list drawn afresh, the one standing for the
+  same thing: a header by the tree its fold belongs to and its name there, which `Fold`'s button
+  carries (`kept`), since a name is unique within one tree alone, the sessions view's groups and
+  agents being two, while the thread list's one tree, kept under a key for each grouping, names a
+  header the same under every grouping that shows it; and a row by the path its lead goes to,
+  whatever query it carries; or else the open row, or else the first stop. A pick of the order or
+  the grouping does the same once the list it picked shows, and so does an `Escape` pressed while
+  the list has no stop yet, each owed only until focus leaves the control it was pressed on. Chrome
+  on Windows and Linux chooses with each arrow on a closed `select`, firing `change` as it goes,
+  which the page cannot tell from a pick by the event alone, so `PickList` tells its caller whether
+  a key that browses the options was down on the `select` as it changed; such a choice leaves focus
+  where it is, so the arrows go on through the options.
 - **Two keys.** `g` and `z` are prefixes, derived from the declared keys of two steps, and any other
   key after one does what it does alone. **Fold all** and **Unfold all** sit behind `z`, after Vim's
   folds, rather than on single keys the operator could press by accident on a long list.
@@ -3240,16 +3278,22 @@ signing out leaves them, since they name nothing but threads the device was alre
   of every name folded could not say that, and would miss everything loaded after it. They take a
   list of names to leave as they were, which the sessions view gives for **Waiting for approval**,
   kept under the groups' key, so its state is written as a name differing from the new default where
-  it does. Toggling one header adds or removes its name. While the default is unfolded, the record
-  is a plain list of the names folded, the shape every key had before **Fold all**, so the names an
-  older release kept keep their meaning; after **Fold all** it is an object, `all` holding the
-  default and `except` the names unfolded since. An older release reads the object as no names,
-  every header unfolded, and its next fold writes a plain list back, dropping the default; nothing
-  worse follows. Every part of a page that folds under one key shares one record, so the folds of
-  one group never overwrite another's. The page reads a key's record from storage while anything on
-  it reads the key, and afresh once nothing does, but a record whose latest change the browser
-  refused to keep it holds until it closes, so **Fold all** pressed before the list has loaded, or
-  folding away every header that read a key, still holds where storage is full or disabled.
+  it does. Where the list's head has room for only one button, the one that does both shows **Unfold
+  all** while every header of the tree the list holds now is folded (`everyFolded`), and **Fold
+  all** otherwise: the headers at every level, folded away or not, named as the list draws them
+  (`treeHeaders` in `src/views/list/Groups.tsx` and in `src/views/sessions/SessionFolds.tsx`, the
+  latter for the grouping on screen alone), so a header kept from a list no longer on screen counts
+  for nothing. Before the list holds any header, the record's default says. Toggling one header adds
+  or removes its name. While the default is unfolded, the record is a plain list of the names
+  folded, the shape every key had before **Fold all**, so the names an older release kept keep their
+  meaning; after **Fold all** it is an object, `all` holding the default and `except` the names
+  unfolded since. An older release reads the object as no names, every header unfolded, and its next
+  fold writes a plain list back, dropping the default; nothing worse follows. Every part of a page
+  that folds under one key shares one record, so the folds of one group never overwrite another's.
+  The page reads a key's record from storage while anything on it reads the key, and afresh once
+  nothing does, but a record whose latest change the browser refused to keep it holds until it
+  closes, so **Fold all** pressed before the list has loaded, or folding away every header that read
+  a key, still holds where storage is full or disabled.
 - **Copies of drafts:** a draft the server has not yet confirmed, one for each page holding it,
   under `agention.draft-pending.<key>@<page>`, the key `t.<id>` for a thread's and
   `s.<agent>/<session>` for a new thread's, and the page a random name its draft's holder takes as
