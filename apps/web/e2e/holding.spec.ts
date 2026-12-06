@@ -253,7 +253,7 @@ test("an ask revised while the operator answers keeps their notes, which they mo
   const waiting = page.getByRole("region", { name: "Words waiting for you to place them" });
   await expect(waiting.getByText("Until the fix lands.")).toBeVisible();
   await expect(composer().getByRole("button", { name: "Send", exact: true })).toBeDisabled();
-  await waiting.getByRole("button", { name: "Move to ask" }).click();
+  await waiting.getByRole("button", { name: "Ask notes" }).click();
   await expect(waiting).toHaveCount(0);
   const revised = page.getByRole("region", { name: /^Ask 2/ });
   await revised.getByRole("radio", { name: "Hold" }).check();

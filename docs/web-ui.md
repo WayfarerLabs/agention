@@ -657,9 +657,9 @@ show them.
   the words of a change or edit that ended, wait above the composer under **Words waiting for you to
   place them**, each saying what it was written for. A change or edit that ended takes the pull
   requests and branches it loaded out of the list, as removing it does, and leaves any you added.
-  **Move to ask** puts the words on the card of an ask open on the page, after any words it holds;
-  **Put in reply** puts them in the message box, and a detail in **Details**; **Remove** drops them.
-  **Send** waits while any wait.
+  **Ask notes** puts the words in the notes of the ask you choose among those open on the page, or
+  in its answer if it offers no choices, after any words there; **Message** puts them at the end of
+  your message, and a detail in **Details**; **Discard** drops them. **Send** waits while any wait.
 - **Send** with messages waiting is refused, as the agent's own send would be: your draft stays as
   it is, and the composer says so and offers to show them, counting every message after your point.
   Once shown, send again.

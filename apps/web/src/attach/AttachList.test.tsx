@@ -703,7 +703,7 @@ describe("editing", () => {
     fireEvent.click(
       within(screen.getByRole("region", { name: "Words waiting for you to place them" })).getByRole(
         "button",
-        { name: "Remove" },
+        { name: "Discard" },
       ),
     );
     await waitFor(() => expect(sendButton().disabled).toBe(false));
@@ -803,7 +803,7 @@ describe("editing", () => {
     fireEvent.click(
       within(screen.getByRole("region", { name: "Words waiting for you to place them" })).getByRole(
         "button",
-        { name: "Put in reply" },
+        { name: "Message" },
       ),
     );
     fireEvent.click(sendButton());
