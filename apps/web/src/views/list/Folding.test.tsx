@@ -1,5 +1,5 @@
 import type { ThreadSummary } from "@wayfarerlabs/agention-api";
-import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   FakeApi,
@@ -12,6 +12,7 @@ import {
   threadSummary,
   titleOf,
 } from "../../test-support.tsx";
+import { navigate } from "../../router.tsx";
 import type { ListedThread } from "./listing.ts";
 
 // The thread list, grouped, folded whole and moved through by key: its
@@ -73,6 +74,17 @@ function press(key: string, init: KeyboardEventInit = {}): boolean {
 const pressAll = (...keys: string[]) => keys.forEach((key) => press(key));
 
 const header = (name: string) => screen.getByRole("button", { name });
+
+// The head's pair of Fold all and Unfold all, and the one button turning
+// between them, which jsdom, laying out nothing, shows together where a
+// browser shows one or the other by the room the head leaves (styles.css,
+// .fold-controls).
+const foldPair = (name: string) =>
+  within(document.querySelector<HTMLElement>(".fold-pair") as HTMLElement).getByRole("button", {
+    name,
+  });
+const foldToggle = () =>
+  within(document.querySelector<HTMLElement>(".fold-one") as HTMLElement).getByRole("button");
 const expanded = (name: string) => header(name).getAttribute("aria-expanded") === "true";
 const rowLink = (title: string) =>
   screen.getByRole<HTMLAnchorElement>("link", { name: new RegExp(`^#\\d+ ${title}`) });
@@ -235,6 +247,36 @@ describe("moving through the list grouped", () => {
   });
 });
 
+describe("returning to the list from its head", () => {
+  it("puts focus back on the header that had it after a pick of the order redraws the list", async () => {
+    await openList();
+    const before = header("No group");
+    before.focus();
+    const sort = screen.getByRole<HTMLSelectElement>("combobox", { name: "Sort" });
+    sort.focus();
+    fireEvent.change(sort, { target: { value: "latest" } });
+    await waitFor(() => expect(window.location.search).toBe("?sort=latest&group=session_group"));
+    await waitFor(() => expect(document.activeElement).toBe(header("No group")));
+    // The list was drawn afresh: the header is another element.
+    expect(header("No group")).not.toBe(before);
+    expect(at()).toBe("No group");
+  });
+
+  it("puts focus back on a session's header after a pick of the grouping that shows it too", async () => {
+    // Grouped by session and by topic, with no topics, the list shows the
+    // same session headers, whose folds are kept under each grouping's key.
+    await openList("/?group=session");
+    const before = header("Agent builder Session side");
+    before.focus();
+    const group = screen.getByRole<HTMLSelectElement>("combobox", { name: "Group" });
+    group.focus();
+    fireEvent.change(group, { target: { value: "topic" } });
+    await waitFor(() => expect(window.location.search).toBe("?group=topic"));
+    await waitFor(() => expect(document.activeElement).toBe(header("Agent builder Session side")));
+    expect(header("Agent builder Session side")).not.toBe(before);
+  });
+});
+
 describe("folding the list whole", () => {
   it("folds every header with Fold all and z then m, and unfolds them with Unfold all and z then r", async () => {
     await openList();
@@ -257,16 +299,83 @@ describe("folding the list whole", () => {
     // The controls do the same, and a click that leaves focus on a row,
     // as a browser may, moves it to the top-level header too.
     rowLink("Review").focus();
-    fireEvent.click(header("Fold all"));
+    fireEvent.click(foldPair("Fold all"));
     expect(at()).toBe("No group");
     expect(stops()).toEqual(["Group Billing", "No group"]);
-    fireEvent.click(header("Unfold all"));
+    fireEvent.click(foldPair("Unfold all"));
     expect(stops()).toEqual(everything);
+  });
+
+  it("turns its one button to Unfold all once every header is folded, and back to Fold all once one is unfolded, keeping focus", async () => {
+    await openList();
+    // The one button, whichever it shows.
+    const button = foldToggle;
+    const toggle = button();
+    expect(toggle.getAttribute("aria-label")).toBe("Fold all");
+    toggle.focus();
+    fireEvent.click(toggle);
+    expect(stops()).toEqual(["Group Billing", "No group"]);
+    expect(button()).toBe(toggle);
+    expect(toggle.getAttribute("aria-label")).toBe("Unfold all");
+    expect(toggle.getAttribute("title")).toBe("Unfold all");
+    // Unfolding a header turns it back, and folding that header again by
+    // hand leaves every header folded once more.
+    header("Group Billing").focus();
+    press("l");
+    expect(toggle.getAttribute("aria-label")).toBe("Fold all");
+    press("h");
+    expect(toggle.getAttribute("aria-label")).toBe("Unfold all");
+    toggle.focus();
+    fireEvent.click(toggle);
+    expect(stops()).toEqual(everything);
+    expect(toggle.getAttribute("aria-label")).toBe("Fold all");
+    // z then m and z then r turn it too.
+    pressAll("z", "m");
+    expect(toggle.getAttribute("aria-label")).toBe("Unfold all");
+    pressAll("z", "r");
+    expect(toggle.getAttribute("aria-label")).toBe("Fold all");
+  });
+
+  it("turns its one button to Unfold all once every header is folded by hand", async () => {
+    await openList();
+    const button = foldToggle;
+    // Inner headers first, while their outer ones show them.
+    for (const name of [
+      "Agent builder Session main",
+      "Agent builder Session side",
+      "Agent reviewer Session main",
+      "Group Billing",
+    ]) {
+      fireEvent.click(header(name));
+      expect(button().getAttribute("aria-label")).toBe("Fold all");
+    }
+    fireEvent.click(header("No group"));
+    expect(button().getAttribute("aria-label")).toBe("Unfold all");
+    fireEvent.click(button());
+    expect(stops()).toEqual(everything);
+  });
+
+  it("counts only the headers the list holds, so one unfolded and then filtered out leaves Unfold all", async () => {
+    api.on("GET", "/threads", (call): Reply => {
+      const agents = call.url.searchParams.getAll("agent");
+      const kept = threads.filter((thread) => agents.length === 0 || agents.includes(thread.agent));
+      return { body: { threads: kept, total: kept.length } };
+    });
+    renderAt("/?group=session_group");
+    await screen.findByRole("heading", { name: /Review/ });
+    const button = foldToggle;
+    fireEvent.click(button());
+    fireEvent.click(header("No group"));
+    expect(button().getAttribute("aria-label")).toBe("Fold all");
+    act(() => navigate("/?agent=builder&group=session_group", { replace: true }));
+    await waitFor(() => expect(screen.queryByRole("button", { name: "No group" })).toBeNull());
+    await screen.findByRole("button", { name: "Agent builder Session main" });
+    expect(button().getAttribute("aria-label")).toBe("Unfold all");
   });
 
   it("keeps each grouping's folds apart, and shows no Fold all ungrouped", async () => {
     await openList();
-    fireEvent.click(header("Fold all"));
+    fireEvent.click(foldPair("Fold all"));
     expect(
       JSON.parse(window.localStorage.getItem("agention.collapsed-groups.session_group") ?? ""),
     ).toEqual({ all: "folded", except: [] });
@@ -287,7 +396,7 @@ describe("folding the list whole", () => {
     serve(threads, [3]);
     renderAt("/?group=session");
     await screen.findByRole("heading", { name: /Side/ });
-    fireEvent.click(header("Fold all"));
+    fireEvent.click(foldPair("Fold all"));
     fireEvent.click(screen.getByRole("button", { name: "Show more" }));
     await screen.findByRole("button", { name: "Agent reviewer Session main" });
     expect(expanded("Agent reviewer Session main")).toBe(false);
@@ -305,7 +414,8 @@ describe("folding the list whole", () => {
       return { body: { threads, total: threads.length } };
     });
     renderAt("/?group=session");
-    fireEvent.click(await screen.findByRole("button", { name: "Fold all" }));
+    await screen.findAllByRole("button", { name: "Fold all" });
+    fireEvent.click(foldPair("Fold all"));
     release();
     await screen.findByRole("button", { name: "Agent reviewer Session main" });
     expect(expanded("Agent reviewer Session main")).toBe(false);

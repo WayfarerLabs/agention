@@ -64,6 +64,44 @@ export function currentStop(stops: HTMLElement[], rows: Rows): number {
   return at !== -1 ? at : stops.findIndex((stop) => stop.getAttribute("aria-current") === "page");
 }
 
+// stopOf gives the stop of the header or the row holding an element, if
+// it is in one.
+export function stopOf(element: Element, { row, lead }: Rows): HTMLElement | undefined {
+  const holding = element.closest(head) ?? element.closest(row);
+  return holding?.querySelector<HTMLElement>(`:is(${headerButton}, ${lead})`) ?? undefined;
+}
+
+// identityOf gives what a stop stands for across the list's redraws: a
+// header by where its fold is kept (Fold's kept), the key of its view's
+// folds and its name under that key, since a name is unique under its key
+// alone; and a row by the path its lead goes to, whatever query it carries,
+// as a session's carries the arrangement of the rows.
+function identityOf(stop: HTMLElement): string | undefined {
+  const { foldKey, keptAs } = stop.dataset;
+  if (foldKey !== undefined && keptAs !== undefined) {
+    return JSON.stringify(["header", foldKey, keptAs]);
+  }
+  return stop instanceof HTMLAnchorElement ? JSON.stringify(["row", stop.pathname]) : undefined;
+}
+
+// enterList moves focus into a list from outside it, as from its head:
+// onto the stop that last held focus while the list still shows it, the
+// same element or, where the list was drawn afresh, the header or row that
+// stands for the same thing (identityOf); or else onto the current stop,
+// side by side the row of what is open beside the list; or else onto the
+// first. It says whether the list had a stop to move to.
+export function enterList(rows: Rows, last?: HTMLElement): boolean {
+  const stops = stopsOf(rows);
+  const identity = last === undefined ? undefined : identityOf(last);
+  const to =
+    stops.find((stop) => stop === last) ??
+    (identity === undefined ? undefined : stops.find((stop) => identityOf(stop) === identity)) ??
+    stops[currentStop(stops, rows)] ??
+    stops[0];
+  to?.focus();
+  return to !== undefined;
+}
+
 // The stop holding focus, if any.
 function focused(rows: Rows): HTMLElement | undefined {
   const stops = stopsOf(rows);

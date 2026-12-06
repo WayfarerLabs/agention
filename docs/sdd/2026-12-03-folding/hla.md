@@ -16,7 +16,7 @@ and the arrows standing in for the letters.
 | What a browser keeps      | Per storage key, a default (folded or not) and the names that differ from it |
 | Fold all and unfold all   | Set the default for the tree's keys and clear their exceptions               |
 | Keeping old folds         | A kept set is the names folded, the exceptions to an unfolded default        |
-| The controls              | Two icon buttons: the thread list's count row, the Sessions tab's head       |
+| The controls              | At the end of the head's row: both, one that turns, or both on a line below  |
 | Moving through a list     | One ordered set of stops read from the page: headers and rows                |
 | The current stop          | The header or row holding focus; elsewhere, the open row as today            |
 | Folding from the keyboard | The stop's header button, by its `aria-expanded`; the parent by its `Fold`   |
@@ -50,19 +50,28 @@ changes.
 
 ## The controls
 
-**Fold all** and **Unfold all** are two icon buttons, with the icons Material calls `unfold_less`
-and `unfold_more` and their names as tooltips, shown while the list has a tree: the thread list
-grouped any way, and the Sessions tab grouped by **Group** or **Agent**. They take effect at once
-and are kept with the folds.
+**Fold all**, with the icon Material calls `unfold_less`, and **Unfold all**, with `unfold_more`,
+are icon buttons whose names are their tooltips and accessible names. They show while the list has a
+tree: the thread list grouped any way, and the Sessions tab grouped by **Group** or **Agent**. They
+take effect at once and are kept with the folds.
 
-- **The thread list** puts them in the row just above the first header, before the count of threads
-  at its right end, wherever the count shows: beside the chips by touch, beside **Select all** with
-  a pointer. That row wraps by design; at a phone's width with chips on, the buttons and the count
-  take a line of their own. Its head has no room: its one row of icons is measured to fit a phone
-  320 pixels wide by touch, with words from 44rem, and browser tests hold both (`styles.css`
-  `.list-head`, `operator.spec.ts`).
-- **The Sessions tab**, whose head holds only **Sort** and **Group**, puts them in its head beside
-  **Group**, as `HeadButton`s with their icons alone.
+They stand at the end of the row of the head's controls, the thread list's and the Sessions tab's
+alike, pushed to its right end, in one of three fits (FRD ruling 7):
+
+- **Both**, where the row has room for two buttons beside its other controls.
+- **One**, where it has room for one: a single button showing **Fold all** while any header of the
+  tree is unfolded and **Unfold all** once every one is folded (ruling 6). **Waiting for approval**
+  and folds outside the tree do not count. The same element stays, so focus stays on it as it turns.
+- **Below**, otherwise: both, on a line of their own beneath the row.
+
+The fit follows the room actually left, not the screen's width, since the two heads hold different
+controls and a label can widen one: the fold controls fill what the row's other controls leave and
+query their own width, wrapping to a line of their own when not even one button fits. Beside a
+thread, the list's pane keeps its scrollbar's room steady, so a scrollbar coming or going there does
+not change the fit. A change of room that moves the fit between the pair and the one button, as on
+turning a phone, leaves focus on the page rather than on a fold button. While the search field takes
+the thread list's row, they go with the other controls; `z` then `m` and `z` then `r` still fold and
+unfold.
 
 ## The keyboard
 

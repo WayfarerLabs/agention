@@ -2,7 +2,8 @@
 
 - Status: Accepted with the [FRD](frd.md), 2026-12-03.
 - Date: 2026-12-03
-- Delivery: this design as one pull request; the build as one more, once accepted. The HLA carries
+- Delivery: this design as one pull request; the build as one more, once accepted; the staging
+  check's fixes, the fold controls fitted to the head's row among them, as a third. The HLA carries
   the design without an LLD.
 
 ## P0: Design
@@ -25,6 +26,10 @@
 - [x] Focus moved in the fold's toggle path before a fold hides it. (#268)
 - [x] The keys in `keyboard.tsx`'s table, so `?`, Settings, and the off switch cover them. (#268)
 - [ ] Tests at the HLA's "Testing" levels; gates and CI pass.
+- [x] One button for **Fold all** and **Unfold all** on both lists, turning with the tree's folds
+      (FRD ruling 6), from the staging check. (#282)
+- [x] **Fold all** and **Unfold all** at the end of the head's row, fitted to its room: both, one
+      that turns, or both on a line below (FRD ruling 7), from the second staging check. (#282)
 - [x] Docs: `docs/web-ui.md` (the grouped list, the Sessions tab, and "Keyboard shortcuts");
       `docs/architecture.md` "What the browser keeps" (folds) and "Keyboard shortcuts" (the current
       stop, reaching across, and the arrows); and the screenshots in `docs/images/` that show a

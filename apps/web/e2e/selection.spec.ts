@@ -166,7 +166,7 @@ test("with a mouse, checkboxes select threads, beside a thread too, and the bar 
   });
 });
 
-test("on a phone, holding a row selects it, a tap selects another, and the bar's actions fit as they archive them", async () => {
+test("on a phone, Select all shows with nothing selected, beside the count on its row, and selects every thread shown; holding a row selects it, a tap selects another, and the bar's actions fit as they archive them", async () => {
   await startThread("select-4", "Phone one");
   await startThread("select-5", "Phone two");
   const wide = page.viewportSize() ?? { width: 1280, height: 800 };
@@ -174,6 +174,24 @@ test("on a phone, holding a row selects it, a tap selects another, and the bar's
   try {
     await page.goto("/");
     await expect(rowOf("Phone one")).toBeVisible();
+    await expect(page.locator("input.row-select")).toHaveCount(0);
+
+    // Select all stands just before the count on the row above the list's
+    // first thread, taking no row of its own, and selects every thread
+    // shown, each row then showing its checkbox, until it is cleared.
+    const selectAll = page.getByRole("checkbox", { name: "Select all" });
+    const row = page.locator(".filter-row");
+    await totalAtRight(row, row.locator(".select-all"));
+    await expect(page.locator(".select-head")).toHaveCount(0);
+    await selectAll.check();
+    const rows = page.locator("ul.threads > li");
+    await expect(page.locator("input.row-select")).toHaveCount(await rows.count());
+    for (const box of await page.locator("input.row-select").all()) {
+      await expect(box).toBeChecked();
+    }
+    await expect(selected()).toBeVisible();
+    await selectAll.uncheck();
+    await expect(selected()).toBeHidden();
     await expect(page.locator("input.row-select")).toHaveCount(0);
 
     await touch(rowOf("Phone one").getByRole("link"), 900);
@@ -256,8 +274,8 @@ test("on a phone, down to the narrowest, the list's bar holds its buttons on one
   const heading = page.getByRole("heading", { level: 1 });
   try {
     // Mark all read from the foot of a list scrolled down leaves the list
-    // where it is, focus going to the page's heading as Select all is not
-    // shown.
+    // where it is, focus going to Select all above the list without
+    // scrolling to it.
     await resize(page, { width: 390, height: 500 });
     await page.goto("/");
     await expect(rowOf("Bar two")).toBeVisible();
@@ -267,7 +285,7 @@ test("on a phone, down to the narrowest, the list's bar holds its buttons on one
     const markAll = listBar().getByRole("button", { name: "Mark all read" });
     await markAll.click();
     await expect(markAll).toBeDisabled();
-    await expect(heading).toBeFocused();
+    await expect(page.getByRole("checkbox", { name: "Select all" })).toBeFocused();
     expect(await page.evaluate(() => window.scrollY)).toBe(scrolled);
 
     for (const width of [390, 320]) {
