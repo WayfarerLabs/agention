@@ -228,7 +228,7 @@ test("beside a thread, the operator filters to Settled threads, selects them all
   // The thread the phone test settled is among them.
   await expect(rows).toHaveCount(3);
 
-  await list.getByRole("checkbox", { name: "Select all" }).check();
+  await list.getByRole("checkbox", { name: /^\d+ threads?, select all shown$/ }).check();
   const selected = page.getByRole("group", { name: / selected$/ });
   await selected.getByRole("button", { name: "Mark read and archive", exact: true }).click();
   await expect(rows).toHaveCount(0);

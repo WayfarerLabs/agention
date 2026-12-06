@@ -2732,8 +2732,16 @@ which the files of `src/views/list/` implement.
 - **The head** (`ListHead.tsx`) is built from the buttons the sessions view's head shares
   (`src/views/list-head.tsx`) and the compact controls the composer's After sending shares too
   (`src/icon-controls.tsx`), whose header comment gives the one convention that tells a pick list, a
-  checkbox and a button apart wherever they appear. The search text is one filter, which the head's
-  field and the filter sheet's both edit (`search.tsx`).
+  checkbox and a button apart wherever they appear. **Fold all** and **Unfold all**
+  (`FoldAllControls`, in both heads) fit the room the row's other controls leave them by CSS alone,
+  not by the screen's width, since the two heads hold different controls whose words come and go
+  with their width: their group grows to fill what the row leaves, at least one button wide, or
+  wraps to a line of its own, and as a container of its own a size query shows the pair or the one
+  button turning between them, both rendered (`styles.css` `.fold-controls`). What they show never
+  changes the room they are given, so the fit cannot flip back and forth; the list's pane beside a
+  thread keeps a stable scrollbar gutter, so a scrollbar coming and going does not change it either.
+  The search text is one filter, which the head's field and the filter sheet's both edit
+  (`search.tsx`).
 - **Pull requests and branches**, wherever they show (`src/views/code-links.tsx`), link to the list
   filtered by their short form: on a thread page to the list with that filter alone
   (`narrowedHref`), as the thread's agent, session and topic link, and on a row through the header
@@ -3270,16 +3278,22 @@ signing out leaves them, since they name nothing but threads the device was alre
   of every name folded could not say that, and would miss everything loaded after it. They take a
   list of names to leave as they were, which the sessions view gives for **Waiting for approval**,
   kept under the groups' key, so its state is written as a name differing from the new default where
-  it does. Toggling one header adds or removes its name. While the default is unfolded, the record
-  is a plain list of the names folded, the shape every key had before **Fold all**, so the names an
-  older release kept keep their meaning; after **Fold all** it is an object, `all` holding the
-  default and `except` the names unfolded since. An older release reads the object as no names,
-  every header unfolded, and its next fold writes a plain list back, dropping the default; nothing
-  worse follows. Every part of a page that folds under one key shares one record, so the folds of
-  one group never overwrite another's. The page reads a key's record from storage while anything on
-  it reads the key, and afresh once nothing does, but a record whose latest change the browser
-  refused to keep it holds until it closes, so **Fold all** pressed before the list has loaded, or
-  folding away every header that read a key, still holds where storage is full or disabled.
+  it does. Where the list's head has room for only one button, the one that does both shows **Unfold
+  all** while every header of the tree the list holds now is folded (`everyFolded`), and **Fold
+  all** otherwise: the headers at every level, folded away or not, named as the list draws them
+  (`treeHeaders` in `src/views/list/Groups.tsx` and in `src/views/sessions/SessionFolds.tsx`, the
+  latter for the grouping on screen alone), so a header kept from a list no longer on screen counts
+  for nothing. Before the list holds any header, the record's default says. Toggling one header adds
+  or removes its name. While the default is unfolded, the record is a plain list of the names
+  folded, the shape every key had before **Fold all**, so the names an older release kept keep their
+  meaning; after **Fold all** it is an object, `all` holding the default and `except` the names
+  unfolded since. An older release reads the object as no names, every header unfolded, and its next
+  fold writes a plain list back, dropping the default; nothing worse follows. Every part of a page
+  that folds under one key shares one record, so the folds of one group never overwrite another's.
+  The page reads a key's record from storage while anything on it reads the key, and afresh once
+  nothing does, but a record whose latest change the browser refused to keep it holds until it
+  closes, so **Fold all** pressed before the list has loaded, or folding away every header that read
+  a key, still holds where storage is full or disabled.
 - **Copies of drafts:** a draft the server has not yet confirmed, one for each page holding it,
   under `agention.draft-pending.<key>@<page>`, the key `t.<id>` for a thread's and
   `s.<agent>/<session>` for a new thread's, and the page a random name its draft's holder takes as

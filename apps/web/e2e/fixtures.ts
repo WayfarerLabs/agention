@@ -402,7 +402,8 @@ export async function totalAtRight(row: Locator, level?: Locator): Promise<void>
 
 // rowHoldsStill opens the list at an address with its answers held, so how
 // many threads the filters keep is not yet known, and checks that the row
-// ending in that count stands where it does, as tall, once the count shows.
+// ending in that count stands where it does, as tall, once the count shows,
+// and the count ends where its blank ended.
 export async function rowHoldsStill(page: Page, address: string, row: Locator): Promise<void> {
   let release = () => {};
   const held = new Promise<void>((resolve) => (release = resolve));
@@ -415,12 +416,14 @@ export async function rowHoldsStill(page: Page, address: string, row: Locator): 
   const total = row.locator(".list-total");
   await base.expect(total).toBeAttached();
   await base.expect(total).toBeEmpty();
-  const blank = await row.boundingBox();
+  const [blank, blankTotal] = await Promise.all([row.boundingBox(), total.boundingBox()]);
   release();
   await page.unroute(lists);
   await base.expect(total).not.toBeEmpty();
-  const shown = await row.boundingBox();
+  const [shown, shownTotal] = await Promise.all([row.boundingBox(), total.boundingBox()]);
   base.expect([shown?.y, shown?.height]).toEqual([blank?.y, blank?.height]);
+  const end = (box: typeof shownTotal) => (box?.x ?? 0) + (box?.width ?? 0);
+  base.expect([end(shownTotal), shownTotal?.y]).toEqual([end(blankTotal), blankTotal?.y]);
 }
 
 // approve approves as proposed the registration waiting with a code: from

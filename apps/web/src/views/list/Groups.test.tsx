@@ -301,7 +301,7 @@ describe("grouped by topic", () => {
     // The list reads the rows shown as the page changes, once the click is
     // handled, as a browser does before the next one.
     await new Promise((resolve) => setTimeout(resolve));
-    fireEvent.click(screen.getByRole("checkbox", { name: "Select all" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: /^\d+ threads?, select all shown$/ }));
     fireEvent.click(
       within(screen.getByRole("group", { name: / selected$/ })).getByRole("button", {
         name: "Mark read",

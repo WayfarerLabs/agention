@@ -826,11 +826,17 @@ async function fitsAcross(box: Locator, area: Locator): Promise<void> {
   ).toBe(true);
 }
 
-// onOneRow checks that the controls a head holds stand on one row.
+// onOneRow checks that the controls a head holds stand on one row, but for
+// Fold all and Unfold all, which fit its end as its room allows, as
+// folding.spec.ts checks.
 async function onOneRow(head: Locator): Promise<void> {
   const tops = await head
     .locator(".icon-control")
-    .evaluateAll((controls) => controls.map((each) => each.getBoundingClientRect().top));
+    .evaluateAll((controls) =>
+      controls
+        .filter((each) => each.closest(".fold-controls") === null)
+        .map((each) => each.getBoundingClientRect().top),
+    );
   expect(tops.length).toBeGreaterThan(0);
   expect(new Set(tops).size).toBe(1);
 }
@@ -843,13 +849,10 @@ test("at a phone's width, down to the narrowest, the list's head holds its icons
   for (const width of [390, 320]) {
     await resize(page, { width, height: 844 });
     await expect(page.getByRole("button", { name: /^Filters, 2 on$/ })).toBeVisible();
-    // By touch, the count stands at the right end of the chips' row, with
-    // Fold all and Unfold all before it, the three wrapping together to a
-    // line of their own where the chips leave them no room.
-    await totalAtRight(
-      page.locator(".filter-row"),
-      page.locator(".filter-row").getByRole("button", { name: "Fold all", exact: true }),
-    );
+    // The header checkbox, labelled with the count, stands at the right end
+    // of the chips' row, wrapping to a line of its own where the chips leave
+    // it no room.
+    await totalAtRight(page.locator(".filter-row"), page.locator(".filter-row .select-all"));
     await fitsAcross(head, page.locator("main"));
     await onOneRow(head);
     await expect(head.locator(".set-mark")).toHaveCount(3);
@@ -879,11 +882,37 @@ test("at a phone's width, down to the narrowest, the list's head holds its icons
     );
     await page.getByRole("button", { name: "Close search" }).click();
   }
-  // The count holds its place while it loads, blank, so the chips' row it
-  // ends, and the list after it, stand still as it arrives, with chips and
-  // with none.
+  // The count holds a one-digit count's place while it loads, blank, and
+  // the checkbox its own, unseen, so the chips' row they end, and the list
+  // after it, stand still as a usual list arrives, with chips and with none.
   await rowHoldsStill(page, "/?search=deep&unread=true", page.locator(".filter-row"));
   await rowHoldsStill(page, "/", page.locator(".filter-row"));
+  // A list with no threads shows its count alone, taking only its own room,
+  // so it shares the chips' last line wherever the count alone fits there,
+  // and otherwise stands at the right end of a line of its own.
+  await resize(page, { width: 412, height: 844 });
+  await page.goto("/?search=deep&unread=true&agent=an-agent-with-no-threads");
+  await expect(page.locator("p.empty")).toBeVisible();
+  await expect(page.locator(".filter-row input[type=checkbox]")).toHaveCount(0);
+  await expect(page.locator(".list-total")).not.toBeEmpty();
+  const [lastChip, alone, end, chipsRow] = await Promise.all([
+    page.locator(".filter-row .chip").last().boundingBox(),
+    page.locator(".list-total").boundingBox(),
+    page.locator(".list-end").boundingBox(),
+    page.locator(".filter-row").boundingBox(),
+  ]);
+  expect(Math.abs((end?.width ?? 0) - (alone?.width ?? 0))).toBeLessThanOrEqual(1);
+  const room =
+    (chipsRow?.x ?? 0) + (chipsRow?.width ?? 0) - (lastChip?.x ?? 0) - (lastChip?.width ?? 0);
+  const middle = (alone?.y ?? 0) + (alone?.height ?? 0) / 2;
+  const onChipsLine =
+    middle > (lastChip?.y ?? 0) && middle < (lastChip?.y ?? 0) + (lastChip?.height ?? 0);
+  const gap = await page
+    .locator(".filter-row")
+    .evaluate((row) => Number.parseFloat(getComputedStyle(row).columnGap));
+  expect(onChipsLine).toBe(room >= (alone?.width ?? 0) + gap);
+  await totalAtRight(page.locator(".filter-row"));
+  await page.goto("/");
   // With no filter on, the chips' row holds the count alone, at its right
   // end, just above the first thread.
   const total = page.locator(".list-total");
@@ -1074,9 +1103,9 @@ test("at a desktop's width the list stands beside the thread open, kept as chose
   for (const width of [1024, sideBySide?.width ?? 1280]) {
     await resize(page, { width, height: sideBySide?.height ?? 720 });
     await expect(pane).toBeVisible();
-    // With a pointer, the count stands at the right end of the row holding
-    // Select all.
-    await totalAtRight(list.locator(".select-head"), list.locator(".select-all"));
+    // With a pointer too, the header checkbox and its count stand at the
+    // right end of the chips' row.
+    await totalAtRight(list.locator(".filter-row"), list.locator(".select-all"));
     await fitsAcross(head, list);
     await onOneRow(head);
   }

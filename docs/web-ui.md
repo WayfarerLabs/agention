@@ -68,15 +68,17 @@ other filter on, and reading or archiving them clears the count. The list's head
 controls: **Saved views**, a bookmark, which opens your saved views, as [Saved views](#saved-views)
 describes; **Search**, a magnifying glass; **Filters**, a funnel with the number of filters that are
 on; **Sort**, the order the list is in, beside a checkbox, an arrow pointing up, that reverses it;
-and **Group**, how the list is grouped. Holding the pointer over one names it, and **Search**,
-**Sort**, and **Group** each carry a dot while set to anything but their default. Where the list has
-room, as in a tablet's window or beside a thread on a wide screen, **Sort** and **Group** show their
-choice beside their icons, and with more room every button but **Saved views** shows its words.
-**Sort** and **Group** are pick lists, and here as everywhere in the web UI the lower corner of such
-a compact control says what kind it is: a small down caret marks a pick list, which opens its
-choices and changes nothing until you choose one; a small box marks a checkbox, hollow while it is
-off and filled, with the control tinted and outlined, while it is on; and a button, which acts when
-pressed or opens a dialog or a menu of things to do, has nothing there.
+**Group**, how the list is grouped; and, while it is grouped, **Fold all** and **Unfold all**, set
+off at the row's right end, as described below for a grouped list. Holding the pointer over one
+names it, and **Search**, **Sort**, and **Group** each carry a dot while set to anything but their
+default. Where the list has room, as in a tablet's window or beside a thread on a wide screen,
+**Sort** and **Group** show their choice beside their icons, and with more room every button but
+**Saved views** shows its words. **Sort** and **Group** are pick lists, and here as everywhere in
+the web UI the lower corner of such a compact control says what kind it is: a small down caret marks
+a pick list, which opens its choices and changes nothing until you choose one; a small box marks a
+checkbox, hollow while it is off and filled, with the control tinted and outlined, while it is on;
+and a button, which acts when pressed or opens a dialog or a menu of things to do, has nothing
+there.
 
 `Esc` on any of the head's controls, other than the open search field, puts focus back on the list,
 and so does choosing an order in **Sort** or a grouping in **Group**, once the list it chose shows:
@@ -136,15 +138,21 @@ leaves focus on it, so the arrows go on through the choices; `Esc` then returns 
   page in the sessions view; an agent's, a topic's and a group's have none. The chevron before a
   header's name collapses everything under it or expands it again, as a click anywhere else on the
   header does but on a link. Every header starts expanded, and this browser keeps the ones you
-  collapse, for each way of grouping, a session group's however you rename it. **Fold all** and
-  **Unfold all**, two chevrons pointing together and apart, stand just before the count of threads
-  at the right end of the row above the first header, and fold or unfold every header of the list,
-  at every level, at once. A header that arrives afterwards, as the list loads more or a new group,
-  session, topic, or agent appears, arrives folded after **Fold all** and unfolded after **Unfold
-  all**, until you fold or unfold it on its own, so unfolding one header after **Fold all** shows
-  the headers under it folded, and you open the list a level at a time. This browser keeps what they
-  did with the rest of the folds, for each way of grouping. Nothing folded loads, so **Unfold all**
-  on a long list shows only what the list has loaded.
+  collapse, for each way of grouping, a session group's however you rename it. **Fold all**, two
+  chevrons pointing together, folds every header, at every level, at once, and **Unfold all**, two
+  chevrons pointing apart, unfolds them all. They stand at the right end of the list's head, after
+  its other controls, as the room that row leaves them allows: both side by side where it has room
+  for both, as on a desktop; where it has room for one, as on many phones, one button in their
+  place, **Fold all** while any header the list holds is expanded, at any level and whether or not a
+  folded header hides it, and **Unfold all** once every one is folded; and where it has room for
+  neither, both on a line of their own beneath the row. While the search field takes the head's row,
+  they give way to it, and `z` then `m` or `r` still fold or unfold the list. A header that arrives
+  afterwards, as the list loads more or a new group, session, topic, or agent appears, arrives
+  folded after **Fold all** and unfolded after **Unfold all**, until you fold or unfold it on its
+  own, so unfolding one header after **Fold all** shows the headers under it folded, and you open
+  the list a level at a time. This browser keeps what they did with the rest of the folds, for each
+  way of grouping. Nothing folded loads, so **Unfold all** on a long list shows only what the list
+  has loaded.
 - Every way of narrowing the list is a filter. Different filters combine, each narrowing what the
   others keep; several values chosen in one filter, such as two agents, each keep their own threads.
   **Filters** opens a sheet holding them all, each a row of choices whose first turns it off, and
@@ -213,14 +221,15 @@ leaves focus on it, so the arrows go on through the choices; `Esc` then returns 
   how many threads the list holds with none, and the button at the foot closes the sheet, saying how
   many threads the list holds; so does Escape.
 
-- At the right end of the row just above the first thread, the list says how many threads its
-  filters keep, such as **143 threads**: the row holding **Select all** with a mouse or a trackpad,
-  and on a touch screen, which shows **Select all** only while anything is selected, the row of
-  chips, which holds it alone while no filter is on. Grouped, **Fold all** and **Unfold all** stand
-  just before it, and the three wrap together to a line of their own where the row has no room. It
+- At the right end of the row of chips, just above the first thread, the list says how many threads
+  its filters keep, such as **143 threads**, as the label of the checkbox that selects every thread
+  shown, on every device. The row holds it alone while no filter is on, so it takes no row of its
+  own, and it wraps to the right end of a line of its own where the chips leave it no room. It
   follows the filters, and threads arriving or leaving; it says nothing while the count is not yet
-  known, holding its place so nothing beside or beneath it moves, and stays while another order or
-  grouping loads. The bar at the foot of the list says how many of them are shown.
+  known, holding a one-digit count's room, and shows no checkbox while a list has no threads; while
+  a list loads it holds the checkbox's room, so a usual count arrives without moving anything, and
+  it stays while another order or grouping loads. The bar at the foot of the list says how many of
+  them are shown.
 - Each filter that is on shows beneath the head as a compact chip, such as **Unread**, **Status:
   Withdrawn**, **Priority: Urgent, High**, **Settled only** and **Settled hidden**, or **Drafts
   only** and **Drafts hidden**; an agent, session or topic shows behind its badge, such as
@@ -279,41 +288,41 @@ leaves focus on it, so the arrows go on through the choices; `Esc` then returns 
   ask open to you, each through the latest message shown. Neither asks first. Each is dimmed while
   it would act on no thread, **Archive all read** also while every thread it would archive holds an
   ask open to you. Once its action is done, focus stays on the one you pressed while it can act
-  again, and otherwise moves to **Select all**, or, on a phone or a tablet, where **Select all**
-  shows only while anything is selected, to the page's heading, without moving the list, so pressing
-  again does nothing unasked. Both act on at most 500 threads at once, and say when more remain.
-  While anything is selected, the same bar acts on the threads selected instead.
+  again, and otherwise moves to **Select all**, without moving the list, so pressing again does
+  nothing unasked. Both act on at most 500 threads at once, and say when more remain. While anything
+  is selected, the same bar acts on the threads selected instead.
 - **Selecting threads** acts on several at once. With a mouse or a trackpad, each row has a checkbox
   at its start; on a phone or a tablet, hold a row down, anywhere on it, its pull request or branch
   too, to select it, and then, while anything is selected, a tap selects or unselects a row rather
   than opening it or following its pull request or branch. `x` selects or unselects the row holding
   focus, on its link, its checkbox, or its pull request or branch. The checkbox above the list,
-  **Select all**, selects every thread shown, leaving out those under a folded header; once it has,
-  while the list holds more, a button beneath it, such as **Select all 40 threads that match**,
-  selects every thread the filters keep, up to 500 at once, and another, such as **Select only the
-  25 shown**, goes back. While anything is selected, the bar at the foot of the list says how many
-  and offers, after **Clear**, **Read**, which marks them read; **Unread**, which marks each thread
-  unread from the agent's latest message, leaving out a thread holding none, so the count it gives
-  is of the threads now unread; **Archive**, which marks them read and archives them, keeping each
-  thread holding an ask open to you as it was and saying how many it kept; and **Decline**,
-  available while a thread selected holds an ask open to you, which first declines every such ask in
-  messages of yours, up to ten answers to a message, which the agent reads, then marks the thread
-  read and archives it. A screen reader names them in full: **Clear selection**, **Mark read**,
-  **Mark unread**, **Mark read and archive**, and **Decline, mark read and archive**. With more than
-  500 selected, only **Clear** is available, and the bar says to select fewer. Declining asks first:
-  for the threads selected, with how many asks and threads; for every thread that matches, with how
-  many of them hold an ask open to you, as the counts of the filters give it. An action on the
-  threads selected acts on at most 500 at once, each through the latest message the list showed; an
-  action on every thread that matches asks first, with how many, and acts on the threads the filters
-  keep, each through its latest message when the list was last loaded, leaving out a thread started
-  since; when the threads that match have changed in number since, as when a deadline passed, it
-  acts on none, and the list loads again and asks again. Either way a message that arrived since
-  stays unread and brings its thread back, and declining leaves as it was a thread holding such a
-  message, since you have not seen it. The status line says what the action did, and the selection
-  clears. **Clear**, or `Esc` within the list, clears it too; with the question open, `Esc` answers
-  it with **Cancel**. Focus that was in the bar as the selection clears moves to **Select all**, or
-  on a phone or a tablet to the page's heading. The selection stays as the list refreshes and loads
-  more, and a thread that leaves the list leaves it.
+  labelled with the count of threads and read aloud as, for example, "143 threads, select all
+  shown", which a phone or a tablet shows too with nothing selected, selects every thread shown,
+  leaving out those under a folded header; once it has, while the list holds more, a button beneath
+  it, such as **Select all 40 threads that match**, selects every thread the filters keep, up to 500
+  at once, and another, such as **Select only the 25 shown**, goes back. While anything is selected,
+  the bar at the foot of the list says how many and offers, after **Clear**, **Read**, which marks
+  them read; **Unread**, which marks each thread unread from the agent's latest message, leaving out
+  a thread holding none, so the count it gives is of the threads now unread; **Archive**, which
+  marks them read and archives them, keeping each thread holding an ask open to you as it was and
+  saying how many it kept; and **Decline**, available while a thread selected holds an ask open to
+  you, which first declines every such ask in messages of yours, up to ten answers to a message,
+  which the agent reads, then marks the thread read and archives it. A screen reader names them in
+  full: **Clear selection**, **Mark read**, **Mark unread**, **Mark read and archive**, and
+  **Decline, mark read and archive**. With more than 500 selected, only **Clear** is available, and
+  the bar says to select fewer. Declining asks first: for the threads selected, with how many asks
+  and threads; for every thread that matches, with how many of them hold an ask open to you, as the
+  counts of the filters give it. An action on the threads selected acts on at most 500 at once, each
+  through the latest message the list showed; an action on every thread that matches asks first,
+  with how many, and acts on the threads the filters keep, each through its latest message when the
+  list was last loaded, leaving out a thread started since; when the threads that match have changed
+  in number since, as when a deadline passed, it acts on none, and the list loads again and asks
+  again. Either way a message that arrived since stays unread and brings its thread back, and
+  declining leaves as it was a thread holding such a message, since you have not seen it. The status
+  line says what the action did, and the selection clears. **Clear**, or `Esc` within the list,
+  clears it too; with the question open, `Esc` answers it with **Cancel**. Focus that was in the bar
+  as the selection clears moves to **Select all**. The selection stays as the list refreshes and
+  loads more, and a thread that leaves the list leaves it.
 
 ## A thread
 
@@ -878,12 +887,14 @@ a session.
   and put it in that one's place, which changes your groups' order everywhere, as
   [Groups and tags](#groups-and-tags) does in Settings. While a move is under way, the groups take
   no other; one another browser made stale is refused, and the groups show as they are. Grouped by
-  **Group** or **Agent**, **Fold all** and **Unfold all**, beside **Group**, fold or unfold every
-  group and agent at once, as the thread list's do, those that arrive afterwards included, and this
-  browser keeps them with the folds, whichever way you group. **Waiting for approval**, which holds
-  what needs you now, keeps its own fold. Its head gives focus back to the rows as the thread list's
-  does: `Esc` on its controls, and a pick of **Sort** or **Group**, put focus on the session or
-  header that last had focus there.
+  **Group** or **Agent**, **Fold all** and **Unfold all** at the right end of its head fold or
+  unfold every group and agent at once, those that arrive afterwards included, and fit the room the
+  head leaves them as the thread list's do: as one button where it has room for only one, **Fold
+  all** while any group or agent the arrangement shows is expanded, and **Unfold all** once all are
+  folded. Its head gives focus back to the rows as the thread list's does: `Esc` on its controls,
+  and a pick of **Sort** or **Group**, put focus on the session or header that last had focus there.
+  This browser keeps what it did with the folds, whichever way you group. **Waiting for approval**,
+  which holds what needs you now, keeps its own fold.
 
 ## Settings
 

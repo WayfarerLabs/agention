@@ -65,17 +65,32 @@ export interface WholeFolds {
   unfoldAll: () => void;
 }
 
-// FoldAllButtons are a list's Fold all and Unfold all, buttons of the head's
-// kind showing their icons alone, two chevrons pointing together and apart,
-// named in words, which are their tooltips: in the sessions view's head, and
-// in the thread list's row just above its first header, since its head has
-// no room. Each takes effect at once.
-export function FoldAllButtons({ foldAll, unfoldAll }: WholeFolds) {
+// FoldAllControls are a list's Fold all and Unfold all, last in its head's
+// row: buttons of the head's kind showing their icons alone, two chevrons
+// pointing together and apart, named in words, which are their tooltips.
+// The page's styles fit them to the room the row's other controls leave
+// (styles.css, .fold-controls): side by side where it has room for both;
+// where it has room for one, the one button turning between them, Fold all
+// while any header of the tree is unfolded and Unfold all once every one is
+// folded (folded, as everyFolded says), the same element either way, so it
+// keeps focus as it turns; and where it has room for neither, both on a line
+// of their own beneath it. Both ways are rendered, and the styles show one.
+// Each takes effect at once.
+export function FoldAllControls({ whole, folded }: { whole: WholeFolds; folded: boolean }) {
   return (
-    <>
-      <HeadButton icon="fold-all" name="Fold all" onClick={foldAll} />
-      <HeadButton icon="unfold-all" name="Unfold all" onClick={unfoldAll} />
-    </>
+    <div className="fold-controls">
+      <div className="fold-pair">
+        <HeadButton icon="fold-all" name="Fold all" onClick={whole.foldAll} />
+        <HeadButton icon="unfold-all" name="Unfold all" onClick={whole.unfoldAll} />
+      </div>
+      <div className="fold-one">
+        {folded ? (
+          <HeadButton icon="unfold-all" name="Unfold all" onClick={whole.unfoldAll} />
+        ) : (
+          <HeadButton icon="fold-all" name="Fold all" onClick={whole.foldAll} />
+        )}
+      </div>
+    </div>
   );
 }
 

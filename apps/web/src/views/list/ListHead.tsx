@@ -5,7 +5,14 @@ import {
   type ThreadsView,
   threadSort,
 } from "@wayfarerlabs/agention-api";
-import { type RefObject, useCallback, useLayoutEffect, useRef, useState } from "react";
+import {
+  type ReactNode,
+  type RefObject,
+  useCallback,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { PickList } from "../../icon-controls.tsx";
 import { useFieldShortcuts } from "../../keyboard.tsx";
 import { unfiltered } from "../../router.tsx";
@@ -15,14 +22,16 @@ import { SearchBox, type SearchText } from "./search.tsx";
 // The thread list's head: one row of icon controls, Saved views, Search,
 // Filters, the order beside the checkbox reversing it, and the grouping, each
 // marked while it is set to anything but its default, Filters with how many
-// filters are on, and the checkbox by its own box. Saved views, whose name
-// says the views whose list is on screen, opens their sheet; it holds no
-// choice, so it carries no mark, and it shows its icon alone, since no width
-// the head reaches has room for its words beside every other control's with
-// every control set (styles.css, .list-head). Search, whose name says the search on, opens
-// the search field holding it in place of the row, until it is closed, the
-// one way to edit it; the search applied shows beneath, with the other
-// filters, as a chip that removes it.
+// filters are on, and the checkbox by its own box; then what the list puts
+// last in the row (end), grouped, Fold all and Unfold all (FoldAllControls),
+// which carry no mark. Saved views, whose name says the views whose list is
+// on screen, opens their sheet; it holds no choice, so it carries no mark,
+// and it shows its icon alone, since no width the head reaches has room for
+// its words beside every other control's with every control set (styles.css,
+// .list-head). Search, whose name says the search on, opens the search field
+// holding it in place of the row, until it is closed, the one way to edit
+// it; the search applied shows beneath, with the other filters, as a chip
+// that removes it.
 
 const sortLabel: Record<ThreadSort, string> = {
   priority: "Priority",
@@ -129,6 +138,7 @@ export function ListHead({
   grouping,
   leave,
   picked,
+  end,
 }: {
   view: ThreadsView;
   saved: HeadSavedViews;
@@ -149,6 +159,8 @@ export function ListHead({
   // Puts focus on the list once the list a pick chose shows, unless it has
   // left the pick list meanwhile.
   picked: (from: HTMLElement | null) => void;
+  // What stands last in the row, after its other controls.
+  end?: ReactNode;
 }) {
   const keys = useFieldShortcuts("List head", { leaveListHead: leave });
   if (field.open) {
@@ -231,6 +243,7 @@ export function ListHead({
           choose({ group: threadGrouping.safeParse(value).data });
         }}
       />
+      {end}
     </div>
   );
 }

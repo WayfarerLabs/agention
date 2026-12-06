@@ -6,15 +6,16 @@
 // the list, folds back up to the top, and unfolds the whole list again, by
 // key and by pointer; a header that arrives after Fold all arrives folded;
 // on a header, x and U change nothing; beside the list, the arrows scroll
-// the thread and h folds nothing; and from the list's head, Escape and a pick
+// the thread and h folds nothing; from the list's head, Escape and a pick
 // give focus back to the list, while the arrows browsing a closed pick list
-// keep it there.
-import type { BrowserContext, Page, Request } from "@playwright/test";
+// keep it there; and Fold all and Unfold all fit the end of the head's row
+// by the room it leaves them.
+import type { BrowserContext, Locator, Page, Request } from "@playwright/test";
 import type { PublicKey, WriteResult } from "@wayfarerlabs/agention-api";
 import { registrationCode } from "@wayfarerlabs/agention-api/registration-code";
 import { Agent, callWithKey } from "./agent.ts";
 import { signIn, threads } from "./files.ts";
-import { type Agention, approve, expect, test } from "./fixtures.ts";
+import { type Agention, approve, expect, resize, test } from "./fixtures.ts";
 
 test.describe.configure({ mode: "serial" });
 
@@ -277,6 +278,132 @@ test("the list's head gives focus back to the list on Escape and after a pick, b
   await sort.selectOption("Created");
   await expect(page).toHaveURL(/\?sort=created&group=agent$/);
   await expect(rowLink("Alpha one")).toBeFocused();
+});
+
+// How a head shows Fold all and Unfold all: "both" side by side at the end
+// of its row of controls, "one" button there turning between them, or
+// "below", both on a line of their own beneath the row, at its right end.
+async function foldFit(head: Locator): Promise<"both" | "one" | "below"> {
+  const folds = head.getByRole("button", { name: /^(Fold|Unfold) all$/ });
+  await expect(folds.first()).toBeVisible();
+  const [boxes, others, around] = await Promise.all([
+    folds.evaluateAll((buttons) => buttons.map((each) => each.getBoundingClientRect().toJSON())),
+    head
+      .locator(".icon-control")
+      .evaluateAll((controls) =>
+        controls
+          .filter((each) => each.closest(".fold-controls") === null)
+          .map((each) => each.getBoundingClientRect().toJSON()),
+      ),
+    head.evaluate((element) => element.getBoundingClientRect().toJSON()),
+  ]);
+  const last = boxes.at(-1) as DOMRect;
+  // Set off at the row's right end, whichever way they show.
+  expect(Math.abs(last.right - (around as DOMRect).right)).toBeLessThanOrEqual(1);
+  const rowTop = (others[0] as DOMRect).top;
+  // Clear of the rest, never overflowing onto them.
+  const first = boxes[0] as DOMRect;
+  if (first.top === rowTop) {
+    expect(first.left).toBeGreaterThanOrEqual(
+      Math.max(...others.map((each) => (each as DOMRect).right)),
+    );
+  }
+  const rowBottom = Math.max(...others.map((each) => (each as DOMRect).bottom));
+  // The rest of the head stands on one row.
+  expect(new Set(others.map((each) => (each as DOMRect).top)).size).toBe(1);
+  const tops = new Set(boxes.map((each) => (each as DOMRect).top));
+  expect(tops.size).toBe(1);
+  const [top] = tops;
+  if (boxes.length === 1) {
+    expect(top).toBe(rowTop);
+    return "one";
+  }
+  expect(boxes).toHaveLength(2);
+  if (top === rowTop) {
+    return "both";
+  }
+  expect(top).toBeGreaterThanOrEqual(rowBottom);
+  return "below";
+}
+
+test("Fold all and Unfold all stand side by side at the end of the head's row where it has room for both, as one button turning between them where it has room for one, and on a line of their own beneath where it has none, in the thread list and the Sessions tab", async () => {
+  const wide = page.viewportSize() ?? { width: 1280, height: 800 };
+  // The page shows one list's head at a time.
+  const head = page.locator(".list-head");
+  const one = () => head.getByRole("button", { name: /^(Fold|Unfold) all$/ });
+  try {
+    // The thread list, grouped: at a desktop's width both; on a phone 412
+    // pixels wide, whose six squares leave room for one more, the one
+    // button; and at 320 pixels, with room for none, both beneath.
+    await page.goto("/?group=session");
+    expect(await foldFit(head)).toBe("both");
+    await resize(page, { width: 412, height: 915 });
+    expect(await foldFit(head)).toBe("one");
+    // The one button turns as the list folds whole and unfolds again, and
+    // keeps focus as it does.
+    await expect(one()).toHaveAccessibleName("Fold all");
+    await one().click();
+    await expect(one()).toHaveAccessibleName("Unfold all");
+    await expect(one()).toBeFocused();
+    await one().click();
+    await expect(one()).toHaveAccessibleName("Fold all");
+    await resize(page, { width: 320, height: 844 });
+    expect(await foldFit(head)).toBe("below");
+    // Ungrouped, none.
+    await page.goto("/");
+    await expect(head.locator(".icon-control").first()).toBeVisible();
+    await expect(one()).toHaveCount(0);
+
+    // The Sessions tab's head holds fewer controls, so a phone, or a desktop,
+    // leaves it room for both. Narrowed, it shows the fit the width leaves
+    // room for, to the pixel at each edge, by touch and with a pointer, at
+    // the browser's default text size and enlarged, as the buttons grow with
+    // it: room for two buttons and the gap between them, a pixel less, room
+    // for one button, and a pixel less.
+    for (const [root, size] of [16, 20, 24].flatMap((text) =>
+      [{ width: 412, height: 915 }, wide].map((each) => [text, each] as const),
+    )) {
+      await resize(page, size);
+      await page.goto("/sessions");
+      await page.evaluate((text) => {
+        document.documentElement.style.fontSize = `${text}px`;
+      }, root);
+      expect(await foldFit(head)).toBe("both");
+      const room = await head.evaluate((row) => {
+        const controls = Array.from(row.children).filter(
+          (each) => !each.classList.contains("fold-controls"),
+        );
+        const gap = parseFloat(getComputedStyle(row).columnGap);
+        const used = controls.reduce(
+          (sum, each) => sum + each.getBoundingClientRect().width + gap,
+          0,
+        );
+        const pair = row.querySelector(".fold-pair");
+        const button = pair?.querySelector("button")?.getBoundingClientRect().width ?? 0;
+        const between = parseFloat(pair === null ? "" : getComputedStyle(pair).columnGap);
+        return { used, button, between };
+      });
+      const fitAt = async (width: number | undefined, fit: "both" | "one" | "below") => {
+        await head.evaluate((row, to) => {
+          if (to === undefined) {
+            row.style.removeProperty("width");
+          } else {
+            row.style.width = `${to}px`;
+          }
+        }, width);
+        expect(await foldFit(head)).toBe(fit);
+      };
+      const both = room.used + 2 * room.button + room.between;
+      await fitAt(both, "both");
+      await fitAt(both - 1, "one");
+      await fitAt(room.used + room.button, "one");
+      await fitAt(room.used + room.button - 1, "below");
+      await fitAt(undefined, "both");
+    }
+  } finally {
+    await page.evaluate(() => document.documentElement.style.removeProperty("font-size"));
+    await resize(page, wide);
+  }
 });
 
 test("the Sessions tab folds whole, and opens again down to a session's row, by key and by pointer", async () => {
