@@ -1,6 +1,6 @@
 import type { Staged, StagedAnswer, ThreadDraft } from "@wayfarerlabs/agention-api";
 import { describe, expect, it } from "vitest";
-import { moveToAsk, putInReply } from "./WaitingWords.tsx";
+import { moveToAsk, putInMessage } from "./WaitingWords.tsx";
 import { draftAfter, type Landed, staleChange } from "./writer.ts";
 
 const answer = (ask: number, seq: number, words = "", picks = [0]): StagedAnswer => ({
@@ -157,8 +157,8 @@ describe("words that wait", () => {
     expect(moveToAsk(editing, 0, ask)).toBe(editing);
   });
 
-  it("put into the reply after its words, opening Details for a detail", () => {
-    expect(putInReply(waiting, 1)).toEqual({
+  it("put in the message after its words, opening Details for a detail", () => {
+    expect(putInMessage(waiting, 1)).toEqual({
       ...waiting,
       text: "Reply\n\nedit",
       detail: "its detail",
