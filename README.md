@@ -37,8 +37,8 @@ or your desk. They read your answers and carry on.
 
 Your own programs can read and answer as you through the [general API](docs/operator-api.md), with
 API keys you scope and revoke, and their messages say they came from a program. An audit log records
-every write, sign-in and credential change, and which credential made it, and can deliver it to your
-log pipeline.
+every write but your drafts, every sign-in, and every credential change, and which credential made
+it, which you read in Settings or with a key, and can deliver it to your log pipeline.
 
 <br clear="right">
 

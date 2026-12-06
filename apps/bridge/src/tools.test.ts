@@ -4,6 +4,7 @@ import {
   generalApiHeader,
   includeArchivedFilter,
   markInput,
+  scheduleTestInput,
   sessionUpdateInput,
   statusFilter,
   threadCreateInput,
@@ -41,6 +42,7 @@ const tools = [
   "thread_read",
   "thread_archive",
   "message_wait",
+  "message_test",
   "session_update",
   "file_upload",
   "file_get",
@@ -113,6 +115,7 @@ describe("the tool list", () => {
     );
     expect(schema("thread_list")?.properties).toMatchObject(filters);
     expect(schema("session_update")?.properties).toEqual(propertiesOf(sessionUpdateInput));
+    expect(schema("message_test")?.properties).toEqual(propertiesOf(scheduleTestInput));
   });
 
   it("is served even without AGENTION_URL", async () => {
@@ -142,6 +145,7 @@ async function everyToolRefuses(bridge: TestBridge, setting: string): Promise<vo
     ["thread_read", { thread_id: unusedThreadId, through: 1 }],
     ["thread_archive", { thread_id: unusedThreadId, through: 1 }],
     ["message_wait", { wait_seconds: 0 }],
+    ["message_test", { delay_seconds: 0 }],
     ["session_update", { state: "working" }],
     ["file_upload", { path: path.join(harness.home, "notes.txt") }],
     ["file_get", { thread_id: unusedThreadId, seq: 1, name: "notes.txt" }],
@@ -1030,6 +1034,45 @@ describe("input outside the API's bounds", () => {
       text: "m".repeat(2_200_000),
     });
     expect(error).toMatchObject({ code: "invalid_input", field: "text" });
+  });
+});
+
+describe("message_test", () => {
+  it("schedules a test message that wakes message_wait as a test once delivered", async () => {
+    const bridge = await approvedBridge();
+    const caughtUp = await bridge.ok("message_wait", {});
+    const scheduled = await bridge.ok("message_test", { delay_seconds: 30, text: "Ping." });
+    expect(scheduled).toMatchObject({ thread_id: expect.any(Number), due_at: expect.any(String) });
+    const waiting = bridge.ok("message_wait", { since: caughtUp.since, wait_seconds: 20 });
+    await delay(200);
+    harness.server.fixture.advance(30_000);
+    expect(harness.deliverTests()).toBe(1);
+    const answer = await waiting;
+    expect(answer.threads).toMatchObject([
+      { id: scheduled.thread_id, test: true, unread: 1, read_through: 1 },
+    ]);
+    const read = await bridge.ok("thread_get", { thread_id: scheduled.thread_id });
+    expect(read.messages).toMatchObject([
+      { seq: 1, author: { kind: "test" } },
+      { seq: 2, author: { kind: "test" }, text: "Ping." },
+    ]);
+    // The session cannot write into it.
+    expect(
+      await bridge.error("message_send", {
+        thread_id: scheduled.thread_id,
+        request_id: "r1",
+        seen_through: 2,
+        text: "Got it.",
+      }),
+    ).toMatchObject({ code: "not_allowed" });
+  });
+
+  it("refuses a thread that is not a test thread of the session", async () => {
+    const bridge = await approvedBridge();
+    const created = await bridge.ok("thread_create", newThread("r1"));
+    expect(
+      await bridge.error("message_test", { delay_seconds: 0, thread_id: created.thread_id }),
+    ).toMatchObject({ code: "invalid_input", field: "thread_id" });
   });
 });
 

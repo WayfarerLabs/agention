@@ -1,5 +1,12 @@
 import { presetOf } from "@wayfarerlabs/agention-api";
-import { type ReactNode, useId, useLayoutEffect, useRef, useState } from "react";
+import {
+  type KeyboardEvent,
+  type ReactNode,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { ExternalLink } from "../../markdown/Markdown.tsx";
 import { recorderType, useDictation } from "../../voice/Dictation.tsx";
 
@@ -78,6 +85,7 @@ export function KeyField({
   onChange,
   onReplace,
   problem,
+  onKeyDown,
 }: {
   id: string;
   shown: boolean;
@@ -96,6 +104,8 @@ export function KeyField({
   onChange: (value: string) => void;
   onReplace: () => void;
   problem: string | undefined;
+  // The form's keys for the key's input while it takes a new key.
+  onKeyDown: (event: KeyboardEvent) => void;
 }) {
   const input = useRef<HTMLInputElement>(null);
   const [replaced, setReplaced] = useState(false);
@@ -168,6 +178,7 @@ export function KeyField({
           aria-invalid={invalid}
           aria-describedby={describedBy}
           onChange={(event) => onChange(event.target.value)}
+          onKeyDown={onKeyDown}
         />
       )}
     </Field>

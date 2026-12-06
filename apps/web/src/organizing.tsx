@@ -48,7 +48,7 @@ export const colorName: Record<Color, string> = {
 };
 
 // What a view knows of the operator's groups and tags: each one's color.
-export interface Palette {
+interface Palette {
   group: (id: GroupId) => Color | undefined;
   tag: (name: string) => Color | undefined;
 }
@@ -82,8 +82,7 @@ export function PaletteProvider({
 export const usePalette = (): Palette => useContext(PaletteContext);
 
 // toneOf is the class that draws something in a color, or none.
-export const toneOf = (color: Color | undefined): string =>
-  color === undefined ? "" : ` tone-${color}`;
+const toneOf = (color: Color | undefined): string => (color === undefined ? "" : ` tone-${color}`);
 
 // OrganizedChip shows a group or a tag by its name, in its color: a group's
 // chip with a dashed border, and a tag's led by a muted hash. Its kind is said

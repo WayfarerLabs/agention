@@ -955,4 +955,67 @@ describe("the approval form", () => {
     expect(document.activeElement).toBe(within(pending).getByRole("button", { name: "Reject" }));
     expect(approvals()).toEqual([]);
   });
+
+  // leaves presses Escape in a name field, which leaves it for the page's
+  // heading, keeping the name, the page staying, though Escape held repeats.
+  const leaves = (field: HTMLInputElement, typed: string) => {
+    fireEvent.change(field, { target: { value: typed } });
+    field.focus();
+    expect(fireEvent.keyDown(field, { key: "Escape" })).toBe(false);
+    const heading = screen.getByRole("heading", { level: 1 });
+    expect(document.activeElement).toBe(heading);
+    fireEvent.keyDown(heading, { key: "Escape", repeat: true });
+    expect(field.value).toBe(typed);
+    expect(window.location.pathname).toBe("/registrations/1");
+  };
+
+  it("leaves a name field for the heading with Escape, a second Escape going back to the sessions", async () => {
+    open({ registrations: [registration()], sessions: [] });
+    const pending = await pendingCard();
+    for (const name of ["New agent name", "New session name"]) {
+      leaves(within(pending).getByRole<HTMLInputElement>("textbox", { name }), "nightly");
+    }
+    fireEvent.keyDown(screen.getByRole("heading", { level: 1 }), { key: "Escape" });
+    await waitFor(() => expect(window.location.pathname).toBe("/sessions"));
+    expect(approvals()).toEqual([]);
+  });
+
+  it("leaves the new session's name beside the two buttons for the heading with Escape", async () => {
+    const { pending } = await ownPage();
+    leaves(
+      within(pending).getByRole<HTMLInputElement>("textbox", { name: "New session name" }),
+      "nightly",
+    );
+    expect(approvals()).toEqual([]);
+  });
+
+  it("keeps the chosen existing session pinned across a refresh that adds the proposed session", async () => {
+    let sessions = [{ agent: "builder", session: "b-session", credential_active: true }];
+    api.on("GET", "/registrations", () => ({ body: { registrations: [registration()] } }));
+    api.on("GET", "/sessions", () => ({ body: agentsOf(sessions) }));
+    api.on("POST", "/registrations/1/approve", { body: {} });
+    renderAt("/registrations/1");
+    const pending = await pendingCard();
+    const sessionGroup = within(pending).getByRole("group", { name: "Session" });
+    fireEvent.click(
+      within(sessionGroup).getByRole("radio", { name: "An existing session of builder" }),
+    );
+    const select = within(sessionGroup).getByRole<HTMLSelectElement>("combobox", {
+      name: "Existing session",
+    });
+    expect(select.value).toBe("b-session");
+    sessions = [
+      { agent: "builder", session: "b-session", credential_active: true },
+      { agent: "builder", session: "main", credential_active: true },
+    ];
+    window.dispatchEvent(new Event("focus"));
+    await waitFor(() => expect(select.options).toHaveLength(2));
+    expect(select.value).toBe("b-session");
+    fireEvent.click(within(pending).getByRole("button", { name: "Approve" }));
+    await waitFor(() => expect(approvals()).toHaveLength(1));
+    expect(approvals()[0]).toMatchObject({
+      agent: { name: "builder", existing: true },
+      session: { name: "b-session", existing: true },
+    });
+  });
 });

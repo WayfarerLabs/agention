@@ -85,6 +85,53 @@ describe("the passkeys in Settings", () => {
     expect(call?.headers["x-csrf-token"]).toBe(csrf);
   });
 
+  it("cancels a rename with Escape, as Cancel does, focus back on Rename", async () => {
+    await open(both);
+    fireEvent.click(within(article("Phone")).getByRole("button", { name: "Rename" }));
+    const name = within(article("Phone")).getByLabelText("New name");
+    fireEvent.change(name, { target: { value: "Work phone" } });
+    expect(fireEvent.keyDown(name, { key: "Escape" })).toBe(false);
+    expect(within(article("Phone")).queryByLabelText("New name")).toBeNull();
+    await waitFor(() =>
+      expect(document.activeElement).toBe(
+        within(article("Phone")).getByRole("button", { name: "Rename" }),
+      ),
+    );
+    expect(api.callsTo("POST", "/passkeys/2/name")).toEqual([]);
+  });
+
+  it("leaves a new passkey's name for the section's heading with Escape, keeping it", async () => {
+    installPasskeys({});
+    await open(both);
+    const name = screen.getByLabelText<HTMLInputElement>("Passkey name");
+    fireEvent.change(name, { target: { value: "Tablet" } });
+    expect(fireEvent.keyDown(name, { key: "Escape" })).toBe(false);
+    expect(document.activeElement).toBe(
+      screen.getByRole("heading", { level: 2, name: "Passkeys" }),
+    );
+    expect(name.value).toBe("Tablet");
+  });
+
+  it("leaves focus where the operator moved it while a rename was on its way", async () => {
+    installPasskeys({});
+    await open(both);
+    let answer: (reply: Reply) => void = () => undefined;
+    api.on("POST", "/passkeys/2/name", () => new Promise<Reply>((resolve) => (answer = resolve)));
+    fireEvent.click(within(article("Phone")).getByRole("button", { name: "Rename" }));
+    fireEvent.change(within(article("Phone")).getByLabelText("New name"), {
+      target: { value: "Work phone" },
+    });
+    fireEvent.click(within(article("Phone")).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(api.callsTo("POST", "/passkeys/2/name")).toHaveLength(1));
+    const name = screen.getByLabelText<HTMLInputElement>("Passkey name");
+    name.focus();
+    fireEvent.change(name, { target: { value: "Tablet" } });
+    answer({ body: {} });
+    await within(article("Phone")).findByRole("status");
+    await new Promise((frame) => requestAnimationFrame(frame));
+    expect(document.activeElement).toBe(name);
+  });
+
   it("adds a passkey on this device under the name given", async () => {
     const created = { id: "new", rawId: "new", type: "public-key", response: {} };
     const { FakePublicKeyCredential } = installPasskeys(created);

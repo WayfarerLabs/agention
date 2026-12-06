@@ -21,7 +21,7 @@ import {
   threadAnswer,
   threadSummary,
 } from "../../test-support.tsx";
-import { afterSendingChoice } from "./Composer.tsx";
+import { afterSendingChoice } from "./AfterSending.tsx";
 import { mine } from "./Messages.tsx";
 import { autoAdvanceChoice } from "./neighbor-thread.ts";
 

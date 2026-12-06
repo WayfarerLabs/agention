@@ -44,16 +44,16 @@ one file does and why is in that file's header comment, and this document names 
 
 The rest of this document uses these terms:
 
-| Term                   | Meaning                                                                                                                                            |
-| ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Requester and audience | A thread's two roles: the agent session it belongs to, which alone asks, and the operator, who alone answers                                       |
-| Live message           | A message no later one replaces ([Messages and asks](#messages-and-asks))                                                                          |
-| Open ask               | An ask still waiting for its answer ([Messages and asks](#messages-and-asks))                                                                      |
-| Thread status          | A thread's roll-up of its asks ([Derived state](#derived-state))                                                                                   |
-| Settled                | A thread whose latest message settles it: either party's claim, in a message saying why, that its matter is over ([Derived state](#derived-state)) |
-| Marks                  | Each party's own read and archive marks on a thread ([Marks](#marks))                                                                              |
-| Quiet                  | A session the server has not heard from lately ([Presence, quiet and stranded](#presence-quiet-and-stranded))                                      |
-| Stranded               | A thread whose session is not there to read what the operator wrote ([Presence, quiet and stranded](#presence-quiet-and-stranded))                 |
+| Term                   | Meaning                                                                                                                                                                                                                                          |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Requester and audience | A thread's two roles: the agent session it belongs to, which alone asks, and the operator, who alone answers; the one exception is a session's own hidden test thread, whose audience is its test actor ([ADR 0015](adrs/0015-test-messages.md)) |
+| Live message           | A message no later one replaces ([Messages and asks](#messages-and-asks))                                                                                                                                                                        |
+| Open ask               | An ask still waiting for its answer ([Messages and asks](#messages-and-asks))                                                                                                                                                                    |
+| Thread status          | A thread's roll-up of its asks ([Derived state](#derived-state))                                                                                                                                                                                 |
+| Settled                | A thread whose latest message settles it: either party's claim, in a message saying why, that its matter is over ([Derived state](#derived-state))                                                                                               |
+| Marks                  | Each party's own read and archive marks on a thread ([Marks](#marks))                                                                                                                                                                            |
+| Quiet                  | A session the server has not heard from lately ([Presence, quiet and stranded](#presence-quiet-and-stranded))                                                                                                                                    |
+| Stranded               | A thread whose session is not there to read what the operator wrote ([Presence, quiet and stranded](#presence-quiet-and-stranded))                                                                                                               |
 
 ## Components
 
@@ -237,7 +237,9 @@ Agention's. A refusal is a `DatabaseOpenError` whose `reason` says which rule fa
 Migrations are an ordered list of SQL scripts; `PRAGMA user_version` records how many have run, and
 a database written by a newer release is refused. Every table is `STRICT`, and times are Unix
 milliseconds. `transaction()` runs one synchronous function under `BEGIN IMMEDIATE`, so no write
-interleaves with another in the process.
+interleaves with another in the process. Work the function hands on with `afterCommit` runs once the
+transaction commits, in the order it was handed on, and never after a rollback; notifications'
+closes leave this way ([Closing notifications](#closing-notifications)).
 
 ### Messages and asks
 
@@ -281,6 +283,16 @@ numbered threads across the system removes (agention#218). Each lives in a modul
 removed whole: `packages/api/src/old-format.ts`, `apps/server/src/store/old-format.ts`,
 `apps/server/src/http/old-format.ts` and `apps/web/src/old-format/`, with its tests, and every call
 into them carries a comment naming agention#218.
+
+Messages, marks and a thread's roles name actors. An actor is exactly one of three kinds, which a
+check holds: a session, a person, or a session's test actor, the author of the test messages that
+session schedules to itself ([Test messages](#test-messages)). A test thread is a thread whose
+audience is its session's test actor, with the session its requester; triggers hold that roles, that
+only the test actor writes into a test thread, each message text alone, and that it writes nowhere
+else. `test_messages` holds the test messages scheduled and not yet delivered, each in a test
+thread, which a trigger holds, and never changed; delivering one deletes its row. The migration that
+added the test actor rebuilt `actors` inside its transaction, where foreign keys cannot be turned
+off, by deferring them, so the commit fails unless every row naming an actor finds it again.
 
 A thread changes only its latest sequence, which a trigger holds. A session records when it was last
 seen, kept to the minute. Checks hold the rest of what the store keeps true: one operator, whose id
@@ -423,11 +435,19 @@ without `ANALYZE`, which the server never runs, SQLite would answer their `min(s
 primary key, the whole backlog. A failure is open while its minute's end is ahead and at most a
 minute ahead: one further ahead was recorded before the clock stepped back, and counts as closed.
 
+Reading the log ([Reading the log](#reading-the-log)) walks one of three more indexes, each ending
+in `seq` so a page is a range in the log's order: `audit_events_credentials`, by credential kind and
+id; `audit_events_actions`, by action; and `audit_events_failures`, partial, the failures alone.
+
 `audit_sinks` holds each sink's cursor, keyed by its kind, the last sequence it delivered, which a
-trigger lets move only forward. `instance.uid` is the instance's random id, made once by the
-migration and never changed, which every event carries. `browser_sessions.id` is each browser
-session's random id, which names it where its cookie must not; the migration rebuilt the table to
-add it as a unique, constrained column, giving every open session one.
+trigger lets move only forward, and its delivery, which the dispatcher alone writes: `delivered_at`,
+when it last delivered, and, while its deliveries fail, `failing_since` and the last failure's
+`error_code`, such as `ENOSPC` from the system or `ERR_STREAM_DESTROYED` from Node, which its
+`CHECK` holds to that form, so no message, which can name where a sink delivers, is kept.
+`instance.uid` is the instance's random id, made once by the migration and never changed, which
+every event carries. `browser_sessions.id` is each browser session's random id, which names it where
+its cookie must not; the migration rebuilt the table to add it as a unique, constrained column,
+giving every open session one.
 
 ### Incremental vacuuming
 
@@ -462,8 +482,9 @@ The log beside the database still holds the earlier versions of the pages a dele
 checkpoint copies it into the file and empties it. So once an erasing transaction commits,
 `transaction()` runs `finishErasing()`, a `wal_checkpoint(TRUNCATE)` that leaves the log empty.
 Every save and clear of voice's settings erases
-([Voice settings in effect](#voice-settings-in-effect)); the push subscriptions' secrets, removed
-with their devices, do not yet (#248).
+([Voice settings in effect](#voice-settings-in-effect)), and every removal or replacement of a push
+subscription erases as well (turning a device on, refreshing it, turning it off, removing it,
+forgetting a gone endpoint, signing its browser session out, or removing or replacing its passkey).
 
 The checkpoint cannot complete while another process writes, or reads a snapshot the log still
 serves, such as a backup under way. It runs with a busy timeout of 0 rather than the connection's 5
@@ -514,13 +535,14 @@ the time then, so a request admitted just inside the window whose work runs afte
 work behind the others confirms that the credential is still live and, for an operation, that it
 holds the operation's scope. The rules give, of the general API's operations, a thread's operations
 and starting one to either party through any method, the session's own status, thread list and wait
-to a session's signed requests, the operator's keys, passkeys, Settings, notifications, transcribing
-and drafts to a passkey alone, and the rest to the operator through a passkey or an API key; and the
-web mount's own routes, the browser's mechanics, to a passkey alone. A change to who can act as the
-operator or where their voice goes, and turning a device on or removing one, need a recent sign-in.
-A caller the rules refuse is answered `not_found`, and an API key so refused is recorded in the
-audit log ([Audit log](#audit-log)). No operation's declaration, schema or documentation carries any
-of this, so who may call an operation changes in the rules alone.
+and scheduling its test messages to a session's signed requests, the operator's keys, passkeys,
+Settings, notifications, transcribing and drafts to a passkey alone, and the rest to the operator
+through a passkey or an API key; and the web mount's own routes, the browser's mechanics, to a
+passkey alone. A change to who can act as the operator or where their voice goes, and turning a
+device on or removing one, need a recent sign-in. A caller the rules refuse is answered `not_found`,
+and an API key so refused is recorded in the audit log ([Audit log](#audit-log)). No operation's
+declaration, schema or documentation carries any of this, so who may call an operation changes in
+the rules alone.
 
 Enrollment keeps a rule of its own beside the policy: only a person enrolls a passkey or an API key,
 for their own account, and only a person approves a session's key.
@@ -536,7 +558,9 @@ exist. An operation on one session uses `authorize`, which does the same and con
 grants the target session, an unknown session and someone else's both failing as `not_found`. An
 operation on one thread uses `authorizeThread`, which reads the thread by its number with its
 session and authorizes that session before reading any of its content, so an unknown number and
-another session's thread both fail as `not_found`.
+another session's thread both fail as `not_found`, as does a test thread to any identity that does
+not see test threads: the operator's, through any credential, and a session's through a version of
+the general API from before them ([Test messages](#test-messages)).
 
 The mounts refuse a missing scope too, before reading any input, but every operation confirms its
 own, so each adapter over the store is held to the same scopes.
@@ -683,6 +707,11 @@ versions are read where the reads are built, never stored, so once an upgrade mo
 session stands as its recorded version now does, before it calls again. A session two bridges share
 records whichever called last.
 
+A session's `problems` follow from what its summary says (`problemsOf` in the same file), each its
+`kind` and its `severity`, errors first: a bridge `behind` the server is a `bridge_behind` warning,
+since it works with less, and one `too_old` or `too_new` a `bridge_too_old` or `bridge_too_new`
+error, since the server refuses its calls. A current bridge, and one that stands nowhere, is none.
+
 A session is quiet when it has not been seen within `agention serve --quiet-minutes`, 15 by default,
 and the minute a stamp may lag, so a session that keeps calling never is, or when it was never seen.
 
@@ -752,11 +781,27 @@ that never reported, then stopped ones, each latest seen first. Each session car
 - how many asks are open in all its threads, with how many of those are blocking, which is what
   waits on the operator, counted in one statement grouped over the open asks;
 - `bridge_version`, how its bridge stands with the server while it is live
-  ([Presence, quiet and stranded](#presence-quiet-and-stranded)), left out otherwise.
+  ([Presence, quiet and stranded](#presence-quiet-and-stranded)), left out otherwise;
+- its `problems`, which follow from those facts, empty while it has none.
 
 The operator can never archive a thread holding an ask open to them, so their thread list shows
 every thread counted. A separate read counts the sessions whose log holds entries the operator has
 not read, which the web UI's navigation shows.
+
+Two reads reach every session, those an agent's 500 leave out included, each under `sessions:read`:
+
+- **One session.** `getSession`, on `GET /s/:agent/:session`, answers the session as the page
+  summarizes each it lists, from the same statements (`summarizer` in `store/sessions.ts`), and
+  `not_found` for a session that does not exist.
+- **Finding by name.** `findSessionNames`, on `GET /sessions/names`, answers at most `limit`, 20 by
+  default and 100 at most, agents and sessions whose names hold `search`, ignoring case: first those
+  whose names start with it, then those holding it later on, each by the name matched, an agent
+  before its namesake session, and sessions sharing a name by their agents'. An agent's name and a
+  slash leading `search` narrow it to that agent's sessions. A fragment can fall anywhere in a name,
+  so no index finds it: one statement tests every agent's and session's name, or every one of the
+  agent's sessions, and sorts those holding it before taking the limit (`store/session-names.ts`). A
+  name is short and the test a plain substring search, so a broad search of a hundred thousand
+  sessions takes milliseconds.
 
 ### Session groups and tags
 
@@ -979,6 +1024,42 @@ secret when another process held that up or the server stopped first
 ([Erasing secrets](#erasing-secrets)). The set of uploads in flight is in the process, so one server
 serves a database, as the long poll's notifier already requires.
 
+### Test messages
+
+A session schedules a test message to itself (`store/test-messages.ts`), so it can find out whether
+a message reaches it the way the operator's would, which depends on how its agent runs.
+
+- **Scheduling.** `scheduleTest` takes a delay of 0 to 3,600 seconds, the message's text, a test
+  message saying it is one without it, and one of the session's test threads; naming none, it starts
+  a test thread, whose first message, from the test actor, the session has already read, so it wakes
+  nothing. It refuses a thread that is not one of the session's test threads, unknown and another
+  session's alike, scheduling nothing. It answers the thread and when the message is due. Only a
+  session's own signed requests reach it, and only through version 11 of the general API or later.
+  It reports no status.
+- **Delivery.** `agention serve` runs a pass once as it starts, before it listens, and every 15
+  seconds after. Each pass delivers every row due by then, oldest due first, each in a transaction
+  of its own: it deletes the row and appends the message as the test actor, recording the
+  registration that scheduled it and `signed_request`, under a request id holding the row's id,
+  which `AUTOINCREMENT` never reuses. Once the pass is done it wakes the waits of each session it
+  wrote to. A message is so delivered within a minute of its due time, and one that fell due while
+  the server was down as it starts. A delivery that fails is logged and stays for the next pass.
+- **Reading.** Once delivered, a test message is an ordinary message of the session's thread:
+  unread, waking the session's wait and moving its `since`, read, marked unread and archived as any
+  other. A thread's summary says `test: true` for a test thread.
+- **Only the session sees them.** `threadsSeen`, the one query every read of threads goes through,
+  holds a test thread only for the viewer that is its requester, the session itself, so the
+  operator's lists, counts, roll-ups, waits, search, neighbors and actions on matching threads, the
+  session list's thread counts and the check of whether a thread notifies never meet one. The reads
+  that do not go through it hold the same: `authorizeThread` answers a test thread to the operator
+  as not found, and so does the lookup of old addresses. Where the operator's list and wait stand
+  among every message, `as_of` and an empty wait's `since`, counts no test message, so comparing two
+  tells nothing of one. A session's own list and wait leave its test threads out for a request
+  stating a version of the general API from before them. No message may reference a test thread. A
+  session's marks on a test thread infer no status, and nothing about one notifies: delivery is no
+  agent credential's write.
+- **No audit events.** Scheduling, delivery and archiving a test thread record nothing in the audit
+  log; a refused schedule is recorded as any refusal is ([Audit log](#audit-log)).
+
 ### Marks
 
 Marking read, marking unread and archiving move only the caller's own marks on a thread; they write
@@ -998,7 +1079,8 @@ sees the other's archive mark.
 The operator's mark row also holds `notified_seq`, the message that last notified them of the
 thread, which the server sets, never a party. Raising the read or archive mark to it or past it
 clears it, so the thread notifies again after the operator reads it, marking it unread later
-included ([Notifications](#notifications)).
+included, and closes its notification on the operator's devices once the write commits
+([Closing notifications](#closing-notifications)).
 
 Unread messages are the live ones by another actor after both the read and the archive mark: an
 archived message is never unread, so an agent that archives a thread without reading it is not woken
@@ -1297,9 +1379,9 @@ describes. The policy refuses the session's own operations to the browser as `no
   send; the operator's message carrying one is refused.
 - **What waits on the operator.** `countAttention` on `GET /attention` counts the threads holding a
   message the caller has not read, the thread list's total with Unread the only filter on, and, only
-  for a caller holding `sessions:read`, the registrations waiting for approval and the live sessions
-  whose `bridge_version` is `too_old` or `too_new`, which it leaves out otherwise. It is the
-  operator's, through a passkey or an API key.
+  for a caller holding `sessions:read`, the registrations waiting for approval, the live sessions
+  whose `bridge_version` is `too_old` or `too_new`, and the sessions with an error among their
+  `problems`, which it leaves out otherwise. It is the operator's, through a passkey or an API key.
 - **Two waits.** The session's own, `waitForSessionThreads` on `GET /s/:agent/:session/wait`, beside
   its thread list, and the operator's across sessions, `waitForThreads` on `GET /wait`, each answer
   what their own caller reads, so each stays an operation of its own.
@@ -1328,26 +1410,27 @@ describes. The policy refuses the session's own operations to the browser as `no
   holds a scope that grants it nothing today and would widen what it reaches the day the policy
   opens an operation to keys.
 
-| Scope                   | Grants                                                                                                                                                                                                                                                                                                                                              |
-| ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `threads:read`          | The thread list (`GET /threads`), its counts (`GET /threads/counts`), the threads above and below one in it (`GET /t/:id/neighbors`), the wait across sessions (`GET /wait`), what waits on the operator (`GET /attention`), a thread with its messages, a thread's files and the file a message carries                                            |
-| `threads:write`         | Starting a thread on a session, sending a message, marking a thread read or unread and archiving it, bulk read and archive (`POST /reads` and `POST /archives`), the actions on many threads, named (`POST /threads/actions`) or matching the list's filters (`POST /threads/actions/matching`), and uploading a file and removing a pending upload |
-| `sessions:read`         | The sessions view (`GET /sessions`), a session's log (`GET /s/:agent/:session/updates`), the groups and tags (`GET /groups-and-tags`) and the registrations (`GET /registrations`)                                                                                                                                                                  |
-| `sessions:write`        | The log's read mark and the groups' and tags' writes, each a POST naming its action (`/groups`, `/groups/order`, `/groups/:id/name`, `/groups/:id/color`, `/groups/:id/remove`, `/tags`, `/tags/:tag/name`, `/tags/:tag/color`, `/tags/:tag/remove`, `/s/:agent/:session/group`, `/s/:agent/:session/tags` and `/agents/:agent/tags`)               |
-| `sessions:approve`      | Approving, rejecting and revoking a registration, with `sessions:write` too for an approval that gives the session's group or tags                                                                                                                                                                                                                  |
-| `saved-views:read`      | The saved views (`GET /saved-views`)                                                                                                                                                                                                                                                                                                                |
-| `saved-views:write`     | Saving, renaming, replacing and removing a saved view (`POST /saved-views`, `/saved-views/:id/name`, `/saved-views/:id/view` and `/saved-views/:id/remove`), which changes what notifies when the view notifies                                                                                                                                     |
-| `keys:read`             | The API keys (`GET /keys`), with the scopes a new key may hold                                                                                                                                                                                                                                                                                      |
-| `keys:write`            | Creating and revoking a key                                                                                                                                                                                                                                                                                                                         |
-| `passkeys:read`         | The passkeys (`GET /passkeys`)                                                                                                                                                                                                                                                                                                                      |
-| `passkeys:write`        | Renaming and removing a passkey                                                                                                                                                                                                                                                                                                                     |
-| `settings:read`         | The settings (`GET /settings`), with the space attachments take                                                                                                                                                                                                                                                                                     |
-| `settings:write`        | Saving and clearing the voice settings                                                                                                                                                                                                                                                                                                              |
-| `transcriptions:create` | Transcribing a recording (`POST /transcriptions`)                                                                                                                                                                                                                                                                                                   |
-| `notifications:read`    | The devices that receive notifications and which views notify (`GET /notifications`)                                                                                                                                                                                                                                                                |
-| `notifications:write`   | Removing a device, and turning a view's notifying on and off                                                                                                                                                                                                                                                                                        |
-| `drafts:read`           | The operator's drafts (`GET /drafts`), a thread's draft (`GET /t/:id/draft`) and a new thread's (`GET /s/:agent/:session/draft`)                                                                                                                                                                                                                    |
-| `drafts:write`          | Saving and discarding a thread's draft and a new thread's                                                                                                                                                                                                                                                                                           |
+| Scope                   | Grants                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `threads:read`          | The thread list (`GET /threads`), its counts (`GET /threads/counts`), the threads above and below one in it (`GET /t/:id/neighbors`), the wait across sessions (`GET /wait`), what waits on the operator (`GET /attention`), a thread with its messages, a thread's files and the file a message carries                                                                                                                                                                |
+| `threads:write`         | Starting a thread on a session, sending a message, marking a thread read or unread and archiving it, bulk read and archive (`POST /reads` and `POST /archives`), the actions on many threads, named (`POST /threads/actions`) or matching the list's filters (`POST /threads/actions/matching`), and uploading a file and removing a pending upload; reading, archiving, and writing close the thread's notifications ([Closing notifications](#closing-notifications)) |
+| `sessions:read`         | The sessions view (`GET /sessions`), a session (`GET /s/:agent/:session`), finding agents and sessions by name (`GET /sessions/names`), a session's log (`GET /s/:agent/:session/updates`), the groups and tags (`GET /groups-and-tags`) and the registrations (`GET /registrations`)                                                                                                                                                                                   |
+| `sessions:write`        | The log's read mark and the groups' and tags' writes, each a POST naming its action (`/groups`, `/groups/order`, `/groups/:id/name`, `/groups/:id/color`, `/groups/:id/remove`, `/tags`, `/tags/:tag/name`, `/tags/:tag/color`, `/tags/:tag/remove`, `/s/:agent/:session/group`, `/s/:agent/:session/tags` and `/agents/:agent/tags`)                                                                                                                                   |
+| `sessions:approve`      | Approving, rejecting and revoking a registration, with `sessions:write` too for an approval that gives the session's group or tags                                                                                                                                                                                                                                                                                                                                      |
+| `saved-views:read`      | The saved views (`GET /saved-views`)                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| `saved-views:write`     | Saving, renaming, replacing and removing a saved view (`POST /saved-views`, `/saved-views/:id/name`, `/saved-views/:id/view` and `/saved-views/:id/remove`), which changes what notifies when the view notifies                                                                                                                                                                                                                                                         |
+| `keys:read`             | The API keys (`GET /keys`), with the scopes a new key may hold                                                                                                                                                                                                                                                                                                                                                                                                          |
+| `keys:write`            | Creating and revoking a key                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| `passkeys:read`         | The passkeys (`GET /passkeys`)                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| `passkeys:write`        | Renaming and removing a passkey                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| `settings:read`         | The settings (`GET /settings`), with the space attachments take                                                                                                                                                                                                                                                                                                                                                                                                         |
+| `settings:write`        | Saving and clearing the voice settings                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| `transcriptions:create` | Transcribing a recording (`POST /transcriptions`)                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| `notifications:read`    | The devices that receive notifications and which views notify (`GET /notifications`)                                                                                                                                                                                                                                                                                                                                                                                    |
+| `notifications:write`   | Removing a device, and turning a view's notifying on and off                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `drafts:read`           | The operator's drafts (`GET /drafts`), a thread's draft (`GET /t/:id/draft`) and a new thread's (`GET /s/:agent/:session/draft`)                                                                                                                                                                                                                                                                                                                                        |
+| `drafts:write`          | Saving and discarding a thread's draft and a new thread's                                                                                                                                                                                                                                                                                                                                                                                                               |
+| `audit:read`            | The audit log (`GET /audit/events`) and its sinks' delivery (`GET /audit/sinks`)                                                                                                                                                                                                                                                                                                                                                                                        |
 
 A write or approve scope includes its resource's read, and neither includes the other; no key holds
 the scopes of the operations kept to a passkey's sign-in, which the browser session holds as it
@@ -1361,7 +1444,8 @@ a `GET` without a body whose store work writes nothing.
 ### Agent operations
 
 A session's own operations are general operations: its status, starting a thread in it, its thread
-list and its long poll, `waitForSessionThreads`, which the policy gives to its signed requests
+list, its long poll, `waitForSessionThreads`, and scheduling a test message to itself,
+`scheduleTest` ([Test messages](#test-messages)), which the policy gives to its signed requests
 alone. The operations on one thread and on a session's uploads (`thread-operations.ts`) are shared
 by both mounts, a thread's under `/t/:id`, by its number across the system, and the uploads under
 `/s/:agent/:session`, so the role, message and file checks have one handler each:
@@ -1444,7 +1528,8 @@ decision moves, and a released version never changes: the first change to its co
 release, a change in meaning included, bumps it, and later changes before the next release join that
 version ([CONTRIBUTING.md](../CONTRIBUTING.md#the-general-api)).
 
-The general API speaks `generalApi` in `packages/api`, version 10, the oldest it serves.
+The general API speaks `generalApi` in `packages/api`, version 11, and serves version 10 too, the
+oldest.
 
 - **Answers.** Every answer on the general API, the refusals of the checks before it and `not_found`
   included, states the server's version in the `Agention-API` header, set by the first middleware
@@ -1456,9 +1541,20 @@ The general API speaks `generalApi` in `packages/api`, version 10, the oldest it
   it states on its context, where a session's call is recorded as speaking it, which is how the
   sessions view tells how a session's bridge stands
   ([Presence, quiet and stranded](#presence-quiet-and-stranded)).
-- **Older versions.** Only version 10 is served, so every request answers alike. When a version adds
-  a field while an older one is still served, an answer to a request stating the older version
-  leaves the field out, so a bridge never has to fit a field it does not know within its answer cap.
+- **Older versions.** When a version adds a field while an older one is still served, an answer to a
+  request stating the older version leaves the field out, so a bridge never has to fit a field it
+  does not know within its answer cap. An operation whose answer a later version added to declares,
+  with the version that added to it, what an older answer leaves out (`olderAnswer` in
+  `apps/server/src/http/operations.ts`), and the mount applies it to a request stating a version
+  below that one; the web mount's answers are always at the server's own version, since the server
+  serves its own web UI. Version 11 added each session's `problems` to `listSessions`,
+  `failing_sessions` to `countAttention`, reading the audit log, its two operations and the
+  `audit:read` scope, and reading one session and finding sessions by name, operations an older
+  client never calls or reads. An addition of whole rows rather than fields leaves them out in the
+  store instead, where the version a request states reaches it on its identity's origin:
+  `generalApiAddedIn` in `packages/api` names the version that added each. Version 11 added test
+  messages, so a request stating version 10 is answered without test threads, never meets a `test`
+  mark or author, and finds no `scheduleTest`.
 - **Refusals.** A request stating a version above the server's or below its oldest is refused as
   `unsupported_version`, status 400, before its body is read or the call's own authentication,
   naming the versions the server serves, never its release. Before refusing, the server reads only
@@ -1898,7 +1994,10 @@ answered as empty, since Whisper sometimes answers silence with its prompt.
 The server notifies the operator's devices through Web Push to the web UI
 ([ADR 0008](adrs/0008-web-push-to-the-operator.md)): when an agent's message leaves a thread that a
 saved view which notifies keeps, it encrypts the thread's title and why it needs the operator to
-every device that turned notifications on, once until the operator reads or archives the thread.
+every device that turned notifications on, once while the thread needs them. When it stops needing
+them, the server closes the notification on every device that can close it
+([ADR 0016](adrs/0016-closing-notifications-on-every-device.md);
+[Closing notifications](#closing-notifications)).
 
 ### Rules
 
@@ -1914,24 +2013,34 @@ the impact filter alone, numbered past a name already taken and skipped beside 2
   stored views does the same for a view its rewrite gives one.
 - **Who sets them.** Only `notifyView` (`POST /notifications/views`) and `stopNotifying`, which the
   policy keeps to a passkey's sign-in; no saved views operation reads `notifies`, so no key learns
-  which views notify. A key holding `saved-views:write` changes what notifies only by replacing or
-  removing a view, the second write across resources of [General operations](#general-operations).
+  which views notify, but for a key holding `audit:read`, which reads each turn in the audit log
+  ([Reading the log](#reading-the-log)). A key holding `saved-views:write` changes what notifies
+  only by replacing or removing a view, the second write across resources of
+  [General operations](#general-operations).
 
 ### The check
 
 `agention serve` gives the store an `afterAgentMessage` hook, which thread start and message append
 call after their transaction commits, only for an agent's write and never for a replay; elsewhere it
 does nothing, so the store does no network work. The check, one transaction, returns at once while
-no device is on (so a device turned on later is not denied a thread already marked) or while the
-thread's mark is set; otherwise it asks the list whether each notifying view's filters keep the
-thread, through the list's own count scoped to the thread (`threadKept` in
-`apps/server/src/store/thread-lists.ts`), so a rule never means what its view would not show, and
-its order and grouping play no part. On a match it sets the operator's `notified_seq` to the message
-and returns the payload and the devices; it never fails the write it follows, logging an error
-instead.
+no device is on, so a device turned on later is not denied a thread already marked. Otherwise:
 
-The payload is the thread's agent, session and number, its title, and why it needs the operator:
-`blocking`, `urgent`, `open`, or `message`, from its open asks. Never a message's text.
+- **A settling message** closes the thread's notification, when its mark is set, and never notifies,
+  whatever the views' filters.
+- **Any other** is matched against each notifying view's filters, through the list's own count
+  scoped to the thread (`threadKept` in `apps/server/src/store/thread-lists.ts`), so a rule never
+  means what its view would not show, and its order and grouping play no part. With the mark set, a
+  thread no view keeps any more closes its notification, so its next match notifies again, and one a
+  view still keeps changes nothing. With the mark clear, a match sets the operator's `notified_seq`
+  to the message and returns the payload and the devices.
+
+Closing clears the mark and hands it on after the commit, as every write that clears it does
+([Closing notifications](#closing-notifications)). The check never fails the write it follows,
+logging an error instead.
+
+The payload is the thread's number and the message that notified, its title, why it needs the
+operator: `blocking`, `urgent`, `open`, or `message`, from its open asks, and the thread's agent,
+session and number within the session, for older service workers. Never a message's text.
 
 ### Push keys and the sender
 
@@ -1943,16 +2052,24 @@ project's URL, reusing it for 11 of its 12 hours. `push/encryption.ts` encrypts 
 test matches RFC 8291's worked example byte for byte, and an independent implementation, `http_ece`,
 decrypts what it makes.
 
-`push/sender.ts` sends to every device in parallel, after checking the endpoint again
-(`push/endpoint.ts`: HTTPS, the default port, no user information, a known push service's host at a
-dot boundary), with `TTL` one day, `Urgency: high`, no `Topic`, no redirect followed, and a
-10-second timeout. A 5xx, a 429, a timeout, or a failed request is tried again 10 and then 45
-seconds later. Before each try it checks, in one read with no wait before the request, that the
-device's row still has the keys it found and the thread's mark still names the message, so a device
-removed or re-keyed meanwhile, or a thread read or notified anew, gets nothing. A 2xx records when
-the device last received a send; a 404 or 410 removes the device. When no device accepted, the mark
-is cleared while it still names the message, so the next agent message tries again. Log lines name a
-device by its id and its push service's host, never its endpoint's path, keys or token.
+`push/sender.ts` sends a notification to every device, and a close to every device that can close,
+in parallel, after checking the endpoint again (`push/endpoint.ts`: HTTPS, the default port, no user
+information, a known push service's host at a dot boundary), with `TTL` the push lifetime, one day
+(`packages/api/src/push-lifetime.ts`), `Urgency: high`, no `Topic`, no redirect followed, and a
+10-second timeout, the same for both, so nothing in a push's headers, size, or content tells a close
+from a notification; only which devices receive it differs. A 5xx, a 429, a timeout, or a failed
+request is tried again 10 and then 45 seconds later. Before each try it checks, in one read with no
+wait before the request, that the device's row still has the keys it found and, for a notification,
+that the thread's mark still names the message, so a device removed or re-keyed meanwhile, or a
+thread read or notified anew, gets nothing; for a close, that the device can still close and no
+newer notification moved the mark past the close's message, since that notification replaces the
+closed one on the device. A 2xx records when the device last received a send; a 404 or 410 removes
+the device. When no device accepted a notification, the mark is cleared while it still names the
+message, so the next agent message tries again, and closes it as any clearing does: no device shows
+this one, but its close covers an older notification of the thread whose own close this one
+cancelled. On shutdown, the mark of a notification no device has accepted yet is cleared; one a
+device accepted keeps it. Log lines name a device by its id and its push service's host, never its
+endpoint's path, keys or token.
 
 ### Devices
 
@@ -1960,11 +2077,23 @@ device by its id and its push service's host, never its endpoint's path, keys or
 parser, so one subscription is never stored twice under two spellings), its `p256dh` and `auth`
 keys, the passkey that signed it in (cascading), the id of the browser session that registered or
 last refreshed it, with no foreign key so the session's expiry leaves it, a label from the browser
-and platform, when it was turned on, and when a push service last accepted a send. At most 10.
+and platform, whether its service worker can close a notification (`can_close`), when it was turned
+on, and when a push service last accepted a send. At most 10.
+
+The web UI states `can_close` each time it turns the device on or refreshes it: it asks the
+registration's active worker, the one pushes reach, over a `MessageChannel`, and states true only
+when the worker answers, within 3 seconds as it turns the device on, just after the worker became
+active, and within 10 as it refreshes, since the browser may first have to start a worker gone idle,
+which on a slow phone takes seconds (`apps/web/src/push/subscription.ts`). A worker from before
+closing has no listener and never answers, and would show a close as a generic notification, so such
+a device is never sent one; a page from before closing sends no field, which the server takes as
+false. A new worker waits until every window of the web UI closes, so a device closes from the first
+start or refresh after that.
 
 - **On** (`POST /notifications/devices`) needs a recent sign-in, refuses an endpoint the server will
   not send to and keys that do not decode to a P-256 point and 16 octets, updates an endpoint it
   already holds as Refresh does, and otherwise takes the place of this browser session's device.
+  Both update a changed `can_close`, which counts as a change for the audit log.
 - **Refresh** (`POST /notifications/devices/refresh`), which the web UI sends as it starts and after
   an in-app sign-in, updates only an endpoint the server holds, moving it to this browser session;
   any other is `not_found`, and the web UI shows the device as stopped.
@@ -1981,21 +2110,26 @@ and platform, when it was turned on, and when a push service last accepted a sen
 
 The web UI's service worker (`apps/web/src/service-worker/service-worker.ts`), built in a pass of
 its own to `/service-worker.js` and registered at every start, is push-only: no `fetch` handler and
-no cache. Its script keeps one name in every release, since a browser keeps one registration per
-script address, and browsers fetch it whole as the web UI starts, to look for a new release, so it
-loads no schema library and stays a few kilobytes: it checks a push's payload, and the thread's
-identifiers in it, by hand. It shows each push with the thread's number and title, as in "#123
-Release checklist", why in words ("Blocking ask", "Urgent ask", "Open ask", "New message"), and a
-tag of the thread, so a later one replaces it; one it cannot read shows a generic notification. A
-click focuses a window on a route of the web UI, the focused one first, and posts it the thread to
-open, which `apps/web/src/push/open-thread.ts` navigates to; with none, it opens a window at the
-thread's route. The route is built from the thread's number with the router's own `threadHref`, and
-windows are judged by its `matchRoute` (`apps/web/src/routes.ts`), so another page of the origin,
-such as the API's documentation, is never chosen. A payload naming the thread by its session and its
-number within it alone, as a server before threads were numbered across the system sent, and a
-notification an older worker showed, whose data names it so, still show and open: the worker opens
-the old route, and posts the old message shape (`sessionOpenThreadMessage`), which the page accepts
-as well and opens at the old route; the web UI resolves that route through the web mount's lookup
+no cache, and what it keeps is the closes it handled and the notifications it showed
+([Closing notifications](#closing-notifications)). Its script keeps one name in every release, since
+a browser keeps one registration per script address, and browsers fetch it whole as the web UI
+starts, to look for a new release, so it loads no schema library and stays a few kilobytes: it
+checks a push's payload, and the thread's identifiers in it, by hand. It shows each push with the
+thread's number and title, as in "#123 Release checklist", why in words ("Blocking ask", "Urgent
+ask", "Open ask", "New message"), and a tag of the thread, so a later one replaces it, keeping in
+its data the thread's number, the message that notified (`seq`), and when it showed it (`shown_at`);
+a close push it reads closes rather than shows, and anything else it cannot read shows a generic
+notification. It answers the page's question whether it closes notifications (`can-close`) with the
+question itself, on the port it came with. A click focuses a window on a route of the web UI, the
+focused one first, and posts it the thread to open, which `apps/web/src/push/open-thread.ts`
+navigates to; with none, it opens a window at the thread's route. The route is built from the
+thread's number with the router's own `threadHref`, and windows are judged by its `matchRoute`
+(`apps/web/src/routes.ts`), so another page of the origin, such as the API's documentation, is never
+chosen. A payload naming the thread by its session and its number within it alone, as a server
+before threads were numbered across the system sent, and a notification an older worker showed,
+whose data names it so, still show and open: the worker opens the old route, and posts the old
+message shape (`sessionOpenThreadMessage`), which the page accepts as well and opens at the old
+route; the web UI resolves that route through the web mount's lookup
 (`GET /s/:agent/:session/threads/:number/id`) and replaces the address with the thread's own, all in
 `apps/web/src/old-format/`. Older workers live on beside a new page until every window closes, since
 the web UI never calls `skipWaiting`, so the payload keeps the per-session fields they read until
@@ -2005,25 +2139,65 @@ while it is set.
 
 ### Closing notifications
 
-A push cannot close a notification, since every push must show one, so the web UI closes its own
-device's notifications while it is open (`apps/web/src/push/clearing.ts`): those of a thread with
-nothing unread for the operator, which covers reading and archiving, and those of a Settled thread,
-the settling's own included, even while the thread stays unread in the list. While signed in, the
-page lists the notifications shown, reads each one's thread number from its data, and asks each
-thread's state once (`GET /t/:id?limit=1`), closing those no longer needed; a failed request leaves
-its notification showing. It looks as the page starts, on the views' refresh interval while the page
-is visible, when the window regains focus or the page becomes visible, and after each change the
-page makes lands; a trigger during a look runs one more look after it, never two at once. It asks
-nothing while none is shown. The worker keeps when it showed each notification in its data
-(`shown_at`), and the page closes only one shown before it asked for the state it judges by, so a
-push that arrives meanwhile stays until the next look, and the page lists them again before closing,
-since a browser may close by tag and a notification listed before the requests may since have been
-replaced under it. A notification an older worker showed keeps no time, so nothing says it was shown
-before the state the page asked for: the page leaves it, asking nothing for it, and it stays until
-opened, dismissed, or replaced by one from the current worker. After an upgrade the older worker
-serves until every window of the web UI closes. Whether a thread still matches a notifying view is
-not judged: the page has only the thread's summary. Other devices keep their notifications until
-opened, or until the operator opens Agention there.
+A notification closes on every device that can close it once its thread stops needing the operator
+([ADR 0016](adrs/0016-closing-notifications-on-every-device.md)), and, while the web UI is open on a
+device, on that device by the page's own clearing below.
+
+**On every device, by a close push.** The operator's notified mark on a thread leaves when the
+operator reads or archives the thread through the message that notified, by any means, the bulk
+operations, the thread actions, the operator's own message, and an API key's write included; when an
+agent's message leaves it kept by no notifying view; and when an agent's message settles it
+([The check](#the-check)); and when the sender clears the mark of a notification no device accepted.
+Every clearing goes through one function (`closeNotified` in `apps/server/src/store/notified.ts`),
+inside the write's transaction, which clears the mark while it names the message and hands it to the
+store's `afterNotifiedCleared` with the database's `afterCommit`, so a write that rolls back sends
+nothing; a read or archive finds the mark its raise reaches first (`clearsNotified`), and the raise
+itself leaves the mark alone. `agention serve` sets that hook to the sender, which sends a close,
+`{ "type": "close", "thread_id": ..., "seq": ... }`, to every device whose worker can close
+([Devices](#devices)), padded and with headers as a notification's
+([Push keys and the sender](#push-keys-and-the-sender)). No other path sends a close.
+
+The worker (`apps/web/src/service-worker/closes.ts`) closes the thread's notifications, by its tag,
+whose `seq` is at or below the close's, or which have none, as a worker before closing showed them,
+and shows nothing more, even where none remains: the browser's allowance for pushes that leave
+nothing showing covers it, and past it the browser shows its own quiet notice. Push services keep no
+order, so a close can arrive before its notification, and an older notification after a newer one,
+which would replace the newer under the thread's tag and leave it to the older one's close. The
+worker therefore keeps, in an IndexedDB database of its own (`agention-service-worker`, stores
+`closes` and `shown`, `push-record.ts`), for each thread the highest `seq` a close named and the
+highest it showed, each with when that highest one arrived, and never shows a notification at or
+below either, nor, once either is kept, one naming no message, which a server from before closing
+sent and is older. It handles one push at a time, each once the one before it finished, and a close
+writes its record before it looks for notifications while a notification looks at the record again
+once it shows, so whichever of a notification and its close finishes second finds the other, even
+when an old worker and a new one handle pushes at once during an update. A lower close leaves a
+thread's record, its time included, so a record older than the push lifetime covers nothing that can
+still arrive, and is removed as the worker handles any push; that lifetime also bounds a server
+restored from a backup, whose thread ids and messages roll back, to hiding a new notification of a
+reused thread id for at most a day. A failed record still closes what shows, and shows a
+notification as without it. A notification naming its thread by its session and its number within it
+alone, which an older worker showed, has no thread number for a close to match, and stays until
+opened or dismissed.
+
+**On this device, while the web UI is open.** The web UI closes its own device's notifications while
+it is open (`apps/web/src/push/clearing.ts`): those of a thread with nothing unread for the
+operator, which covers reading and archiving, and those of a Settled thread, the settling's own
+included, even while the thread stays unread in the list. While signed in, the page lists the
+notifications shown, reads each one's thread number from its data, and asks each thread's state once
+(`GET /t/:id?limit=1`), closing those no longer needed; a failed request leaves its notification
+showing. It looks as the page starts, on the views' refresh interval while the page is visible, when
+the window regains focus or the page becomes visible, and after each change the page makes lands; a
+trigger during a look runs one more look after it, never two at once. It asks nothing while none is
+shown. The worker keeps when it showed each notification in its data (`shown_at`), and the page
+closes only one shown before it asked for the state it judges by, so a push that arrives meanwhile
+stays until the next look, and the page lists them again before closing, since a browser may close
+by tag and a notification listed before the requests may since have been replaced under it. A
+notification an older worker showed keeps no time, so nothing says it was shown before the state the
+page asked for: the page leaves it, asking nothing for it, and it stays until opened, dismissed, or
+replaced by one from the current worker. After an upgrade the older worker serves until every window
+of the web UI closes. Whether a thread still matches a notifying view is not judged here, since the
+page has only the thread's summary; the server's close covers a thread that falls out of the
+notifying views.
 
 ## Rate budgets
 
@@ -2052,20 +2226,22 @@ sessions past its credential's limit ([Waits](#waits)). The
 
 ## Audit log
 
-Every write, sign-in and credential change records an event, an OCSF 1.9.0 JSON object, in
-`audit_events` ([Audit tables](#audit-tables)), which is both the log's system of record and every
-sink's outbox. The operator guide's "Audit log" says what is recorded, and SECURITY.md "Audit log"
-what never is.
+Every write, sign-in and credential change but the test messages a session schedules to itself
+([Test messages](#test-messages)) records an event, an OCSF 1.9.0 JSON object, in `audit_events`
+([Audit tables](#audit-tables)), which is both the log's system of record and every sink's outbox.
+The operator guide's "Audit log" says what is recorded, and SECURITY.md "Audit log" what never is.
 
 ### Recording
 
 - **An identity carries its request.** `Identity` (`apps/server/src/identity.ts`) carries the
   request it arrived as, `RequestOrigin`, which `requestOrigin` (`http/origin.ts`) reads where each
   mount authenticates: the connection's peer address, the user agent cut to 256 code units, the
-  method, the routed path, the matched route's pattern, the mount, and the server's origin, which a
-  sign-in's event names as its service with the server's stored name. A browser session's credential
-  carries its id and passkey beside its hash, which only the store's lookups use. The writes with no
-  identity yet, a sign-in, a link and an agent's registration, take an origin of their own.
+  method, the routed path, the matched route's pattern, the mount, the server's origin, which a
+  sign-in's event names as its service with the server's stored name, and, on the general API, the
+  version the request states, which decides what the store's answers leave out
+  ([Versions of the APIs](#versions-of-the-apis)). A browser session's credential carries its id and
+  passkey beside its hash, which only the store's lookups use. The writes with no identity yet, a
+  sign-in, a link and an agent's registration, take an origin of their own.
 - **In the change's transaction.** Every store function that writes calls `recordAudit`
   (`audit/record.ts`) inside its transaction, after its change, with the action and its typed input,
   so neither the change nor its event exists without the other, and a failed insert fails the write.
@@ -2118,9 +2294,14 @@ whole batch is delivered and throwing when it failed, which sends the batch agai
 - **Failing.** A failed delivery is tried again after 5 seconds. The dispatcher keeps each sink's
   state in memory, and says on stderr, naming the sink by its kind, when it starts failing, every 15
   minutes while it goes on failing, with how far behind it is and its oldest undelivered event, and
-  when it recovers. A delivery still under way after 60 seconds is named on stderr as stalled, every
-  15 minutes while it stays so, without being ended, and again once it completes. Nothing waits for
-  a sink: a write only inserts its row.
+  when it recovers. Every failure, of the sink or of reading the database, is also noted in
+  `audit_sinks`, which `listAuditSinks` answers ([Reading the log](#reading-the-log)), so Settings
+  and stderr agree: since when the sink's deliveries have been failing, which a failure before a
+  restart keeps until the sink next delivers, and the failure's error code, if it had one. The
+  "still failing" line says since when from that stored time. The statement that moves the cursor
+  notes when it delivered and clears the failure. A delivery still under way after 60 seconds is
+  named on stderr as stalled, every 15 minutes while it stays so, without being ended, and again
+  once it completes. Nothing waits for a sink: a write only inserts its row.
 - **A cursor no sink is configured for** stays, so retention waits for it, and is named on stderr at
   start and every 15 minutes. `agention audit forget-sink` removes it, in one transaction with the
   event that records it.
@@ -2149,6 +2330,26 @@ between them. Each deletion removes the oldest row alone, as the delete trigger 
 statement deletes, and pruning stops at the first row too new to remove, so removal follows the
 sequence even where a clock stepped back. A retention of 0 removes nothing.
 
+### Reading the log
+
+Two general operations under `audit:read` (`http/audit-operations.ts`) read the log, and the
+policy's `operator` entry admits them: a person through a passkey or an API key, never an agent's
+session. Their store reads (`audit/read.ts`) confirm the scope inside their transaction and write
+nothing, so reading the log is never recorded in it.
+
+- **`listAuditEvents`** (`GET /audit/events`) answers a page, newest first, before `before`, of at
+  most `limit`, filtered by one credential, an action and an outcome. The statement is built from
+  the filters given, the one that leads choosing its index ([Audit tables](#audit-tables)), named
+  with `INDEXED BY`: a credential's, else an action's, else the failures'; successes alone, or no
+  filter, walk the primary key. The other filters are tested on the index's rows, so a page's cost
+  is bounded by that credential's or action's events, never the whole log. Each event answers its
+  columns, whether it is a failure still counting, and its OCSF object parsed.
+- **`listAuditSinks`** (`GET /audit/sinks`) answers each sink this server delivers to, which
+  `agention serve` gives the operations as `Services.auditSinks`, and each cursor the database
+  keeps, with its state from `audit_sinks`. How far behind a sink is costs nothing to count:
+  sequences are taken with none skipped and only events every cursor has passed are removed, so it
+  is the latest sequence less the cursor.
+
 ## Serving
 
 ### Starting
@@ -2167,8 +2368,9 @@ The server listens on `--listen`, an IP address and port. With `--tls-cert` and 
 terminates TLS 1.3 itself; without them it serves plain HTTP, which it refuses on a non-loopback
 address unless `--allow-plain-http` is given. Before it listens, it runs the first sweep of uploads
 ([The sweep](#the-sweep)), once the [audit log's dispatcher](#delivery) has started with the sinks
-its options configure. A client gets 10 seconds to send its request headers, checked every second,
-and an idle keep-alive connection closes after 120 seconds.
+its options configure, and then the first delivery of test messages due
+([Test messages](#test-messages)). A client gets 10 seconds to send its request headers, checked
+every second, and an idle keep-alive connection closes after 120 seconds.
 
 ### Request deadlines
 
@@ -2194,13 +2396,15 @@ off after its answer started, or after it finished, has its connection destroyed
 On `SIGINT` or `SIGTERM` the server ends its long polls, answers every request still open with
 `Connection: close`, closes idle connections, and exits once the open requests finish. Three seconds
 after it starts stopping it closes every connection still open, whatever its state, a TLS handshake
-that never finished included. Push sends under way are aborted, and the mark of each notification
-they were sending is cleared, so the thread's next agent message notifies. The audit log's sinks
-then have 5 seconds to deliver what is pending; what is still undelivered waits in the database for
-the next start. The dispatcher's loops stop, then the sweep and the database close, and the sinks
-close last. A file sink's close waits for its write under way, so a write a stalled disk holds keeps
-the process from exiting until the service manager kills it; the database is closed by then, and
-since that write's cursor never moved, no event is lost.
+that never finished included. Once the requests are done, push sends under way, the closes of marks
+the last requests cleared among them, are aborted, and the mark of each notification they were
+sending that no device has accepted yet is cleared, so the thread's next agent message notifies. The
+audit log's sinks then have 5 seconds to deliver what is pending; what is still undelivered waits in
+the database for the next start. The dispatcher's loops stop, then the delivery of test messages and
+the sweep, the database closes, and the sinks close last. A file sink's close waits for its write
+under way, so a write a stalled disk holds keeps the process from exiting until the service manager
+kills it; the database is closed by then, and since that write's cursor never moved, no event is
+lost.
 
 ## Agent bridge
 
@@ -2265,7 +2469,10 @@ open file with its `Content-Length`, the size the file had when it was opened, s
 it chunked: a file that grows sends only that much, and one that shrinks while it is read fails the
 upload, saying the file changed. A download streams into its file, and an answer that does not state
 a length of at most 100 MiB is refused before any of it is written; Node then holds the body to that
-length.
+length. Non-file answers are capped at 32 MiB (checked both by `Content-Length` when stated and as
+bytes arrive) so a misconfigured origin, proxy, or oversized page cannot exhaust bridge memory;
+paginated reads (`answerThatFits`) automatically retry with a smaller page size when a multi-item
+page exceeds that bound.
 
 ### General API version
 
@@ -2330,10 +2537,11 @@ go to `/api/s/<agent>/<session>/` under the granted names, and to `/api/t/<id>` 
 
 ### Tools
 
-There are eleven tools, each annotated neither read-only nor destructive and as acting on a closed
+There are twelve tools, each annotated neither read-only nor destructive and as acting on a closed
 world: `register`; the seven thread tools, `thread_create`, `message_send`, `thread_get`,
-`thread_list`, `thread_read`, `thread_archive` and `message_wait`; `session_update`, which reports
-the session's status; and the two file tools, `file_upload` and `file_get`
+`thread_list`, `thread_read`, `thread_archive` and `message_wait`; `message_test`, which schedules a
+test message to the session itself ([Test messages](#test-messages)); `session_update`, which
+reports the session's status; and the two file tools, `file_upload` and `file_get`
 ([File tools](#file-tools)).
 
 - **Writes.** `thread_create` and `message_send` take a message's detail beside its text, refusing
@@ -2482,8 +2690,8 @@ that file does and why.
 | `src/attach/`         | Attaching files to a message as the operator writes it: Attach, the files' list and their uploads, which a thread's composer and the new-thread sheet share                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | `src/markdown/`       | The inert Markdown renderer, and diagrams: the page's diagram frame, the image it makes from the frame's answer, and the viewer                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | `src/diagram-frame/`  | The diagram frame's script, which only the frame runs, and the messages it exchanges with the page                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
-| `src/service-worker/` | The service worker's script, push-only, which shows a notification and opens its thread, and its hand checks of what it reads                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
-| `src/push/`           | This device's push subscription, turned on, refreshed and stopped, and the page's side of opening a notification's thread                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| `src/service-worker/` | The service worker's script, push-only, which shows a notification and opens its thread, closes a thread's notifications on a close push, keeping each close, and its hand checks of what it reads                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| `src/push/`           | This device's push subscription, turned on, refreshed and stopped, stating whether its worker closes notifications, the page's side of opening a notification's thread, and its clearing of this device's notifications                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | `src/old-format/`     | The old format, a thread by its session and its number within it: old addresses, drafts kept under old keys, and older service workers' notifications, removed whole with the old format (agention#218)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | `src/views/`          | One view per route, but for the thread list and a thread, which share the Threads tab's (`Threads.tsx`), and the sessions' rows and a session, which share the Sessions tab's (`Sessions.tsx`), each over the two panes of `side-by-side.tsx`; `views/list/` holds the thread list's head, search, sheet, chips, rows, groups, and selection, `views/thread/` the thread page and its writes, with `views/thread/files/` its attachments, `views/sessions/` the sessions view's arrangement, folds, rows, log, registrations, groups and tags, and new-thread sheet, `views/settings/` the Settings sections, declared in `sections.ts`, with passkeys, API keys, groups and tags, saved views, voice, storage, keyboard, signing out and the recent sign-in they share |
 | `src/icons.tsx`       | The icons, Material Symbols copied as path data, as its header describes; filled in the text's color, they follow forced colors as text does                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
@@ -2566,6 +2774,13 @@ the reasons for them; [The sessions view](#the-sessions-view) says what that tab
 the list's pane, then the thread's, the thread's in the same place at every width, so crossing the
 breakpoint keeps the thread mounted, with its draft files, staged answers, folds and focus.
 
+A divider between the panes sets the list's width: `PaneDivider` in `src/views/pane-divider.tsx`,
+whose header comment describes it. The stylesheet owns the bounds: it lays the width out from the
+layout's `--list-width`, clamped by the panes' minimums, `--list-minimum` and `--open-minimum`, and
+lays out the default while no width is set; the divider lays the minimums out to read them in pixels
+and measures where the width landed. The browser keeps the width, in CSS pixels, under
+`agention.list-width`, one width for both tabs.
+
 The width is read in the script, with a media query, since it decides what is mounted: one at a
 time, the list is not mounted while a thread is open. Side by side, the list stays mounted with its
 filters, folds, loaded pages and scroll, and loads again on each return to it from a thread and as
@@ -2632,16 +2847,27 @@ chevron, with a plain label inside it and a linked one beside it, so no link sit
 header's heading takes the button's name alone, so a linked label does not repeat it. The button's
 box stretches under the whole header, beneath its links and controls, so a pointer anywhere else on
 it folds or unfolds it while keyboards and assistive technology use the button. A session's or a
-registration's row is built the same way around the link that opens it.
+registration's row is built the same way around the link that opens it. The headers stay headings
+holding that disclosure button, with no tree roles: a tree's would add depth and position, but a
+tree item is one focus and one action, and these headers carry links and controls beside their
+button, which a tree's keys could not reach; a treegrid would carry them only by rebuilding both
+lists' markup.
+
+A fold renders nothing under it, so what holds focus can leave the page as it folds. `Fold` moves
+focus from what it is about to hide to its own button, in its toggle, so every fold covers it, a
+key, a click (a browser that does not focus a clicked button would otherwise drop focus from a row),
+and a tap alike. **Fold all** first moves focus to the top-level header of the tree that held it
+(`beforeFoldingAll` in `src/views/row-keys.ts`), the tree being the element marked `data-fold-tree`,
+so focus in the sessions' **Waiting for approval**, which it leaves open, stays put.
 
 After a navigation the shell moves focus to where it lands (`focusLanding` in `src/components.tsx`),
 the place a view marks with `data-landing`, its heading or else the place itself: side by side the
 thread's pane, on a phone the page's content, or on returning to the list, the row of the thread
-just left (`src/views/list/beside.ts`). A landing with no heading yet, as a thread's while it loads,
-is pending: the first heading to show in it (`PageHeading`) takes focus as it shows, while focus is
-still on the landing itself or on nothing, as when the control that had it went, never from where
-the operator has put it meanwhile. Crossing the breakpoint, if it took away what held focus, moves
-focus to where a navigation lands.
+just left (`src/views/side-by-side.tsx`). A landing with no heading yet, as a thread's while it
+loads, is pending: the first heading to show in it (`PageHeading`) takes focus as it shows, while
+focus is still on the landing itself or on nothing, as when the control that had it went, never from
+where the operator has put it meanwhile. Crossing the breakpoint, if it took away what held focus,
+moves focus to where a navigation lands.
 
 A row that goes while it holds focus passes it to the page's heading, unless the list's bar owes the
 rows focus (`RowFocusOwed`, `src/views/list/focus-owed.ts`, whose comment says when).
@@ -2670,8 +2896,26 @@ Settings' lists.
   to the rows lands on the row left. The arrangement on screen is the layout's own, as the thread
   list is: going back or forward corrects the query of the entry gone to (`correctPoppedEntry`). The
   session's pane (`SessionPane.tsx`) shows the session from the view's one reading of the sessions,
-  under the page's one level-one heading, and says so when that reading does not list it. One pane
-  at a time, as on a phone, what a row opens shows alone, as a thread does.
+  under the page's one level-one heading; a session that reading does not hold, as one past the 500
+  of an agent's it lists, it reads on its own (`GET /s/:agent/:session`), again as the view
+  refreshes and as a change lands, and says so when there is no such session. The read stays mounted
+  beside the listed session, asking nothing while the list holds it, and the session stays at one
+  place in the tree, showing what it last showed until the read arrives, so a session crossing into
+  or out of the list keeps what is open on it. One pane at a time, as on a phone, what a row opens
+  shows alone, as a thread does.
+- **Search.** A combobox at the top of the rows (`SessionSearch.tsx`), which `/` focuses, finds
+  agents and sessions by name through `GET /sessions/names` once typing pauses, as the thread list's
+  search waits, its text checked first against the API's own schema, so text the API would refuse
+  searches nothing and says why. It asks for 21 and shows 20, saying when more match. A newer search
+  aborts the one before; the suggestions shown stay the latest answer's until the next arrives, and
+  each answer starts again from its first. `Enter` chooses from the box's own answer; pressed while
+  the search is pending, or after it failed, it searches at once and chooses the first match of that
+  answer, unless typing or an arrow comes first. Why the text cannot search, that nothing matches,
+  and that more match are said in a polite live region beneath the box. An agent chosen becomes a
+  chip, searched as the agent's name and a slash before the text; a session chosen opens at its
+  address, carrying the arrangement. `Esc` in the empty box moves focus to the row of what is open
+  beside the rows, or else the first header or row, or, with neither, the page's heading. It never
+  narrows the rows.
 - **Registrations waiting.** The view reads them whole, at most 500 in pages of 100, as it reads the
   agents (`readWhole` in `src/api.ts`), and shows no rows until both have loaded, so nothing moves
   as they arrive. They fold together above the agents in every arrangement (`WaitingFold`, the one
@@ -2696,9 +2940,8 @@ Settings' lists.
   label and beside the fold's button, the link always standing beside the other control so neither
   holds the other; the thread page's notice of a session without a credential links the session's
   name. These carry no arrangement, since another view's query is not the tab's, and the rows open
-  as by default. Within the view, a registration's existing session and a past request's granted
-  session link by name, carrying the arrangement as every link in the view does (`useArranged` in
-  `arrangement.ts`).
+  as by default. Within the view, a registration's existing session links by name, carrying the
+  arrangement as every link in the view does (`useArranged` in `arrangement.ts`).
 - **Loading.** It loads the agents whole, at most 500 in pages of 100, since the approval form
   chooses among them, and a session's log only while the session is open, one entry more than it
   shows, so what the oldest entry shown changed can be read against the one before it.
@@ -2711,11 +2954,15 @@ Settings' lists.
   part the view cannot take, such as manual grouped by agent, reads as its default. Choosing
   replaces the address, as the thread list's head does, sharing its controls
   (`src/views/list-head.tsx`).
-- **Bridge version.** A session whose summary's `bridge_version` is `behind` shows a warning notice
-  after its summary, and one that is `too_old` or `too_new` a danger notice, since the server
-  refuses its calls, each a direct child of its row and of its open pane alike (`BridgeVersion` in
-  `SessionRow.tsx`), so the fix reads without opening the session. The text is fixed, with nothing
-  from the server in it.
+- **Problems.** A session with problems is marked by the problem mark, Material's warning triangle,
+  filled, in the danger's tone while any is an error and the warning's otherwise, beside the heading
+  of its row and of its open pane, naming each problem as its tooltip and for assistive technology.
+  An agent's header and a group's head carry the same mark in the roll-up, with how many of their
+  sessions have a problem, in the worst one's tone, naming how many have an error and how many a
+  warning at worst. Only the open pane says what each problem costs and how to fix it, a notice in
+  its tone after the summary, a direct child of the pane (`src/views/sessions/problems.tsx`). The
+  words are fixed, chosen by each problem's kind, with nothing from the server in them. The Sessions
+  tab's badge counts the sessions with an error, never a warning.
 - **Sources.** A row's last seen comes from the session's presence, how long ago its status was
   updated from the status's `updated_at`, and its threads' roll-up from its summary; an agent's
   header and a group's head compose theirs from the sessions they show, none when the view or the
@@ -2750,15 +2997,31 @@ seen; otherwise no active credential.
 
 While the operator is signed in, the navigation reads what waits on the operator, from
 `GET /attention`, and shows it as a badge on each tab while there is any: the unread threads on
-Threads, and on Sessions the registrations waiting for approval with the live sessions whose bridge
-the server refuses for its version. The counts refresh on an interval, on returning to the page, on
-going to another view, and at once after any change the page makes lands, which the web API client
-announces for every request but a read and signing in or out.
+Threads, and on Sessions the registrations waiting for approval with the sessions that have an error
+among their problems. The counts refresh on an interval, on returning to the page, on going to
+another view, and at once after any change the page makes lands, which the web API client announces
+for every request but a read and signing in or out.
 
 From the moment the operator starts ending the session, by signing out or by removing the passkey
 that signed this browser in, the page asks nothing more that needs the session on its own: no view
 refreshes, no count is read and a load under way stops before it asks again, since the server may
 sign the browser out before anything sent meanwhile arrives and would refuse it.
+
+### New thread from the banner
+
+The banner's New thread (`src/views/new-thread/NewThreadLauncher.tsx`) reads the sessions and the
+groups' order only once it is chosen, offers every session in the session picker
+(`src/views/sessions/Picker.tsx`, whose items may carry a heading and a divider) arranged as the
+sessions view's default arrangement arranges them (`arrange` in
+`src/views/sessions/arrangement.ts`), and opens the sessions view's new-thread sheet on the session
+picked. While the thread list or a thread from it is on screen, the list's filters that describe
+sessions (`src/views/new-thread/matching.ts`: agent, session, group, tag and topic) decide which
+sessions lead, by the same rules the server applies to threads, each filter keeping a session one of
+its values names; the filters that describe threads alone play no part. Its reading of the sessions
+lasts from the pick through the writing, refreshing as views do, so the sheet follows the session
+picked as the sessions view's does, warning once it stops or loses its last credential. Where that
+reading leaves agents out, or an agent's sessions, past the most a list holds, the picker says so,
+and says a session it does not find is not among those listed, rather than that none matches.
 
 ### Diagrams
 
@@ -2831,12 +3094,33 @@ comments give the document's handler and its rules, among them `modified`, for A
   session's pane, `o` acts only on the row that holds focus, and `u` and `Escape` do not act from
   the rows.
 - **The list's keys** act through what a pointer would use (`src/views/list/shortcuts.ts`, over
-  `src/views/row-keys.ts`, which the sessions' rows share): the current row is the row holding
-  focus, or, side by side with focus on no row, the open thread's, though `o` opens only the row
-  holding focus, so from the thread it takes no focus away; `I` and `U` act through the bar at the
-  list's foot, whose state gives them its action (`useMarkKeys` in `ListBar.tsx`); and `s` and `b`
-  open the head's pick lists with `showPicker` where the browser allows it (`openPicker` in
+  `src/views/row-keys.ts`, which the sessions' rows share). They stop at every header's fold button
+  and every row's lead, read from the page in its order, which holds exactly what is shown, so no
+  parallel model of the tree has to follow loading and filtering. One rule gives the current stop
+  for every key: focus anywhere in a header's bar (`.fold-head`), its links, marks, and options
+  included, is on that header, and anywhere in a row on that row; anywhere else, side by side, the
+  open row stands in, so `j` from the thread moves on from it. A header is therefore never taken for
+  the open row: on a header, `x` does nothing, `I` and `U` act only on the threads selected, as they
+  do from anywhere in the list, and `n` and `N` search from the header's place. `o` opens only the
+  row holding focus, or folds the header holding focus, so from the thread it takes no focus away;
+  `h`, `l`, and `z` then `a` likewise act only on the stop holding focus, so they never fold the
+  list from under the thread being read, while `z` then `m` and `z` then `r`, like `j` and `k`,
+  reach across. Every fold from the keyboard goes through the header's own button, so the browser
+  keeps it as it keeps a fold made by click. `I` and `U` act through the bar at the list's foot,
+  whose state gives them its action (`useMarkKeys` in `ListBar.tsx`); and `s` and `b` open the
+  head's pick lists with `showPicker` where the browser allows it (`openPicker` in
   `src/icon-controls.tsx`).
+- **Two keys.** `g` and `z` are prefixes, derived from the declared keys of two steps, and any other
+  key after one does what it does alone. **Fold all** and **Unfold all** sit behind `z`, after Vim's
+  folds, rather than on single keys the operator could press by accident on a long list.
+- **The arrows** stand in for `j`, `k`, `l`, and `h` only while focus is on a header or a row of a
+  list (`heldToStops`, with `focusOnStop` in `row-keys.ts`). That one positive rule stands in for a
+  list of the places where the browser's own use of them matters: a field, a `select`, the divider
+  between the panes, and the page or the thread beside the list, which scroll by them, which is also
+  why they never reach across. With Shift held they never act, leaving the browser its selection
+  keys. With focus on a stop they no longer scroll the list by a line, since moving focus brings the
+  next stop into view. The keys that open, fold, or unfold act once while held (`once`), so a held
+  `h` folds one level, not every level above it.
 - **A thread's `U`** marks unread only once every read mark the page started has settled
   (`useReading` counts them), so no read can undo it.
 
@@ -2938,17 +3222,35 @@ description, the bridge's tools, and the agents' usage skill say it means seen.
 
 What the operator keeps on one device is in the browser's local storage, through `src/storage.ts`,
 the origin separating servers: choices and folds in `src/device.ts`, and copies of drafts in
-`src/drafts/device.ts`.
+`src/drafts/device.ts`. The service worker keeps its own, in IndexedDB: the closes it handled and
+the notifications it showed, thread numbers and sequences for a day, so a late notification stays
+closed and an older one never replaces a newer ([Closing notifications](#closing-notifications));
+signing out leaves them, since they name nothing but threads the device was already notified of.
 
 - **Choices:** whether the shortcuts are on (`src/keyboard.tsx`); Auto-advance (`useAutoAdvance` in
   `src/views/thread/neighbor-thread.ts`); and After sending's two choices (`useAfterSending` in
-  `src/views/thread/Composer.tsx`), where, without a destination kept, the choice an earlier release
-  kept, going back or staying, stands in its place.
-- **Folds:** the thread list's headers and the sessions view's groups and agents, and whether it
-  shows the past requests. A group's fold is kept by the group's id, and an agent's under a group by
-  the group's id and the agent's name, and by its name alone otherwise. Every part of a page that
-  folds under one key shares one set of names (`useFolds`), so the folds of one group never
-  overwrite another's.
+  `src/views/thread/AfterSending.tsx`), where, without a destination kept, the choice an earlier
+  release kept, going back or staying, stands in its place.
+- **Folds:** the thread list's headers, under a key for each way of grouping, and the sessions
+  view's groups and agents, each under a key of its own across its groupings. A group's fold is kept
+  by the group's id, and an agent's under a group by the group's id and the agent's name, and by its
+  name alone otherwise. A key holds a default, folded or unfolded, and the names of the headers that
+  differ from it (`useFolds`); every header starts unfolded. **Fold all** and **Unfold all**
+  (`foldAllUnder` and `unfoldAllUnder`) set the default and clear the names, so a header that
+  arrives later, as the list loads more or a new group or session appears, takes the default: a set
+  of every name folded could not say that, and would miss everything loaded after it. They take a
+  list of names to leave as they were, which the sessions view gives for **Waiting for approval**,
+  kept under the groups' key, so its state is written as a name differing from the new default where
+  it does. Toggling one header adds or removes its name. While the default is unfolded, the record
+  is a plain list of the names folded, the shape every key had before **Fold all**, so the names an
+  older release kept keep their meaning; after **Fold all** it is an object, `all` holding the
+  default and `except` the names unfolded since. An older release reads the object as no names,
+  every header unfolded, and its next fold writes a plain list back, dropping the default; nothing
+  worse follows. Every part of a page that folds under one key shares one record, so the folds of
+  one group never overwrite another's. The page reads a key's record from storage while anything on
+  it reads the key, and afresh once nothing does, but a record whose latest change the browser
+  refused to keep it holds until it closes, so **Fold all** pressed before the list has loaded, or
+  folding away every header that read a key, still holds where storage is full or disabled.
 - **Copies of drafts:** a draft the server has not yet confirmed, one for each page holding it,
   under `agention.draft-pending.<key>@<page>`, the key `t.<id>` for a thread's and
   `s.<agent>/<session>` for a new thread's, and the page a random name its draft's holder takes as

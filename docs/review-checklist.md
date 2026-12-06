@@ -15,7 +15,7 @@ Agention is a standalone, self-hosted attention inbox on an honor system. It enf
 honor system cannot provide (identity and provenance, isolation, append-only attributed history,
 role checks, inert content) and makes everything else easy and visible (`SECURITY.md` "Security
 model"; ADR 0001 "Trust model: enforce provenance, not behavior"). Hold changes to both halves:
-enforcement must not be missing where the trust model requires it (A2 to A9, A17, A18, A20 to A22),
+enforcement must not be missing where the trust model requires it (A2 to A9, A17, A18, A20 to A23),
 and must not be built where the trust model says it does not belong (A6).
 
 ## A1. Standalone and runtime-neutral
@@ -103,14 +103,16 @@ model"); settling has no role check by design. What makes an ask, an answer, a w
 replacement valid, and what derives from them, is the thread semantics in `docs/architecture.md`
 "Database" and "Store" and ADR 0001 "Threads are append-only logs of messages, with asks": check the
 code against them rather than against a copy here. Sessions are always requesters and the operator
-is always the audience, so these checks also keep an agent from speaking as the operator, and a
-thread the operator starts on a session keeps the session its requester, so it carries no asks or
-topic from them. Look for role checks keyed on anything but the roles stored on the thread, an ask
-or answer mutated in place, a withdrawal undone, a derived state that counts a replaced message, and
-a derived next action, a per-kind lifecycle, or items that open and close creeping back in (ADR 0001
-"Not doing" and "Alternatives considered"); Settled is none of them, a claim read from the latest
-message that any later message ends ([ADR 0009](adrs/0009-settled-threads.md)), so look too for it
-gaining stored state, refusing a write, or surviving a later message.
+is always the audience, but for a session's own hidden test thread, whose audience is its test actor
+([ADR 0015](adrs/0015-test-messages.md), A23), so these checks also keep an agent from speaking as
+the operator, and a thread the operator starts on a session keeps the session its requester, so it
+carries no asks or topic from them. Look for role checks keyed on anything but the roles stored on
+the thread, an ask or answer mutated in place, a withdrawal undone, a derived state that counts a
+replaced message, and a derived next action, a per-kind lifecycle, or items that open and close
+creeping back in (ADR 0001 "Not doing" and "Alternatives considered"); Settled is none of them, a
+claim read from the latest message that any later message ends
+([ADR 0009](adrs/0009-settled-threads.md)), so look too for it gaining stored state, refusing a
+write, or surviving a later message.
 
 ## A6. Nothing built beyond the trust model
 
@@ -123,37 +125,41 @@ its own write to a thread while idle, reporting no status, makes it working, log
 a stopped session stays stopped (ADR 0001 "Sessions report what they are doing"). Notifications
 inform the operator and never act on an agent's work: a saved view that notifies may match on open
 asks, a derived signal, because a notification only tells the operator, and only an agent's message
-sets one off, never time passing (ADR 0008). Look for timers or jobs that change threads or a
-session's status, inferred goals, progress or any other state, automatic withdrawals, archives, or
-escalations, a notification that changes a thread or a session or is sent on a timer, and validation
-that second-guesses what the agent reports.
+sets one off, never time passing (ADR 0008). The one timer that writes to threads is the delivery
+pass, which writes only the test messages a session scheduled to itself, into its own hidden test
+thread ([ADR 0015](adrs/0015-test-messages.md), A23). Look for any other timers or jobs that change
+threads or a session's status, inferred goals, progress or any other state, automatic withdrawals,
+archives, or escalations, a notification that changes a thread or a session or is sent on a timer,
+and validation that second-guesses what the agent reports.
 
 ## A7. Stale writes, request ids, and read cursors
 
 Refines the shared **Lifecycle, idempotency, and convergence** and **Ordering and enforcement
 ownership** checks. Every message states the latest sequence its writer has seen (`seen_through`),
 and a stale write fails and returns the missed messages; the server's declines in the operator's
-action on many threads are the one exception, which ADR 0001 "Read and archive marks, and optimistic
-concurrency" records with its bounds. A retried request id with the same content returns the
-original result, and with different content is rejected (ADR 0001 "Read and archive marks, and
-optimistic concurrency"). Marks move only the caller's own cursors, never change the thread or
-conflict with a write, and never answer an ask; how they move, and what counts as unread and as
-archived, is in `docs/architecture.md` "Store". A session's presence is stamped in a transaction of
-its own before the call's work, so a call refused later still counts. A session's status changes
-only through its own reports, with its status tool or beside a thread it starts or a message it
-sends, and the one inference A6 names: an update merges into the current status and appends the
-result to the session log, appending nothing when it changes nothing and carries no note, so it
-needs no request id; updates are last-writer-wins and exempt from the stale rule, since only the
-session writes its own status. A report beside a write, and the inference from a write, apply in the
-write's transaction once its checks pass, so a write that fails changes no status, and the report is
-part of the write's digest, so a replay applies nothing again. The UI keeps the draft on a stale
-write and offers what arrived (`docs/web-ui.md` "A thread"), and moves the operator's read mark only
-through messages they have seen, never on showing them, and through what they act on: a reply, an
-archive, and Mark read each read through the message they act on (`docs/architecture.md` "Reading a
-thread"), since agents read that mark as how far the operator has read. Look for marks or derived
-counts that depart from those definitions, check-then-write races outside one immediate transaction,
-writes that skip the sequence check, a status a write changes outside its transaction, and
-request-id handling that replays a different payload.
+action on many threads are one exception, which ADR 0001 "Read and archive marks, and optimistic
+concurrency" records with its bounds, and a delivered test message, written by the server under a
+request id it makes from its scheduled row, is the other ([ADR 0015](adrs/0015-test-messages.md)
+"Bounded exceptions"). A retried request id with the same content returns the original result, and
+with different content is rejected (ADR 0001 "Read and archive marks, and optimistic concurrency").
+Marks move only the caller's own cursors, never change the thread or conflict with a write, and
+never answer an ask; how they move, and what counts as unread and as archived, is in
+`docs/architecture.md` "Store". A session's presence is stamped in a transaction of its own before
+the call's work, so a call refused later still counts. A session's status changes only through its
+own reports, with its status tool or beside a thread it starts or a message it sends, and the one
+inference A6 names: an update merges into the current status and appends the result to the session
+log, appending nothing when it changes nothing and carries no note, so it needs no request id;
+updates are last-writer-wins and exempt from the stale rule, since only the session writes its own
+status. A report beside a write, and the inference from a write, apply in the write's transaction
+once its checks pass, so a write that fails changes no status, and the report is part of the write's
+digest, so a replay applies nothing again. The UI keeps the draft on a stale write and offers what
+arrived (`docs/web-ui.md` "A thread"), and moves the operator's read mark only through messages they
+have seen, never on showing them, and through what they act on: a reply, an archive, and Mark read
+each read through the message they act on (`docs/architecture.md` "Reading a thread"), since agents
+read that mark as how far the operator has read. Look for marks or derived counts that depart from
+those definitions, check-then-write races outside one immediate transaction, writes that skip the
+sequence check, a status a write changes outside its transaction, and request-id handling that
+replays a different payload.
 
 ## A8. Append-only, attributed history
 
@@ -334,16 +340,20 @@ approval's transaction, answering a key without it `not_found` on the field and 
 `apps/server/src/http/groups-and-tags.test.ts` holds. Files are their threads': uploading and
 removing a pending upload need `threads:write`, and a thread's files and reading one `threads:read`.
 Saved views have scopes of their own, `saved-views:read` and `saved-views:write`, so no thread or
-session scope grants them. Two crossings are intended: renaming a tag, under `sessions:write`, also
-rewrites the saved views naming it inside its transaction, so they keep their meaning, as
-`apps/server/src/http/saved-views.test.ts` holds; and replacing or removing a view that notifies,
-under `saved-views:write`, changes what notifies, ending its notifying when the new list has a
-filter on that a notifying view refuses or the view goes, as
-`apps/server/src/http/notifications.test.ts` holds (ADR 0008). Neither grants any other reach: a key
-can neither see nor set which views notify, nor reach a device. The mount refuses a missing scope
-before reading input, and the store operation confirms the same scope inside its transaction, which
-a test over every operation in the same file holds; a file's chunk reads and writes are store calls
-too, and confirm it as every other does. Each chunk also re-checks the credential, in its own
+session scope grants them. Three crossings are intended: renaming a tag, under `sessions:write`,
+also rewrites the saved views naming it inside its transaction, so they keep their meaning, as
+`apps/server/src/http/saved-views.test.ts` holds; replacing or removing a view that notifies, under
+`saved-views:write`, changes what notifies, ending its notifying when the new list has a filter on
+that a notifying view refuses or the view goes, as `apps/server/src/http/notifications.test.ts`
+holds (ADR 0008); and reading, archiving, or writing in a thread as the operator, under
+`threads:write`, closes the thread's notifications on the operator's devices, as
+`apps/server/src/store/notifications.test.ts` holds ("closes once on an API key's read"; ADR 0016).
+None grants any other reach: a key can neither see nor set which views notify, nor reach a device,
+nor close a notification but by reading or archiving its thread; only a key holding `audit:read`
+sees their history, in the audit log, and sets none of it. The mount refuses a missing scope before
+reading input, and the store operation confirms the same scope inside its transaction, which a test
+over every operation in the same file holds; a file's chunk reads and writes are store calls too,
+and confirm it as every other does. Each chunk also re-checks the credential, in its own
 transaction, so a transfer stops within one chunk once its credential is revoked or expires (one
 check for both), which the store's `apps/server/src/store/files.test.ts` ("stops within a chunk once
 its credential is revoked") and the HTTP tests in `apps/server/src/http/files.test.ts` (the same,
@@ -354,13 +364,14 @@ written once, in `scopeGrants` in `packages/api/src/scopes.ts`, which the API ke
 reference's API key scheme take it from; where `SECURITY.md`, `docs/operator-guide.md`, and
 `docs/architecture.md` say what each scope grants, they say it again for their readers, and change
 with it. Look for a route added to the web mount outside the list and the named routes, an operation
-with a scope wider or narrower than what it does, a write across resources beyond the tag rename's
-and a notifying view's replace and removal, a saved views read that shows whether a view notifies, a
-read-scoped operation that writes or takes a body, a store operation or a file's chunk read or write
-that leaves its scope to the mount, an operation whose body or answer is bytes but not declared so,
-a policy rule that opens managing credentials, Settings or notifications to a key, a key created
-with a scope no operation a key may call requires, a scope whose meaning changes, and a grant
-written outside `scopeGrants` or a doc's account of the scopes that disagrees with it.
+with a scope wider or narrower than what it does, a write across resources beyond the tag rename's,
+a notifying view's replace and removal, and the closing that a thread's read or archive sends, a
+saved views read that shows whether a view notifies, a read-scoped operation that writes or takes a
+body, a store operation or a file's chunk read or write that leaves its scope to the mount, an
+operation whose body or answer is bytes but not declared so, a policy rule that opens managing
+credentials, Settings or notifications to a key, a key created with a scope no operation a key may
+call requires, a scope whose meaning changes, and a grant written outside `scopeGrants` or a doc's
+account of the scopes that disagrees with it.
 
 ## A19. The general API contract and its document
 
@@ -392,78 +403,99 @@ concerns one), and documentation served with anything beyond the contract or wit
 
 ## A20. The audit log
 
-Every write but the operator's drafts, every sign-in and every credential change records its event
-in the same transaction as the change, through `recordAudit` in the store function that makes it, so
-neither exists without the other and a failed insert fails the write; a failure is recorded in a
-transaction of its own, only once it has spent its rate budget, and coalesced per kind and minute
-(`docs/architecture.md` "Audit log"; `SECURITY.md` "Audit log"). Nothing secret or content-bearing
-reaches the builder: its inputs are typed ids, numbers, flags and the names the operator and agents
-chose, read from rows the store holds, with no field for a request body, message or answer text, a
-title, a file name or a secret. What clients chose reaches an event only as bounded, grammar-checked
-names and media types, and the free-form client text is only the user agent, cut to 256 units, and a
-notification device's label, one line of at most 60 characters; a failure names its route's pattern,
-never the path the client sent. A new write joins the coverage test,
-`apps/server/src/audit/coverage.test.ts`, which fails on a `POST` declaration or a web route without
-a driver, and its event validates against the pinned OCSF schemas; an action that records nothing
-joins its one list of read marks only by a maintainer's decision, and the draft operations' drivers
-record no events, by the decision ADR 0014 records: a draft changes nothing anyone else sees. The
-log stays append-only: its triggers allow only an open failure's count to change and only the oldest
-event, once every sink's cursor has passed it, to be removed. Sinks are configured only by `serve`
-options, none of which takes a secret, and no API key, agent or browser can change one; a sink's
-stderr lines name it by its kind, never its destination. Reads record nothing, the log's own
-included (A18). Look for a write without its `recordAudit`, an event recorded outside its change's
+Every write but the operator's drafts and a session's test messages to itself (A23), every sign-in
+and every credential change records its event in the same transaction as the change, through
+`recordAudit` in the store function that makes it, so neither exists without the other and a failed
+insert fails the write; a failure is recorded in a transaction of its own, only once it has spent
+its rate budget, and coalesced per kind and minute (`docs/architecture.md` "Audit log";
+`SECURITY.md` "Audit log"). Nothing secret or content-bearing reaches the builder: its inputs are
+typed ids, numbers, flags and the names the operator and agents chose, read from rows the store
+holds, with no field for a request body, message or answer text, a title, a file name or a secret.
+What clients chose reaches an event only as bounded, grammar-checked names and media types, and the
+free-form client text is only the user agent, cut to 256 units, and a notification device's label,
+one line of at most 60 characters; a failure names its route's pattern, never the path the client
+sent. A new write joins the coverage test, `apps/server/src/audit/coverage.test.ts`, which fails on
+a `POST` declaration or a web route without a driver, and its event validates against the pinned
+OCSF schemas; an action that records nothing joins its one list of read marks only by a maintainer's
+decision, and the draft operations' drivers record no events, by the decision ADR 0014 records: a
+draft changes nothing anyone else sees. The log stays append-only: its triggers allow only an open
+failure's count to change and only the oldest event, once every sink's cursor has passed it, to be
+removed. Sinks are configured only by `serve` options, none of which takes a secret, and no API key,
+agent or browser can change one; a sink's stderr lines name it by its kind, never its destination,
+and its state in `audit_sinks`, which only the dispatcher writes, keeps a failure's error code,
+never its message. Reads record nothing, the log's own included (A18): reading it is two general
+operations under `audit:read`, which the policy admits to the operator through a passkey or a key
+and never to an agent, and each read of the events walks the index its leading filter names, never
+the whole log. Look for a write without its `recordAudit`, an event recorded outside its change's
 transaction, an input field that could carry text a client chose or a secret, a failure recorded
-before its budget is spent or twice, a sink that can block a write, and a delivery that can skip or
-reorder events.
+before its budget is spent or twice, a sink that can block a write, a delivery that can skip or
+reorder events, a sink's message or destination reaching `audit_sinks` or an answer, and a read of
+the log a session can reach or that writes.
 
 ## A21. Web Push to the operator
 
-The server notifies the operator's devices through Web Push to the web UI, and nothing else (ADR
-0008; `SECURITY.md` "Notifications"; `docs/architecture.md` "Notifications"). It sends only to the
-known push services' hosts, matched at a dot boundary and never resolved by our code, over HTTPS on
-the default port, following no redirect, within a timeout, checking the endpoint when a device
-registers and again before each send (`apps/server/src/push/endpoint.ts`). Every payload is padded
-to one size, no `Topic` header is sent, the token's subject is the project's URL, and nothing a push
-service sees in clear names a thread or links one notification to another. A payload holds a
-thread's number, its title, and why it needs the operator, never a message's text, and, for service
-workers older than threads numbered across the system, its agent, session, and number within the
-session, and what notifies is a saved view's filters with search, overdue, and the agent's reading
-refused, so nothing notifies on what messages say or on time passing. The push key and the
-subscriptions are secrets the server holds: never logged, never answered but the public key, and a
-log line names a device by its id and its push service's host, never its endpoint's path. The
-service worker has no fetch handler and caches nothing, builds a thread's route from the payload's
-identifiers, never a URL, and posts the thread to open only to a window on a route of the web UI.
-Only the browser session manages devices and which views notify: the authorization policy keeps
-those operations to a passkey's sign-in, and this browser's own device's mechanics are the web
-mount's. Look for a send to a host outside the list or one resolved first, a redirect followed, a
-payload whose size follows its content, a field of message text or a per-thread value in clear, a
-key or an endpoint's path in a log line or an answer, a rule matching on message text or set off by
-a timer, a notification operation the policy opens to anything but a passkey's sign-in, a device's
-mechanics leaving the web mount, and a worker that navigates to or fetches a URL from a payload.
+The server notifies the operator's devices through Web Push to the web UI, and nothing else, and
+closes those notifications the same way once their thread stops needing the operator (ADRs 0008 and
+0016; `SECURITY.md` "Notifications"; `docs/architecture.md` "Notifications" and "Closing
+notifications"). It sends only to the known push services' hosts, matched at a dot boundary and
+never resolved by our code, over HTTPS on the default port, following no redirect, within a timeout,
+checking the endpoint when a device registers and again before each send
+(`apps/server/src/push/endpoint.ts`). Every payload is padded to one size, a close's as a
+notification's, every push carries the same headers, Urgency `high`, one lifetime, and no `Topic`
+header, so nothing in a push's headers, size, or content tells a close from a notification (only
+which devices receive it differs, a close going only to those that can close), the token's subject
+is the project's URL, and nothing a push service sees in clear names a thread or links one push to
+another. A notification's payload holds a thread's number, the message that notified, its title, and
+why it needs the operator, never a message's text, and, for service workers older than threads
+numbered across the system, its agent, session, and number within the session; a close's holds the
+thread's number and the message alone; and what notifies is a saved view's filters with search,
+overdue, and the agent's reading refused, so nothing notifies on what messages say or on time
+passing. A close leaves by one path alone: through the store's `afterNotifiedCleared` after a write
+that cleared the mark, by `closeNotified` in `apps/server/src/store/notified.ts`, commits, never
+from a rolled-back write. It goes only to a device whose worker said it can close, since an older
+worker shows a close as a generic, audible notification. The push key and the subscriptions are
+secrets the server holds: never logged, never answered but the public key, and a log line names a
+device by its id and its push service's host, never its endpoint's path; every write that removes or
+replaces a subscription, directly or through passkey deletion, runs as an erasing transaction
+(`{ erase: true }`, `docs/architecture.md` "Erasing secrets"). The service worker has no fetch
+handler and caches nothing, builds a thread's route from the payload's identifiers, never a URL,
+posts the thread to open only to a window on a route of the web UI, keeps of a close or a
+notification it showed only the thread's number, the message, and when it arrived, for the push
+lifetime, and shows nothing for a close. Only the browser session manages devices and which views
+notify: the authorization policy keeps those operations to a passkey's sign-in, and this browser's
+own device's mechanics are the web mount's. Look for a send to a host outside the list or one
+resolved first, a redirect followed, a payload whose size follows its content, a close whose headers
+differ from a notification's, a field of message text or a per-thread value in clear, a key or an
+endpoint's path in a log line or an answer, a direct or passkey-cascaded `push_subscriptions`
+removal or key update without `{ erase: true }`, a rule matching on message text or set off by a
+timer, a close sent inside a transaction, by any other path, or to a device not stated able to
+close, a clearing of the mark outside `closeNotified`, a notification operation the policy opens to
+anything but a passkey's sign-in, a device's mechanics leaving the web mount, and a worker that
+navigates to or fetches a URL from a payload, keeps a title or text, or shows something for a close.
 
 ## A22. The operator's drafts
 
 The server keeps the operator's drafts, one per thread and one per session for a new thread (ADR
-0014; `SECURITY.md` "Drafts live on the server"; `docs/architecture.md` "Drafts"). Their operations
-are under `drafts:read` and `drafts:write`, scopes no key may hold, and the authorization policy
-keeps them to a passkey's sign-in, so no API key or agent reaches one, and an agent learns nothing
-of a draft until it is sent; the thread list's `draft` filter and its counts say only whether one
-exists. Every save and discard states the revision it builds on, and one that is not current is a
-`conflict`; revisions only rise, every end moves the key on to a new revision, even of a draft
-already ended or never written, a draft that ends keeps its row with no content, and rows are never
-removed, so a stale save never brings back words sent or discarded. A page whose base is in doubt,
-after a save whose answer was lost or a keepalive save, fences it with an answered write before a
-send or a discard states it, never with a read alone. A web write that states `draft_revision` ends
-the draft in its own transaction, only when it appends and only at that revision, keeping the
-write's request id on the ended draft, and the revision stays out of the write's digest; a save that
-names sends that did not land, as far as the page knows, spends them, and a spent send stating an
-older revision is refused. The browser keeps a copy for each page only until the server confirms it,
-each page writing and forgetting only its own, and meets a server draft that differs, live or ended,
-with the one offer rather than saving over it; a page gone's copy is taken up by another page or the
-retry only once the browser has let go of that page's lock, never an open page's; only a key that
-never had a draft takes a copy unasked, and a copy kept as a send went is judged sent only by a
-draft ended with that write's request id. A part added to the document reads as empty from a draft
-stored without it, so every stored draft still reads. Drafts record no audit event. Look for a draft
+0014; `SECURITY.md` "Drafts"; `docs/architecture.md` "Drafts"). Their operations are under
+`drafts:read` and `drafts:write`, scopes no key may hold, and the authorization policy keeps them to
+a passkey's sign-in, so no API key or agent reaches one, and an agent learns nothing of a draft
+until it is sent; the thread list's `draft` filter and its counts say only whether one exists. Every
+save and discard states the revision it builds on, and one that is not current is a `conflict`;
+revisions only rise, every end moves the key on to a new revision, even of a draft already ended or
+never written, a draft that ends keeps its row with no content, and rows are never removed, so a
+stale save never brings back words sent or discarded. A page whose base is in doubt, after a save
+whose answer was lost or a keepalive save, fences it with an answered write before a send or a
+discard states it, never with a read alone. A web write that states `draft_revision` ends the draft
+in its own transaction, only when it appends and only at that revision, keeping the write's request
+id on the ended draft, and the revision stays out of the write's digest; a save that names sends
+that did not land, as far as the page knows, spends them, and a spent send stating an older revision
+is refused. The browser keeps a copy for each page only until the server confirms it, each page
+writing and forgetting only its own, and meets a server draft that differs, live or ended, with the
+one offer rather than saving over it; a page gone's copy is taken up by another page or the retry
+only once the browser has let go of that page's lock, never an open page's; only a key that never
+had a draft takes a copy unasked, and a copy kept as a send went is judged sent only by a draft
+ended with that write's request id. A part added to the document reads as empty from a draft stored
+without it, so every stored draft still reads. Drafts record no audit event. Look for a draft
 operation under a scope a key may hold or that the policy lets an API key or an agent call, a
 draft's content in an answer to a key or an agent or in a log line, a save that skips the revision
 check or lowers a revision, a send that ends a newer draft or ends one on a replay, a page that
@@ -474,3 +506,24 @@ a save that spends it or a draft it ended, a read at a page's own base taken as 
 doubt, an empty copy taken over as no end, a copy of words the server already confirmed that names
 no send yet to be spent, a page gone or restored writing a copy another page took up, an end that
 leaves the revision where it was, and an upload a draft holds removed while a draft still names it.
+
+## A23. Test messages
+
+A session schedules test messages to itself, which the server delivers later into its test threads,
+written by its test actor (ADR 0015; `SECURITY.md` "Security model"; `docs/architecture.md` "Test
+messages"). Only the session's own signed requests schedule one, through general API version 11 or
+later; the authorization policy keeps the operation from every key and the browser. A test thread is
+one whose audience is its session's test actor, and the schema's triggers hold that only that actor
+writes into it, each message text alone, and that it writes nowhere else. Delivery deletes each due
+row and appends its message in one transaction, and wakes the session's waits once it commits; a
+message falls due within a minute, and the first pass as the server starts delivers what fell due
+while it was down. The operator never sees a test thread: `threadsSeen`, through which every read of
+threads goes, holds one only for its own session, `authorizeThread` answers one as a thread that
+does not exist, and the positions the operator's list and wait answer with count no test message.
+Nothing about one notifies, counts, infers the session's status, or is recorded in the audit log,
+and no message references one. A request stating version 10 is answered without them. Look for a new
+operator read of threads that does not leave out test threads, a test thread's id or count reaching
+the operator, a write path that lets a session, the operator or another session write into a test
+thread or the test actor write elsewhere, a delivery outside a transaction or that could deliver
+twice, an audit event for a test message, and a test message carrying anything but text or taken
+anywhere as the operator's words.

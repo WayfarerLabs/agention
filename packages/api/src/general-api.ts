@@ -9,7 +9,17 @@ import { z } from "zod";
 // bumps version by one, and later changes before the next release join it
 // (CONTRIBUTING.md "The general API"); oldest moves only by a maintainer's
 // decision. The general API continues the agent API's line, which ended at 9.
-export const generalApi = { version: 10, oldest: 10 } as const;
+export const generalApi: { readonly version: number; readonly oldest: number } = {
+  version: 11,
+  oldest: 10,
+};
+
+// The version of the general API each addition the store, rather than an
+// operation's olderAnswer, leaves out of answers to an earlier version arrived
+// in, so a client written against that version never meets it. Test messages:
+// the scheduleTest operation, test threads, test on a thread's summary and the
+// test author kind.
+export const generalApiAddedIn = { testMessages: 11 } as const;
 
 export const generalApiHeader = "Agention-API";
 

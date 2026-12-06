@@ -1,37 +1,148 @@
-// Moving through a list's rows by the keyboard, as the thread list's and the
-// sessions' rows do. The current row is the row holding focus, on any
-// control within it, so moving from row to row moves focus, which a screen
-// reader follows, and the focus ring shows it. With focus on no row, side by
-// side, the row of what is open beside the list is current, so moving starts
-// from it and opens nothing; with none current, moving goes to the first row
-// there is to move to. Opening acts only on the row holding focus, never on
-// the open one's from what is open beside the list, which would only take
-// focus from where the operator is.
+// Moving through a list by the keyboard, as the thread list's and the
+// sessions' rows do. The keys stop at every header shown and every row, in
+// the page's order: a header by its fold's button, a row by its lead, the
+// control that opens it. A list folded whole is then a list of its top-level
+// headers to move through. Stops are read from the page, which holds exactly
+// what is shown: a folded header renders nothing under it, so nothing under
+// it is a stop.
+//
+// The current stop is the one holding focus: focus anywhere in a header's
+// bar, its links, marks, and options included, is on that header, and
+// anywhere in a row, on that row. Moving from stop to stop moves focus, which
+// a screen reader follows, and the focus ring shows it. With focus on no
+// stop, side by side, the row of what is open beside the list is current, so
+// moving starts from it and opens nothing; with none current, moving goes to
+// the first stop. Opening, folding, and unfolding act only on the stop
+// holding focus, never on the open row's from what is open beside the list,
+// which would only take focus from where the operator is, or fold the list
+// from under the thread being read.
 
-// focusedRow gives the place, among the rows' controls given in order, of
-// the row holding focus, or -1: row is the selector of a row.
-function focusedRow(controls: HTMLElement[], row: string): number {
-  const holding = document.activeElement?.closest(row) ?? null;
-  return holding === null ? -1 : controls.findIndex((control) => holding.contains(control));
+// A list's rows: the selector of a row and of the lead within it.
+export interface Rows {
+  row: string;
+  lead: string;
 }
 
-// currentRow gives the place of the current row: the row holding focus, or
-// else the open one's, or -1.
-export function currentRow(controls: HTMLElement[], row: string): number {
-  const at = focusedRow(controls, row);
-  return at !== -1
-    ? at
-    : controls.findIndex((control) => control.getAttribute("aria-current") === "page");
+export const threadRows: Rows = { row: ".thread-row", lead: "a.thread-link" };
+export const sessionRows: Rows = { row: ".session-row", lead: ".session-lead" };
+
+// A header's bar, beside the body it folds, and its fold's button
+// (Fold.tsx, Fold).
+const head = ".fold-head";
+const foldBody = ".fold-body";
+const headerButton = ".fold-toggle";
+
+// stopsOf gives a list's stops on the page, in order: only the lists render
+// headers and rows.
+export const stopsOf = ({ lead }: Rows): HTMLElement[] =>
+  Array.from(document.querySelectorAll<HTMLElement>(`:is(${headerButton}, ${lead})`));
+
+// isHeader says whether a stop is a header's.
+const isHeader = (stop: HTMLElement): boolean => stop.matches(headerButton);
+
+// focusOnStop says whether focus is on a stop of either list, which the
+// arrow keys need to act.
+export function focusOnStop(): boolean {
+  const focus = document.activeElement;
+  return focus !== null && focus.closest(`${head}, ${threadRows.row}, ${sessionRows.row}`) !== null;
 }
 
-// stepRow moves focus by one row, stopping at either end.
-export function stepRow(controls: HTMLElement[], row: string, by: 1 | -1): void {
-  const at = currentRow(controls, row);
-  (at === -1 ? controls[0] : controls[at + by])?.focus();
+// focusedStop gives the place, among a list's stops, of the stop holding
+// focus, or -1.
+function focusedStop(stops: HTMLElement[], { row }: Rows): number {
+  const focus = document.activeElement;
+  const holding = focus?.closest(head) ?? focus?.closest(row);
+  return holding === null || holding === undefined
+    ? -1
+    : stops.findIndex((stop) => holding.contains(stop));
 }
 
-// openRow follows the control of the row holding focus, as a click on it
-// does, and does nothing while no row holds focus.
-export function openRow(controls: HTMLElement[], row: string): void {
-  controls[focusedRow(controls, row)]?.click();
+// currentStop gives the place of the current stop: the stop holding focus,
+// or, with focus on no header and no row, the open row's, or -1.
+export function currentStop(stops: HTMLElement[], rows: Rows): number {
+  const at = focusedStop(stops, rows);
+  return at !== -1 ? at : stops.findIndex((stop) => stop.getAttribute("aria-current") === "page");
+}
+
+// The stop holding focus, if any.
+function focused(rows: Rows): HTMLElement | undefined {
+  const stops = stopsOf(rows);
+  return stops[focusedStop(stops, rows)];
+}
+
+// headerAbove gives the button of the header that folds what holds a stop:
+// a row's header, or a header's own parent, if it has one.
+const headerAbove = (stop: HTMLElement): HTMLElement | null =>
+  stop.closest(foldBody)?.previousElementSibling?.querySelector<HTMLElement>(headerButton) ?? null;
+
+const expanded = (header: HTMLElement) => header.getAttribute("aria-expanded") === "true";
+
+// step moves focus by one stop, stopping at either end.
+export function step(rows: Rows, by: 1 | -1): void {
+  const stops = stopsOf(rows);
+  const at = currentStop(stops, rows);
+  (at === -1 ? stops[0] : stops[at + by])?.focus();
+}
+
+// open follows the lead of the row holding focus, as a click on it does, or
+// folds or unfolds the header holding focus, as its button does; with focus
+// on neither, it does nothing.
+export function open(rows: Rows): void {
+  focused(rows)?.click();
+}
+
+// unfold unfolds the header holding focus, or, unfolded already, moves focus
+// to the next stop, the first under it. On a row it does nothing.
+export function unfold(rows: Rows): void {
+  const stops = stopsOf(rows);
+  const at = focusedStop(stops, rows);
+  const header = stops[at];
+  if (header === undefined || !isHeader(header)) {
+    return;
+  }
+  if (!expanded(header)) {
+    header.click();
+    return;
+  }
+  stops[at + 1]?.focus();
+}
+
+// fold folds the header holding focus, or, folded already, or on a row,
+// moves focus to the header above it, if there is one.
+export function fold(rows: Rows): void {
+  const stop = focused(rows);
+  if (stop === undefined) {
+    return;
+  }
+  if (isHeader(stop) && expanded(stop)) {
+    stop.click();
+    return;
+  }
+  headerAbove(stop)?.focus();
+}
+
+// toggle folds or unfolds the header holding focus, or a row's header,
+// whose fold moves focus to it from the row it hides.
+export function toggle(rows: Rows): void {
+  const stop = focused(rows);
+  (stop === undefined || isHeader(stop) ? stop : headerAbove(stop))?.click();
+}
+
+// What marks the element holding a list's tree of headers, those Fold all
+// and Unfold all reach, apart from any header of the list outside it, such
+// as the sessions' Waiting for approval.
+export const foldTree = { "data-fold-tree": "" } as const;
+const treeMark = "[data-fold-tree]";
+
+// beforeFoldingAll moves focus, before Fold all, to the top-level header of
+// the tree that folds what holds it, if any, so folding all hides nothing
+// that holds focus.
+export function beforeFoldingAll(): void {
+  let body = document.activeElement?.closest(foldBody);
+  let outermost: Element | undefined;
+  while (body !== null && body !== undefined && body.closest(treeMark) !== null) {
+    outermost = body;
+    body = body.parentElement?.closest(foldBody);
+  }
+  outermost?.previousElementSibling?.querySelector<HTMLElement>(headerButton)?.focus();
 }

@@ -20,6 +20,7 @@ import { PushSender } from "./push/sender.ts";
 import { settlePushKey } from "./push/vapid.ts";
 import {
   createStore,
+  deliverTestsRegularly,
   findOperator,
   serverName,
   storedName,
@@ -368,14 +369,21 @@ async function serve(args: string[], io: Io): Promise<number> {
     await Promise.all(sinks.map((sink) => sink.close()));
     throw error;
   }
+  // Stopping ends the long polls, so the listener drains within its grace.
+  // Shutdown stops the sender only after that, so a request that clears a
+  // mark while it drains still has its close sent.
+  const stopping = new AbortController();
   const shutdown = new AbortController();
   let sweeps: ReturnType<typeof sweepRegularly> | undefined;
-  // Agents' messages are checked for notifications, and sent, once the sender
-  // exists, which it does before the server listens.
+  let deliveries: ReturnType<typeof deliverTestsRegularly> | undefined;
+  // Agents' messages are checked for notifications, and notifications and
+  // closes sent, once the sender exists, which it does before the server
+  // listens.
   let sender: PushSender | undefined;
   const store = createStore(db, {
     ...(quietAfter === undefined ? {} : { quietAfter }),
     afterAgentMessage: (message) => sender?.afterAgentMessage(message),
+    afterNotifiedCleared: (cleared) => sender?.afterNotifiedCleared(cleared),
     grantableScopes: grantable,
   });
   const dispatcher = new AuditDispatcher(store, sinks, { log });
@@ -400,16 +408,20 @@ async function serve(args: string[], io: Io): Promise<number> {
     // removes every one a crash or a failed abort left unfinished.
     sweeps = sweepRegularly(store, log, { auditRetentionDays: auditOptions.retentionDays });
     await sweeps.first;
+    // Test messages that fell due while the server was down are delivered
+    // now, and the rest as they fall due.
+    deliveries = deliverTestsRegularly(store, log);
     const app = createApp({
       store,
       origin,
       name,
       webRoot: webDirectory,
       voiceEnvironment,
-      shutdown: shutdown.signal,
+      shutdown: stopping.signal,
       log,
       apiDocs: flags["api-docs"],
       pushPublicKey: pushKey.publicKey,
+      auditSinks: sinks.map((sink) => sink.kind),
     });
     let listening;
     try {
@@ -448,22 +460,27 @@ async function serve(args: string[], io: Io): Promise<number> {
       }
       io.stderr.write("agention: shutting down\n");
     } finally {
-      shutdown.abort();
-      await listening.close();
+      stopping.abort();
+      try {
+        await listening.close();
+      } finally {
+        shutdown.abort();
+      }
     }
     return exitOK;
   } finally {
-    // The loops stop first, then the sweep and the database, whatever went
-    // wrong before, and the sinks last: a file sink waits for its write under
-    // way, which a stalled disk may hold until the service manager ends the
-    // process, by when the database is closed and the undelivered events wait
-    // in it.
+    // The loops stop first, then the test messages' deliveries, the sweep
+    // and the database, whatever went wrong before, and the sinks last: a
+    // file sink waits for its write under way, which a stalled disk may hold
+    // until the service manager ends the process, by when the database is
+    // closed and the undelivered events wait in it.
     try {
       if (started) {
         await dispatcher.stop();
       }
     } finally {
       try {
+        deliveries?.stop();
         await sweeps?.stop();
       } finally {
         db.close();

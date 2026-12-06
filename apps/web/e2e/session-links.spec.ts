@@ -1,7 +1,8 @@
 // Links to a session's own page, in Chromium against the real server, on a
 // server of these tests' own: the thread list's chip naming one session,
 // whose link Tab reaches after its button; a session's header in the list
-// grouped by session, whose link a click reaches over the header's fold;
+// grouped by session, whose link a click reaches over the header's fold; the
+// Sessions tab's search, narrowing to an agent and opening a session;
 // at a phone's width, a header whose long session name wraps its label, the
 // link keeping to the end of the label's first row so a tap on the label's
 // text lands on the label; and, at a phone's width, a session's page giving
@@ -75,6 +76,26 @@ test("a session's header leads to its page, its link reached over the header's f
     .click();
   await expect(page).toHaveURL(/\/sessions\/builder\/main$/);
   await expect(sessionHeading()).toContainText("builder/main");
+});
+
+test("the Sessions tab's search, from /, narrows to an agent picked as a chip and opens the session picked", async () => {
+  await page.goto("/sessions");
+  await page.getByRole("heading", { name: "Agents" }).waitFor();
+  await page.keyboard.press("/");
+  const box = page.getByRole("combobox", { name: "Find an agent or session" });
+  await expect(box).toBeFocused();
+  await page.keyboard.type("Build");
+  const options = page.getByRole("listbox", { name: "Agents and sessions" }).getByRole("option");
+  await expect(options).toHaveText(["AAgent builder"]);
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("button", { name: "Remove agent builder" })).toBeVisible();
+  await expect(page.getByRole("combobox", { name: "Find a session of builder" })).toBeFocused();
+  await expect(options).toHaveText(["SSession builder/main", `SSession builder/${longName}`]);
+  await page.keyboard.type("quarterly");
+  await expect(options).toHaveText([`SSession builder/${longName}`]);
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(new RegExp(`/sessions/builder/${longName}$`));
+  await expect(sessionHeading()).toContainText(longName);
 });
 
 test("at a phone's width a long session name wraps its header's label, a tap on the label's text landing on the label", async () => {

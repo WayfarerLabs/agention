@@ -11,7 +11,8 @@ import { Spoken } from "./format.tsx";
 // Symbols are under the Apache License 2.0, whose text is in
 // apps/web/third-party/material-symbols/LICENSE. The paths share Material's
 // grid, 960 units across with its origin at the bottom left, and are filled
-// in the text's color. Each icon is decoration beside text or an accessible
+// in the text's color. One icon is filled rather than outlined, as its own
+// comment says. Each icon is decoration beside text or an accessible
 // name its control carries, so it is hidden from assistive technology.
 
 const paths = {
@@ -47,6 +48,12 @@ const paths = {
   // A bookmark, for the saved views: bookmark.
   bookmark:
     "M191.87-107.8v-649.33q0-37.78 26.61-64.39t64.39-26.61h394.26q37.78 0 64.39 26.61t26.61 64.39v649.33L480-231.15 191.87-107.8Zm91-138.5L480-330.87l197.13 84.57v-510.83H282.87v510.83Zm0-510.83h394.26-394.26Z",
+  // A triangle holding an exclamation mark, for a session's problems,
+  // filled so it stands out from every other mark, as Settled's flag is:
+  // warning, from the same commit's
+  // symbols/web/warning/materialsymbolsoutlined/warning_wght500fill1_24px.svg.
+  problem:
+    "M33.07-115.93 480-888.13l446.93 772.2H33.07ZM480-240.72q17.24 0 29.22-11.98 11.98-11.97 11.98-29.21 0-17.24-11.98-29.1-11.98-11.86-29.22-11.86t-29.22 11.86q-11.98 11.86-11.98 29.1 0 17.24 11.98 29.21 11.98 11.98 29.22 11.98ZM440-360h80v-197.37h-80V-360Z",
   // A check mark, for what a picker has chosen, a copy that landed, and a
   // suggested answer picked: check.
   check: "M382-232.35 146.35-468l64.89-64.89L382-362.13l366.76-366.76L813.65-664 382-232.35Z",
@@ -60,6 +67,14 @@ const paths = {
   // A chevron pointing down, for a group shown expanded; turned to point
   // along the line while it is collapsed: expand_more.
   expand: "M480-337.59 232.35-585.24 296-648.89l184 184 184-184 63.65 63.65L480-337.59Z",
+  // Two chevrons pointing together, for folding every header of a list:
+  // unfold_less.
+  "fold-all":
+    "M356-152.35 292.35-216 480-403.65 667.65-216 604-152.35l-124-124-124 124Zm124-404L292.35-744 356-807.65l124 124 124-124L667.65-744 480-556.35Z",
+  // Two chevrons pointing apart, for unfolding every header of a list:
+  // unfold_more.
+  "unfold-all":
+    "M480-112.35 291.63-300.72l65.65-65.41L480-243.41l122.72-122.72 65.65 65.41L480-112.35ZM357.28-590.59 291.63-656 480-844.37 668.37-656l-65.65 65.41L480-713.3 357.28-590.59Z",
   // One page over another, for copying: content_copy.
   copy: "M368.37-237.37q-37.78 0-64.39-26.61t-26.61-64.39v-474.26q0-37.78 26.61-64.39t64.39-26.61h354.26q37.78 0 64.39 26.61t26.61 64.39v474.26q0 37.78-26.61 64.39t-64.39 26.61H368.37Zm0-91h354.26v-474.26H368.37v474.26Zm-171 262q-37.78 0-64.39-26.61t-26.61-64.39v-565.26h91v565.26h445.26v91H197.37Zm171-262v-474.26 474.26Z",
   // Three dots in a row, for a message's options: more_horiz.
@@ -118,21 +133,21 @@ export function Icon({ name }: { name: IconName }) {
 
 // Mark is an icon that says something, such as that a thread is unread: the
 // icon, what it says for assistive technology and as a tooltip, and, when
-// given, a short text the eye reads beside it, such as how many are unread.
-// An accented mark draws the eye.
+// given, a short text the eye reads beside it, such as how many are unread,
+// in the text's own muted color or a tone's.
 export function Mark({
   icon,
   label,
   shown,
-  accent = false,
+  tone,
 }: {
   icon: IconName;
   label: string;
   shown?: string | number | undefined;
-  accent?: boolean;
+  tone?: "accent" | "warning" | "danger" | undefined;
 }) {
   return (
-    <span className={accent ? "mark accent" : "mark"} title={label}>
+    <span className={tone === undefined ? "mark" : `mark ${tone}`} title={label}>
       <Icon name={icon} />
       {shown === undefined ? (
         <span className="visually-hidden">{label}</span>
@@ -159,7 +174,7 @@ export function SettledFlag({ children }: { children: ReactNode }) {
 // has not read: the closed envelope with how many, or the open envelope.
 export function UnreadCount({ unread }: { unread: number }) {
   return unread > 0 ? (
-    <Mark icon="unread" label={`${unread} unread`} shown={unread} accent />
+    <Mark icon="unread" label={`${unread} unread`} shown={unread} tone="accent" />
   ) : (
     <Mark icon="read" label="Read" />
   );

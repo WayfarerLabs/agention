@@ -196,6 +196,11 @@ describe("groups", () => {
       code: "not_found",
       field: "id",
     });
+    create("Work");
+    expect(failure(() => renameGroup(store(), operator(), 7, { name: "Work" }))).toEqual({
+      code: "not_found",
+      field: "id",
+    });
   });
 
   it(`number at most ${maxGroups}`, () => {

@@ -206,15 +206,14 @@ test("the operator approves an agent's registration by its code", async () => {
   await expect(card.getByText(code, { exact: true })).toBeVisible();
   await card.getByRole("button", { name: "Approve" }).click();
   // The page goes on to the session approved, which now stands under its
-  // agent, and the registration leaves those waiting, approved, among the
-  // past requests.
+  // agent holding the registration's code as its credential, and the
+  // registration leaves those waiting.
   await expect(page).toHaveURL(/\/sessions\/builder\/main$/);
   await expect(page.getByRole("heading", { level: 1 })).toContainText("builder/main");
+  await expect(page.locator(".session-about")).toContainText(code);
   await expect(page.getByRole("button", { name: /^Agent builder/ })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Waiting for approval" })).toHaveCount(0);
   await expect(tab("Sessions")).toHaveAccessibleName("Sessions");
-  await page.getByRole("button", { name: "Credentials and past requests" }).click();
-  await expect(card.locator(".state")).toHaveText("approved");
 
   const state = await agent.send<RegistrationState>("POST", "/registrations", {
     agent: "builder",
@@ -844,8 +843,13 @@ test("at a phone's width, down to the narrowest, the list's head holds its icons
   for (const width of [390, 320]) {
     await resize(page, { width, height: 844 });
     await expect(page.getByRole("button", { name: /^Filters, 2 on$/ })).toBeVisible();
-    // By touch, the count stands at the right end of the chips' row.
-    await totalAtRight(page.locator(".filter-row"), page.locator("button.chip").first());
+    // By touch, the count stands at the right end of the chips' row, with
+    // Fold all and Unfold all before it, the three wrapping together to a
+    // line of their own where the chips leave them no room.
+    await totalAtRight(
+      page.locator(".filter-row"),
+      page.locator(".filter-row").getByRole("button", { name: "Fold all", exact: true }),
+    );
     await fitsAcross(head, page.locator("main"));
     await onOneRow(head);
     await expect(head.locator(".set-mark")).toHaveCount(3);
@@ -1275,7 +1279,7 @@ test("the sessions view shows a session's status and log, and starts a thread th
 
   const options = page.getByRole("button", { name: "Session options" });
   await options.click();
-  await page.getByRole("button", { name: "New thread" }).click();
+  await page.getByRole("button", { name: "New thread", exact: true }).click();
   const sheet = page.getByRole("dialog", { name: "New thread" });
   await expect(sheet).toBeVisible();
   expect(await scrollsSideways()).toBe(false);
@@ -1325,6 +1329,56 @@ test("the sessions view shows a session's status and log, and starts a thread th
     /Stranded.*completed/,
   );
   await agent.send("POST", "/s/builder/main/status", { state: "working" });
+});
+
+test("New thread in the banner picks a session, the list's filters' first, and starts a thread", async () => {
+  const launch = page.getByRole("button", { name: "New thread on a session" });
+  const picker = page.getByRole("dialog", { name: "New thread on a session" });
+  // From a list narrowed to builder, its session leads, under the filters'
+  // divider.
+  await page.goto("/?agent=builder");
+  await launch.click();
+  const rows = picker.locator(".labels-picker-list > li");
+  await expect(picker.getByRole("option").first()).toContainText(/builder.*main/);
+  await expect(rows.first()).toHaveClass(/labels-picker-divider/);
+  await expect(picker.locator(".labels-picker-divider")).toHaveCount(1);
+  const matching = await rows.first().textContent();
+  await page.keyboard.press("Escape");
+  await expect(picker).toHaveCount(0);
+  await expect(launch).toBeFocused();
+  // A list narrowed to an agent with no session leads with none: one
+  // divider, over every session.
+  await page.goto("/?agent=nobody");
+  await launch.click();
+  await expect(picker.getByRole("option").first()).toBeVisible();
+  await expect(rows.first()).toHaveClass(/labels-picker-divider/);
+  await expect(picker.locator(".labels-picker-divider")).toHaveCount(1);
+  await expect(rows.first()).not.toHaveText(matching ?? "");
+  await page.keyboard.press("Escape");
+
+  // At a phone's width, it stands beside the server's name above the tabs,
+  // the page scrolling only up and down, and picking a session opens the
+  // new-thread sheet, which starts the thread.
+  const wide = page.viewportSize();
+  await resize(page, { width: 320, height: 640 });
+  await expect(launch).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)).toBe(
+    false,
+  );
+  await launch.click();
+  await picker.getByRole("combobox").fill("main");
+  await picker.getByRole("option").first().click();
+  const sheet = page.getByRole("dialog", { name: "New thread" });
+  await sheet.getByLabel("Title").fill("Started from the banner");
+  await sheet.getByLabel("Message").fill("Any session, from anywhere.");
+  await sheet.getByRole("button", { name: "Send" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(/Started from the banner$/);
+  if (wide !== null) {
+    await resize(page, wide);
+  }
+  const id = Number(new URL(page.url()).pathname.split("/").at(-1));
+  const read = await agent.send<ThreadGetResult>("GET", `/t/${id}`);
+  expect([read.body.thread.agent, read.body.thread.session]).toEqual(["builder", "main"]);
 });
 
 test("a session's options menu lies over the next agent's header, at a phone's width too", async ({
@@ -1601,8 +1655,7 @@ test("the sessions view moves its groups in their manual order, and groups and s
 
 // menuLiesOnTop opens a session's options menu, brings each of its items
 // into view and checks that the item is what lies at its own center, so
-// nothing on the page, such as the head of a fold below, covers it, then
-// closes the menu.
+// nothing on the page covers it, then closes the menu.
 async function menuLiesOnTop(path: string): Promise<void> {
   const options = page.getByRole("button", { name: `Options for ${path}` });
   await options.click();
@@ -1621,27 +1674,17 @@ async function menuLiesOnTop(path: string): Promise<void> {
   await expect(items).toHaveCount(0);
 }
 
-test("the last session's options menu lies over the folds below it, grouped or not, at a phone's width too", async () => {
+test("the last session's options menu lies on top at the end of the list, grouped or not, at a phone's width too", async () => {
   // deployer/main is the last session of the last agent, and grouped, of the
-  // last agent in the last group, No group; Credentials and past requests
-  // folds beneath it.
-  const pastRequests = page.getByRole("button", { name: /^Credentials and past requests/ });
+  // last agent in the last group, No group, so its menu opens at the end of
+  // the list.
   const wide = page.viewportSize();
   const check = async () => {
     for (const size of [wide, { width: 390, height: 844 }]) {
       if (size !== null) {
         await resize(page, size);
       }
-      for (const expanded of ["false", "true"]) {
-        if ((await pastRequests.getAttribute("aria-expanded")) !== expanded) {
-          await pastRequests.click();
-        }
-        await expect(pastRequests).toHaveAttribute("aria-expanded", expanded);
-        await menuLiesOnTop("deployer/main");
-      }
-    }
-    if ((await pastRequests.getAttribute("aria-expanded")) === "true") {
-      await pastRequests.click();
+      await menuLiesOnTop("deployer/main");
     }
   };
   await expect(page.getByRole("button", { name: /^No group/ })).toBeVisible();
@@ -1675,10 +1718,9 @@ test("at a desktop's width the sessions' rows stand beside the session open, eac
     page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
 
   // With none open, the pane says how to open one, to the right of the
-  // rows, which keep the past requests.
+  // rows.
   await expect(pane.locator(".empty")).toBeVisible();
   await expect(list.getByRole("button", { name: /^Session / })).toHaveCount(0);
-  await expect(list.getByRole("button", { name: /^Credentials and past requests/ })).toBeVisible();
 
   // Opening a session shows it beside the rows, at its own address, its row
   // marked current and focus on its heading; the rows stay as they were,
@@ -1711,8 +1753,10 @@ test("at a desktop's width the sessions' rows stand beside the session open, eac
     ),
   ).toBe(true);
 
-  // Moving through the rows opens nothing until asked, from the session's
-  // pane too.
+  // Moving through the headers and rows opens nothing until asked, from the
+  // session's pane too.
+  await page.keyboard.press("j");
+  await expect(list.getByRole("button", { name: "Agent deployer", exact: true })).toBeFocused();
   await page.keyboard.press("j");
   await expect(deployer).toBeFocused();
   await expect(page).toHaveURL(/\/sessions\/builder\/main$/);

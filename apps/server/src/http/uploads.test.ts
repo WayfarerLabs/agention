@@ -151,6 +151,47 @@ describe("an upload", () => {
     expect([sent.status, codeOf(sent)]).toEqual([400, "invalid_input"]);
     expect([count("files"), count("file_chunks")]).toEqual([0, 0]);
   });
+
+  it("without a Content-Length is refused with 411 before authentication", async () => {
+    const sent = await send(
+      harness,
+      "POST",
+      "/api/web/s/builder/main/uploads?name=empty.txt",
+      { host, "content-type": "text/plain" },
+      Buffer.alloc(0),
+    );
+    expect([sent.status, codeOf(sent)]).toEqual([411, "invalid_input"]);
+  });
+
+  it.each([
+    ["non-numeric", "abc"],
+    ["negative", "-5"],
+  ])("with a %s Content-Length is refused as invalid_input", async (_, length) => {
+    const headers: Record<string, string> = {
+      ...(await callerHeaders(
+        harness,
+        "web",
+        agent,
+        "POST",
+        "/api/web/s/builder/main/uploads?name=empty.txt",
+      )),
+      "content-type": "text/plain",
+      "content-length": length,
+    };
+    const sent = await send(
+      harness,
+      "POST",
+      "/api/web/s/builder/main/uploads?name=empty.txt",
+      headers,
+      Buffer.alloc(0),
+    );
+    const { error } = JSON.parse(sent.bytes.toString()) as ErrorBody;
+    expect([sent.status, error.code, error.field]).toEqual([
+      400,
+      "invalid_input",
+      "Content-Length",
+    ]);
+  });
 });
 
 describe("removing an upload", () => {

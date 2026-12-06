@@ -3,7 +3,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { keepDeviceNotifications, readDeviceNotifications } from "../device.ts";
 import { FakeApi, failure } from "../test-support.tsx";
-import { deviceLabel, refreshDevice, turnOff, turnOn } from "./subscription.ts";
+import {
+  deviceLabel,
+  promptAnswerWait,
+  refreshAnswerWait,
+  refreshDevice,
+  turnOff,
+  turnOn,
+} from "./subscription.ts";
 
 describe("deviceLabel", () => {
   it.each([
@@ -41,6 +48,8 @@ const serverPublicKey = "BAAA";
 describe("the browser's subscription", () => {
   let api: FakeApi;
   let held: { subscription: PushSubscription | null; unsubscribed: number };
+  // The service worker registration the browser holds.
+  let registration: Record<string, unknown>;
 
   // subscription is a browser's subscription under a key.
   const subscription = (key: ArrayBuffer): PushSubscription =>
@@ -62,7 +71,8 @@ describe("the browser's subscription", () => {
     held = { subscription: null, unsubscribed: 0 };
     vi.stubGlobal("PushManager", class {});
     vi.stubGlobal("Notification", class {});
-    const registration = {
+    registration = {
+      active: null,
       pushManager: { getSubscription: () => Promise.resolve(held.subscription) },
     };
     Object.defineProperty(navigator, "serviceWorker", {
@@ -95,9 +105,71 @@ describe("the browser's subscription", () => {
           endpoint: "https://fcm.googleapis.com/fcm/send/abc",
           keys: { p256dh: "p", auth: "a" },
           label: expect.any(String) as string,
+          can_close: false,
         },
       ]);
       expect(readDeviceNotifications()).toEqual({ state: "on" });
+    });
+
+    // The worker a refresh asks whether it closes notifications, answering as
+    // given, or never.
+    const askedWorker = (answer: unknown) => {
+      const asked: unknown[] = [];
+      registration.active = {
+        postMessage: (message: unknown, [port]: MessagePort[]) => {
+          asked.push(message);
+          if (answer !== undefined) {
+            port?.postMessage(answer);
+          }
+        },
+      };
+      return asked;
+    };
+    const stated = () =>
+      api
+        .callsTo("POST", "/notifications/devices/refresh")
+        .map((call) => (call.body as { can_close: boolean }).can_close);
+
+    it("states that the active worker closes notifications when it says so", async () => {
+      keepDeviceNotifications({ state: "on" });
+      held.subscription = subscription(serverKey);
+      const asked = askedWorker({ type: "can-close" });
+      api.on("POST", "/notifications/devices/refresh", { body: { device: {} } });
+      await refreshDevice("token");
+      expect(asked).toEqual([{ type: "can-close" }]);
+      expect(stated()).toEqual([true]);
+    });
+
+    it("states that it cannot when the active worker answers otherwise", async () => {
+      keepDeviceNotifications({ state: "on" });
+      held.subscription = subscription(serverKey);
+      askedWorker({ type: "open-thread", thread_id: 1 });
+      api.on("POST", "/notifications/devices/refresh", { body: { device: {} } });
+      await refreshDevice("token");
+      expect(stated()).toEqual([false]);
+    });
+
+    it("states that it cannot once a worker that never answers has had its wait", async () => {
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      try {
+        keepDeviceNotifications({ state: "on" });
+        held.subscription = subscription(serverKey);
+        const asked = askedWorker(undefined);
+        api.on("POST", "/notifications/devices/refresh", { body: { device: {} } });
+        const refreshing = refreshDevice("token");
+        // Not vi.waitFor, which advances fake timers as it polls.
+        for (let turns = 0; asked.length === 0 && turns < 100; turns++) {
+          await vi.advanceTimersByTimeAsync(0);
+        }
+        expect(asked).toHaveLength(1);
+        await vi.advanceTimersByTimeAsync(refreshAnswerWait - 1);
+        expect(stated()).toEqual([]);
+        await vi.advanceTimersByTimeAsync(1);
+        await refreshing;
+        expect(stated()).toEqual([false]);
+      } finally {
+        vi.useRealTimers();
+      }
     });
 
     it("stops them when the browser holds no subscription, or one under another key", async () => {
@@ -164,7 +236,6 @@ describe("the browser's subscription", () => {
       });
     });
 
-    let registration: Record<string, unknown>;
     let register: () => Promise<unknown>;
 
     // installing is a worker still installing. Its waited says once turning
@@ -221,6 +292,46 @@ describe("the browser's subscription", () => {
       await expect(turnOn(serverPublicKey, "token")).resolves.toEqual(device);
       expect(api.callsTo("POST", "/notifications/devices")).toHaveLength(1);
       expect(readDeviceNotifications()).toEqual({ state: "on" });
+    });
+
+    it("states what the worker it activated says of closing notifications", async () => {
+      registration.active = {
+        postMessage: (_: unknown, [port]: MessagePort[]) =>
+          port?.postMessage({ type: "can-close" }),
+      };
+      api.on("POST", "/notifications/devices", { body: { device: {} } });
+      await turnOn(serverPublicKey, "token");
+      expect(
+        api
+          .callsTo("POST", "/notifications/devices")
+          .map((call) => (call.body as { can_close: boolean }).can_close),
+      ).toEqual([true]);
+    });
+
+    it("states that it cannot once a worker that never answers has had the short wait", async () => {
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      try {
+        const asked: unknown[] = [];
+        registration.active = { postMessage: (message: unknown) => asked.push(message) };
+        api.on("POST", "/notifications/devices", { body: { device: {} } });
+        const turning = turnOn(serverPublicKey, "token");
+        // Not vi.waitFor, which advances fake timers as it polls.
+        for (let turns = 0; asked.length === 0 && turns < 100; turns++) {
+          await vi.advanceTimersByTimeAsync(0);
+        }
+        expect(asked).toHaveLength(1);
+        await vi.advanceTimersByTimeAsync(promptAnswerWait - 1);
+        expect(api.callsTo("POST", "/notifications/devices")).toEqual([]);
+        await vi.advanceTimersByTimeAsync(1);
+        await turning;
+        expect(
+          api
+            .callsTo("POST", "/notifications/devices")
+            .map((call) => (call.body as { can_close: boolean }).can_close),
+        ).toEqual([false]);
+      } finally {
+        vi.useRealTimers();
+      }
     });
 
     it("goes no further than the permission when the browser does not grant it", async () => {

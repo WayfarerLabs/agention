@@ -21,6 +21,7 @@ import { Settings } from "./views/Settings.tsx";
 import { sectionBySlug } from "./views/settings/sections.ts";
 import { SignIn } from "./views/SignIn.tsx";
 import { Threads } from "./views/Threads.tsx";
+import { NewThreadLauncher } from "./views/new-thread/NewThreadLauncher.tsx";
 
 // The application: the browser's session, and the route's view.
 export function App() {
@@ -90,8 +91,12 @@ function Shell() {
     }
     refreshDevice(csrf).catch(() => undefined);
     // Old format (agention#218): drafts under old keys move first.
+    let active = true;
     let later: number | undefined;
     const retry = () => {
+      if (!active) {
+        return;
+      }
       window.clearTimeout(later);
       later = window.setTimeout(() => void retryCopies(csrf), retryAgain);
       return retryCopies(csrf);
@@ -100,6 +105,7 @@ function Shell() {
     const online = () => void retry();
     window.addEventListener("online", online);
     return () => {
+      active = false;
       window.clearTimeout(later);
       window.removeEventListener("online", online);
     };
@@ -126,7 +132,12 @@ function Shell() {
     return <Frame>{null}</Frame>;
   }
   const operatorExists = state.signed_in || state.operator_exists;
-  const nav = state.signed_in ? <Navigation route={route} /> : undefined;
+  const nav = state.signed_in ? (
+    <>
+      <Navigation route={route} />
+      <NewThreadLauncher />
+    </>
+  ) : undefined;
   // Each route gets a view of its own, loaded afresh, except that the thread
   // list and the threads share one, the Threads tab, and the sessions' rows
   // and the sessions another, the Sessions tab, each mounting afresh what it
@@ -222,8 +233,8 @@ function Navigation({ route }: { route: Route }) {
 // Each tab's badge counts what waits on the operator that its view clears,
 // while anything does: on Threads, the unread threads, which reading or
 // archiving clears; on Sessions, the registrations waiting for approval,
-// which deciding clears, and the live sessions whose bridge the server
-// refuses for its version, which the notice on each says how to fix.
+// which deciding clears, and the sessions with an error among their
+// problems, which the notice on each open session says how to fix.
 function UnreadThreadsBadge() {
   const threads = useAttention()?.data?.unread_threads ?? 0;
   return <Badge count={threads} spoken={plural(threads, "unread thread")} />;
@@ -232,14 +243,14 @@ function UnreadThreadsBadge() {
 function SessionsBadge() {
   const counts = useAttention()?.data;
   const registrations = counts?.pending_registrations ?? 0;
-  const refused = counts?.refused_bridges ?? 0;
+  const errors = counts?.failing_sessions ?? 0;
   const spoken = [
     ...(registrations === 0
       ? []
       : [`${plural(registrations, "registration")} waiting for approval`]),
-    ...(refused === 0 ? [] : [`${plural(refused, "session")} whose bridge the server refuses`]),
+    ...(errors === 0 ? [] : [`${plural(errors, "session")} with an error`]),
   ];
-  return <Badge count={registrations + refused} spoken={spoken.join(", ")} />;
+  return <Badge count={registrations + errors} spoken={spoken.join(", ")} />;
 }
 
 function Badge({ count, spoken }: { count: number; spoken: string }) {

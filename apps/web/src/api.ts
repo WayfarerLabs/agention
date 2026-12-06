@@ -14,7 +14,7 @@ import {
 // Why a request failed: one of the API's error codes, "network" when no answer
 // arrived, or "unexpected" when something other than the API answered, such as
 // a TLS terminator's error page.
-export type FailureCode = ErrorCode | "network" | "unexpected";
+type FailureCode = ErrorCode | "network" | "unexpected";
 
 export class ApiFailure extends Error {
   override name = "ApiFailure";

@@ -127,6 +127,7 @@ export const noAttention: AttentionCounts = {
   unread_threads: 0,
   pending_registrations: 0,
   refused_bridges: 0,
+  failing_sessions: 0,
 };
 
 export const noGroupsOrTags: GroupsAndTags = { groups: [], tags: [], truncated: false };
@@ -176,8 +177,9 @@ export class FakeApi {
   >();
 
   // Signed in, with an empty thread list, no sessions, nothing waiting on
-  // the operator, no groups, tags or saved views, and no device or view that
-  // notifies, unless a test registers other answers.
+  // the operator, no groups, tags or saved views, no device or view that
+  // notifies, and an empty audit log with no sink, unless a test registers
+  // other answers.
   constructor() {
     this.on("GET", "/session", { body: signedIn });
     this.on("GET", "/threads", { body: emptyList });
@@ -188,6 +190,8 @@ export class FakeApi {
     this.on("GET", "/saved-views", { body: { views: [] } });
     this.on("GET", "/settings", { body: noSettings });
     this.on("GET", "/notifications", { body: noNotifications });
+    this.on("GET", "/audit/sinks", { body: { sinks: [] } });
+    this.on("GET", "/audit/events", { body: { events: [] } });
     vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) =>
       this.#fetch(input, init),
     );
@@ -677,6 +681,7 @@ export function sessionSummary(overrides: Partial<SessionSummary> = {}): Session
     unread_updates: 0,
     threads: { total: 0, unread: 0, stranded: 0, settled: 0 },
     open_asks: { count: 0, blocking_count: 0 },
+    problems: [],
     ...overrides,
   };
 }
@@ -697,6 +702,21 @@ export function installPasskeys(json: Record<string, unknown>) {
   Object.defineProperty(navigator, "credentials", { value: credentials, configurable: true });
   return { FakePublicKeyCredential, credentials };
 }
+
+// Settings with voice on, through a key set in Settings, as a test serves
+// them for dictation to show.
+export const voiceOn = {
+  voice: {
+    on: true,
+    base_url: "https://api.openai.com/v1",
+    model: "gpt-transcribe",
+    prompt: null,
+    key: "set",
+    key_ending: "c3dE",
+    from_environment: [],
+    invalid: false,
+  },
+};
 
 // A recorder as a browser with MediaRecorder offers it, recording the types
 // given. Each recording delivers its data on stop, as a browser's last

@@ -7,6 +7,7 @@ import {
 } from "@wayfarerlabs/agention-api";
 import { Hono, type MiddlewareHandler } from "hono";
 import { bodyLimit } from "hono/body-limit";
+import type { SinkKind } from "../audit/actions.ts";
 import { failureRecorder } from "../audit/record.ts";
 import { ApiError } from "../errors.ts";
 import type { Store, VoiceEnvironment } from "../store/index.ts";
@@ -99,6 +100,8 @@ export interface AppOptions {
   apiDocs?: boolean;
   // The server's push public key, base64url (push/vapid.ts).
   pushPublicKey: string;
+  // The kinds of the audit sinks the server delivers to; none unless given.
+  auditSinks?: readonly SinkKind[];
 }
 
 const notFoundBody: ErrorBody = { error: { code: "not_found", message: "not found" } };
@@ -146,9 +149,13 @@ export function createApp(options: AppOptions): Hono {
   app.all("/api/agent/*", retired);
 
   // A body must declare its length, so its size is known before anything is
-  // read and before authentication runs.
+  // read and before authentication runs. Upload routes require Content-Length
+  // even without Transfer-Encoding so bodyLimit never buffers an unsized stream.
   app.use("/api/*", async (c, next) => {
-    if (c.req.header("transfer-encoding") !== undefined) {
+    if (
+      c.req.header("transfer-encoding") !== undefined ||
+      (isUploadRequest(c.req.method, c.req.url) && c.req.header("content-length") === undefined)
+    ) {
       return c.json(invalidBody("send the body with a Content-Length"), unsizedBodyStatus);
     }
     return next();
@@ -183,6 +190,7 @@ export function createApp(options: AppOptions): Hono {
     voiceEnvironment: options.voiceEnvironment ?? {},
     transcription: options.transcription ?? openAiCompatible(),
     pushPublicKey: options.pushPublicKey,
+    auditSinks: options.auditSinks ?? [],
   };
   const mounted = { store, origin, budgets, recordFailure, shutdown, log, services };
   app.route("/api/web", webApi({ ...mounted, name }));

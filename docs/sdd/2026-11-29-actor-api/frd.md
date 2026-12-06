@@ -288,3 +288,10 @@ rails:
 **13.** "How should delivery 4's Codex live run be covered?": "Claude Code is enough", described in
 the ask as "Check the box with Codex recorded as covered by the static check and the shared bridge;
 the plan says so".
+
+Answered in Agention, thread 47 (message 12), on 2026-12-01, to the audit log effort's ask 5 ("A key
+holding audit:read can read the history of passkey-only management (notify settings, push devices,
+key names, and permissions). Which way should it go?"), recorded here as an exception to A4:
+
+**14.** "audit:read sees it all (Recommended)", described in the ask as "Reword the no-key
+statements to except audit:read, and disclose fully what the permission reveals."

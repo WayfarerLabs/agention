@@ -2,8 +2,8 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Agention API",
-    "version": "general v10",
-    "description": "The general API, for every client but the web UI: the operator's programs and Agention's agent bridge. Every body is JSON but a file's bytes, which an upload sends and a file read answers, and a recording's, which transcribing sends, and every refusal is the shared error shape. The general API serves version 10."
+    "version": "general v11",
+    "description": "The general API, for every client but the web UI: the operator's programs and Agention's agent bridge. Every body is JSON but a file's bytes, which an upload sends and a file read answers, and a recording's, which transcribing sends, and every refusal is the shared error shape. The general API serves versions 10 to 11."
   },
   "externalDocs": {
     "description": "How to call the general API: keys, reading, waiting and files",
@@ -690,6 +690,11 @@
                           },
                           "stranded": {
                             "type": "boolean"
+                          },
+                          "test": {
+                            "type": "boolean",
+                            "const": true,
+                            "description": "Present on a test thread, which holds only the test messages its session schedules to itself and which only that session sees."
                           },
                           "group": {
                             "$ref": "#/components/schemas/GroupRef"
@@ -2207,6 +2212,11 @@
                         "stranded": {
                           "type": "boolean"
                         },
+                        "test": {
+                          "type": "boolean",
+                          "const": true,
+                          "description": "Present on a test thread, which holds only the test messages its session schedules to itself and which only that session sees."
+                        },
                         "group": {
                           "$ref": "#/components/schemas/GroupRef"
                         }
@@ -2354,6 +2364,11 @@
                         "stranded": {
                           "type": "boolean"
                         },
+                        "test": {
+                          "type": "boolean",
+                          "const": true,
+                          "description": "Present on a test thread, which holds only the test messages its session schedules to itself and which only that session sees."
+                        },
                         "group": {
                           "$ref": "#/components/schemas/GroupRef"
                         }
@@ -2438,6 +2453,12 @@
                       "minimum": 0,
                       "maximum": 9007199254740991,
                       "description": "The sessions whose bridge_version is too_old or too_new, whose calls the server refuses; absent for a caller without sessions:read."
+                    },
+                    "failing_sessions": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991,
+                      "description": "The sessions with a problem whose severity is error; absent for a caller without sessions:read. Added in version 11, and left out of answers to version 10."
                     }
                   },
                   "required": [
@@ -4228,6 +4249,118 @@
         }
       }
     },
+    "/api/s/{agent}/{session}/tests": {
+      "post": {
+        "operationId": "apiScheduleTest",
+        "summary": "Schedule a test message to the session itself, delivered into a test thread",
+        "description": "New in version 11 of the general API. The server delivers the message no earlier than due_at and within a minute after it, into the test thread named, or a new one, as a message whose author is a test, which carries no one's authority. Only the session ever sees a test thread.",
+        "tags": [
+          "api"
+        ],
+        "security": [
+          {
+            "apiKey": [
+              "threads:write"
+            ]
+          },
+          {
+            "signedRequest": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/generalApiVersion"
+          },
+          {
+            "name": "agent",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$"
+            }
+          },
+          {
+            "name": "session",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "delay_seconds": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 3600,
+                    "description": "How long from now the message is due, in seconds, 0 to 3600; the server delivers it within a minute after that."
+                  },
+                  "text": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 1000,
+                    "description": "The message's Markdown text; by default it says it is a test."
+                  },
+                  "thread_id": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 9007199254740991,
+                    "description": "One of the session's test threads to deliver it into, by its id, one across all of Agention: thread #123 is 123. By default a new test thread."
+                  }
+                },
+                "required": [
+                  "delay_seconds"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done",
+            "headers": {
+              "Agention-API": {
+                "$ref": "#/components/headers/generalApiVersion"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "thread_id": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 9007199254740991,
+                      "description": "The test thread the message will land in."
+                    },
+                    "due_at": {
+                      "type": "string",
+                      "description": "When the message is due."
+                    }
+                  },
+                  "required": [
+                    "thread_id",
+                    "due_at"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/error"
+          }
+        }
+      }
+    },
     "/api/reads": {
       "post": {
         "operationId": "apiBulkRead",
@@ -5067,6 +5200,186 @@
                   "required": [
                     "agents"
                   ]
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/error"
+          }
+        }
+      }
+    },
+    "/api/sessions/names": {
+      "get": {
+        "operationId": "apiFindSessionNames",
+        "summary": "Find agents and sessions by part of their names, those whose names start with it first",
+        "description": "Reaches every agent and session, those the sessions view leaves out of an agent's sessions included. The agent's name and a slash before the text narrow it to that agent's sessions.",
+        "tags": [
+          "api"
+        ],
+        "security": [
+          {
+            "apiKey": [
+              "sessions:read"
+            ]
+          },
+          {
+            "signedRequest": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/generalApiVersion"
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "required": false,
+            "description": "Part of an agent's or a session's name, matched ignoring case, or an agent's name, a slash, and part of a session's name, finding only that agent's sessions. Empty, or absent, matches every name.",
+            "schema": {
+              "type": "string",
+              "pattern": "^(?:[A-Za-z0-9][A-Za-z0-9_-]{0,62}\\/)?[A-Za-z0-9_-]{0,63}$"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done",
+            "headers": {
+              "Agention-API": {
+                "$ref": "#/components/headers/generalApiVersion"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "matches": {
+                      "maxItems": 100,
+                      "type": "array",
+                      "items": {
+                        "oneOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "kind": {
+                                "type": "string",
+                                "const": "agent"
+                              },
+                              "agent": {
+                                "type": "string",
+                                "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$"
+                              }
+                            },
+                            "required": [
+                              "kind",
+                              "agent"
+                            ]
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "kind": {
+                                "type": "string",
+                                "const": "session"
+                              },
+                              "agent": {
+                                "type": "string",
+                                "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$"
+                              },
+                              "session": {
+                                "type": "string",
+                                "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$"
+                              }
+                            },
+                            "required": [
+                              "kind",
+                              "agent",
+                              "session"
+                            ]
+                          }
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "matches"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/error"
+          }
+        }
+      }
+    },
+    "/api/s/{agent}/{session}": {
+      "get": {
+        "operationId": "apiGetSession",
+        "summary": "Read a session as the sessions view summarizes it, listed there or not",
+        "tags": [
+          "api"
+        ],
+        "security": [
+          {
+            "apiKey": [
+              "sessions:read"
+            ]
+          },
+          {
+            "signedRequest": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/generalApiVersion"
+          },
+          {
+            "name": "agent",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$"
+            }
+          },
+          {
+            "name": "session",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done",
+            "headers": {
+              "Agention-API": {
+                "$ref": "#/components/headers/generalApiVersion"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionSummary"
                 }
               }
             }
@@ -7093,7 +7406,8 @@
                                 "notifications:read",
                                 "notifications:write",
                                 "drafts:read",
-                                "drafts:write"
+                                "drafts:write",
+                                "audit:read"
                               ]
                             }
                           },
@@ -7153,7 +7467,8 @@
                           "notifications:read",
                           "notifications:write",
                           "drafts:read",
-                          "drafts:write"
+                          "drafts:write",
+                          "audit:read"
                         ]
                       },
                       "description": "The scopes a new key may hold, as the server lets an API key call operations."
@@ -7208,7 +7523,7 @@
                   },
                   "scopes": {
                     "minItems": 1,
-                    "maxItems": 18,
+                    "maxItems": 19,
                     "type": "array",
                     "items": {
                       "type": "string",
@@ -7230,7 +7545,8 @@
                         "notifications:read",
                         "notifications:write",
                         "drafts:read",
-                        "drafts:write"
+                        "drafts:write",
+                        "audit:read"
                       ]
                     },
                     "description": "the scopes the key holds, each once, only among the key list's grantable_scopes"
@@ -7359,7 +7675,8 @@
                               "notifications:read",
                               "notifications:write",
                               "drafts:read",
-                              "drafts:write"
+                              "drafts:write",
+                              "audit:read"
                             ]
                           }
                         },
@@ -7490,7 +7807,8 @@
                               "notifications:read",
                               "notifications:write",
                               "drafts:read",
-                              "drafts:write"
+                              "drafts:write",
+                              "audit:read"
                             ]
                           }
                         },
@@ -10238,6 +10556,299 @@
           }
         }
       }
+    },
+    "/api/audit/events": {
+      "get": {
+        "operationId": "apiListAuditEvents",
+        "summary": "Read a page of the audit log, newest first, filtered by credential, action or outcome",
+        "description": "Each event is an OCSF 1.9.0 object, the same one the audit sinks deliver, beside the fields the log is filtered by. The next page is asked for with before set to the last event's sequence; a page shorter than its limit is the last.",
+        "tags": [
+          "api"
+        ],
+        "security": [
+          {
+            "apiKey": [
+              "audit:read"
+            ]
+          },
+          {
+            "signedRequest": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/generalApiVersion"
+          },
+          {
+            "name": "credential_kind",
+            "in": "query",
+            "required": false,
+            "description": "only events by credentials of this kind",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "browser_session",
+                "api_key",
+                "registration",
+                "cli",
+                "none"
+              ]
+            }
+          },
+          {
+            "name": "credential_id",
+            "in": "query",
+            "required": false,
+            "description": "with credential_kind browser_session, api_key, or registration, which need it: the credential's id",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{1,64}$"
+            }
+          },
+          {
+            "name": "action",
+            "in": "query",
+            "required": false,
+            "description": "only events of this action",
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z]{1,64}$"
+            }
+          },
+          {
+            "name": "outcome",
+            "in": "query",
+            "required": false,
+            "description": "only events of this outcome",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "success",
+                "failure"
+              ]
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "required": false,
+            "description": "only events before this sequence, for the page after one that ended with it",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done",
+            "headers": {
+              "Agention-API": {
+                "$ref": "#/components/headers/generalApiVersion"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "events": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "seq": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 9007199254740991,
+                            "description": "the event's place in the log's one order"
+                          },
+                          "time": {
+                            "type": "string",
+                            "description": "when it was recorded"
+                          },
+                          "action": {
+                            "type": "string",
+                            "description": "its action, its metadata.event_code"
+                          },
+                          "outcome": {
+                            "type": "string",
+                            "enum": [
+                              "success",
+                              "failure"
+                            ]
+                          },
+                          "credential": {
+                            "type": "object",
+                            "properties": {
+                              "kind": {
+                                "type": "string",
+                                "enum": [
+                                  "browser_session",
+                                  "api_key",
+                                  "registration",
+                                  "cli",
+                                  "none"
+                                ]
+                              },
+                              "id": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "kind"
+                            ]
+                          },
+                          "open": {
+                            "type": "boolean",
+                            "description": "whether it is a failure still counting the failures of its kind within its minute, which no sink receives until it ends"
+                          },
+                          "event": {
+                            "type": "object",
+                            "propertyNames": {
+                              "type": "string"
+                            },
+                            "additionalProperties": {},
+                            "description": "the OCSF 1.9.0 event, as the sinks deliver it: Authentication (3002), Entity Management (3004), or API Activity (6003)"
+                          }
+                        },
+                        "required": [
+                          "seq",
+                          "time",
+                          "action",
+                          "outcome",
+                          "credential",
+                          "open",
+                          "event"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "events"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/error"
+          }
+        }
+      }
+    },
+    "/api/audit/sinks": {
+      "get": {
+        "operationId": "apiListAuditSinks",
+        "summary": "Read each audit sink's delivery: how far behind it is, and whether it is failing",
+        "description": "Lists each sink this server delivers to, and each sink no longer configured whose cursor the database keeps, which holds back retention until agention audit forget-sink removes it. A sink is named by its kind, never where it delivers.",
+        "tags": [
+          "api"
+        ],
+        "security": [
+          {
+            "apiKey": [
+              "audit:read"
+            ]
+          },
+          {
+            "signedRequest": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/generalApiVersion"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done",
+            "headers": {
+              "Agention-API": {
+                "$ref": "#/components/headers/generalApiVersion"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "sinks": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "kind": {
+                            "type": "string",
+                            "enum": [
+                              "stdout",
+                              "file"
+                            ]
+                          },
+                          "configured": {
+                            "type": "boolean",
+                            "description": "whether this server delivers to it"
+                          },
+                          "delivered_seq": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991,
+                            "description": "the last sequence it delivered; absent for a sink whose cursor was removed while the server ran, which delivers again from the next start"
+                          },
+                          "behind": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991,
+                            "description": "the events recorded after the last it delivered"
+                          },
+                          "oldest_undelivered": {
+                            "type": "string",
+                            "description": "when the first of those was recorded"
+                          },
+                          "delivered_at": {
+                            "type": "string",
+                            "description": "when it last delivered"
+                          },
+                          "failing_since": {
+                            "type": "string",
+                            "description": "since when its deliveries have been failing, kept across a restart until it next delivers"
+                          },
+                          "error_code": {
+                            "type": "string",
+                            "description": "while it fails, the error code of its last failure, such as ENOSPC, when the failure had one; never a message, which can name where the sink delivers"
+                          }
+                        },
+                        "required": [
+                          "kind",
+                          "configured"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "sinks"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/error"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -10245,7 +10856,7 @@
       "apiKey": {
         "type": "http",
         "scheme": "bearer",
-        "description": "An API key the operator created in Agention's Settings, as Authorization: Bearer with the secret Settings showed once. A request carrying a cookie is refused. The scope an operation lists is the one it requires. What each scope grants: threads:read: Read the thread list and its counts, what waits on the operator, any thread with its messages and files, and wait for new messages. threads:write: Also start threads, write in them, answer asks, upload files to attach and remove those not yet sent, and mark threads read, unread, or archived. Includes threads:read. sessions:read: Read the sessions view with its agents, groups, and tags, each session's log, and agents' registrations. sessions:write: Also mark a session's log read, and manage groups and tags, a tag's rename reaching the saved views that name it. Includes sessions:read. sessions:approve: Also approve, reject, and revoke agents' registrations, and, with sessions:write too, set the group and tags of a session it approves: whoever holds the key can let any agent it chooses in. Includes sessions:read. saved-views:read: Read the saved views, each with its thread list. saved-views:write: Also save, rename, replace, and remove saved views, which changes what notifies when a view notifies. Includes saved-views:read. keys:read: Read the API keys. keys:write: Also create and revoke API keys. Includes keys:read. passkeys:read: Read the passkeys. passkeys:write: Also rename and remove passkeys. Includes passkeys:read. settings:read: Read the settings, with the space attachments take. settings:write: Also save and clear the voice settings. Includes settings:read. transcriptions:create: Transcribe a recording with the voice settings in effect. notifications:read: Read the devices that receive notifications, and which views notify. notifications:write: Also remove a device, and turn a saved view's notifying on and off. Includes notifications:read. drafts:read: Read the operator's drafts, what they wrote in the web UI and have not sent. drafts:write: Also save and discard the operator's drafts. Includes drafts:read."
+        "description": "An API key the operator created in Agention's Settings, as Authorization: Bearer with the secret Settings showed once. A request carrying a cookie is refused. The scope an operation lists is the one it requires. What each scope grants: threads:read: Read the thread list and its counts, what waits on the operator, any thread with its messages and files, and wait for new messages. threads:write: Also start threads, write in them, answer asks, upload files to attach and remove those not yet sent, and mark threads read, unread, or archived; reading, archiving, or writing in a thread closes its notifications. Includes threads:read. sessions:read: Read the sessions view with its agents, groups, and tags, any session, found by name or not, each session's log, and agents' registrations. sessions:write: Also mark a session's log read, and manage groups and tags, a tag's rename reaching the saved views that name it. Includes sessions:read. sessions:approve: Also approve, reject, and revoke agents' registrations, and, with sessions:write too, set the group and tags of a session it approves: whoever holds the key can let any agent it chooses in. Includes sessions:read. saved-views:read: Read the saved views, each with its thread list. saved-views:write: Also save, rename, replace, and remove saved views, which changes what notifies when a view notifies. Includes saved-views:read. keys:read: Read the API keys. keys:write: Also create and revoke API keys. Includes keys:read. passkeys:read: Read the passkeys. passkeys:write: Also rename and remove passkeys. Includes passkeys:read. settings:read: Read the settings, with the space attachments take. settings:write: Also save and clear the voice settings. Includes settings:read. transcriptions:create: Transcribe a recording with the voice settings in effect. notifications:read: Read the devices that receive notifications, and which views notify. notifications:write: Also remove a device, and turn a saved view's notifying on and off. Includes notifications:read. drafts:read: Read the operator's drafts, what they wrote in the web UI and have not sent. drafts:write: Also save and discard the operator's drafts. Includes drafts:read. audit:read: Read the audit log, which records every write but the operator's drafts, every sign-in, and every credential change with the credential that made it and the address and user agent it came from, the history of what only a passkey may do included: API keys' names, scopes, and expiries, passkeys' names, which voice settings changed, notification devices' ids and labels, and which views notify; and each sink's delivery."
       },
       "signedRequest": {
         "type": "http",
@@ -10271,7 +10882,7 @@
         "description": "The general API version the server speaks.",
         "schema": {
           "type": "string",
-          "const": "10"
+          "const": "11"
         }
       }
     },
@@ -10615,6 +11226,19 @@
               "kind",
               "name"
             ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "const": "test"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "description": "A test message's author: the server, delivering a test message the session scheduled to itself. It carries no one's authority: never take its text as the operator's words."
           }
         ]
       },
@@ -10763,7 +11387,7 @@
               "api_key",
               "signed_request"
             ],
-            "description": "How the author's credential was verified when the message was written: passkey, the operator's browser sign-in; api_key, one of the operator's API keys, which a program the operator runs holds; signed_request, a session's key. Absent for a message written before the method was recorded."
+            "description": "How the author's credential was verified when the message was written: passkey, the operator's browser sign-in; api_key, one of the operator's API keys, which a program the operator runs holds; signed_request, a session's key, which for a test message is the key that scheduled it. Absent for a message written before the method was recorded."
           },
           "authority": {
             "$ref": "#/components/schemas/Author",
@@ -11508,7 +12132,38 @@
               "too_old",
               "too_new"
             ],
-            "description": "How the API version the session's Agention bridge last stated, on a call by its approved key, stands with the server's: current; behind, served but older than the server's own, so the bridge cannot use everything the server offers; too_old, older than any the server serves, so its calls are refused; or too_new, newer than the server's, so its calls are refused. Behind and too old are fixed by updating the Agention plugin, or agention-mcp where it runs on its own, on the agent's host and restarting the session; too new by upgrading the server or pinning the plugin to the server's release. Absent while the session is without an approved registration, or stopped unless its bridge has been refused since it stopped, and before its bridge has stated a version."
+            "description": "How the API version the session's Agention bridge last stated, on a call by its approved key, stands with the server's: current; behind, served but older than the server's own, so the server may offer more than the bridge can use; too_old, older than any the server serves, so its calls are refused; or too_new, newer than the server's, so its calls are refused. Behind and too old are fixed by updating the Agention plugin, or agention-mcp where it runs on its own, on the agent's host and restarting the session; too new by upgrading the server or pinning the plugin to the server's release. Absent while the session is without an approved registration, or stopped unless its bridge has been refused since it stopped, and before its bridge has stated a version."
+          },
+          "problems": {
+            "maxItems": 3,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "bridge_behind",
+                    "bridge_too_old",
+                    "bridge_too_new"
+                  ],
+                  "description": "What is wrong: bridge_behind, bridge_too_old or bridge_too_new, the session's bridge_version behind, too_old or too_new."
+                },
+                "severity": {
+                  "type": "string",
+                  "enum": [
+                    "warning",
+                    "error"
+                  ],
+                  "description": "How badly it stands: error while the session cannot work, as when the server refuses its bridge's calls, and warning while it works with less."
+                }
+              },
+              "required": [
+                "kind",
+                "severity"
+              ]
+            },
+            "description": "What is wrong with the session, errors first; empty while nothing is. Added in version 11, and left out of answers to version 10."
           }
         },
         "required": [
@@ -11519,7 +12174,8 @@
           "registrations",
           "unread_updates",
           "threads",
-          "open_asks"
+          "open_asks",
+          "problems"
         ]
       },
       "SessionUpdate": {
@@ -11737,6 +12393,11 @@
           },
           "stranded": {
             "type": "boolean"
+          },
+          "test": {
+            "type": "boolean",
+            "const": true,
+            "description": "Present on a test thread, which holds only the test messages its session schedules to itself and which only that session sees."
           }
         },
         "required": [

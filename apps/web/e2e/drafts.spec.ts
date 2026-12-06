@@ -367,7 +367,7 @@ test("drafts kept before the server kept them move to it, the second browser off
 test("a new thread's draft follows the operator to another browser", async ({ browser }) => {
   await page.goto("/sessions");
   await page.getByRole("button", { name: "Options for builder/main" }).click();
-  await page.getByRole("button", { name: "New thread" }).click();
+  await page.getByRole("button", { name: "New thread", exact: true }).click();
   const sheet = page.getByRole("dialog", { name: "New thread" });
   await sheet.getByLabel("Title").fill("A plan");
   await expect(sheet.getByText("Draft saved")).toBeVisible({ timeout: 10_000 });
@@ -378,7 +378,7 @@ test("a new thread's draft follows the operator to another browser", async ({ br
     await tab.goto("/sessions");
     await expect(tab.getByTitle("New thread draft")).toBeVisible();
     await tab.getByRole("button", { name: "Options for builder/main" }).click();
-    await tab.getByRole("button", { name: "New thread" }).click();
+    await tab.getByRole("button", { name: "New thread", exact: true }).click();
     await expect(tab.getByRole("dialog", { name: "New thread" }).getByLabel("Title")).toHaveValue(
       "A plan",
     );

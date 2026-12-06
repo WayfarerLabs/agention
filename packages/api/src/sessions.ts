@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { cursor, maxListed, pageLimit, queryNumber, sequence } from "./bounds.ts";
 import { groupRef, maxTags, tagName } from "./groups-and-tags.ts";
-import { name } from "./names.ts";
+import { name, nameSearchPattern } from "./names.ts";
 import { registrationCodePattern, registrationId } from "./registrations.ts";
 import { singleLineText } from "./text.ts";
 
@@ -198,7 +198,7 @@ export const bridgeVersion = z
   .describe(
     "How the API version the session's Agention bridge last stated, on a call by its approved " +
       "key, stands with the server's: current; behind, served but older than the server's own, " +
-      "so the bridge cannot use everything the server offers; too_old, older than any the " +
+      "so the server may offer more than the bridge can use; too_old, older than any the " +
       "server serves, so its calls are refused; or too_new, newer than the server's, so its " +
       "calls are refused. Behind and too old are fixed by updating the Agention plugin, or " +
       "agention-mcp where it runs on its own, on the agent's host and restarting the session; " +
@@ -207,6 +207,31 @@ export const bridgeVersion = z
       "been refused since it stopped, and before its bridge has stated a version.",
   );
 export type BridgeVersion = z.infer<typeof bridgeVersion>;
+
+// The problems a session can have, each what its kind says of it and how
+// badly it stands: an error stops the session's work, as a bridge the server
+// refuses does, and a warning only limits it, as a bridge behind the server
+// does. Each follows from a fact the summary carries: the bridge's from
+// bridge_version.
+export const sessionProblemKinds = ["bridge_behind", "bridge_too_old", "bridge_too_new"] as const;
+export type SessionProblemKind = (typeof sessionProblemKinds)[number];
+
+export const problemSeverity = z.enum(["warning", "error"]);
+export type ProblemSeverity = z.infer<typeof problemSeverity>;
+
+export const sessionProblem = z.object({
+  kind: z
+    .enum(sessionProblemKinds)
+    .describe(
+      "What is wrong: bridge_behind, bridge_too_old or bridge_too_new, the session's " +
+        "bridge_version behind, too_old or too_new.",
+    ),
+  severity: problemSeverity.describe(
+    "How badly it stands: error while the session cannot work, as when the server refuses " +
+      "its bridge's calls, and warning while it works with less.",
+  ),
+});
+export type SessionProblem = z.infer<typeof sessionProblem>;
 
 // A session as the operator's sessions view shows it: its presence; its
 // approved registrations, each by its id and code; its status with the latest
@@ -218,8 +243,9 @@ export type BridgeVersion = z.infer<typeof bridgeVersion>;
 // blocking, which is what waits on the operator. The operator can never
 // archive a thread holding an ask open to them, so their thread list shows
 // every thread these asks are in. It also carries the operator's group for
-// it, absent when it is in none, its tags, in name order, and how the API
-// version its bridge speaks stands with the server's while it is live.
+// it, absent when it is in none, its tags, in name order, how the API version
+// its bridge speaks stands with the server's while it is live, and its
+// problems, errors first.
 export const sessionSummary = z.object({
   session: name,
   created_at: z.string(),
@@ -239,6 +265,13 @@ export const sessionSummary = z.object({
   }),
   open_asks: z.object({ count: sequence, blocking_count: sequence }),
   bridge_version: bridgeVersion.optional(),
+  problems: z
+    .array(sessionProblem)
+    .max(sessionProblemKinds.length)
+    .describe(
+      "What is wrong with the session, errors first; empty while nothing is. Added in version " +
+        "11, and left out of answers to version 10.",
+    ),
 });
 export type SessionSummary = z.infer<typeof sessionSummary>;
 
@@ -258,3 +291,44 @@ export const sessionsPage = z.object({
   next: cursor.optional(),
 });
 export type SessionsPage = z.infer<typeof sessionsPage>;
+
+// A search of agents' and sessions' names: a fragment of a name, any case,
+// which a name holds when it holds the fragment in lowercase, or an agent's
+// name, a slash, and a fragment, finding that agent's sessions alone.
+export const nameSearch = z
+  .string()
+  .regex(
+    nameSearchPattern,
+    "must be part of a name, 0 to 63 of a-z, 0-9, _ and -, in any case, alone or after an " +
+      "agent's name and a slash",
+  )
+  .describe(
+    "Part of an agent's or a session's name, matched ignoring case, or an agent's name, a " +
+      "slash, and part of a session's name, finding only that agent's sessions. Empty, or " +
+      "absent, matches every name.",
+  );
+
+// The most a search of names answers.
+export const maxNameMatches = 100;
+
+export const sessionNamesQuery = z.object({
+  search: nameSearch.optional(),
+  limit: queryNumber(z.number().int().min(1).max(maxNameMatches).default(20)),
+});
+export type SessionNamesQuery = z.infer<typeof sessionNamesQuery>;
+
+// A name a search matched: an agent's, or a session's with its agent's.
+export const sessionNameMatch = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("agent"), agent: name }),
+  z.object({ kind: z.literal("session"), agent: name, session: name }),
+]);
+export type SessionNameMatch = z.infer<typeof sessionNameMatch>;
+
+// The names a search matched, at most its limit: those starting with what it
+// searched for first, then those holding it later on, each part in name
+// order, an agent before its namesake session, and sessions sharing a name in
+// their agents' order. Narrowed to an agent, only its sessions match.
+export const sessionNames = z.object({
+  matches: z.array(sessionNameMatch).max(maxNameMatches),
+});
+export type SessionNames = z.infer<typeof sessionNames>;

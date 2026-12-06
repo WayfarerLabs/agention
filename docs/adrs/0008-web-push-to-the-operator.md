@@ -14,6 +14,17 @@ under `saved-views:write`, changes what notifies. Its "managed only from the web
 the authorization policy of [ADR 0011](0011-actors-and-the-general-api.md), which keeps
 notifications to a passkey's sign-in, rather than through routes on the web mount alone.
 
+Its "a thread notifies once until the operator reads or archives it" is amended by
+[ADR 0016](0016-closing-notifications-on-every-device.md): a thread notifies once while it needs the
+operator, its notification closing on every device when it stops, an agent's message that leaves it
+kept by no notifying view included, after which a later match notifies again; and an API key that
+reads or archives a thread now closes its notifications, a crossing beside the one below.
+
+Note, 2026-12-01: "No API key can ... read which views notify" below has one exception, by the
+operator's ruling: a key holding `audit:read` reads the audit log, which records each device turned
+on, refreshed or removed, with its id and label, and each view turned to notify or not. It can still
+subscribe nothing and set nothing.
+
 ## Context
 
 Agents ask the operator for answers, decisions, and approvals, and their work waits on some of them.

@@ -1,13 +1,11 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { absoluteTime } from "../../format.tsx";
 import { csrf, type Reply, registration, renderAt } from "../../test-support.tsx";
 import {
   agentsOf,
   api,
   approvals,
   backToRows,
-  card,
   open,
   pendingCard,
   waiting,
@@ -23,8 +21,8 @@ async function facts(): Promise<HTMLElement> {
   });
 }
 
-// The sessions view's registrations: those waiting, at their addresses, and
-// those decided. The approval form's own tests are in ApproveForm.test.tsx.
+// The sessions view's registrations waiting, at their addresses. The approval
+// form's own tests are in ApproveForm.test.tsx.
 describe("the sessions view's registrations", () => {
   it("shows a pending registration's code as the agent relays it, and when it expires", async () => {
     open({ registrations: [registration()], sessions: [] });
@@ -103,10 +101,7 @@ describe("the sessions view's registrations", () => {
     await waitFor(() => expect(window.location.pathname).toBe("/sessions/builder/main"));
     expect(window.history.length).toBe(entries);
     await backToRows();
-    await waitFor(() => {
-      expect(waiting()).toEqual([]);
-      expect(within(card("7KQ2M-X9DPA")).getByText("approved")).toBeTruthy();
-    });
+    await waitFor(() => expect(waiting()).toEqual([]));
     expect(approvals()).toEqual([
       { agent: { name: "builder", existing: false }, session: { name: "main", existing: false } },
     ]);
@@ -216,84 +211,16 @@ describe("the sessions view's registrations", () => {
     expect(api.callsTo("POST", "/registrations/1/reject")).toEqual([]);
     fireEvent.click(within(pending).getByRole("button", { name: "Reject registration" }));
     // The page goes back to the rows, in the registration's place in the
-    // history, the request among the past ones.
+    // history, the request no longer among those waiting.
     await waitFor(() => expect(window.location.pathname).toBe("/sessions"));
     expect(window.history.length).toBe(entries);
-    await waitFor(() => expect(within(card("7KQ2M-X9DPA")).getByText("rejected")).toBeTruthy());
+    await waitFor(() => expect(waiting()).toEqual([]));
     expect(api.callsTo("POST", "/registrations/1/reject")).toHaveLength(1);
-  });
-
-  it("revokes an approved credential, marking a session left without one", async () => {
-    const state = open(
-      {
-        registrations: [
-          registration({
-            status: "approved",
-            decided_at: "2026-10-27T12:05:00.000Z",
-            granted: { agent: "builder", session: "main", credential_active: true },
-          }),
-        ],
-        sessions: [],
-      },
-      "/sessions",
-    );
-    api.on("POST", "/registrations/1/revoke", () => {
-      state.registrations = [
-        registration({
-          status: "revoked",
-          decided_at: "2026-10-27T12:05:00.000Z",
-          revoked_at: "2026-10-27T13:00:00.000Z",
-          granted: { agent: "builder", session: "main", credential_active: false },
-        }),
-      ];
-      return { body: { registration: state.registrations[0] } };
-    });
-    fireEvent.click(await screen.findByRole("button", { name: "Revoke" }));
-    // The mark for a session left without a credential.
-    expect(card("7KQ2M-X9DPA").querySelector(".muted")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Revoke credential" }));
-    await within(card("7KQ2M-X9DPA")).findByText("revoked");
-    // The approval keeps its own time, and the revocation shows at its own.
-    const text = card("7KQ2M-X9DPA").textContent ?? "";
-    const approvedAt = text.indexOf(absoluteTime("2026-10-27T12:05:00.000Z"));
-    expect(approvedAt).toBeGreaterThanOrEqual(0);
-    expect(text.indexOf(absoluteTime("2026-10-27T13:00:00.000Z"))).toBeGreaterThan(approvedAt);
-    expect(card("7KQ2M-X9DPA").querySelector(".muted")).not.toBeNull();
-    expect(screen.queryByRole("button", { name: "Revoke" })).toBeNull();
-  });
-
-  it("leads from a past request to the session it granted, the rows' arrangement kept", async () => {
-    open(
-      {
-        registrations: [
-          registration({
-            status: "approved",
-            decided_at: "2026-10-27T12:05:00.000Z",
-            granted: { agent: "builder", session: "main", credential_active: true },
-          }),
-        ],
-        sessions: [],
-      },
-      "/sessions?group=session",
-    );
-    await waitFor(() => expect(card("7KQ2M-X9DPA")).toBeTruthy());
-    expect(
-      within(card("7KQ2M-X9DPA")).getByRole("link", { name: "builder/main" }).getAttribute("href"),
-    ).toBe("/sessions/builder/main?group=session");
   });
 
   it("says at a registration's address when it no longer waits", async () => {
     open({ registrations: [registration({ status: "expired" })], sessions: [] });
     expect(await screen.findByRole("heading", { level: 1, name: "Registration" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Approve" })).toBeNull();
-  });
-
-  it("shows an expired registration as expired, with nothing to approve", async () => {
-    open({ registrations: [registration({ status: "expired" })], sessions: [] }, "/sessions");
-    await waitFor(() => expect(card("7KQ2M-X9DPA")).toBeTruthy());
-    const expired = card("7KQ2M-X9DPA");
-    expect(within(expired).getByText("expired")).toBeTruthy();
-    expect(expired.textContent).toContain(absoluteTime("2026-10-27T13:00:00.000Z"));
-    expect(within(expired).queryByRole("button")).toBeNull();
   });
 });

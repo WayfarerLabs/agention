@@ -90,7 +90,8 @@ const apiKeyParts = (person: NamedRef, key: NamedRef, origin: RequestOrigin): Pa
 
 // partsOf reads who an actor is, as the event's parts name them, with the names
 // the event carries as they are now: the operator's, a key's, a passkey's, an
-// agent's and its session's. It answers undefined for a refused key deleted
+// agent's and its session's. It answers undefined when a refused key or an
+// identity's credential row (registration, API key, or passkey) was deleted
 // since, which names no one.
 function partsOf(db: Database, actor: AuditActor): Parts | undefined {
   const anonymous = { actor: undefined, user: undefined, session: undefined };
@@ -143,7 +144,7 @@ function partsOf(db: Database, actor: AuditActor): Parts | undefined {
   }
 }
 
-function identityParts(db: Database, identity: Identity): Parts {
+function identityParts(db: Database, identity: Identity): Parts | undefined {
   const { credential, origin } = identity;
   switch (credential.kind) {
     case "registration": {
@@ -153,7 +154,11 @@ function identityParts(db: Database, identity: Identity): Parts {
            FROM registrations r JOIN sessions s ON s.id = r.session_id
            JOIN agents a ON a.id = s.agent_id WHERE r.id = ?`,
         )
-        .get(credential.registrationId) as { id: number; session: string; agent: string };
+        .get(credential.registrationId) as
+        { id: number; session: string; agent: string } | undefined;
+      if (row === undefined) {
+        return undefined;
+      }
       return {
         actor: {
           user: { uid: `session:${row.id}`, name: `${row.agent}/${row.session}`, type_id: 4 },
@@ -173,9 +178,11 @@ function identityParts(db: Database, identity: Identity): Parts {
       };
     }
     case "api_key": {
-      const key = db.prepare("SELECT name FROM api_keys WHERE id = ?").get(credential.id) as {
-        name: string;
-      };
+      const key = db.prepare("SELECT name FROM api_keys WHERE id = ?").get(credential.id) as
+        { name: string } | undefined;
+      if (key === undefined) {
+        return undefined;
+      }
       return apiKeyParts(
         personOf(db, identity.actor),
         { id: credential.id, name: key.name },
@@ -186,7 +193,10 @@ function identityParts(db: Database, identity: Identity): Parts {
       const person = personOf(db, identity.actor);
       const passkey = db
         .prepare("SELECT name FROM passkeys WHERE id = ?")
-        .get(credential.passkeyId) as { name: string };
+        .get(credential.passkeyId) as { name: string } | undefined;
+      if (passkey === undefined) {
+        return undefined;
+      }
       const session = {
         uid: `browser_session:${credential.id}`,
         credential_uid: `passkey:${credential.passkeyId}`,

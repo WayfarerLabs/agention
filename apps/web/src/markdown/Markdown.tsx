@@ -120,7 +120,7 @@ export function ExternalLink({
 // How a message's text links to one of its own files, by name: where the
 // link goes, and either what opening it in place does, or that it opens in
 // a new tab, or the name it downloads under.
-export type FileLink =
+type FileLink =
   | { href: string; open: () => void }
   | { href: string; newTab: true }
   | { href: string; download: string };

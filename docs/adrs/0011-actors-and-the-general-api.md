@@ -19,7 +19,8 @@ in a header. Scopes, keys, recovery and the store's scope checks stand as ADR 00
 does not serve, which stands, the server may read the request's headers to record that version on
 the session whose approved key signed it; and by
 [ADR 0013](0013-general-api-versions-change-only-between-releases.md): a change to a version no
-release has joins it in place, and only the first change after a release bumps it.
+release has joins it in place, and only the first change after a release bumps it. The agent API
+transition completed in 0.9.0, so `/api/agent` now answers `unsupported_version`.
 
 ## Context
 

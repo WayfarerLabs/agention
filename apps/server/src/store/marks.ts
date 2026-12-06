@@ -14,6 +14,7 @@ import { recordAudit } from "../audit/record.ts";
 import type { Database } from "../database/database.ts";
 import { invalidInput } from "../errors.ts";
 import { authorizeScope, type Identity } from "../identity.ts";
+import { clearsNotified } from "./notified.ts";
 import { statusOnWrite } from "./sessions.ts";
 import type { Store } from "./store.ts";
 import { marksOf, participantsOf } from "./thread-reads.ts";
@@ -28,7 +29,22 @@ import {
 // Marking read, marking unread and archiving move only the caller's own marks
 // on a thread. They write no message, so none of them conflicts with a write,
 // and they wake no one. Each is a write to the thread all the same, so a
-// session's own marks it working while idle (statusOnWrite).
+// session's own marks it working while idle (statusOnWrite), but for its marks
+// on a test thread, which the operator never sees any trace of
+// (statusOnThreadWrite), and which the audit log does not record either.
+
+// statusOnThreadWrite applies a mark's status to the thread's session, as
+// statusOnWrite does, unless the thread is a test thread.
+function statusOnThreadWrite(
+  db: Database,
+  identity: Identity,
+  thread: StoredThread,
+  now: number,
+): void {
+  if (thread.test === 0) {
+    statusOnWrite(db, identity, thread.session_id, {}, now);
+  }
+}
 
 // checkThrough refuses a mark beyond the thread's latest message.
 export function checkThrough(thread: StoredThread, through: number, field?: string): void {
@@ -44,15 +60,15 @@ export function checkThrough(thread: StoredThread, through: number, field?: stri
 // for, inside the caller's transaction, and returns the thread's participants.
 // field names the thread in errors, when it is one of several.
 function readThrough(
-  db: Database,
+  store: Store,
   identity: Identity,
   thread: StoredThread,
   through: number,
   field?: string,
 ): Participants {
   checkThrough(thread, through, field);
-  raiseReadMark(db, identity.actor, thread.id, through);
-  return participantsOf(db, thread);
+  raiseReadMark(store, identity.actor, thread.id, through);
+  return participantsOf(store.db, thread);
 }
 
 // markRead raises the identity's read cursor to through; it never lowers it.
@@ -66,8 +82,8 @@ export function markRead(
   return db.transaction(() => {
     const now = store.clock();
     const thread = authorizeThread(db, identity, "threads:write", target.id, now);
-    const participants = readThrough(db, identity, thread, input.through);
-    statusOnWrite(db, identity, thread.session_id, {}, now);
+    const participants = readThrough(store, identity, thread, input.through);
+    statusOnThreadWrite(db, identity, thread, now);
     return { participants };
   });
 }
@@ -99,7 +115,7 @@ export function markUnread(
       throw invalidInput("from", "is beyond the thread's latest message");
     }
     lowerReadMark(db, identity.actor, thread.id, input.from);
-    statusOnWrite(db, identity, thread.session_id, {}, now);
+    statusOnThreadWrite(db, identity, thread, now);
     return { participants: participantsOf(db, thread) };
   });
 }
@@ -125,14 +141,14 @@ export function openAsksThrough(
 // message (archiveFound), answering the outcome. field names the thread in
 // errors, when it is one of several.
 function archiveThrough(
-  db: Database,
+  store: Store,
   identity: Identity,
   thread: StoredThread,
   through: number,
   field?: string,
 ): { marks: Marks } | { openAsks: number[] } {
   checkThrough(thread, through, field);
-  return archiveFound(db, identity, thread, through);
+  return archiveFound(store, identity, thread, through);
 }
 
 // archiveFound raises the identity's archive mark on a thread found already
@@ -141,13 +157,16 @@ function archiveThrough(
 // before through, archives nothing and returns those asks. Carried on,
 // archiving through the last message another party wrote archives the thread
 // though the identity replied since. Archiving through the message that last
-// notified the operator clears its mark, as reading through it does.
+// notified the operator clears its mark, as reading through it does, and
+// closes its notification on the operator's devices once the transaction
+// commits (notified.ts).
 export function archiveFound(
-  db: Database,
+  store: Store,
   identity: Identity,
   thread: StoredThread,
   through: number,
 ): { marks: Marks } | { openAsks: number[] } {
+  const { db } = store;
   const openAsks = openAsksThrough(db, identity, thread, through);
   if (openAsks.length > 0) {
     return { openAsks };
@@ -160,12 +179,11 @@ export function archiveFound(
        ) AS carried`,
     )
     .get(thread.id, through, identity.actor, thread.last_seq) as { carried: number };
+  clearsNotified(store, identity.actor, thread.id, "archived_seq", carried);
   db.prepare(
     `INSERT INTO thread_marks (actor_id, thread_id, archived_seq) VALUES (?, ?, ?)
      ON CONFLICT (actor_id, thread_id) DO UPDATE
-       SET archived_seq = max(archived_seq, excluded.archived_seq),
-         notified_seq =
-           IIF(notified_seq <= max(archived_seq, excluded.archived_seq), NULL, notified_seq)`,
+       SET archived_seq = max(archived_seq, excluded.archived_seq)`,
   ).run(identity.actor, thread.id, carried);
   return { marks: marksOf(db, identity.actor, thread.id) };
 }
@@ -188,7 +206,7 @@ export function archiveThread(
   return db.transaction(() => {
     const now = store.clock();
     const thread = authorizeThread(db, identity, "threads:write", target.id, now);
-    const outcome = archiveThrough(db, identity, thread, input.through);
+    const outcome = archiveThrough(store, identity, thread, input.through);
     if ("openAsks" in outcome) {
       const [number] = outcome.openAsks;
       throw invalidInput(
@@ -196,12 +214,14 @@ export function archiveThread(
         `ask ${number} is open to you; answer or decline it before archiving`,
       );
     }
-    const status = statusOnWrite(db, identity, thread.session_id, {}, now);
-    recordAudit(store, now, { kind: "identity", identity }, "archiveThread", {
-      thread: threadRef(thread),
-      through: input.through,
-      status,
-    });
+    if (thread.test === 0) {
+      const status = statusOnWrite(db, identity, thread.session_id, {}, now);
+      recordAudit(store, now, { kind: "identity", identity }, "archiveThread", {
+        thread: threadRef(thread),
+        through: input.through,
+        status,
+      });
+    }
     return outcome;
   });
 }
@@ -217,7 +237,7 @@ export function bulkRead(store: Store, identity: Identity, input: BulkMarkInput)
       threads: input.threads.map((target, index) => {
         const field = `threads.${index}`;
         const thread = authorizeThread(db, identity, "threads:write", target.thread_id, now, field);
-        const participants = readThrough(db, identity, thread, target.through, field);
+        const participants = readThrough(store, identity, thread, target.through, field);
         return { thread_id: thread.id, participants };
       }),
     };
@@ -241,7 +261,7 @@ export function bulkArchive(
     input.threads.forEach((target, index) => {
       const field = `threads.${index}`;
       const thread = authorizeThread(db, identity, "threads:write", target.thread_id, now, field);
-      const outcome = archiveThrough(db, identity, thread, target.through, field);
+      const outcome = archiveThrough(store, identity, thread, target.through, field);
       if ("openAsks" in outcome) {
         result.skipped.push({ thread_id: thread.id, open_asks: outcome.openAsks });
       } else {

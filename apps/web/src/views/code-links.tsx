@@ -17,7 +17,7 @@ import { FilterLink, type ListShown } from "./filter-links.tsx";
 // writer declared, never fetched.
 
 // narrowingOf is the filter keeping the threads that name an entry.
-export function narrowingOf(link: CodeLink): Partial<ThreadsView> {
+function narrowingOf(link: CodeLink): Partial<ThreadsView> {
   return "number" in link ? { pull_request: [shortForm(link)] } : { branch: [shortForm(link)] };
 }
 

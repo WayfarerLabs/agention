@@ -202,7 +202,9 @@ it("keeps every secret and all content out of the log", async () => {
   const failing: Sink = {
     kind: "file",
     deliver: async () => {
-      throw Object.assign(new Error("input/output error"), { code: "EIO" });
+      throw Object.assign(new Error(`input/output error at ${directory}: ${marker}`), {
+        code: "EIO",
+      });
     },
     close: async () => undefined,
   };
@@ -219,16 +221,19 @@ it("keeps every secret and all content out of the log", async () => {
     ],
     [failing],
   ]) {
+    if (sinks.includes(failing)) {
+      // Something for the failing sink to fail to deliver, past the others'.
+      issuePasskeyLink(harness.fixture.store, "operator");
+    }
     const dispatcher = new AuditDispatcher(harness.fixture.store, sinks, {
       log: (line) => stderr.push(line),
       retryInterval: 5,
     });
     dispatcher.start();
-    for (
-      let i = 0;
-      i < 200 && stderr.length === 0 && delivered.split("\n").length <= recorded.length;
-      i++
-    ) {
+    const done = sinks.includes(failing)
+      ? () => stderr.some((line) => line.includes("is failing"))
+      : () => stderr.length > 0 || delivered.split("\n").length > recorded.length;
+    for (let i = 0; i < 200 && !done(); i++) {
       await new Promise((resolve) => setTimeout(resolve, 5));
     }
     await dispatcher.stop();
@@ -238,7 +243,10 @@ it("keeps every secret and all content out of the log", async () => {
   expect(stderr.length).toBeGreaterThan(0);
   const written = readFileSync(path.join(directory, "audit.jsonl"), "utf8");
 
-  const sinks = JSON.stringify(harness.fixture.db.prepare("SELECT * FROM audit_sinks").all());
+  const sinkRows = harness.fixture.db.prepare("SELECT * FROM audit_sinks").all();
+  // The failing sink's failure is kept, by its code alone.
+  expect(sinkRows).toContainEqual(expect.objectContaining({ error_code: "EIO" }));
+  const sinks = JSON.stringify(sinkRows);
   for (const text of [...recorded, ...harness.logged, ...stderr, delivered, written, sinks]) {
     expect(text).not.toContain(marker);
     expect(text).not.toContain(topicMarker);

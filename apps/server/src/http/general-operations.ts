@@ -28,13 +28,18 @@ import {
   savedViewNameInput,
   savedViewParams,
   savedViewViewInput,
+  scheduledTest,
+  scheduleTestInput,
   type Scope,
   sessionGroupInput,
   sessionLog,
   sessionLogMark,
   sessionLogMarkInput,
   sessionLogQuery,
+  sessionNames,
+  sessionNamesQuery,
   sessionParams,
+  sessionSummary,
   sessionsPage,
   sessionsQuery,
   sessionStatus,
@@ -73,7 +78,9 @@ import {
   createGroup,
   createSavedView,
   createTag,
+  findSessionNames,
   findThreadNeighbors,
+  getSession,
   listGroupsAndTags,
   listRegistrations,
   listSavedViews,
@@ -94,6 +101,7 @@ import {
   renameTag,
   replaceSavedView,
   revokeRegistration,
+  scheduleTest,
   type SessionTarget,
   sendMessage,
   sessionLog as readLog,
@@ -108,6 +116,7 @@ import {
 } from "../store/index.ts";
 import type { Identity } from "../identity.ts";
 import { grantableScopes, rules } from "../policy.ts";
+import { auditOperations } from "./audit-operations.ts";
 import { draftOperations } from "./draft-operations.ts";
 import { type DescribedSchema, type Declaration, type Operation, operation } from "./operations.ts";
 import { settingsOperations } from "./settings-operations.ts";
@@ -161,10 +170,31 @@ export const waitForSessionThreadsOperation = operation({
     waitForThreads(store, identity, params, query, signal),
 });
 
+// A test message the session schedules to itself, which the server delivers
+// once it is due, so the session can check that messages reach it the way the
+// operator's do.
+export const scheduleTestOperation = operation({
+  name: "scheduleTest",
+  method: "POST",
+  path: "/s/:agent/:session/tests",
+  summary: "Schedule a test message to the session itself, delivered into a test thread",
+  description:
+    "New in version 11 of the general API. The server delivers the message no earlier than " +
+    "due_at and within a minute after it, into the test thread named, or a new one, as a " +
+    "message whose author is a test, which carries no one's authority. Only the session ever " +
+    "sees a test thread.",
+  scope: "threads:write",
+  params: sessionParams,
+  body: scheduleTestInput,
+  response: scheduledTest,
+  handler: ({ store, identity, params, body }) => scheduleTest(store, identity, params, body),
+});
+
 export const sessionOperations = [
   updateSessionOperation,
   listSessionThreadsOperation,
   waitForSessionThreadsOperation,
+  scheduleTestOperation,
 ];
 
 // GeneralOperation is an operation of the general API, which always names the
@@ -236,6 +266,7 @@ export const generalOperationsFor = <SB, SR, TB, TR>(
     scope: "threads:read",
     response: attentionCounts,
     handler: ({ store, identity }) => countAttention(store, identity),
+    olderAnswer: { added: 11, answer: ({ failing_sessions: _, ...counts }) => counts },
   }),
   // The operator's long poll, the agent's waitForThreads across every
   // session. It ends when a message it reports commits, the credential is
@@ -351,6 +382,42 @@ export const generalOperationsFor = <SB, SR, TB, TR>(
     query: sessionsQuery,
     response: sessionsPage,
     handler: ({ store, identity, query }) => listSessions(store, identity, query),
+    // Version 11 added each session's problems.
+    olderAnswer: {
+      added: 11,
+      answer: (page) => ({
+        ...page,
+        agents: page.agents.map((agent) => ({
+          ...agent,
+          sessions: agent.sessions.map(({ problems: _, ...session }) => session),
+        })),
+      }),
+    },
+  }),
+  operation({
+    name: "findSessionNames",
+    method: "GET",
+    path: "/sessions/names",
+    summary:
+      "Find agents and sessions by part of their names, those whose names start with it first",
+    description:
+      "Reaches every agent and session, those the sessions view leaves out of an agent's " +
+      "sessions included. The agent's name and a slash before the text narrow it to that " +
+      "agent's sessions.",
+    scope: "sessions:read",
+    query: sessionNamesQuery,
+    response: sessionNames,
+    handler: ({ store, identity, query }) => findSessionNames(store, identity, query),
+  }),
+  operation({
+    name: "getSession",
+    method: "GET",
+    path: "/s/:agent/:session",
+    summary: "Read a session as the sessions view summarizes it, listed there or not",
+    scope: "sessions:read",
+    params: sessionParams,
+    response: sessionSummary,
+    handler: ({ store, identity, params }) => getSession(store, identity, params),
   }),
   operation({
     name: "readSessionLog",
@@ -639,6 +706,7 @@ export const generalOperationsFor = <SB, SR, TB, TR>(
 
   ...settingsOperations,
   ...draftOperations,
+  ...auditOperations,
 ];
 
 // The general API's operations: every one a client may call. Being in this

@@ -7,11 +7,11 @@ import {
   fsync,
   fsyncSync,
   ftruncateSync,
+  lstatSync,
   openSync,
   readdirSync,
   readSync,
   renameSync,
-  statSync,
   unlinkSync,
   write,
   writeSync,
@@ -190,7 +190,7 @@ export class FileSink implements Sink {
     }
     const today = dayOf(this.#clock());
     if (today !== this.#day) {
-      if (this.#fd === undefined || fstatSync(this.#fd).size > 0) {
+      if (this.#currentHasBytes()) {
         this.#renameCurrent();
         this.#closeCurrent();
         this.#prune();
@@ -200,13 +200,28 @@ export class FileSink implements Sink {
     return this.#fd ?? this.#openCurrent().fd;
   }
 
-  // atItsPath says whether the open file is still the one at the current
-  // file's path.
+  #currentHasBytes(): boolean {
+    try {
+      const stats = lstatSync(this.#current);
+      return stats.isFile() && stats.size > 0;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+        return false;
+      }
+      throw error;
+    }
+  }
+
+  // atItsPath says whether the open file is still the regular file at the
+  // current file's path, never following a symlink.
   #atItsPath(fd: number): boolean {
     let atPath;
     try {
-      atPath = statSync(this.#current);
+      atPath = lstatSync(this.#current);
     } catch {
+      return false;
+    }
+    if (!atPath.isFile()) {
       return false;
     }
     const open = fstatSync(fd);

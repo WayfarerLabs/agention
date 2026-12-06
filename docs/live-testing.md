@@ -35,8 +35,13 @@ disagreement is the finding.
   minute ends; a restart without a sink's option naming its cursor, and `agention audit forget-sink`
   removing it, on a running server too, which stops that sink; the file rotated away by logrotate,
   and the next event starting a new one; a stdout reader that stops reading named as stalled;
-  retention keeping what a sink has not received; and a restore from a backup reusing sequences
-  under new ids (`docs/operator-guide.md` "Backing up").
+  retention keeping what a sink has not received; a restore from a backup reusing sequences under
+  new ids (`docs/operator-guide.md` "Backing up"); and reading the log: Settings' Audit log showing
+  each sink's lag and, while the directory is unwritable, its failure and code, narrowed to a key by
+  Only this credential, and the key's Recent activity, at a phone's width too; and `curl` with a key
+  holding `audit:read` reading `GET /api/audit/events` and `GET /api/audit/sinks`, a key without it
+  refused as not found, and the log's latest sequence unchanged by every read
+  (`docs/operator-guide.md` "Reading it in Agention"; `docs/operator-api.md` "The audit log").
 - **HTTP API** through the real listener: a session's signed requests on the general API (key-signed
   tokens) and the web mount (passkey session and CSRF). The token cases: no token, a signature by
   another key than the one it names, an unknown key, another audience (refused naming the general
@@ -123,7 +128,11 @@ disagreement is the finding.
   restart the session, with no other field changed. Threads named by their numbers across the system
   on every surface: another session's number answering as a number never given, an old web address
   and an older service worker's notification opening their threads, and the operator's search for
-  `#123`.
+  `#123`. `message_test` from an agent on Claude Code: a test message scheduled ahead, the agent
+  carrying on, and the message reaching it through its waiter within a minute of its due time,
+  marked as a test; a test thread named again and a thread that is not one refused; one due while
+  the server is stopped delivered as it starts; and the operator's web UI, API keys, counts,
+  sessions view and notifications showing none of it (`docs/architecture.md` "Test messages").
 - **Generated plugins** on Claude Code and Codex, and the usage skill as an agent actually follows
   it. Codex runs only basic plugin-integration prompts, an operator bound. Grok Build and
   Antigravity run on the operator's machine, signed in to them, by the steps below, until a run
@@ -154,16 +163,23 @@ disagreement is the finding.
   a second agent message before reading sending nothing, and one after reading or archiving the
   thread notifying again; a notification closing on the phone, with Agention open there, once its
   thread is read on the desktop, archived, or settled by its agent, and staying while its thread is
-  still unread and not Settled; a notification opened with a web UI window open focusing it on the
-  thread, and with the API's documentation open beside it, choosing the web UI window; the device
-  list's last-sent time; removing the phone from the desktop and the phone's Settings then saying
-  Stopped; signing the phone out ending its notifications; a view with search on refusing Notify,
-  saying why; and the server's log naming each device by id and push service host, never an
-  endpoint's path (`docs/operator-guide.md` "Notifications"). Apple browsers are untested (no Apple
-  device), and Edge on Windows is unaccepted: on the operator's machine Windows' own push client
-  refused Edge a channel (`edge://push-internals` names the failure), while Chrome there turned on.
-  The tester checks the routes and the server's outbound limits on a loopback instance: an endpoint
-  of an unknown host, a port, user information, or plain HTTP refused when registered, and a send
+  still unread and not Settled; closing elsewhere, with Agention closed on the phone and its web UI
+  loaded there since the upgrade: the phone's notification closing within seconds once its thread is
+  read on the desktop in Chrome, archived, settled by its agent, or left kept by no notifying view
+  by its agent withdrawing the blocking ask that notified, a new blocking ask then notifying again,
+  with no sound on any close, and the browser's own quiet notice, at most, where it was the last
+  notification; a phone whose web UI has not loaded since the upgrade showing nothing new; the same
+  on Chrome on Windows, and on Edge on Windows recorded as its known gap while its push channel
+  fails; a notification opened with a web UI window open focusing it on the thread, and with the
+  API's documentation open beside it, choosing the web UI window; the device list's last-sent time;
+  removing the phone from the desktop and the phone's Settings then saying Stopped; signing the
+  phone out ending its notifications; a view with search on refusing Notify, saying why; and the
+  server's log naming each device by id and push service host, never an endpoint's path
+  (`docs/operator-guide.md` "Notifications"). Apple browsers are untested (no Apple device), and
+  Edge on Windows is unaccepted: on the operator's machine Windows' own push client refused Edge a
+  channel (`edge://push-internals` names the failure), while Chrome there turned on. The tester
+  checks the routes and the server's outbound limits on a loopback instance: an endpoint of an
+  unknown host, a port, user information, or plain HTTP refused when registered, and a send
   following no redirect; real delivery is the operator's acceptance.
 - **Web UI** in a real browser with a virtual WebAuthn authenticator: passkey link and sign-in; the
   operator's passkeys (adding one on this device, renaming, removing, the recent sign-in both need,
@@ -216,89 +232,91 @@ disagreement is the finding.
   from a row, an agent and a group, their names and every chip standing for threads among them, to
   the thread list filtered to them, folding nothing, and from a row's and an agent's stranded flag
   to their stranded threads, a row opening its session and reading its log, a session whose bridge
-  speaks an older general API version than the server's warned of on its row and open beside it, and
-  one whose bridge the server refuses, too old (a plugin from before the general API among them) or
-  too new, marked in red and counted on the Sessions tab, while it runs and holds a credential, and
-  none of it once it has stopped, is revoked or registers with a bridge the server speaks, the
-  general API's sessions read saying the same in `bridge_version` and its attention counts in
-  `refused_bridges`, a refused call's answer unchanged and its last seen unmoved, the Sessions tab's
-  count of registrations waiting falling as they are approved or rejected, their rows atop the
-  agents while any do, the Threads tab's count of unread threads falling as they are read or
-  archived, and the folds kept, on a phone's width too; the operator's session groups and tags: a
-  session's group and an agent's and a session's tags picked from their options, each pick applied
-  at once, by pointer and by the keys, the pickers beside the menu on a wide screen and as a sheet
-  on a phone, the chips that show them in their colors in both color schemes, and Settings' groups
-  and tags, with create, rename, its refusal of a name another group or tag has, recolor, removal,
-  asked first, and the groups' order by their buttons and by dragging, followed by the sessions
-  view; saved views: the list's **Saved views** first in its head, named with the views current, its
-  sheet from the bottom on a phone and as a panel side by side, a view saved, opened in another
-  browser to the same list, its link, Back and a reload behaving as the address's, current with its
-  filters chosen in another order, replaced only once asked, and `g v` opening the sheet from a
-  thread, from Sessions and from Settings, on a phone and side by side; Settings' saved views, with
-  rename, its refusal of a name another view has, and removal, asked first; and a view naming a
-  renamed tag still keeping its threads, and one naming a removed group or tag showing the chip as
-  removed with the list kept narrow; the sessions view's arrangement, grouped by group, by agent and
-  by session, sorted alphabetically, by registration time and manually, each way, no group last, its
-  groups moved in the manual order by their buttons and by dragging, and the arrangement kept in the
-  address through a reload, Back and a shared link; a thread the operator starts there, with the
-  warning for a session not there to see it, and the agent's reply in it; registration approval,
-  with a group and tags picked, rejection, and revocation from past requests and a session's
-  options; diagrams, drawn in light and dark, with their Source toggle, their fallback, and the
-  viewer's gestures, buttons and keys, on a phone's width too; Settings in sections, listed beside
-  the open one on a wide screen and listed first on a phone with each section's way back, with
-  `/passkeys` leading to Passkeys; API keys: one created with each expiry choice, the no-expiry
-  warning and the list's flag, a scope that a chosen one includes shown chosen with it, the secret
-  shown once with Copy and gone once dismissed, nowhere in storage or the address, the list's last
-  use, Revoke asked first, creating and revoking held back without a recent sign-in, and Create held
-  back at 20 live keys, at a phone's width too; and voice set up, with the write-only key shown
-  masked but for its last four characters, what the environment supplies shown read-only, Turn off
-  and Try it; dictation through Chromium's fake microphone and a stub provider, its text at the
-  caret with nothing sent, the microphone and what it says beside Send on a short screen, its
-  failures keeping the recording for a retry, and a recording stopped when the page is hidden, alike
-  in the composer, an ask's own-words field and the new-thread sheet; and Read aloud and Stop, in
-  WebKit too where it installs; a message's copy button, with its details folded and open, and a
-  code block's, from the keyboard and beside a long line; attachments: **Attach**, its menu on a
-  touch device (each item's picker, Escape and a tap elsewhere), a pasted image and a paste carrying
-  text, progress, **Remove**, **Retry** and **Upload again**, **Send** waiting on uploads, a message
-  of files alone, an edit keeping and removing files, a new thread started with files and its sheet
-  cancelled with uploads, each kind of file shown in place, **Show image** and **Show text**, a
-  PDF's tab, **Download**, an `attachment:` link, a missing file, the thread's **Files** fold, and
-  **Storage**, on a phone's width too; and pull requests and branches: a message's one entry and its
-  fold, the thread's fold, a row's one entry, beside its checkbox too, and its mark counting
-  several, each entry leading to the thread list filtered by it, alone from a message or the
-  thread's fold and added to the list on screen from a row, but selecting the row in its place when
-  held by touch, and when tapped while a touch selection is under way, the forge link beside a
-  message's or the fold's entry opening the forge's page in a new tab, and the filter sheet's **Pull
-  request** and **Branch** with their counts, chips, and the address, on a phone's width too; and
-  settled threads: the composer's **Settle the thread**, refused before sending without text and by
-  the server with an ask open, shown at the toggle with the draft kept, and loaded by an edit or a
-  change of answers of a settling message; the message's **Settled the thread**; the thread's head
-  showing the **Settled** flag, who settled it, and when; a row's **Settled** flag and words naming
-  who settled it at 320 pixels across, in both themes; a session's, an agent's, and a group's counts
-  of Settled threads opening them; the filter sheet's **Settled** segment with its counts and chips;
-  and a reply from either party ending Settled; and drafts: a reply with an answer picked, notes,
-  details, **Settle the thread** and a file, written in one browser and finished in another, which
-  then shows it ended; **Saving draft**, **Draft saved** and **Not saved yet** offline and back
-  online; two tabs of one thread, the older offering **Load it** and **Keep mine** and keeping its
-  words until chosen; a new thread's draft kept by **Close** and its session row's pencil; **Discard
-  draft** removing the draft's files; the list's pencil and the filter sheet's **Draft** segment,
-  **Only** finding an archived thread with **Archived** shown and unavailable; drafts a browser kept
-  before the server kept them moved from two browsers; and the copies left unsaved gone after
-  signing out; and holding and reading: a thread holding still while a reply is written, the agent's
-  new messages behind **Show 1 new message**, a draft opened on another device holding what arrived
-  since it was written, showing them with nothing to change and with an answered or revised ask,
-  **Show them** and **Keep writing**, the words that wait moved to an ask, put in the reply and
-  removed, **Send** waiting on them, a send refused for messages waiting and the offer in its place,
-  and **Archive all** through the point; opening a thread and leaving it, a jump to a message's
-  address, and messages arriving or shown reading nothing until the operator acts with them on
-  screen, a wheel, a drag, a tap and typing each reading what is on screen after about a second, a
-  message a scroll never reaches staying unread, a fling past messages reading none, and **Mark
-  read** and `I` on the thread (`docs/operator-guide.md` "Signing in", "Adding it to a phone or a
-  desktop", "Voice", "Attachments" and "Approving agents"; `docs/web-ui.md`). Real-phone passkeys,
-  the web UI added to a phone's home screen and opening standalone, Send above a phone's keyboard
-  while writing, dictation with a real provider, diagrams and their viewer in iOS Safari, what each
-  item of Attach's menu opens on a real phone, holding a row down to select it in Android Chrome,
-  After sending's pick list told at a glance from the thread bar's arrow buttons just below it, its
+  speaks an older general API version than the server's marked with a warning on its row and its
+  agent's header, and one whose bridge the server refuses, too old (a plugin from before the general
+  API among them) or too new, marked with an error there and counted on the Sessions tab, each said
+  in full only once the session is open, while it runs and holds a credential, and none of it once
+  it has stopped, is revoked or registers with a bridge the server speaks, the general API's
+  sessions read saying the same in `bridge_version` and `problems` and its attention counts in
+  `refused_bridges` and `failing_sessions`, a refused call's answer unchanged and its last seen
+  unmoved, the Sessions tab's count of registrations waiting falling as they are approved or
+  rejected, their rows atop the agents while any do, the Threads tab's count of unread threads
+  falling as they are read or archived, and the folds kept, on a phone's width too; the operator's
+  session groups and tags: a session's group and an agent's and a session's tags picked from their
+  options, each pick applied at once, by pointer and by the keys, the pickers beside the menu on a
+  wide screen and as a sheet on a phone, the chips that show them in their colors in both color
+  schemes, and Settings' groups and tags, with create, rename, its refusal of a name another group
+  or tag has, recolor, removal, asked first, and the groups' order by their buttons and by dragging,
+  followed by the sessions view; saved views: the list's **Saved views** first in its head, named
+  with the views current, its sheet from the bottom on a phone and as a panel side by side, a view
+  saved, opened in another browser to the same list, its link, Back and a reload behaving as the
+  address's, current with its filters chosen in another order, replaced only once asked, and `g v`
+  opening the sheet from a thread, from Sessions and from Settings, on a phone and side by side;
+  Settings' saved views, with rename, its refusal of a name another view has, and removal, asked
+  first; and a view naming a renamed tag still keeping its threads, and one naming a removed group
+  or tag showing the chip as removed with the list kept narrow; the sessions view's arrangement,
+  grouped by group, by agent and by session, sorted alphabetically, by registration time and
+  manually, each way, no group last, its groups moved in the manual order by their buttons and by
+  dragging, and the arrangement kept in the address through a reload, Back and a shared link; a
+  thread the operator starts there, with the warning for a session not there to see it, and the
+  agent's reply in it; registration approval, with a group and tags picked, rejection, and
+  revocation of its credential from a session's options; diagrams, drawn in light and dark, with
+  their Source toggle, their fallback, and the viewer's gestures, buttons and keys, on a phone's
+  width too; Settings in sections, listed beside the open one on a wide screen and listed first on a
+  phone with each section's way back, with `/passkeys` leading to Passkeys; API keys: one created
+  with each expiry choice, the no-expiry warning and the list's flag, a scope that a chosen one
+  includes shown chosen with it, the secret shown once with Copy and gone once dismissed, nowhere in
+  storage or the address, the list's last use, Revoke asked first, creating and revoking held back
+  without a recent sign-in, and Create held back at 20 live keys, at a phone's width too; and voice
+  set up, with the write-only key shown masked but for its last four characters, what the
+  environment supplies shown read-only, Turn off and Try it; dictation through Chromium's fake
+  microphone and a stub provider, its text at the caret with nothing sent, the microphone and what
+  it says beside Send on a short screen, its failures keeping the recording for a retry, and a
+  recording stopped when the page is hidden, alike in the composer, an ask's own-words field and the
+  new-thread sheet; and Read aloud and Stop, in WebKit too where it installs; a message's copy
+  button, with its details folded and open, and a code block's, from the keyboard and beside a long
+  line; attachments: **Attach**, its menu on a touch device (each item's picker, Escape and a tap
+  elsewhere), a pasted image and a paste carrying text, progress, **Remove**, **Retry** and **Upload
+  again**, **Send** waiting on uploads, a message of files alone, an edit keeping and removing
+  files, a new thread started with files and its sheet cancelled with uploads, each kind of file
+  shown in place, **Show image** and **Show text**, a PDF's tab, **Download**, an `attachment:`
+  link, a missing file, the thread's **Files** fold, and **Storage**, on a phone's width too; and
+  pull requests and branches: a message's one entry and its fold, the thread's fold, a row's one
+  entry, beside its checkbox too, and its mark counting several, each entry leading to the thread
+  list filtered by it, alone from a message or the thread's fold and added to the list on screen
+  from a row, but selecting the row in its place when held by touch, and when tapped while a touch
+  selection is under way, the forge link beside a message's or the fold's entry opening the forge's
+  page in a new tab, and the filter sheet's **Pull request** and **Branch** with their counts,
+  chips, and the address, on a phone's width too; and settled threads: the composer's **Settle the
+  thread**, refused before sending without text and by the server with an ask open, shown at the
+  toggle with the draft kept, and loaded by an edit or a change of answers of a settling message;
+  the message's **Settled the thread**; the thread's head showing the **Settled** flag, who settled
+  it, and when; a row's **Settled** flag and words naming who settled it at 320 pixels across, in
+  both themes; a session's, an agent's, and a group's counts of Settled threads opening them; the
+  filter sheet's **Settled** segment with its counts and chips; and a reply from either party ending
+  Settled; and drafts: a reply with an answer picked, notes, details, **Settle the thread** and a
+  file, written in one browser and finished in another, which then shows it ended; **Saving draft**,
+  **Draft saved** and **Not saved yet** offline and back online; two tabs of one thread, the older
+  offering **Load it** and **Keep mine** and keeping its words until chosen; a new thread's draft
+  kept by **Close** and its session row's pencil; **Discard draft** removing the draft's files; the
+  list's pencil and the filter sheet's **Draft** segment, **Only** finding an archived thread with
+  **Archived** shown and unavailable; drafts a browser kept before the server kept them moved from
+  two browsers; and the copies left unsaved gone after signing out; and holding and reading: a
+  thread holding still while a reply is written, the agent's new messages behind **Show 1 new
+  message**, a draft opened on another device holding what arrived since it was written, showing
+  them with nothing to change and with an answered or revised ask, **Show them** and **Keep
+  writing**, the words that wait moved to an ask, put in the reply and removed, **Send** waiting on
+  them, a send refused for messages waiting and the offer in its place, and **Archive all** through
+  the point; opening a thread and leaving it, a jump to a message's address, and messages arriving
+  or shown reading nothing until the operator acts with them on screen, a wheel, a drag, a tap and
+  typing each reading what is on screen after about a second, a message a scroll never reaches
+  staying unread, a fling past messages reading none, and **Mark read** and `I` on the thread
+  (`docs/operator-guide.md` "Signing in", "Adding it to a phone or a desktop", "Voice",
+  "Attachments" and "Approving agents"; `docs/web-ui.md`). Real-phone passkeys, the web UI added to
+  a phone's home screen and opening standalone, Send above a phone's keyboard while writing,
+  dictation with a real provider, diagrams and their viewer in iOS Safari, what each item of
+  Attach's menu opens on a real phone, holding a row down to select it in Android Chrome, After
+  sending's pick list told at a glance from the thread bar's arrow buttons just below it, its
   choices read in the phone's own picker, and a photo from the phone read by an agent, with an
   image, a PDF, a video and a text file an agent attached opened in Android Chrome and Windows Edge
   or Chrome, and reading on a real phone, by a fling, a drag, a tap and with the keyboard up, are
@@ -312,8 +330,11 @@ disagreement is the finding.
   the request; a registration's page with its code, what it proposes and its times, its group and
   tags, Approve going on to the session granted and Reject back to the rows, the choice of another
   agent or session folded until asked for, and a button each for the session there is and a new one
-  when the proposed session exists; and a form half filled keeping what it holds, and focus, across
-  that width (`docs/web-ui.md` "The sessions view").
+  when the proposed session exists; a form half filled keeping what it holds, and focus, across that
+  width; and **Find an agent or session**, from `/`, with a screen reader announcing each
+  suggestion's kind, an agent chosen as a chip and taken out by `Backspace`, and a session past the
+  500 its agent's rows list opening with its credential and Revoke, beside the rows and on a phone's
+  page (`docs/web-ui.md` "The sessions view").
 
 ## Layers to cross-check
 

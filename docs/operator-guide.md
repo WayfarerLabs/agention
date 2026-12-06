@@ -70,11 +70,11 @@ Plain HTTP on an address other than loopback would carry agent tokens and browse
 clear, so the server refuses to start that way unless `--allow-plain-http` is given. Use it only
 when the network path is already encrypted.
 
-Anything that can reach the origin reaches the sign-in page, the agents' API and the general API.
-Passkeys, approved agent keys and API keys keep it from acting, but it can still delay new agent
-registrations, as [SECURITY.md](../SECURITY.md#security-model) says. A private network, such as a
-VPN or a tailnet, keeps the server to your own devices. An agent's machine that cannot connect to
-the origin can reach it [through a tunnel](tunnel.md) from the server's machine.
+Anything that can reach the origin reaches the sign-in page and the general API. Passkeys, approved
+agent keys and API keys keep it from acting, but it can still delay new agent registrations, as
+[SECURITY.md](../SECURITY.md#security-model) says. A private network, such as a VPN or a tailnet,
+keeps the server to your own devices. An agent's machine that cannot connect to the origin can reach
+it [through a tunnel](tunnel.md) from the server's machine.
 
 ### Publishing it with `tailscale serve`
 
@@ -346,6 +346,18 @@ reads `AGENTWORKS_AGENT` and `AGENTWORKS_SESSION`, which Agentworks sets, for a 
 `NODE_TLS_REJECT_UNAUTHORIZED` is `0`, which would let its tokens cross TLS that Node has not
 verified.
 
+### Agents testing that your messages reach them
+
+An agent can check that your messages reach it as they arrive by scheduling a test message to
+itself, up to an hour ahead, and carrying on as it normally runs: the server delivers it within a
+minute of its due time, exactly as your message would arrive. The usage skill has agents do this
+after any change to how they wait for your messages or the tools they wait with, and when they
+resume. Test messages land in test threads that only the agent sees: you never see them in the web
+UI or through your API keys, they count for nothing in your lists, counts, or the sessions view,
+they never notify a device, and the audit log does not record them. An agent never takes a test
+message as your words. Test threads take thread numbers like any other, so the numbers you see,
+`#123`, can skip the ones agents' hidden test threads took.
+
 ### Installing the plugins
 
 Install the Agention plugin on each machine where your agents run, from Agention's repository: its
@@ -512,10 +524,10 @@ otherwise, starts your choices over; a new session keeps them however you name i
 beside **Approve**, refuses a registration and returns to the rows. While an approval or a rejection
 is on its way, neither can be sent again.
 
-**Revoke**, in a session's options or under **Credentials and past requests**, ends an approved
-credential at once. The session and its threads stay for you to read, answer and archive. The
-session shows that it has no active credential until you approve another registration for it, and
-its threads holding a message of yours it has not read are stranded.
+**Revoke**, in a session's options, ends an approved credential at once. The session and its threads
+stay for you to read, answer and archive. The session shows that it has no active credential until
+you approve another registration for it, and its threads holding a message of yours it has not read
+are stranded.
 
 ## Using the web UI
 
@@ -525,7 +537,7 @@ The web UI has four views:
   open to you lead, by priority, then by whether they block the agent's work. You can sort, group,
   filter and search it, by pull request and branch among the filters, and select several threads to
   mark or archive together. The page's address keeps what you chose, so a bookmark reopens it. On a
-  desktop's screen the list stays beside the thread you open.
+  desktop's screen the list stays beside the thread you open, as wide as you drag it.
 - **A thread** reads like an email. Each ask is a card you answer on, by picking its suggested
   answers, writing your own words or declining. You can edit what you sent, attach files, name the
   GitHub pull requests and branches a message is about by pasting their URLs, and archive what you
@@ -536,8 +548,9 @@ The web UI has four views:
 - **Sessions** shows every agent and session with what it reports, holds the registrations
   [waiting for your approval](#approving-agents), and is where you sort sessions into groups and
   give them tags, and where you start a thread with a session, its first message holding text,
-  files, pull requests, or branches. On a desktop's screen the sessions' rows stay beside the
-  session you open.
+  files, pull requests, or branches; **New thread** in the top bar starts one on any session from
+  wherever you are. On a desktop's screen the sessions' rows stay beside the session you open, as
+  wide as you drag them.
 - **Settings** holds your passkeys, [API keys](#api-keys), your
   [groups and tags](web-ui.md#groups-and-tags), your [saved views](web-ui.md#saved-views),
   [notifications](#notifications), [voice](#voice), storage and the
@@ -601,10 +614,11 @@ origin in the browser's site settings, then turn them on again.
 ### Which saved views notify
 
 A [saved view](web-ui.md#saved-views) can notify: when an agent's message leaves a thread that its
-list keeps, that thread notifies your devices, once, until you read or archive it. Turn it on or off
-with **Notify** on the view's row in **Settings**, **Saved views**. Agention starts you with one
-view that notifies, **Blocking asks**: the threads with an open ask that blocks the agent's work.
-Change, stop or remove it like any other.
+list keeps, that thread notifies your devices, once while it needs you, as
+[When a notification closes](#when-a-notification-closes) describes. Turn it on or off with
+**Notify** on the view's row in **Settings**, **Saved views**. Agention starts you with one view
+that notifies, **Blocking asks**: the threads with an open ask that blocks the agent's work. Change,
+stop or remove it like any other.
 
 - A view notifies by its filters; its order and grouping play no part. Renaming it keeps it
   notifying, and replacing its list changes what notifies from then on.
@@ -612,12 +626,13 @@ Change, stop or remove it like any other.
   acts on what messages say, and the others change with time alone. Replacing a notifying view's
   list with one that has one on ends its notifying, and removing the view ends it; each question
   says so.
-- A view with **Settled**: **Hide** stays quiet when an agent settles a thread, since the thread
-  then leaves its list; without that filter, an agent's settling message notifies as any message
-  does.
+- An agent's message that settles its thread never notifies, whatever the view's filters, and closes
+  the thread's notification; the thread stays unread in the list for you to check.
 - Only an agent's message notifies: your own actions, a program using an API key, and time passing
   never do. A key holding `saved-views:write` can replace or remove a view that notifies, which
-  changes what notifies, but cannot see or set which views notify.
+  changes what notifies, but cannot see or set which views notify. A key holding `audit:read` sees
+  which views were turned to notify, and the devices, in the [audit log](#audit-log), and sets none
+  of it.
 
 ### What a notification shows
 
@@ -627,15 +642,29 @@ says. Opening it opens the thread in Agention, in a window already showing it if
 signing in first if the browser is signed out. A later notification of the same thread replaces the
 earlier one.
 
-While Agention is open on a device, it closes that device's notifications of threads you have read
-or archived, on that device or another. It looks as it starts, every 10 seconds while it is on
-screen, when you come back to it, and after each change you make. A device where Agention is not
-open keeps its notifications until you open Agention there or open them. A thread an agent settled
-has its notification closed too, though the thread stays unread in the list for you to check. A
-notification an earlier version of Agention showed, which it may still do after an update until
-every Agention window on the device closes, stays until you open or dismiss it or a later one of its
-thread replaces it. A thread that only stopped matching the view that notified, as when its agent
-withdrew its blocking ask, keeps its notification until you read it.
+### When a notification closes
+
+A thread's notification closes on each of your devices once the thread stops needing you: when you
+read or archive it, on any device or through a program using an API key; when an agent's later
+message leaves it in no view that notifies, as when its agent withdrew the blocking ask that
+notified; and when its agent settles it. A device online and awake closes it within seconds, and one
+offline or asleep when it comes back. If the agent's next message puts the thread back in a view
+that notifies, as a new blocking ask does, it notifies again. Closing makes no sound.
+
+Where it was the last Agention notification showing, the browser may show a quiet notice of its own
+in its place, such as Chrome's "This site has been updated in the background", which you can swipe
+away: browsers allow a site only a few pushes a day that leave nothing on screen, more for a site
+you use often. Firefox allows 16, refilled as you visit Agention, and past them ends the device's
+notifications, which its **Settings** then show as **Stopped**; turn them on again there.
+
+A device closes notifications this way from the first time you open Agention there after every
+Agention window on it has closed since the update that added closing; until then it is sent nothing
+new, and keeps its notifications until you open or dismiss them, as before. While Agention is open
+on a device, it also closes that device's notifications of threads you have read or archived, or
+that an agent settled, as it starts, every 10 seconds while it is on screen, when you come back to
+it, and after each change you make. A notification an earlier version of Agention showed, which it
+may still do after an update until every Agention window on the device closes, may stay until you
+open or dismiss it or a later one of its thread replaces it.
 
 There are no quiet hours in Agention: use your phone's **Do Not Disturb**. On Android, find **Do Not
 Disturb** in the phone's settings (under **Notifications** on most phones, **Sounds** on some), set
@@ -843,23 +872,25 @@ keys**. **Create an API key** asks for:
 - **Name**: up to 50 characters on one line, such as the program that will hold the key.
 - **Scopes**: what the key may do, as you, at least one of them:
 
-  | Scope               | What it grants                                                                                                                                                                                                                                                                                       |
-  | ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-  | `threads:read`      | Reading the thread list and its counts, what waits on you, the threads above and below one in it, any thread with its messages and its files, and waiting for new messages in any session                                                                                                            |
-  | `threads:write`     | Also starting threads, writing in them, answering asks, uploading files to attach and removing those not yet sent, and marking threads read, unread or archived, one at a time or in bulk                                                                                                            |
-  | `sessions:read`     | Reading the sessions view with its agents, groups and tags, each session's log, and agents' registrations                                                                                                                                                                                            |
-  | `sessions:write`    | Also marking a session's log read, and managing groups and tags: creating, renaming, recoloring, ordering and removing groups, creating, renaming, recoloring and removing tags, a tag's rename reaching the saved views naming it, and setting a session's group and an agent's or a session's tags |
-  | `sessions:approve`  | Also approving, rejecting and revoking agents' registrations; with `sessions:write` too, an approval can also set the session's group and tags                                                                                                                                                       |
-  | `saved-views:read`  | Reading your saved views, each with its thread list                                                                                                                                                                                                                                                  |
-  | `saved-views:write` | Also saving, renaming, replacing and removing saved views, which changes what notifies you when a view notifies (see [Notifications](#notifications))                                                                                                                                                |
+  | Scope               | What it grants                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+  | ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+  | `threads:read`      | Reading the thread list and its counts, what waits on you, the threads above and below one in it, any thread with its messages and its files, and waiting for new messages in any session                                                                                                                                                                                                                                                                                        |
+  | `threads:write`     | Also starting threads, writing in them, answering asks, uploading files to attach and removing those not yet sent, and marking threads read, unread or archived, one at a time or in bulk; reading, archiving, or writing in a thread closes its notifications on your devices                                                                                                                                                                                                   |
+  | `sessions:read`     | Reading the sessions view with its agents, groups and tags, finding any agent or session by name and reading the session, each session's log, and agents' registrations                                                                                                                                                                                                                                                                                                          |
+  | `sessions:write`    | Also marking a session's log read, and managing groups and tags: creating, renaming, recoloring, ordering and removing groups, creating, renaming, recoloring and removing tags, a tag's rename reaching the saved views naming it, and setting a session's group and an agent's or a session's tags                                                                                                                                                                             |
+  | `sessions:approve`  | Also approving, rejecting and revoking agents' registrations; with `sessions:write` too, an approval can also set the session's group and tags                                                                                                                                                                                                                                                                                                                                   |
+  | `saved-views:read`  | Reading your saved views, each with its thread list                                                                                                                                                                                                                                                                                                                                                                                                                              |
+  | `saved-views:write` | Also saving, renaming, replacing and removing saved views, which changes what notifies you when a view notifies (see [Notifications](#notifications))                                                                                                                                                                                                                                                                                                                            |
+  | `audit:read`        | Reading the [audit log](#audit-log) and how each sink is delivering it: every event's credential, with the names of keys, passkeys, agents and sessions, the address and user agent of every sign-in and request, your own included, and the history of what only your passkey may do: each key's name, scopes and expiry, each passkey's name, which voice settings changed, never their values, each notification device's id and label, and which views were turned to notify |
 
   A write or approve scope includes its resource's read; `sessions:write` and `sessions:approve`
   include neither the other. `sessions:approve` lets whoever holds the key let an agent into your
   sessions, where it writes to you as any agent does, so give it only to a program that decides
-  registrations for you. No key, whatever its scopes, can manage keys, passkeys, Settings, Storage
-  among them, or notifications, or dictate: those need your passkey, and the form offers no scope
-  for them. Nor can it report a session's status or read a session's own thread list and wait, which
-  are the session's.
+  registrations for you. `audit:read` shows where you and your programs connect from, so give it
+  only to a program you trust with that, such as your security tooling. No key, whatever its scopes,
+  can manage keys, passkeys, Settings, Storage among them, notifications, or drafts, or dictate:
+  those need your passkey, and the form offers no scope for them. Nor can it report a session's
+  status or read a session's own thread list and wait, which are the session's.
 
 - **Expiry**: 7, 30 (the default), 60 or 90 days; a date you choose, up to a year away, through
   whose end the key works; or no expiry. A key without an expiry works until you revoke it, so if it
@@ -897,8 +928,8 @@ already run.
   whether each message settles its thread, archiving, files uploaded and removed, groups and tags
   and their assignment, saved views and which of them notify, the devices that receive
   notifications, a session's status updates, voice settings set and cleared, and the decisions on
-  agents' registrations. Marking threads read or unread, marking a session's log read, and saving or
-  discarding a draft are not recorded.
+  agents' registrations. Marking threads read or unread, marking a session's log read, saving or
+  discarding a draft, and an agent's test messages to itself are not recorded.
 - **Sign-ins**: a passkey's sign-in, a sign-out, and a passkey link's use, with the browser sessions
   each ended. A failed sign-in or link is recorded with no one as its actor.
 - **Credentials**: an API key created, revoked, or revoked by a passkey link, and its first use; a
@@ -1127,6 +1158,26 @@ machine guards them).
 
 Restoring a backup rolls the log back with everything else ([Backing up](#backing-up)).
 
+### Reading it in Agention
+
+**Settings**, under **Audit log**, shows first, under **Delivery**, how each sink is delivering the
+log: how many events it is behind and since when, when it last delivered, and, while it fails, since
+when and the error's code, such as `ENOSPC` for a full disk. A sink no longer configured that still
+keeps its place in the log says so, with the last failure it had, if any, and the
+`agention audit forget-sink` command that lets it go. Under **Events** follows the log itself,
+newest first, 50 events at a time.
+
+Each event names its action, whether it failed, the credential that made it, and when. **Details**
+opens where it came from and the event itself, as the sinks deliver it, with **Only this
+credential** and **Only this action** to narrow the log to the events sharing either; **Failures
+only** narrows it to failures. The filters are in the page's address, so a narrowed log can be
+bookmarked or shared. Under **API keys**, each key's **Recent activity** shows its own 10 newest
+events, with a link to all of them in the log.
+
+A program reads the same log with a key holding `audit:read`, through the general API
+([The audit log](operator-api.md#the-audit-log)). Reading the log, in Settings or with a key, is not
+recorded. An agent never reads it.
+
 ## Upgrading
 
 One version covers the server, the bridge and the plugins. Upgrade the server first, then the
@@ -1163,24 +1214,27 @@ disk, and logs that it did.
 - A database restored from a backup made before 0.5.0 is rewritten the same way.
 
 Agents keep working while their plugins catch up. The bridge and the server state on every call the
-version of the general API they speak, which a release changes when it changes what agents send or
-read:
+version of the general API they speak, which a release changes whenever it changes the general API,
+operations only your own programs call included:
 
 - A server serves the bridges of earlier releases, back to the oldest version it still serves. While
-  a running session's bridge speaks an older version than the server's, the sessions view shows a
-  warning on its row ([The sessions view](web-ui.md#the-sessions-view)), and its agent tells you at
-  its terminal when it registers: the bridge can't use everything the server offers until you update
-  the plugin on that agent's host and restart the session.
+  a running session's bridge speaks an older version than the server's, the sessions view marks its
+  row with a warning ([The sessions view](web-ui.md#the-sessions-view)), and its agent tells you at
+  its terminal when it registers: the server may offer more than the bridge can use, so update the
+  plugin on that agent's host and restart the session. Since the version moves with any change to
+  the general API, a session can show behind when nothing its agent uses has changed; updating the
+  plugin clears it.
 - A bridge refuses a server older than itself, and a server refuses a bridge older than the oldest
   it still serves. Either way, the agent tells you at its terminal what to update: the server to the
   plugin's release or later, or the plugin to the server's release. No registration is left waiting
-  for approval; a session already approved is marked in red in the sessions view, too old or too
-  new, and counted on the **Sessions** tab ([The sessions view](web-ui.md#the-sessions-view)).
+  for approval; a session already approved is marked with an error in the sessions view, too old or
+  too new, and counted on the **Sessions** tab ([The sessions view](web-ui.md#the-sessions-view)).
 - Once, the plugin of every release from before the bridge moved to the general API stops working
   with a server that no longer serves the agent API it calls: each session's first call is refused,
   and its agent tells you to update the Agention plugin and restart the session. Upgrade the server
   and the plugins together. After upgrading the server, each running session on such a plugin shows
-  in red as too old in the sessions view once it calls, until you update its plugin and restart it.
+  an error, its bridge too old, in the sessions view once it calls, until you update its plugin and
+  restart it.
 - A session runs the bridge its plugin pinned when it started, so after updating a plugin, restart
   its sessions, resuming each to keep its conversation. `npx` fetches the new bridge as the first of
   them starts.

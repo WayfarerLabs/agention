@@ -15,11 +15,12 @@ executed or fetched", in its trust model, and "so no content makes the browser f
 message text stays inert, and files load only as attachments, under that ADR's rules. Its sessions
 view's tab counting the sessions with unread updates is superseded: a navigation badge counts only
 what its own tab lets the operator clear, so the Sessions tab counts the registrations waiting for
-approval and the Threads tab the unread threads, as [docs/architecture.md](../architecture.md) "Web
-UI" and [The web UI](../web-ui.md) describe; each session's row still marks its unread updates. Its
-"No push" and "history is retained" are narrowed for the audit log by [ADR 0006](0006-audit-log.md):
-the server delivers that log to the sinks the operator configures, and removes its events after
-their retention. Its "No push" is superseded for the operator by
+approval and sessions with an error problem (such as a refused bridge), and the Threads tab counts
+the unread threads, as [docs/architecture.md](../architecture.md) "Web UI" and
+[The web UI](../web-ui.md) describe; each session's row still marks its unread updates. Its "No
+push" and "history is retained" are narrowed for the audit log by [ADR 0006](0006-audit-log.md): the
+server delivers that log to the sinks the operator configures, and removes its events after their
+retention. Its "No push" is superseded for the operator by
 [ADR 0008](0008-web-push-to-the-operator.md): the server notifies the operator's devices through Web
 Push to the web UI when a saved view that notifies matches an agent's message; it still reaches an
 agent only when the agent checks. Its "A thread's status only rolls up its asks and is no lifecycle"
@@ -28,7 +29,13 @@ message, either party's, settles it, a claim any later message ends. Its two mou
 only its own kind of credential", and the operator's start of a thread having "no place for asks or
 a topic", are superseded by [ADR 0011](0011-actors-and-the-general-api.md): one general API serves
 agents' sessions and the operator's programs, one authorization policy decides what each credential
-reaches, and the general API refuses the operator's asks and topic.
+reaches, and the general API refuses the operator's asks and topic. Its "Roles follow the direction
+of attention", that the operator is always the audience, and its "Read and archive marks, and
+optimistic concurrency", that the operator's declines are the one write whose request id the server
+makes, are each qualified by [ADR 0015](0015-test-messages.md) with one bounded exception: a
+session's own hidden test thread, whose audience is the session's test actor, into which the
+server's delivery pass writes the test messages the session scheduled to itself, each with a request
+id the server makes.
 
 ## Context
 
@@ -275,10 +282,11 @@ machine, while TLS, the `Host` header and its tokens still name the origin, so a
 connect to the server can still be reached from the server's machine.
 
 Agent machines run whatever bridge their plugin pins, so bridges of several releases talk to one
-server. Every agent request and answer states the agent API version it speaks, a missing one meaning
-the first; a bridge refuses a server older than itself and the server a bridge outside the versions
-it serves, each saying what the operator upgrades, so a mismatch fails loudly instead of losing
-fields. Agent routes only grow between versions, and a gate runs every released bridge against them.
+server. Every request and answer on the general API states the general API version it speaks; a
+bridge refuses a server older than itself and the server refuses a bridge outside the versions it
+serves (including older bridges calling the retired agent API), each saying what the operator
+upgrades, so a mismatch fails loudly instead of losing fields. General API versions only change
+between releases, and a gate runs every released bridge against the server.
 
 ### Distribution: generated agent plugins
 

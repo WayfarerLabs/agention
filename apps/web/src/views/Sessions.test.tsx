@@ -168,43 +168,19 @@ describe("the sessions view's draft marks", () => {
 });
 
 describe("the sessions view", () => {
-  it("shows the registrations waiting, each agent's sessions, then the past requests, folded", async () => {
-    serveRegistrations([
-      registration(),
-      registration({
-        id: 2,
-        code: "WE26Z-8SH11",
-        status: "approved",
-        decided_at: time,
-        granted: { agent: "builder", session: "main", credential_active: true },
-      }),
-    ]);
+  it("shows the registrations waiting, then each agent's sessions, reading only those waiting", async () => {
+    serveRegistrations([registration()]);
     await open([agent("builder", [sessionSummary()])]);
     await screen.findByRole("link", { name: /^Registration 7KQ2M-X9DPA for / });
     expect(screen.getAllByRole("heading", { level: 2 }).map((each) => each.textContent)).toEqual([
       "Waiting for approval",
       "Agents",
-      "Credentials and past requests",
     ]);
-    const past = screen.getByRole("button", { name: "Credentials and past requests" });
-    expect(past.getAttribute("aria-expanded")).toBe("false");
-    expect(screen.queryByRole("article", { name: "Registration WE26Z-8SH11" })).toBeNull();
-    // Folded, they are not loaded.
-    const statuses = () =>
-      api.callsTo("GET", "/registrations").map((call) => call.url.searchParams.get("status"));
-    expect(new Set(statuses())).toEqual(new Set(["pending"]));
-    await clickFold(past);
-    await screen.findByRole("article", { name: "Registration WE26Z-8SH11" });
-    expect(statuses()).toContain(null);
-    // Opened again in this browser, they stay unfolded.
-    cleanup();
-    renderAt("/sessions");
-    await screen.findByRole("article", { name: "Registration WE26Z-8SH11" });
     expect(
-      screen
-        .getByRole("button", { name: "Credentials and past requests" })
-        .getAttribute("aria-expanded"),
-    ).toBe("true");
+      new Set(
+        api.callsTo("GET", "/registrations").map((call) => call.url.searchParams.get("status")),
+      ),
+    ).toEqual(new Set(["pending"]));
   });
 
   it("is what /registrations shows, the page agents' registrations name", async () => {
@@ -455,27 +431,39 @@ describe("the sessions view", () => {
     expect(statusAge("spare")).toBeUndefined();
   });
 
-  it("says on a session's row how its bridge stands with the server, and nothing while it is current", async () => {
-    const standings = ["behind", "too_old", "too_new", "current", undefined] as const;
+  it("marks each row with a problem in its worst problem's tone, rolled up on its agent, with no notice", async () => {
+    const behind = { kind: "bridge_behind", severity: "warning" } as const;
+    const tooOld = { kind: "bridge_too_old", severity: "error" } as const;
     await open([
-      agent(
-        "builder",
-        standings.map((standing, index) =>
-          sessionSummary({
-            session: `s${index}`,
-            ...(standing === undefined ? {} : { bridge_version: standing }),
-          }),
-        ),
-      ),
+      agent("builder", [
+        sessionSummary({ session: "s0", problems: [behind] }),
+        sessionSummary({ session: "s1", problems: [tooOld] }),
+        sessionSummary({ session: "s2" }),
+      ]),
+      agent("reviewer", [sessionSummary({ session: "s3", problems: [behind] })]),
     ]);
-    // Each session's notices, by their tone, each a direct child of its row.
-    const tones = standings.map((_, index) =>
-      Array.from(row(`s${index}`).querySelectorAll(":scope > .notice")).map((notice) =>
-        ["warning", "danger"].filter((tone) => notice.classList.contains(tone)),
-      ),
-    );
-    expect(tones).toEqual([[["warning"]], [["danger"]], [["danger"]], [], []]);
-    expect(row("s3").querySelector(".notice")).toBeNull();
+    // Each row's problem mark, by its tone.
+    const marked = (session: string) =>
+      Array.from(row(session).querySelectorAll(".session-head .mark:is(.warning, .danger)")).map(
+        (mark) => mark.className,
+      );
+    expect(["s0", "s1", "s2", "s3"].map(marked)).toEqual([
+      ["mark warning"],
+      ["mark danger"],
+      [],
+      ["mark warning"],
+    ]);
+    // An agent's header counts its sessions with a problem, in the worst's
+    // tone.
+    const rolledUp = (name: string) =>
+      Array.from(bar(header(name)).querySelectorAll(".mark:is(.warning, .danger)")).map((mark) => [
+        mark.className,
+        mark.querySelector(':scope > span[aria-hidden="true"]')?.textContent,
+      ]);
+    expect(rolledUp("builder")).toEqual([["mark danger", "2"]]);
+    expect(rolledUp("reviewer")).toEqual([["mark warning", "1"]]);
+    // What each problem costs and its fix show only in the open session.
+    expect(document.querySelector(".session-row .notice")).toBeNull();
   });
 
   it("follows a header's chip to its threads, folding nothing, and folds by the chevron", async () => {
@@ -590,6 +578,29 @@ describe("folded by group", () => {
     // sessions' below those.
     expect(within(inBilling).getAllByRole("heading", { level: 4 })).toHaveLength(2);
     expect(within(inBilling).getAllByRole("heading", { level: 5 })).toHaveLength(2);
+  });
+
+  it("marks a group's head with how many of its sessions have a problem, in the worst's tone", async () => {
+    const tooNew = { kind: "bridge_too_new", severity: "error" } as const;
+    const behind = { kind: "bridge_behind", severity: "warning" } as const;
+    await open([
+      agent("builder", [
+        sessionIn(billing, "main", 1, { problems: [tooNew] }),
+        sessionIn(undefined, "side", 1, { problems: [behind] }),
+        sessionIn(archive, "old", 1),
+      ]),
+      agent("reviewer", [sessionIn(billing, "main", 1, { problems: [behind] })]),
+    ]);
+    const problemMarks = (name: string) =>
+      Array.from(bar(groupHeader(name)).querySelectorAll(".mark:is(.warning, .danger)")).map(
+        (mark) => [
+          mark.className,
+          mark.querySelector(':scope > span[aria-hidden="true"]')?.textContent,
+        ],
+      );
+    expect(problemMarks("Group Billing")).toEqual([["mark danger", "2"]]);
+    expect(problemMarks("No group")).toEqual([["mark warning", "1"]]);
+    expect(problemMarks("Group archive")).toEqual([]);
   });
 
   it("rolls up each group from the sessions it holds, Blocked on its head alone", async () => {

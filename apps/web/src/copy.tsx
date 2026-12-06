@@ -7,7 +7,7 @@ import { Icon } from "./icons.tsx";
 // How long a copy's confirmation shows before the control reverts.
 const copiedFor = 2_000;
 
-export interface Copying {
+interface Copying {
   // How the last copy went: copied, briefly, or refused, until the next try.
   outcome: "copied" | "refused" | undefined;
   copy(text: string): void;

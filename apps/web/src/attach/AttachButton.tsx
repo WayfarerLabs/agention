@@ -1,5 +1,5 @@
 import { type ChangeEvent, type RefObject, useRef, useState } from "react";
-import { MenuItem, OptionsMenu } from "../components.tsx";
+import { MenuItem, OptionsMenu } from "../OptionsMenu.tsx";
 import { Icon, type IconName } from "../icons.tsx";
 import { useMedia } from "../media.ts";
 import type { DraftFiles } from "./attach.ts";

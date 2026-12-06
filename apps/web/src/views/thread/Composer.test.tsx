@@ -22,7 +22,7 @@ import {
   threadAnswer,
   threadSummary,
 } from "../../test-support.tsx";
-import { afterSendingChoice, archiveAfterSendingChoice, goBackChoice } from "./Composer.tsx";
+import { afterSendingChoice, archiveAfterSendingChoice, goBackChoice } from "./AfterSending.tsx";
 import { autoAdvanceChoice } from "./neighbor-thread.ts";
 import { endOfList } from "./leaving.ts";
 import {
@@ -2585,7 +2585,7 @@ describe("where sending goes", () => {
     expect(after().value).toBe("stay");
     fireEvent.change(textBox(), { target: { value: "Noted." } });
     fireEvent.click(sendButton());
-    await screen.findByRole("status");
+    await within(screen.getByRole("region", { name: "Reply" })).findByRole("status");
     expect(where()).toBe(path);
     cleanup();
     renderAt(path);

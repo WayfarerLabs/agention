@@ -197,7 +197,11 @@ export class DraftHolder<D extends AnyDraft> {
         leave: () => this.#leave(),
         online: () => {
           if (this.#state.status.kind === "pending") {
-            this.#scheduleSave(0);
+            if (this.#dirty) {
+              this.#scheduleSave(0);
+            } else {
+              void this.#fetch({ onFailure: true });
+            }
           }
         },
         restored: () => this.#restored(),
@@ -500,7 +504,7 @@ export class DraftHolder<D extends AnyDraft> {
           window.dispatchEvent(new Event(changeLanded));
         }
       } else if (outcome.kind === "conflict") {
-        await this.#fetch({ during: true });
+        await this.#fetch({ during: true, onFailure: true });
       } else {
         // A save with no answer may have landed all the same.
         if (outcome.kind === "failed") {
@@ -554,6 +558,12 @@ export class DraftHolder<D extends AnyDraft> {
     // A send that may yet land still needs a save to spend it, which the
     // page's copy names meanwhile.
     if (this.#dirty) {
+      if (this.#stopped) {
+        if (this.#keepCopy() && !this.#holding) {
+          void this.#place.saveGone(this.#csrf());
+        }
+        return;
+      }
       this.#out.set({ status: { kind: "saving" } });
       this.#keepCopy();
       this.#scheduleSave(owedDelay);
@@ -566,36 +576,56 @@ export class DraftHolder<D extends AnyDraft> {
   // #fetch reads the server's draft and meets it, unless a save or a send is
   // under way, whose answer meets it instead: from that save itself (during).
   // While a discard is on its way no read is met, but for the one the
-  // discard itself asks for once refused (ofDiscard).
-  async #fetch({ known = false, during = false, ofDiscard = false } = {}): Promise<void> {
+  // discard itself asks for once refused (ofDiscard). It reports whether the
+  // read matched one of this page's own saves in doubt.
+  async #fetch({
+    known = false,
+    during = false,
+    ofDiscard = false,
+    onFailure = false,
+  } = {}): Promise<boolean> {
+    const startedLearned = this.#learned;
+    const startedChanges = this.#changes;
     let read: DraftRead;
     try {
       read = await readDraft(this.#key, known ? this.#base : undefined);
-    } catch {
-      if (!this.#ready) {
-        this.#out.set({ status: { kind: "pending", why: "offline", failure: undefined } });
+    } catch (failure) {
+      const stillWaiting =
+        onFailure &&
+        (this.#state.status.kind === "saving" || this.#state.status.kind === "pending") &&
+        (during || this.#saving === undefined) &&
+        (ofDiscard || this.#operation === undefined) &&
+        this.#learned === startedLearned &&
+        this.#changes === startedChanges;
+      if (!this.#stopped && (!this.#ready || stillWaiting)) {
+        this.#out.set({ status: { kind: "pending", why: "offline", failure } });
+        if (this.#dirty) {
+          this.#keepCopy();
+        }
       }
-      return;
+      return false;
     }
     // An answer older than what the page has learned since it was asked, as
     // when a save, a send, or a discard answered first, says nothing new.
     if (read.revision < this.#learned) {
-      return;
+      return false;
     }
     if (this.#operation?.kind === "discard" && !ofDiscard) {
       this.#readWhileDiscarding = true;
-      return;
+      return false;
     }
     if (
       !this.#stopped &&
       (during || ofDiscard || (this.#saving === undefined && this.#operation === undefined))
     ) {
-      this.#meet(read);
+      return this.#meet(read);
     }
+    return false;
   }
 
-  // #meet compares the page's draft with the server's.
-  #meet(read: DraftRead): void {
+  // #meet compares the page's draft with the server's, returning true when it
+  // recovered one of this page's own saves in doubt.
+  #meet(read: DraftRead): boolean {
     const first = !this.#hasRead;
     this.#hasRead = true;
     this.#learn(read.revision);
@@ -630,7 +660,7 @@ export class DraftHolder<D extends AnyDraft> {
         this.#out.set({ status: { kind: "saving" } });
         this.#scheduleSave(0);
       }
-      return;
+      return true;
     }
     const notLanded = { sends: this.#notLanded, sent: this.#notLandedTook };
     if (sentFrom(notLanded, read)) {
@@ -638,7 +668,7 @@ export class DraftHolder<D extends AnyDraft> {
       const left = leftAfterSend(this.#state.draft, notLanded.sent as D);
       if (isEmptyDraft(left)) {
         this.#adopt(read, this.#empty(), undefined, []);
-        return;
+        return false;
       }
       this.#base = read.revision;
       this.#live = false;
@@ -647,19 +677,19 @@ export class DraftHolder<D extends AnyDraft> {
       this.#out.replaced(left);
       this.#keepCopy();
       this.#scheduleSave(0);
-      return;
+      return false;
     }
     // The first read of a page holding nothing of its own is simply what it
     // opens with, which replaces what a page that showed meanwhile shows.
     if (first && !unconfirmed) {
       this.#adopt(read, (read.draft as D | undefined) ?? this.#empty(), undefined, []);
-      return;
+      return false;
     }
     if (status.kind === "conflict") {
       if (read.revision !== status.revision) {
         this.#out.set({ status: { ...status, theirs: read.draft, revision: read.revision } });
       }
-      return;
+      return false;
     }
     if (read.revision === this.#base) {
       this.#live = read.live;
@@ -671,7 +701,7 @@ export class DraftHolder<D extends AnyDraft> {
         this.#out.set({ status: { kind: "saving" } });
         this.#scheduleSave(first ? 0 : saveDelay);
       }
-      return;
+      return false;
     }
     const mine = this.#state.draft;
     const theirs = read.draft as D | undefined;
@@ -699,6 +729,7 @@ export class DraftHolder<D extends AnyDraft> {
       }
       this.#out.set({ status: { kind: "conflict", theirs, revision: read.revision } });
     }
+    return false;
   }
 
   // #adopt takes the server's draft, or what the page holds when the two are
@@ -843,7 +874,7 @@ export class DraftHolder<D extends AnyDraft> {
       // The send ended nothing: the draft the server holds is newer than the
       // page's, which meets it afresh with what is left of its own.
       this.#out.set({ status: { kind: "saving" } });
-      void this.#fetch();
+      void this.#fetch({ onFailure: true });
       return;
     }
     this.#base = standing.revision;
@@ -923,11 +954,11 @@ export class DraftHolder<D extends AnyDraft> {
   // saves at the revision the discard left; refused because the draft changed
   // elsewhere, the page meets the newer one, removing nothing; unanswered,
   // what the page holds, empty or not, saves later in the discarded draft's
-  // place. While a send or another discard is on its way it is refused,
-  // changing nothing, since the operator's choice was made of words that
-  // operation may yet end.
+  // place. While a send, another discard, or an unresolved conflict stands
+  // it is refused, changing nothing, since the operator must resolve the
+  // conflict or let the in-flight operation settle first.
   async discard(): Promise<"discarded" | "conflict" | "failed" | "refused"> {
-    if (this.#operation !== undefined) {
+    if (this.#operation !== undefined || this.#conflict) {
       return "refused";
     }
     this.#begin("discard");
@@ -956,11 +987,28 @@ export class DraftHolder<D extends AnyDraft> {
     }
     if (outcome.kind === "conflict") {
       // The discard's operation lasts until the page has met the newer draft.
-      await this.#fetch({ ofDiscard: true });
+      const own = await this.#fetch({ ofDiscard: true, onFailure: true });
+      if (own) {
+        const kept = new Set(uploadsOf(this.#state.draft));
+        for (const upload of uploadsOf(discarded)) {
+          if (!kept.has(upload)) {
+            this.#out.removing.add(upload);
+          }
+        }
+      }
       this.#end("discard");
+      if (this.#stopped && this.#dirty && this.#keepCopy()) {
+        void this.#place.saveGone(this.#csrf());
+      }
       return "conflict";
     }
     this.#end("discard");
+    if (this.#stopped) {
+      if (this.#dirty && this.#keepCopy()) {
+        void this.#place.saveGone(this.#csrf());
+      }
+      return "failed";
+    }
     this.#out.set({ status: { kind: "pending", why: "offline", failure: outcome.failure } });
     this.#keepCopy();
     return "failed";

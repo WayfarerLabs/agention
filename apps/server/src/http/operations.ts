@@ -2,7 +2,7 @@ import type { HttpBindings } from "@hono/node-server";
 import type { Scope } from "@wayfarerlabs/agention-api";
 import type { ApiSchema } from "@wayfarerlabs/agention-api/json-schemas";
 import type { Context, Hono } from "hono";
-import { refusedActivity } from "../audit/actions.ts";
+import { refusedActivity, type SinkKind } from "../audit/actions.ts";
 import type { FailureRecorder } from "../audit/record.ts";
 import { ApiError } from "../errors.ts";
 import { holds, type Identity, scopeRefused } from "../identity.ts";
@@ -104,17 +104,32 @@ export interface OperationInput<P, Q, B> {
 }
 
 // The server's configuration the operations read, beside the store: the voice
-// settings its environment supplies, the transcription provider's client, and
-// its push public key, base64url, which a browser subscribes with.
+// settings its environment supplies, the transcription provider's client, its
+// push public key, base64url, which a browser subscribes with, and the kinds
+// of the audit sinks it delivers to.
 export interface Services {
   voiceEnvironment: VoiceEnvironment;
   transcription: TranscriptionProvider;
   pushPublicKey: string;
+  auditSinks: readonly SinkKind[];
 }
 
-// Operation is a declaration with the handler that answers it.
+// What an answer to a request stating a version of the general API older than
+// the one that added to it leaves out: added is the version that added, and
+// answer the answer less what it added (CONTRIBUTING.md "The general API").
+// The declared response describes the server's own version, which the
+// documentation shows.
+export interface OlderAnswer<R> {
+  added: number;
+  answer(answer: R): unknown;
+}
+
+// Operation is a declaration with the handler that answers it, and, for an
+// operation whose answer a later version of the general API added to, what an
+// answer to an older version leaves out (OlderAnswer).
 export interface Operation extends Declaration {
   handler(input: OperationInput<unknown, unknown, unknown>): unknown;
+  olderAnswer?: OlderAnswer<unknown>;
 }
 
 interface Definition<P, Q, B, R> {
@@ -131,6 +146,7 @@ interface Definition<P, Q, B, R> {
   // schema: value is never set, and only carries the type.
   response: DescribedSchema<R> | (BytesAnswer & { readonly value?: R });
   handler(input: OperationInput<P, Q, B>): NoInfer<R> | Promise<NoInfer<R>>;
+  olderAnswer?: OlderAnswer<NoInfer<R>>;
 }
 
 // operation declares an operation, typing its handler by its schemas: it
@@ -158,6 +174,10 @@ export interface MountOptions<E extends IdentityEnv = IdentityEnv> {
   authenticate: (c: Context<E>) => Identity | Promise<Identity>;
   // Where a refusal of a known API key is recorded.
   recordFailure: FailureRecorder;
+  // The version of the general API a request states, which its answer is
+  // in: the general API's own check reads it (requireGeneralApi), and the web
+  // mount's is always the server's, since the server serves its own web UI.
+  version: (c: Context<E>) => number;
 }
 
 // addOperations adds a route for each operation to a mount. Each
@@ -255,5 +275,11 @@ async function answer<E extends IdentityEnv>(
     dropConnection: outgoing === undefined ? undefined : () => outgoing.destroy(),
     refused: (error) => recordRefusal(options.recordFailure, each, identity, error, false),
   });
-  return isBytes(each.response) ? (result as Response) : c.json(result);
+  if (isBytes(each.response)) {
+    return result as Response;
+  }
+  const older = each.olderAnswer;
+  return c.json(
+    older === undefined || options.version(c) >= older.added ? result : older.answer(result),
+  );
 }

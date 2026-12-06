@@ -176,6 +176,7 @@ describe("the declarations", () => {
 // A valid body for each operation taking one, against what the fixture holds.
 const bodies: Record<string, unknown> = {
   updateSession: { state: "working" },
+  scheduleTest: { delay_seconds: 0 },
   createThread: { request_id: "a-1", title: "t" },
   startThread: { request_id: "o-1", title: "t", text: "m" },
   sendMessage: { request_id: "m-1", seen_through: 1, text: "m" },
@@ -331,6 +332,7 @@ describe("the store work of an operation", () => {
         auth: randomBytes(16).toString("base64url"),
       },
       label: "Chrome on Android",
+      can_close: false,
     });
   });
 

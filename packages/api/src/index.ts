@@ -1,5 +1,6 @@
 export * from "./api-keys.ts";
 export * from "./attention.ts";
+export * from "./audit.ts";
 export * from "./bounds.ts";
 export * from "./code-links.ts";
 export * from "./drafts.ts";
@@ -20,6 +21,7 @@ export * from "./saved-views.ts";
 export * from "./scopes.ts";
 export * from "./sessions.ts";
 export * from "./settings.ts";
+export * from "./test-messages.ts";
 export * from "./text.ts";
 export * from "./thread-lists.ts";
 export * from "./threads.ts";

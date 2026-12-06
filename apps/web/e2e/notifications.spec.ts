@@ -4,15 +4,17 @@
 // cannot click one, so: the page's pushManager is stubbed with subscriptions
 // the server accepts (an endpoint of a known push service and real P-256
 // keys); a push is delivered to the real worker through Chromium's DevTools
-// protocol, and what the worker asks showNotification to show is recorded;
-// and a click is dispatched in the worker with the notification it showed,
-// its focus() and openWindow(), which a click from script may not run, being
-// recorded too. The message the worker posts to a window, and the page's
-// handling of it, are real. The notifications the page lists to close are
-// stubbed in its storage, and the threads' state it closes them by is the
-// server's. Settings' switch and device list, the Notify
-// switch in Saved views, and the questions of Replace and Remove for a view
-// that notifies run as they are.
+// protocol, and what the worker asks showNotification to show is recorded,
+// which is what it then lists by tag and closes on a close push; and a click
+// is dispatched in the worker with the notification it showed, its focus()
+// and openWindow(), which a click from script may not run, being recorded
+// too. The message the worker posts to a window, the page's handling of it,
+// and the page's question whether the worker closes notifications, are
+// real. The notifications the page lists to close are stubbed in its
+// storage, and the threads' state it closes them by is the server's.
+// Settings' switch and device list, the Notify switch in Saved views, and
+// the questions of Replace and Remove for a view that notifies run as they
+// are.
 // cspell:ignore serviceworker
 
 import type { BrowserContext, Page, Worker } from "@playwright/test";
@@ -169,20 +171,58 @@ async function worker(on: BrowserContext = context): Promise<Worker> {
 }
 
 // recordNotifications has the context's worker record what it shows rather
-// than show it, which the headless shell refuses.
+// than show it, which the headless shell refuses, and list and close what
+// it showed, by tag, a later one of a tag replacing an earlier, as a browser
+// does.
 async function recordNotifications(on: BrowserContext): Promise<void> {
   await (
     await worker(on)
   ).evaluate(() => {
-    const held = globalThis as { shownByTest?: { title: string; options: NotificationOptions }[] };
+    interface Shown {
+      title: string;
+      options: NotificationOptions;
+    }
+    const held = globalThis as { shownByTest?: Shown[]; showingByTest?: Shown[] };
     if (held.shownByTest === undefined) {
       held.shownByTest = [];
+      held.showingByTest = [];
       ServiceWorkerRegistration.prototype.showNotification = (title, options = {}) => {
         held.shownByTest?.push({ title, options });
+        held.showingByTest = [
+          ...(held.showingByTest ?? []).filter((each) => each.options.tag !== options.tag),
+          { title, options },
+        ];
         return Promise.resolve();
       };
+      ServiceWorkerRegistration.prototype.getNotifications = (filter = {}) =>
+        Promise.resolve(
+          (held.showingByTest ?? [])
+            .filter((each) => filter.tag === undefined || each.options.tag === filter.tag)
+            .map(
+              (each) =>
+                ({
+                  ...each.options,
+                  title: each.title,
+                  close: () => {
+                    held.showingByTest = (held.showingByTest ?? []).filter(
+                      (other) => other !== each,
+                    );
+                  },
+                }) as unknown as Notification,
+            ),
+        );
     }
   });
+}
+
+// showingNow gives the tags and messages of what the worker shows now, in the
+// order it showed them.
+async function showingNow(on: BrowserContext = context) {
+  return (await worker(on)).evaluate(() =>
+    (
+      (globalThis as { showingByTest?: { options: NotificationOptions }[] }).showingByTest ?? []
+    ).map(({ options }) => [options.tag, (options.data as { seq?: number } | undefined)?.seq]),
+  );
 }
 
 // deliverPush delivers a push of this data to the context's service worker,
@@ -305,7 +345,12 @@ test("this device turns on and off from Settings, listed with its label", async 
   await page.goto("/settings/notifications");
   await expect(thisDevice()).not.toBeChecked();
   await expect(settings().getByText("No device receives notifications.")).toBeVisible();
+  // Turning on states what the active worker says: that it closes notifications.
+  const turnedOn = page.waitForRequest(
+    (request) => new URL(request.url()).pathname === "/api/web/notifications/devices",
+  );
   await thisDevice().click();
+  expect((await turnedOn).postDataJSON()).toMatchObject({ can_close: true });
   await expect(thisDevice()).toBeChecked();
   await expect(settings().getByText("On", { exact: true })).toBeVisible();
   const row = settings().getByRole("article", { name: /^Device Chrome on Linux$/ });
@@ -349,9 +394,14 @@ test("a device removed from another browser shows as stopped once this one start
   await expect(settings().getByRole("article", { name: /^Device Chrome on Linux$/ })).toBeVisible();
 });
 
-// A push of builder/main's thread as the server sends it.
-const pushOf = (id: number, thread: number, title: string, why: string) => ({
+// A push of builder/main's thread as the server sends it, of the message
+// given or else of a message later than every one pushed before: the worker
+// keeps the highest message of each thread it showed, and shows none at or
+// below it.
+let pushed = 0;
+const pushOf = (id: number, thread: number, title: string, why: string, seq = ++pushed) => ({
   thread_id: id,
+  seq,
   title,
   why,
   // Old format (agention#218): the fields older service workers read.
@@ -372,7 +422,7 @@ test("a push shows the thread's number and title and why, tagged with the thread
         body: "Open ask",
         tag: `#${deploy}`,
         renotify: true,
-        data: { thread_id: deploy, shown_at: expect.any(Number) },
+        data: { thread_id: deploy, seq: 1, shown_at: expect.any(Number) },
         icon: "/icons/192.png",
       },
     ]);
@@ -387,6 +437,58 @@ test("a push shows the thread's number and title and why, tagged with the thread
   // What the worker cannot read shows something all the same.
   await deliverPush(page, { title: "no thread" });
   await expect.poll(async () => (await shown()).map((each) => each.title)).toContain("Agention");
+});
+
+test("a close push closes the thread's notification of its message or older, and leaves a newer one", async () => {
+  await page.goto("/settings/notifications");
+  await expect(thisDevice()).toBeChecked();
+  await recordNotifications(context);
+  // The messages this test pushes, past every one pushed before and after it.
+  const base = pushed;
+  pushed += 20;
+  // What earlier tests showed is put away.
+  await (
+    await worker()
+  ).evaluate(() => {
+    (globalThis as { showingByTest?: unknown[] }).showingByTest = [];
+  });
+  const generic = async () => (await shown()).filter((each) => each.title === "Agention").length;
+  const genericBefore = await generic();
+  await deliverPush(page, pushOf(deploy, 1, "Deploy approval", "blocking", base + 2));
+  await deliverPush(page, pushOf(release, 2, "Release notes", "open", base + 5));
+  await expect.poll(() => showingNow()).toContainEqual([`#${release}`, base + 5]);
+  await deliverPush(page, { type: "close", thread_id: deploy, seq: base + 2 });
+  await expect.poll(() => showingNow()).toEqual([[`#${release}`, base + 5]]);
+
+  // An older close leaves a newer notification.
+  await deliverPush(page, { type: "close", thread_id: release, seq: base + 4 });
+  await deliverPush(page, pushOf(deploy, 1, "Deploy approval", "blocking", base + 3));
+  await expect
+    .poll(() => showingNow())
+    .toEqual([
+      [`#${release}`, base + 5],
+      [`#${deploy}`, base + 3],
+    ]);
+
+  // A close that arrives first leaves its notification closed once it comes.
+  await deliverPush(page, { type: "close", thread_id: release, seq: base + 7 });
+  await deliverPush(page, pushOf(release, 2, "Release notes", "open", base + 7));
+  await deliverPush(page, pushOf(deploy, 1, "Deploy approval", "blocking", base + 4));
+  await expect.poll(() => showingNow()).toEqual([[`#${deploy}`, base + 4]]);
+
+  // A lower close after a higher one leaves the higher kept: a notification
+  // between them never shows.
+  await deliverPush(page, { type: "close", thread_id: deploy, seq: base + 10 });
+  await deliverPush(page, { type: "close", thread_id: deploy, seq: base + 8 });
+  await deliverPush(page, pushOf(deploy, 1, "Deploy approval", "blocking", base + 9));
+  await deliverPush(page, pushOf(release, 2, "Release notes", "open", base + 11));
+  await expect.poll(() => showingNow()).toEqual([[`#${release}`, base + 11]]);
+  const between = (await shown()).filter(
+    (each) => (each.data as { seq?: number } | undefined)?.seq === base + 9,
+  );
+  expect(between).toEqual([]);
+  // No close showed anything of its own.
+  expect(await generic()).toBe(genericBefore);
 });
 
 test("a click opens its thread in a web UI window, passing over the API's documentation", async () => {

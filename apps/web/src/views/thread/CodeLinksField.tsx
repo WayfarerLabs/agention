@@ -14,7 +14,7 @@ import {
   useState,
 } from "react";
 import { Icon } from "../../icons.tsx";
-import { composing } from "../../keyboard.tsx";
+import { cancelOnEscape, plain } from "../../keyboard.tsx";
 import { useRemoveFocus } from "../../remove-focus.ts";
 import type { CodeLinks } from "./writer.ts";
 
@@ -31,7 +31,7 @@ import type { CodeLinks } from "./writer.ts";
 
 // What the form and its control share: the draft's lists and a way to change
 // them, whether the form is open, and where focus goes.
-export interface CodeLinksControl {
+interface CodeLinksControl {
   links: CodeLinks;
   change: (update: <L extends CodeLinks>(current: L) => L) => void;
   open: boolean;
@@ -145,10 +145,6 @@ export function CodeLinksField({
     setProblem(undefined);
     button.current?.focus();
   };
-  // A plain key, and not an input method's while it composes text, whose
-  // Enter commits what it composed and whose Escape cancels it.
-  const plain = (event: KeyboardEvent) =>
-    !composing(event) && !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey;
   // Enter in the field adds rather than submitting the form the field sits
   // in, and Escape anywhere in this form closes it alone, not the sheet or
   // the composer around it.
@@ -156,13 +152,6 @@ export function CodeLinksField({
     if (plain(event) && event.key === "Enter") {
       event.preventDefault();
       add();
-    }
-  };
-  const escape = (event: KeyboardEvent) => {
-    if (plain(event) && event.key === "Escape") {
-      event.preventDefault();
-      event.stopPropagation();
-      close();
     }
   };
   const remove = (index: number) => {
@@ -187,7 +176,7 @@ export function CodeLinksField({
           className="code-links-form"
           role="group"
           aria-labelledby={`${id}-label`}
-          onKeyDown={escape}
+          onKeyDown={cancelOnEscape(close)}
         >
           <label id={`${id}-label`} htmlFor={`${id}-input`}>
             Pull request or branch

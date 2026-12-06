@@ -80,6 +80,7 @@ async function requests(): Promise<Record<string, Call>> {
       undefined,
     ],
     updateSession: ["POST", "/s/builder/main/status", { state: "working" }],
+    scheduleTest: ["POST", "/s/builder/main/tests", { delay_seconds: 60 }],
     listSessionThreads: ["GET", "/s/builder/main/threads", undefined],
     waitForSessionThreads: ["GET", "/s/builder/main/wait?wait=0", undefined],
     listThreads: ["GET", "/threads", undefined],
@@ -132,6 +133,8 @@ async function requests(): Promise<Record<string, Call>> {
       },
     ],
     listSessions: ["GET", "/sessions", undefined],
+    findSessionNames: ["GET", "/sessions/names?search=builder/m", undefined],
+    getSession: ["GET", "/s/builder/main", undefined],
     readSessionLog: ["GET", "/s/builder/main/updates", undefined],
     markSessionLogRead: ["POST", "/s/builder/main/updates/read", { through: 0 }],
     listGroupsAndTags: ["GET", "/groups-and-tags", undefined],
@@ -216,6 +219,8 @@ async function requests(): Promise<Record<string, Call>> {
       { revision: 0, draft: { title: "d", text: "", detail: "", files: [] } },
     ],
     discardNewThreadDraft: ["POST", "/s/builder/main/draft/discard", { revision: 0 }],
+    listAuditEvents: ["GET", "/audit/events", undefined],
+    listAuditSinks: ["GET", "/audit/sinks", undefined],
   };
 }
 
@@ -239,6 +244,7 @@ const granting: Record<Scope, Scope[]> = {
   "notifications:write": ["notifications:write"],
   "drafts:read": ["drafts:read", "drafts:write"],
   "drafts:write": ["drafts:write"],
+  "audit:read": ["audit:read"],
 };
 
 // paced moves the clock on by the time a key's budget, or a session key's
@@ -425,6 +431,7 @@ describe("the general API", () => {
       "sessions:approve",
       "saved-views:read",
       "saved-views:write",
+      "audit:read",
     ]);
     const listed = (await harness.web("GET", "/keys")).body as ApiKeyList;
     expect(listed.grantable_scopes).toEqual(grantable);
@@ -451,11 +458,13 @@ describe("the general API", () => {
       unread_threads: 1,
       pending_registrations: 1,
       refused_bridges: 0,
+      failing_sessions: 0,
     });
     expect((await harness.web("GET", "/attention")).body).toEqual({
       unread_threads: 1,
       pending_registrations: 1,
       refused_bridges: 0,
+      failing_sessions: 0,
     });
     const sessionsOnly = await harness.createKey(["sessions:read"]);
     expect(codeOf(await harness.operator(sessionsOnly.secret, "GET", "/attention"))).toBe(

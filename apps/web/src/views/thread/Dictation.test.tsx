@@ -8,6 +8,7 @@ import {
   message,
   operatorMessage,
   type Reply,
+  voiceOn,
 } from "../../test-support.tsx";
 import { recordingByteLimit } from "../../voice/Dictation.tsx";
 import {
@@ -20,19 +21,6 @@ import {
 } from "./thread-test-support.tsx";
 
 let page: ThreadPageTest;
-
-const voiceOn = {
-  voice: {
-    on: true,
-    base_url: "https://api.openai.com/v1",
-    model: "gpt-transcribe",
-    prompt: null,
-    key: "set",
-    key_ending: "c3dE",
-    from_environment: [],
-    invalid: false,
-  },
-};
 
 beforeEach(() => {
   page = new ThreadPageTest();

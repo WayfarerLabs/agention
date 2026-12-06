@@ -10,14 +10,8 @@ import {
   useLayoutEffect,
   useRef,
 } from "react";
-import {
-  type FoldLevel,
-  PathParts,
-  placeOf,
-  SettledMark,
-  Tags,
-  ThreadTitle,
-} from "../../components.tsx";
+import { PathParts, placeOf, SettledMark, Tags, ThreadTitle } from "../../components.tsx";
+import type { FoldLevel } from "../../Fold.tsx";
 import {
   absenceOf,
   absenceWords,
@@ -100,7 +94,7 @@ function MessageCount({ unread, total }: { unread: number; total: number }) {
       icon="unread"
       label={`${unread} of ${plural(total, "message")} unread`}
       shown={`${unread}/${total}`}
-      accent
+      tone="accent"
     />
   ) : (
     <Mark icon="read" label={`${plural(total, "message")} read`} shown={total} />

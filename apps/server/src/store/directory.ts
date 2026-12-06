@@ -83,17 +83,36 @@ export function sessionActorId(db: Database, sessionId: number): number {
   return row.id;
 }
 
+// testActorId answers a session's test actor, the author of the test messages
+// it schedules to itself, creating it the first time.
+export function testActorId(db: Database, sessionId: number): number {
+  const row = db
+    .prepare(
+      `INSERT INTO actors (test_session_id) VALUES (?)
+       ON CONFLICT (test_session_id) DO UPDATE SET test_session_id = excluded.test_session_id
+       RETURNING id`,
+    )
+    .get(sessionId) as { id: number };
+  return row.id;
+}
+
 // The names of an actor, as a join through its session and agent, or its
-// person, reads them: a person's name, or a session's and its agent's.
+// person, reads them: a person's name, or a session's and its agent's; and
+// whether it is a session's test actor, which has no name of its own.
 export interface ActorNames {
   person: string | null;
   agent: string | null;
   session: string | null;
+  test: number;
 }
 
-// authorFrom names an actor from its names as the API shows it: a person by
-// name, otherwise a session by its agent and session names.
-export function authorFrom({ person, agent, session }: ActorNames): Author {
+// authorFrom names an actor from its names as the API shows it: a session's
+// test actor as a test, a person by name, otherwise a session by its agent and
+// session names.
+export function authorFrom({ person, agent, session, test }: ActorNames): Author {
+  if (test === 1) {
+    return { kind: "test" };
+  }
   return person !== null
     ? { kind: "person", name: person }
     : { kind: "session", agent: agent ?? "", session: session ?? "" };
@@ -103,7 +122,8 @@ export function authorFrom({ person, agent, session }: ActorNames): Author {
 export function authorOf(db: Database, actorId: number): Author {
   const row = db
     .prepare(
-      `SELECT g.name AS agent, s.name AS session, p.name AS person
+      `SELECT g.name AS agent, s.name AS session, p.name AS person,
+         a.test_session_id IS NOT NULL AS test
        FROM actors a
        LEFT JOIN sessions s ON s.id = a.session_id
        LEFT JOIN agents g ON g.id = s.agent_id

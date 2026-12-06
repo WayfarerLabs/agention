@@ -1,4 +1,5 @@
 import type { ErrorBody } from "@wayfarerlabs/agention-api";
+import { AnswerTooLargeError } from "./errors.ts";
 
 // The most a tool's text may take, in bytes of UTF-8 JSON, so that every
 // agent host passes it to the model whole: Codex keeps about 48,000 bytes of
@@ -29,30 +30,43 @@ function listOf(answer: unknown, field: string): unknown[] | undefined {
   return Array.isArray(list) ? list : undefined;
 }
 
-// answerThatFits asks for a page and keeps the answer within the cap. An
-// answer over it first leaves out its thread's roll-up. While the answer is
-// still over the cap, it asks again for half as many elements as the smaller
-// of the last page size and what the answer held, down to one, so the agent
-// always gets a page and its cursor always moves forward, and the asking ends
-// even if a server ignores the page size. An answer still over the cap at one
-// element leaves out its largest text.
+// answerThatFits asks for a page and keeps the answer within the cap. If a
+// multi-element page exceeds the raw HTTP response bound (AnswerTooLargeError),
+// it halves the page size and retries before failing. An answer over the tool
+// cap first leaves out its thread's roll-up. While the answer is still over
+// the cap, it asks again for half as many elements as the smaller of the last
+// page size and what the answer held, down to one, so the agent always gets a
+// page and its cursor always moves forward, and the asking ends even if a
+// server ignores the page size. An answer still over the cap at one element
+// leaves out its largest text.
 export async function answerThatFits(
   limit: number,
   field: string,
   ask: (limit: number) => Promise<unknown>,
 ): Promise<unknown> {
   let pageSize = limit;
-  let answer = withinCapFirst(await ask(pageSize));
-  while (!fits(answer)) {
+  for (;;) {
+    let raw: unknown;
+    try {
+      raw = await ask(pageSize);
+    } catch (error) {
+      if (error instanceof AnswerTooLargeError && pageSize > 1) {
+        pageSize = Math.floor(pageSize / 2);
+        continue;
+      }
+      throw error;
+    }
+    const answer = withinCapFirst(raw);
+    if (fits(answer)) {
+      return answer;
+    }
     const count = listOf(answer, field)?.length ?? 0;
     const smaller = Math.floor(Math.min(count, pageSize) / 2);
     if (smaller < 1) {
       return leaveOutText(answer);
     }
     pageSize = smaller;
-    answer = withinCapFirst(await ask(pageSize));
   }
-  return answer;
 }
 
 // The fields of a thread's answer that roll up the pull requests and branches

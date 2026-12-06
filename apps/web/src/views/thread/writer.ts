@@ -122,7 +122,7 @@ export interface Draft extends CodeLinks {
 
 // Why each of the composer's boxes, and its settling, cannot be sent as it
 // stands, if it cannot.
-export interface DraftProblems {
+interface DraftProblems {
   text?: string;
   detail?: string;
   settles?: string;
@@ -226,7 +226,7 @@ export function withoutAnswer(staged: Staged | undefined, ask: number): Staged |
 // ForDraft gives the revision of the draft a write is sent from, which the
 // write ends, for the write's request id, which the draft it ends keeps
 // (DraftHolder.forSend).
-export type ForDraft = (requestId: string) => Promise<number>;
+type ForDraft = (requestId: string) => Promise<number>;
 
 // What a write says, without the fields the writer adds.
 export type WriteContent = Omit<
@@ -551,18 +551,15 @@ export function useWriter(target: ThreadTarget, onWritten: (reached?: number) =>
       }
       attempt.current.seenThrough = seenThrough;
       const { requestId } = attempt.current;
-      // A draft whose revision is in doubt and cannot be read refuses the
-      // write, which fails as any other would.
-      let draftRevision: number;
-      try {
-        draftRevision = await forDraft(requestId);
-      } catch (error) {
-        setFailure(error);
-        return { failed: error };
-      }
+      // Hold pending across async draft fencing as well as the POST so
+      // send-guards (navigation shortcuts, settle checkbox, dictation) stay
+      // locked while the send is underway.
       setPending(true);
       setFailure(undefined);
       try {
+        // A draft whose revision is in doubt and cannot be read refuses the
+        // write, which fails as any other would.
+        const draftRevision = await forDraft(requestId);
         const done = await request<WebWriteResult>("POST", threadPath(id, "/messages"), {
           csrf,
           body: {

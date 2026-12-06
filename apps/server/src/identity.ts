@@ -1,4 +1,10 @@
-import { holdsScope, type Scope, scopes } from "@wayfarerlabs/agention-api";
+import {
+  generalApi,
+  generalApiAddedIn,
+  holdsScope,
+  type Scope,
+  scopes,
+} from "@wayfarerlabs/agention-api";
 import type { Database } from "./database/database.ts";
 import {
   agentUnauthenticated,
@@ -34,8 +40,10 @@ export type Method = "passkey" | "api_key" | "signed_request";
 // The request an identity's call arrived as: the peer's address when it is
 // known and usable, the user agent cut to 256 code units, the method, the
 // routed path and the route's pattern, the mount, which the audit log names
-// as the API's service, and the server's own origin, which a sign-in's event
-// names as the service signed in to.
+// as the API's service, the server's own origin, which a sign-in's event
+// names as the service signed in to, and the general API version a request
+// on the general API states, which decides what its answers leave out; the
+// web mount always speaks the server's own version.
 export interface RequestOrigin {
   ip: string | undefined;
   userAgent: string | undefined;
@@ -44,6 +52,7 @@ export interface RequestOrigin {
   route: string;
   service: "web" | "api";
   serverOrigin: string;
+  generalApiVersion?: number | undefined;
 }
 
 // What an identity may act on: every session or the listed ones, and the
@@ -314,4 +323,15 @@ export function sessionScope(identity: Identity): { all_sessions: number; sessio
   return sessions === "all"
     ? { all_sessions: 1, session_ids: "[]" }
     : { all_sessions: 0, session_ids: JSON.stringify(sessions) };
+}
+
+// seesTests says whether the identity sees test threads and their messages:
+// only a session does, and only its own, which authorization holds, through
+// a version of the general API that has them (generalApiAddedIn). The
+// operator never does, through any credential.
+export function seesTests(identity: Identity): boolean {
+  return (
+    identity.actorType === "session" &&
+    (identity.origin.generalApiVersion ?? generalApi.version) >= generalApiAddedIn.testMessages
+  );
 }

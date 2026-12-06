@@ -23,6 +23,7 @@ export const scope = z.enum([
   "notifications:write",
   "drafts:read",
   "drafts:write",
+  "audit:read",
 ]);
 export type Scope = z.infer<typeof scope>;
 
@@ -38,10 +39,11 @@ const scopeGrants: Record<Scope, string> = {
     "messages and files, and wait for new messages.",
   "threads:write":
     "Also start threads, write in them, answer asks, upload files to attach and remove those " +
-    "not yet sent, and mark threads read, unread, or archived.",
+    "not yet sent, and mark threads read, unread, or archived; reading, archiving, or writing " +
+    "in a thread closes its notifications.",
   "sessions:read":
-    "Read the sessions view with its agents, groups, and tags, each session's log, and " +
-    "agents' registrations.",
+    "Read the sessions view with its agents, groups, and tags, any session, found by name or " +
+    "not, each session's log, and agents' registrations.",
   "sessions:write":
     "Also mark a session's log read, and manage groups and tags, a tag's rename reaching the " +
     "saved views that name it.",
@@ -64,6 +66,13 @@ const scopeGrants: Record<Scope, string> = {
   "notifications:write": "Also remove a device, and turn a saved view's notifying on and off.",
   "drafts:read": "Read the operator's drafts, what they wrote in the web UI and have not sent.",
   "drafts:write": "Also save and discard the operator's drafts.",
+  "audit:read":
+    "Read the audit log, which records every write but the operator's drafts, every sign-in, " +
+    "and every credential change with the " +
+    "credential that made it and the address and user agent it came from, the history of " +
+    "what only a passkey may do included: API keys' names, scopes, and expiries, passkeys' " +
+    "names, which voice settings changed, notification devices' ids and labels, and which " +
+    "views notify; and each sink's delivery.",
 };
 
 // The scopes each scope includes besides itself: a write includes its
@@ -89,6 +98,7 @@ const included: Record<Scope, readonly Scope[]> = {
   "notifications:write": ["notifications:read"],
   "drafts:read": [],
   "drafts:write": ["drafts:read"],
+  "audit:read": [],
 };
 
 // scopeDescription says what a scope grants, and the scopes it includes.

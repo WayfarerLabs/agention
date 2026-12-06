@@ -1,14 +1,18 @@
+import { pushLifetime } from "@wayfarerlabs/agention-api/push-lifetime";
 import { setTimeout as sleep } from "node:timers/promises";
 import {
   checkNotification,
+  type Close,
   clearNotified,
+  closeOf,
+  closeStillWanted,
   forgetDevice,
   markAccepted,
   type Notification,
   type PushTarget,
   stillWanted,
 } from "../store/notifications.ts";
-import type { AgentMessage, Store } from "../store/store.ts";
+import type { AgentMessage, ClearedNotified, Store } from "../store/store.ts";
 import { endpointProblem } from "./endpoint.ts";
 import { encryptPush } from "./encryption.ts";
 import { type PushKey, VapidTokens } from "./vapid.ts";
@@ -16,12 +20,17 @@ import { type PushKey, VapidTokens } from "./vapid.ts";
 // The sender: after an agent's message commits, the check decides whether its
 // thread notifies, and the sender encrypts the notification to each device and
 // posts it to the device's push service, in the background, so no send holds
-// up the agent's write. A send that fails for a reason that may pass is tried
-// again, three tries in all; when no device accepted it, the thread's mark is
-// cleared so its next agent message tries again. There is no durable queue:
+// up the agent's write. After a write that cleared the thread's notified mark
+// commits, it sends a close the same way to each device whose worker can
+// close. A send that fails for a reason that may pass is tried again, three
+// tries in all; when no device accepted a notification, the thread's mark is
+// cleared so its next agent message tries again, which closes it as any
+// clearing does, so an older notification of the thread whose close it
+// cancelled closes after all. There is no durable queue:
 // a notification the server stops in the middle of is treated as one no
-// device accepted, and one a crash interrupts keeps its mark until the
-// operator reads or archives the thread.
+// device accepted, unless one had, and one a crash interrupts keeps its mark
+// until the operator reads or archives the thread; a close either stops is
+// not sent again.
 
 // The transport a send goes through: fetch, or a local test push service.
 export type Transport = (url: string, init: RequestInit) => Promise<Response>;
@@ -34,11 +43,14 @@ export const sendTimeout = 10_000;
 export const retryWaits = [10_000, 45_000] as const;
 
 // A notification may wait on its push service for a day, and should wake the
-// device: a person is needed.
+// device: a person is needed. A close carries the same, so nothing in a
+// push's headers, size, or content tells a close from a notification; only
+// which devices receive it differs, since a close goes only to those that
+// can close.
 const pushHeaders = {
   "Content-Encoding": "aes128gcm",
   "Content-Type": "application/octet-stream",
-  TTL: "86400",
+  TTL: String(pushLifetime),
   Urgency: "high",
 };
 
@@ -47,7 +59,7 @@ export interface SenderOptions {
   key: PushKey;
   log: (message: string) => void;
   // Aborts when the server shuts down: waits and sends in flight end, and
-  // every notification not yet settled clears its mark.
+  // every notification no device has accepted yet clears its mark.
   shutdown: AbortSignal;
   transport?: Transport;
   // How long a push service has to answer, sendTimeout unless given.
@@ -72,6 +84,15 @@ function outcomeOf(status: number): Outcome {
   return status === 429 || (status >= 500 && status <= 599) ? "retry" : { failed: String(status) };
 }
 
+// One push to one device, as a try makes it: what the log calls it, its
+// bytes, and whether it is still wanted, read with no wait before the
+// request.
+interface Push {
+  kind: "push" | "close";
+  data: Buffer;
+  wanted: (target: PushTarget) => boolean;
+}
+
 export class PushSender {
   readonly #store: Store;
   readonly #log: (message: string) => void;
@@ -80,8 +101,9 @@ export class PushSender {
   readonly #timeout: number;
   readonly #wait: (milliseconds: number, signal: AbortSignal) => Promise<void>;
   readonly #tokens: VapidTokens;
-  // The notifications whose sends have not all settled.
-  readonly #pending = new Set<Notification>();
+  // The notifications whose sends have not all settled, each with whether a
+  // device has accepted it yet.
+  readonly #pending = new Map<Notification, { accepted: boolean }>();
 
   constructor(options: SenderOptions) {
     this.#store = options.store;
@@ -93,12 +115,16 @@ export class PushSender {
       options.wait ?? ((milliseconds, signal) => sleep(milliseconds, undefined, { signal }));
     this.#tokens = new VapidTokens(options.key, options.store.clock);
     // The server fires this before it closes the database, so each
-    // notification it stops in the middle of lets its thread notify again.
+    // notification it stops in the middle of before any device accepted it
+    // lets its thread notify again. One a device accepted keeps its mark,
+    // which a read or archive clears, closing it there.
     this.#shutdown.addEventListener(
       "abort",
       () => {
-        for (const notification of this.#pending) {
-          this.#clear(notification);
+        for (const [notification, { accepted }] of this.#pending) {
+          if (!accepted) {
+            this.#clear(notification);
+          }
         }
         this.#pending.clear();
       },
@@ -142,28 +168,76 @@ export class PushSender {
     }
   };
 
+  // afterNotifiedCleared is the store's hook after a write that cleared a
+  // thread's notified mark commits: the close, to each device whose worker
+  // can close, in the background. It never throws into the write.
+  readonly afterNotifiedCleared = (cleared: ClearedNotified): void => {
+    let close: Close | undefined;
+    try {
+      close = closeOf(this.#store, cleared);
+    } catch (error) {
+      this.#log(`the close of thread ${cleared.threadId} failed: ${(error as Error).message}`);
+      return;
+    }
+    if (close !== undefined) {
+      this.sendClose(close).catch((error: unknown) => {
+        this.#log(`the close of thread ${cleared.threadId} failed: ${(error as Error).message}`);
+      });
+    }
+  };
+
   // send sends a notification to every device it names, in parallel, and
   // resolves once each has settled.
   async send(notification: Notification): Promise<void> {
-    this.#pending.add(notification);
-    const data = Buffer.from(JSON.stringify(notification.payload));
+    const pending = { accepted: false };
+    this.#pending.set(notification, pending);
+    const push: Push = {
+      kind: "push",
+      data: Buffer.from(JSON.stringify(notification.payload)),
+      wanted: (target) => stillWanted(this.#store, notification, target),
+    };
     const accepted = await Promise.all(
-      notification.targets.map((target) => this.#sendTo(notification, target, data)),
+      notification.targets.map(async (target) => {
+        if (!(await this.#sendTo(push, target))) {
+          return false;
+        }
+        pending.accepted = true;
+        return true;
+      }),
     );
-    if (!this.#pending.delete(notification)) {
+    if (this.#pending.get(notification) !== pending) {
       // Shutdown has settled it already.
       return;
     }
+    this.#pending.delete(notification);
     if (!accepted.includes(true)) {
       this.#clear(notification);
     }
   }
 
+  // sendClose sends a close to every device it names, in parallel, and
+  // resolves once each has settled.
+  async sendClose(close: Close): Promise<void> {
+    await Promise.all(close.targets.map((target) => this.#closeOn(close, target)));
+  }
+
+  #closeOn(close: Close, target: PushTarget): Promise<boolean> {
+    return this.#sendTo(
+      {
+        kind: "close",
+        data: Buffer.from(JSON.stringify(close.payload)),
+        wanted: (each) => closeStillWanted(this.#store, close, each),
+      },
+      target,
+    );
+  }
+
   // sendTo tries a device up to three times, answering whether its push
-  // service accepted the notification.
-  async #sendTo(notification: Notification, target: PushTarget, data: Buffer): Promise<boolean> {
+  // service accepted the push.
+  async #sendTo(push: Push, target: PushTarget): Promise<boolean> {
     const host = hostOf(target.endpoint);
-    const said = (what: string) => this.#log(`push to device ${target.id} (${host}) ${what}`);
+    const said = (what: string) =>
+      this.#log(`${push.kind} to device ${target.id} (${host}) ${what}`);
     try {
       for (let attempt = 0; attempt <= retryWaits.length; attempt++) {
         const before = retryWaits[attempt - 1];
@@ -173,7 +247,7 @@ export class PushSender {
         if (this.#shutdown.aborted) {
           return false;
         }
-        const outcome = await this.#try(notification, target, data);
+        const outcome = await this.#try(push, target);
         if (this.#shutdown.aborted || outcome === "cancelled") {
           return false;
         }
@@ -202,25 +276,27 @@ export class PushSender {
     }
   }
 
-  // try makes one request, once it is still wanted: the device's
-  // subscription and the thread's mark are as the check left them. Between
-  // that read and the request starting nothing waits, so no change to either
-  // can come between.
-  async #try(notification: Notification, target: PushTarget, data: Buffer): Promise<Outcome> {
+  // try makes one request, once it is still wanted: for a notification, the
+  // device's subscription and the thread's mark are as the check left them;
+  // for a close, the device can still close and no newer notification moved
+  // the mark on. Between that read and the request starting nothing waits,
+  // so no change to either can come between.
+  async #try(push: Push, target: PushTarget): Promise<Outcome> {
     const problem = endpointProblem(target.endpoint);
     if (problem !== undefined) {
       return { failed: `its endpoint ${problem}` };
     }
     const authorization = await this.#tokens.authorization(new URL(target.endpoint).origin);
-    if (this.#shutdown.aborted || !stillWanted(this.#store, notification, target)) {
+    if (this.#shutdown.aborted || !push.wanted(target)) {
       return "cancelled";
     }
+    const body = encryptPush(push.data, target);
     let response: Response;
     try {
       response = await this.#transport(target.endpoint, {
         method: "POST",
         headers: { ...pushHeaders, Authorization: authorization },
-        body: encryptPush(data, target),
+        body,
         // A redirect is answered as it is and never followed.
         redirect: "manual",
         signal: AbortSignal.any([this.#shutdown, AbortSignal.timeout(this.#timeout)]),

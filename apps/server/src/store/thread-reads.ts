@@ -89,6 +89,32 @@ export function quietOf(sessions: string): string {
   return `(${sessions}.last_seen_at IS NULL OR ${sessions}.last_seen_at < :quiet_before)`;
 }
 
+// testThread says whether the thread read as thread is a test thread: one
+// whose audience is a session's test actor, which holds only the test
+// messages that session schedules to itself.
+export function testThread(thread: string): string {
+  return `EXISTS (
+    SELECT 1 FROM actors x WHERE x.id = ${thread}.audience_actor_id AND x.test_session_id IS NOT NULL
+  )`;
+}
+
+// latestPosition answers the position, in message_positions, of the latest
+// message of any thread but a test thread, 0 with none: where the operator's
+// list and wait across sessions stand. A test message's delivery never moves
+// it, so comparing two of them tells the operator nothing of one. It reads
+// positions from the latest down, stopping at the first outside a test
+// thread; the CROSS JOIN holds that order, which the planner would otherwise
+// trade for a scan of every thread once statistics exist.
+export function latestPosition(db: Database): number {
+  const row = db
+    .prepare(
+      `SELECT p.pos FROM message_positions p CROSS JOIN threads t ON t.id = p.thread_id
+       WHERE NOT ${testThread("t")} ORDER BY p.pos DESC LIMIT 1`,
+    )
+    .get() as { pos: number } | undefined;
+  return row?.pos ?? 0;
+}
+
 // threadsSeen starts a query over the threads that scope admits, as the
 // viewer sees them now: a WITH clause defining `seen`, with the names, the
 // viewer's marks, the other party, the unread count (live messages by the
@@ -106,8 +132,11 @@ export function quietOf(sessions: string): string {
 // Settled), its session's presence and the state and outcome it last
 // reported, whether the other party has not read a live message of the
 // viewer's, and whether the thread is stranded: so, while the session is
-// quiet, has no active credential or has stopped; and the operator's group
-// for its session, which only the operator's list shows. scope reads the
+// quiet, has no active credential or has stopped; the operator's group for
+// its session, which only the operator's list shows; and whether it is a test
+// thread. Whatever scope admits, it holds a test thread only for the viewer
+// that is its requester, the session itself, so no read of the operator's,
+// nor of another session's, ever counts or lists one. scope reads the
 // threads as t, their sessions as s and their agents as g. Callers bind a
 // ViewerAndCutoff and whatever lead's conditions name, and select from seen.
 export function threadsSeen(scope: string, lead: Lead = mostPressing): string {
@@ -130,7 +159,8 @@ export function threadsSeen(scope: string, lead: Lead = mostPressing): string {
         s.last_seen_at,
         ${quietOf("s")} AS quiet,
         reported.state AS session_state, reported.outcome AS session_outcome,
-        member.group_id, grouped.name AS group_name
+        member.group_id, grouped.name AS group_name,
+        ${testThread("t")} AS test
       FROM threads t
       JOIN sessions s ON s.id = t.session_id
       JOIN agents g ON g.id = s.agent_id
@@ -146,7 +176,8 @@ export function threadsSeen(scope: string, lead: Lead = mostPressing): string {
         AND reported.seq = (
           SELECT max(u.seq) FROM session_updates u WHERE u.session_id = t.session_id
         )
-      WHERE ${scope}
+      WHERE (${scope})
+        AND (NOT ${testThread("t")} OR t.requester_actor_id = :viewer)
     ),
     placed AS (
       SELECT o.*, asking.created_at AS asked_at,
@@ -302,6 +333,7 @@ export interface ThreadRow {
   lead_ask: string | null;
   latest_withdrawal: string | null;
   stranded: number;
+  test: number;
 }
 
 function askSummaryOf(json: string, now: number): AskSummary {
@@ -371,6 +403,8 @@ export function toThreadSummary(row: ThreadRow, now: number, links: SummaryLinks
             person: row.settler_person,
             agent: row.settler_agent,
             session: row.settler_session,
+            // A test message never settles its thread.
+            test: 0,
           }),
         }
       : {}),
@@ -388,6 +422,7 @@ export function toThreadSummary(row: ThreadRow, now: number, links: SummaryLinks
           stranded: row.stranded === 1,
         }
       : {}),
+    ...(row.test === 1 ? { test: true as const } : {}),
   };
 }
 

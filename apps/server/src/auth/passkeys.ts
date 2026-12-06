@@ -447,62 +447,67 @@ export async function finishLink(
     throw challengeGone();
   }
   const passkey = await verifyNewPasskey(rp, challenge, input, userHandle);
-  const { signedIn, replaced } = db.transaction(() => {
-    const now = store.clock();
-    if (!markChallengeUsed(db, challenge, now)) {
-      throw challengeGone();
-    }
-    const operatorName = consumePasskeyLink(db, Buffer.from(link, "base64url"), now);
-    if (operatorName === undefined) {
-      throw linkGone();
-    }
-    let operator = findOperator(db);
-    const replaced = operator !== undefined;
-    let effects: { passkeys: NamedRef[]; keys: NamedRef[]; ended: string[] } | undefined;
-    if (operator === undefined) {
-      operator = insertOperator(db, operatorName, now);
-    } else {
-      const ended = liveSessionsOf(db, { personId: operator.personId }, now);
-      const passkeys = db
-        .prepare("DELETE FROM passkeys WHERE person_id = ? RETURNING id, name")
-        .all(operator.personId) as unknown as NamedRef[];
-      // Recovery assumes the old passkeys' holder may be someone else, who
-      // could have created keys, so every live key is revoked with them; a key
-      // that already expired keeps its own end.
-      const keys = db
-        .prepare(
-          `UPDATE api_keys SET revoked_at = ?
+  const { signedIn, replaced } = db.transaction(
+    () => {
+      const now = store.clock();
+      if (!markChallengeUsed(db, challenge, now)) {
+        throw challengeGone();
+      }
+      const operatorName = consumePasskeyLink(db, Buffer.from(link, "base64url"), now);
+      if (operatorName === undefined) {
+        throw linkGone();
+      }
+      let operator = findOperator(db);
+      const replaced = operator !== undefined;
+      let effects: { passkeys: NamedRef[]; keys: NamedRef[]; ended: string[] } | undefined;
+      if (operator === undefined) {
+        operator = insertOperator(db, operatorName, now);
+      } else {
+        const ended = liveSessionsOf(db, { personId: operator.personId }, now);
+        const passkeys = db
+          .prepare("DELETE FROM passkeys WHERE person_id = ? RETURNING id, name")
+          .all(operator.personId) as unknown as NamedRef[];
+        // Recovery assumes the old passkeys' holder may be someone else, who
+        // could have created keys, so every live key is revoked with them; a key
+        // that already expired keeps its own end.
+        const keys = db
+          .prepare(
+            `UPDATE api_keys SET revoked_at = ?
            WHERE person_id = ? AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at > ?)
            RETURNING id, name`,
-        )
-        .all(now, operator.personId, now) as unknown as NamedRef[];
-      const byId = (a: NamedRef, b: NamedRef) => a.id - b.id;
-      effects = { passkeys: passkeys.sort(byId), keys: keys.sort(byId), ended };
-    }
-    const passkeyId = insertPasskey(db, operator.personId, passkey, name, now, now);
-    const session = openBrowserSession(db, operator.personId, passkeyId, now);
-    // The link's events, in order: the sign-in, then what it replaced or
-    // created, then the passkey it added. They share the new session.
-    const actor = { kind: "identity", identity: signedInAs(db, session, origin) } as const;
-    recordAudit(store, now, actor, "usePasskeyLink", {
-      session: { id: session.id, passkeyId, createdAt: now, expiresAt: session.expiresAt },
-      endedSessions: effects?.ended ?? [],
-    });
-    if (effects === undefined) {
-      recordAudit(store, now, actor, "createOperator", {
-        operator: { id: operator.personId, name: operator.name },
+          )
+          .all(now, operator.personId, now) as unknown as NamedRef[];
+        const byId = (a: NamedRef, b: NamedRef) => a.id - b.id;
+        effects = { passkeys: passkeys.sort(byId), keys: keys.sort(byId), ended };
+      }
+      const passkeyId = insertPasskey(db, operator.personId, passkey, name, now, now);
+      const session = openBrowserSession(db, operator.personId, passkeyId, now);
+      // The link's events, in order: the sign-in, then what it replaced or
+      // created, then the passkey it added. They share the new session.
+      const actor = { kind: "identity", identity: signedInAs(db, session, origin) } as const;
+      recordAudit(store, now, actor, "usePasskeyLink", {
+        session: { id: session.id, passkeyId, createdAt: now, expiresAt: session.expiresAt },
+        endedSessions: effects?.ended ?? [],
       });
-    } else {
-      for (const replacedPasskey of effects.passkeys) {
-        recordAudit(store, now, actor, "replacePasskey", { passkey: { ...replacedPasskey } });
+      if (effects === undefined) {
+        recordAudit(store, now, actor, "createOperator", {
+          operator: { id: operator.personId, name: operator.name },
+        });
+      } else {
+        for (const replacedPasskey of effects.passkeys) {
+          recordAudit(store, now, actor, "replacePasskey", { passkey: { ...replacedPasskey } });
+        }
+        for (const key of effects.keys) {
+          recordAudit(store, now, actor, "revokeApiKey", { key: { ...key } });
+        }
       }
-      for (const key of effects.keys) {
-        recordAudit(store, now, actor, "revokeApiKey", { key: { ...key } });
-      }
-    }
-    recordAudit(store, now, actor, "addPasskey", { passkey: { id: passkeyId, name } });
-    return { signedIn: { session, operatorName: operator.name }, replaced };
-  });
+      recordAudit(store, now, actor, "addPasskey", { passkey: { id: passkeyId, name } });
+      return { signedIn: { session, operatorName: operator.name }, replaced };
+    },
+    // Replacing passkeys cascades to their push subscriptions, whose endpoints
+    // and keys are secrets.
+    { erase: true },
+  );
   if (replaced) {
     store.notifier.notify(everySession);
   }

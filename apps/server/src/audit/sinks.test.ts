@@ -1,11 +1,13 @@
 import {
   chmodSync,
+  existsSync,
   mkdirSync,
   readdirSync,
   readFileSync,
   renameSync,
   rmSync,
   statSync,
+  symlinkSync,
   utimesSync,
   writeFileSync,
 } from "node:fs";
@@ -192,6 +194,56 @@ describe("the file sink", () => {
       `${record(1).json}\n`,
       `${record(3).json}\n`,
     ]);
+  });
+
+  it("does not rename a fresh empty file to yesterday's name when rollover happens after move", async () => {
+    const sink = open();
+    await sink.deliver([record(1)]);
+    renameSync(path.join(root, "audit", "audit.jsonl"), path.join(root, "audit", "moved"));
+    writeFileSync(path.join(root, "audit", "audit.jsonl"), "", { mode: 0o600 });
+    now += day;
+    await sink.deliver([record(2)]);
+    await sink.close();
+    expect(existsSync(path.join(root, "audit", "audit-2026-11-26.jsonl"))).toBe(false);
+    expect(read("audit.jsonl")).toBe(`${record(2).json}\n`);
+  });
+
+  it("does not rename a symlink placed at audit.jsonl on rollover", async () => {
+    const sink = open();
+    await sink.deliver([record(1)]);
+    const outside = path.join(root, "outside.txt");
+    writeFileSync(outside, "keep\n", { mode: 0o600 });
+    rmSync(path.join(root, "audit", "audit.jsonl"));
+    symlinkSync(outside, path.join(root, "audit", "audit.jsonl"));
+    now += day;
+    await expect(sink.deliver([record(2)])).rejects.toThrow();
+    await sink.close();
+    expect(existsSync(path.join(root, "audit", "audit-2026-11-26.jsonl"))).toBe(false);
+    expect(readFileSync(outside, "utf8")).toBe("keep\n");
+  });
+
+  it("refuses a symlink to the same moved inode on the same day", async () => {
+    const sink = open();
+    await sink.deliver([record(1)]);
+    const moved = path.join(root, "audit", "moved");
+    renameSync(path.join(root, "audit", "audit.jsonl"), moved);
+    symlinkSync(moved, path.join(root, "audit", "audit.jsonl"));
+    await expect(sink.deliver([record(2)])).rejects.toThrow();
+    await sink.close();
+    expect(read("moved")).toBe(`${record(1).json}\n`);
+  });
+
+  it("refuses a symlink to the same moved inode on rollover without writing through it", async () => {
+    const sink = open();
+    await sink.deliver([record(1)]);
+    const moved = path.join(root, "audit", "moved");
+    renameSync(path.join(root, "audit", "audit.jsonl"), moved);
+    symlinkSync(moved, path.join(root, "audit", "audit.jsonl"));
+    now += day;
+    await expect(sink.deliver([record(2)])).rejects.toThrow();
+    await sink.close();
+    expect(existsSync(path.join(root, "audit", "audit-2026-11-26.jsonl"))).toBe(false);
+    expect(read("moved")).toBe(`${record(1).json}\n`);
   });
 
   it("closes only once the delivery under way has finished", async () => {

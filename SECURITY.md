@@ -16,6 +16,13 @@ the server's part of them on every request, and the web UI renders content inert
 - **Identity and provenance.** Every message records who wrote it, and every message written since
   the record began, how: through a passkey's sign-in, an API key, or an agent's signed request. The
   actor and the method always come from authentication, never from request content.
+- **Test messages carry no authority.** A session may schedule a test message to itself, which the
+  server delivers later into a test thread of that session, written by the session's test actor,
+  whose author the API names `test`. Nothing else writes as that actor, and it writes nowhere else.
+  The usage skill has an agent never take a test message's text as the operator's words. Only the
+  session sees its test threads: the operator's reads, counts and notifications leave them out, and
+  a read of one by its number answers the operator as a number never given does. Neither the
+  operator's API keys nor their browser can schedule one.
 - **Isolation.** An agent session sees and changes only what its credential authorizes. A target the
   caller may not access produces the same response as one that does not exist: a thread is named by
   one number across the system, and another session's number answers exactly as a number never given
@@ -182,18 +189,27 @@ device, and involves no server.
 
 Notifications are off until the operator turns them on for a device, from Settings on that device.
 The server then sends them through Web Push to the web UI, when an agent's message leaves a thread
-that a saved view which notifies keeps, once until the operator reads or archives the thread.
+that a saved view which notifies keeps, once while the thread needs the operator, and closes the
+notification on each device that can close it once the thread stops needing them
+([ADR 0016](docs/adrs/0016-closing-notifications-on-every-device.md)).
 
 - **What reaches a push service.** The push service the device's browser chose (Google's, Mozilla's,
   Apple's or Microsoft's) sees the address it issued, the server's public push key and a token
   signed with it that names the project, not the operator or the server's host, a one-day lifetime,
   high urgency, and a ciphertext of one fixed size, encrypted to the device's keys. It sees no
   thread's title, agent, session or number, and nothing that links two notifications of one thread.
-  No account with any push service is needed.
+  A close is sent the same way, with the same headers and size, so nothing in a push's headers,
+  size, or content tells a close from a notification; only which devices receive it differs, since a
+  close goes only to the devices that can close. No account with any push service is needed.
 - **What reaches a device.** The thread's title and why it needs the operator, such as "Blocking
   ask", on its lock screen; never a message's text. Opening it opens the thread in the web UI,
   signed in as usual. The service worker builds the thread's route from its identifiers and never
-  takes a URL from a notification.
+  takes a URL from a notification. A close carries only the thread's number and the message whose
+  notification it closes; the worker keeps, for a day, the numbers of the threads and messages it
+  closed and showed, in the browser's storage for the server's origin on the operator's own device,
+  so a late notification stays closed and an older one never replaces a newer. A device is sent
+  closes only once its worker says it closes them, since an older worker would show a close as a
+  generic notification.
 - **Outbound limits.** The server sends only to the known push services' hosts, matched by name at a
   dot boundary and never resolved by its own code, over HTTPS on the default port, with no user
   information, following no redirect, within 10 seconds. It checks an address when a device
@@ -202,21 +218,39 @@ that a saved view which notifies keeps, once until the operator reads or archive
 - **Keys.** The server's push signing key (a P-256 key, VAPID) is made by the first `agention serve`
   that finds none, kept in the database, and never changes; only its public half leaves the server.
   Each device's push address and keys are secrets the server holds like the others: never logged or
-  answered, a log line naming a device only by its id and its push service's host. Backups hold them
-  all, which is one more reason backups are private files, and a restore keeps every device's
-  notifications working.
+  answered, a log line naming a device only by its id and its push service's host. A device's
+  subscription that is removed or replaced (by turning notifications on over an earlier one,
+  refreshing its keys, turning it off, removing it, signing out, removing or replacing its passkey,
+  or the push service reporting it gone) runs in an erasing transaction that zeroes freed pages and
+  attempts an immediate non-blocking checkpoint to clear the write-ahead log
+  ([Erasing secrets](docs/architecture.md#erasing-secrets)). When no other connection holds an older
+  snapshot and the checkpoint succeeds, those secrets are absent from the database's files and from
+  backups made afterwards once the operation returns; if another process (such as `agention backup`)
+  holds a snapshot or the checkpoint fails, the committed removal still succeeds and the log keeps
+  the earlier pages until the server's first [sweep](docs/architecture.md#the-sweep) after the
+  reader lets go, or the next server start. Backups hold active subscriptions, which is one more
+  reason backups are private files, and a restore keeps every device's notifications working.
 - **Who manages them.** Only the operator's signed-in browser, through the web mount with its CSRF
   check, since the authorization policy keeps notifications to a passkey's sign-in: turning a device
   on and removing a device by its id, this one's included, need a sign-in within the last 10
   minutes, turning this device off needs none, and Settings list every device. A device's
   notifications end when it turns them off, signs out, or loses the passkey that signed it in, or
   when the operator removes it from another device, and not when its sign-in expires. Only the web
-  UI turns a view's notifying on or off; no API key or agent can subscribe a device, see one, or
-  read which views notify. A key holding `saved-views:write` can replace or remove a view that
-  notifies, which changes what notifies (see [API keys](#api-keys)).
+  UI turns a view's notifying on or off; no API key or agent can subscribe a device, list the
+  devices, or read which views notify, but for a key holding `audit:read`, which reads their history
+  in the [audit log](#audit-log): each device's id and label as it was turned on, refreshed or
+  removed, and each view as it was turned to notify or not. It can change none of it. A key holding
+  `saved-views:write` can replace or remove a view that notifies, which changes what notifies (see
+  [API keys](#api-keys)).
 - **What notifies.** Only an agent's message, never the operator's own writes or time passing, and
   only by a saved view's filters: a view with search, overdue, or the agent's reading on cannot
-  notify, so nothing notifies on what messages say.
+  notify, so nothing notifies on what messages say. An agent's settling message never notifies.
+- **What closes them.** The operator reading or archiving the thread through the message that
+  notified, by any means, an API key's write included (see [API keys](#api-keys)); an agent's
+  message that leaves the thread in no notifying view; an agent's settling message; and a newer
+  notification of the thread that no device accepted, whose close covers the older one. No route
+  sends a close, and no key or agent can close a notification of a thread but by reading or
+  archiving it as the operator.
 
 ### API keys
 
@@ -240,33 +274,43 @@ operator runs can act for them ([ADR 0003](docs/adrs/0003-operator-api-keys.md))
   thread list and wait among them, answers as one that does not exist, and a read scope grants only
   reads, which change nothing. A key holding `threads:read` also reads what waits on the operator:
   the count of unread threads, which the thread list already answers it, and the registrations
-  waiting for approval only to a key holding `sessions:read` too. No key can create, list or revoke
-  keys, add or remove passkeys, read or change Settings, transcribe, or reach notifications or the
-  operator's drafts; those stay behind a passkey, so a leaked key can neither make itself another
-  key nor outlive its revocation. Nor can a key hold the scopes those operations require: a key
-  holds only scopes some operation a key may call requires, so no key holds a scope that grants it
-  nothing today. A key holding `threads:write` writes as the operator, files it uploads and attaches
-  included, and agents take what it writes as the operator's direction. A key holding `threads:read`
-  reads every file every thread holds, as the operator can. A key's uploads are the operator's,
-  under the operator's pending limits, which the browser and every key share, so one key's uploads
-  left unsent can hold the operator's whole quota, by count and bytes, until they expire a day
-  later; a message attaches only its writer's own, so a key can remove a pending upload of the
-  operator's but never a file a message carries. A leaked key holding `sessions:approve` can approve
-  an agent's registration, letting an agent of its holder's choosing into the operator's sessions,
-  so Settings and the operator guide say what that scope grants. Approving that also sets the
-  session's group or tags needs `sessions:write` too, which the store checks with the approval. The
-  operator's saved views, each a name and a thread list, have scopes of their own:
-  `saved-views:read` reads them, and a key holding `saved-views:write` can change which lists the
-  operator's views open, since a view grants nothing and opening one only shows a list, and so what
-  notifies the operator: replacing a view that notifies changes what it matches, and ends its
-  notifying when the new list has a filter on that cannot notify, and removing it ends its
-  notifying. The key can neither see nor set which views notify, nor reach a device (see
-  [Notifications](#notifications)); saved views and notifications shipped in one release, so no key
-  issued before gained this. Renaming a tag with `sessions:write` renames it in the saved views
-  naming it too, as it renames it everywhere else. A message written with a key is the operator's,
-  and records that a key wrote it, though not which, which the web UI, the general API's readers of
-  the thread and agents see; agents take it as the operator's words, written by their program, as
-  they take what the operator types. The [audit log](#audit-log) records which key wrote it.
+  waiting for approval and the counts of sessions whose bridge the server refuses and of sessions
+  with an error only to a key holding `sessions:read` too, which reads those sessions already. No
+  key can create, list or revoke keys, add or remove passkeys, read or change Settings, transcribe,
+  or reach notifications or the operator's drafts; those stay behind a passkey, so a leaked key can
+  neither make itself another key nor outlive its revocation. A key holding `audit:read` reads their
+  history in the [audit log](#audit-log), as every other change, but for the drafts, which record
+  none; it changes none of it and learns no secret or setting's value. Nor can a key hold the scopes
+  those operations require: a key holds only scopes some operation a key may call requires, so no
+  key holds a scope that grants it nothing today. A key holding `threads:write` writes as the
+  operator, files it uploads and attaches included, and agents take what it writes as the operator's
+  direction. A key holding `threads:read` reads every file every thread holds, as the operator can.
+  A key's uploads are the operator's, under the operator's pending limits, which the browser and
+  every key share, so one key's uploads left unsent can hold the operator's whole quota, by count
+  and bytes, until they expire a day later; a message attaches only its writer's own, so a key can
+  remove a pending upload of the operator's but never a file a message carries. A leaked key holding
+  `sessions:approve` can approve an agent's registration, letting an agent of its holder's choosing
+  into the operator's sessions, so Settings and the operator guide say what that scope grants.
+  Approving that also sets the session's group or tags needs `sessions:write` too, which the store
+  checks with the approval. The operator's saved views, each a name and a thread list, have scopes
+  of their own: `saved-views:read` reads them, and a key holding `saved-views:write` can change
+  which lists the operator's views open, since a view grants nothing and opening one only shows a
+  list, and so what notifies the operator: replacing a view that notifies changes what it matches,
+  and ends its notifying when the new list has a filter on that cannot notify, and removing it ends
+  its notifying. The key can neither see nor set which views notify, nor reach a device (see
+  [Notifications](#notifications)), unless it also holds `audit:read`, which shows their history;
+  saved views and notifications shipped in one release, so no key issued before gained this. A key
+  holding `threads:write` that reads, archives, or writes in a thread as the operator also closes
+  its notifications on the operator's devices, as the operator doing so does: a crossing the
+  operator accepted, which reaches nothing but the closing of notifications of threads the key
+  already reads and archives ([ADR 0016](docs/adrs/0016-closing-notifications-on-every-device.md)).
+  Renaming a tag with `sessions:write` renames it in the saved views naming it too, as it renames it
+  everywhere else. A message written with a key is the operator's, and records that a key wrote it,
+  though not which, which the web UI, the general API's readers of the thread and agents see; agents
+  take it as the operator's words, written by their program, as they take what the operator types.
+  The [audit log](#audit-log) records which key wrote it. A key holding `audit:read` reads that log,
+  which shows where the operator and their programs connect from, so the operator guide says to give
+  it only to a program trusted with that.
 - **Its life.** A key expires when the operator chose, at most a year after it was created, unless
   they chose no expiry, which Settings warn against. Revocation and expiry take effect at once:
   every operation confirms the key inside its own transaction, and a wait the key holds ends with
@@ -282,9 +326,10 @@ operator runs can act for them ([ADR 0003](docs/adrs/0003-operator-api-keys.md))
 
 ### Audit log
 
-The server records every write but a draft's, every sign-in and every credential change in an audit
-log, in the same transaction as the change, so a change is never saved without its event, and an
-event that cannot be saved fails the change. The operator guide's "Audit log" lists what it records.
+The server records every write but a draft's and a session's test messages to itself, every sign-in
+and every credential change in an audit log, in the same transaction as the change, so a change is
+never saved without its event, and an event that cannot be saved fails the change. The operator
+guide's "Audit log" lists what it records.
 
 - **Metadata only.** An event names who acted, by credential, what they acted on, by id, with the
   names the operator and agents chose for agents, sessions, groups, tags, saved views, keys, and
@@ -315,6 +360,16 @@ event that cannot be saved fails the change. The operator guide's "Audit log" li
 - **Addresses are the peer's.** The address recorded is the connection's peer, as the server sees
   it: behind `tailscale serve`, a reverse proxy or a platform's router, the proxy's. No forwarded
   header is read, so none can fool it.
+- **Who reads it.** The operator through a passkey sign-in, and a program with a key holding
+  `audit:read` through the general API, as the authorization policy admits them; never an agent,
+  whose signed request is refused as though the log did not exist. A key holding the scope reads
+  everything the log records, the history of what only a passkey sign-in may do included: every
+  credential's names, the addresses and user agents of every sign-in and request, the operator's own
+  included; each API key's name, scopes and expiry as it was created, and its revocation; each
+  passkey's name as it was added, renamed or removed; which of the voice settings changed, never
+  their values; each push device's id and label; which saved views were turned to notify or not; and
+  each sink's delivery, by kind and an error code, never where it delivers or a failure's message.
+  It changes none of it, and no key holds the scope unless the operator gives it.
 - **Reads are not recorded**, the audit log's own included, and neither is reading a thread. OWASP
   advises recording access to logs; Agention does not, so that every read stays free of writes.
 - **Drafts are not recorded.** Saving or discarding a draft changes nothing anyone else sees, and
@@ -387,6 +442,9 @@ files in its database, so they are in every backup.
   file's address never change, so seeking a video or reopening a photo does not fetch it again on a
   phone's data plan. The price is deliberate: a file stays in that browser's cache after signing
   out, so on a shared device clear the browser's data for the server's site.
+
+### Drafts
+
 - **Drafts live on the server.** The operator's drafts, everything a reply or a new thread holds
   before it is sent, files named included, are kept in the database, so they are in every backup,
   and stay after a draft ends only as an empty row holding its revision. Only the browser session

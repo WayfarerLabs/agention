@@ -347,6 +347,31 @@ pre.command {
   margin-left: var(--space-1);
 }
 
+/* New thread, the banner's one call to action: beside the brand on a
+   phone, above the tabs' own row, and after the tabs on a wide screen. */
+.new-thread-launch {
+  order: 1;
+  padding: 0 var(--space-3);
+}
+
+/* A session as New thread's picker offers it: where it is, then its title,
+   muted and cut to fit. */
+.session-choice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--space-2);
+  min-width: 0;
+}
+
+.session-choice-title {
+  overflow: hidden;
+  color: var(--color-muted);
+  font-size: var(--text-small);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 @media (min-width: 40rem) {
   .banner nav {
     order: 0;
@@ -370,21 +395,76 @@ main {
 
 /* A tab side by side, as the Threads tab and the Sessions tab render at a
    desktop's width (side-by-side.tsx), takes the window's whole width: the
-   list's pane 30% of it, from 20rem to 36rem, and the pane of what is open,
-   a thread or a session, the rest, list first. What is open keeps the
-   page's own scroll, so it never scrolls within a box; the list's pane stays
-   in view, sticky at the top once the banner scrolls away, and scrolls on
-   its own, its padding leaving room for the rows' focus rings, which its
-   edge would otherwise cut. */
+   list's pane, then the divider between the panes in the gap, then the pane
+   of what is open, a thread or a session, the rest. Each pane has its
+   minimum, which the divider reads (pane-divider.tsx): the list at least
+   20rem, and what is open at least 36rem. The list's pane is 30% of the
+   width, up to 36rem, unless the operator moved the divider to another
+   width, --list-width; either way it keeps within both minimums as the
+   window's width changes. What is open keeps the page's own scroll, so it
+   never scrolls within a box; the list's pane stays in view, sticky at the
+   top once the banner scrolls away, and scrolls on its own, its padding
+   leaving room for the rows' focus rings, which its edge would otherwise
+   cut. */
 main:has(> .side-by-side) {
   max-width: none;
 }
 
 .side-by-side {
+  --list-minimum: 20rem;
+  --open-minimum: 36rem;
   display: grid;
-  grid-template-columns: clamp(20rem, 30%, 36rem) minmax(36rem, 1fr);
-  column-gap: var(--space-6);
+  grid-template-columns:
+    clamp(
+      var(--list-minimum),
+      var(--list-width, min(30%, 36rem)),
+      100% - var(--space-6) - var(--open-minimum)
+    )
+    var(--space-6) minmax(var(--open-minimum), 1fr);
   align-items: start;
+}
+
+/* The divider fills the gap between the panes, as tall as they are, showing
+   a line where the pointer rests on it or drags it, and in the accent while
+   it has focus from the keyboard; at rest the gap shows nothing. The list's
+   pane, painted over its edge by its padding, keeps its scroll bar there. */
+.pane-divider {
+  --divider-line: transparent;
+  align-self: stretch;
+  background: linear-gradient(var(--divider-line), var(--divider-line)) center / 2px 100% no-repeat;
+  cursor: col-resize;
+  touch-action: none;
+  user-select: none;
+}
+
+.pane-divider:hover,
+.pane-divider:active {
+  --divider-line: var(--color-control-border);
+}
+
+.pane-divider:focus-visible {
+  --divider-line: var(--color-accent);
+  outline: none;
+  background-size: 3px 100%;
+}
+
+/* Forced colors drop the line, a background image, so it keeps its own in
+   the system's colors, and focus from the keyboard is outlined as well. */
+@media (forced-colors: active) {
+  .pane-divider {
+    forced-color-adjust: none;
+  }
+
+  .pane-divider:hover,
+  .pane-divider:active {
+    --divider-line: CanvasText;
+  }
+
+  .pane-divider:focus-visible {
+    --divider-line: Highlight;
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
 }
 
 .side-by-side > .list-pane {
@@ -847,6 +927,56 @@ legend {
   margin: var(--space-1) 0 0;
 }
 
+/* The Sessions tab's search, at the top of its rows: the box, after the chip
+   of an agent picked, with why the text cannot search beneath, and its
+   suggestions lying over the rows below, as an open menu does. */
+.session-search {
+  position: relative;
+  margin: 0 0 var(--space-3);
+}
+
+.session-search-field {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.session-search-field input {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.session-search-field .chip {
+  flex: none;
+}
+
+.session-search .field-error {
+  margin: var(--space-1) 0 0;
+}
+
+.session-search-popup {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  left: 0;
+  z-index: var(--layer-menu);
+  max-height: min(24rem, 60vh);
+  overflow-y: auto;
+  padding: var(--space-1);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  background: var(--color-surface);
+  box-shadow: 0 4px 16px rgb(0 0 0 / 0.18);
+}
+
+.session-search-popup[hidden] {
+  display: none;
+}
+
+.session-search-popup p {
+  margin: var(--space-1) var(--space-2);
+}
+
 /* A part of where a thread is, its agent, session or topic, is marked by a
    badge: a tinted square holding the part's letter, sized to the text
    beside it. Within a chip or a group's header, already tinted, the square
@@ -902,25 +1032,34 @@ legend {
 }
 
 /* How many threads the filters keep, last in the row just above the first
-   thread, the chips' or the one holding Select all, and pushed to its right
-   end. Its box keeps one width, blank while it loads or showing a count, so
-   nothing before it moves and the row wraps the same either way: twelve
-   digits' width, which holds "9999 threads" with room to spare in the fonts
-   measured (Lato, DejaVu Sans, Arial, and Roboto); a count of five digits or
-   more may widen it. Where the row has no room left for it, it wraps to the
-   right end of a line of its own. It is a line tall even while blank, so the
-   list beneath does not shift: 1lh, after 1.5em, the body's line height, for
-   a browser without the lh unit. */
+   thread, the chips' or the one holding Select all. Its box keeps one width,
+   blank while it loads or showing a count, so nothing before it moves and the
+   row wraps the same either way: twelve digits' width, which holds "9999
+   threads" with room to spare in the fonts measured (Lato, DejaVu Sans,
+   Arial, and Roboto); a count of five digits or more may widen it. It is a
+   line tall even while blank, so the list beneath does not shift: 1lh, after
+   1.5em, the body's line height, for a browser without the lh unit. */
 .list-total {
   flex: none;
   min-width: 12ch;
   min-height: 1.5em;
   min-height: 1lh;
-  margin: 0 0 0 auto;
+  margin: 0;
   color: var(--color-muted);
   font-size: var(--text-small);
   font-variant-numeric: tabular-nums;
   text-align: end;
+}
+
+/* The count, and grouped, Fold all and Unfold all just before it, kept
+   together and pushed to the row's right end. Where the row has no room left
+   for them, they wrap as one to the right end of a line of their own. */
+.list-end {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-2);
+  margin-left: auto;
 }
 
 button.chip,
@@ -1283,9 +1422,10 @@ button.picker[aria-expanded="true"] .icon {
 }
 
 .threads,
-.registrations,
 .passkeys,
 .api-keys,
+.audit-sinks,
+.audit-events,
 .push-devices,
 .references,
 .messages,
@@ -1624,6 +1764,16 @@ article:has(:is(textarea, input:not([type="checkbox"], [type="radio"])):focus) >
 
 .mark.accent {
   color: var(--color-accent);
+  font-weight: 700;
+}
+
+.mark.warning {
+  color: var(--color-warning);
+  font-weight: 700;
+}
+
+.mark.danger {
+  color: var(--color-danger);
   font-weight: 700;
 }
 
@@ -3276,11 +3426,11 @@ button.older[aria-disabled="true"] {
   opacity: 0.6;
 }
 
-/* Registrations, passkeys, API keys and devices */
+/* Passkeys, API keys, audit sinks, devices, and credentials' codes */
 
-.registration,
 .passkey,
 .api-key,
+.audit-sink,
 .push-device {
   margin-bottom: var(--space-4);
   padding: var(--space-4);
@@ -3291,6 +3441,7 @@ button.older[aria-disabled="true"] {
 
 .passkey h3,
 .api-key h3,
+.audit-sink h4,
 .push-device h4 {
   margin: 0 0 var(--space-1);
   font-size: 1.0625rem;
@@ -3362,31 +3513,6 @@ button.older[aria-disabled="true"] {
 
 .decision .actions button {
   overflow-wrap: anywhere;
-}
-
-.registration-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: var(--space-2);
-}
-
-.state {
-  padding: 0.125rem var(--space-2);
-  border-radius: 999px;
-  background: var(--color-surface-2);
-  font-size: var(--text-tag);
-}
-
-.state.success {
-  background: var(--color-success-bg);
-  color: var(--color-success);
-}
-
-.state.danger {
-  background: var(--color-danger-bg);
-  color: var(--color-danger);
 }
 
 /* Markdown */
@@ -3630,6 +3756,12 @@ button.older[aria-disabled="true"] {
   margin: 0;
 }
 
+/* What the picker says while its list holds nothing stays on the page
+   empty otherwise, taking no room, its gap included. */
+.labels-picker-body p:empty {
+  margin-top: calc(-1 * var(--space-2));
+}
+
 .labels-picker-list {
   overflow-y: auto;
   margin: 0;
@@ -3646,6 +3778,26 @@ button.older[aria-disabled="true"] {
   border-radius: var(--radius-small);
   cursor: pointer;
   overflow-wrap: anywhere;
+}
+
+/* A heading over the items it holds, and a divider parting the list, each
+   muted and small, taking no touch target's height. */
+.labels-picker-heading,
+.labels-picker-divider {
+  padding: var(--space-2) var(--space-2) var(--space-1);
+  color: var(--color-muted);
+  font-size: var(--text-small);
+  font-weight: 600;
+}
+
+.labels-picker-divider {
+  margin-top: var(--space-2);
+  border-top: 1px solid var(--color-border);
+}
+
+.labels-picker-divider:first-child {
+  margin-top: 0;
+  border-top: 0;
 }
 
 .labels-picker-item.active {
@@ -4082,4 +4234,53 @@ textarea.secret {
     min-width: var(--touch);
     padding: var(--space-2);
   }
+}
+
+/* The audit log's events, one to a row, each opening onto where it came
+   from and the event itself; and an API key's own, under Recent activity. */
+.audit-event {
+  padding: var(--space-3) 0;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.audit-event-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-1);
+}
+
+.audit-event-head .tags {
+  margin: 0;
+}
+
+/* A summary keeps the browser's disclosure marker, with room to tap. */
+.audit-event summary,
+.recent-activity summary {
+  box-sizing: border-box;
+  min-height: var(--touch);
+  padding: var(--space-2) 0;
+  cursor: pointer;
+}
+
+.audit-event-facts {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: var(--space-1) var(--space-3);
+  margin: 0 0 var(--space-3);
+  overflow-wrap: anywhere;
+}
+
+.audit-event-facts dd {
+  margin: 0;
+}
+
+.audit-event-json {
+  max-height: 24rem;
+  font-size: var(--text-small);
+}
+
+.audit-filters {
+  margin-bottom: var(--space-2);
 }
