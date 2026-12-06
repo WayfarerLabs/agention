@@ -41,6 +41,8 @@ import { threadHref } from "../../routes.ts";
 import { useDictationInto, useVoiceOn } from "../../voice/Dictation.tsx";
 import { CodeLinksButton, CodeLinksField, useCodeLinksControl } from "../thread/CodeLinksField.tsx";
 import { blank, draftProblems, failureAt } from "../thread/writer.ts";
+import { useKeptDraft } from "./KeptDraftNotice.tsx";
+import { discardDraftButton, emptyNewThreadDraft } from "./new-thread-draft.ts";
 
 // The new-thread sheet: the operator starts a thread on a session with a
 // title and a first message, its text, optional detail, the files it carries,
@@ -57,10 +59,12 @@ import { blank, draftProblems, failureAt } from "../thread/writer.ts";
 // why, following the session as the view refreshes. What it holds is the
 // session's new thread's draft, which the server keeps, one for each
 // session: closing the sheet, by Close or any other way it goes, keeps it,
-// files and all, for the next time it opens, on any device, and Discard
-// draft drops it. Send opens the new thread, which ends the draft. While a
-// start is on its way the sheet holds still: it neither closes nor takes
-// files or dictation, so nothing added is left behind. While dictation is
+// files and all, for the next time it opens, on any device, Close and
+// Escape leaving a notice on the page beneath that says so, with Discard
+// draft (KeptDraftNotice), and Discard draft drops it. Send opens the new
+// thread, which ends the draft. While a start is on its way the sheet holds
+// still: it neither closes nor takes files or dictation, so nothing added is
+// left behind. While dictation is
 // under way the sheet does not close either, since closing would drop the
 // recording or its transcript: Close, Escape, and a back gesture wait until
 // its text is in or it is discarded. A start on its way yields to a second
@@ -104,7 +108,7 @@ export function NewThreadSheet({
 }) {
   const id = useId();
   const sheet = useRef<HTMLDialogElement>(null);
-  const draft = useDraft<NewThreadDraft>(newThreadKey(agent, session.session), emptyStart);
+  const draft = useDraft<NewThreadDraft>(newThreadKey(agent, session.session), emptyNewThreadDraft);
   const { holder } = draft;
   const target = useMemo(() => ({ agent, session: session.session }), [agent, session.session]);
   const { files } = useFilesInDraft(holder, target);
@@ -122,6 +126,7 @@ export function NewThreadSheet({
   const detailBox = useRef<HTMLTextAreaElement>(null);
   const send = useAction();
   const stillOpen = useStillOpen();
+  const keptDraft = useKeptDraft();
   // A retry keeps its request id while what it sends is unchanged, so a
   // start that landed though its answer was lost is not made twice.
   const attempt = useRef<{ content: string; requestId: string }>(undefined);
@@ -259,7 +264,19 @@ export function NewThreadSheet({
     <Sheet
       sheet={sheet}
       heading="New thread"
-      onClose={onClose}
+      onClose={() => {
+        // What the draft holds as the sheet closes, files still uploading
+        // aside, since closing stops them. A start that went through ended
+        // it, so it holds nothing then. One still on its way, which a back
+        // gesture lets the sheet go during, leaves no notice: the start
+        // settles the draft, and a holder taking it up meanwhile would spend
+        // the start's request before it lands.
+        const now = holder.snapshot();
+        if (now.operation !== "send" && !isEmptyNewThreadDraft(now.draft)) {
+          keptDraft.keep(agent, session.session);
+        }
+        onClose();
+      }}
       held={send.pending || dictating}
       heldThroughBack={dictating}
       onSubmit={(event) => void submit(event)}
@@ -274,9 +291,7 @@ export function NewThreadSheet({
               recording is done with. */}
           {holding && !dictation.busy && (
             <ConfirmButton
-              label="Discard draft"
-              confirmLabel="Discard"
-              question="Discard this draft, with its files?"
+              {...discardDraftButton}
               disabled={
                 send.pending || draft.operation !== undefined || draft.status.kind === "conflict"
               }
@@ -436,13 +451,3 @@ function Field({
     </>
   );
 }
-
-// An empty new thread's draft.
-const emptyStart = (): NewThreadDraft => ({
-  title: "",
-  text: "",
-  detail: "",
-  files: [],
-  pull_requests: [],
-  branches: [],
-});

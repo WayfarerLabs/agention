@@ -1827,6 +1827,51 @@ article:has(:is(textarea, input:not([type="checkbox"], [type="radio"])):focus) >
   scroll-padding-bottom: calc(var(--list-bar-height, 0px) + var(--space-2));
 }
 
+/* The notice a new-thread sheet leaves as it closes holding a draft
+   (KeptDraftNotice.tsx): it floats at the foot of the screen, above the bars
+   docked there, whose heights their own measures give, so it never covers
+   them: one pane at a time only one pane's bars show, and side by side it
+   stands above the taller pane's. */
+.notice.kept-draft {
+  position: fixed;
+  right: var(--space-3);
+  bottom: calc(
+    max(
+        var(--list-bar-height, 0px),
+        var(--thread-bar-height, 0px) + var(--send-row-height, 0px),
+        var(--session-bar-height, 0px),
+        env(safe-area-inset-bottom, 0px)
+      ) +
+      var(--space-2)
+  );
+  left: var(--space-3);
+  z-index: var(--layer-sticky);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--space-3);
+  max-width: 32rem;
+  margin: 0 auto;
+  padding-block: var(--space-2);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.18);
+}
+
+.kept-draft > p {
+  flex: 1 1 12rem;
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.kept-draft > .actions,
+.kept-draft .confirm {
+  margin: 0;
+}
+
+.kept-draft .confirm > p {
+  margin: 0 0 var(--space-2);
+}
+
 /* Marks: an icon that says something, with a short text beside it. */
 .marks {
   display: inline-flex;

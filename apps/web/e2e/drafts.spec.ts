@@ -10,8 +10,9 @@
 // the device and saved once back online; the list's Draft filter finding a
 // draft on an archived thread; drafts a browser kept before the server kept
 // them moved to it from two browsers, the second offering the choice; a new
-// thread's draft found on another device; and a copy the server never
-// confirmed gone once the browser signs out.
+// thread's draft found on another device, and dropped from the notice
+// closing its sheet leaves; and a copy the server never confirmed gone once
+// the browser signs out.
 import type { Browser, BrowserContext, Page } from "@playwright/test";
 import type { ThreadGetResult, WriteResult } from "@wayfarerlabs/agention-api";
 import type { Agent } from "./agent.ts";
@@ -385,6 +386,23 @@ test("a new thread's draft follows the operator to another browser", async ({ br
   } finally {
     await other.close();
   }
+});
+
+test("closing the new-thread sheet on a draft leaves a notice whose Discard draft drops it", async () => {
+  await page.goto("/sessions");
+  await expect(page.getByTitle("New thread draft")).toBeVisible();
+  await page.getByRole("button", { name: "Options for builder/main" }).click();
+  await page.getByRole("button", { name: "New thread", exact: true }).click();
+  const sheet = page.getByRole("dialog", { name: "New thread" });
+  await expect(sheet.getByLabel("Title")).toHaveValue("A plan");
+  await sheet.getByRole("button", { name: "Close" }).click();
+  const notice = page.locator(".kept-draft");
+  await expect(notice).toBeVisible();
+  await expect(page.getByRole("button", { name: "Options for builder/main" })).toBeFocused();
+  await notice.getByRole("button", { name: "Discard draft" }).click();
+  await notice.getByRole("button", { name: "Discard", exact: true }).click();
+  await expect(page.getByTitle("New thread draft")).toHaveCount(0);
+  await expect(notice.getByRole("button", { name: "Discard draft" })).toHaveCount(0);
 });
 
 test("a copy the server never confirmed is gone once the browser signs out", async () => {

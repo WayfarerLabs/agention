@@ -20,6 +20,7 @@ import {
 import { useBackToList, type WholeFolds } from "./list-head.tsx";
 import { type SessionsView, sessionsQuery, sessionsViewOf } from "./sessions/arrangement.ts";
 import { SessionGroupPicker, TagsSetter } from "./sessions/GroupsAndTags.tsx";
+import { useKeptDraft } from "./sessions/KeptDraftNotice.tsx";
 import { NewThreadSheet } from "./sessions/NewThreadSheet.tsx";
 import { listWaiting, type WaitingList } from "./sessions/Registrations.tsx";
 import { RegistrationPane } from "./sessions/RegistrationPane.tsx";
@@ -175,10 +176,14 @@ export function Sessions({
       ? undefined
       : (findSession(sessions.data?.agents, writing.agent, writing.session.session) ??
         writing.session);
+  // Opening the sheet takes away the notice a sheet closed before left.
+  const keptDraft = useKeptDraft();
   const handlers = {
     refresh,
-    newThread: (agent: string, session: SessionSummary, opener: HTMLElement | null) =>
-      setWriting({ agent, session, opener }),
+    newThread: (agent: string, session: SessionSummary, opener: HTMLElement | null) => {
+      keptDraft.clear();
+      setWriting({ agent, session, opener });
+    },
     organize: setOrganizing,
   };
   // The rows wait for the registrations waiting, or their failure, as for

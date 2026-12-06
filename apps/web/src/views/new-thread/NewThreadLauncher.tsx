@@ -7,6 +7,7 @@ import { loadGroupsAndTags } from "../../organizing.tsx";
 import { useListView, useLocation } from "../../router.tsx";
 import { matchRoute } from "../../routes.ts";
 import { arrange, sessionsViewOf } from "../sessions/arrangement.ts";
+import { useKeptDraft } from "../sessions/KeptDraftNotice.tsx";
 import { NewThreadSheet } from "../sessions/NewThreadSheet.tsx";
 import { findSession } from "../sessions/SessionRow.tsx";
 import { type PickerItem, type PickerList, Picker } from "../sessions/Picker.tsx";
@@ -38,6 +39,8 @@ export function NewThreadLauncher() {
   const listView = useListView();
   const view = route === "threads" || route === "thread" ? listView : undefined;
   const back = () => button.current?.focus({ preventScroll: true });
+  // Opening the sheet takes away the notice a sheet closed before left.
+  const keptDraft = useKeptDraft();
   // The banner stays as the page moves, so the sheet ends once the page goes
   // elsewhere, as it does to the thread a start opens, keeping its draft
   // when it goes before the start, as Back takes it.
@@ -65,7 +68,10 @@ export function NewThreadLauncher() {
           step={step}
           anchor={button.current}
           view={view}
-          onPick={(agent, session) => setStep({ kind: "writing", agent, session, at: pathname })}
+          onPick={(agent, session) => {
+            keptDraft.clear();
+            setStep({ kind: "writing", agent, session, at: pathname });
+          }}
           onClose={() => {
             setStep({ kind: "idle" });
             back();
