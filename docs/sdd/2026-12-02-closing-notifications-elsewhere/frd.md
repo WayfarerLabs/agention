@@ -1,6 +1,7 @@
 # Closing notifications elsewhere: Functional Requirements
 
-- Status: Accepted by the operator 2026-12-03, with Q1, Q2, and Q3 ruled (rulings 1 to 4).
+- Status: Accepted by the operator 2026-12-03, with Q1, Q2, and Q3 ruled (rulings 1 to 4), and C3
+  amended by ruling 5.
 - Date: 2026-12-02
 - Repository: `WayfarerLabs/agention`, which holds this SDD; paths below are relative to its root
 - Ownership: the operator owns these requirements. The effort lead owns the HLA, plan, and LLDs and
@@ -37,8 +38,7 @@ change in what they can call.
   message that notified, from any device or with an API key; when an agent's later message leaves it
   kept by no view that notifies, such as an ask withdrawn; and, by Q3's ruling, when it is Settled.
 - **C3.** A close is sent once for each notification, as it stops needing the operator, and only to
-  devices that can close it; a device that accepts the notification only after that is sent its
-  close again.
+  devices that can close it (ruling 5).
 - **C4.** A close never closes a notification of the same thread that is newer than the one it
   closes.
 
@@ -123,3 +123,7 @@ Answers in Agention (thread 421 of `agention-claude/agention-claude`, 2026-12-03
 4. Q3: "Close everywhere, never notify (Recommended)" to "what should an agent's settling message do
    to notifications?" This amends the settled threads FRD's S12, which had an agent's settling
    message notify through a view without the Settled filter.
+5. Follow-up close (2026-12-05): "Drop it (Recommended)" to "Drop the follow-up close (C3's last
+   clause) from #272?", asked because the device's record of closes already handles a close arriving
+   before its notification. C3 had ended "a device that accepts the notification only after that is
+   sent its close again".

@@ -35,6 +35,7 @@ import { insertLinks, type MessageLinks, threadLinks } from "./code-links.ts";
 import { findOperator, resolveSession, sessionActorId } from "./directory.ts";
 import { writeDigest } from "./digest.ts";
 import { checkUnspent, type DraftKey, draftRow, endDraft, standingOf } from "./draft-rows.ts";
+import { clearsNotified } from "./notified.ts";
 import { checkWriteStatus, statusOnWrite } from "./sessions.ts";
 import type { AgentMessage, Store } from "./store.ts";
 import {
@@ -204,14 +205,17 @@ interface Parts extends MessageLinks {
 // raiseReadMark moves an actor's read cursor on a thread forward to through;
 // it never moves back. Reading through the message that last notified the
 // operator clears its mark, so the thread's next agent message notifies
-// again, even once it is marked unread; only the operator's marks hold one.
-export function raiseReadMark(db: Database, actor: number, threadId: number, through: number) {
-  db.prepare(
-    `INSERT INTO thread_marks (actor_id, thread_id, read_seq) VALUES (?, ?, ?)
-     ON CONFLICT (actor_id, thread_id) DO UPDATE
-       SET read_seq = max(read_seq, excluded.read_seq),
-         notified_seq = IIF(notified_seq <= max(read_seq, excluded.read_seq), NULL, notified_seq)`,
-  ).run(actor, threadId, through);
+// again, even once it is marked unread, and closes its notification on the
+// operator's devices once the transaction commits (notified.ts); only the
+// operator's marks hold one.
+export function raiseReadMark(store: Store, actor: number, threadId: number, through: number) {
+  clearsNotified(store, actor, threadId, "read_seq", through);
+  store.db
+    .prepare(
+      `INSERT INTO thread_marks (actor_id, thread_id, read_seq) VALUES (?, ?, ?)
+     ON CONFLICT (actor_id, thread_id) DO UPDATE SET read_seq = max(read_seq, excluded.read_seq)`,
+    )
+    .run(actor, threadId, through);
 }
 
 // keepArchived moves an actor's archive mark on a thread to its own new
@@ -298,7 +302,7 @@ function afterWrite(store: Store, identity: Identity, sessionId: number, message
 // the thread is archived keeps it archived. Its caller's transaction holds it
 // all, so a message and its rows land together or not at all.
 export function appendMessage(
-  db: Database,
+  store: Store,
   thread: { id: number; session_id: number },
   seq: number,
   writer: Writer,
@@ -310,6 +314,7 @@ export function appendMessage(
     now: number;
   },
 ): number[] {
+  const { db } = store;
   const { parts } = write;
   const asked: number[] = [];
   const { last_pos: position } = db
@@ -394,7 +399,7 @@ export function appendMessage(
   insertLinks(db, thread.id, seq, parts);
   insertAttachments(db, thread.id, seq, write.attachments);
   db.prepare("UPDATE threads SET last_seq = ? WHERE id = ?").run(seq, thread.id);
-  raiseReadMark(db, writer.actor, thread.id, seq);
+  raiseReadMark(store, writer.actor, thread.id, seq);
   keepArchived(db, writer.actor, thread.id, seq);
   return asked;
 }
@@ -739,7 +744,7 @@ function addThread(
          VALUES (?, ?, ?, ?, ?, ?, 1) RETURNING id`,
       )
       .get(sessionId, number, requester, audience, title, now) as { id: number };
-    const asked = appendMessage(db, { id, session_id: sessionId }, 1, writerOf(identity), {
+    const asked = appendMessage(store, { id, session_id: sessionId }, 1, writerOf(identity), {
       requestId,
       digest,
       parts,
@@ -972,7 +977,7 @@ function writeMessage(
       parts.attachments,
     );
     const seq = thread.last_seq + 1;
-    const asked = appendMessage(db, thread, seq, writerOf(identity), {
+    const asked = appendMessage(store, thread, seq, writerOf(identity), {
       requestId,
       digest,
       parts,
@@ -1018,7 +1023,7 @@ function writeMessage(
 // only a session's own writes report or infer. Each message takes a request
 // id the server makes, as ADR 0001 records.
 export function declineAsks(
-  db: Database,
+  store: Store,
   identity: Identity,
   thread: StoredThread,
   asks: readonly number[],
@@ -1037,7 +1042,7 @@ export function declineAsks(
       parts,
     );
     seq += 1;
-    appendMessage(db, thread, seq, writerOf(identity), {
+    appendMessage(store, thread, seq, writerOf(identity), {
       requestId: `bulk-${randomUUID()}`,
       digest,
       parts,

@@ -104,3 +104,42 @@ describe("the notifications migration", () => {
     expect(opened(views)).toHaveLength(200);
   });
 });
+
+// The closing migration over a database the release before it wrote: each
+// device kept, unable to close until its next refresh says otherwise.
+describe("the closing migration", () => {
+  // How many migrations ran before closing's: the audit log's reads were the 18th.
+  const beforeClosing = 18;
+
+  it("keeps every device, each unable to close", () => {
+    const connection = new DatabaseSync(file);
+    try {
+      connection.exec(`PRAGMA application_id = ${applicationId}`);
+      for (const migration of migrations.slice(0, beforeClosing)) {
+        connection.exec(migration);
+      }
+      connection.exec(`PRAGMA user_version = ${beforeClosing}`);
+      connection.exec(`
+        INSERT INTO people (name, created_at) VALUES ('operator', 1);
+        INSERT INTO passkeys (person_id, credential_id, name, data, created_at)
+          VALUES (1, 'credential', 'Phone', '{}', 1);
+      `);
+      connection
+        .prepare(
+          `INSERT INTO push_subscriptions (endpoint, p256dh, auth, passkey_id, session_id, label,
+             created_at) VALUES ('https://fcm.googleapis.com/fcm/send/a', ?, ?, 1, ?, 'Phone', 1)`,
+        )
+        .run(new Uint8Array(65), new Uint8Array(16), "a".repeat(32));
+    } finally {
+      connection.close();
+    }
+    chmodSync(file, 0o600);
+    expect(
+      opened((database) =>
+        database.prepare("SELECT endpoint, label, can_close FROM push_subscriptions").all(),
+      ),
+    ).toEqual([
+      { endpoint: "https://fcm.googleapis.com/fcm/send/a", label: "Phone", can_close: 0 },
+    ]);
+  });
+});

@@ -56,6 +56,7 @@ function subscription(tag: string): MadeSubscription {
         auth: auth.toString("base64url"),
       },
       label: "Chrome on Android",
+      can_close: true,
     },
     endpoint: Buffer.from(endpoint, "utf8"),
     p256dh,

@@ -332,6 +332,7 @@ describe("the store work of an operation", () => {
         auth: randomBytes(16).toString("base64url"),
       },
       label: "Chrome on Android",
+      can_close: false,
     });
   });
 

@@ -2,6 +2,7 @@ import {
   formatTimestamp,
   maxPushDevices,
   type NotificationsState,
+  type PushClose,
   type PushDevice,
   type PushDeviceResult,
   type PushPayload,
@@ -25,9 +26,10 @@ import {
 import { authorizeCall, signedInRecently } from "../policy.ts";
 import { endpointProblem } from "../push/endpoint.ts";
 import { findOperator } from "./directory.ts";
+import { closeNotified } from "./notified.ts";
 import { sessionThreadOf } from "./old-format.ts";
 import { readView } from "./saved-views.ts";
-import type { Store } from "./store.ts";
+import type { ClearedNotified, Store } from "./store.ts";
 import { threadKept } from "./thread-lists.ts";
 import { readThread } from "./thread-reads.ts";
 
@@ -169,13 +171,14 @@ const readDevice = (db: Database, id: number, current: string): PushDevice =>
 
 // A subscription as a device sent it, checked: an endpoint the server sends
 // to, in its canonical form, so one subscription is never stored twice
-// under two spellings, and keys that decode to a P-256 point and a 16-octet
-// secret.
+// under two spellings, keys that decode to a P-256 point and a 16-octet
+// secret, its label, and whether its worker can close, as 1 or 0.
 interface Subscription {
   endpoint: string;
   p256dh: Buffer;
   auth: Buffer;
   label: string;
+  canClose: number;
 }
 
 // checkedSubscription checks a subscription's endpoint and keys, which arrive
@@ -193,7 +196,13 @@ function checkedSubscription(input: PushSubscriptionInput): Subscription {
   if (auth.length !== 16) {
     throw invalidInput("keys.auth", "must be base64url of 16 octets");
   }
-  return { endpoint: new URL(input.endpoint).href, p256dh, auth, label: input.label };
+  return {
+    endpoint: new URL(input.endpoint).href,
+    p256dh,
+    auth,
+    label: input.label,
+    canClose: Number(input.can_close),
+  };
 }
 
 // onCurve says whether a public key is a point on P-256, by agreeing a secret
@@ -215,6 +224,7 @@ interface HeldRow {
   p256dh: Uint8Array;
   auth: Uint8Array;
   label: string;
+  can_close: number;
   passkey_id: number;
   session_id: string;
 }
@@ -222,13 +232,14 @@ interface HeldRow {
 const heldRow = (db: Database, endpoint: string) =>
   db
     .prepare(
-      `SELECT id, p256dh, auth, label, passkey_id, session_id FROM push_subscriptions
+      `SELECT id, p256dh, auth, label, can_close, passkey_id, session_id FROM push_subscriptions
        WHERE endpoint = ?`,
     )
     .get(endpoint) as HeldRow | undefined;
 
-// updateHeld brings a held subscription up to date: the keys and label the
-// device sent, and the browser session and passkey now holding it, first
+// updateHeld brings a held subscription up to date: the keys, label and
+// worker's ability the device sent, and the browser session and passkey now
+// holding it, first
 // removing any other row that session holds, its browser's older
 // subscription, so a session holds one. Only a change is recorded.
 function updateHeld(
@@ -250,16 +261,18 @@ function updateHeld(
     !subscription.p256dh.equals(held.p256dh) ||
     !subscription.auth.equals(held.auth) ||
     subscription.label !== held.label ||
+    subscription.canClose !== held.can_close ||
     session.passkeyId !== held.passkey_id ||
     session.id !== held.session_id;
   if (changed) {
     db.prepare(
-      `UPDATE push_subscriptions SET p256dh = ?, auth = ?, label = ?, passkey_id = ?, session_id = ?
-       WHERE id = ?`,
+      `UPDATE push_subscriptions SET p256dh = ?, auth = ?, label = ?, can_close = ?, passkey_id = ?,
+         session_id = ? WHERE id = ?`,
     ).run(
       subscription.p256dh,
       subscription.auth,
       subscription.label,
+      subscription.canClose,
       session.passkeyId,
       session.id,
       held.id,
@@ -309,7 +322,7 @@ export function turnOnDevice(
     const { id } = db
       .prepare(
         `INSERT INTO push_subscriptions (endpoint, p256dh, auth, passkey_id, session_id, label,
-           created_at) VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id`,
+           can_close, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
       )
       .get(
         subscription.endpoint,
@@ -318,6 +331,7 @@ export function turnOnDevice(
         session.passkeyId,
         session.id,
         subscription.label,
+        subscription.canClose,
         now,
       ) as { id: number };
     recordAudit(store, now, actorOf(identity), "addPushDevice", {
@@ -403,6 +417,17 @@ export interface PushTarget {
   auth: Uint8Array;
 }
 
+// pushTargets reads the devices a push goes to: every one, or only those
+// whose worker can close.
+function pushTargets(db: Database, closing: boolean): PushTarget[] {
+  return db
+    .prepare(
+      `SELECT id, endpoint, p256dh, auth FROM push_subscriptions
+       ${closing ? "WHERE can_close = 1" : ""} ORDER BY id`,
+    )
+    .all() as unknown as PushTarget[];
+}
+
 // A notification the check decided on: the thread, the agent's message that
 // set it off, which the thread's mark now names, the operator's actor, whose
 // mark it is, what it says, and every device to send it to.
@@ -411,6 +436,17 @@ export interface Notification {
   seq: number;
   operator: number;
   payload: PushPayload;
+  targets: PushTarget[];
+}
+
+// A close for a notified mark that left: the thread, the message whose
+// notification it closes, the operator's actor, what it says, and every
+// device whose worker can close.
+export interface Close {
+  threadId: number;
+  seq: number;
+  operator: number;
+  payload: PushClose;
   targets: PushTarget[];
 }
 
@@ -427,11 +463,20 @@ function reasonOf(thread: ThreadSummary): PushReason {
 }
 
 // checkNotification decides, in one transaction, right after an agent's
-// message at seq committed, whether its thread notifies: some device
-// receives notifications, the thread has not notified since the operator last
-// read or archived it, and some notifying view's list keeps it. When it does,
-// it sets the thread's mark to the message and answers what to send where.
-// With no device it sets no mark, so a device turned on later is not denied a
+// message at seq committed, what it does to its thread's notifications, while
+// some device receives notifications:
+//
+// - A message that settles its thread closes the thread's notification,
+//   when it has one, and never notifies, whatever the views' filters.
+// - A thread that notified since the operator last read or archived it
+//   closes its notification when no notifying view's list keeps it any
+//   more, so its next agent message a view keeps notifies again.
+// - Any other notifies when some notifying view's list keeps it: it sets the
+//   thread's mark to the message and answers what to send where.
+//
+// A close clears the mark and goes to the store's afterNotifiedCleared once
+// the transaction commits, as every clearing of the mark does (notified.ts).
+// With no device it does nothing, so a device turned on later is not denied a
 // thread already marked.
 export function checkNotification(
   store: Store,
@@ -447,11 +492,22 @@ export function checkNotification(
     if (count === 0 || operator === undefined) {
       return undefined;
     }
-    const mark = db
-      .prepare("SELECT notified_seq FROM thread_marks WHERE actor_id = ? AND thread_id = ?")
-      .get(operator, message.threadId) as { notified_seq: number | null } | undefined;
-    if (mark?.notified_seq != null) {
+    const notified = (
+      db
+        .prepare("SELECT notified_seq FROM thread_marks WHERE actor_id = ? AND thread_id = ?")
+        .get(operator, message.threadId) as { notified_seq: number | null } | undefined
+    )?.notified_seq;
+    const close = () => {
+      if (notified != null) {
+        closeNotified(store, { operator, threadId: message.threadId, seq: notified });
+      }
       return undefined;
+    };
+    const { settles } = db
+      .prepare("SELECT settles FROM messages WHERE thread_id = ? AND seq = ?")
+      .get(message.threadId, message.seq) as { settles: number };
+    if (settles === 1) {
+      return close();
     }
     const views = db
       .prepare("SELECT view FROM saved_views WHERE notifies = 1 ORDER BY id")
@@ -465,6 +521,9 @@ export function checkNotification(
           refusedFiltersOn(view).length === 0 &&
           threadKept(store, message.threadId, operator, view, now),
       );
+    if (notified != null) {
+      return kept ? undefined : close();
+    }
     if (!kept) {
       return undefined;
     }
@@ -473,41 +532,79 @@ export function checkNotification(
        ON CONFLICT (actor_id, thread_id) DO UPDATE SET notified_seq = excluded.notified_seq`,
     ).run(operator, message.threadId, message.seq);
     const thread = readThread(store, message.threadId, operator, now);
-    const targets = db
-      .prepare("SELECT id, endpoint, p256dh, auth FROM push_subscriptions ORDER BY id")
-      .all() as unknown as PushTarget[];
     return {
       threadId: message.threadId,
       seq: message.seq,
       operator,
       payload: {
         thread_id: thread.id,
+        seq: message.seq,
         title: thread.title,
         why: reasonOf(thread),
         ...sessionThreadOf(store, thread.id), // Old format (agention#218): for older service workers.
       },
-      targets,
+      targets: pushTargets(db, false),
     };
   });
 }
 
+// closeOf reads what to send for a notified mark that left: its close, to
+// every device whose worker can close, or nothing when none can.
+export function closeOf(store: Store, cleared: ClearedNotified): Close | undefined {
+  const targets = pushTargets(store.db, true);
+  if (targets.length === 0) {
+    return undefined;
+  }
+  return {
+    ...cleared,
+    payload: { type: "close", thread_id: cleared.threadId, seq: cleared.seq },
+    targets,
+  };
+}
+
+// deviceAsFound says whether a device's subscription is as a send found it:
+// not removed nor given other keys (an id's endpoint never changes), and,
+// for a close, its worker still able to close.
+function deviceAsFound(db: Database, target: PushTarget, closing: boolean): boolean {
+  return (
+    db
+      .prepare(
+        `SELECT 1 FROM push_subscriptions WHERE id = ? AND p256dh = ? AND auth = ?
+         ${closing ? "AND can_close = 1" : ""}`,
+      )
+      .get(target.id, target.p256dh, target.auth) !== undefined
+  );
+}
+
 // stillWanted says whether a send of a notification to a device is still
-// wanted: the device's subscription is as the check found it, not removed
-// nor given other keys (an id's endpoint never changes), and the thread's
-// mark still names the message, not cleared by a read or archive nor moved
-// on by a newer notification.
+// wanted: the device is as the check found it, and the thread's mark still
+// names the message, not cleared by a read or archive nor moved on by a
+// newer notification.
 export function stillWanted(store: Store, notification: Notification, target: PushTarget): boolean {
   const { db } = store;
   return db.transaction(() => {
-    const device = db
-      .prepare("SELECT 1 FROM push_subscriptions WHERE id = ? AND p256dh = ? AND auth = ?")
-      .get(target.id, target.p256dh, target.auth);
     const marked = db
       .prepare(
         "SELECT 1 FROM thread_marks WHERE actor_id = ? AND thread_id = ? AND notified_seq = ?",
       )
       .get(notification.operator, notification.threadId, notification.seq);
-    return device !== undefined && marked !== undefined;
+    return deviceAsFound(db, target, false) && marked !== undefined;
+  });
+}
+
+// closeStillWanted says whether a send of a close to a device is still
+// wanted: the device is as closeOf found it and can still close, and no
+// newer notification of the thread moved the mark past the close's message,
+// since that notification replaces the one the close is for on the device.
+export function closeStillWanted(store: Store, close: Close, target: PushTarget): boolean {
+  const { db } = store;
+  return db.transaction(() => {
+    const newer = db
+      .prepare(
+        "SELECT 1 FROM thread_marks WHERE actor_id = ? AND thread_id = ? AND notified_seq > ?",
+      )
+      .get(close.operator, close.threadId, close.seq);
+    return deviceAsFound(db, target, true) && newer === undefined;
   });
 }
 
@@ -530,14 +627,16 @@ export function forgetDevice(store: Store, id: number): void {
 // clearNotified clears the thread's mark while it still names the
 // notification's message, so the thread's next agent message notifies again:
 // for a notification no device accepted, or one the server stopped in the
-// middle of.
+// middle of before any did. It closes the notification all the same
+// (closeNotified): no device shows this one, but a close of its message
+// covers an older one of the thread whose own close this notification
+// cancelled, which would otherwise stay.
 export function clearNotified(store: Store, notification: Notification): void {
   store.db.transaction(() => {
-    store.db
-      .prepare(
-        `UPDATE thread_marks SET notified_seq = NULL
-         WHERE actor_id = ? AND thread_id = ? AND notified_seq = ?`,
-      )
-      .run(notification.operator, notification.threadId, notification.seq);
+    closeNotified(store, {
+      operator: notification.operator,
+      threadId: notification.threadId,
+      seq: notification.seq,
+    });
   });
 }
