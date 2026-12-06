@@ -5,6 +5,7 @@ import type { FileContent } from "./output.ts";
 // Repository-relative locations of the generated outputs.
 export const claudePluginDir = "out/claude-plugin";
 export const codexPluginDir = "out/codex-plugin";
+export const antigravityPluginDir = "out/antigravity-plugin";
 export const claudeCatalogPath = ".claude-plugin/marketplace.json";
 export const codexCatalogPath = ".agents/plugins/marketplace.json";
 
@@ -27,9 +28,12 @@ export interface Generated {
 // published package. It is for trying an unreleased server, so outputs
 // rendered with it never belong in the repository.
 export function render({ definition: def, skills }: Sources, packageFile?: string): Generated {
-  // Both hosts read the same plugin manifest. Optional fields the definition
-  // leaves out are undefined here, so JSON.stringify omits them.
-  const manifest = encodeJSON({
+  // Every host reads the same plugin manifest, but for its skills: Claude
+  // Code and Codex find them where it names them, and Antigravity in the
+  // plugin's skills directory, where a manifest naming that directory too
+  // would add it again. Optional fields the definition leaves out are
+  // undefined here, so JSON.stringify omits them.
+  const manifestFields = {
     name: def.name,
     version: def.version,
     description: def.description,
@@ -39,12 +43,14 @@ export function render({ definition: def, skills }: Sources, packageFile?: strin
     repository: def.repository,
     license: def.license,
     keywords: def.keywords,
-  });
-  // Both hosts read a plugin's MCP servers from .mcp.json at its root. Claude
-  // Code passes a server its whole environment; Codex passes only a few
-  // common variables, such as HOME and PATH, and those the server lists.
-  // Codex also reads a limit on each tool call's time there, which Claude
-  // Code's plugin format has no field for.
+  };
+  const manifest = encodeJSON(manifestFields);
+  // Claude Code and Codex read a plugin's MCP servers from .mcp.json at its
+  // root, as Grok Build does the Claude Code plugin's. Claude Code passes a
+  // server its whole environment; Codex passes only a few common variables,
+  // such as HOME and PATH, and those the server lists. Codex also reads a
+  // limit on each tool call's time there, which Claude Code's plugin format
+  // has no field for.
   const server = def.mcpServer;
   const launch = { command: "npx", args: npxArgs(def, packageFile) };
   const claudeMcp = encodeJSON({ mcpServers: { [server.name]: launch } });
@@ -57,10 +63,15 @@ export function render({ definition: def, skills }: Sources, packageFile?: strin
       },
     },
   });
-  const plugin = (manifestDir: string, mcp: FileContent) =>
+  // Antigravity reads a plugin's MCP servers from mcp_config.json at its
+  // root, ignoring .mcp.json, with its own limit on each tool call's time.
+  const antigravityMcp = encodeJSON({
+    mcpServers: { [server.name]: { ...launch, timeoutSeconds: server.toolTimeoutSeconds } },
+  });
+  // A plugin is its own files beside the usage skills.
+  const plugin = (files: [string, FileContent][]) =>
     new Map([
-      [posix.join(manifestDir, "plugin.json"), manifest],
-      [".mcp.json", mcp],
+      ...files,
       ...[...skills].map(([path, file]): [string, FileContent] => [
         posix.join("skills", path),
         file,
@@ -79,8 +90,27 @@ export function render({ definition: def, skills }: Sources, packageFile?: strin
 
   return {
     dirs: new Map([
-      [claudePluginDir, plugin(".claude-plugin", claudeMcp)],
-      [codexPluginDir, plugin(".codex-plugin", codexMcp)],
+      [
+        claudePluginDir,
+        plugin([
+          [".claude-plugin/plugin.json", manifest],
+          [".mcp.json", claudeMcp],
+        ]),
+      ],
+      [
+        codexPluginDir,
+        plugin([
+          [".codex-plugin/plugin.json", manifest],
+          [".mcp.json", codexMcp],
+        ]),
+      ],
+      [
+        antigravityPluginDir,
+        plugin([
+          ["plugin.json", encodeJSON({ ...manifestFields, skills: undefined })],
+          ["mcp_config.json", antigravityMcp],
+        ]),
+      ],
     ]),
     files: new Map([
       [claudeCatalogPath, claudeCatalog],

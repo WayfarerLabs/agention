@@ -248,8 +248,8 @@ context rather than one that bypasses a certificate error.
 
 ### Generated plugins
 
-The Claude Code and Codex plugins under `out/` and the catalogs in `.claude-plugin/` and
-`.agents/plugins/` are generated from `apps/agent-plugin/plugin.json` and
+The Claude Code, Codex and Antigravity plugins under `out/` and the catalogs in `.claude-plugin/`
+and `.agents/plugins/` are generated from `apps/agent-plugin/plugin.json` and
 `apps/agent-plugin/skills/` by `apps/agent-plugin/gen/`, which Node runs directly. Never edit the
 outputs by hand. After changing the sources or the generator, regenerate and commit the outputs in
 the same change:
@@ -275,8 +275,12 @@ the committed plugins in nothing else. Depending on the npm version, npx can kee
 it installed earlier from the same tarball path, so each render packs into a new directory; the
 generator also refuses an `--out` that already exists.
 
-`$render/plugins` is laid out like the repository, with each host's catalog: add it to the host as a
-local plugin marketplace and install `agention` from it. When you are done, uninstall the plugin and
+`$render/plugins` is laid out like the repository, with each host's catalog: add it to Claude Code
+or Codex as a local plugin marketplace and install `agention` from it. Grok Build and Antigravity,
+not yet tried this way, install a plugin's directory itself:
+`grok plugin install "$render/plugins/out/claude-plugin" --trust` and
+`agy plugin install "$render/plugins/out/antigravity-plugin"`, after uninstalling any release of the
+plugin there, since both go by the name `agention`. When you are done, uninstall the plugin and
 remove the marketplace from the host, then delete the directory.
 
 The committed plugins run `npx -y @wayfarerlabs/agention-mcp@<version>`. A host started inside a

@@ -54,6 +54,16 @@
           "jsonpath": "$.mcpServers.agention.args[1]"
         },
         {
+          "type": "json",
+          "path": "out/antigravity-plugin/plugin.json",
+          "jsonpath": "$.version"
+        },
+        {
+          "type": "json",
+          "path": "out/antigravity-plugin/mcp_config.json",
+          "jsonpath": "$.mcpServers.agention.args[1]"
+        },
+        {
           "type": "generic",
           "path": "docs/operator-guide.md"
         }

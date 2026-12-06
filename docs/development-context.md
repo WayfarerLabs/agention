@@ -36,9 +36,9 @@ index of those docs.
   `docs/live-testing.md`, and this file
 - Opinionated or deliberately plural (for the `project-review` principles-and-fit check):
   opinionated in the deliberate limits of ADR 0001 "Not doing"; plural in its agent hosts, Claude
-  Code and Codex, each with a plugin generated from one definition (ADR 0001 "Distribution:
-  generated agent plugins"), and in its network path, since nothing depends on Tailscale (ADR 0001
-  "Transport independence")
+  Code, Codex, Antigravity and Grok Build, whose plugins are generated from one definition, Grok
+  Build using Claude Code's (ADR 0001 "Distribution: generated agent plugins"), and in its network
+  path, since nothing depends on Tailscale (ADR 0001 "Transport independence")
 - Load-bearing dependencies and optional integrations: ADR 0001 "Repository and supply chain", and
   `docs/architecture.md` "API contract" and "Web UI"; optional: Tailscale, one documented way to
   publish the server (`docs/operator-guide.md` "Publishing it with `tailscale serve`", ADR 0001
@@ -65,8 +65,8 @@ index of those docs.
   its opening and "Linux: a systemd user unit"; the macOS launchd setup is documented as untested in
   "macOS: a launchd agent"), mobile and desktop browsers with WebAuthn's JSON helpers
   (`docs/operator-guide.md` "Signing in"; `docs/web-ui.md`), and Claude Code and Codex as agent
-  hosts, with Node.js 24 or later for the bridge (`docs/operator-guide.md` "Agents" and "Installing
-  the plugins")
+  hosts, with Antigravity and Grok Build documented but untested, with Node.js 24 or later for the
+  bridge (`docs/operator-guide.md` "Agents" and "Installing the plugins")
 
 ## Contribution and gates
 
@@ -92,18 +92,19 @@ index of those docs.
   each released bridge in the "Agent compatibility" gate, and `npm audit --audit-level=high` in the
   "Vulnerabilities" gate of `scripts/check.sh`
 - Generated outputs, their generator configuration, and drift check: `out/claude-plugin/`,
-  `out/codex-plugin/`, `.claude-plugin/marketplace.json` and `.agents/plugins/marketplace.json`,
-  generated from `apps/agent-plugin/plugin.json` and `apps/agent-plugin/skills/` by
-  `apps/agent-plugin/gen/`; `scripts/generate-plugins.sh`, and `scripts/generate-plugins.sh --check`
-  in the "Plugin drift" gate (`CONTRIBUTING.md` "Generated plugins"); and `docs/api/openapi.json`,
-  generated from the server's operation declarations and the `packages/api` schemas they use by
-  `apps/server/generate-api-docs.ts`, through `scripts/generate-api-docs.sh`, with the parity test
-  `apps/server/src/http/api-docs.test.ts` in the "Tests" gate (`CONTRIBUTING.md` "Generated API
-  document"); the screenshots in `docs/images/`, retaken by `apps/web/e2e/readme-screenshots.ts`
-  through `scripts/generate-screenshots.sh`, with no drift check (`CONTRIBUTING.md` "README
-  screenshots"); and the app icons in `apps/web/public/icons/`, drawn from
-  `apps/web/public/favicon.svg` and `apps/web/icons/maskable.svg` by `apps/web/generate-icons.ts`
-  through `scripts/generate-icons.sh`, with no drift check (`CONTRIBUTING.md` "App icons")
+  `out/codex-plugin/`, `out/antigravity-plugin/`, `.claude-plugin/marketplace.json` and
+  `.agents/plugins/marketplace.json`, generated from `apps/agent-plugin/plugin.json` and
+  `apps/agent-plugin/skills/` by `apps/agent-plugin/gen/`; `scripts/generate-plugins.sh`, and
+  `scripts/generate-plugins.sh --check` in the "Plugin drift" gate (`CONTRIBUTING.md` "Generated
+  plugins"); and `docs/api/openapi.json`, generated from the server's operation declarations and the
+  `packages/api` schemas they use by `apps/server/generate-api-docs.ts`, through
+  `scripts/generate-api-docs.sh`, with the parity test `apps/server/src/http/api-docs.test.ts` in
+  the "Tests" gate (`CONTRIBUTING.md` "Generated API document"); the screenshots in `docs/images/`,
+  retaken by `apps/web/e2e/readme-screenshots.ts` through `scripts/generate-screenshots.sh`, with no
+  drift check (`CONTRIBUTING.md` "README screenshots"); and the app icons in
+  `apps/web/public/icons/`, drawn from `apps/web/public/favicon.svg` and
+  `apps/web/icons/maskable.svg` by `apps/web/generate-icons.ts` through `scripts/generate-icons.sh`,
+  with no drift check (`CONTRIBUTING.md` "App icons")
 - Everything CI requires on a pull request, in order: `.github/workflows/ci.yml`: the `check` job
   runs `scripts/check.sh`, whose gates `CONTRIBUTING.md` "Checks" lists in order, and `oldest-node`
   runs `scripts/check.sh --fast` and `--packages` on Node 24, the oldest supported line; then
@@ -167,14 +168,17 @@ index of those docs.
 - Test beds: local loopback runs with temporary state; a live instance behind `tailscale serve` on
   an operator-chosen host, the operator running every Tailscale command; real-phone passkey
   acceptance, and dictation with a real transcription provider, by the operator; Codex used only for
-  basic plugin-integration prompts (an operator bound); private inventory location: none
+  basic plugin-integration prompts (an operator bound); Grok Build and Antigravity on the operator's
+  own machine, signed in, by the steps in `docs/live-testing.md`; private inventory location: none
 - Known acceptance gaps and standing issues not to re-report: the residual `fast-uri` and `katex`
   advisories recorded in `CONTRIBUTING.md` "Dependencies"; live Codex checks need an authenticated
   Codex session; the macOS launchd setup is untested (`docs/operator-guide.md` "macOS: a launchd
   agent"); installing the plugins from the repository's marketplace is in daily use on Claude Code,
-  and on Codex is verified only as far as `docs/architecture.md` "Generated plugins" says; dictation
-  runs in no automated browser but Chromium, the only one with a fake microphone, so dictation in
-  Apple browsers is untested; a PDF attachment's safety in Firefox's viewer and in Apple browsers is
+  and on Codex is verified only as far as `docs/architecture.md` "Generated plugins" says; neither
+  Grok Build nor Antigravity has yet been tried, so the agent hosts the usage skill must work on
+  (`docs/review-checklist.md` A1) are Claude Code and Codex until a run records each; dictation runs
+  in no automated browser but Chromium, the only one with a fake microphone, so dictation in Apple
+  browsers is untested; a PDF attachment's safety in Firefox's viewer and in Apple browsers is
   untested (`SECURITY.md` "Attachments"); Web Push in Apple browsers is untested, the operator
   having no Apple device; Web Push through Edge on Windows is unaccepted, since on the operator's
   machine Windows' own push client refused Edge a channel before any request left it, while Chrome
