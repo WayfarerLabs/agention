@@ -643,6 +643,12 @@ describe("dictation in the new-thread sheet", () => {
     sheet().dispatchEvent(escape);
     expect(escape.defaultPrevented).toBe(true);
     expect(fireEvent.keyDown(sheet(), { key: "Escape" })).toBe(false);
+    // A second back gesture with no tap between cancels with no way to
+    // refuse it, and closes the sheet; it opens again, as it was.
+    sheet().dispatchEvent(new Event("cancel", { cancelable: false }));
+    (sheet() as HTMLDialogElement).close();
+    expect((sheet() as HTMLDialogElement).open).toBe(true);
+    expect(box("Message").value).toBe("Here it is.");
     fireEvent.click(control("Stop"));
     await within(sheet()).findByRole("button", { name: "Cancel dictation" });
     expect(control("Close").disabled).toBe(true);
@@ -728,7 +734,7 @@ describe("the new-thread sheet while its start is on its way", () => {
     expect(api.callsTo("POST", removal(1))).toEqual([]);
   });
 
-  it("leaves the start's uploads alone should the sheet close all the same", async () => {
+  it("leaves the start's uploads alone should a second back gesture close the sheet", async () => {
     await openSheet();
     write("The plan", "Here it is.");
     choose(file("one.png"));
@@ -743,6 +749,8 @@ describe("the new-thread sheet while its start is on its way", () => {
     await waitFor(() => expect(control("Send").disabled).toBe(false));
     fireEvent.click(control("Send"));
     await waitFor(() => expect(control("Close").disabled).toBe(true));
+    // A start on its way yields to a back gesture the page may not refuse.
+    sheet().dispatchEvent(new Event("cancel", { cancelable: false }));
     (sheet() as HTMLDialogElement).close();
     expect(screen.queryByRole("dialog")).toBeNull();
     started({ body: { number: 3, seq: 1 } });

@@ -315,8 +315,10 @@ disagreement is the finding.
   sending's pick list told at a glance from the thread bar's arrow buttons just below it, its
   choices read in the phone's own picker, and a photo from the phone read by an agent, with an
   image, a PDF, a video and a text file an agent attached opened in Android Chrome and Windows Edge
-  or Chrome, and reading on a real phone, by a fling, a drag, a tap and with the keyboard up, are
-  the operator's acceptance, not the tester's.
+  or Chrome, reading on a real phone, by a fling, a drag, a tap and with the keyboard up, and the
+  new-thread sheet staying open through two back gestures in Android Chrome while a recording holds
+  it, and leaving on the second while a start is on its way, which no emulation shows, are the
+  operator's acceptance, not the tester's.
 - **The Sessions tab side by side**, in the same browser: at a desktop's width, a row opening its
   session beside the rows at its own address, the open session's row marked, Back from session to
   session and onto the rows, focus back on the row left, and the arrangement kept through it; below
