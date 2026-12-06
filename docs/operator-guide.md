@@ -381,7 +381,8 @@ In Antigravity, which installs a plugin from a directory, from a checkout of the
 directory named after it:
 
 ```bash
-git clone --depth 1 --branch v0.9.1 https://github.com/WayfarerLabs/agention.git agention-v0.9.1
+git clone --depth 1 --branch v0.9.1 \
+  https://github.com/WayfarerLabs/agention.git agention-v0.9.1
 agy plugin install ./agention-v0.9.1/out/antigravity-plugin
 ```
 
@@ -1220,7 +1221,8 @@ Whether Antigravity replaces the plugin it has, or needs it removed first in its
 and whether an older release's checkout can then be deleted, are for its first live run to say:
 
 ```bash
-git clone --depth 1 --branch v0.9.1 https://github.com/WayfarerLabs/agention.git agention-v0.9.1
+git clone --depth 1 --branch v0.9.1 \
+  https://github.com/WayfarerLabs/agention.git agention-v0.9.1
 agy plugin install ./agention-v0.9.1/out/antigravity-plugin
 ```
 
