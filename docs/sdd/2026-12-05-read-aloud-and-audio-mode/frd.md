@@ -97,8 +97,9 @@ dictation is, through the server, under dictation's rules. Audio Mode is offered
 on.
 
 **A8. Hearing is seeing.** Hearing a message read in full reads its thread through it, as seeing it
-on the screen does. One stopped part-way is not read. An answer or reply is sent only once
-everything in its thread has been heard in full, so nothing is marked read unheard.
+on the screen does. One stopped part-way is not read. An answer or reply is sent only once every
+message after where the thread was already read has been heard in full, so sending marks nothing
+read unheard.
 
 **A9. Failures are said.** While its page is showing, Audio Mode never stops reading or listening
 without saying so. When the network, the transcription, or the microphone fails, it says what
