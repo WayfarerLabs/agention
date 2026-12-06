@@ -389,9 +389,9 @@ agy plugin install ./agention-v0.9.1/out/antigravity-plugin
 <!-- x-release-please-end -->
 
 To install from `main` instead, leave the tag out of the Claude Code and Codex commands, the `@` and
-tag out of Grok Build's, and `--branch v0.9.1` out of the clone. Grok Build and Antigravity have not
-yet been tried with Agention: [Other harnesses](#other-harnesses) says what each needs if the plugin
-does not work as it is.
+tag out of Grok Build's, and the `--branch` option and its tag out of the clone. Grok Build and
+Antigravity have not yet been tried with Agention: [Other harnesses](#other-harnesses) says what
+each needs if the plugin does not work as it is.
 
 Sessions started after that have the plugin. It carries the skill that tells an agent how to use
 Agention, and runs the bridge with `npx` at the version it pins, which npm fetches the first time.
