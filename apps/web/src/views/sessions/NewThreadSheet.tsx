@@ -62,8 +62,10 @@ import { blank, draftProblems, failureAt } from "../thread/writer.ts";
 // start is on its way the sheet holds still: it neither closes nor takes
 // files or dictation, so nothing added is left behind. While dictation is
 // under way the sheet does not close either, since closing would drop the
-// recording or its transcript: Close and Escape wait until its text is in
-// or it is discarded.
+// recording or its transcript: Close, Escape, and a back gesture wait until
+// its text is in or it is discarded. A start on its way yields to a second
+// back gesture, which a page may not refuse, as leaving it any other way
+// does, so a start that hangs never traps the operator in the sheet.
 
 // awaited says what a session away waits on before it sees a new thread, by
 // why it is away: a quiet session may not have ended, and may yet look.
@@ -259,6 +261,7 @@ export function NewThreadSheet({
       heading="New thread"
       onClose={onClose}
       held={send.pending || dictating}
+      heldThroughBack={dictating}
       onSubmit={(event) => void submit(event)}
       foot={
         <>

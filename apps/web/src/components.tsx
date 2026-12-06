@@ -438,19 +438,26 @@ export function Sheet({
   foot,
   children,
   held = false,
+  heldThroughBack = false,
 }: {
   sheet: RefObject<HTMLDialogElement | null>;
   heading: string;
   onClose: () => void;
   // Whether the sheet holds still, as while what it sends is on its way:
-  // Escape does not close it.
+  // Escape does not close it, nor a back gesture the page may refuse.
   held?: boolean;
+  // Whether even a back gesture the page may not refuse leaves it open, as
+  // while closing would lose what only the sheet holds.
+  heldThroughBack?: boolean;
   onSubmit?: (event: FormEvent) => void;
   foot: ReactNode;
   children: ReactNode;
 }) {
   const id = useId();
   const title = useRef<HTMLHeadingElement>(null);
+  // Where focus stood as a held sheet's close could not be refused, so it
+  // opens again with focus there.
+  const reopen = useRef<Element | null | undefined>(undefined);
   useLayoutEffect(() => {
     sheet.current?.showModal();
     title.current?.focus();
@@ -471,10 +478,31 @@ export function Sheet({
       ref={sheet}
       className="sheet"
       aria-labelledby={`${id}-heading`}
-      onClose={onClose}
+      onClose={() => {
+        const focused = reopen.current;
+        if (focused !== undefined) {
+          reopen.current = undefined;
+          sheet.current?.showModal();
+          (focused instanceof HTMLElement && sheet.current?.contains(focused)
+            ? focused
+            : title.current
+          )?.focus();
+          return;
+        }
+        onClose();
+      }}
       onCancel={(event) => {
-        if (held) {
+        if (!held) {
+          return;
+        }
+        // A browser lets a page refuse a close only once for each tap or
+        // key, so a second back gesture with none between cancels with no
+        // way to refuse it: the sheet then closes, or, held through it,
+        // opens again as it closes.
+        if (event.cancelable) {
           event.preventDefault();
+        } else if (heldThroughBack) {
+          reopen.current = document.activeElement;
         }
       }}
       onKeyDown={(event) => {
