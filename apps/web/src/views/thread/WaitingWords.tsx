@@ -12,7 +12,8 @@ import { withAnswer } from "./writer.ts";
 // Words that wait: what the operator wrote for an ask or a message that
 // changed since, which showing the messages that changed it kept rather than
 // dropped. Each says what it was written for, and the operator moves it to an
-// open ask, puts it in the reply, or removes it. Send waits while any does.
+// open ask's notes, puts it in the message, or discards it. Send waits while
+// any does.
 
 // joined puts words after what a box holds, a blank line apart.
 const joined = (holds: string, words: string) =>
@@ -49,9 +50,9 @@ export function moveToAsk(draft: ThreadDraft, index: number, to: OpenAsk): Threa
   return { ...draft, staged, waiting: without(draft, index) };
 }
 
-// putInReply moves waiting words into the composer's boxes, after what they
+// putInMessage moves waiting words into the composer's boxes, after what they
 // hold, opening Details for a detail.
-export function putInReply(draft: ThreadDraft, index: number): ThreadDraft {
+export function putInMessage(draft: ThreadDraft, index: number): ThreadDraft {
   const waiting = draft.waiting[index];
   if (waiting === undefined) {
     return draft;
@@ -129,8 +130,8 @@ export function WaitingWords({
               thread={thread}
               targets={waiting.ask === undefined ? [] : targets}
               move={(to) => holder.change((current) => moveToAsk(current, at(current, key), to))}
-              put={() => holder.change((current) => putInReply(current, at(current, key)))}
-              remove={() =>
+              put={() => holder.change((current) => putInMessage(current, at(current, key)))}
+              discard={() =>
                 holder.change((current) => ({
                   ...current,
                   waiting: without(current, at(current, key)),
@@ -150,14 +151,14 @@ function WaitingEntry({
   targets,
   move,
   put,
-  remove,
+  discard,
 }: {
   waiting: Waiting;
   thread: number;
   targets: readonly OpenAsk[];
   move: (to: OpenAsk) => void;
   put: () => void;
-  remove: () => void;
+  discard: () => void;
 }) {
   const id = useId();
   // The ask chosen to move the words to, by number, or the first.
@@ -195,17 +196,30 @@ function WaitingEntry({
               type="button"
               className="secondary"
               aria-describedby={`${id}-for`}
+              title="Add these words to the chosen ask: its notes, or its answer if it offers no choices"
               onClick={() => move(target)}
             >
-              Move to ask
+              Ask
             </button>
           </>
         )}
-        <button type="button" className="secondary" aria-describedby={`${id}-for`} onClick={put}>
-          Put in reply
+        <button
+          type="button"
+          className="secondary"
+          aria-describedby={`${id}-for`}
+          title="Add these words to the end of your message, and any detail to Details"
+          onClick={put}
+        >
+          Message
         </button>
-        <button type="button" className="secondary" aria-describedby={`${id}-for`} onClick={remove}>
-          Remove
+        <button
+          type="button"
+          className="secondary"
+          aria-describedby={`${id}-for`}
+          title="Discard these words"
+          onClick={discard}
+        >
+          Discard
         </button>
       </div>
     </li>
