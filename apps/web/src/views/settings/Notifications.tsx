@@ -1,5 +1,5 @@
 import type { NotificationsState, PushDevice } from "@wayfarerlabs/agention-api";
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { request } from "../../api.ts";
 import { ConfirmButton, Failure, Loadable, Tags } from "../../components.tsx";
 import { useAction, useResource } from "../../data.ts";
@@ -12,10 +12,10 @@ import type { SectionProps } from "./sections.ts";
 
 // Settings' notifications: this device's switch and its state, and every
 // device that receives notifications, each removable. Turning this device on
-// asks the browser's permission, from the tap, and needs a recent sign-in,
-// as removing another device does; turning it off needs none. Which saved
-// views notify is set in Settings' Saved views, which this section points
-// to.
+// asks the browser's permission, from the tap, and needs a recent sign-in, as
+// removing another device does, each offering to sign in again under the
+// control it holds back; turning it off needs none. Which saved views notify
+// is set in Settings' Saved views, which this section points to.
 
 // What a stopped device's state says of why.
 const stoppedWhy = {
@@ -74,7 +74,6 @@ function useBlocked(): boolean {
 
 export function NotificationsSection({ focusHeading }: SectionProps) {
   const state = useResource(loadNotifications);
-  const recentHint = useId();
   return (
     <>
       <p>
@@ -83,22 +82,8 @@ export function NotificationsSection({ focusHeading }: SectionProps) {
         or archive it, the notification closes on your devices. A notification shows the
         thread&apos;s title and why it needs you, never what a message says.
       </p>
-      <RecentSignIn
-        recent={state.data?.recent}
-        need="Turning on this device's notifications, or removing another device"
-        hint={recentHint}
-        refresh={state.refresh}
-        focusHeading={focusHeading}
-      />
       <Loadable data={state.data} failure={state.failure} retry={state.refresh}>
-        {(data) => (
-          <Devices
-            data={data}
-            refresh={state.refresh}
-            recentHint={recentHint}
-            focusHeading={focusHeading}
-          />
-        )}
+        {(data) => <Devices data={data} refresh={state.refresh} focusHeading={focusHeading} />}
       </Loadable>
       <p className="hint">
         Which saved views notify is set in <Link to="/settings/saved-views">Saved views</Link>, with
@@ -112,18 +97,16 @@ export function NotificationsSection({ focusHeading }: SectionProps) {
 function Devices({
   data,
   refresh,
-  recentHint,
   focusHeading,
 }: {
   data: NotificationsState;
-  refresh: () => void;
-  recentHint: string;
+  refresh: () => Promise<unknown>;
   focusHeading: () => void;
 }) {
   return (
     <>
       {pushSupported() ? (
-        <ThisDevice data={data} refresh={refresh} recentHint={recentHint} />
+        <ThisDevice data={data} refresh={refresh} />
       ) : (
         <div className="notice">
           <p>
@@ -142,7 +125,6 @@ function Devices({
               key={device.id}
               device={device}
               recent={data.recent}
-              recentHint={recentHint}
               refresh={refresh}
               onRemoved={focusHeading}
             />
@@ -153,17 +135,17 @@ function Devices({
   );
 }
 
-// ThisDevice is this device's switch, with its state.
+// ThisDevice is this device's switch, with its state, and under them, while
+// turning on is held back, the offer to sign in again.
 function ThisDevice({
   data,
   refresh,
-  recentHint,
 }: {
   data: NotificationsState;
-  refresh: () => void;
-  recentHint: string;
+  refresh: () => Promise<unknown>;
 }) {
   const id = useId();
+  const toggle = useRef<HTMLInputElement>(null);
   const kept = useDeviceNotifications();
   const blocked = useBlocked();
   const action = useAction();
@@ -183,10 +165,11 @@ function ThisDevice({
     <>
       <label className="check">
         <input
+          ref={toggle}
           type="checkbox"
           checked={on}
           disabled={held || action.pending}
-          aria-describedby={held ? `${id}-state ${recentHint}` : `${id}-state`}
+          aria-describedby={held ? `${id}-state ${id}-recent` : `${id}-state`}
           onChange={(event) => void change(event.target.checked)}
         />
         Notifications on this device
@@ -194,6 +177,13 @@ function ThisDevice({
       <p className="hint" id={`${id}-state`}>
         {stateOf(kept, blocked)}
       </p>
+      <RecentSignIn
+        held={held}
+        unlocks="turn on notifications"
+        reason={`${id}-recent`}
+        refresh={refresh}
+        control={toggle}
+      />
       <Failure failure={action.failure} />
     </>
   );
@@ -201,21 +191,22 @@ function ThisDevice({
 
 // DeviceItem is one device in the list: its label, when it was turned on and
 // last received a notification, and Remove. Removing this device is turning
-// it off; removing another needs a recent sign-in. Once it is removed, its
-// controls gone with it, focus goes to the section's heading.
+// it off; removing another needs a recent sign-in, offered under Remove while
+// it is held back. Once it is removed, its controls gone with it, focus goes
+// to the section's heading.
 function DeviceItem({
   device,
   recent,
-  recentHint,
   refresh,
   onRemoved,
 }: {
   device: PushDevice;
   recent: boolean;
-  recentHint: string;
-  refresh: () => void;
+  refresh: () => Promise<unknown>;
   onRemoved: () => void;
 }) {
+  const id = useId();
+  const removeButton = useRef<HTMLButtonElement>(null);
   const action = useAction();
   const held = !device.current && !recent;
   const remove = async () => {
@@ -258,10 +249,18 @@ function DeviceItem({
                 : `Stop notifying ${device.label}? Turning it on again needs that device.`
             }
             disabled={held || action.pending}
-            describedBy={held ? recentHint : undefined}
+            describedBy={held ? `${id}-recent` : undefined}
             onConfirm={() => void remove()}
+            ref={removeButton}
           />
         </div>
+        <RecentSignIn
+          held={held}
+          unlocks={`remove ${device.label}`}
+          reason={`${id}-recent`}
+          refresh={refresh}
+          control={removeButton}
+        />
         <Failure failure={action.failure} />
       </article>
     </li>

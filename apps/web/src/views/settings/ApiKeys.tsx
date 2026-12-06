@@ -30,37 +30,19 @@ import type { SectionProps } from "./sections.ts";
 // recent activity from the audit log. The operator creates a key,
 // whose secret shows once, in this page's memory only, until they dismiss
 // it, and revokes any live key. Creating and revoking need a recent sign-in,
-// which the section offers up front; the list says whether the sign-in is
-// recent.
+// which the section offers under each control it holds back; the list says
+// whether the sign-in is recent.
 
 const loadKeys = () => request<ApiKeyList>("GET", "/keys");
 
-// ApiKeysSection is Settings' section of API keys: the offer to sign in
-// again while the list says the sign-in is not recent, then the keys.
+// ApiKeysSection is Settings' section of API keys.
 export function ApiKeysSection({ focusHeading }: SectionProps) {
   const keys = useResource(loadKeys);
-  const recentHint = useId();
   const fieldKeys = useFieldShortcuts("Settings", { leaveSettingsField: focusHeading });
   return (
-    <>
-      <RecentSignIn
-        recent={keys.data?.recent}
-        need="Creating or revoking an API key"
-        hint={recentHint}
-        refresh={keys.refresh}
-        focusHeading={focusHeading}
-      />
-      <Loadable data={keys.data} failure={keys.failure} retry={keys.refresh}>
-        {(data) => (
-          <ApiKeys
-            data={data}
-            refresh={keys.refresh}
-            recentHint={recentHint}
-            fieldKeys={fieldKeys}
-          />
-        )}
-      </Loadable>
-    </>
+    <Loadable data={keys.data} failure={keys.failure} retry={keys.refresh}>
+      {(data) => <ApiKeys data={data} refresh={keys.refresh} fieldKeys={fieldKeys} />}
+    </Loadable>
   );
 }
 
@@ -72,12 +54,10 @@ export function ApiKeysSection({ focusHeading }: SectionProps) {
 function ApiKeys({
   data,
   refresh,
-  recentHint,
   fieldKeys,
 }: {
   data: ApiKeyList;
-  refresh: () => void;
-  recentHint: string;
+  refresh: () => Promise<unknown>;
   // The section's key handler for its text fields, whose Escape leaves for
   // its heading (useFieldShortcuts).
   fieldKeys: (event: KeyboardEvent) => void;
@@ -110,7 +90,6 @@ function ApiKeys({
   }
   const live = data.keys.filter((key) => key.status === "active").length;
   const full = live >= maxApiKeys;
-  const held = data.recent ? undefined : recentHint;
   return (
     <>
       <p>
@@ -126,7 +105,6 @@ function ApiKeys({
               key={key.id}
               apiKey={key}
               recent={data.recent}
-              describedBy={held}
               focus={focusNext === key.id}
               focused={() => setFocusNext(undefined)}
               refresh={refresh}
@@ -138,7 +116,6 @@ function ApiKeys({
         <ApiKeyForm
           grantable={data.grantable_scopes}
           recent={data.recent}
-          recentHint={recentHint}
           refresh={refresh}
           fieldKeys={fieldKeys}
           onCreated={(key) => {
@@ -174,26 +151,26 @@ function ApiKeys({
 }
 
 // ApiKeyItem is one key in the list. A live key can be revoked, once
-// confirmed; focus then goes to the key's heading, as the Revoke button goes.
+// confirmed, with a recent sign-in, offered under Revoke while it is held
+// back; focus then goes to the key's heading, as the Revoke button goes.
 function ApiKeyItem({
   apiKey,
   recent,
-  describedBy,
   focus,
   focused,
   refresh,
 }: {
   apiKey: ApiKeySummary;
   recent: boolean;
-  // What says why Revoke is unavailable, when it is.
-  describedBy: string | undefined;
   // Whether the key's heading takes focus as it shows.
   focus: boolean;
   focused: () => void;
-  refresh: () => void;
+  refresh: () => Promise<unknown>;
 }) {
+  const id = useId();
   const action = useAction();
   const [status, setStatus] = useState("");
+  const revokeButton = useRef<HTMLButtonElement>(null);
   // The key's own events load only once Recent activity is opened.
   const [showingActivity, setShowingActivity] = useState(false);
   const article = useRef<HTMLElement>(null);
@@ -292,16 +269,26 @@ function ApiKeyItem({
           {showingActivity && <RecentActivity keyId={apiKey.id} />}
         </details>
         {state === "active" && (
-          <div className="actions">
-            <ConfirmButton
-              label="Revoke"
-              confirmLabel="Revoke this key"
-              question={`Revoke ${apiKey.name}? Any program using it is refused from now on.`}
-              disabled={!recent || action.pending}
-              describedBy={describedBy}
-              onConfirm={() => void revoke()}
+          <>
+            <div className="actions">
+              <ConfirmButton
+                label="Revoke"
+                confirmLabel="Revoke this key"
+                question={`Revoke ${apiKey.name}? Any program using it is refused from now on.`}
+                disabled={!recent || action.pending}
+                describedBy={recent ? undefined : `${id}-recent`}
+                onConfirm={() => void revoke()}
+                ref={revokeButton}
+              />
+            </div>
+            <RecentSignIn
+              held={!recent}
+              unlocks={`revoke ${apiKey.name}`}
+              reason={`${id}-recent`}
+              refresh={refresh}
+              control={revokeButton}
             />
-          </div>
+          </>
         )}
         <Failure failure={action.failure} />
         {status !== "" && <Status>{status}</Status>}

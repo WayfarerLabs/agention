@@ -1,7 +1,14 @@
 import type { NotificationsState, PushDevice } from "@wayfarerlabs/agention-api";
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { FakeApi, noNotifications, renderAt } from "../../test-support.tsx";
+import {
+  FakeApi,
+  installPasskeys,
+  noNotifications,
+  renderAt,
+  signedIn,
+  signInAgainFor,
+} from "../../test-support.tsx";
 
 let api: FakeApi;
 
@@ -12,6 +19,8 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   expect(api.unhandled).toEqual([]);
+  Reflect.deleteProperty(navigator, "credentials");
+  vi.unstubAllGlobals();
 });
 
 const device = (id: number, label: string, current = false): PushDevice => ({
@@ -110,7 +119,8 @@ describe("Settings' notifications", () => {
     );
   });
 
-  it("holds back removing another device until a recent sign-in, saying why", async () => {
+  it("holds back removing another device until a recent sign-in, offered under its Remove", async () => {
+    installPasskeys({ id: "laptop", rawId: "laptop", type: "public-key", response: {} });
     serve({
       recent: false,
       devices: [device(1, "Chrome on Android"), device(2, "Edge on Windows", true)],
@@ -121,8 +131,7 @@ describe("Settings' notifications", () => {
       name: "Remove",
     }) as HTMLButtonElement;
     expect(other.disabled).toBe(true);
-    const why = document.getElementById(other.getAttribute("aria-describedby") ?? "");
-    expect(why?.textContent).toMatch(/needs a sign-in within the last 10 minutes/);
+    expect(deviceRow("Chrome on Android").contains(signInAgainFor(other) ?? null)).toBe(true);
     // This device's own Remove is turning it off, which needs none.
     expect(
       (
@@ -131,6 +140,41 @@ describe("Settings' notifications", () => {
         }) as HTMLButtonElement
       ).disabled,
     ).toBe(false);
+  });
+
+  it("holds back turning this device on, offered under its switch, then focuses the switch", async () => {
+    installPasskeys({ id: "laptop", rawId: "laptop", type: "public-key", response: {} });
+    vi.stubGlobal("PushManager", class {});
+    vi.stubGlobal("Notification", { permission: "default" });
+    Object.defineProperty(navigator, "serviceWorker", {
+      configurable: true,
+      value: {
+        register: () => new Promise(() => undefined),
+        getRegistration: () => Promise.resolve(undefined),
+        ready: new Promise(() => undefined),
+      },
+    });
+    try {
+      const held = serve({ recent: false });
+      renderAt("/settings/notifications");
+      const toggle = await within(
+        await screen.findByRole("region", { name: "Notifications" }),
+      ).findByRole<HTMLInputElement>("checkbox", { name: "Notifications on this device" });
+      expect(toggle.disabled).toBe(true);
+      const offer = signInAgainFor(toggle);
+      expect(offer).toBeDefined();
+      api
+        .on("POST", "/auth/signin/begin", { body: { options: { challenge: "xyz" } } })
+        .on("POST", "/auth/signin/finish", { body: signedIn });
+      held.state = { ...held.state, recent: true };
+      fireEvent.click(offer as HTMLElement);
+      await waitFor(() => expect(toggle.disabled).toBe(false));
+      expect(signInAgainFor(toggle)).toBeUndefined();
+      // Focus goes to the switch, so the next tap turns notifications on.
+      expect(document.activeElement).toBe(toggle);
+    } finally {
+      Reflect.deleteProperty(navigator, "serviceWorker");
+    }
   });
 
   it("does not attach a permission listener after unmounting before permissions.query settles", async () => {

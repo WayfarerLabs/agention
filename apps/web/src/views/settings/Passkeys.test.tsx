@@ -10,6 +10,7 @@ import {
   renderAt,
   type Reply,
   signedIn,
+  signInAgainFor,
   copyNow,
   keepAs,
 } from "../../test-support.tsx";
@@ -152,7 +153,7 @@ describe("the passkeys in Settings", () => {
     });
   });
 
-  it("reads the list again when a change finds the sign-in too old", async () => {
+  it("reads the list again when a change finds the sign-in too old, holding the change back again under its offer", async () => {
     installPasskeys({});
     await open(both);
     api.on(
@@ -170,6 +171,7 @@ describe("the passkeys in Settings", () => {
       ),
     );
     expect(api.callsTo("GET", "/passkeys")).toHaveLength(2);
+    expect(signInAgainFor(screen.getByRole("button", { name: "Add a passkey" }))).toBeDefined();
   });
 
   it("shows why adding or renaming failed", async () => {
@@ -212,7 +214,9 @@ describe("the passkeys in Settings", () => {
   it("says a browser without passkey support cannot add one or sign in again", async () => {
     await open({ ...both, recent: false });
     expect(screen.queryByRole("button", { name: "Add a passkey" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Sign in again" })).toBeNull();
+    const remove = within(article("Phone")).getByRole("button", { name: "Remove" });
+    expect(describer(remove)).not.toBeNull();
+    expect(signInAgainFor(remove)).toBeUndefined();
   });
 
   it("tells how to add another device beside Add, whether or not this browser can", async () => {
@@ -295,27 +299,122 @@ describe("the passkeys in Settings", () => {
     expect(describer(remove)).not.toBeNull();
   });
 
-  it("offers a sign-in again when the sign-in is not recent, then allows changes", async () => {
+  it("offers a sign-in again under each control it holds back, then focuses the one unlocked", async () => {
     installPasskeys({ id: "laptop", rawId: "laptop", type: "public-key", response: {} });
     await open({ ...both, recent: false });
-    const controls = () => [
-      screen.getByRole("button", { name: "Add a passkey" }),
-      within(article("Phone")).getByRole("button", { name: "Remove" }),
-    ];
-    for (const control of controls()) {
+    const add = () => screen.getByRole("button", { name: "Add a passkey" });
+    const removes = () =>
+      ["Laptop", "Phone"].map((name) =>
+        within(article(name)).getByRole("button", { name: "Remove" }),
+      );
+    for (const control of [add(), ...removes()]) {
       expect(control).toHaveProperty("disabled", true);
-      expect(describer(control)).not.toBeNull();
     }
+    // Each Remove has an offer of its own, in its passkey's row.
+    for (const [index, name] of ["Laptop", "Phone"].entries()) {
+      const remove = removes()[index] as HTMLElement;
+      expect(article(name).contains(signInAgainFor(remove) ?? null)).toBe(true);
+    }
+    const offer = signInAgainFor(add());
+    expect(offer).toBeDefined();
     api
       .on("POST", "/auth/signin/begin", { body: { options: { challenge: "xyz" } } })
       .on("POST", "/auth/signin/finish", { body: signedIn });
     serve(both);
-    fireEvent.click(screen.getByRole("button", { name: "Sign in again" }));
-    await waitFor(() => expect(screen.queryByRole("button", { name: "Sign in again" })).toBeNull());
-    for (const control of controls()) {
+    fireEvent.click(offer as HTMLElement);
+    await waitFor(() => expect(add()).toHaveProperty("disabled", false));
+    for (const control of removes()) {
       expect(control).toHaveProperty("disabled", false);
+      expect(signInAgainFor(control)).toBeUndefined();
     }
-    // Focus goes to the section's heading, not to nothing, as the offer goes.
-    expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Passkeys" }));
+    expect(signInAgainFor(add())).toBeUndefined();
+    // Focus goes to the control the offer unlocked, so the next press adds.
+    expect(document.activeElement).toBe(add());
+  });
+
+  it("keeps the last passkey held for its own reason, with no offer to sign in again", async () => {
+    installPasskeys({ id: "laptop", rawId: "laptop", type: "public-key", response: {} });
+    await open({ passkeys: [passkey(1, "Laptop", true)], recent: false });
+    const remove = within(article("Laptop")).getByRole("button", { name: "Remove" });
+    expect(remove).toHaveProperty("disabled", true);
+    expect(describer(remove)).not.toBeNull();
+    expect(signInAgainFor(remove)).toBeUndefined();
+  });
+
+  describe("signing in again", () => {
+    const add = () => screen.getByRole("button", { name: "Add a passkey" });
+    const adding = () => screen.getByRole("region", { name: "Add a passkey on this device" });
+    const begin = { body: { options: { challenge: "xyz" } } };
+
+    it("focuses the unlocked control once the read after signing in arrives, however late", async () => {
+      installPasskeys({ id: "laptop", rawId: "laptop", type: "public-key", response: {} });
+      await open({ ...both, recent: false });
+      api
+        .on("POST", "/auth/signin/begin", begin)
+        .on("POST", "/auth/signin/finish", { body: signedIn })
+        .on(
+          "GET",
+          "/passkeys",
+          () =>
+            new Promise<Reply>((resolve) => {
+              setTimeout(() => resolve({ body: both }), 50);
+            }),
+        );
+      fireEvent.click(signInAgainFor(add()) as HTMLElement);
+      await waitFor(() => expect(add()).toHaveProperty("disabled", false));
+      expect(document.activeElement).toBe(add());
+    });
+
+    it("leaves the control held, the offer shown, and focus where it was when cancelled", async () => {
+      const { credentials } = installPasskeys({});
+      credentials.get.mockRejectedValueOnce(new DOMException("cancelled", "NotAllowedError"));
+      await open({ ...both, recent: false });
+      api.on("POST", "/auth/signin/begin", begin);
+      const offer = signInAgainFor(add()) as HTMLElement;
+      fireEvent.click(offer);
+      await within(adding()).findByRole("alert");
+      expect(add()).toHaveProperty("disabled", true);
+      expect(signInAgainFor(add())).toBe(offer);
+      expect(document.activeElement).toBe(document.body);
+      expect(api.callsTo("POST", "/auth/signin/finish")).toEqual([]);
+    });
+
+    it("leaves focus where the operator put it while signing in", async () => {
+      installPasskeys({ id: "laptop", rawId: "laptop", type: "public-key", response: {} });
+      await open({ ...both, recent: false });
+      let finish = () => {};
+      api.on("POST", "/auth/signin/begin", begin).on(
+        "POST",
+        "/auth/signin/finish",
+        () =>
+          new Promise<Reply>((resolve) => {
+            finish = () => resolve({ body: signedIn });
+          }),
+      );
+      serve(both);
+      fireEvent.click(signInAgainFor(add()) as HTMLElement);
+      await waitFor(() => expect(api.callsTo("POST", "/auth/signin/finish")).toHaveLength(1));
+      const name = screen.getByLabelText("Passkey name");
+      name.focus();
+      finish();
+      await waitFor(() => expect(add()).toHaveProperty("disabled", false));
+      expect(document.activeElement).toBe(name);
+    });
+
+    it("moves no focus when the sign-in is read again as not recent, though it is recent later", async () => {
+      installPasskeys({ id: "laptop", rawId: "laptop", type: "public-key", response: {} });
+      await open({ ...both, recent: false });
+      api
+        .on("POST", "/auth/signin/begin", begin)
+        .on("POST", "/auth/signin/finish", { body: signedIn });
+      fireEvent.click(signInAgainFor(add()) as HTMLElement);
+      await waitFor(() => expect(api.callsTo("GET", "/passkeys")).toHaveLength(2));
+      await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+      expect(add()).toHaveProperty("disabled", true);
+      serve(both);
+      window.dispatchEvent(new Event("focus"));
+      await waitFor(() => expect(add()).toHaveProperty("disabled", false));
+      expect(document.activeElement).toBe(document.body);
+    });
   });
 });

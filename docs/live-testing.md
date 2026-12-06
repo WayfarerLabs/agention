@@ -141,17 +141,19 @@ disagreement is the finding.
   removed, which a page loaded before it still asks for, answered `not_found`, status 404, uncached
   (`docs/architecture.md` "The web UI's files").
 - **Notifications** on the operator's devices, with the packed server published over HTTPS: turning
-  them on in Settings on Android Chrome, installed and not, and on Windows in Edge and in Chrome; an
-  agent's blocking ask arriving on the phone with Agention closed and its screen off for a while,
-  showing the thread's title and "Blocking ask" and no message text, and opening the thread from it;
-  a second agent message before reading sending nothing, and one after reading or archiving the
-  thread notifying again; a notification closing on the phone, with Agention open there, once its
-  thread is read on the desktop, archived, or settled by its agent, and staying while its thread is
-  still unread and not Settled; closing elsewhere, with Agention closed on the phone and its web UI
-  loaded there since the upgrade: the phone's notification closing within seconds once its thread is
-  read on the desktop in Chrome, archived, settled by its agent, or left kept by no notifying view
-  by its agent withdrawing the blocking ask that notified, a new blocking ask then notifying again,
-  with no sound on any close, and the browser's own quiet notice, at most, where it was the last
+  them on in Settings on Android Chrome, installed and not, and on Windows in Edge and in Chrome; on
+  the phone, with a sign-in older than 10 minutes, the switch held back with its **Sign in again**
+  directly under it, and signing in there leaving the switch ready for the next tap; an agent's
+  blocking ask arriving on the phone with Agention closed and its screen off for a while, showing
+  the thread's title and "Blocking ask" and no message text, and opening the thread from it; a
+  second agent message before reading sending nothing, and one after reading or archiving the thread
+  notifying again; a notification closing on the phone, with Agention open there, once its thread is
+  read on the desktop, archived, or settled by its agent, and staying while its thread is still
+  unread and not Settled; closing elsewhere, with Agention closed on the phone and its web UI loaded
+  there since the upgrade: the phone's notification closing within seconds once its thread is read
+  on the desktop in Chrome, archived, settled by its agent, or left kept by no notifying view by its
+  agent withdrawing the blocking ask that notified, a new blocking ask then notifying again, with no
+  sound on any close, and the browser's own quiet notice, at most, where it was the last
   notification; a phone whose web UI has not loaded since the upgrade showing nothing new; the same
   on Chrome on Windows, and on Edge on Windows recorded as its known gap while its push channel
   fails; a notification opened with a web UI window open focusing it on the thread, and with the

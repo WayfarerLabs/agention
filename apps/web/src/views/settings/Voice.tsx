@@ -35,45 +35,34 @@ import { Destination, Field, KeyField, TryIt } from "./VoiceParts.tsx";
 // changed here. Below the fields
 // the section says where recordings go, and once voice is on, Try it records
 // and transcribes through the composer's own dictation. Changing voice needs
-// a recent sign-in, which the section offers up front.
+// a recent sign-in, which the section offers under Save while it is held
+// back.
 
 // The choices of provider: the presets, then the operator's own server.
 const ownServer = "own";
 
 const loadSettings = () => request<SettingsResult>("GET", "/settings");
 
-// VoiceSection is Settings' section of voice: the offer to sign in again
-// while the sign-in is not recent, then the settings, once both are known.
+// VoiceSection is Settings' section of voice: the settings, once they and
+// whether the sign-in is recent are known.
 export function VoiceSection({ focusHeading }: SectionProps) {
   const settings = useResource(loadSettings);
   const recent = useRecentSignIn();
-  const recentHint = useId();
   const fieldKeys = useFieldShortcuts("Settings", { leaveSettingsField: focusHeading });
   const { refresh: refreshSettings } = settings;
   const { refresh: refreshRecent } = recent;
-  const refresh = useCallback(() => {
-    refreshSettings();
-    refreshRecent();
-  }, [refreshSettings, refreshRecent]);
+  const refresh = useCallback(
+    () => Promise.all([refreshSettings(), refreshRecent()]),
+    [refreshSettings, refreshRecent],
+  );
   const loaded =
     settings.data === undefined || recent.data === undefined
       ? undefined
       : { settings: settings.data, recent: recent.data };
   return (
-    <>
-      <RecentSignIn
-        recent={recent.data}
-        need="Changing voice"
-        hint={recentHint}
-        refresh={refreshRecent}
-        focusHeading={focusHeading}
-      />
-      <Loadable data={loaded} failure={settings.failure ?? recent.failure} retry={refresh}>
-        {(data) => (
-          <Voice {...data} refresh={refresh} recentHint={recentHint} fieldKeys={fieldKeys} />
-        )}
-      </Loadable>
-    </>
+    <Loadable data={loaded} failure={settings.failure ?? recent.failure} retry={refresh}>
+      {(data) => <Voice {...data} refresh={refresh} fieldKeys={fieldKeys} />}
+    </Loadable>
   );
 }
 
@@ -81,14 +70,12 @@ function Voice({
   settings,
   recent,
   refresh,
-  recentHint,
   fieldKeys,
 }: {
   settings: SettingsResult;
   // Whether this browser signed in recently enough to change voice.
   recent: boolean;
-  refresh: () => void;
-  recentHint: string;
+  refresh: () => Promise<unknown>;
   // The section's key handler for its text fields, whose Escape leaves for
   // its heading (useFieldShortcuts).
   fieldKeys: (event: KeyboardEvent) => void;
@@ -154,7 +141,6 @@ function Voice({
         key={JSON.stringify(voice)}
         voice={voice}
         recent={recent}
-        recentHint={recentHint}
         refresh={refresh}
         fieldKeys={fieldKeys}
         focus={focusTarget === "form" || focusTarget === "save" ? focusTarget : undefined}
@@ -207,7 +193,6 @@ type Problems = Partial<Record<keyof VoiceSettingsInput, string>>;
 function VoiceForm({
   voice,
   recent,
-  recentHint,
   refresh,
   fieldKeys,
   focus,
@@ -217,9 +202,11 @@ function VoiceForm({
   done,
 }: {
   voice: VoiceSettings | null;
+  // Whether this browser signed in recently enough to change voice; while
+  // not, Save and clearing are held back, with the offer to sign in again
+  // under them.
   recent: boolean;
-  recentHint: string;
-  refresh: () => void;
+  refresh: () => Promise<unknown>;
   // The section's key handler for its text fields, whose Escape leaves for
   // its heading (useFieldShortcuts).
   fieldKeys: (event: KeyboardEvent) => void;
@@ -365,7 +352,7 @@ function VoiceForm({
   const problemAt = (field: keyof VoiceSettingsInput) =>
     problems[field] ?? (refusedField === field ? describeFailure(save.failure) : undefined);
   const otherFailure = refusedField === undefined ? save.failure : undefined;
-  const held = recent ? undefined : recentHint;
+  const heldWhy = recent ? undefined : `${id}-recent`;
 
   return (
     <form ref={form} noValidate onSubmit={(event) => void submit(event)}>
@@ -479,7 +466,7 @@ function VoiceForm({
           ref={saveButton}
           type="submit"
           disabled={!recent || save.pending}
-          aria-describedby={held}
+          aria-describedby={heldWhy}
         >
           Save
         </button>
@@ -500,11 +487,18 @@ function VoiceForm({
                   : "Turn voice off? The settings saved here, and any key saved with them, are deleted."
             }
             disabled={!recent || clear.pending}
-            describedBy={held}
+            describedBy={heldWhy}
             onConfirm={() => void turnOff()}
           />
         )}
       </div>
+      <RecentSignIn
+        held={!recent}
+        unlocks="change voice"
+        reason={`${id}-recent`}
+        refresh={refresh}
+        control={saveButton}
+      />
       <Failure failure={clear.failure} />
       {stays && voice?.on === true && (
         <p className="hint">
