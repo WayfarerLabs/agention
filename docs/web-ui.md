@@ -371,18 +371,18 @@ first release more than 30 days after the one that numbered them.
   composer, so only the **Send** row holds the foot of the screen, above a phone's keyboard; leaving
   the box brings it back.
 - A message counts as read once you have had a real chance to see it: its end has been on screen for
-  about a second while the page is visible and has focus, and you scrolled, tapped, clicked, or
-  typed on the page while it was there, or with the scroll that brought it there. A message taller
-  than the screen counts once its end has been on screen. A message merely sitting on screen does
-  not count, so opening the thread and leaving it alone, a jump the page makes to a message, and
-  messages that arrive or that you show read nothing until you act on the page while they are there;
-  a message never on screen, such as one a scroll stopped short of, stays unread. The thread reads
-  through the messages you have seen in order, so it stops at the first you have not, and the agent
-  sees that as how far you have read. Each of the agent's messages shows the closed envelope if you
-  had not read it when it appeared, until you leave the page or archive it, and the open envelope
-  otherwise; one you had not read also stands out in blue, as unread rows do, with a dot before its
-  author. Your reading wakes no agent waiting for messages, which sees it the next time it reads the
-  thread.
+  about a second while the page is visible and has focus, with no sheet or other dialog open over
+  it, and you scrolled, tapped, clicked, or typed on the page while it was there, or with the scroll
+  that brought it there. A message taller than the screen counts once its end has been on screen. A
+  message merely sitting on screen does not count, so opening the thread and leaving it alone, a
+  jump the page makes to a message, and messages that arrive or that you show read nothing until you
+  act on the page while they are there; a message never on screen, such as one a scroll stopped
+  short of, stays unread. The thread reads through the messages you have seen in order, so it stops
+  at the first you have not, and the agent sees that as how far you have read. Each of the agent's
+  messages shows the closed envelope if you had not read it when it appeared, until you leave the
+  page or archive it, and the open envelope otherwise; one you had not read also stands out in blue,
+  as unread rows do, with a dot before its author. Your reading wakes no agent waiting for messages,
+  which sees it the next time it reads the thread.
 - **Mark read**, beside **Jump to unread** while a message the page shows is unread, or `I`, reads
   the thread through the newest message it shows, whatever you have seen of it. Marking read from
   the list, sending, and archiving read it too, each through the message it acts on, and what you

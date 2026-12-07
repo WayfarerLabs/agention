@@ -3,13 +3,14 @@ import { useKeptDraftShown } from "../sessions/KeptDraftNotice.tsx";
 
 // Reading means seen: a message counts as read once the operator has had a
 // real chance to see it. Its end has been on screen for about a second while
-// the page was visible and focused, and the operator's own input reached it
-// there: scrolling, tapping, clicking, or typing. A message taller than the
-// screen counts once its end has been on screen. Merely sitting on screen is
-// not enough, so opening the thread, the page's own jumps, and messages that
-// arrive or are shown read nothing until the operator acts while they are
-// there. The read mark advances through the unbroken run of seen messages
-// after it, so a message never on screen stops it.
+// the page was visible and focused, with no modal dialog over it, and the
+// operator's own input on the page reached it there: scrolling, tapping,
+// clicking, or typing. A message taller than the screen counts once its end
+// has been on screen. Merely sitting on screen is not enough, so opening the
+// thread, the page's own jumps, and messages that arrive or are shown read
+// nothing until the operator acts while they are there. The read mark
+// advances through the unbroken run of seen messages after it, so a message
+// never on screen stops it.
 
 // How long a message's end stays on screen before it counts as seen, in
 // milliseconds.
@@ -183,8 +184,14 @@ function coveredBy(notice: HTMLElement | null): number {
     : Math.max(0, document.documentElement.clientHeight - notice.getBoundingClientRect().top);
 }
 
-// attending says whether the page is visible and focused.
-const attending = () => document.visibilityState === "visible" && document.hasFocus();
+// modal says whether a modal dialog, such as a sheet or the diagram viewer,
+// lies over the page; every dialog here opens modal (showModal).
+const modal = () => document.querySelector("dialog[open]") !== null;
+
+// attending says whether the page is visible and focused, with no modal
+// dialog over it, since what the operator does in one is not attention to
+// the messages beneath.
+const attending = () => document.visibilityState === "visible" && document.hasFocus() && !modal();
 
 // useSeen watches the end of each message the page lists, by the markers it
 // gives each (endOf), and answers how far the run of messages seen after
@@ -327,11 +334,30 @@ export function useSeen(
       tracker.attention(attending(), Date.now());
       update();
     };
+    // Input in a modal dialog, the one that closes it included, is not on
+    // the page.
     const input = () => {
+      if (modal()) {
+        return;
+      }
       tracker.input(Date.now());
       update();
     };
     look();
+    // A dialog opening or closing, or going with what holds it, changes the
+    // attention without a focus or visibility event.
+    let covered = modal();
+    const dialogs = new MutationObserver(() => {
+      if (modal() !== covered) {
+        covered = !covered;
+        look();
+      }
+    });
+    dialogs.observe(document.body, {
+      subtree: true,
+      childList: true,
+      attributeFilter: ["open"],
+    });
     const options = { capture: true, passive: true };
     document.addEventListener("visibilitychange", look);
     window.addEventListener("focus", look);
@@ -340,6 +366,7 @@ export function useSeen(
       window.addEventListener(name, input, options);
     }
     return () => {
+      dialogs.disconnect();
       document.removeEventListener("visibilitychange", look);
       window.removeEventListener("focus", look);
       window.removeEventListener("blur", look);
