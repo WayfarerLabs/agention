@@ -72,6 +72,7 @@ interface SinkState {
 type Failure = Exclude<Delivery, { outcome: "accepted" }>;
 
 const at = (time: number | undefined) => (time === undefined ? "none" : formatTimestamp(time));
+const behind = (count: number) => `${count} ${count === 1 ? "event" : "events"} behind`;
 
 const reasonOf = (error: unknown) => {
   const { code, message } = error as NodeJS.ErrnoException;
@@ -308,9 +309,9 @@ export class AuditDispatcher {
     const lag = lagOf(this.#store, state.delivered);
     this.#log(
       starting
-        ? `audit sink ${state.sink.kind} is failing: ${reason}; ${lag.behind} events behind`
+        ? `audit sink ${state.sink.kind} is failing: ${reason}; ${behind(lag.behind)}`
         : `audit sink ${state.sink.kind} is still failing, since ${at(state.failingSince)}: ` +
-            `${reason}; ${lag.behind} events behind, the oldest recorded ${at(lag.oldest)}`,
+            `${reason}; ${behind(lag.behind)}, the oldest recorded ${at(lag.oldest)}`,
     );
   }
 
@@ -335,7 +336,7 @@ export class AuditDispatcher {
     const lag = lagOf(this.#store, state.delivered);
     return (
       `its destination refused a delivery with ${reason}, so it sends nothing more; ` +
-      `${refusedSinkFix(status)}; ${lag.behind} events behind, the oldest recorded ` +
+      `${refusedSinkFix(status)}; ${behind(lag.behind)}, the oldest recorded ` +
       `${at(lag.oldest)}`
     );
   }
@@ -380,7 +381,7 @@ export class AuditDispatcher {
         const lag = lagOf(this.#store, state.delivered);
         this.#log(
           `audit sink ${state.sink.kind} is stalled: a delivery under way since ${at(since)}; ` +
-            `${lag.behind} events behind, the oldest recorded ${at(lag.oldest)}`,
+            `${behind(lag.behind)}, the oldest recorded ${at(lag.oldest)}`,
         );
       }
       if (this.#notConfiguredAt !== undefined && now - this.#notConfiguredAt < reportInterval) {
@@ -395,7 +396,7 @@ export class AuditDispatcher {
         const lag = lagOf(this.#store, cursor.delivered);
         this.#log(
           `audit sink ${cursor.kind} is not configured but keeps its cursor, which holds back ` +
-            `retention: ${lag.behind} events behind, the oldest recorded ${at(lag.oldest)}; ` +
+            `retention: ${behind(lag.behind)}, the oldest recorded ${at(lag.oldest)}; ` +
             `agention audit forget-sink removes it`,
         );
       }
