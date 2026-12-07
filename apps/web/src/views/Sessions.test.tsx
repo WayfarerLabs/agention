@@ -174,7 +174,7 @@ describe("the sessions view", () => {
     await screen.findByRole("link", { name: /^Registration 7KQ2M-X9DPA for / });
     expect(screen.getAllByRole("heading", { level: 2 }).map((each) => each.textContent)).toEqual([
       "Waiting for approval",
-      "Agents",
+      "Sessions",
     ]);
     expect(
       new Set(
@@ -196,7 +196,9 @@ describe("the sessions view", () => {
   it("says when no agent has a session yet", async () => {
     serve([]);
     renderAt("/sessions");
-    const agents = (await screen.findByRole("heading", { name: "Agents" })).closest("section");
+    const agents = (await screen.findByRole("heading", { level: 2, name: "Sessions" })).closest(
+      "section",
+    );
     await waitFor(() => expect(agents?.querySelector(".empty")).not.toBeNull());
   });
 

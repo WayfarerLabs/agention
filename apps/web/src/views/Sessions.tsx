@@ -219,8 +219,14 @@ export function Sessions({
           )}
         </>
       )}
-      <section aria-labelledby="agents-heading" {...foldTree}>
-        <h2 id="agents-heading">Agents</h2>
+      {/* The sessions' heading is for assistive technology alone, since the
+          tab already says what the page shows; it keeps the agents'
+          headers from falling under Waiting for approval's in the page's
+          outline. */}
+      <section aria-labelledby="sessions-heading" {...foldTree}>
+        <h2 id="sessions-heading" className="visually-hidden">
+          Sessions
+        </h2>
         <Loadable
           data={loaded ? sessions.data : undefined}
           failure={sessions.failure}
