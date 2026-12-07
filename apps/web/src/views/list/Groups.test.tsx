@@ -360,6 +360,30 @@ describe("grouped by topic", () => {
     await waitFor(() => expect(screen.queryByRole("group", { name: / selected$/ })).toBeNull());
   });
 
+  it("offers no way back to the threads shown while every header is folded", async () => {
+    serve(bySession, [2]);
+    renderAt("/?group=topic");
+    fireEvent.click(
+      await screen.findByRole("checkbox", { name: /^\d+ threads?, select all shown$/ }),
+    );
+    // Pressed with focus on it, the offer turns into the way back, keeping focus.
+    const offer = await screen.findByRole("button", {
+      name: /^Select all \d+ threads that match$/,
+    });
+    offer.focus();
+    fireEvent.click(offer);
+    const back = () => screen.queryByRole("button", { name: /^Select only the \d+ shown$/ });
+    expect(document.activeElement).toBe(back());
+    fireEvent.click(screen.getAllByRole("button", { name: "Fold all" })[0]!);
+    await waitFor(() => expect(back()).toBeNull());
+    // Every thread that matches stays selected.
+    expect(screen.getByRole("group", { name: / selected$/ }).getAttribute("aria-label")).toBe(
+      "5 selected",
+    );
+    fireEvent.click(screen.getAllByRole("button", { name: "Unfold all" })[0]!);
+    await waitFor(() => expect(back()).not.toBeNull());
+  });
+
   it("says how many threads the list holds on the sheet's Show button", async () => {
     serve(bySession, [2]);
     renderAt("/?group=topic");
