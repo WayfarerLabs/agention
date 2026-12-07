@@ -863,22 +863,23 @@ a session.
   it waits; the sheet opens with it on any device. Closing it with **Close**, `Esc`, or a phone's
   back gesture while it holds anything, and no start is on its way, leaves a short notice at the
   foot of the page, above any bar there, saying the draft is kept for the session, with **Discard
-  draft**, which asks once and drops the draft and its files as the sheet's does, and **Dismiss**,
-  which waits while a discard is on its way. The notice takes no focus; it goes by itself after
-  about ten seconds, though not while the pointer is over it or focus is in it, and goes at once
-  when you go to another page or open the sheet again. **Discard draft**, while no recording is
-  there, asks once, then empties the sheet, ends the draft, and removes its files, keeping anything
-  you write meanwhile as the draft; starting the thread ends it, and what you change while it starts
-  stays as the next draft. A start this device sent as you left the sheet, as Back took you
-  elsewhere, or whose answer was lost, is never sent twice from this device, and one still being
-  prepared as you leave is not sent at all, its words staying as the draft: sending again first
-  settles it, and if it went through, the sheet closes, the thread already in the list, or, if you
-  changed the words since, stays open with what you changed and says the earlier start went through.
-  The session's agent reads it as your words at its terminal and replies in it; the thread asks you
-  nothing, since only agents ask. When the session has stopped, is quiet, or has no active
-  credential, the sheet says it is not likely to see the thread, and why: a stopped session not
-  until it is started again, a quiet one not soon, and one without a credential not until you
-  approve a registration for it. The thread is stranded until the session reads it.
+  draft**, which drops the draft and its files at once as the sheet's does, the notice then saying
+  so for a few seconds before it goes, and **Dismiss**, which waits while a discard is on its way.
+  The notice takes no focus; it goes by itself after about ten seconds, though not while the pointer
+  is over it or focus is in it, and goes at once when you go to another page or open the sheet
+  again. **Discard draft**, while no recording is there, at once empties the sheet, ends the draft,
+  and removes its files, keeping anything you write meanwhile as the draft; starting the thread ends
+  it, and what you change while it starts stays as the next draft. A start this device sent as you
+  left the sheet, as Back took you elsewhere, or whose answer was lost, is never sent twice from
+  this device, and one still being prepared as you leave is not sent at all, its words staying as
+  the draft: sending again first settles it, and if it went through, the sheet closes, the thread
+  already in the list, or, if you changed the words since, stays open with what you changed and says
+  the earlier start went through. The session's agent reads it as your words at its terminal and
+  replies in it; the thread asks you nothing, since only agents ask. When the session has stopped,
+  is quiet, or has no active credential, the sheet says it is not likely to see the thread, and why:
+  a stopped session not until it is started again, a quiet one not soon, and one without a
+  credential not until you approve a registration for it. The thread is stranded until the session
+  reads it.
 
 - Above the agents, as on the thread list, **Sort** and **Group** choose how they show, and the
   page's address keeps your choice, so going back to the view or a link to it shows it the same.

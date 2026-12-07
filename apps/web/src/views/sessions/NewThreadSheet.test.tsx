@@ -216,7 +216,6 @@ describe("the new-thread sheet's files", () => {
     await within(sheet()).findByText("Uploaded");
     await waitFor(() => expect(api.drafts.get("s.builder/main")?.draft).toBeDefined());
     fireEvent.click(control("Discard draft"));
-    fireEvent.click(control("Discard"));
     await waitFor(() => expect(api.callsTo("POST", removal(1))).toHaveLength(1));
     expect(api.drafts.get("s.builder/main")?.draft).toBeUndefined();
     expect(listed()).toEqual([]);
@@ -274,7 +273,6 @@ describe("the new-thread sheet's draft", () => {
     await openSheet();
     await waitFor(() => expect(box("Message").value).toBe("Not needed"));
     fireEvent.click(control("Discard draft"));
-    fireEvent.click(control("Discard"));
     await waitFor(() => expect(box("Message").value).toBe(""));
     write("New", "Written meanwhile");
     await act(release);

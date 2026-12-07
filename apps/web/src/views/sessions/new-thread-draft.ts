@@ -12,11 +12,3 @@ export const emptyNewThreadDraft = (): NewThreadDraft => ({
   pull_requests: [],
   branches: [],
 });
-
-// Discard draft, which asks once before it ends the draft and removes its
-// files (ConfirmButton).
-export const discardDraftButton = {
-  label: "Discard draft",
-  confirmLabel: "Discard",
-  question: "Discard this draft, with its files?",
-} as const;

@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-libra
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FakeApi, renderAt, sessionSummary } from "../../test-support.tsx";
 import { navigate } from "../../router.tsx";
-import { keptNoticeTime } from "./KeptDraftNotice.tsx";
+import { endedNoticeTime, keptNoticeTime } from "./KeptDraftNotice.tsx";
 
 // The notice the new-thread sheet leaves on the page beneath as it closes
 // holding a draft, with Discard draft.
@@ -66,6 +66,11 @@ const options = () => screen.getByRole("button", { name: "Options for builder/ma
 const sheet = () => screen.getByRole("dialog", { name: "New thread" });
 const notice = () => document.querySelector<HTMLElement>(".kept-draft");
 const inNotice = (name: string) => within(notice()!).getByRole("button", { name });
+// press presses a button as a pointer does in Chromium, focusing it first.
+function press(button: HTMLElement) {
+  act(() => button.focus());
+  fireEvent.click(button);
+}
 
 async function openSheet() {
   fireEvent.click(options());
@@ -107,21 +112,29 @@ describe("the kept draft's notice", () => {
     expect(notice()).toBeNull();
   });
 
-  it("asks once, then discards the draft as the sheet does, removing its files and its mark", async () => {
+  it("discards the draft at once as the sheet does, removing its files and its mark, then says so for a moment alone", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
     withFile();
     await closeWithDraft();
     expect(await screen.findByTitle("New thread draft")).toBeDefined();
     await waitFor(() => expect(inNotice("Discard draft").hasAttribute("disabled")).toBe(false));
-    fireEvent.click(inNotice("Discard draft"));
-    expect(api.callsTo("POST", "/s/builder/main/draft/discard")).toEqual([]);
-    fireEvent.click(inNotice("Discard"));
+    press(inNotice("Discard draft"));
     await waitFor(() => expect(api.callsTo("POST", removal)).toHaveLength(1));
     expect(api.callsTo("POST", "/s/builder/main/draft/discard")).toHaveLength(1);
     expect(api.drafts.get(key)?.draft).toBeUndefined();
     await waitFor(() => expect(screen.queryByTitle("New thread draft")).toBeNull());
-    // The notice stays to say so, its Discard draft gone, focus on Dismiss.
-    expect(within(notice()!).queryByRole("button", { name: "Discard draft" })).toBeNull();
-    expect(document.activeElement).toBe(inNotice("Dismiss"));
+    // The notice stays a moment to say so, with no button, focus gone back
+    // where it came from, and goes even with the pointer over it.
+    expect(within(notice()!).queryAllByRole("button")).toEqual([]);
+    expect(document.activeElement).toBe(options());
+    act(() => vi.advanceTimersByTime(endedNoticeTime / 2));
+    fireEvent.pointerEnter(notice()!);
+    fireEvent.pointerLeave(notice()!);
+    fireEvent.pointerEnter(notice()!);
+    act(() => vi.advanceTimersByTime(endedNoticeTime / 2 - 100));
+    expect(notice()).not.toBeNull();
+    act(() => vi.advanceTimersByTime(200));
+    expect(notice()).toBeNull();
   });
 
   it("waits for a discard on its way, Dismiss included, so its files still go", async () => {
@@ -134,8 +147,7 @@ describe("the kept draft's notice", () => {
     });
     await closeWithDraft();
     await waitFor(() => expect(inNotice("Discard draft").hasAttribute("disabled")).toBe(false));
-    fireEvent.click(inNotice("Discard draft"));
-    fireEvent.click(inNotice("Discard"));
+    press(inNotice("Discard draft"));
     await waitFor(() =>
       expect(api.callsTo("POST", "/s/builder/main/draft/discard")).toHaveLength(1),
     );
@@ -145,7 +157,7 @@ describe("the kept draft's notice", () => {
     answer();
     await waitFor(() => expect(api.callsTo("POST", removal)).toHaveLength(1));
     expect(api.drafts.get(key)?.draft).toBeUndefined();
-    expect(inNotice("Dismiss").hasAttribute("disabled")).toBe(false);
+    await waitFor(() => expect(within(notice()!).queryAllByRole("button")).toEqual([]));
   });
 
   it("still removes a discard's files when the page moves on before its answer", async () => {
@@ -158,8 +170,7 @@ describe("the kept draft's notice", () => {
     });
     await closeWithDraft();
     await waitFor(() => expect(inNotice("Discard draft").hasAttribute("disabled")).toBe(false));
-    fireEvent.click(inNotice("Discard draft"));
-    fireEvent.click(inNotice("Discard"));
+    press(inNotice("Discard draft"));
     await waitFor(() =>
       expect(api.callsTo("POST", "/s/builder/main/draft/discard")).toHaveLength(1),
     );
@@ -175,22 +186,20 @@ describe("the kept draft's notice", () => {
     await closeWithDraft();
     await waitFor(() => expect(inNotice("Discard draft").hasAttribute("disabled")).toBe(false));
     api.keepDraft(key, draft({ title: "Changed elsewhere" }));
-    fireEvent.click(inNotice("Discard draft"));
-    fireEvent.click(inNotice("Discard"));
+    press(inNotice("Discard draft"));
     await waitFor(() => expect(document.activeElement).toBe(inNotice("Dismiss")));
     expect(api.drafts.get(key)?.draft).toMatchObject({ title: "Changed elsewhere" });
     expect(inNotice("Discard draft")).toBeDefined();
   });
 
-  it("offers no Discard draft once the draft ended elsewhere, moving focus to Dismiss", async () => {
+  it("offers nothing more once the draft ended elsewhere, giving focus back", async () => {
     api.keepDraft(key, draft());
     await closeWithDraft();
     await waitFor(() => expect(inNotice("Discard draft").hasAttribute("disabled")).toBe(false));
     api.keepDraft(key, undefined);
-    fireEvent.click(inNotice("Discard draft"));
-    fireEvent.click(inNotice("Discard"));
-    await waitFor(() => expect(document.activeElement).toBe(inNotice("Dismiss")));
-    expect(within(notice()!).queryByRole("button", { name: "Discard draft" })).toBeNull();
+    press(inNotice("Discard draft"));
+    await waitFor(() => expect(within(notice()!).queryAllByRole("button")).toEqual([]));
+    expect(document.activeElement).toBe(options());
     expect(api.drafts.get(key)?.draft).toBeUndefined();
   });
 
@@ -200,8 +209,7 @@ describe("the kept draft's notice", () => {
     await waitFor(() => expect(inNotice("Discard draft").hasAttribute("disabled")).toBe(false));
     api.keepDraft(key, draft({ title: "Changed elsewhere" }));
     api.on("GET", "/s/builder/main/draft", () => Promise.reject(new TypeError("Failed to fetch")));
-    fireEvent.click(inNotice("Discard draft"));
-    fireEvent.click(inNotice("Discard"));
+    press(inNotice("Discard draft"));
     await waitFor(() => expect(document.activeElement).toBe(inNotice("Dismiss")));
     expect(inNotice("Discard draft")).toBeDefined();
     expect(api.drafts.get(key)?.draft).toMatchObject({ title: "Changed elsewhere" });
@@ -280,15 +288,30 @@ describe("the kept draft's notice", () => {
     });
     await closeWithDraft();
     await waitFor(() => expect(inNotice("Discard draft").hasAttribute("disabled")).toBe(false));
-    act(() => inNotice("Discard draft").focus());
-    fireEvent.click(inNotice("Discard draft"));
-    fireEvent.click(inNotice("Discard"));
+    press(inNotice("Discard draft"));
     await waitFor(() =>
       expect(api.callsTo("POST", "/s/builder/main/draft/discard")).toHaveLength(1),
     );
     act(() => options().focus());
     await act(async () => answer());
     await waitFor(() => expect(api.drafts.get(key)?.draft).toBeUndefined());
+    act(() => vi.advanceTimersByTime(keptNoticeTime + 100));
+    expect(notice()).toBeNull();
+  });
+
+  it("leaves focus where it is after a discard from a press that takes none, and goes by itself", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    api.keepDraft(key, draft());
+    await closeWithDraft();
+    await waitFor(() => expect(inNotice("Discard draft").hasAttribute("disabled")).toBe(false));
+    act(() => options().focus());
+    // As Safari and a touch press a button: without focusing it.
+    fireEvent.click(inNotice("Discard draft"));
+    await waitFor(() => expect(api.drafts.get(key)?.draft).toBeUndefined());
+    await waitFor(() =>
+      expect(within(notice()!).queryByRole("button", { name: "Discard draft" })).toBeNull(),
+    );
+    expect(document.activeElement).toBe(options());
     act(() => vi.advanceTimersByTime(keptNoticeTime + 100));
     expect(notice()).toBeNull();
   });

@@ -139,8 +139,9 @@ is GET or POST; `apps/server/src/http/operations.ts:64`), with the action in the
   written on the phone before the operator types over it. It polls on its own rather than through
   `useResource`, since it must not meet a read while one of its saves, or a send, is on its way:
   that answer says where the draft stands instead.
-- **Discard** asks first and ends the draft at the page's revision. Emptying every part also ends
-  it, since an empty draft is no draft.
+- **Discard** ends the draft at the page's revision, asking first on a thread's page, and at once
+  for a new thread's draft (ruling 10). Emptying every part also ends it, since an empty draft is no
+  draft.
 
 ## Files (D7)
 

@@ -87,11 +87,11 @@ Done when: every box above is checked, the named tests pass, and gates and CI pa
 
 - [ ] Closing the new-thread sheet by **Close**, Escape, or a phone's back gesture while its draft
       holds anything leaves a short notice on the page beneath, saying the draft is kept for the
-      session, with **Discard draft**, which asks first (D4) and drops the draft and its files as
-      the sheet's does; it takes no focus, announces politely, stays clear of the foot bars, and
-      goes by itself unless hovered or focused, when dismissed, on navigation, or as the sheet opens
-      again; with unit and browser tests and the web UI guide, architecture, and live-testing
-      collateral.
+      session, with **Discard draft**, which drops the draft and its files at once as the sheet's
+      does (ruling 10), then says so alone for a few seconds and goes (ruling 11); it takes no
+      focus, announces politely, stays clear of the foot bars, and goes by itself unless hovered or
+      focused, when dismissed, on navigation, or as the sheet opens again; with unit and browser
+      tests and the web UI guide, architecture, and live-testing collateral.
 
 Done when: the box above is checked, the named tests pass, and gates and CI pass.
 
