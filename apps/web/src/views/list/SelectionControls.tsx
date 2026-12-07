@@ -37,7 +37,11 @@ import type { Selection } from "./selection.tsx";
 // gives it at the end of the chips' row (at), so it takes no row of its own.
 // While the list loads, the place holds the count (count) with the
 // checkbox's room unseen, so the row stands still as the list arrives; a list
-// with no rows shows the count alone.
+// with no rows shows the count alone. While every row is under a folded
+// header, so none is shown, the checkbox has nothing to select and is
+// unavailable, unless everything is already selected, which it can still
+// clear: marked aria-disabled rather than disabled, so focus the bar sends it
+// as the selection clears, and focus on it as the headers fold, stays.
 export function SelectHead({
   selection,
   total,
@@ -59,6 +63,7 @@ export function SelectHead({
 }) {
   const { chosen, everything, wholePage, shown } = selection;
   const indeterminate = chosen.length > 0 && !wholePage;
+  const unavailable = shown === 0 && !wholePage;
   useLayoutEffect(() => {
     if (checkbox.current !== null) {
       checkbox.current.indeterminate = indeterminate;
@@ -93,7 +98,15 @@ export function SelectHead({
         type="checkbox"
         aria-label={`${plural(total, "thread")}, select all shown`}
         checked={wholePage}
-        onChange={() => selection.selectPage(!wholePage)}
+        aria-disabled={unavailable || undefined}
+        onChange={(event) => {
+          if (unavailable) {
+            // A press clears the mixed mark, which no render follows to restore.
+            event.currentTarget.indeterminate = indeterminate;
+          } else {
+            selection.selectPage(!wholePage);
+          }
+        }}
       />
       <ListTotal total={total} />
     </label>

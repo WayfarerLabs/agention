@@ -298,31 +298,32 @@ leaves focus on it, so the arrows go on through the choices; `Esc` then returns 
   focus, on its link, its checkbox, or its pull request or branch. The checkbox above the list,
   labelled with the count of threads and read aloud as, for example, "143 threads, select all
   shown", which a phone or a tablet shows too with nothing selected, selects every thread shown,
-  leaving out those under a folded header; once it has, while the list holds more, a button beneath
-  it, such as **Select all 40 threads that match**, selects every thread the filters keep, up to 500
-  at once, and another, such as **Select only the 25 shown**, goes back. While anything is selected,
-  the bar at the foot of the list says how many and offers, after **Clear**, **Read**, which marks
-  them read; **Unread**, which marks each thread unread from the agent's latest message, leaving out
-  a thread holding none, so the count it gives is of the threads now unread; **Archive**, which
-  marks them read and archives them, keeping each thread holding an ask open to you as it was and
-  saying how many it kept; and **Decline**, available while a thread selected holds an ask open to
-  you, which first declines every such ask in messages of yours, up to ten answers to a message,
-  which the agent reads, then marks the thread read and archives it. A screen reader names them in
-  full: **Clear selection**, **Mark read**, **Mark unread**, **Mark read and archive**, and
-  **Decline, mark read and archive**. With more than 500 selected, only **Clear** is available, and
-  the bar says to select fewer. Declining asks first: for the threads selected, with how many asks
-  and threads; for every thread that matches, with how many of them hold an ask open to you, as the
-  counts of the filters give it. An action on the threads selected acts on at most 500 at once, each
-  through the latest message the list showed; an action on every thread that matches asks first,
-  with how many, and acts on the threads the filters keep, each through its latest message when the
-  list was last loaded, leaving out a thread started since; when the threads that match have changed
-  in number since, as when a deadline passed, it acts on none, and the list loads again and asks
-  again. Either way a message that arrived since stays unread and brings its thread back, and
-  declining leaves as it was a thread holding such a message, since you have not seen it. The status
-  line says what the action did, and the selection clears. **Clear**, or `Esc` within the list,
-  clears it too; with the question open, `Esc` answers it with **Cancel**. Focus that was in the bar
-  as the selection clears moves to **Select all**. The selection stays as the list refreshes and
-  loads more, and a thread that leaves the list leaves it.
+  leaving out those under a folded header, and selects nothing while every thread is under one,
+  looking dimmed, unless every thread that matches is selected, which it then clears; once it has,
+  while the list holds more, a button beneath it, such as **Select all 40 threads that match**,
+  selects every thread the filters keep, up to 500 at once, and another, such as **Select only the
+  25 shown**, goes back. While anything is selected, the bar at the foot of the list says how many
+  and offers, after **Clear**, **Read**, which marks them read; **Unread**, which marks each thread
+  unread from the agent's latest message, leaving out a thread holding none, so the count it gives
+  is of the threads now unread; **Archive**, which marks them read and archives them, keeping each
+  thread holding an ask open to you as it was and saying how many it kept; and **Decline**,
+  available while a thread selected holds an ask open to you, which first declines every such ask in
+  messages of yours, up to ten answers to a message, which the agent reads, then marks the thread
+  read and archives it. A screen reader names them in full: **Clear selection**, **Mark read**,
+  **Mark unread**, **Mark read and archive**, and **Decline, mark read and archive**. With more than
+  500 selected, only **Clear** is available, and the bar says to select fewer. Declining asks first:
+  for the threads selected, with how many asks and threads; for every thread that matches, with how
+  many of them hold an ask open to you, as the counts of the filters give it. An action on the
+  threads selected acts on at most 500 at once, each through the latest message the list showed; an
+  action on every thread that matches asks first, with how many, and acts on the threads the filters
+  keep, each through its latest message when the list was last loaded, leaving out a thread started
+  since; when the threads that match have changed in number since, as when a deadline passed, it
+  acts on none, and the list loads again and asks again. Either way a message that arrived since
+  stays unread and brings its thread back, and declining leaves as it was a thread holding such a
+  message, since you have not seen it. The status line says what the action did, and the selection
+  clears. **Clear**, or `Esc` within the list, clears it too; with the question open, `Esc` answers
+  it with **Cancel**. Focus that was in the bar as the selection clears moves to **Select all**. The
+  selection stays as the list refreshes and loads more, and a thread that leaves the list leaves it.
 
 ## A thread
 

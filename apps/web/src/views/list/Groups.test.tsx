@@ -313,6 +313,53 @@ describe("grouped by topic", () => {
     });
   });
 
+  it("makes the header checkbox unavailable, keeping focus, while every thread is under a folded header", async () => {
+    serve(bySession);
+    renderAt("/?group=topic");
+    await screen.findByRole("heading", { name: titled("Auth one") });
+    const selectAll = () =>
+      screen.getByRole<HTMLInputElement>("checkbox", { name: /^\d+ threads?, select all shown$/ });
+    const selected = () => screen.queryByRole("group", { name: / selected$/ });
+    fireEvent.click(selectAll());
+    fireEvent.click(screen.getAllByRole("button", { name: "Fold all" })[0]!);
+    await waitFor(() => expect(selectAll().getAttribute("aria-disabled")).toBe("true"));
+    // A press leaves the selection, all of it folded away, as it was, and
+    // the checkbox's mixed mark with it.
+    expect(selectAll().indeterminate).toBe(true);
+    fireEvent.click(selectAll());
+    expect(selected()?.getAttribute("aria-label")).toBe("5 selected");
+    expect(selectAll().indeterminate).toBe(true);
+    // Clearing from the bar sends focus to the checkbox, which keeps it.
+    const clear = within(selected()!).getByRole("button", { name: "Clear selection" });
+    clear.focus();
+    fireEvent.click(clear);
+    await waitFor(() => expect(document.activeElement).toBe(selectAll()));
+    fireEvent.click(screen.getAllByRole("button", { name: "Unfold all" })[0]!);
+    await waitFor(() => expect(selectAll().getAttribute("aria-disabled")).toBeNull());
+  });
+
+  it("keeps the header checkbox available with every thread that matches selected, to clear them", async () => {
+    serve(bySession, [2]);
+    renderAt("/?group=topic");
+    const selectAll = await screen.findByRole<HTMLInputElement>("checkbox", {
+      name: /^\d+ threads?, select all shown$/,
+    });
+    fireEvent.click(selectAll);
+    fireEvent.click(
+      await screen.findByRole("button", { name: /^Select all \d+ threads that match$/ }),
+    );
+    fireEvent.click(screen.getAllByRole("button", { name: "Fold all" })[0]!);
+    await waitFor(() =>
+      expect(header("Agent builder Session main").getAttribute("aria-expanded")).toBe("false"),
+    );
+    // The list reads the rows shown as the page changes, once the click is
+    // handled, as a browser does before the next one.
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(selectAll.getAttribute("aria-disabled")).toBeNull();
+    fireEvent.click(selectAll);
+    await waitFor(() => expect(screen.queryByRole("group", { name: / selected$/ })).toBeNull());
+  });
+
   it("says how many threads the list holds on the sheet's Show button", async () => {
     serve(bySession, [2]);
     renderAt("/?group=topic");
