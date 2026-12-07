@@ -10,6 +10,19 @@ on:
 permissions:
   contents: read
 
+# One run at a time on each branch. A run reads main's files early and writes
+# the release pull request late, on top of main's newest commit, so a merge
+# landing meanwhile, or another run side by side, can leave the pull request
+# undoing what merged. A merge's own run then waits for the run before it and
+# reads main afresh, and, with always-update in release-please-config.json,
+# rewrites the pull request even when its notes are unchanged, so the last
+# write always holds the newest main; GitHub keeps only the newest run
+# waiting. No run is cancelled midway, since a run after the release pull
+# request merges tags the release.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   release-please:
     # The release pull request is opened with a GitHub App token so that CI runs
