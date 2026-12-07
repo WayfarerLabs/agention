@@ -23,6 +23,7 @@ import { SignIn } from "./views/SignIn.tsx";
 import { goToTab, rememberTabs, type Tab, tabs, useTabHref } from "./tabs.ts";
 import { Threads } from "./views/Threads.tsx";
 import { NewThreadLauncher } from "./views/new-thread/NewThreadLauncher.tsx";
+import { KeptDraftProvider } from "./views/sessions/KeptDraftNotice.tsx";
 
 // The application: the browser's session, and the route's view.
 export function App() {
@@ -175,7 +176,9 @@ function Shell() {
   );
   return state.signed_in ? (
     <AttentionProvider>
-      <KeyboardProvider>{frame}</KeyboardProvider>
+      <KeyboardProvider>
+        <KeptDraftProvider>{frame}</KeptDraftProvider>
+      </KeyboardProvider>
     </AttentionProvider>
   ) : (
     frame

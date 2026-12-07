@@ -213,3 +213,7 @@ Given in Agention, thread 43 of `agention-claude/agention-claude`, 2026-11-30.
 8. **The requirements follow the general API's version 10.** Asked "Should I reword R5, E1, and
    ruling 6's note in the drafts requirements as suggested?", the operator picked "Yes, as suggested
    (Recommended)". Answered in Agention, thread 43 (message 44), on 2026-12-01.
+9. **A notice with Discard when the sheet closes on a draft.** Asked in Agention, thread 441 of
+   `agention-claude/agention-claude`, on 2026-12-06, "When the new-thread sheet closes with
+   something written, how should Agention handle the kept draft?", the operator picked "Notice with
+   Discard", described as "A short notice says the draft is kept, with Discard; no prompt."

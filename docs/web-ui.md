@@ -857,9 +857,15 @@ a session.
   keeps what the sheet holds as the session's new thread draft, one for each session, saved as a
   thread's draft is and saying so the same way, so **Close**, or leaving the sheet any other way,
   keeps it, files, pull requests, and branches included, and the session's row shows a pencil while
-  it waits; the sheet opens with it on any device. **Discard draft**, while no recording is there,
-  asks once, then empties the sheet, ends the draft, and removes its files, keeping anything you
-  write meanwhile as the draft; starting the thread ends it, and what you change while it starts
+  it waits; the sheet opens with it on any device. Closing it with **Close**, `Esc`, or a phone's
+  back gesture while it holds anything, and no start is on its way, leaves a short notice at the
+  foot of the page, above any bar there, saying the draft is kept for the session, with **Discard
+  draft**, which asks once and drops the draft and its files as the sheet's does, and **Dismiss**,
+  which waits while a discard is on its way. The notice takes no focus; it goes by itself after
+  about ten seconds, though not while the pointer is over it or focus is in it, and goes at once
+  when you go to another page or open the sheet again. **Discard draft**, while no recording is
+  there, asks once, then empties the sheet, ends the draft, and removes its files, keeping anything
+  you write meanwhile as the draft; starting the thread ends it, and what you change while it starts
   stays as the next draft. A start this device sent as you left the sheet, as Back took you
   elsewhere, or whose answer was lost, is never sent twice from this device, and one still being
   prepared as you leave is not sent at all, its words staying as the draft: sending again first

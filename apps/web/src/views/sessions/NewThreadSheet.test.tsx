@@ -448,6 +448,8 @@ describe("the new-thread sheet's draft", () => {
     expect(api.callsTo("POST", `${sessionPath}/threads`)).toHaveLength(1);
     expect(committed()).toHaveLength(1);
     expect(api.standing("s.builder/main").live).toBe(false);
+    // Its draft ended, the sheet leaves no notice that one is kept.
+    expect(document.querySelector(".kept-draft")).toBeNull();
   });
 
   it("keeps the words changed since that start, saying why, when it lands first", async () => {
@@ -757,6 +759,33 @@ describe("the new-thread sheet while its start is on its way", () => {
     await waitFor(() => expect(api.callsTo("POST", `${sessionPath}/threads`)).toHaveLength(1));
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(api.calls.filter((call) => call.url.pathname.endsWith("/remove"))).toEqual([]);
+  });
+
+  it("leaves no notice, and the start its words, should a back gesture close the sheet during it", async () => {
+    await openSheet();
+    write("The plan", "Here it is.");
+    let started: (reply: Reply) => void = () => undefined;
+    api.on(
+      "POST",
+      `${sessionPath}/threads`,
+      () => new Promise<Reply>((resolve) => (started = resolve)),
+    );
+    await waitFor(() => expect(control("Send").disabled).toBe(false));
+    fireEvent.click(control("Send"));
+    await waitFor(() => expect(control("Close").disabled).toBe(true));
+    sheet().dispatchEvent(new Event("cancel", { cancelable: false }));
+    (sheet() as HTMLDialogElement).close();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(document.querySelector(".kept-draft")).toBeNull();
+    // Nothing spends the start's request while it is on its way.
+    const spent = () =>
+      api
+        .callsTo("POST", `${sessionPath}/draft`)
+        .some((call) => (call.body as { pending_sends?: string[] }).pending_sends !== undefined);
+    expect(spent()).toBe(false);
+    started({ body: { number: 3, seq: 1 } });
+    await waitFor(() => expect(api.callsTo("POST", `${sessionPath}/threads`)).toHaveLength(1));
   });
 
   it("keeps the start's uploads when it fails while the sheet stays, in StrictMode too", async () => {
