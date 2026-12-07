@@ -323,8 +323,9 @@ leaves focus on it, so the arrows go on through the choices; `Esc` then returns 
   declining leaves as it was a thread holding such a message, since you have not seen it. The status
   line says what the action did, and the selection clears. **Clear**, or `Esc` within the list,
   clears it too; with the question open, `Esc` answers it with **Cancel**. Focus that was in the bar
-  as the selection clears moves to **Select all**. The selection stays as the list refreshes and
-  loads more, and a thread that leaves the list leaves it.
+  as the selection clears moves to **Select all**, and so does focus on the button beneath it as
+  that button goes, as when every header folds. The selection stays as the list refreshes and loads
+  more, and a thread that leaves the list leaves it.
 
 ## A thread
 
