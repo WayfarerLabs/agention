@@ -199,17 +199,23 @@ describe("audit sinks", () => {
       /forward/,
     );
     database.prepare("UPDATE audit_sinks SET delivered_seq = 6").run();
-    expect(() =>
+    const named = (name: string) => () =>
       database
-        .prepare("INSERT INTO audit_sinks (name, delivered_seq, created_at) VALUES ('otlp', 0, 0)")
-        .run(),
-    ).toThrow();
+        .prepare("INSERT INTO audit_sinks (name, delivered_seq, created_at) VALUES (?, 0, 0)")
+        .run(name);
+    named("otlp")();
+    expect(named("syslog")).toThrow();
   });
 
   it("keep a failing sink's error code alone, never a message", () => {
     sink(5);
     const fail = (since: number | null, code: string | null) =>
-      database.prepare("UPDATE audit_sinks SET failing_since = ?, error_code = ?").run(since, code);
+      database
+        .prepare(
+          `UPDATE audit_sinks SET failing_since = ?1,
+             error_class = CASE WHEN ?1 IS NULL THEN NULL ELSE 'retryable' END, error_code = ?2`,
+        )
+        .run(since, code);
     fail(1, "ENOSPC");
     fail(1, "ERR_STREAM_DESTROYED");
     fail(1, null);
@@ -218,6 +224,90 @@ describe("audit sinks", () => {
     for (const message of ["no space left on /var/lib/agention-audit", "enospc", "E", "E 1"]) {
       expect(() => fail(1, message)).toThrow();
     }
+  });
+
+  it("keep a class for every failure, and a status for every refusal, and nothing once it ends", () => {
+    sink(5);
+    const fail = (since: number | null, errorClass: string | null, status: number | null) =>
+      database
+        .prepare("UPDATE audit_sinks SET failing_since = ?, error_class = ?, error_status = ?")
+        .run(since, errorClass, status);
+    fail(1, "retryable", null);
+    fail(1, "retryable", 503);
+    fail(1, "refused", 401);
+    fail(1, "refused", 302);
+    fail(1, "refused", 999);
+    fail(null, null, null);
+    for (const [since, errorClass, status] of [
+      [1, null, null],
+      [1, "refused", null],
+      [1, "paused", 401],
+      [1, "refused", 99],
+      [1, "refused", 1000],
+      [null, "retryable", null],
+      [null, null, 503],
+    ] as const) {
+      expect(() => fail(since, errorClass, status), `${since} ${errorClass} ${status}`).toThrow();
+    }
+  });
+
+  it("keep each sink's cursor and failure from an earlier release, the failure as retryable", () => {
+    database.close();
+    const file = path.join(root, "earlier.db");
+    const connection = new DatabaseSync(file);
+    connection.exec(`PRAGMA application_id = ${applicationId}`);
+    // The migrations before the OTLP sink's, the twenty-first.
+    for (const migration of migrations.slice(0, 20)) {
+      connection.exec(migration);
+    }
+    connection.exec(`
+      PRAGMA user_version = 20;
+      INSERT INTO audit_sinks (name, delivered_seq, created_at, delivered_at) VALUES
+        ('stdout', 0, 1, 2);
+      INSERT INTO audit_sinks (name, delivered_seq, created_at, failing_since, error_code) VALUES
+        ('file', 0, 1, 3, 'ENOSPC');
+    `);
+    connection.close();
+    chmodSync(file, 0o600);
+    database = Database.open(file, { log: () => {} });
+    expect(
+      database
+        .prepare(
+          `SELECT name, delivered_seq, created_at, delivered_at, failing_since, error_class,
+             error_code, error_status FROM audit_sinks ORDER BY name`,
+        )
+        .all(),
+    ).toEqual([
+      {
+        name: "file",
+        delivered_seq: 0,
+        created_at: 1,
+        delivered_at: null,
+        failing_since: 3,
+        error_class: "retryable",
+        error_code: "ENOSPC",
+        error_status: null,
+      },
+      {
+        name: "stdout",
+        delivered_seq: 0,
+        created_at: 1,
+        delivered_at: 2,
+        failing_since: null,
+        error_class: null,
+        error_code: null,
+        error_status: null,
+      },
+    ]);
+    // Its triggers hold as before: the cursor moves only forward, and an
+    // event a sink has not passed stays.
+    expect(() => database.prepare("UPDATE audit_sinks SET delivered_seq = -1").run()).toThrow();
+    database.prepare("UPDATE audit_sinks SET delivered_seq = 2 WHERE name = 'file'").run();
+    expect(() =>
+      database.prepare("UPDATE audit_sinks SET delivered_seq = 1 WHERE name = 'file'").run(),
+    ).toThrow(/forward/);
+    insert(1);
+    expect(() => remove(1)).toThrow(/every sink has it/);
   });
 });
 

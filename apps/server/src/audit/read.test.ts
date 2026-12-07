@@ -1,8 +1,10 @@
-import type {
-  AuditEvent,
-  AuditEventList,
-  AuditSinkList,
-  ErrorBody,
+import {
+  type AuditEvent,
+  type AuditEventList,
+  type AuditSinkList,
+  type ErrorBody,
+  generalApi,
+  generalApiHeader,
 } from "@wayfarerlabs/agention-api";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { issuePasskeyLink } from "../auth/passkey-links.ts";
@@ -254,7 +256,7 @@ describe("who reads the audit log", () => {
 });
 
 describe("reading the audit sinks", () => {
-  const sinks = (configured: ("stdout" | "file")[]) =>
+  const sinks = (configured: ("stdout" | "file" | "otlp")[]) =>
     listAuditSinks(harness.fixture.store, harness.fixture.operator, configured);
 
   it("answers none with no sink configured and no cursor kept", async () => {
@@ -269,7 +271,7 @@ describe("reading the audit sinks", () => {
     advanceCursor(store, "file", head - 2);
     const deliveredAt = harness.fixture.now;
     harness.fixture.advance(1_000);
-    noteSinkFailure(store, "file", "ENOSPC");
+    noteSinkFailure(store, "file", { errorClass: "retryable", code: "ENOSPC" });
     const oldest = eventsAfter(db, head - 2)[0]?.time ?? 0;
     const at = (time: number) => new Date(time).toISOString();
     // The file sink keeps its cursor but is no longer configured; stdout is
@@ -284,6 +286,7 @@ describe("reading the audit sinks", () => {
           oldest_undelivered: at(oldest),
           delivered_at: at(deliveredAt),
           failing_since: at(harness.fixture.now),
+          error_class: "retryable",
           error_code: "ENOSPC",
         },
         { kind: "stdout", configured: true },
@@ -299,5 +302,42 @@ describe("reading the audit sinks", () => {
         delivered_at: at(harness.fixture.now),
       },
     ]);
+  });
+  it("answers a paused sink's refusal, by its class and status", async () => {
+    const { db, store } = harness.fixture;
+    await seed();
+    openCursor(store, "otlp");
+    noteSinkFailure(store, "otlp", { errorClass: "refused", status: 401 });
+    expect(sinks(["otlp"]).sinks).toEqual([
+      expect.objectContaining({
+        kind: "otlp",
+        behind: lastSeq(db),
+        failing_since: new Date(harness.fixture.now).toISOString(),
+        error_class: "refused",
+        error_status: 401,
+      }),
+    ]);
+  });
+
+  it("leaves the OTLP sink and each failure's class and status out for a version before them", async () => {
+    const { store } = harness.fixture;
+    openCursor(store, "otlp");
+    noteSinkFailure(store, "otlp", { errorClass: "retryable", status: 503 });
+    openCursor(store, "file");
+    noteSinkFailure(store, "file", { errorClass: "retryable", code: "ENOSPC" });
+    const { secret } = await harness.createKey(["audit:read"]);
+    const read = async (version: number) =>
+      (
+        await harness.operator(secret, "GET", "/audit/sinks", undefined, {
+          [generalApiHeader]: String(version),
+        })
+      ).body as AuditSinkList;
+    const current = await read(generalApi.version);
+    expect(current.sinks.map((sink) => [sink.kind, sink.error_class, sink.error_status])).toEqual([
+      ["file", "retryable", undefined],
+      ["otlp", "retryable", 503],
+    ]);
+    const { error_class: _, ...file } = current.sinks[0] ?? {};
+    expect(await read(11)).toEqual({ sinks: [file] });
   });
 });

@@ -1105,4 +1105,44 @@ export const migrations: readonly string[] = [
   ALTER TABLE push_subscriptions ADD COLUMN can_close INTEGER NOT NULL DEFAULT 0
     CHECK (can_close IN (0, 1));
   `,
+  `
+  -- The OTLP sink, and the class of each sink's last failure: retryable, sent
+  -- again after a backoff, or refused, a destination that refused a delivery
+  -- for good, which pauses the sink until the server's next start; with the
+  -- HTTP status a destination answered, three digits, which a refusal always
+  -- has. Every
+  -- failure has a class, so a failure kept from before is retryable, the only
+  -- class there was. audit_sinks is rebuilt to name them in its checks, by
+  -- copying it aside and making it again under its own name, since renaming
+  -- a table into place checks the triggers on audit_events that read it,
+  -- which name a table not there until the rename.
+  CREATE TEMP TABLE carried_sinks AS SELECT * FROM audit_sinks;
+  DROP TABLE audit_sinks;
+  CREATE TABLE audit_sinks (
+    name TEXT PRIMARY KEY CHECK (name IN ('stdout', 'file', 'otlp')),
+    delivered_seq INTEGER NOT NULL CHECK (delivered_seq >= 0),
+    created_at INTEGER NOT NULL,
+    delivered_at INTEGER,
+    failing_since INTEGER,
+    error_class TEXT,
+    error_code TEXT CHECK (error_code IS NULL OR (length(error_code) BETWEEN 2 AND 64
+      AND error_code GLOB '[A-Z]*' AND error_code NOT GLOB '*[^A-Z0-9_]*')),
+    error_status INTEGER CHECK (error_status IS NULL OR error_status BETWEEN 100 AND 999),
+    CHECK (CASE WHEN failing_since IS NULL
+      THEN error_class IS NULL AND error_code IS NULL AND error_status IS NULL
+      ELSE error_class IS NOT NULL AND error_class IN ('retryable', 'refused')
+        AND (error_class = 'retryable' OR error_status IS NOT NULL) END)
+  ) STRICT, WITHOUT ROWID;
+  INSERT INTO audit_sinks (name, delivered_seq, created_at, delivered_at, failing_since,
+      error_class, error_code)
+    SELECT name, delivered_seq, created_at, delivered_at, failing_since,
+      CASE WHEN failing_since IS NULL THEN NULL ELSE 'retryable' END, error_code
+    FROM carried_sinks;
+  DROP TABLE temp.carried_sinks;
+  CREATE TRIGGER audit_sinks_forward BEFORE UPDATE OF delivered_seq ON audit_sinks
+  WHEN new.delivered_seq < old.delivered_seq
+  BEGIN
+    SELECT RAISE(ABORT, 'a sink''s cursor only moves forward');
+  END;
+  `,
 ];

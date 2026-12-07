@@ -75,6 +75,11 @@ Options:
                             --audit-dir, and this user in the group
   --audit-keep-days N       The renamed audit files to keep, 1 to 3650
                             (default 30); needs --audit-dir
+  --audit-otlp URL          Send audit events as OTLP/HTTP JSON to URL, the
+                            full logs URL, such as a collector's
+                            https://otel.example:4318/v1/logs; plain http only
+                            to localhost or an IP address on your own
+                            network; secrets go in the headers, never the URL
   --audit-retention-days N  Days, 1 to 36500, after which an audit event every
                             sink has received is removed, or 0 to keep events
                             forever (default 365)
@@ -87,6 +92,11 @@ set by the server's environment:
   AGENTION_TRANSCRIPTION_MODEL  The provider's model
   AGENTION_TRANSCRIPTION_KEY    The provider's key; needs
                                 AGENTION_TRANSCRIPTION_URL
+
+Also read once at start, for --audit-otlp:
+  AGENTION_AUDIT_OTLP_HEADERS   Headers sent with each request, such as a
+                                vendor's key, as name=value pairs separated by
+                                commas, each value percent-encoded
 `;
 
 const passkeyLinkUsage = `Usage: agention passkey-link --data DIR --origin URL [--operator-name NAME]
@@ -132,8 +142,8 @@ Run agention audit <command> --help for a command's options.
 
 const forgetSinkUsage = `Usage: agention audit forget-sink --data DIR KIND
 
-Removes the cursor of the audit sink of kind KIND, stdout or file, and
-records that it did in the audit log. A sink's cursor stays when agention
+Removes the cursor of the audit sink of kind KIND (stdout, file, or otlp)
+and records that it did in the audit log. A sink's cursor stays when agention
 serve stops being given its option, and keeps every event it has not
 delivered from retention, so run this for a sink that is gone for good. A
 sink still configured starts again from the oldest event kept at the next
@@ -164,7 +174,7 @@ export interface Io {
   // Aborts when the process is asked to stop, which ends agention serve.
   stop: AbortSignal;
   // The process's environment, which agention serve reads its voice
-  // settings from.
+  // settings and the OTLP audit sink's headers from.
   env: Readonly<Record<string, string | undefined>>;
 }
 
@@ -330,12 +340,13 @@ async function serve(args: string[], io: Io): Promise<number> {
     "audit-dir": { type: "string" },
     "audit-group": { type: "string" },
     "audit-keep-days": { type: "string" },
+    "audit-otlp": { type: "string" },
     "audit-retention-days": { type: "string" },
   });
   const data = required(flags.data, "--data");
   const origin = originFlag(flags.origin);
   const quietAfter = quietAfterFlag(flags["quiet-minutes"]);
-  const auditOptions = auditFlags(flags);
+  const auditOptions = auditFlags(flags, io.env);
   const givenName = nameFlag(flags.name);
   const voiceEnvironment = readVoiceEnvironment(io.env);
   const plan = planListener({
@@ -580,7 +591,9 @@ async function audit(args: string[], io: Io): Promise<number> {
   const [kind] = positionals;
   const sink = sinkKinds.find((each) => each === kind);
   if (sink === undefined) {
-    throw new UsageError(`name the KIND of sink to forget: ${sinkKinds.join(" or ")}`);
+    throw new UsageError(
+      `name the KIND of sink to forget: ${sinkKinds.slice(0, -1).join(", ")}, or ${sinkKinds.at(-1)}`,
+    );
   }
   if (!existsSync(databaseFile(data))) {
     io.stderr.write(

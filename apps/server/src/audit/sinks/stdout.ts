@@ -1,4 +1,5 @@
 import type { AuditRecord } from "../cursors.ts";
+import { accepted, type Delivery } from "../delivery.ts";
 import type { Sink } from "../dispatcher.ts";
 
 // The stdout sink writes each event as a JSON line to standard output, for a
@@ -21,10 +22,10 @@ export function stdoutSink(stream: LineStream): Sink {
   return {
     kind: "stdout",
     deliver: (batch) =>
-      new Promise<void>((resolve, reject) => {
+      new Promise<Delivery>((resolve, reject) => {
         stream.write(lines(batch), (error) => {
           if (error === null || error === undefined) {
-            resolve();
+            resolve(accepted(batch));
           } else {
             reject(error);
           }
