@@ -3364,7 +3364,11 @@ in the same update that opens it, and the notice's holder stops before the sheet
 - **Files.** A finished upload joins the draft. One the operator removes goes from the server only
   once a save without it lands, so no saved draft names an upload already gone. Load it removes the
   uploads only the page's draft held, Keep mine those only the other held once its save lands, and a
-  discard those its draft held and the page no longer does once it lands, and not when refused.
+  discard those its draft held and the page no longer does once it lands, and not when refused. A
+  discard, a save, or a send already on its way as the page goes removes them as well once it lands:
+  the draft's outlet keeps the drop handler its page gave last (`src/drafts/draft-outlet.ts`), which
+  only asks the server to remove them. The save the page makes from its copy as it goes does not yet
+  (agention#293).
 - **Sending.** Before a send the page cancels the save waiting and waits for one on its way, then
   states its revision, keeping a copy naming the send whatever it holds, so a page that goes before
   the answer, as browser Back takes it elsewhere, leaves the send for the next page to spend. Before
