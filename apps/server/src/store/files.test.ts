@@ -20,6 +20,7 @@ import {
   type Upload,
   writeChunk,
 } from "./files.ts";
+import { saveNewThreadDraft } from "./drafts.ts";
 import { revokeRegistration } from "./registrations.ts";
 import { type Agent, Fixture } from "./test-fixture.ts";
 
@@ -212,6 +213,42 @@ describe("removing an upload", () => {
       });
     }
     expect(count("files")).toBe(4);
+  });
+});
+
+describe("removing an upload a draft names", () => {
+  it("keeps it while a live draft of the writer's names it, and removes it once none does", () => {
+    const ref = uploaded(Buffer.from("x"), fixture.operator);
+    const file = {
+      kind: "uploaded" as const,
+      upload: ref,
+      name: "shot.png",
+      size: 1,
+      type: "image/png",
+      expires_at: "2026-12-08T00:00:00.000Z",
+    };
+    const draft = {
+      title: "",
+      text: "",
+      detail: "",
+      files: [file],
+      pull_requests: [],
+      branches: [],
+    };
+    saveNewThreadDraft(fixture.store, fixture.operator, agent.target, { revision: 0, draft });
+    expect(failure(() => removeUpload(fixture.store, fixture.operator, agent.target, ref))).toEqual(
+      {
+        code: "not_found",
+        field: "upload",
+      },
+    );
+    const other = uploaded(Buffer.from("y"), fixture.operator);
+    saveNewThreadDraft(fixture.store, fixture.operator, agent.target, {
+      revision: 1,
+      draft: { ...draft, files: [{ ...file, upload: other }] },
+    });
+    removeUpload(fixture.store, fixture.operator, agent.target, ref);
+    expect(count("files")).toBe(1);
   });
 });
 

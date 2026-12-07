@@ -139,7 +139,8 @@ curl -sS -H @<(auth) -H 'Range: bytes=-4096' "$t/messages/5/files/build.log"
 In order, these:
 
 1. Upload `build.log`, its bytes as they are, declaring its type in `Content-Type`. The answer holds
-   its reference, `upload`. Until a message names it, `POST $s/uploads/<upload>/remove` removes it.
+   its reference, `upload`. Until a message names it, `POST $s/uploads/<upload>/remove` removes it,
+   unless one of your live drafts still names it.
 2. Name the upload in a message to thread `#1287`, one of `builder/main`'s, with `seen_through` the
    latest message you have seen there. Once a message carries a file it stays with that message for
    good, and removing it is refused.

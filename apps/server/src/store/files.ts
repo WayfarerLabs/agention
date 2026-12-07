@@ -159,9 +159,11 @@ export function completeUpload(
 // removeUpload removes one of the writer's own completed uploads that no
 // message names, uploaded in the session named, with its bytes, so it leaves
 // the writer's pending limits at once. Any other reference, another writer's
-// upload, another session's, one attached, one still arriving or one that
-// names nothing, is not_found in the same words, so a reference learned
-// elsewhere tells nothing. An upload still arriving has not yet answered with
+// upload, another session's, one attached, one still arriving, one a live
+// draft of the writer's names, or one that names nothing, is not_found in the
+// same words, so a reference learned elsewhere tells nothing. A page removes
+// an upload once the draft it held no longer names it, but another page can
+// have saved it back into the draft since, so a live draft keeps it. An upload still arriving has not yet answered with
 // its reference: its writer stops it by ending the request.
 export function removeUpload(
   store: Store,
@@ -183,7 +185,12 @@ export function removeUpload(
       .prepare(
         `SELECT id FROM files
          WHERE ref = ? AND actor_id = ? AND session_id = ?
-           AND completed_at IS NOT NULL AND attached_at IS NULL`,
+           AND completed_at IS NOT NULL AND attached_at IS NULL
+           AND NOT EXISTS (
+             SELECT 1 FROM drafts, json_each(drafts.content, '$.files') AS named
+             WHERE drafts.actor_id = files.actor_id AND drafts.content IS NOT NULL
+               AND json_extract(named.value, '$.upload') = files.ref
+           )`,
       )
       .get(ref, identity.actor, sessionId) as { id: number } | undefined;
     if (file === undefined) {
