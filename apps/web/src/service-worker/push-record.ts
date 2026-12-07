@@ -38,22 +38,45 @@ function openRecord(): Promise<IDBDatabase> {
   const request = indexedDB.open(databaseName, 1);
   request.onupgradeneeded = () => {
     for (const store of Object.values(stores)) {
-      request.result.createObjectStore(store, { keyPath: "thread_id" });
+      if (!request.result.objectStoreNames.contains(store)) {
+        request.result.createObjectStore(store, { keyPath: "thread_id" });
+      }
     }
   };
   return requested(request);
 }
 
 // indexedDbRecord is the worker's record in IndexedDB, opened at its first use
-// and kept open for the worker's life; a failure to open is tried again at the
-// next use.
+// and kept open for the worker's life; a failure to open, a browser closing
+// the handle, or a version change drops the cached handle so the next use
+// opens it again.
 export function indexedDbRecord(): PushRecord {
   let opening: Promise<IDBDatabase> | undefined;
   const database = () => {
-    opening ??= openRecord().catch((error: unknown) => {
-      opening = undefined;
-      throw error;
-    });
+    if (opening === undefined) {
+      const current = openRecord().then(
+        (db) => {
+          const reset = () => {
+            if (opening === current) {
+              opening = undefined;
+            }
+          };
+          db.onclose = reset;
+          db.onversionchange = () => {
+            db.close();
+            reset();
+          };
+          return db;
+        },
+        (error: unknown) => {
+          if (opening === current) {
+            opening = undefined;
+          }
+          throw error;
+        },
+      );
+      opening = current;
+    }
     return opening;
   };
   return {
@@ -61,12 +84,15 @@ export function indexedDbRecord(): PushRecord {
       const transaction = (await database()).transaction(stores[kind], "readwrite");
       const done = committed(transaction);
       const store = transaction.objectStore(stores[kind]);
-      const kept = (await requested(store.get(threadId))) as KeptRow | undefined;
-      // A lower message leaves the row, its time included, so the time is
-      // always that of the highest message, which forgetting goes by.
-      if (seq >= (kept?.seq ?? 0)) {
-        store.put({ thread_id: threadId, seq, at } satisfies KeptRow);
-      }
+      const get = store.get(threadId);
+      get.onsuccess = () => {
+        const kept = get.result as KeptRow | undefined;
+        // A lower message leaves the row, its time included, so the time is
+        // always that of the highest message, which forgetting goes by.
+        if (seq >= (kept?.seq ?? 0)) {
+          store.put({ thread_id: threadId, seq, at } satisfies KeptRow);
+        }
+      };
       await done;
     },
     async highest(kind, threadId) {

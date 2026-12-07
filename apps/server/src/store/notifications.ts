@@ -476,8 +476,11 @@ function reasonOf(thread: ThreadSummary): PushReason {
 //
 // A close clears the mark and goes to the store's afterNotifiedCleared once
 // the transaction commits, as every clearing of the mark does (notified.ts).
-// With no device it does nothing, so a device turned on later is not denied a
-// thread already marked.
+// With no device it sends nothing and marks no thread, so a device turned on
+// later is not denied a thread already marked; if a thread still carries an
+// earlier mark when the last device was removed, settling or leaving every
+// notifying view clears that mark directly so a device turned on later is
+// notified again.
 export function checkNotification(
   store: Store,
   message: { threadId: number; seq: number },
@@ -489,7 +492,7 @@ export function checkNotification(
       count: number;
     };
     const operator = findOperator(db)?.actorId;
-    if (count === 0 || operator === undefined) {
+    if (operator === undefined) {
       return undefined;
     }
     const notified = (
@@ -497,9 +500,16 @@ export function checkNotification(
         .prepare("SELECT notified_seq FROM thread_marks WHERE actor_id = ? AND thread_id = ?")
         .get(operator, message.threadId) as { notified_seq: number | null } | undefined
     )?.notified_seq;
+    if (count === 0 && notified == null) {
+      return undefined;
+    }
     const close = () => {
       if (notified != null) {
-        closeNotified(store, { operator, threadId: message.threadId, seq: notified });
+        closeNotified(
+          store,
+          { operator, threadId: message.threadId, seq: notified },
+          { notify: count > 0 },
+        );
       }
       return undefined;
     };

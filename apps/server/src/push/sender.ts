@@ -150,6 +150,9 @@ export class PushSender {
   // write, which has committed: a failure is logged, and the agent's answer
   // stands.
   readonly afterAgentMessage = (message: AgentMessage): void => {
+    if (this.#shutdown.aborted) {
+      return;
+    }
     let notification: Notification | undefined;
     try {
       notification = checkNotification(this.#store, message);
@@ -172,6 +175,9 @@ export class PushSender {
   // thread's notified mark commits: the close, to each device whose worker
   // can close, in the background. It never throws into the write.
   readonly afterNotifiedCleared = (cleared: ClearedNotified): void => {
+    if (this.#shutdown.aborted) {
+      return;
+    }
     let close: Close | undefined;
     try {
       close = closeOf(this.#store, cleared);
@@ -253,7 +259,11 @@ export class PushSender {
         }
         switch (outcome) {
           case "accepted":
-            markAccepted(this.#store, target.id);
+            try {
+              markAccepted(this.#store, target.id);
+            } catch (error) {
+              said(`was accepted, but recording that failed: ${(error as Error).message}`);
+            }
             return true;
           case "gone":
             forgetDevice(this.#store, target.id);

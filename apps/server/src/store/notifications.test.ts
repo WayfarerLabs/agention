@@ -527,11 +527,17 @@ describe("closing", () => {
       expect(mark(1)).toBeNull();
     });
 
-    it("closes nothing while no device is on", () => {
+    it("closes nothing while no device is on, but clears a stale mark so a later device notifies again", () => {
       removeDevice(store(), operator(), (devices()[0] as { id: number }).id);
       fixture.write(builder.identity, target(1), { withdrawals: [{ ask: 1, reason: "Moot." }] });
       expect(checked()).toEqual([]);
       expect(closed()).toEqual([]);
+      expect(mark(1)).toBeNull();
+
+      turnOnDevice(store(), operator(), subscription());
+      fixture.write(builder.identity, target(1), blockingAsk);
+      expect(checked()).toEqual([1]);
+      expect(mark(1)).toBe(3);
     });
   });
 });

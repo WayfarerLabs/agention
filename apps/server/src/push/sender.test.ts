@@ -547,4 +547,32 @@ describe("stopping the server", () => {
     await sent;
     expect(mark()).toBe(1);
   });
+
+  it("ignores hooks fired after shutdown has aborted without querying the store", () => {
+    turnOn(newDevice());
+    const service = pushService();
+    const send = sender(service.transport);
+    shutdown.abort();
+    const prepare = vi.spyOn(fixture.db, "prepare");
+    send.afterNotifiedCleared({ operator: 1, threadId: 1, seq: 1 });
+    send.afterAgentMessage({ threadId: 1, seq: 1 });
+    expect(prepare).not.toHaveBeenCalled();
+    expect(service.received).toHaveLength(0);
+    expectLogged(0);
+  });
+
+  it("keeps the notified mark when recording accepted_at fails after push-service acceptance", async () => {
+    turnOn(newDevice());
+    fixture.db
+      .prepare(
+        `CREATE TRIGGER accept_fails BEFORE UPDATE OF accepted_at ON push_subscriptions
+         BEGIN SELECT RAISE(ABORT, 'disk I/O error'); END`,
+      )
+      .run();
+    const service = pushService();
+    await sender(service.transport).send(notification());
+    expect(mark()).toBe(1);
+    expect(cleared).toEqual([]);
+    expectLogged(1);
+  });
 });

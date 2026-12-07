@@ -6,16 +6,20 @@ import type { ClearedNotified, Store } from "./store.ts";
 // operator's devices. A rolled-back write hands nothing on.
 
 // closeNotified clears a thread's notified mark while it still names the
-// message given, and, when it did, hands it on once the transaction commits.
-// It runs inside the caller's transaction.
-export function closeNotified(store: Store, cleared: ClearedNotified): void {
+// message given, and, when it did and notify is true, hands it on once the
+// transaction commits. It runs inside the caller's transaction.
+export function closeNotified(
+  store: Store,
+  cleared: ClearedNotified,
+  { notify = true } = {},
+): void {
   const { changes } = store.db
     .prepare(
       `UPDATE thread_marks SET notified_seq = NULL
        WHERE actor_id = ? AND thread_id = ? AND notified_seq = ?`,
     )
     .run(cleared.operator, cleared.threadId, cleared.seq);
-  if (changes > 0) {
+  if (changes > 0 && notify) {
     store.db.afterCommit(() => store.afterNotifiedCleared(cleared));
   }
 }
