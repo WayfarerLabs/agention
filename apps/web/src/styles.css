@@ -1138,6 +1138,13 @@ legend {
   visibility: hidden;
 }
 
+/* The checkbox while no row is shown: it selects nothing, yet keeps focus,
+   as a disabled one would not. */
+.list-end .select-all input[aria-disabled="true"] {
+  cursor: default;
+  opacity: 0.6;
+}
+
 .list-end .select-all span.holding {
   font-variant-numeric: tabular-nums;
 }
