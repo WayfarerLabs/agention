@@ -13,32 +13,40 @@ import {
 } from "react";
 import { describeFailure } from "../../api.ts";
 import { useFilesInDraft } from "../../attach/attach.ts";
-import { ConfirmButton, focusLeftWith } from "../../components.tsx";
+import { focusLeftWith } from "../../components.tsx";
 import { newThreadKey } from "../../drafts/device.ts";
 import { useDraft } from "../../drafts/use-draft.ts";
 import { useLocation } from "../../router.tsx";
-import { discardDraftButton, emptyNewThreadDraft } from "./new-thread-draft.ts";
+import { emptyNewThreadDraft } from "./new-thread-draft.ts";
 import { sessionKey } from "./SessionRow.tsx";
 
 // The notice the new-thread sheet leaves when it closes holding a draft, by
 // Close or Escape rather than a start: a short line on the page beneath,
 // docked at the foot of the screen above any bar docked there (styles.css,
 // .kept-draft), saying the draft is kept for its session, with Discard
-// draft, which asks once, as the sheet's own does, and Dismiss. It takes no
-// focus and announces itself politely. It goes by itself after a while,
-// though not while the pointer is over it, focus is in it, or a discard is
-// on its way, so the operator can always reach and finish with it; and at
-// once when dismissed, which waits for a discard on its way, when the page
-// goes to another path, or when the sheet opens again. One notice shows at a time, for the sheet closed last.
+// draft, which discards at once, as the sheet's own does, and Dismiss. It
+// takes no focus and announces itself politely. It goes by itself after a
+// while, though not while the pointer is over it, focus is in it, or a
+// discard is on its way, so the operator can always reach and finish with
+// it; and at once when dismissed, which waits for a discard on its way, when
+// the page goes to another path, or when the sheet opens again. One notice
+// shows at a time, for the sheet closed last.
 //
 // While it shows it holds the session's draft as the sheet does (useDraft,
 // useFilesInDraft), so Discard draft ends it as the sheet's does, removing
-// its files. Once discarded, the notice says so until it goes; a discard
-// that fails says why, and one refused as the draft changed elsewhere says
-// the newer draft is kept, Discard draft trying again on either.
+// its files. Once the draft has ended, by its discard or elsewhere, the
+// notice says so alone for a moment and goes, focus in it going back where
+// it came from; a discard that fails says why, and one refused as the draft
+// changed elsewhere says the newer draft is kept, Discard draft trying again
+// on either.
 
 // How long the notice stays, in milliseconds, once nothing holds it.
 export const keptNoticeTime = 10_000;
+
+// How long it stays once the draft has ended, by its discard or elsewhere,
+// saying so: no longer, and held by nothing, since it then offers nothing to
+// do.
+export const endedNoticeTime = 3_000;
 
 interface KeptDraft {
   // Says the draft of the session's new thread is kept.
@@ -112,17 +120,25 @@ function KeptDraftNotice({
   const [pointer, setPointer] = useState(false);
   const [focus, setFocus] = useState(false);
   const discarding = draft.operation === "discard";
+  const ended = outcome?.kind === "discarded" || outcome?.kind === "ended";
   useEffect(() => {
-    if (pointer || focus || discarding) {
+    if (ended || pointer || focus || discarding) {
       return;
     }
     const timer = window.setTimeout(onDone, keptNoticeTime);
     return () => window.clearTimeout(timer);
-  }, [pointer, focus, discarding, onDone]);
-  // Where focus came from as it first entered the notice, which Dismiss
-  // returns it to.
+  }, [ended, pointer, focus, discarding, onDone]);
+  useEffect(() => {
+    if (!ended) {
+      return;
+    }
+    const timer = window.setTimeout(onDone, endedNoticeTime);
+    return () => window.clearTimeout(timer);
+  }, [ended, onDone]);
+  // Where focus came from as it first entered the notice, which it returns
+  // to as its buttons go.
   const came = useRef<HTMLElement | null>(null);
-  const dismiss = () => {
+  const giveFocusBack = () => {
     if (focusLeftWith(box.current)) {
       const back = came.current;
       if (back?.isConnected === true) {
@@ -131,11 +147,15 @@ function KeptDraftNotice({
         document.getElementById("main")?.focus({ preventScroll: true });
       }
     }
+  };
+  const dismiss = () => {
+    giveFocusBack();
     onDone();
   };
-  // Once a discard answers, focus it left on nothing, as its question went
-  // and Discard draft waited for the answer, or in the notice, moves to
-  // Dismiss, which stays whatever the answer.
+  // Once a discard answers, focus it left on nothing, as Discard draft waited
+  // for the answer or went with it, or in the notice: goes back where it
+  // came from once the draft has ended, as the notice then holds no button,
+  // and otherwise moves to Dismiss.
   // Focus that left with the button the discard removed fired no blur here,
   // so whether focus is in the notice is read afresh, or the notice would
   // never go by itself.
@@ -143,7 +163,9 @@ function KeptDraftNotice({
     if (outcome === undefined) {
       return;
     }
-    if (focusLeftWith(box.current)) {
+    if (outcome.kind === "discarded" || outcome.kind === "ended") {
+      giveFocusBack();
+    } else if (focusLeftWith(box.current)) {
       dismissButton.current?.focus();
     }
     setFocus(box.current?.contains(document.activeElement) === true);
@@ -184,14 +206,16 @@ function KeptDraftNotice({
       <p id={`${id}-said`} role="status">
         {said}
       </p>
-      <div className="actions">
-        {outcome?.kind !== "discarded" && outcome?.kind !== "ended" && (
-          <ConfirmButton
-            {...discardDraftButton}
+      {/* Once the draft has ended, the notice says so alone. */}
+      {!ended && (
+        <div className="actions">
+          <button
+            type="button"
+            className="secondary"
             disabled={
               !draft.ready || draft.operation !== undefined || draft.status.kind === "conflict"
             }
-            onConfirm={() => {
+            onClick={() => {
               void holder.discard().then((result) => {
                 // Refused, it changed nothing, as Discard draft waits while
                 // it would be.
@@ -212,20 +236,22 @@ function KeptDraftNotice({
                 }
               });
             }}
-          />
-        )}
-        {/* The discard's answer is what removes the draft's files, which
+          >
+            Discard draft
+          </button>
+          {/* The discard's answer is what removes the draft's files, which
             the notice must stay to hear. */}
-        <button
-          ref={dismissButton}
-          type="button"
-          className="secondary"
-          disabled={discarding}
-          onClick={dismiss}
-        >
-          Dismiss
-        </button>
-      </div>
+          <button
+            ref={dismissButton}
+            type="button"
+            className="secondary"
+            disabled={discarding}
+            onClick={dismiss}
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
     </div>
   );
 }

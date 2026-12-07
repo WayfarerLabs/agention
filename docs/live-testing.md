@@ -298,9 +298,10 @@ disagreement is the finding.
   **Draft saved** and **Not saved yet** offline and back online; two tabs of one thread, the older
   offering **Load it** and **Keep mine** and keeping its words until chosen; a new thread's draft
   kept by **Close** and its session row's pencil, and the notice **Close** leaves, its **Discard
-  draft** dropping the draft and the pencil, staying while focused or hovered, and clear of the foot
-  bars on a phone; **Discard draft** removing the draft's files; the list's pencil and the filter
-  sheet's **Draft** segment, **Only** finding an archived thread with **Archived** shown and
+  draft** dropping the draft and the pencil at once, then saying so alone for a few seconds and
+  going, focus back on the row's options, staying while focused or hovered before that, and clear of
+  the foot bars on a phone; **Discard draft** removing the draft's files; the list's pencil and the
+  filter sheet's **Draft** segment, **Only** finding an archived thread with **Archived** shown and
   unavailable; drafts a browser kept before the server kept them moved from two browsers; and the
   copies left unsaved gone after signing out; and holding and reading: a thread holding still while
   a reply is written, the agent's new messages behind **Show 1 new message**, a draft opened on

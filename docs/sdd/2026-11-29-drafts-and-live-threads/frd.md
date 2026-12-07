@@ -217,3 +217,15 @@ Given in Agention, thread 43 of `agention-claude/agention-claude`, 2026-11-30.
    `agention-claude/agention-claude`, on 2026-12-06, "When the new-thread sheet closes with
    something written, how should Agention handle the kept draft?", the operator picked "Notice with
    Discard", described as "A short notice says the draft is kept, with Discard; no prompt."
+10. **A new thread's draft discards at once.** Testing the notice of ruling 9 on staging, the
+    operator wrote in Agention, thread 441 of `agention-claude/agention-claude`, on 2026-12-07: "Do
+    we really need to confirm that action? It's pretty explicit, right?" Asked there "Should the New
+    thread sheet's Discard draft also stop asking first, like the notice's?", the operator picked
+    "Both", described as "Discard draft discards at once in the sheet too." For a new thread's
+    draft, in the sheet and in its notice, **Discard draft** therefore drops the draft at once,
+    where D4 says it asks first; a thread page's still asks.
+11. **The notice goes soon after a discard.** Testing ruling 10 on staging, the operator wrote in
+    the same thread on 2026-12-07: "when exiting the new thread screen via `<esc>`, if I click
+    "Discard draft" on the notice, it left the confirmation notice there until I clicked "Dismiss".
+    That should only show for a couple of seconds. I don't even think we wan't/need the "Dismiss" on
+    the discard confirmation notice."

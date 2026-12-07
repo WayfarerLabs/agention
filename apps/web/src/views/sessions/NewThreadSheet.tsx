@@ -27,7 +27,7 @@ import {
 } from "../../attach/attach.ts";
 import { AttachButton } from "../../attach/AttachButton.tsx";
 import { AttachList } from "../../attach/AttachList.tsx";
-import { ConfirmButton, Failure, PathParts, Sheet } from "../../components.tsx";
+import { Failure, PathParts, Sheet } from "../../components.tsx";
 import { newRequestId, useAction, useStillOpen } from "../../data.ts";
 import { newThreadKey } from "../../drafts/device.ts";
 import { SentBefore } from "../../drafts/saves-in-doubt.ts";
@@ -42,7 +42,7 @@ import { useDictationInto, useVoiceOn } from "../../voice/Dictation.tsx";
 import { CodeLinksButton, CodeLinksField, useCodeLinksControl } from "../thread/CodeLinksField.tsx";
 import { blank, draftProblems, failureAt } from "../thread/writer.ts";
 import { useKeptDraft } from "./KeptDraftNotice.tsx";
-import { discardDraftButton, emptyNewThreadDraft } from "./new-thread-draft.ts";
+import { emptyNewThreadDraft } from "./new-thread-draft.ts";
 
 // The new-thread sheet: the operator starts a thread on a session with a
 // title and a first message, its text, optional detail, the files it carries,
@@ -290,13 +290,16 @@ export function NewThreadSheet({
           {/* A recording has its own Discard, so this one waits until the
               recording is done with. */}
           {holding && !dictation.busy && (
-            <ConfirmButton
-              {...discardDraftButton}
+            <button
+              type="button"
+              className="secondary"
               disabled={
                 send.pending || draft.operation !== undefined || draft.status.kind === "conflict"
               }
-              onConfirm={() => void holder.discard()}
-            />
+              onClick={() => void holder.discard()}
+            >
+              Discard draft
+            </button>
           )}
           <button
             type="button"

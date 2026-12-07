@@ -400,9 +400,12 @@ test("closing the new-thread sheet on a draft leaves a notice whose Discard draf
   await expect(notice).toBeVisible();
   await expect(page.getByRole("button", { name: "Options for builder/main" })).toBeFocused();
   await notice.getByRole("button", { name: "Discard draft" }).click();
-  await notice.getByRole("button", { name: "Discard", exact: true }).click();
   await expect(page.getByTitle("New thread draft")).toHaveCount(0);
-  await expect(notice.getByRole("button", { name: "Discard draft" })).toHaveCount(0);
+  // It says so a moment, with no button, focus back where it came from, and
+  // goes.
+  await expect(notice.getByRole("button")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Options for builder/main" })).toBeFocused();
+  await expect(notice).toHaveCount(0, { timeout: 5_000 });
 });
 
 test("a copy the server never confirmed is gone once the browser signs out", async () => {
