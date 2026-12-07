@@ -54,7 +54,57 @@ afterEach(() => {
 
 const type = (text: string) => holder.change((current) => ({ ...current, text }));
 
+// A file uploaded to the draft, saved, then removed by the operator: it
+// waits to go from the server until a draft without it is held there. The
+// page's listener is returned to let go of, as a page going does.
+const upload = "upload0123456789012345";
+async function savedThenRemoved(): Promise<{ dropped: string[][]; letGo: () => void }> {
+  const dropped: string[][] = [];
+  const letGo = holder.listen({ dropped: (uploads) => dropped.push([...uploads]) });
+  const file = {
+    kind: "uploaded" as const,
+    upload,
+    name: "shot.png",
+    size: 12,
+    type: "image/png",
+    expires_at: "2026-12-03T00:00:00.000Z",
+  };
+  holder.change((current) => ({ ...current, files: [file] }));
+  await waitFor(() => expect(api.drafts.get(key)?.draft?.files).toHaveLength(1), {
+    timeout: 4000,
+  });
+  holder.removeWhenSaved(upload);
+  holder.change((current) => ({ ...current, files: [] }));
+  return { dropped, letGo };
+}
+
 describe("a holder gone", () => {
+  it("drops a removed upload once a save on its way when the page went lands", async () => {
+    const { dropped, letGo } = await savedThenRemoved();
+    const answer = held();
+    const saves = api.callsTo("POST", "/t/41/draft").length;
+    api.on("POST", "/t/41/draft", async (call) => {
+      await answer.promise;
+      return { body: api.keepDraft(key, (call.body as { draft: ThreadDraft }).draft) };
+    });
+    await waitFor(() => expect(api.callsTo("POST", "/t/41/draft")).toHaveLength(saves + 1), {
+      timeout: 4000,
+    });
+    letGo();
+    holder.stop();
+    await answer.release();
+    await waitFor(() => expect(dropped.flat()).toEqual([upload]));
+  });
+
+  it("drops a removed upload once a send on its way when the page went ends the draft", async () => {
+    const { dropped, letGo } = await savedThenRemoved();
+    const revision = await holder.forSend("send-1");
+    letGo();
+    holder.stop();
+    holder.sent({ revision: revision + 1, live: false });
+    expect(dropped.flat()).toEqual([upload]);
+  });
+
   it("keeps no copy, after an answer it awaited, once another page has taken its words up", async () => {
     const answer = held();
     api.on("POST", "/t/41/draft/discard", async () => {

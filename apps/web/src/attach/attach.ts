@@ -575,6 +575,8 @@ export function useDraftFiles(
       file.state.kind !== "expired";
     setFiles((current) => [...listed, ...current.filter(unsaved)]);
   }, []);
+  // drop runs after the page goes as well (DraftEvents), so it only asks the
+  // server to remove each upload.
   const drop = useCallback(
     (uploads: readonly string[]) => {
       for (const upload of uploads) {

@@ -898,6 +898,7 @@ export class DraftHolder<D extends AnyDraft> {
     if (!standing.live) {
       this.#base = standing.revision;
       this.#live = false;
+      this.#out.held(this.#empty());
     }
     if (isEmptyDraft(this.#state.draft)) {
       this.#forgetCopy(this.#empty());

@@ -36,7 +36,10 @@ export interface DraftState<D extends AnyDraft> {
 // draft replaced, by one loaded or discarded, which brings its own files, the
 // operator's discard emptying the files still uploading too; and uploads no
 // draft holds any longer, once the server holds a draft without them, which
-// the page removes.
+// the page removes. The page's drop handler is the outlet's one, the last
+// given, and runs after the page goes as well, for a discard, save, or send
+// that lands after it: it only asks the server to remove them, touching no
+// state of the page's.
 export interface DraftEvents<D extends AnyDraft> {
   replaced?(to: D, discarded: boolean): void;
   dropped?(uploads: readonly string[]): void;

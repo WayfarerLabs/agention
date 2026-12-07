@@ -14,6 +14,10 @@ export class DraftOutlet<D extends AnyDraft> {
   readonly removing = new Set<string>();
   readonly #listeners = new Set<() => void>();
   readonly #events = new Set<DraftEvents<D>>();
+  // The drop handler the page gave last. It is kept after the page lets go,
+  // since a holder can go on finishing a discard, a save, or a send already on
+  // its way, and the uploads those drop still have to go from the server.
+  #drop: DraftEvents<D>["dropped"];
 
   constructor(state: DraftState<D>) {
     this.state = state;
@@ -28,6 +32,7 @@ export class DraftOutlet<D extends AnyDraft> {
 
   listen(events: DraftEvents<D>): () => void {
     this.#events.add(events);
+    this.#drop = events.dropped ?? this.#drop;
     return () => this.#events.delete(events);
   }
 
@@ -46,9 +51,7 @@ export class DraftOutlet<D extends AnyDraft> {
 
   dropped(uploads: readonly string[]): void {
     if (uploads.length > 0) {
-      for (const each of [...this.#events]) {
-        each.dropped?.(uploads);
-      }
+      this.#drop?.(uploads);
     }
   }
 

@@ -411,10 +411,11 @@ On top of the method's failure classes, look for:
 - **Drafts across devices**: a draft that reaches an API key, an agent, the audit log, or another
   operator's list, beyond whether it exists; a sent or discarded draft that reappears on any device;
   an upload a draft holds removed while the draft still names it, or left after the draft that held
-  it was discarded; a draft over 1 MiB or a keepalive save over 64 KiB lost rather than kept on the
-  device; a page left open from before drafts moved to the server writing under its old key; and one
-  device showing what arrived moving what another shows, or a page's point going past a message it
-  never showed.
+  it was discarded, including when the sheet, the notice, or the thread goes before the discard's
+  answer; a draft over 1 MiB or a keepalive save over 64 KiB lost rather than kept on the device; a
+  page left open from before drafts moved to the server writing under its old key; and one device
+  showing what arrived moving what another shows, or a page's point going past a message it never
+  showed.
 - **Reading**: a message counted read that was never on screen, or on screen without the operator's
   input, as on opening, after a jump the page makes, or behind the thread's bar; a message counted
   read past one still unread; and a held message read before it was shown.

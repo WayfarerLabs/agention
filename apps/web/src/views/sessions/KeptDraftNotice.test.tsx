@@ -148,6 +148,28 @@ describe("the kept draft's notice", () => {
     expect(inNotice("Dismiss").hasAttribute("disabled")).toBe(false);
   });
 
+  it("still removes a discard's files when the page moves on before its answer", async () => {
+    withFile();
+    let answer = () => {};
+    const answered = new Promise<void>((resolve) => (answer = resolve));
+    api.on("POST", "/s/builder/main/draft/discard", async () => {
+      await answered;
+      return { body: api.keepDraft(key, undefined) };
+    });
+    await closeWithDraft();
+    await waitFor(() => expect(inNotice("Discard draft").hasAttribute("disabled")).toBe(false));
+    fireEvent.click(inNotice("Discard draft"));
+    fireEvent.click(inNotice("Discard"));
+    await waitFor(() =>
+      expect(api.callsTo("POST", "/s/builder/main/draft/discard")).toHaveLength(1),
+    );
+    act(() => navigate("/threads"));
+    await waitFor(() => expect(notice()).toBeNull());
+    answer();
+    await waitFor(() => expect(api.callsTo("POST", removal)).toHaveLength(1));
+    expect(api.drafts.get(key)?.draft).toBeUndefined();
+  });
+
   it("keeps the newer draft when the draft changed elsewhere, moving focus to Dismiss", async () => {
     api.keepDraft(key, draft());
     await closeWithDraft();
