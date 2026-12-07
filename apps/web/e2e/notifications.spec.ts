@@ -14,14 +14,17 @@
 // storage, and the threads' state it closes them by is the server's.
 // Settings' switch and device list, the Notify switch in Saved views, and
 // the questions of Replace and Remove for a view that notifies run as they
-// are.
-// cspell:ignore serviceworker
+// are. The switch held back for want of a recent sign-in is shown at a
+// phone's width, touch emulated, with the page told the sign-in is not
+// recent, since the operator here has just signed in; signing in again from
+// under it is real.
+// cspell:ignore serviceworker describedby
 
 import type { BrowserContext, Page, Worker } from "@playwright/test";
 import type { NotificationsState, ThreadGetResult, WriteResult } from "@wayfarerlabs/agention-api";
 import { Agent } from "./agent.ts";
 import { signIn, startOtherThread, threads } from "./files.ts";
-import { type Agention, expect, test } from "./fixtures.ts";
+import { type Agention, expect, resize, test } from "./fixtures.ts";
 
 test.describe.configure({ mode: "serial" });
 
@@ -339,6 +342,58 @@ test.beforeAll(async ({ browser, notificationsServer }) => {
 
 test.afterAll(async () => {
   await context.close();
+});
+
+test("on a phone, Sign in again stands right under the switch it unlocks, in view with it, and focuses it once signed in", async () => {
+  // The page is told the sign-in is not recent, in the state it reads now,
+  // until it signs in again.
+  const now = await page.evaluate(async () => {
+    const response = await fetch("/api/web/notifications");
+    return (await response.json()) as NotificationsState;
+  });
+  const state = (url: URL) => url.pathname === "/api/web/notifications";
+  await page.route(state, (route) =>
+    route.request().method() === "GET"
+      ? route.fulfill({ json: { ...now, recent: false } })
+      : route.fallback(),
+  );
+  await resize(page, { width: 390, height: 844 });
+  try {
+    await page.goto("/settings/notifications");
+    await expect(thisDevice()).toBeDisabled();
+    // The offer is the button described by the reason the switch is
+    // described by; the switch's first description is its state line.
+    const [stateId, ...reasons] =
+      (await thisDevice().getAttribute("aria-describedby"))?.split(" ") ?? [];
+    expect(reasons).not.toEqual([]);
+    const offer = settings().locator(
+      reasons.map((id) => `button[aria-describedby~="${id}"]`).join(", "),
+    );
+    await expect(offer).toHaveCount(1);
+    // Both in view as the section opens, without scrolling.
+    await expect(thisDevice()).toBeInViewport();
+    await expect(offer).toBeInViewport();
+    // Right under the switch's row and its state line, in the same column,
+    // with no room for anything between.
+    const row = await thisDevice().locator("xpath=ancestor::label").boundingBox();
+    const stateLine = await page.locator(`[id="${stateId}"]`).boundingBox();
+    const button = await offer.boundingBox();
+    if (row === null || stateLine === null || button === null) {
+      throw new Error("the switch, its state, or its offer has no box");
+    }
+    expect(stateLine.y).toBeGreaterThanOrEqual(row.y + row.height);
+    expect(button.y).toBeGreaterThanOrEqual(stateLine.y + stateLine.height);
+    expect(button.y - (stateLine.y + stateLine.height)).toBeLessThan(button.height);
+    expect(button.x).toBe(row.x);
+    await page.unroute(state);
+    await offer.click();
+    await expect(thisDevice()).toBeEnabled();
+    await expect(thisDevice()).toBeFocused();
+    await expect(offer).toHaveCount(0);
+  } finally {
+    await page.unroute(state);
+    await resize(page, { width: 1280, height: 800 });
+  }
 });
 
 test("this device turns on and off from Settings, listed with its label", async () => {

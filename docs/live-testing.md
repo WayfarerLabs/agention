@@ -157,17 +157,19 @@ disagreement is the finding.
   removed, which a page loaded before it still asks for, answered `not_found`, status 404, uncached
   (`docs/architecture.md` "The web UI's files").
 - **Notifications** on the operator's devices, with the packed server published over HTTPS: turning
-  them on in Settings on Android Chrome, installed and not, and on Windows in Edge and in Chrome; an
-  agent's blocking ask arriving on the phone with Agention closed and its screen off for a while,
-  showing the thread's title and "Blocking ask" and no message text, and opening the thread from it;
-  a second agent message before reading sending nothing, and one after reading or archiving the
-  thread notifying again; a notification closing on the phone, with Agention open there, once its
-  thread is read on the desktop, archived, or settled by its agent, and staying while its thread is
-  still unread and not Settled; closing elsewhere, with Agention closed on the phone and its web UI
-  loaded there since the upgrade: the phone's notification closing within seconds once its thread is
-  read on the desktop in Chrome, archived, settled by its agent, or left kept by no notifying view
-  by its agent withdrawing the blocking ask that notified, a new blocking ask then notifying again,
-  with no sound on any close, and the browser's own quiet notice, at most, where it was the last
+  them on in Settings on Android Chrome, installed and not, and on Windows in Edge and in Chrome; on
+  the phone, with a sign-in older than 10 minutes, the switch held back with its **Sign in again**
+  directly under it, and signing in there leaving the switch ready for the next tap; an agent's
+  blocking ask arriving on the phone with Agention closed and its screen off for a while, showing
+  the thread's title and "Blocking ask" and no message text, and opening the thread from it; a
+  second agent message before reading sending nothing, and one after reading or archiving the thread
+  notifying again; a notification closing on the phone, with Agention open there, once its thread is
+  read on the desktop, archived, or settled by its agent, and staying while its thread is still
+  unread and not Settled; closing elsewhere, with Agention closed on the phone and its web UI loaded
+  there since the upgrade: the phone's notification closing within seconds once its thread is read
+  on the desktop in Chrome, archived, settled by its agent, or left kept by no notifying view by its
+  agent withdrawing the blocking ask that notified, a new blocking ask then notifying again, with no
+  sound on any close, and the browser's own quiet notice, at most, where it was the last
   notification; a phone whose web UI has not loaded since the upgrade showing nothing new; the same
   on Chrome on Windows, and on Edge on Windows recorded as its known gap while its push channel
   fails; a notification opened with a web UI window open focusing it on the thread, and with the
@@ -305,13 +307,23 @@ disagreement is the finding.
   thread holding still while a reply is written, the agent's new messages behind **Show 1 new
   message**, a draft opened on another device holding what arrived since it was written, showing
   them with nothing to change and with an answered or revised ask, **Show them** and **Keep
-  writing**, the words that wait moved to an ask, put in the reply and removed, **Send** waiting on
-  them, a send refused for messages waiting and the offer in its place, and **Archive all** through
-  the point; opening a thread and leaving it, a jump to a message's address, and messages arriving
-  or shown reading nothing until the operator acts with them on screen, a wheel, a drag, a tap and
-  typing each reading what is on screen after about a second, a message a scroll never reaches
-  staying unread, a fling past messages reading none, and **Mark read** and `I` on the thread
-  (`docs/operator-guide.md` "Signing in", "Adding it to a phone or a desktop", "Voice",
+  writing**, the words that wait placed by **Ask**, **Message**, and **Discard**, **Send** waiting
+  on them, a send refused for messages waiting and the offer in its place, and **Archive all**
+  through the point; opening a thread and leaving it, a jump to a message's address, and messages
+  arriving or shown reading nothing until the operator acts with them on screen, a wheel, a drag, a
+  tap and typing each reading what is on screen after about a second, a message a scroll never
+  reaches staying unread, a fling past messages reading none, and **Mark read** and `I` on the
+  thread; `Esc` on each control of the thread list's and the Sessions tab's heads and a pick of an
+  order or a grouping there putting focus back on the list, and the arrows on a closed pick list,
+  choosing as they go or opening its picker, never taking focus from it, in each browser; the
+  Threads and Sessions tabs, and `g` then `t` or `s`, returning from another tab to the list or the
+  sessions as left, with what was open there, from a thread or a session to the list it was opened
+  from, and forgetting it all on signing out, on a phone and side by side; **Fold all** and **Unfold
+  all** at the end of the thread list's and the Sessions tab's heads, side by side on a desktop, as
+  one button turning as headers fold and unfold where the row has room for one, as on a phone, and
+  beneath the row where it has none, never flickering between them as a window is resized; and the
+  header checkbox by touch with nothing selected, labelled with the count at the end of the chips'
+  row (`docs/operator-guide.md` "Signing in", "Adding it to a phone or a desktop", "Voice",
   "Attachments" and "Approving agents"; `docs/web-ui.md`). Real-phone passkeys, the web UI added to
   a phone's home screen and opening standalone, Send above a phone's keyboard while writing,
   dictation with a real provider, diagrams and their viewer in iOS Safari, what each item of
@@ -319,8 +331,10 @@ disagreement is the finding.
   sending's pick list told at a glance from the thread bar's arrow buttons just below it, its
   choices read in the phone's own picker, and a photo from the phone read by an agent, with an
   image, a PDF, a video and a text file an agent attached opened in Android Chrome and Windows Edge
-  or Chrome, and reading on a real phone, by a fling, a drag, a tap and with the keyboard up, are
-  the operator's acceptance, not the tester's.
+  or Chrome, reading on a real phone, by a fling, a drag, a tap and with the keyboard up, and the
+  new-thread sheet staying open through two back gestures in Android Chrome while a recording holds
+  it, and leaving on the second while a start is on its way, which no emulation shows, are the
+  operator's acceptance, not the tester's.
 - **The Sessions tab side by side**, in the same browser: at a desktop's width, a row opening its
   session beside the rows at its own address, the open session's row marked, Back from session to
   session and onto the rows, focus back on the row left, and the arrangement kept through it; below

@@ -278,13 +278,15 @@ export function useScrollClearOf(
 // focusLeftWith says whether focus is where a pressed control left it: on
 // nothing, as when that control was removed, or within one of the elements
 // given. A control that replaces another moves focus to its successor only
-// then, never away from where the operator has since put it.
+// then, never away from where the operator has since put it. Given
+// document.body, as Safari reports when a pressed button takes no focus, it
+// means focus was on nothing, not anywhere in the page.
 export function focusLeftWith(...within: (Element | null | undefined)[]): boolean {
   const active = document.activeElement;
   return (
     active === null ||
     active === document.body ||
-    within.some((element) => element?.contains(active) === true)
+    within.some((element) => element !== document.body && element?.contains(active) === true)
   );
 }
 
@@ -338,6 +340,7 @@ export function Confirmation({
 
 // ConfirmButton asks once more before an action that cannot be undone. Focus
 // moves to the confirming button when it asks, and back when it stops asking.
+// ref, when given, is the button that opens the question.
 export function ConfirmButton({
   label,
   confirmLabel,
@@ -345,6 +348,7 @@ export function ConfirmButton({
   disabled,
   describedBy,
   onConfirm,
+  ref,
 }: {
   label: string;
   confirmLabel: string;
@@ -353,9 +357,11 @@ export function ConfirmButton({
   // What says why the button is unavailable, when it is.
   describedBy?: string | undefined;
   onConfirm: () => void;
+  ref?: RefObject<HTMLButtonElement | null>;
 }) {
   const [asking, setAsking] = useState(false);
-  const opener = useRef<HTMLButtonElement>(null);
+  const own = useRef<HTMLButtonElement>(null);
+  const opener = ref ?? own;
   const asked = useRef(false);
   useLayoutEffect(() => {
     if (asking) {
@@ -438,19 +444,26 @@ export function Sheet({
   foot,
   children,
   held = false,
+  heldThroughBack = false,
 }: {
   sheet: RefObject<HTMLDialogElement | null>;
   heading: string;
   onClose: () => void;
   // Whether the sheet holds still, as while what it sends is on its way:
-  // Escape does not close it.
+  // Escape does not close it, nor a back gesture the page may refuse.
   held?: boolean;
+  // Whether even a back gesture the page may not refuse leaves it open, as
+  // while closing would lose what only the sheet holds.
+  heldThroughBack?: boolean;
   onSubmit?: (event: FormEvent) => void;
   foot: ReactNode;
   children: ReactNode;
 }) {
   const id = useId();
   const title = useRef<HTMLHeadingElement>(null);
+  // Where focus stood as a held sheet's close could not be refused, so it
+  // opens again with focus there.
+  const reopen = useRef<Element | null | undefined>(undefined);
   useLayoutEffect(() => {
     sheet.current?.showModal();
     title.current?.focus();
@@ -471,10 +484,31 @@ export function Sheet({
       ref={sheet}
       className="sheet"
       aria-labelledby={`${id}-heading`}
-      onClose={onClose}
+      onClose={() => {
+        const focused = reopen.current;
+        if (focused !== undefined) {
+          reopen.current = undefined;
+          sheet.current?.showModal();
+          (focused instanceof HTMLElement && sheet.current?.contains(focused)
+            ? focused
+            : title.current
+          )?.focus();
+          return;
+        }
+        onClose();
+      }}
       onCancel={(event) => {
-        if (held) {
+        if (!held) {
+          return;
+        }
+        // A browser lets a page refuse a close only once for each tap or
+        // key, so a second back gesture with none between cancels with no
+        // way to refuse it: the sheet then closes, or, held through it,
+        // opens again as it closes.
+        if (event.cancelable) {
           event.preventDefault();
+        } else if (heldThroughBack) {
+          reopen.current = document.activeElement;
         }
       }}
       onKeyDown={(event) => {

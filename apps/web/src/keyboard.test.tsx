@@ -213,6 +213,150 @@ describe("on the thread list", () => {
   });
 });
 
+describe("in the thread list's head", () => {
+  const head = () => document.querySelector<HTMLElement>(".list-head") as HTMLElement;
+  const control = (role: string, name: RegExp) => within(head()).getByRole(role, { name });
+  // Whether focus is on a thread's row, by its title, at any level of
+  // heading a grouping gives it.
+  const onRow = (title: string) =>
+    document.activeElement === screen.getByRole("link", { name: new RegExp(title) });
+
+  it("leaves for the row that last had focus with Escape, from each of its controls", async () => {
+    await openList();
+    press("j");
+    press("j");
+    press("j");
+    expect(selected()).toBe("Read two");
+    for (const each of [
+      control("button", /^Saved views/),
+      control("button", /^Search/),
+      control("button", /^Filters/),
+      control("combobox", /^Sort$/),
+      within(head()).getByRole("checkbox"),
+      control("combobox", /^Group$/),
+    ]) {
+      each.focus();
+      expect(press("Escape")).toBe(false);
+      expect(selected()).toBe("Read two");
+    }
+  });
+
+  it("leaves for the first row with Escape when no row has had focus", async () => {
+    await openList();
+    control("button", /^Filters/).focus();
+    press("Escape");
+    expect(selected()).toBe("Read one");
+  });
+
+  it("leaves with Escape pressed while the list loads once it shows", async () => {
+    let release = () => {};
+    page.api.on("GET", "/threads", async (call) => {
+      if (call.url.searchParams.get("sort") === "due") {
+        await new Promise<void>((resolve) => (release = resolve));
+      }
+      return { body: { threads: rows, total: rows.length } };
+    });
+    renderAt("/");
+    await screen.findByRole("heading", { level: 2, name: /Read one/ });
+    const sort = control("combobox", /^Sort$/) as HTMLSelectElement;
+    sort.focus();
+    fireEvent.keyDown(sort, { key: "ArrowDown" });
+    fireEvent.change(sort, { target: { value: "due" } });
+    await waitFor(() => expect(screen.queryByRole("link", { name: /Read one/ })).toBeNull());
+    expect(press("Escape")).toBe(false);
+    expect(document.activeElement).toBe(sort);
+    release();
+    await waitFor(() => expect(onRow("Read one")).toBe(true));
+  });
+
+  it("leaves Escape in the search field to the field, which closes", async () => {
+    await openList();
+    press("/");
+    press("Escape");
+    expect(document.activeElement).toBe(control("button", /^Search/));
+  });
+
+  it("does nothing with Escape once the shortcuts are off", async () => {
+    window.localStorage.setItem(shortcutsChoice, "false");
+    await openList();
+    const filters = control("button", /^Filters/);
+    filters.focus();
+    expect(press("Escape")).toBe(true);
+    expect(document.activeElement).toBe(filters);
+  });
+
+  it("returns focus to the row after a pick of the order or the grouping, once the list picked shows", async () => {
+    await openList();
+    press("j");
+    press("j");
+    const sort = control("combobox", /^Sort$/) as HTMLSelectElement;
+    sort.focus();
+    fireEvent.change(sort, { target: { value: "due" } });
+    await waitFor(() => expect(window.location.search).toBe("?sort=due"));
+    await waitFor(() => expect(onRow("Unread one")).toBe(true));
+    const grouping = control("combobox", /^Group$/) as HTMLSelectElement;
+    grouping.focus();
+    fireEvent.change(grouping, { target: { value: "agent" } });
+    await waitFor(() => expect(window.location.search).toBe("?sort=due&group=agent"));
+    await waitFor(() => expect(onRow("Unread one")).toBe(true));
+  });
+
+  it("leaves focus on a pick list whose choice keys browsing it made, until they are up", async () => {
+    await openList();
+    const grouping = control("combobox", /^Group$/) as HTMLSelectElement;
+    grouping.focus();
+    // As Chrome on Windows and Linux does: each arrow pressed on the closed
+    // select chooses as it goes.
+    fireEvent.keyDown(grouping, { key: "ArrowDown" });
+    fireEvent.change(grouping, { target: { value: "session_group" } });
+    await waitFor(() => expect(window.location.search).toBe("?group=session_group"));
+    await screen.findByRole("link", { name: /Read one/ });
+    expect(document.activeElement).toBe(grouping);
+    fireEvent.keyUp(grouping, { key: "ArrowDown" });
+    // A pick from the picker, with no browsing key down, returns focus, to
+    // the first header, no row having had focus.
+    fireEvent.keyDown(grouping, { key: " " });
+    fireEvent.change(grouping, { target: { value: "agent" } });
+    await waitFor(() => expect(window.location.search).toBe("?group=agent"));
+    await waitFor(() =>
+      expect(document.activeElement).toBe(document.querySelector(".list-pane .fold-toggle")),
+    );
+  });
+
+  it("owes the list nothing once focus has left the pick list, though it comes back before the list shows", async () => {
+    let release = () => {};
+    page.api.on("GET", "/threads", async (call) => {
+      if (call.url.searchParams.get("sort") === "due") {
+        await new Promise<void>((resolve) => (release = resolve));
+      }
+      return { body: { threads: rows, total: rows.length } };
+    });
+    renderAt("/");
+    await screen.findByRole("heading", { level: 2, name: /Read one/ });
+    const sort = control("combobox", /^Sort$/) as HTMLSelectElement;
+    sort.focus();
+    fireEvent.change(sort, { target: { value: "due" } });
+    await waitFor(() => expect(screen.queryByRole("link", { name: /Read one/ })).toBeNull());
+    control("button", /^Filters/).focus();
+    sort.focus();
+    release();
+    await screen.findByRole("link", { name: /Read one/ });
+    expect(document.activeElement).toBe(sort);
+  });
+
+  it("leaves focus where the operator moved it while the list picked loads", async () => {
+    await openList();
+    const sort = control("combobox", /^Sort$/) as HTMLSelectElement;
+    sort.focus();
+    fireEvent.change(sort, { target: { value: "due" } });
+    const filters = control("button", /^Filters/);
+    filters.focus();
+    await waitFor(() => expect(window.location.search).toBe("?sort=due"));
+    await screen.findByRole("link", { name: /Read one/ });
+    expect(document.activeElement).toBe(filters);
+  });
+});
+
 describe("on a thread's page", () => {
   const open = (overrides: Parameters<typeof threadSummary>[0] = {}) =>
     page.openWith([message(1, { text: "Hello" })], overrides);
@@ -1039,6 +1183,7 @@ describe("the shortcuts declared", () => {
   // acts by where focus is (views/Threads.test.tsx).
   const together: ShortcutPlace[][] = [
     ["Anywhere", "Thread list"],
+    ["List head"],
     ["Anywhere", "Thread"],
     ["Anywhere", "Session list"],
     ["Anywhere", "Session"],

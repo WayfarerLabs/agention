@@ -79,5 +79,5 @@ detail says how many of its threads are Settled, opening them.
 
 ## Closeout
 
-- [ ] Permanent docs describe Settled with no reference to this SDD; `locked.md` written; the
-      development contract no longer lists this effort as active.
+- [x] Permanent docs describe Settled with no reference to this SDD; `locked.md` written; the
+      development contract no longer lists this effort as active (#209).

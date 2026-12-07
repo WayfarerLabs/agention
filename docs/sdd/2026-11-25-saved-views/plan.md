@@ -69,5 +69,6 @@
 
 ## Closeout
 
-- [ ] Load-bearing content confirmed promoted, with no permanent doc pointing into this directory.
-- [ ] `locked.md` written.
+- [x] Load-bearing content confirmed promoted, with no permanent doc pointing into this directory
+      (#209).
+- [x] `locked.md` written (#209).

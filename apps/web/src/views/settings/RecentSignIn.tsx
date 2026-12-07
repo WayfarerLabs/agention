@@ -1,5 +1,5 @@
 import type { PasskeyList } from "@wayfarerlabs/agention-api";
-import { useLayoutEffect, useState } from "react";
+import { type RefObject, useLayoutEffect, useState } from "react";
 import { ApiFailure, request } from "../../api.ts";
 import { Failure, focusLeftWith } from "../../components.tsx";
 import { type Resource, useAction, useResource } from "../../data.ts";
@@ -7,9 +7,10 @@ import { passkeysSupported, signIn } from "../../passkeys.ts";
 import { useSession } from "../../session.tsx";
 
 // A change to a secret in Settings, such as adding a passkey or saving where
-// voice sends recordings, needs a recent sign-in. Each section that makes one
-// offers, while this browser's sign-in is not recent, to sign in again, and
-// the controls it holds back say why, through the offer's hint.
+// voice sends recordings, needs a recent sign-in. While this browser's
+// sign-in is not recent, each control such a change starts is held back,
+// and right under it an offer to sign in again says what that unlocks and
+// why, so the reason shows where the operator taps.
 
 // The passkey list, which is where the API says whether the sign-in is
 // recent.
@@ -39,61 +40,81 @@ export async function needingRecent<T>(change: Promise<T>, refresh: () => void):
 export const unsupported =
   "This browser lacks the passkey support Agention needs, so it cannot do this.";
 
-// RecentSignIn is the offer, shown while the sign-in is known not to be
-// recent: why the section's changes are unavailable, what it says in its
-// hint, and a sign-in again, which replaces this browser's session with a
-// recent one. need names those changes, as "Adding or removing a passkey".
-// Once signed in again, refresh reads the sign-in again; when it is recent
-// and the offer goes, focus goes to the section's heading, ahead of whatever
-// the operator came to do, unless they have put it somewhere since.
+// RecentSignIn is the offer under a control held back for want of a recent
+// sign-in, or under a group of them, shown while held: Sign in again to
+// whatever unlocks says, as "turn on notifications", and the reason, whose id
+// is reason, which each control it holds back names in its
+// aria-describedby. Signing in again replaces this browser's session with a
+// recent one, and refresh reads the sign-in again. If that read finds the
+// control no longer held, focus goes to it, so the next tap does what the
+// operator came to do, unless they have put focus somewhere since the press.
+// Where it was then is kept, since some browsers, Safari among them, focus
+// no button pressed. A read that settles with the control still held ends
+// the wait, so a later unlock moves no focus.
 export function RecentSignIn({
-  recent,
-  need,
-  hint,
+  held,
+  unlocks,
+  reason,
   refresh,
-  focusHeading,
+  control,
 }: {
-  recent: boolean | undefined;
-  need: string;
-  hint: string;
-  refresh: () => void;
-  focusHeading: () => void;
+  held: boolean;
+  unlocks: string;
+  reason: string;
+  refresh: () => Promise<unknown>;
+  control: RefObject<HTMLElement | null>;
 }) {
   const session = useSession();
   const action = useAction();
-  const [signedInAgain, setSignedInAgain] = useState(false);
+  // Once signed in again: where focus was when Sign in again was pressed, and
+  // whether the read of the sign-in that followed has settled.
+  const [signedInAgain, setSignedInAgain] = useState<{ from: Element | null; read: boolean }>();
   useLayoutEffect(() => {
-    if (signedInAgain && recent === true) {
-      setSignedInAgain(false);
-      if (focusLeftWith()) {
-        focusHeading();
-      }
+    if (signedInAgain === undefined) {
+      return;
     }
-  }, [signedInAgain, recent, focusHeading]);
-  if (recent !== false) {
+    if (!held) {
+      setSignedInAgain(undefined);
+      if (focusLeftWith(signedInAgain.from)) {
+        control.current?.focus();
+      }
+    } else if (signedInAgain.read) {
+      setSignedInAgain(undefined);
+    }
+  }, [signedInAgain, held, control]);
+  if (!held) {
     return null;
   }
   const again = async () => {
+    const from = document.activeElement;
     const state = await action.run(signIn);
     if (state !== undefined) {
       session.update(state);
-      setSignedInAgain(true);
-      refresh();
+      setSignedInAgain({ from, read: false });
+      await refresh().catch(() => undefined);
+      setSignedInAgain((now) => (now === undefined ? now : { ...now, read: true }));
     }
   };
   return (
-    <div className="notice">
-      <p id={hint}>{need} needs a sign-in within the last 10 minutes.</p>
-      <Failure failure={action.failure} />
+    <div className="recent-sign-in">
       {passkeysSupported() ? (
         <div className="actions">
-          <button type="button" disabled={action.pending} onClick={() => void again()}>
-            Sign in again
+          <button
+            type="button"
+            disabled={action.pending}
+            aria-describedby={reason}
+            onClick={() => void again()}
+          >
+            Sign in again to {unlocks}
           </button>
         </div>
       ) : (
         <p>{unsupported}</p>
       )}
+      <p className="hint" id={reason}>
+        Changes like this need a sign-in from the last 10 minutes.
+      </p>
+      <Failure failure={action.failure} />
     </div>
   );
 }

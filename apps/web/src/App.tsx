@@ -20,6 +20,7 @@ import { Sessions } from "./views/Sessions.tsx";
 import { Settings } from "./views/Settings.tsx";
 import { sectionBySlug } from "./views/settings/sections.ts";
 import { SignIn } from "./views/SignIn.tsx";
+import { forgetTabs, goToTab, rememberTabs, type Tab, tabs, useTabHref } from "./tabs.ts";
 import { Threads } from "./views/Threads.tsx";
 import { NewThreadLauncher } from "./views/new-thread/NewThreadLauncher.tsx";
 
@@ -116,6 +117,17 @@ function Shell() {
   const signedIn = state?.signed_in === true;
   useEffect(() => (signedIn ? clearWhileOpen() : undefined), [signedIn]);
 
+  // The tabs remember where the operator leaves them on this page (tabs.ts),
+  // following every navigation from the shell's start, so a page shown before
+  // the sign-in is confirmed is kept too, and forget it whenever no one is
+  // signed in, as when the sign-in ends.
+  useEffect(() => {
+    if (!signedIn) {
+      forgetTabs();
+    }
+  }, [signedIn]);
+  useEffect(() => rememberTabs(), []);
+
   if (session.status.status === "unreachable") {
     return (
       <Frame>
@@ -188,45 +200,39 @@ function View({ route }: { route: Route }) {
   }
 }
 
-// The sections the navigation has a tab for: each the page its tab opens,
-// and the pages within it, such as a thread within the list's. A tab marks
+// The navigation's tabs (tabs.ts), each linking where it goes. A tab marks
 // its own page as the page on screen, and a page within it as the current
 // section only, since the tab links elsewhere.
-const sections: {
-  to: string;
-  label: string;
-  route: Route["name"];
-  within: readonly Route["name"][];
-}[] = [
-  { to: "/", label: "Threads", route: "threads", within: ["thread"] },
-  { to: "/sessions", label: "Sessions", route: "sessions", within: ["session", "registration"] },
-  { to: "/settings", label: "Settings", route: "settings", within: ["settings-section"] },
-];
-
 function Navigation({ route }: { route: Route }) {
   return (
     <nav aria-label="Views">
       <ul>
-        {sections.map((section) => (
-          <li key={section.to}>
-            <Link
-              to={section.to}
-              aria-current={
-                section.route === route.name
-                  ? "page"
-                  : section.within.includes(route.name)
-                    ? "true"
-                    : undefined
-              }
-            >
-              {section.label}
-              {section.route === "threads" && <UnreadThreadsBadge />}
-              {section.route === "sessions" && <SessionsBadge />}
-            </Link>
+        {tabs.map((tab) => (
+          <li key={tab.to}>
+            <TabLink tab={tab} route={route} />
           </li>
         ))}
       </ul>
     </nav>
+  );
+}
+
+// TabLink is a tab's link, to where the tab goes as the page stands now
+// (useTabHref), which a plain click follows with the state the tab keeps
+// (goToTab).
+function TabLink({ tab, route }: { tab: Tab; route: Route }) {
+  return (
+    <Link
+      to={useTabHref(tab)}
+      follow={() => goToTab(tab)}
+      aria-current={
+        tab.route === route.name ? "page" : tab.within.includes(route.name) ? "true" : undefined
+      }
+    >
+      {tab.label}
+      {tab.route === "threads" && <UnreadThreadsBadge />}
+      {tab.route === "sessions" && <SessionsBadge />}
+    </Link>
   );
 }
 

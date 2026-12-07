@@ -80,7 +80,8 @@ const rowCheckboxes = () =>
   screen
     .queryAllByRole<HTMLInputElement>("checkbox")
     .filter((box) => box.classList.contains("row-select"));
-const selectAll = () => screen.getByRole<HTMLInputElement>("checkbox", { name: "Select all" });
+const selectAll = () =>
+  screen.getByRole<HTMLInputElement>("checkbox", { name: /^\d+ threads?, select all shown$/ });
 // The selection's actions in the bar at the list's foot, a group named by
 // how many are selected.
 const selected = () => screen.queryByRole("group", { name: / selected$/ });
@@ -171,7 +172,9 @@ describe("the bar at the list's foot", () => {
     );
     total = 501;
     renderAt("/");
-    fireEvent.click(await screen.findByRole("checkbox", { name: "Select all" }));
+    fireEvent.click(
+      await screen.findByRole("checkbox", { name: /^\d+ threads?, select all shown$/ }),
+    );
     const disabled = within(selected() as HTMLElement)
       .getAllByRole<HTMLButtonElement>("button")
       .map((each) => each.disabled);
@@ -220,7 +223,7 @@ describe("focus and the bar's one action", () => {
     }
   });
 
-  it("on a touch screen, moves focus that an action left to the page's heading without scrolling", async () => {
+  it("on a touch screen, moves focus that an action left to Select all without scrolling", async () => {
     onTouch();
     api.on("POST", "/threads/actions", () => {
       threads = threads.map((thread) => ({ ...thread, unread: 0 }));
@@ -232,12 +235,12 @@ describe("focus and the bar's one action", () => {
     bulk("Mark all read").focus();
     fireEvent.click(bulk("Mark all read"));
     await waitFor(() => expect(bulk("Mark all read").disabled).toBe(true));
-    const heading = screen.getByRole("heading", { level: 1 });
-    await waitFor(() => expect(document.activeElement).toBe(heading));
-    const onHeading = focus.mock.contexts.flatMap((context, index) =>
-      context === heading ? [focus.mock.calls[index]] : [],
+    const selectAll = screen.getByRole("checkbox", { name: /^\d+ threads?, select all shown$/ });
+    await waitFor(() => expect(document.activeElement).toBe(selectAll));
+    const onSelectAll = focus.mock.contexts.flatMap((context, index) =>
+      context === selectAll ? [focus.mock.calls[index]] : [],
     );
-    expect(onHeading).toEqual([[{ preventScroll: true }]]);
+    expect(onSelectAll).toEqual([[{ preventScroll: true }]]);
   });
 
   it("returns focus to the action that failed while the selection stays, asked first or not", async () => {
@@ -529,7 +532,9 @@ describe("selecting with a mouse", () => {
   it("selects every thread loaded from the header checkbox, then every one that matches", async () => {
     total = 40;
     renderAt("/?agent=builder&unread=true");
-    fireEvent.click(await screen.findByRole("checkbox", { name: "Select all" }));
+    fireEvent.click(
+      await screen.findByRole("checkbox", { name: /^\d+ threads?, select all shown$/ }),
+    );
     expect(rowCheckboxes().every((box) => box.checked)).toBe(true);
     fireEvent.click(
       await screen.findByRole("button", { name: "Select all 40 threads that match" }),
@@ -551,7 +556,9 @@ describe("selecting with a mouse", () => {
   it("sends every thread that matches as the list stood when chosen, though it refreshed before the confirmation", async () => {
     total = 40;
     renderAt("/");
-    fireEvent.click(await screen.findByRole("checkbox", { name: "Select all" }));
+    fireEvent.click(
+      await screen.findByRole("checkbox", { name: /^\d+ threads?, select all shown$/ }),
+    );
     fireEvent.click(
       await screen.findByRole("button", { name: "Select all 40 threads that match" }),
     );
@@ -584,7 +591,9 @@ describe("selecting with a mouse", () => {
       });
     });
     renderAt("/");
-    fireEvent.click(await screen.findByRole("checkbox", { name: "Select all" }));
+    fireEvent.click(
+      await screen.findByRole("checkbox", { name: /^\d+ threads?, select all shown$/ }),
+    );
     fireEvent.click(
       await screen.findByRole("button", { name: "Select all 40 threads that match" }),
     );
@@ -606,7 +615,9 @@ describe("selecting with a mouse", () => {
   it("goes back to the threads shown, and from every one that matches to all shown but one unchecked", async () => {
     total = 40;
     renderAt("/");
-    fireEvent.click(await screen.findByRole("checkbox", { name: "Select all" }));
+    fireEvent.click(
+      await screen.findByRole("checkbox", { name: /^\d+ threads?, select all shown$/ }),
+    );
     fireEvent.click(
       await screen.findByRole("button", { name: "Select all 40 threads that match" }),
     );
@@ -630,7 +641,9 @@ describe("selecting with a mouse", () => {
   it("offers no selecting of every thread that matches beyond the most one action takes", async () => {
     total = 501;
     renderAt("/");
-    fireEvent.click(await screen.findByRole("checkbox", { name: "Select all" }));
+    fireEvent.click(
+      await screen.findByRole("checkbox", { name: /^\d+ threads?, select all shown$/ }),
+    );
     expect(screen.queryByRole("button", { name: /that match$/ })).toBeNull();
   });
 
@@ -848,7 +861,9 @@ describe("selecting with a mouse", () => {
   it("returns focus to the row a key was pressed on once its question is answered and the action done", async () => {
     total = 40;
     renderAt("/");
-    fireEvent.click(await screen.findByRole("checkbox", { name: "Select all" }));
+    fireEvent.click(
+      await screen.findByRole("checkbox", { name: /^\d+ threads?, select all shown$/ }),
+    );
     fireEvent.click(
       await screen.findByRole("button", { name: "Select all 40 threads that match" }),
     );
@@ -864,7 +879,9 @@ describe("selecting with a mouse", () => {
   it("returns focus to the row a key was pressed on once its question is answered with Cancel", async () => {
     total = 40;
     renderAt("/");
-    fireEvent.click(await screen.findByRole("checkbox", { name: "Select all" }));
+    fireEvent.click(
+      await screen.findByRole("checkbox", { name: /^\d+ threads?, select all shown$/ }),
+    );
     fireEvent.click(
       await screen.findByRole("button", { name: "Select all 40 threads that match" }),
     );

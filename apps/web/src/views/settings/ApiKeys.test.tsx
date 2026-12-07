@@ -8,6 +8,7 @@ import {
   installPasskeys,
   renderAt,
   signedIn,
+  signInAgainFor,
 } from "../../test-support.tsx";
 
 let api: FakeApi;
@@ -362,29 +363,28 @@ describe("the API keys in Settings", () => {
     expect(document.activeElement).toBe(within(article("dashboard")).getByRole("heading"));
   });
 
-  it("holds back creating and revoking until a recent sign-in, then allows them", async () => {
+  it("holds back creating and revoking until a recent sign-in, offered under each, then focuses the one unlocked", async () => {
     installPasskeys({ id: "laptop", rawId: "laptop", type: "public-key", response: {} });
     await open({ ...two, recent: false });
     fireEvent.click(button("Create an API key"));
-    const controls = () => [
-      button("Create key"),
-      within(article("dashboard")).getByRole("button", { name: "Revoke" }),
-    ];
-    for (const control of controls()) {
+    const revoke = () => within(article("dashboard")).getByRole("button", { name: "Revoke" });
+    for (const control of [button("Create key"), revoke()]) {
       expect(control).toHaveProperty("disabled", true);
-      expect(describer(control)).not.toBeNull();
     }
+    // Revoke's offer is in its key's row.
+    expect(article("dashboard").contains(signInAgainFor(revoke()) ?? null)).toBe(true);
+    const offer = signInAgainFor(button("Create key"));
+    expect(offer).toBeDefined();
     api
       .on("POST", "/auth/signin/begin", { body: { options: { challenge: "xyz" } } })
       .on("POST", "/auth/signin/finish", { body: signedIn });
     serve(two);
-    fireEvent.click(button("Sign in again"));
-    await waitFor(() =>
-      expect(within(section()).queryByRole("button", { name: "Sign in again" })).toBeNull(),
-    );
-    for (const control of controls()) {
-      expect(control).toHaveProperty("disabled", false);
-    }
+    fireEvent.click(offer as HTMLElement);
+    await waitFor(() => expect(button("Create key").disabled).toBe(false));
+    expect(revoke()).toHaveProperty("disabled", false);
+    expect(signInAgainFor(revoke())).toBeUndefined();
+    // Focus goes to the control the offer unlocked, so the next press creates.
+    expect(document.activeElement).toBe(button("Create key"));
   });
 
   it("reads the list again when creating finds the sign-in too old", async () => {

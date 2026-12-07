@@ -475,6 +475,11 @@ main:has(> .side-by-side) {
      at its foot stays on the screen. */
   max-height: calc(100dvh - var(--pane-top, 0px));
   overflow-y: auto;
+  /* Room for a scrollbar that takes room, as on Windows, kept whether or not
+     the list scrolls, so the list's head keeps one width as the list grows
+     and shrinks, and its fold controls (.fold-controls) never change their
+     fit as the scrollbar comes and goes. */
+  scrollbar-gutter: stable;
   overscroll-behavior: contain;
   padding: var(--space-2);
   margin: calc(-1 * var(--space-2));
@@ -651,6 +656,19 @@ legend {
 .notice.warning {
   border-color: var(--color-warning);
   background: var(--color-warning-bg);
+}
+
+/* The offer to sign in again, right under the control it holds back
+   (RecentSignIn), its reason close under its button. Its label can carry
+   a passkey's or key's name, unbroken, so it wraps within the column. */
+.recent-sign-in > .actions {
+  margin-bottom: 0;
+}
+
+.recent-sign-in button {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
 }
 
 .status {
@@ -895,6 +913,70 @@ legend {
   }
 }
 
+/* A list's Fold all and Unfold all, last in its head's row (list-head.tsx,
+   FoldAllControls). They fill the room the row's other controls leave, at
+   least one button wide, and stand at its right end; with less room than
+   that they wrap to a line of their own, which they fill. Filling it, they
+   measure it as a container of their own: with room for both buttons and
+   the gap between them they show both, and with less, as on a phone whose
+   row of controls leaves room for one more, the one button turning between
+   them. Nothing they show changes the room they are given, so the fit
+   cannot flip back and forth. The pair keeps its own gap, --space-2, even
+   where the narrowest phones narrow the row's gap to --space-1 (the 22.5rem
+   rule above), so the limits below hold there too.
+
+   A fold button is as wide as .icon-control makes one holding its icon
+   alone: at least --touch, or its icon, 1.25 times --text-small (.icon),
+   with --space-2 of padding and a pixel of border on each side, whichever
+   is wider, as it is once the text is enlarged. */
+.fold-controls {
+  --fold-button: max(var(--touch), calc(1.25 * var(--text-small) + 2 * var(--space-2) + 2px));
+  display: flex;
+  flex: 1 0 var(--fold-button);
+  justify-content: flex-end;
+  container: fold-controls / inline-size;
+}
+
+.fold-pair {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.fold-one {
+  display: none;
+}
+
+/* Room for both is two fold buttons and the gap between them, restated here
+   since a container's conditions cannot read a custom property: by touch a
+   button is max(44px, 2.09375rem + 2px) and the gap 0.5rem, and with a mouse
+   or a trackpad max(32px, 1.84375rem + 2px) and 0.375rem, from --touch,
+   --space-2 and --text-small as :root sets them for each. Written in the
+   same units as the button, they hold at any text size; keep them in step
+   with those sizes. */
+@media not (pointer: fine) {
+  @container fold-controls (width < calc(2 * max(44px, 2.09375rem + 2px) + 0.5rem)) {
+    .fold-pair {
+      display: none;
+    }
+
+    .fold-one {
+      display: flex;
+    }
+  }
+}
+
+@media (pointer: fine) {
+  @container fold-controls (width < calc(2 * max(32px, 1.84375rem + 2px) + 0.375rem)) {
+    .fold-pair {
+      display: none;
+    }
+
+    .fold-one {
+      display: flex;
+    }
+  }
+}
+
 /* The search field in the row's place, beside the button closing it, with
    why the text cannot search beneath them, in a live region that takes no
    room while it is empty. */
@@ -1031,34 +1113,50 @@ legend {
   margin: 0 0 var(--space-3);
 }
 
-/* How many threads the filters keep, last in the row just above the first
-   thread, the chips' or the one holding Select all. Its box keeps one width,
-   blank while it loads or showing a count, so nothing before it moves and the
-   row wraps the same either way: twelve digits' width, which holds "9999
-   threads" with room to spare in the fonts measured (Lato, DejaVu Sans,
-   Arial, and Roboto); a count of five digits or more may widen it. It is a
-   line tall even while blank, so the list beneath does not shift: 1lh, after
-   1.5em, the body's line height, for a browser without the lh unit. */
-.list-total {
-  flex: none;
-  min-width: 12ch;
-  min-height: 1.5em;
-  min-height: 1lh;
-  margin: 0;
-  color: var(--color-muted);
-  font-size: var(--text-small);
-  font-variant-numeric: tabular-nums;
-  text-align: end;
-}
-
-/* The count, and grouped, Fold all and Unfold all just before it, kept
-   together and pushed to the row's right end. Where the row has no room left
-   for them, they wrap as one to the right end of a line of their own. */
-.list-end {
+/* The header checkbox, labelled with how many threads the filters keep, last
+   in the chips' row (SelectionControls.tsx, SelectHead). It follows the
+   chips' compact size, its target meeting the same 24-pixel minimum, so the
+   row stays one chip high rather than growing to --touch. It takes the room
+   its checkbox and count need, packed to the row's right end, holding the
+   checkbox's room unseen while the list loads, and while the count is not yet
+   known, a one-digit count's, its digits all one width, so the row stands
+   still as a usual list arrives. */
+.list-end .select-all {
   display: flex;
   flex: none;
   align-items: center;
+  justify-content: flex-end;
   gap: var(--space-2);
+  min-height: 1.75rem;
+  margin: 0;
+  color: var(--color-muted);
+  font-size: var(--text-small);
+  font-weight: 400;
+}
+
+.list-end .select-all .holding {
+  visibility: hidden;
+}
+
+.list-end .select-all span.holding {
+  font-variant-numeric: tabular-nums;
+}
+
+/* The count is a line tall even while blank, so the list beneath does not
+   shift: 1lh, after 1.5em, the body's line height, for a browser without the
+   lh unit. */
+.list-total {
+  min-height: 1.5em;
+  min-height: 1lh;
+  font-variant-numeric: tabular-nums;
+}
+
+/* The place the list gives the header checkbox and its count, pushed to the
+   chips' row's right end. Where the row has no room left for it, it wraps to
+   the right end of a line of its own. */
+.list-end {
+  display: flex;
+  flex: none;
   margin-left: auto;
 }
 
@@ -1572,30 +1670,14 @@ button.picker[aria-expanded="true"] .icon {
   }
 }
 
-/* The row above the list's first thread: the list's header checkbox, level
-   with the rows', with what the list puts at the end of its line, and the
-   offer to select every thread that matches on a line of its own beneath.
-   It is as tall as the checkbox's line while it holds the count alone, so
-   the list does not shift as the checkbox arrives. */
-.select-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  column-gap: var(--space-4);
-  min-height: var(--touch);
-  margin-bottom: var(--space-2);
-}
-
-.select-head .select-all {
-  padding-left: calc(var(--space-4) + 1px);
-}
-
-.select-banner {
-  flex-basis: 100%;
-}
-
 .select-banner p {
   margin: 0;
+}
+
+/* The offer stands alone above the list's first thread, taking no room while
+   it says nothing. */
+.select-banner:not(:empty) {
+  margin-bottom: var(--space-2);
 }
 
 /* The bars at the foot of a pane (action-bar.tsx): the thread list's, the

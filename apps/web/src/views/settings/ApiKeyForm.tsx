@@ -20,7 +20,7 @@ import { ApiFailure, describeFailure, request } from "../../api.ts";
 import { Failure } from "../../components.tsx";
 import { useAction } from "../../data.ts";
 import { absoluteTime } from "../../format.tsx";
-import { needingRecent } from "./RecentSignIn.tsx";
+import { needingRecent, RecentSignIn } from "./RecentSignIn.tsx";
 
 // The API keys section's create form: a name, the scopes, and an expiry. It
 // offers the scopes the server lets a key hold. A scope that another chosen
@@ -66,7 +66,6 @@ const fieldOf = (failure: unknown): Field | undefined => {
 export function ApiKeyForm({
   grantable,
   recent,
-  recentHint,
   refresh,
   fieldKeys,
   onCreated,
@@ -74,10 +73,10 @@ export function ApiKeyForm({
 }: {
   // The scopes a new key may hold, as the server listed them.
   grantable: readonly Scope[];
-  // Whether this browser signed in recently enough to create a key.
+  // Whether this browser signed in recently enough to create a key; while
+  // not, Create key is held back, with the offer to sign in again under it.
   recent: boolean;
-  recentHint: string;
-  refresh: () => void;
+  refresh: () => Promise<unknown>;
   // The section's key handler for its text fields, whose Escape leaves for
   // its heading (useFieldShortcuts).
   fieldKeys: (event: KeyboardEvent) => void;
@@ -87,6 +86,7 @@ export function ApiKeyForm({
   const id = useId();
   const action = useAction();
   const nameField = useRef<HTMLInputElement>(null);
+  const createButton = useRef<HTMLButtonElement>(null);
   const [name, setName] = useState("");
   const [chosen, setChosen] = useState<readonly Scope[]>([]);
   const [expiry, setExpiry] = useState<ExpiryChoice>(defaultExpiry);
@@ -285,9 +285,10 @@ export function ApiKeyForm({
       <Failure failure={otherFailure} />
       <div className="actions">
         <button
+          ref={createButton}
           type="submit"
           disabled={!recent || action.pending}
-          aria-describedby={recent ? undefined : recentHint}
+          aria-describedby={recent ? undefined : `${id}-recent`}
         >
           Create key
         </button>
@@ -295,6 +296,13 @@ export function ApiKeyForm({
           Cancel
         </button>
       </div>
+      <RecentSignIn
+        held={!recent}
+        unlocks="create the key"
+        reason={`${id}-recent`}
+        refresh={refresh}
+        control={createButton}
+      />
     </form>
   );
 }
