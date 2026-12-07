@@ -384,6 +384,50 @@ describe("grouped by topic", () => {
     await waitFor(() => expect(back()).not.toBeNull());
   });
 
+  it("moves focus to the header checkbox as the banner's link goes while it holds it", async () => {
+    serve(bySession, [2]);
+    renderAt("/?group=topic");
+    const selectAll = await screen.findByRole<HTMLInputElement>("checkbox", {
+      name: /^\d+ threads?, select all shown$/,
+    });
+    // Pressed where focus is, as the keyboard does.
+    const press = (key: string) => fireEvent.keyDown(document.activeElement!, { key });
+    fireEvent.click(selectAll);
+    // Escape clears the selection, and the banner with it.
+    const offer = await screen.findByRole("button", {
+      name: /^Select all \d+ threads that match$/,
+    });
+    offer.focus();
+    press("Escape");
+    await waitFor(() => {
+      expect(offer.isConnected).toBe(false);
+      expect(document.activeElement).toBe(selectAll);
+    });
+    // Going while focus is elsewhere, as on nothing, it leaves focus be.
+    fireEvent.click(selectAll);
+    const unfocused = await screen.findByRole("button", {
+      name: /^Select all \d+ threads that match$/,
+    });
+    (document.activeElement as HTMLElement).blur();
+    fireEvent.click(screen.getByRole("button", { name: "Clear selection" }));
+    await waitFor(() => expect(unfocused.isConnected).toBe(false));
+    await Promise.resolve();
+    expect(document.activeElement).toBe(document.body);
+    // Folding every header leaves no thread shown to go back to.
+    fireEvent.click(selectAll);
+    fireEvent.click(
+      await screen.findByRole("button", { name: /^Select all \d+ threads that match$/ }),
+    );
+    const back = screen.getByRole("button", { name: /^Select only the \d+ shown$/ });
+    back.focus();
+    press("z");
+    press("m");
+    await waitFor(() => {
+      expect(back.isConnected).toBe(false);
+      expect(document.activeElement).toBe(selectAll);
+    });
+  });
+
   it("says how many threads the list holds on the sheet's Show button", async () => {
     serve(bySession, [2]);
     renderAt("/?group=topic");

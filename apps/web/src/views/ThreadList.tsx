@@ -416,10 +416,11 @@ function ListBody({
     mark: (action, current) => marking.current?.(action, current),
   });
   const selectAll = useRef<HTMLInputElement>(null);
-  // Where focus goes from the bar as what it holds goes: the header
-  // checkbox, or where it is not shown, as once the list is empty, the
-  // list's own pane beside a thread, which takes focus there alone, or else
-  // the page's heading.
+  // Where focus goes from the bar, and from the button in the banner beneath
+  // the header checkbox, as what holds it goes: the header checkbox, or
+  // where it is not shown, as once the list is empty, the list's own pane
+  // beside a thread, which takes focus there alone, or else the page's
+  // heading.
   const fallback = () =>
     selectAll.current ??
     body.current?.closest<HTMLElement>(".list-pane[tabindex]") ??
@@ -443,6 +444,7 @@ function ListBody({
         count={count}
         empty={shown !== undefined && shown.rows.length === 0}
         at={selectAt}
+        leaveTo={fallback}
       />
       <Loadable data={shown} failure={pages.failure} retry={pages.refresh}>
         {({ rows, next, groups, total, as_of: asOf }) =>

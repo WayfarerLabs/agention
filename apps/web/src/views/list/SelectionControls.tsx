@@ -10,7 +10,14 @@ import {
   type ThreadSummary,
   type ThreadsView,
 } from "@wayfarerlabs/agention-api";
-import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  type ReactNode,
+  type RefObject,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { createPortal } from "react-dom";
 import { ApiFailure, query, request } from "../../api.ts";
 import { BarButton, BarCaption, BarSlots } from "../../action-bar.tsx";
@@ -50,6 +57,7 @@ export function SelectHead({
   empty,
   checkbox,
   at,
+  leaveTo,
 }: {
   selection: Selection;
   // How many threads the list holds, while it has rows.
@@ -61,6 +69,9 @@ export function SelectHead({
   checkbox: RefObject<HTMLInputElement | null>;
   // Where the checkbox stands, once that place is shown.
   at: HTMLElement | null;
+  // Where focus goes as the banner's button goes while it holds it, as the
+  // bar's does.
+  leaveTo: () => HTMLElement | null | undefined;
 }) {
   const { chosen, everything, wholePage, shown } = selection;
   const indeterminate = chosen.length > 0 && !wholePage;
@@ -121,13 +132,9 @@ export function SelectHead({
               link keeps its place among the paragraph's children, so the one
               offering to select all that match turns into it, keeping focus. */}
           {shown > 0 && (
-            <button
-              type="button"
-              className="link"
-              onClick={() => selection.selectEverything(false)}
-            >
+            <BannerLink onClick={() => selection.selectEverything(false)} leaveTo={leaveTo}>
               Select only the {shown} shown
-            </button>
+            </BannerLink>
           )}
         </p>
       ) : (
@@ -138,13 +145,9 @@ export function SelectHead({
             {total > maxActionThreads ? (
               `Narrow the filters to act on all ${total} that match: at most ${maxActionThreads} at once.`
             ) : (
-              <button
-                type="button"
-                className="link"
-                onClick={() => selection.selectEverything(true)}
-              >
+              <BannerLink onClick={() => selection.selectEverything(true)} leaveTo={leaveTo}>
                 Select all {plural(total, "thread")} that match
-              </button>
+              </BannerLink>
             )}
           </p>
         )
@@ -156,6 +159,43 @@ export function SelectHead({
       {at !== null && createPortal(selectAll, at)}
       {banner}
     </>
+  );
+}
+
+// BannerLink is the button in the banner beneath the header checkbox. As it
+// goes while it holds focus, as when Escape clears the selection or every
+// header folds, focus goes to leaveTo, without scrolling the page, once the
+// commit removing it is done, as focus leaving the bar does (ListBar);
+// unless the operator has since put it elsewhere. Turning from one offer to
+// the other it stays, the same element, so focus stays on it.
+function BannerLink({
+  onClick,
+  leaveTo,
+  children,
+}: {
+  onClick: () => void;
+  leaveTo: () => HTMLElement | null | undefined;
+  children: ReactNode;
+}) {
+  const link = useRef<HTMLButtonElement>(null);
+  const leaveToRef = useRef(leaveTo);
+  leaveToRef.current = leaveTo;
+  useLayoutEffect(() => {
+    const shown = link.current;
+    return () => {
+      if (shown !== null && shown === document.activeElement) {
+        queueMicrotask(() => {
+          if (focusLeftWith()) {
+            leaveToRef.current()?.focus({ preventScroll: true });
+          }
+        });
+      }
+    };
+  }, []);
+  return (
+    <button ref={link} type="button" className="link" onClick={onClick}>
+      {children}
+    </button>
   );
 }
 
