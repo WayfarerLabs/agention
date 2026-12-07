@@ -1,4 +1,4 @@
-import { type KeyboardEvent, type Ref, useRef } from "react";
+import { type KeyboardEvent, type Ref, useEffect, useRef } from "react";
 import { Icon, type IconName } from "./icons.tsx";
 
 // Compact controls: an icon in a box the size of a touch, named for assistive
@@ -85,9 +85,17 @@ export function PickList<Value extends string>({
   choose: (value: Value, browsed: boolean) => void;
 }) {
   // Whether a browsing key is down on the select: from its keydown until its
-  // keyup, or the select losing focus, which a picker opened by the key may
-  // take the keyup from.
+  // keyup, a pointer interaction, losing focus, or the end of the turn (on
+  // macOS, ArrowDown/ArrowUp opens the native popup menu which intercepts
+  // keyup without blurring the select).
   const keyed = useRef(false);
+  const clearKeyed = useRef<number | undefined>(undefined);
+  const resetKeyed = () => {
+    window.clearTimeout(clearKeyed.current);
+    clearKeyed.current = undefined;
+    keyed.current = false;
+  };
+  useEffect(() => resetKeyed, []);
   const chosen = options.find((each) => each.value === value);
   const shown = chosen?.shown ?? chosen?.label ?? "";
   return (
@@ -103,14 +111,19 @@ export function PickList<Value extends string>({
         value={value}
         disabled={disabled}
         onKeyDown={(event) => {
+          window.clearTimeout(clearKeyed.current);
+          clearKeyed.current = undefined;
           keyed.current = browsing(event);
+          if (keyed.current) {
+            clearKeyed.current = window.setTimeout(() => {
+              clearKeyed.current = undefined;
+              keyed.current = false;
+            }, 0);
+          }
         }}
-        onKeyUp={() => {
-          keyed.current = false;
-        }}
-        onBlur={() => {
-          keyed.current = false;
-        }}
+        onKeyUp={resetKeyed}
+        onBlur={resetKeyed}
+        onPointerDown={resetKeyed}
         onChange={(event) => {
           const picked = options.find((each) => each.value === event.target.value);
           if (picked !== undefined) {

@@ -20,7 +20,7 @@ import { Sessions } from "./views/Sessions.tsx";
 import { Settings } from "./views/Settings.tsx";
 import { sectionBySlug } from "./views/settings/sections.ts";
 import { SignIn } from "./views/SignIn.tsx";
-import { forgetTabs, goToTab, rememberTabs, type Tab, tabs, useTabHref } from "./tabs.ts";
+import { goToTab, rememberTabs, type Tab, tabs, useTabHref } from "./tabs.ts";
 import { Threads } from "./views/Threads.tsx";
 import { NewThreadLauncher } from "./views/new-thread/NewThreadLauncher.tsx";
 
@@ -117,16 +117,9 @@ function Shell() {
   const signedIn = state?.signed_in === true;
   useEffect(() => (signedIn ? clearWhileOpen() : undefined), [signedIn]);
 
-  // The tabs remember where the operator leaves them on this page (tabs.ts),
-  // following every navigation from the shell's start, so a page shown before
-  // the sign-in is confirmed is kept too, and forget it whenever no one is
-  // signed in, as when the sign-in ends.
-  useEffect(() => {
-    if (!signedIn) {
-      forgetTabs();
-    }
-  }, [signedIn]);
-  useEffect(() => rememberTabs(), []);
+  // While signed in, the tabs remember where the operator leaves them on this
+  // page (tabs.ts), and forget it whenever no one is signed in.
+  useEffect(() => (signedIn ? rememberTabs() : undefined), [signedIn]);
 
   if (session.status.status === "unreachable") {
     return (

@@ -714,6 +714,57 @@ describe("the shell", () => {
     expect(tab("Sessions").getAttribute("href")).toBe("/sessions");
   });
 
+  it("does not remember a route visited while signed out", async () => {
+    const assertion = {
+      id: "cred",
+      rawId: "cred",
+      type: "public-key",
+      clientExtensionResults: {},
+      response: {
+        clientDataJSON: "e30",
+        authenticatorData: "AA",
+        signature: "AA",
+        // cspell:disable-next-line
+        userHandle: "dXNlcg",
+      },
+    };
+    installPasskeys(assertion);
+    api
+      .on("GET", "/session", { body: signedOut })
+      .on("POST", "/auth/signin/begin", {
+        body: { options: { challenge: "abc", rpId: "agention.test" } },
+      })
+      .on("POST", "/auth/signin/finish", { body: signedIn });
+    renderAt("/sessions?group=agent");
+    await screen.findByRole("heading", { name: "Sign in" });
+    // Navigate to plain /sign-in (dropping next) and sign in to Threads.
+    act(() => navigate("/sign-in"));
+    fireEvent.click(await screen.findByRole("button", { name: "Sign in with a passkey" }));
+    await screen.findByRole("heading", { level: 1, name: "Threads" });
+    const tab = (name: string) =>
+      within(screen.getByRole("navigation", { name: "Views" })).getByRole("link", { name });
+    expect(tab("Sessions").getAttribute("href")).toBe("/sessions");
+  });
+
+  it("remembers the active tab after recovering from a transient unreachable error", async () => {
+    let reachable = false;
+    api
+      .on("GET", "/session", () =>
+        reachable ? { body: signedIn } : { status: 502, text: "<h1>Bad gateway</h1>" },
+      )
+      .on("GET", "/registrations", { body: { registrations: [] } });
+    renderAt("/?unread=true");
+    await screen.findByRole("alert");
+    reachable = true;
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await screen.findByRole("heading", { level: 1, name: "Threads" });
+    act(() => navigate("/sessions"));
+    await screen.findByRole("heading", { level: 1, name: "Sessions" });
+    const tab = (name: string) =>
+      within(screen.getByRole("navigation", { name: "Views" })).getByRole("link", { name });
+    expect(tab("Threads").getAttribute("href")).toBe("/?unread=true");
+  });
+
   it("says when the server cannot be reached, and tries again", async () => {
     let reachable = false;
     api.on("GET", "/session", () =>
