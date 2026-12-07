@@ -3362,7 +3362,9 @@ in the same update that opens it, and the notice's holder stops before the sheet
   **Load it** and **Keep mine**. Keep mine leaves the page's draft and files as they are; Load it
   keeps the page's uploads still under way.
 - **Files.** A finished upload joins the draft. One the operator removes goes from the server only
-  once a save without it lands, so no saved draft names an upload already gone. Load it removes the
+  once a save without it lands, so no draft the page saves names an upload it removed. A draft saved
+  elsewhere can still name one, as another device's Keep mine after the page removed it; sending
+  that draft then marks the file expired, as for any upload past its day. Load it removes the
   uploads only the page's draft held, Keep mine those only the other held once its save lands, and a
   discard those its draft held and the page no longer does once it lands, and not when refused. A
   discard, a save, or a send already on its way as the page goes, and the save the page makes from

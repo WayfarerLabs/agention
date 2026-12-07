@@ -460,8 +460,8 @@ export class DraftHolder<D extends AnyDraft> {
   }
 
   // removeWhenSaved removes an upload the page dropped from its draft once
-  // the server holds the draft without it, so no saved draft names an upload
-  // already gone.
+  // the server holds the draft without it, so no draft this page saves names
+  // an upload it removed.
   removeWhenSaved(upload: string): void {
     this.#out.removing.add(upload);
   }
