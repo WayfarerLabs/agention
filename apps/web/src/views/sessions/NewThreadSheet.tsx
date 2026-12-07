@@ -27,7 +27,7 @@ import {
 } from "../../attach/attach.ts";
 import { AttachButton } from "../../attach/AttachButton.tsx";
 import { AttachList } from "../../attach/AttachList.tsx";
-import { Failure, PathParts, Sheet } from "../../components.tsx";
+import { Failure, focusLeftWith, PathParts, Sheet } from "../../components.tsx";
 import { newRequestId, useAction, useStillOpen } from "../../data.ts";
 import { newThreadKey } from "../../drafts/device.ts";
 import { SentBefore } from "../../drafts/saves-in-doubt.ts";
@@ -122,6 +122,7 @@ export function NewThreadSheet({
   const setText = setPart("text");
   const setDetail = setPart("detail");
   const attach = useRef<HTMLButtonElement>(null);
+  const titleBox = useRef<HTMLInputElement>(null);
   const textBox = useRef<HTMLTextAreaElement>(null);
   const detailBox = useRef<HTMLTextAreaElement>(null);
   const send = useAction();
@@ -296,7 +297,15 @@ export function NewThreadSheet({
               disabled={
                 send.pending || draft.operation !== undefined || draft.status.kind === "conflict"
               }
-              onClick={() => void holder.discard()}
+              onClick={(event) => {
+                const pressed = event.currentTarget;
+                void holder.discard();
+                // Discarding empties the sheet at once, taking this button with it,
+                // so focus moves to Title rather than falling behind the sheet.
+                if (holder.snapshot().operation === "discard" && focusLeftWith(pressed)) {
+                  titleBox.current?.focus();
+                }
+              }}
             >
               Discard draft
             </button>
@@ -351,6 +360,7 @@ export function NewThreadSheet({
         control={(attributes) => (
           <input
             {...attributes}
+            ref={titleBox}
             value={title}
             onChange={(event) => edit(setTitle)(event.target.value)}
           />

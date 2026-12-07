@@ -386,9 +386,9 @@ pre.command {
 }
 
 /* What the page scrolls into view, as a control focused from the keyboard,
-   keeps clear of the banner stuck above it. */
+   keeps clear of the banner stuck above it and leaves room for its focus ring. */
 :root {
-  scroll-padding-top: var(--banner-top);
+  scroll-padding-top: calc(var(--banner-top) + var(--ring-reach));
 }
 
 @media (max-height: 30rem) {
@@ -1900,13 +1900,8 @@ article:has(:is(textarea, input:not([type="checkbox"], [type="radio"])):focus) >
   overflow-wrap: anywhere;
 }
 
-.kept-draft > .actions,
-.kept-draft .confirm {
+.kept-draft > .actions {
   margin: 0;
-}
-
-.kept-draft .confirm > p {
-  margin: 0 0 var(--space-2);
 }
 
 /* Marks: an icon that says something, with a short text beside it. */
