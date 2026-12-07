@@ -767,38 +767,38 @@ a session.
   header or row it sits on, and a group's or a tag's chip, on the threads in that group or carrying
   that tag wherever they are. Following one never folds anything: the chevron before a name folds
   what it heads, as a click anywhere else on the header or the row does but on a link or a button.
-- **Agents** holds each agent under a header that folds, as the thread list's group headers do, with
-  how many sessions it has and what they add up to: the problem mark, while any has a problem,
-  described below, with how many have one, in red while any is an error and in the warning's color
-  otherwise, naming how many have each as its tooltip; their threads' roll-up and unread updates as
-  each session's row shows them, their open asks as each row shows its own, their stranded and
-  Settled threads, and the agent's tags. At the header's end, its threads open the thread list on
-  the agent's threads; how many of them are stranded, flagged while any are, opens it on those, as
-  the **Stranded** filter does; how many are Settled, such as **3 Settled**, in the Settled flag
-  while any are, opens it on those, as the **Settled** filter's **Only** does; and the **⋯** button
-  opens **Tags**. Once you have put any session in a group, the agents fold under their groups,
-  groups in your order and **No group** last, each group's head showing what its sessions add up to,
-  with the problem mark as an agent's header shows it, **Blocked on you** when an ask in them blocks
-  an agent's work on your answer, a link opening the thread list on the group's threads, and while
-  any are Settled, how many, opening it on those. An agent with sessions in two groups shows under
-  each with that group's sessions, and its threads' links open its threads, and its stranded and
-  Settled threads, in that group. When an agent has more sessions than the view lists, the stranded
-  and Settled links on its header, and the Settled link on its group's head, say no count, since it
-  would be short, and so does a group's Settled link when the view itself lists only some of the
-  agents. This browser keeps the groups you fold, a group however you rename it. Under each agent,
-  each session is a row, so that many fit on a screen. Its first line holds the session's name, the
-  title its agent gave this line of work, cut to fit, its percent toward the goal, and, while it has
-  a problem, the problem mark, a triangle holding an exclamation mark, in red while any of its
-  problems is an error and in the warning's color while each is a warning, naming them as its
-  tooltip; the second, **Last seen** and when, or **Never seen**, in the warning's color while the
-  session is quiet and has not stopped, and once it has reported a status, how long ago it last
-  updated it, such as **status updated 2 hours ago**, since a session can go on checking Agention
-  long after its status stopped saying what it does; a session marked working because it wrote
-  counts as an update then. While a session is **Working**, its bridge reminds it to update its
-  status once it has sent none for 20 minutes, counting a write that marked it working. The bridge
-  counts from the session's own last update through it, not from the age you see, so the two differ
-  when the bridge has restarted or another bridge shares the session. The third line, wrapping on a
-  phone:
+- The list beneath any registrations waiting holds each agent under a header that folds, as the
+  thread list's group headers do, with how many sessions it has and what they add up to: the problem
+  mark, while any has a problem, described below, with how many have one, in red while any is an
+  error and in the warning's color otherwise, naming how many have each as its tooltip; their
+  threads' roll-up and unread updates as each session's row shows them, their open asks as each row
+  shows its own, their stranded and Settled threads, and the agent's tags. At the header's end, its
+  threads open the thread list on the agent's threads; how many of them are stranded, flagged while
+  any are, opens it on those, as the **Stranded** filter does; how many are Settled, such as **3
+  Settled**, in the Settled flag while any are, opens it on those, as the **Settled** filter's
+  **Only** does; and the **⋯** button opens **Tags**. Once you have put any session in a group, the
+  agents fold under their groups, groups in your order and **No group** last, each group's head
+  showing what its sessions add up to, with the problem mark as an agent's header shows it,
+  **Blocked on you** when an ask in them blocks an agent's work on your answer, a link opening the
+  thread list on the group's threads, and while any are Settled, how many, opening it on those. An
+  agent with sessions in two groups shows under each with that group's sessions, and its threads'
+  links open its threads, and its stranded and Settled threads, in that group. When an agent has
+  more sessions than the view lists, the stranded and Settled links on its header, and the Settled
+  link on its group's head, say no count, since it would be short, and so does a group's Settled
+  link when the view itself lists only some of the agents. This browser keeps the groups you fold, a
+  group however you rename it. Under each agent, each session is a row, so that many fit on a
+  screen. Its first line holds the session's name, the title its agent gave this line of work, cut
+  to fit, its percent toward the goal, and, while it has a problem, the problem mark, a triangle
+  holding an exclamation mark, in red while any of its problems is an error and in the warning's
+  color while each is a warning, naming them as its tooltip; the second, **Last seen** and when, or
+  **Never seen**, in the warning's color while the session is quiet and has not stopped, and once it
+  has reported a status, how long ago it last updated it, such as **status updated 2 hours ago**,
+  since a session can go on checking Agention long after its status stopped saying what it does; a
+  session marked working because it wrote counts as an update then. While a session is **Working**,
+  its bridge reminds it to update its status once it has sent none for 20 minutes, counting a write
+  that marked it working. The bridge counts from the session's own last update through it, not from
+  the age you see, so the two differ when the bridge has restarted or another bridge shares the
+  session. The third line, wrapping on a phone:
   - **Registration waiting**, while a registration proposes this session, opening its page;
   - what the session reports it is doing: **Working** while it does something; **Idle** while it has
     nothing left to do but wait, for your answers, CI or a review, and still checks Agention;

@@ -80,7 +80,7 @@ test("a session's header leads to its page, its link reached over the header's f
 
 test("the Sessions tab's search, from /, narrows to an agent picked as a chip and opens the session picked", async () => {
   await page.goto("/sessions");
-  await page.getByRole("heading", { name: "Agents" }).waitFor();
+  await page.getByRole("heading", { level: 2, name: "Sessions" }).waitFor();
   await page.keyboard.press("/");
   const box = page.getByRole("combobox", { name: "Find an agent or session" });
   await expect(box).toBeFocused();

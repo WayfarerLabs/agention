@@ -279,7 +279,7 @@ describe("side by side, at a desktop's width", () => {
     serveWaiting(registration({ proposed_agent: "reviewer" }));
     await openRows();
     const fold = within(listPane()).getByRole("button", { name: /^Waiting for approval/ });
-    const agents = within(listPane()).getByRole("heading", { level: 2, name: "Agents" });
+    const agents = within(listPane()).getByRole("heading", { level: 2, name: "Sessions" });
     expect(fold.compareDocumentPosition(agents) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     fireEvent.click(waitingRow());
     await waitFor(() => expect(window.location.pathname).toBe("/registrations/1"));

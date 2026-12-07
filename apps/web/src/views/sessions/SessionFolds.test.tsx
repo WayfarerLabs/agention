@@ -242,7 +242,7 @@ describe("the sessions view's arrangement", () => {
     await screen.findByRole("heading", { level: 1, name: "Threads" });
     window.history.back();
     await waitFor(() => expect(address()).toBe("/sessions?group=agent"));
-    await screen.findByRole("heading", { name: "Agents" });
+    await screen.findByRole("heading", { level: 2, name: "Sessions" });
     expect(select("Group").value).toBe("agent");
     expect(heads("groups")).toEqual([]);
   });

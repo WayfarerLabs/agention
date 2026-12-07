@@ -89,7 +89,7 @@ export const waiting = () => screen.queryAllByRole("link", { name: /^Registratio
 // backToRows follows the bar of the page on screen back to the rows.
 export async function backToRows(): Promise<void> {
   fireEvent.click(screen.getByRole("link", { name: "Back to sessions" }));
-  await screen.findByRole("heading", { level: 2, name: "Agents" });
+  await screen.findByRole("heading", { level: 2, name: "Sessions" });
 }
 
 // The warning shown while approving onto an existing session.

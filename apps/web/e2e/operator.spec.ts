@@ -1901,7 +1901,7 @@ test("a registration waits above the agents, its page saying what it proposes, i
   // The requests wait above the agents, and the session one would be
   // approved onto leads to it too.
   await expect(waitingRow).toBeVisible();
-  const agentsTop = await list.getByRole("heading", { level: 2, name: "Agents" }).boundingBox();
+  const agentsTop = await list.getByRole("region", { name: "Sessions", exact: true }).boundingBox();
   const rowTop = await waitingRow.boundingBox();
   expect((rowTop?.y ?? 0) < (agentsTop?.y ?? 0)).toBe(true);
   await builder
