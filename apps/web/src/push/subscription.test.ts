@@ -52,11 +52,15 @@ describe("the browser's subscription", () => {
   let registration: Record<string, unknown>;
 
   // subscription is a browser's subscription under a key.
-  const subscription = (key: ArrayBuffer): PushSubscription =>
+  const subscription = (
+    key: ArrayBuffer,
+    endpoint = "https://fcm.googleapis.com/fcm/send/abc",
+  ): PushSubscription =>
     ({
+      endpoint,
       options: { applicationServerKey: key },
       toJSON: () => ({
-        endpoint: "https://fcm.googleapis.com/fcm/send/abc",
+        endpoint,
         keys: { p256dh: "p", auth: "a" },
       }),
       unsubscribe: () => {
@@ -200,6 +204,22 @@ describe("the browser's subscription", () => {
       api.on("POST", "/notifications/devices/refresh", { status: 502, text: "bad gateway" });
       await expect(refreshDevice("token")).rejects.toThrow();
       expect(readDeviceNotifications()).toEqual({ state: "on" });
+      expect(held.unsubscribed).toBe(0);
+    });
+
+    it("does not stop a newer subscription when the server rejects a stale refresh as not_found", async () => {
+      keepDeviceNotifications({ state: "on" });
+      const oldSub = subscription(serverKey, "https://fcm.googleapis.com/fcm/send/old");
+      const newSub = subscription(serverKey, "https://fcm.googleapis.com/fcm/send/new");
+      held.subscription = oldSub;
+      api.on("POST", "/notifications/devices/refresh", () => {
+        // The operator turned notifications off and back on while the refresh was in flight.
+        held.subscription = newSub;
+        return failure("not_found", "device not found");
+      });
+      await refreshDevice("token");
+      expect(readDeviceNotifications()).toEqual({ state: "on" });
+      expect(held.subscription).toBe(newSub);
       expect(held.unsubscribed).toBe(0);
     });
   });

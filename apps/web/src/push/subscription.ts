@@ -326,11 +326,21 @@ export function forgetNotificationsHere(): void {
   void unsubscribeHere();
 }
 
+const endpointOf = (subscription: PushSubscription | undefined): string | undefined =>
+  subscription?.toJSON().endpoint ?? subscription?.endpoint;
+
 // stop records that this device's notifications stopped, and why, ending the
-// browser's subscription, unless the operator changed them meanwhile.
-async function stop(why: StopReason): Promise<void> {
+// browser's subscription, unless the operator changed them meanwhile (or
+// replaced the subscription with a different endpoint).
+async function stop(why: StopReason, expectedEndpoint?: string): Promise<void> {
   if (readDeviceNotifications().state !== "on") {
     return;
+  }
+  if (expectedEndpoint !== undefined) {
+    const current = await heldSubscription();
+    if (endpointOf(current?.subscription) !== expectedEndpoint) {
+      return;
+    }
   }
   await unsubscribeHere();
   keepDeviceNotifications({ state: "stopped", why });
@@ -350,19 +360,27 @@ export async function refreshDevice(csrf: string | undefined): Promise<void> {
     return;
   }
   const held = await heldSubscription();
+  const heldEndpoint = endpointOf(held?.subscription);
   const { public_key } = await loadNotifications();
   if (held === undefined || !underKey(held.subscription, public_key)) {
-    await stop("dropped");
+    await stop("dropped", heldEndpoint);
+    return;
+  }
+  const body = await subscriptionInput(held.subscription, held.registration, refreshAnswerWait);
+  if (
+    readDeviceNotifications().state !== "on" ||
+    endpointOf((await heldSubscription())?.subscription) !== heldEndpoint
+  ) {
     return;
   }
   try {
     await request<PushDeviceResult>("POST", "/notifications/devices/refresh", {
       csrf,
-      body: await subscriptionInput(held.subscription, held.registration, refreshAnswerWait),
+      body,
     });
   } catch (failure) {
     if (failure instanceof ApiFailure && failure.code === "not_found") {
-      await stop("removed");
+      await stop("removed", heldEndpoint);
       return;
     }
     throw failure;
