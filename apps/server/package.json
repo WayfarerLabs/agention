@@ -1,6 +1,6 @@
 {
   "name": "@wayfarerlabs/agention",
-  "version": "0.9.1",
+  "version": "0.10.0",
   "description": "The Agention server and operator CLI.",
   "license": "MIT",
   "repository": {
