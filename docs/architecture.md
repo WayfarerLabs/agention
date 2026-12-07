@@ -2838,6 +2838,13 @@ moving focus at the press would float the bar in under the pointer. A button tha
 the operator must do first, as Archive all does while an ask is open to the operator, is
 `aria-disabled` rather than disabled, so it keeps focus and a press, or `e`, shows why.
 
+The banner sticks at the top of the screen in the same way. The frame (`src/App.tsx`) gives the root
+its height as `--banner-height` (`useScrollClearOf`), and the stylesheet's `--banner-top` carries it
+to what must stand beneath the banner: the page's `scroll-padding-top`, the sticky headers of outer
+folds, and the list's pane side by side. On a screen too short to spare the banner the room,
+`--banner-top` is 0 and the banner scrolls with the page. The list's own pane scrolls beneath no
+banner, so the headers in it stick at its top.
+
 ### Leaving a thread
 
 A thread page's ways on are Thread above and Thread below, Archive all as Auto-advance says, and a
@@ -3244,18 +3251,19 @@ draft was written against, its `basis` (`useHold`, `src/views/thread/hold.ts`).
 
 The thread page reads only what the operator has seen (`useSeen`, `src/views/thread/seen.ts`). Each
 message ends with an empty marker after any folded part of it, and one `IntersectionObserver` over
-the viewport watches them all, its bottom margin leaving out the thread's bar while it floats over
-the messages, rebuilt as the bar's height changes or it rests. A message is seen once its marker has
-been on screen for a second while the page is visible and has focus, and the operator's input
-(`wheel`, `touchstart`, `touchmove`, `keydown`, `pointerdown`, never `scroll`) reached it there, or
-reached it on the page at most half a second before it came on screen, as the scroll a wheel turn
-starts. The read mark moves through the unbroken run of seen messages after the operator's read and
-archive marks, through `useReading` (`src/data.ts`), which also sends, as a view goes, what it read
-since its last mark. Acting reads too: a send through the message it writes, Mark read through the
-newest message shown, and each way of archiving from the page through the message it archives
-through, in the one request the list's **Mark read and archive** sends (`read_and_archive`), which
-archives and reads in one transaction, or keeps the thread as it is while an ask open to the
-operator sits at or before that message. A session's log keeps reading what it shows.
+the viewport watches them all, its margins leaving out the banner stuck at the top of the screen and
+the thread's bar while it floats over the messages, rebuilt as either's height changes or it rests.
+A message is seen once its marker has been on screen for a second while the page is visible and has
+focus, and the operator's input (`wheel`, `touchstart`, `touchmove`, `keydown`, `pointerdown`, never
+`scroll`) reached it there, or reached it on the page at most half a second before it came on
+screen, as the scroll a wheel turn starts. The read mark moves through the unbroken run of seen
+messages after the operator's read and archive marks, through `useReading` (`src/data.ts`), which
+also sends, as a view goes, what it read since its last mark. Acting reads too: a send through the
+message it writes, Mark read through the newest message shown, and each way of archiving from the
+page through the message it archives through, in the one request the list's **Mark read and
+archive** sends (`read_and_archive`), which archives and reads in one transaction, or keeps the
+thread as it is while an ask open to the operator sits at or before that message. A session's log
+keeps reading what it shows.
 
 The operator's read mark is what agents and the operator's programs see as how far the operator has
 read, the audience's `read_through` among a thread's participants on the general API, so its

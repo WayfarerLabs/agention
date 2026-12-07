@@ -166,9 +166,9 @@ export class SeenTracker {
 // The data attribute naming the message a marker ends.
 const markerKey = "seenEnd";
 
-// The bottom of the screen a bar floating at the foot of the page hides, in
-// pixels: its height while it floats, as a sticky bar does, and nothing while
-// it rests in its place.
+// The edge of the screen a bar stuck there hides, in pixels: its height
+// while it sticks, as the thread's bar floating at the foot of the page does,
+// and the banner at the top, and nothing while it rests in its place.
 function hiddenBy(bar: HTMLElement | null): number {
   return bar !== null && getComputedStyle(bar).position === "sticky" ? bar.offsetHeight : 0;
 }
@@ -182,7 +182,7 @@ const attending = () => document.visibilityState === "visible" && document.hasFo
 // (SeenTracker.reach): as the page last rendered (through), and as it stands
 // at once (now), for a page that goes before it renders again. bar is
 // the bar that floats over the messages at the foot of the screen, whose
-// height the screen leaves out.
+// height the screen leaves out, as it leaves out the banner's at its top.
 export function useSeen(
   listed: readonly number[],
   after: number,
@@ -236,12 +236,18 @@ export function useSeen(
     return tracker.reach(latest.current.after, latest.current.listed);
   }, [tracker]);
 
-  // The screen less the bar floating at its foot, measured again as the bar
-  // changes height, or rests or floats again: while a text field has focus,
-  // and on a short screen.
-  const [hidden, setHidden] = useState(0);
+  // The screen less the banner stuck at its top (App.tsx, Frame) and the
+  // bar floating at its foot, measured again as either changes height, or
+  // rests or sticks again: the bar while a text field has focus, and both on
+  // a short screen.
+  const [hidden, setHidden] = useState({ top: 0, bottom: 0 });
   useEffect(() => {
-    const measure = () => setHidden(hiddenBy(bar.current));
+    const banner = document.querySelector<HTMLElement>("header.banner");
+    const measure = () => {
+      const top = hiddenBy(banner);
+      const bottom = hiddenBy(bar.current);
+      setHidden((was) => (was.top === top && was.bottom === bottom ? was : { top, bottom }));
+    };
     // Focus moves before the bar changes, so it measures once it has.
     let waiting: number | undefined;
     const later = () => {
@@ -250,11 +256,11 @@ export function useSeen(
     };
     measure();
     const resizing =
-      typeof ResizeObserver === "undefined" || bar.current === null
-        ? undefined
-        : new ResizeObserver(measure);
-    if (bar.current !== null) {
-      resizing?.observe(bar.current);
+      typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(measure);
+    for (const each of [banner, bar.current]) {
+      if (each !== null) {
+        resizing?.observe(each);
+      }
     }
     const short = window.matchMedia("(max-height: 30rem)");
     document.addEventListener("focusin", later);
@@ -284,7 +290,7 @@ export function useSeen(
         }
         update();
       },
-      { rootMargin: `0px 0px -${hidden}px 0px` },
+      { rootMargin: `-${hidden.top}px 0px -${hidden.bottom}px 0px` },
     );
     observer.current = watching;
     for (const element of elements.current.values()) {

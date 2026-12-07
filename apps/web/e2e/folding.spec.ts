@@ -9,7 +9,9 @@
 // the thread and h folds nothing; from the list's head, Escape and a pick
 // give focus back to the list, while the arrows browsing a closed pick list
 // keep it there; and Fold all and Unfold all fit the end of the head's row
-// by the room it leaves them.
+// by the room it leaves them. The banner stays at the top of the screen,
+// over the headers stuck beneath it, except on a screen too short to spare
+// it the room.
 import type { BrowserContext, Locator, Page, Request } from "@playwright/test";
 import type { PublicKey, WriteResult } from "@wayfarerlabs/agention-api";
 import { registrationCode } from "@wayfarerlabs/agention-api/registration-code";
@@ -450,4 +452,93 @@ test("the Sessions tab folds whole, and opens again down to a session's row, by 
   expect(await shownHeaders()).toEqual(["Group Work", "No group"]);
   await list.getByRole("button", { name: "Unfold all", exact: true }).click();
   await expect(list.locator("a.session-lead")).toHaveCount(4);
+});
+
+// The top of what a locator finds, and its foot, on the screen.
+const edges = (of: Locator) =>
+  of.evaluate((element) => {
+    const { top, bottom } = element.getBoundingClientRect();
+    return { top, bottom };
+  });
+
+test("the banner stays at the top of the screen as the page scrolls, with an outer header stuck beneath it, except on a screen too short to spare it the room", async () => {
+  const wide = page.viewportSize() ?? { width: 1280, height: 800 };
+  const banner = page.locator("header.banner");
+  const outer = page.locator(".list-pane .group > .fold-head");
+  const rows = page.locator(".list-pane li.thread-row");
+  try {
+    // On a phone, one pane at a time: the page scrolls beneath the banner,
+    // and the outer header it scrolls past sticks at the banner's foot.
+    await resize(page, { width: 412, height: 560 });
+    await page.goto("/?group=session_group");
+    await expect(rows.first()).toBeVisible();
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    const foot = (await edges(banner)).bottom;
+    expect((await edges(banner)).top).toBe(0);
+    expect(foot).toBeGreaterThan(0);
+    // It lies over what scrolls beneath it.
+    const over = await page.evaluate(
+      (y) =>
+        (document.elementFromPoint(window.innerWidth / 2, y)?.closest("header.banner") ?? null) !==
+        null,
+      foot - 1,
+    );
+    expect(over).toBe(true);
+    const stuck = async () =>
+      (
+        await outer.evaluateAll((heads) => heads.map((head) => head.getBoundingClientRect().top))
+      ).filter((top) => Math.abs(top - foot) < 1).length;
+    expect(await stuck()).toBe(1);
+    // What a key brings into view keeps clear of both.
+    await rows.first().getByRole("link").first().focus();
+    const headFoot = await outer.first().evaluate((head) => head.getBoundingClientRect().bottom);
+    expect((await edges(rows.first())).top).toBeGreaterThanOrEqual(Math.max(foot, headFoot));
+
+    // On a screen too short, the banner scrolls away with the page, and the
+    // outer header sticks at the top of the screen.
+    await resize(page, { width: 412, height: 400 });
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    expect((await edges(banner)).bottom).toBeLessThanOrEqual(0);
+    const tops = await outer.evaluateAll((heads) =>
+      heads.map((head) => head.getBoundingClientRect().top),
+    );
+    expect(tops.filter((top) => Math.abs(top) < 1)).toHaveLength(1);
+
+    // Side by side, the list's pane sticks beneath the banner as a long
+    // thread scrolls the page, and keeps its foot on the screen.
+    await resize(page, wide);
+    await page.goto("/?group=session_group");
+    await page
+      .getByRole("region", { name: "Thread list" })
+      .getByRole("link", { name: /^#\d+ Alpha two/ })
+      .click();
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(/^#\d+ Alpha two$/);
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+    const bannerFoot = (await edges(banner)).bottom;
+    expect((await edges(banner)).top).toBe(0);
+    const pane = await edges(page.locator(".list-pane"));
+    expect(Math.abs(pane.top - bannerFoot)).toBeLessThan(1);
+    expect(pane.bottom).toBeLessThanOrEqual(wide.height + 1);
+
+    // In the list's own pane, which scrolls beneath no banner, the outer
+    // header it scrolls past sticks at the pane's top.
+    await resize(page, { width: wide.width, height: 520 });
+    // The pane scrolls its first outer header a little past its top.
+    const list = page.locator(".list-pane");
+    const { top, padding } = await list.evaluate((scroller) => {
+      const head = scroller.querySelector(".group > .fold-head");
+      const at = scroller.getBoundingClientRect().top;
+      const inset = parseFloat(getComputedStyle(scroller).paddingTop);
+      scroller.scrollBy(0, (head?.getBoundingClientRect().top ?? at) - at - inset + 10);
+      return { top: at, padding: inset };
+    });
+    expect(await list.evaluate((scroller) => scroller.scrollTop)).toBeGreaterThan(0);
+    const inPane = await outer.evaluateAll((heads) =>
+      heads.map((head) => head.getBoundingClientRect().top),
+    );
+    expect(inPane.filter((at) => at >= top - 1 && at <= top + padding + 1)).toHaveLength(1);
+  } finally {
+    await resize(page, wide);
+  }
 });

@@ -9,6 +9,10 @@ The web UI is laid out for a phone first and follows the browser's light or dark
 mouse or a trackpad, its controls and spacing are more compact than on a touch screen. Every view
 refreshes itself every 10 seconds while it is visible, and as soon as you return to it.
 
+The top bar, with the server's name, the views' tabs, and **New thread**, stays at the top of the
+screen as the page scrolls beneath it, on a phone and a desktop alike, except on a screen too short
+to spare it the room, such as a phone held sideways, where it scrolls away with the page.
+
 The tabs, **Threads**, **Sessions**, and **Settings**, take you between the views. From another tab,
 **Threads** and **Sessions**, and `g` then `t` or `s`, return to the view as you last left it while
 you stay signed in on the page: the thread list with its filters, order, grouping, and search, and
