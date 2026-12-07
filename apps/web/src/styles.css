@@ -77,9 +77,17 @@
      stuck above it. */
   --ring-reach: 6px;
   /* The layers that lie over the page as it scrolls: the sticky headers of
-     folds, and above them an open options menu. */
+     folds, above them an open options menu, above that the banner, which
+     both scroll away beneath, and the skip link, which shows over the
+     banner. */
   --layer-sticky: 3;
   --layer-menu: 4;
+  --layer-banner: 5;
+  --layer-skip: 6;
+  /* How far down the screen the banner reaches while it stays at the top,
+     which what sticks to the top of the page stands beneath and what scrolls
+     into view keeps clear of: its height, which Frame measures (App.tsx). */
+  --banner-top: var(--banner-height, 0px);
 }
 
 /* With a mouse or a trackpad as the main pointer, controls need not be the
@@ -252,7 +260,7 @@ pre.command {
   padding: var(--space-2) var(--space-3);
   background: var(--color-surface);
   border-radius: var(--radius);
-  z-index: 1;
+  z-index: var(--layer-skip);
 }
 
 .skip:focus {
@@ -260,9 +268,14 @@ pre.command {
 }
 
 /* The banner: the brand, with the views' tabs beside it on a wide screen and
-   in a row of their own beneath it on a phone. It has no padding at its foot,
-   so the current tab's bar meets its border. */
+   in a row of their own beneath it on a phone. It stays at the top of the
+   screen as the page scrolls beneath it, except on a screen too short to
+   spare it the room, where it scrolls away with the page. It has no padding at its
+   foot, so the current tab's bar meets its border. */
 .banner {
+  position: sticky;
+  top: 0;
+  z-index: var(--layer-banner);
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -372,6 +385,22 @@ pre.command {
   white-space: nowrap;
 }
 
+/* What the page scrolls into view, as a control focused from the keyboard,
+   keeps clear of the banner stuck above it. */
+:root {
+  scroll-padding-top: var(--banner-top);
+}
+
+@media (max-height: 30rem) {
+  :root {
+    --banner-top: 0px;
+  }
+
+  .banner {
+    position: static;
+  }
+}
+
 @media (min-width: 40rem) {
   .banner nav {
     order: 0;
@@ -402,8 +431,8 @@ main {
    width, up to 36rem, unless the operator moved the divider to another
    width, --list-width; either way it keeps within both minimums as the
    window's width changes. What is open keeps the page's own scroll, so it
-   never scrolls within a box; the list's pane stays in view, sticky at the
-   top once the banner scrolls away, and scrolls on its own, its padding
+   never scrolls within a box; the list's pane stays in view, sticky
+   beneath the banner, and scrolls on its own, its padding
    leaving room for the rows' focus rings, which its edge would otherwise
    cut. */
 main:has(> .side-by-side) {
@@ -469,10 +498,11 @@ main:has(> .side-by-side) {
 
 .side-by-side > .list-pane {
   position: sticky;
-  top: 0;
-  /* Until the page scrolls the banner away, the pane starts below it, so
-     its height leaves that out, which side-by-side.tsx measures, and the bar
-     at its foot stays on the screen. */
+  top: var(--banner-top);
+  /* The pane starts below the banner, and below what else stands above it
+     until the page scrolls that away, so its height leaves that out, which
+     side-by-side.tsx measures, and the bar at its foot stays on the
+     screen. */
   max-height: calc(100dvh - var(--pane-top, 0px));
   overflow-y: auto;
   /* Room for a scrollbar that takes room, as on Windows, kept whether or not
@@ -2065,11 +2095,17 @@ a > :is(.flag, .group-chip, .tag-chip) {
   margin: 0 0 var(--space-3);
 }
 
+/* An outer fold's header sticks beneath the banner as the page scrolls, and
+   at the top of the list's own pane, which scrolls beneath no banner. */
 .group > .fold-head {
   position: sticky;
-  top: 0;
+  top: var(--banner-top);
   z-index: var(--layer-sticky);
   background: var(--color-bg);
+}
+
+.side-by-side > .list-pane .group > .fold-head {
+  top: 0;
 }
 
 /* What the keyboard brings into view under an outer header, as a row a key
@@ -2595,7 +2631,8 @@ button.detail-fold[aria-expanded="false"] > .icon {
 }
 
 /* An open menu lies over everything around it: the rows below it, their
-   links and options, and the sticky headers of the folds that follow. A
+   links and options, and the sticky headers of the folds that follow, though
+   beneath the banner, which it scrolls under. A
    fold's header holding an open menu lifts with it, since the header's own
    layer would otherwise hold the menu beneath the next fold's header. */
 .options.open,

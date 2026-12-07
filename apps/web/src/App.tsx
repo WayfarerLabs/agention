@@ -1,7 +1,7 @@
 import { type ReactNode, useEffect, useLayoutEffect, useRef } from "react";
 import { AttentionProvider, useAttention } from "./attention.tsx";
 import { ErrorBoundary, PageFailed } from "./boundary.tsx";
-import { Failure, focusLanding, PageHeading } from "./components.tsx";
+import { Failure, focusLanding, PageHeading, useScrollClearOf } from "./components.tsx";
 import { DraftMarksProvider } from "./drafts/marks.tsx";
 import { retryAgain, retryCopies } from "./drafts/sync.ts";
 import { plural, Spoken } from "./format.tsx";
@@ -263,11 +263,20 @@ function Badge({ count, spoken }: { count: number; spoken: string }) {
   );
 }
 
+// The root's property holding how tall the banner is, which the page's scroll
+// padding, and the headers stuck beneath the banner, keep clear (styles.css,
+// --banner-top).
+const bannerHeight = "--banner-height";
+
 // Frame is the page around every view, under a banner led by the server's
-// name. After a navigation, focus moves to where it lands (focusLanding), so
-// keyboard and screen reader users start there. view names the view on
-// screen, which a page that failed to render gives way to when it changes.
+// name, which stays at the top of the screen as the page scrolls, giving the
+// root its height (bannerHeight). After a navigation, focus moves to where it
+// lands (focusLanding), so keyboard and screen reader users start there. view
+// names the view on screen, which a page that failed to render gives way to
+// when it changes.
 function Frame({ nav, view, children }: { nav?: ReactNode; view?: string; children: ReactNode }) {
+  const banner = useRef<HTMLElement>(null);
+  useScrollClearOf(banner, bannerHeight);
   const main = useRef<HTMLElement>(null);
   const { pathname } = useLocation();
   const first = useRef(true);
@@ -285,7 +294,7 @@ function Frame({ nav, view, children }: { nav?: ReactNode; view?: string; childr
       <a className="skip" href="#main">
         Skip to content
       </a>
-      <header className="banner">
+      <header ref={banner} className="banner">
         <Link to="/" className="brand">
           {serverName()}
         </Link>

@@ -116,11 +116,24 @@ describe("reading a thread", () => {
     Object.defineProperty(bar, "offsetHeight", { configurable: true, value: 48 });
     bar.style.position = "sticky";
     fireEvent.focusIn(document.body);
-    await waitFor(() => expect(rootMargin()).toBe("0px 0px -48px 0px"));
+    await waitFor(() => expect(rootMargin()).toBe("-0px 0px -48px 0px"));
     // Resting in its place, as while a text field has focus, it hides nothing.
     bar.style.position = "static";
     fireEvent.focusOut(document.body);
-    await waitFor(() => expect(rootMargin()).toBe("0px 0px -0px 0px"));
+    await waitFor(() => expect(rootMargin()).toBe("-0px 0px -0px 0px"));
+  });
+
+  it("leaves out of the screen the banner while it stays at the top", async () => {
+    await page.open(log(1, 0));
+    const banner = document.querySelector<HTMLElement>("header.banner")!;
+    Object.defineProperty(banner, "offsetHeight", { configurable: true, value: 45 });
+    banner.style.position = "sticky";
+    fireEvent.focusIn(document.body);
+    await waitFor(() => expect(rootMargin()).toBe("-45px 0px -0px 0px"));
+    // Scrolling away with the page, as on a short screen, it hides nothing.
+    banner.style.position = "static";
+    fireEvent.focusOut(document.body);
+    await waitFor(() => expect(rootMargin()).toBe("-0px 0px -0px 0px"));
   });
 });
 

@@ -161,10 +161,10 @@ const paneTop = "--pane-top";
 
 // usePaneTop sets, side by side, how far below the top of the screen the
 // list's pane starts, which its height leaves out so the pane, and the bar
-// at its foot, stay within the screen: until the page scrolls the banner
-// away, the pane starts below it. It measures again as the page scrolls, as
-// the window resizes and as what stands above the page's content, such as
-// the banner, changes in height.
+// at its foot, stay within the screen: below the banner, and below what else
+// stands above it until the page scrolls that away. It measures again as the
+// page scrolls, as the window resizes and as what stands above the page's
+// content, such as the banner, changes in height.
 function usePaneTop(sideBySide: boolean, pane: RefObject<HTMLElement | null>): void {
   useEffect(() => {
     const shown = pane.current;
@@ -174,8 +174,8 @@ function usePaneTop(sideBySide: boolean, pane: RefObject<HTMLElement | null>): v
     let frame: number | undefined;
     const measure = () => {
       frame = undefined;
-      // The pane sticks at the top of the screen, so its top is where it
-      // starts until the page scrolls past it, and 0 after.
+      // The pane sticks beneath the banner, so its top is where it starts
+      // until the page scrolls past it, and the banner's foot after.
       const top = Math.max(0, shown.getBoundingClientRect().top);
       shown.style.setProperty(paneTop, `${top}px`);
     };
