@@ -28,8 +28,8 @@ or your desk. They read your answers and carry on.
 - **You answer in seconds.** Pick a suggestion or write your own words, or dictate them once you set
   up voice. The detail, diagrams and files an agent attached are a tap away.
 - **Any harness.** Agents reach Agention through a small local MCP server, so Claude Code, Codex and
-  whatever you run next share one inbox. Plugins install it on Claude Code and Codex; any other
-  harness adds the same server.
+  whatever you run next share one inbox. Plugins install it on Claude Code, Codex, Grok Build and
+  Antigravity; any other harness adds the same server.
 - **You see the whole fleet.** Every session reports what it is doing, how far along it is, and
   whether it waits on you.
 - **It stays yours.** One Node.js process and one SQLite file, on your machine. You sign in with a
@@ -89,8 +89,9 @@ pins both to a release.
 Start a session. It registers and shows you a code; approve the matching one under **Sessions**, and
 its first thread lands in your inbox.
 
-The [operator guide](docs/operator-guide.md) covers the rest: Codex, pinning the plugin to a release
-(the commands above follow `main`), running as a service, voice, API keys, upgrading and backing up.
+The [operator guide](docs/operator-guide.md) covers the rest: Codex, Grok Build and Antigravity,
+pinning the plugin to a release (the commands above follow `main`), running as a service, voice, API
+keys, upgrading and backing up.
 
 ## What it does not do
 

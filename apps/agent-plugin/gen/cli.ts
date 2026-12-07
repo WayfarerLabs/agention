@@ -9,9 +9,9 @@ const usage = `Usage: node apps/agent-plugin/gen/main.ts [--root DIR] [--check]
        node apps/agent-plugin/gen/main.ts [--root DIR] --bridge-package FILE --out DIR
 
 Reads apps/agent-plugin/plugin.json and apps/agent-plugin/skills/, and writes a
-self-contained plugin per host (out/claude-plugin, out/codex-plugin) plus each
-host's repository catalog (.claude-plugin/marketplace.json,
-.agents/plugins/marketplace.json).
+self-contained plugin per host (out/claude-plugin, out/codex-plugin,
+out/antigravity-plugin) plus the repository catalog of each host that has one
+(.claude-plugin/marketplace.json, .agents/plugins/marketplace.json).
 
 With --bridge-package, the plugins run the MCP server from a package tarball
 instead of the published package, and are written to the same paths below the

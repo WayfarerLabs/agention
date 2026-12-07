@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "agention": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "@wayfarerlabs/agention-mcp@0.9.1"
+      ],
+      "timeoutSeconds": 600
+    }
+  }
+}
