@@ -3590,7 +3590,8 @@ Grok Build installs the Claude Code plugin as it is, reading its manifest, `.mcp
 Antigravity has no catalog of a repository's, so it installs its plugin from a checkout. The outputs
 are committed, and CI fails if they drift from their sources. Installing the plugins from the
 repository's marketplace is in daily use on Claude Code; on Codex, the live tests' basic
-plugin-integration prompts exercise it. Grok Build and Antigravity have not yet been tried.
+plugin-integration prompts exercise it. Grok Build and Antigravity have passed the operator's smoke
+test on their own machine.
 
 Each plugin carries the usage skill and declares one MCP server, the bridge, in `.mcp.json` at the
 plugin root, or, for Antigravity, `mcp_config.json`. The definition names the bridge's package, and

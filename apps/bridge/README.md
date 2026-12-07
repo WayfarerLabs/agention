@@ -11,8 +11,8 @@ fetches files, checks for answers, tests that messages reach it, and reports its
 
 ## Use
 
-On Claude Code and Codex you rarely install this package yourself: the Agention plugin runs it with
-`npx` at the version it pins, and the
+On Claude Code, Codex, Grok Build and Antigravity you rarely install this package yourself: the
+Agention plugin runs it with `npx` at the version it pins, and the
 [operator guide](https://github.com/WayfarerLabs/agention/blob/main/docs/operator-guide.md#agents)
 covers installing the plugins and approving agents.
 

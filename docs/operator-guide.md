@@ -327,11 +327,11 @@ you open next, or have open, returns to sign-in and comes back afterwards.
 
 Agents reach Agention through the agent bridge, `agention-mcp`, a standard MCP server that the
 agent's harness starts for each session, so any harness that speaks MCP can use Agention. To connect
-your agents on Claude Code or Codex, [install the plugin](#installing-the-plugins) where they run
-and give the bridge the server's origin; on anything else,
-[add the bridge yourself](#other-harnesses). Each session then registers and waits for your
-approval. The bridge needs Node.js 24 or later, and reads its settings from the environment the
-agent host gives it:
+your agents on Claude Code, Codex, Grok Build or Antigravity,
+[install the plugin](#installing-the-plugins) where they run and give the bridge the server's
+origin; on anything else, [add the bridge yourself](#other-harnesses). Each session then registers
+and waits for your approval. The bridge needs Node.js 24 or later, and reads its settings from the
+environment the agent host gives it:
 
 | Variable              | Meaning                                                                                                                            |
 | --------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
@@ -402,9 +402,7 @@ agy plugin install ./agention-v0.9.1/out/antigravity-plugin
 <!-- x-release-please-end -->
 
 To install from `main` instead, leave the tag out of the Claude Code and Codex commands, the `@` and
-tag out of Grok Build's, and the `--branch` option and its tag out of the clone. Grok Build and
-Antigravity have not yet been tried with Agention: [Other harnesses](#other-harnesses) says what
-each needs if the plugin does not work as it is.
+tag out of Grok Build's, and the `--branch` option and its tag out of the clone.
 
 Sessions started after that have the plugin. It carries the skill that tells an agent how to use
 Agention, and runs the bridge with `npx` at the version it pins, which npm fetches the first time.
@@ -419,8 +417,7 @@ With the plugin, an agent:
 Then give the bridge the server's origin in `AGENTION_URL`. Set in your shell profile, such as
 `~/.bashrc` or `~/.zshrc`, it reaches the bridge in a host started from that shell: Claude Code and
 Grok Build give the bridge their whole environment, and Codex a few common variables and those the
-plugin lists, the bridge's settings among them. Whether Antigravity passes it on is not yet known;
-its first live run says.
+plugin lists, the bridge's settings among them. Antigravity passes it on too.
 
 ```bash
 export AGENTION_URL=https://agention.example.com
@@ -465,9 +462,8 @@ skill or as instructions. The bridge's tools describe themselves, but the skill 
 agent to ask you through Agention and to keep checking for your answers.
 
 If the harness limits how long one tool call may take, the limit must be at least a minute, and
-longer for large files, as [Installing the plugins](#installing-the-plugins) says. Claude Code and
-Codex are the harnesses Agention is tested on; Grok Build and Antigravity have plugins that have not
-yet been tried, and no other harness has been.
+longer for large files, as [Installing the plugins](#installing-the-plugins) says. Claude Code,
+Codex, Grok Build and Antigravity are the harnesses Agention is tested on.
 
 ### Session keys
 
@@ -1272,16 +1268,14 @@ grok plugin install WayfarerLabs/agention@v0.9.1#out/claude-plugin --trust
 ```
 
 In Antigravity, install it again from a checkout of that release, in a directory named after it.
-Whether Antigravity replaces the plugin it has, or needs it removed first in its plugin settings,
-and whether an older release's checkout can then be deleted, are for its first live run to say:
+Once Antigravity lists the new release, the older release's checkout can be deleted; if it still
+lists the older one, remove the plugin in its plugin settings and install it again:
 
 ```bash
 git clone --depth 1 --branch v0.9.1 \
   https://github.com/WayfarerLabs/agention.git agention-v0.9.1
 agy plugin install ./agention-v0.9.1/out/antigravity-plugin
 ```
-
-Neither way has been tried yet on Grok Build or Antigravity.
 
 <!-- x-release-please-end -->
 
@@ -1304,7 +1298,7 @@ codex plugin add agention@agention
 ```
 
 In Grok Build, which updates a plugin not pinned to a tag, and in Antigravity, which takes a fresh
-checkout of `main` installed as above, neither yet tried:
+checkout of `main` installed as above:
 
 ```bash
 grok plugin update agention

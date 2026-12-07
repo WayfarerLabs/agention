@@ -61,9 +61,9 @@ index of those docs.
   supported environment matrix: a Linux server with Node.js 24 or later (`docs/operator-guide.md`,
   its opening and "Linux: a systemd user unit"; the macOS launchd setup is documented as untested in
   "macOS: a launchd agent"), mobile and desktop browsers with WebAuthn's JSON helpers
-  (`docs/operator-guide.md` "Signing in"; `docs/web-ui.md`), and Claude Code and Codex as agent
-  hosts, with Antigravity and Grok Build documented but untested, with Node.js 24 or later for the
-  bridge (`docs/operator-guide.md` "Agents" and "Installing the plugins")
+  (`docs/operator-guide.md` "Signing in"; `docs/web-ui.md`), and Claude Code, Codex, Antigravity and
+  Grok Build as agent hosts, with Node.js 24 or later for the bridge (`docs/operator-guide.md`
+  "Agents" and "Installing the plugins")
 
 ## Contribution and gates
 
@@ -171,11 +171,10 @@ index of those docs.
   advisories recorded in `CONTRIBUTING.md` "Dependencies"; live Codex checks need an authenticated
   Codex session; the macOS launchd setup is untested (`docs/operator-guide.md` "macOS: a launchd
   agent"); installing the plugins from the repository's marketplace is in daily use on Claude Code,
-  and on Codex is verified only as far as `docs/architecture.md` "Generated plugins" says; neither
-  Grok Build nor Antigravity has yet been tried, so the agent hosts the usage skill must work on
-  (`docs/review-checklist.md` A1) are Claude Code and Codex until a run records each; dictation runs
-  in no automated browser but Chromium, the only one with a fake microphone, so dictation in Apple
-  browsers is untested; a PDF attachment's safety in Firefox's viewer and in Apple browsers is
+  and on Codex is verified only as far as `docs/architecture.md` "Generated plugins" says; Grok
+  Build and Antigravity are verified by the operator's smoke test on their own machine; dictation
+  runs in no automated browser but Chromium, the only one with a fake microphone, so dictation in
+  Apple browsers is untested; a PDF attachment's safety in Firefox's viewer and in Apple browsers is
   untested (`SECURITY.md` "Attachments"); Web Push in Apple browsers is untested, the operator
   having no Apple device; Web Push through Edge on Windows is unaccepted, since on the operator's
   machine Windows' own push client refused Edge a channel before any request left it, while Chrome

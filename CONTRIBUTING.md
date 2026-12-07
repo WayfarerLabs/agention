@@ -276,8 +276,8 @@ it installed earlier from the same tarball path, so each render packs into a new
 generator also refuses an `--out` that already exists.
 
 `$render/plugins` is laid out like the repository, with each host's catalog: add it to Claude Code
-or Codex as a local plugin marketplace and install `agention` from it. Grok Build and Antigravity,
-not yet tried this way, install a plugin's directory itself:
+or Codex as a local plugin marketplace and install `agention` from it. Grok Build and Antigravity
+install a plugin's directory itself:
 `grok plugin install "$render/plugins/out/claude-plugin" --trust` and
 `agy plugin install "$render/plugins/out/antigravity-plugin"`, after uninstalling any release of the
 plugin there, since both go by the name `agention`. When you are done, uninstall the plugin and
