@@ -69,8 +69,7 @@ const ownRoutes: Record<string, keyof typeof rules.web> = {
   "POST /notifications/devices": "turnOnDevice",
   "POST /notifications/devices/refresh": "refreshDevice",
   "POST /notifications/devices/off": "turnOffDevice",
-  // The lookup from a thread's old web address, kept while old addresses are
-  // served.
+  // Old format (agention#218): the lookup from a thread's old web address.
   "GET /s/:agent/:session/threads/:number/id": "findThreadId",
 };
 

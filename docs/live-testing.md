@@ -167,18 +167,17 @@ disagreement is the finding.
   agent withdrawing the blocking ask that notified, a new blocking ask then notifying again, with no
   sound on any close, and the browser's own quiet notice, at most, where it was the last
   notification; a phone whose web UI has not loaded since the upgrade showing nothing new; the same
-  on Chrome on Windows, and on Edge on Windows recorded as its known gap while its push channel
-  fails; a notification opened with a web UI window open focusing it on the thread, and with the
-  API's documentation open beside it, choosing the web UI window; the device list's last-sent time;
-  removing the phone from the desktop and the phone's Settings then saying Stopped; signing the
-  phone out ending its notifications; a view with search on refusing Notify, saying why; and the
-  server's log naming each device by id and push service host, never an endpoint's path
-  (`docs/operator-guide.md` "Notifications"). Apple browsers are untested (no Apple device), and
-  Edge on Windows is unaccepted: on the operator's machine Windows' own push client refused Edge a
-  channel (`edge://push-internals` names the failure), while Chrome there turned on. The tester
-  checks the routes and the server's outbound limits on a loopback instance: an endpoint of an
-  unknown host, a port, user information, or plain HTTP refused when registered, and a send
-  following no redirect; real delivery is the operator's acceptance.
+  on Edge on Windows and on Chrome on Windows; a notification opened with a web UI window open
+  focusing it on the thread, and with the API's documentation open beside it, choosing the web UI
+  window; the device list's last-sent time; removing the phone from the desktop and the phone's
+  Settings then saying Stopped; signing the phone out ending its notifications; a view with search
+  on refusing Notify, saying why; and the server's log naming each device by id and push service
+  host, never an endpoint's path (`docs/operator-guide.md` "Notifications"). Apple browsers are
+  untested (no Apple device). Where Windows' own push client refuses Edge a channel,
+  `edge://push-internals` names the failure. The tester checks the routes and the server's outbound
+  limits on a loopback instance: an endpoint of an unknown host, a port, user information, or plain
+  HTTP refused when registered, and a send following no redirect; real delivery is the operator's
+  acceptance.
 - **Web UI** in a real browser with a virtual WebAuthn authenticator: passkey link and sign-in; the
   operator's passkeys (adding one on this device, renaming, removing, the recent sign-in both need,
   the last passkey kept, and removal ending the browser sessions it signed in); the thread list's
@@ -284,8 +283,10 @@ disagreement is the finding.
   list filtered by it, alone from a message or the thread's fold and added to the list on screen
   from a row, but selecting the row in its place when held by touch, and when tapped while a touch
   selection is under way, the forge link beside a message's or the fold's entry opening the forge's
-  page in a new tab, and the filter sheet's **Pull request** and **Branch** with their counts,
-  chips, and the address, on a phone's width too; and settled threads: the composer's **Settle the
+  page in a new tab, the filter sheet's **Pull request** and **Branch** with their counts, chips,
+  and the address, and the git control in the composer and the New Thread sheet, adding a pasted URL
+  or a short form, saying why it refuses one, and **Remove**, to a reply or a new thread naming a
+  pull request alone, on a phone's width too; and settled threads: the composer's **Settle the
   thread**, refused before sending without text and by the server with an ask open, shown at the
   toggle with the draft kept, and loaded by an edit or a change of answers of a settling message;
   the message's **Settled the thread**; the thread's head showing the **Settled** flag, who settled

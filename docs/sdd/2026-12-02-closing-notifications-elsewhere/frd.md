@@ -127,3 +127,5 @@ Answers in Agention (thread 421 of `agention-claude/agention-claude`, 2026-12-03
    clause) from #272?", asked because the device's record of closes already handles a close arriving
    before its notification. C3 had ended "a device that accepts the notification only after that is
    sent its close again".
+6. Closeout (2026-12-07): "Accept with stand-ins" to "Accept closing notifications elsewhere as
+   done, with Edge standing in for Chrome on Windows and tests for the not-yet-loaded phone?"

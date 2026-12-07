@@ -25,7 +25,9 @@
       `x`, `I`, `U`, `n`, and `N` on a header; the arrows acting on a stop alone. (#268)
 - [x] Focus moved in the fold's toggle path before a fold hides it. (#268)
 - [x] The keys in `keyboard.tsx`'s table, so `?`, Settings, and the off switch cover them. (#268)
-- [ ] Tests at the HLA's "Testing" levels; gates and CI pass.
+- [x] Tests at the HLA's "Testing" levels; gates and CI pass. (#268, #282; the definition of done in
+      Chromium in `apps/web/e2e/folding.spec.ts`, and the controls on staging on desktop and phone,
+      2026-12-05 and 2026-12-06; the keyboard walk in Chromium alone, FRD ruling 8)
 - [x] One button for **Fold all** and **Unfold all** on both lists, turning with the tree's folds
       (FRD ruling 6), from the staging check. (#282)
 - [x] **Fold all** and **Unfold all** at the end of the head's row, fitted to its room: both, one
@@ -40,7 +42,7 @@ Done when: the FRD's definition of done holds in Chromium and on the staging ser
 
 ## Closeout
 
-- [ ] Permanent docs describe folding with no reference to this SDD, the durable rationale (a
+- [x] Permanent docs describe folding with no reference to this SDD, the durable rationale (a
       default and exceptions, one current stop, no tree roles, the `z` prefix, and the arrows on a
       stop) in `docs/architecture.md`; `locked.md` written; the development contract no longer lists
-      this effort as active.
+      this effort as active. (#291)

@@ -8,14 +8,11 @@ index of those docs.
 - Reviewer: `project-reviewer`, with Agention's project checks in `docs/review-checklist.md`
 - Tester: none; live testing follows the shared `integration-testing` tester method with Agention's
   surfaces, layers, hunts and bed rails in `docs/live-testing.md`
-- SDD location: `docs/sdd/` (`CONTRIBUTING.md` "Design documents"); active efforts: pull request and
-  branch links (`docs/sdd/2026-11-25-pr-and-branch-links/`), accepted 2026-11-25, the audit log
+- SDD location: `docs/sdd/` (`CONTRIBUTING.md` "Design documents"); active efforts: the audit log
   (`docs/sdd/2026-11-24-audit-log/`), accepted 2026-11-25, thread numbers
   (`docs/sdd/2026-11-29-thread-numbers/`), accepted 2026-11-29, drafts and live threads
   (`docs/sdd/2026-11-29-drafts-and-live-threads/`), accepted 2026-11-30, the actor API
-  (`docs/sdd/2026-11-29-actor-api/`), accepted 2026-11-30, folding (`docs/sdd/2026-12-03-folding/`),
-  accepted 2026-12-03, closing notifications elsewhere
-  (`docs/sdd/2026-12-02-closing-notifications-elsewhere/`), accepted 2026-12-03, test messages
+  (`docs/sdd/2026-11-29-actor-api/`), accepted 2026-11-30, test messages
   (`docs/sdd/2026-12-02-test-messages/`), accepted 2026-12-03, and separate releases
   (`docs/sdd/2026-11-22-separate-releases/`), accepted 2026-11-22; SDD check:
   `scripts/check-sdd.sh`, in the "SDD records" gate of `scripts/check.sh`
@@ -176,12 +173,10 @@ index of those docs.
   runs in no automated browser but Chromium, the only one with a fake microphone, so dictation in
   Apple browsers is untested; a PDF attachment's safety in Firefox's viewer and in Apple browsers is
   untested (`SECURITY.md` "Attachments"); Web Push in Apple browsers is untested, the operator
-  having no Apple device; Web Push through Edge on Windows is unaccepted, since on the operator's
-  machine Windows' own push client refused Edge a channel before any request left it, while Chrome
-  on Windows and on Android are accepted; and the browser tests stub the page's push subscription
-  and the notifications it lists, and record what the service worker shows and list and close that,
-  since the headless shell has no push service and shows no notification, so delivery through a real
-  push service, closing a real notification, and a browser's allowance for pushes that leave nothing
+  having no Apple device; and the browser tests stub the page's push subscription and the
+  notifications it lists, and record what the service worker shows and list and close that, since
+  the headless shell has no push service and shows no notification, so delivery through a real push
+  service, closing a real notification, and a browser's allowance for pushes that leave nothing
   showing are checked only on the operator's devices (`docs/live-testing.md`)
 
 ## Process

@@ -68,7 +68,7 @@ const web = {
   turnOnDevice: recentBrowser,
   refreshDevice: browser,
   turnOffDevice: browser,
-  findThreadId: browser,
+  findThreadId: browser, // Old format (agention#218): the old-address lookup.
 } satisfies Record<string, Rule>;
 
 // The rules, by the list an operation belongs to and its name within it:

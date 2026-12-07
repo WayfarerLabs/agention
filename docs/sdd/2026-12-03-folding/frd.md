@@ -165,3 +165,5 @@ Answers in Agention (thread 436 of `agention-claude/agention-claude`, 2026-12-03
    only one, do it with the toggle logic that I specified, else show both on the second row." This
    narrows ruling 6's one button to a head with room for one, and moves the thread list's controls
    from the count row, where ruling 4 placed them, to the head's row.
+8. Closeout, 2026-12-07, in thread 421: "Accept as is" to "Accept folding as done, with the keyboard
+   walk proven in automated Chromium and only the buttons checked on staging?"

@@ -1007,7 +1007,9 @@ title.
 - **The thread lists' filters** take one pull request and one branch by short form on a session's
   list, and up to 50 of each on the operator's. Each keeps the threads whose live messages name an
   entry's key, which are exactly those whose roll-up lists it; the filter, the roll-up and the
-  summary all read the same live mentions (`liveLinks`).
+  summary all read the same live mentions (`liveLinks`). Fifty branches at the longest name make a
+  list's query longer than Node's 16 KiB limit on a request's head, which refuses the request whole;
+  a real list of branches is far shorter.
 
 ### The sweep
 
