@@ -421,16 +421,22 @@ decision, and the draft operations' drivers record no events, by the decision AD
 draft changes nothing anyone else sees. The log stays append-only: its triggers allow only an open
 failure's count to change and only the oldest event, once every sink's cursor has passed it, to be
 removed. Sinks are configured only by `serve` options, none of which takes a secret, and no API key,
-agent or browser can change one; a sink's stderr lines name it by its kind, never its destination,
-and its state in `audit_sinks`, which only the dispatcher writes, keeps a failure's error code,
-never its message. Reads record nothing, the log's own included (A18): reading it is two general
-operations under `audit:read`, which the policy admits to the operator through a passkey or a key
-and never to an agent, and each read of the events walks the index its leading filter names, never
-the whole log. Look for a write without its `recordAudit`, an event recorded outside its change's
-transaction, an input field that could carry text a client chose or a secret, a failure recorded
-before its budget is spent or twice, a sink that can block a write, a delivery that can skip or
-reorder events, a sink's message or destination reaching `audit_sinks` or an answer, and a read of
-the log a session can reach or that writes.
+agent or browser can change one; a network sink's credentials come from the environment only, as the
+OTLP sink's headers come from `AGENTION_AUDIT_OTLP_HEADERS`, kept in memory alone; a sink's stderr
+lines name it by its kind, never its destination, and its state in `audit_sinks`, which only the
+dispatcher writes, keeps a failure's class and its error code or HTTP status, never its message. The
+OTLP sink's URL passes the transcription provider's base URL rule, and its requests follow no
+redirect and time out; it retries only what OTLP calls retryable, with a backoff and `Retry-After`,
+halves a batch on a 413, and pauses on every other refusal, keeping its cursor and events, until the
+next start (`apps/server/src/audit/sinks/otlp.ts`, `sortAnswer`). Reads record nothing, the log's
+own included (A18): reading it is two general operations under `audit:read`, which the policy admits
+to the operator through a passkey or a key and never to an agent, and each read of the events walks
+the index its leading filter names, never the whole log. Look for a write without its `recordAudit`,
+an event recorded outside its change's transaction, an input field that could carry text a client
+chose or a secret, a failure recorded before its budget is spent or twice, a sink that can block a
+write, a delivery that can skip or reorder events, a refused delivery sent again in a loop or
+skipped, a sink's message, destination, or headers reaching `audit_sinks`, a stderr line, or an
+answer, and a read of the log a session can reach or that writes.
 
 ## A21. Web Push to the operator
 

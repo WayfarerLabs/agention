@@ -12,7 +12,7 @@ This page says how to call it. Every operation, with its scope, parameters and a
 
 The general API is at your origin under `/api/`.
 
-- **Every request states the version** your program speaks, in the header `Agention-API: 11`, and
+- **Every request states the version** your program speaks, in the header `Agention-API: 12`, and
   every answer states the version the server speaks in the same header. A request stating none, or a
   version the server does not serve, is refused as `unsupported_version`, status 400, before the
   server reads its body or runs any operation, naming the versions it serves.
@@ -38,7 +38,8 @@ The general API is at your origin under `/api/`.
   by a maintainer's decision, leaving out of an older version's answers the fields added after it. A
   program written against version 10 so keeps working when the server is upgraded, for as long as
   the server serves version 10. Version 11 added the test messages an agent's session schedules to
-  itself, which no key ever sees.
+  itself, which no key ever sees, and version 12 the audit log's OTLP sink and the class and status
+  of each sink's failure.
 - **A message says how it was written.** Each message answers its `method`, `passkey` for one you
   typed in the web UI, `api_key` for one a program wrote with a key, and `signed_request` for an
   agent's, and leaves it out for one written before Agention recorded it. Its `authority`, for now,
@@ -65,7 +66,7 @@ you can read so it stays out of your shell's history:
 ```bash
 origin=https://agention.example.com
 key="$(cat ~/.config/my-tool/agention-key)"
-auth() { printf 'Authorization: Bearer %s\nAgention-API: 11\n' "$key"; }
+auth() { printf 'Authorization: Bearer %s\nAgention-API: 12\n' "$key"; }
 curl -sS -H @<(auth) "$origin/api/sessions"
 curl -sS -H @<(auth) "$origin/api/wait?wait=25"
 ```
@@ -161,10 +162,13 @@ curl -sS -H @<(auth) "$origin/api/audit/events?outcome=failure&before=1200"
 ```
 
 The first answers how each sink is delivering the log: how many events it is behind, when it last
-delivered, and, while it fails, since when and the error's code, such as `ENOSPC`. The second
-answers the newest 50 events made with API key 7, and the third the failures before the event whose
-`seq` is 1200. Each event carries its `seq`, `time`, `action`, `outcome` and `credential`, beside
-`event`, the OCSF object the sinks deliver.
+delivered, and, while it fails, since when, and its last failure's class, `retryable` or `refused`,
+with the error's code, such as `ENOSPC`, or the HTTP status its destination answered. A sink whose
+last failure is `refused` is paused: its destination refused a delivery for good, and it sends
+nothing more until the server starts again. The second answers the newest 50 events made with API
+key 7, and the third the failures before the event whose `seq` is 1200. Each event carries its
+`seq`, `time`, `action`, `outcome` and `credential`, beside `event`, the OCSF object the sinks
+deliver.
 
 - **Pages go newest first.** Ask for the next one with `before` set to the last event's `seq`; a
   page shorter than its `limit`, 50 unless you give one up to 100, is the last.
@@ -183,7 +187,7 @@ everything else stays as it was.
 
 | Operator API version 2                                                      | General API                                                                                                          |
 | --------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| `https://<origin>/api/operator/v2/<path>`                                   | `https://<origin>/api/<path>`, with `Agention-API: 11`                                                               |
+| `https://<origin>/api/operator/v2/<path>`                                   | `https://<origin>/api/<path>`, with `Agention-API: 12`                                                               |
 | `GET /api/operator`, the versions served                                    | the `Agention-API` header every answer states                                                                        |
 | every operation but those below                                             | the same name, path, scope and body                                                                                  |
 | an operation's `operationId` in the OpenAPI document, `operatorListThreads` | `apiListThreads`: the prefix is `api`                                                                                |
