@@ -166,17 +166,34 @@ export function saveOnLeaving(
 // or session; failing otherwise, it stays for the next retry. It holds the
 // key's take lock throughout, as taking a copy over does (CopyPlace.takeGone),
 // so no page takes a copy while its save is on its way, to send from the
-// revision that save is moving on from.
-export function saveCopy(key: DraftKey, page: string, csrf: string | undefined): Promise<void> {
+// revision that save is moving on from. It answers with what the server
+// holds as it last found it (ServerHeld), or nothing where it read nothing,
+// found no such thread or session, or lost a save's answer, so the page that
+// went can remove the uploads it took out of its draft once no saved draft
+// names them.
+export function saveCopy(
+  key: DraftKey,
+  page: string,
+  csrf: string | undefined,
+): Promise<ServerHeld> {
   return whileTaking(key, () => saveTaken(key, page, csrf));
 }
 
-async function saveTaken(key: DraftKey, page: string, csrf: string | undefined): Promise<void> {
+// ServerHeld is the draft a key's server held when last found, the draft
+// itself absent where none was live, or undefined where that is not known.
+export type ServerHeld = { draft: AnyDraft | undefined } | undefined;
+
+async function saveTaken(
+  key: DraftKey,
+  page: string,
+  csrf: string | undefined,
+): Promise<ServerHeld> {
   const copy = readCopy(key, page);
   if (copy === undefined) {
-    return;
+    return undefined;
   }
   let held = copy;
+  let found: ServerHeld;
   const settle = () => forgetCopy(key, page, held);
   // toSave reads the server's draft and gives the copy worth saving, if any:
   // the copy goes when the two hold the same and it names no sends, or the
@@ -198,6 +215,7 @@ async function saveTaken(key: DraftKey, page: string, csrf: string | undefined):
       }
       return undefined;
     }
+    found = { draft: read.live ? read.draft : undefined };
     if (sentFrom(held, read)) {
       const left = leftAfterSend(held.draft, held.sent);
       if (isEmptyDraft(left)) {
@@ -249,21 +267,29 @@ async function saveTaken(key: DraftKey, page: string, csrf: string | undefined):
   };
   const saving = await toSave();
   if (saving === undefined) {
-    return;
+    return found;
   }
   const outcome = await saveDraft(key, saving.base, saving.draft, csrf, saving.sends);
   if (outcome.kind === "saved") {
     settle();
+    return { draft: saving.draft };
   } else if (outcome.kind === "refused" && outcome.failure.code === "not_found") {
     settle();
+  } else if (outcome.kind === "refused") {
+    // Refused, the save changed nothing, so the read still stands.
+    return found;
   } else if (outcome.kind === "conflict") {
+    // The server moved past the first read, so only the next one counts.
+    found = undefined;
     await toSave();
+    return found;
   } else if (outcome.kind === "failed" && sameCopy(readCopy(key, page), held)) {
     // A save with no answer may have landed all the same, so the copy names
     // it among its saves in doubt, as a page's own copy does.
     const maybeSaved = [...(held.maybeSaved ?? []), saving.draft].slice(-maxMaybeSaved);
     keepCopy(key, page, { ...held, at: Date.now(), maybeSaved }, signOutMark());
   }
+  return undefined;
 }
 
 // spentRefusal says whether a send was refused because a save kept its words

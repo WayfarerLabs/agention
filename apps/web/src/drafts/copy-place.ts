@@ -11,7 +11,7 @@ import {
   signOutMark,
 } from "./device.ts";
 import { goneCopies, holdPage, newPageId, whileTaking } from "./pages.ts";
-import { sameDraft, saveCopy } from "./sync.ts";
+import { sameDraft, saveCopy, type ServerHeld } from "./sync.ts";
 
 // copyOf builds the copy of a page's draft that it keeps now. It records the
 // revision the draft builds on; after sends of its words that may not have
@@ -125,8 +125,9 @@ export class CopyPlace {
     });
   }
 
-  // saveGone saves this page's copy after the page has gone (saveCopy).
-  saveGone(csrf: string | undefined): Promise<void> {
+  // saveGone saves this page's copy after the page has gone, answering with
+  // what the server holds as it last found it (saveCopy).
+  saveGone(csrf: string | undefined): Promise<ServerHeld> {
     return saveCopy(this.#key, this.page, csrf);
   }
 }
