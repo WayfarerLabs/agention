@@ -59,6 +59,14 @@ interface KeptDraft {
 
 const Context = createContext<KeptDraft | undefined>(undefined);
 
+// Whether the notice shows, which the thread page's reading leaves out of
+// the screen while it does (seen.ts), since it lies over the messages.
+const Shown = createContext(false);
+
+export function useKeptDraftShown(): boolean {
+  return useContext(Shown);
+}
+
 // useKeptDraft gives the notice's controls to the new-thread sheet and to
 // what opens it.
 export function useKeptDraft(): KeptDraft {
@@ -85,7 +93,7 @@ export function KeptDraftProvider({ children }: { children: ReactNode }) {
   const controls = useMemo(() => ({ keep, clear }), [keep, clear]);
   return (
     <Context.Provider value={controls}>
-      {children}
+      <Shown.Provider value={shown !== undefined}>{children}</Shown.Provider>
       {shown !== undefined && (
         <KeptDraftNotice agent={shown.agent} session={shown.session} onDone={clear} />
       )}

@@ -3251,19 +3251,20 @@ draft was written against, its `basis` (`useHold`, `src/views/thread/hold.ts`).
 
 The thread page reads only what the operator has seen (`useSeen`, `src/views/thread/seen.ts`). Each
 message ends with an empty marker after any folded part of it, and one `IntersectionObserver` over
-the viewport watches them all, its margins leaving out the banner stuck at the top of the screen and
-the thread's bar while it floats over the messages, rebuilt as either's height changes or it rests.
-A message is seen once its marker has been on screen for a second while the page is visible and has
-focus, and the operator's input (`wheel`, `touchstart`, `touchmove`, `keydown`, `pointerdown`, never
-`scroll`) reached it there, or reached it on the page at most half a second before it came on
-screen, as the scroll a wheel turn starts. The read mark moves through the unbroken run of seen
-messages after the operator's read and archive marks, through `useReading` (`src/data.ts`), which
-also sends, as a view goes, what it read since its last mark. Acting reads too: a send through the
-message it writes, Mark read through the newest message shown, and each way of archiving from the
-page through the message it archives through, in the one request the list's **Mark read and
-archive** sends (`read_and_archive`), which archives and reads in one transaction, or keeps the
-thread as it is while an ask open to the operator sits at or before that message. A session's log
-keeps reading what it shows.
+the viewport watches them all, its margins leaving out the banner stuck at the top of the screen,
+the thread's bar while it floats over the messages, and the kept draft's notice while it shows above
+them, rebuilt as any of them changes height, rests, comes, or goes. A message is seen once its
+marker has been on screen for a second while the page is visible and has focus, and the operator's
+input (`wheel`, `touchstart`, `touchmove`, `keydown`, `pointerdown`, never `scroll`) reached it
+there, or reached it on the page at most half a second before it came on screen, as the scroll a
+wheel turn starts. The read mark moves through the unbroken run of seen messages after the
+operator's read and archive marks, through `useReading` (`src/data.ts`), which also sends, as a view
+goes, what it read since its last mark. Acting reads too: a send through the message it writes, Mark
+read through the newest message shown, and each way of archiving from the page through the message
+it archives through, in the one request the list's **Mark read and archive** sends
+(`read_and_archive`), which archives and reads in one transaction, or keeps the thread as it is
+while an ask open to the operator sits at or before that message. A session's log keeps reading what
+it shows.
 
 The operator's read mark is what agents and the operator's programs see as how far the operator has
 read, the audience's `read_through` among a thread's participants on the general API, so its

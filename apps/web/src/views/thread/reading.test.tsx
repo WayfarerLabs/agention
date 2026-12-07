@@ -3,7 +3,13 @@
 import type { ThreadDraft } from "@wayfarerlabs/agention-api";
 import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { message, participants, threadSummary } from "../../test-support.tsx";
+import {
+  message,
+  noGroupsOrTags,
+  participants,
+  sessionSummary,
+  threadSummary,
+} from "../../test-support.tsx";
 import { endOf, rootMargin, see, show, showMessages } from "../../test-screen.ts";
 import { seenAfter } from "./seen.ts";
 import { path, range, type State, ThreadPageTest } from "./thread-test-support.tsx";
@@ -120,6 +126,51 @@ describe("reading a thread", () => {
     // Resting in its place, as while a text field has focus, it hides nothing.
     bar.style.position = "static";
     fireEvent.focusOut(document.body);
+    await waitFor(() => expect(rootMargin()).toBe("-0px 0px -0px 0px"));
+  });
+
+  it("leaves out of the screen the notice a closed new-thread sheet leaves over the messages", async () => {
+    await page.open(log(1, 0));
+    page.api.on("GET", "/sessions", {
+      body: {
+        agents: [{ agent: "builder", tags: [], sessions: [sessionSummary()], truncated: false }],
+      },
+    });
+    page.api.on("GET", "/groups-and-tags", { body: noGroupsOrTags });
+    page.api.keepDraft("s.builder/main", {
+      title: "The plan",
+      text: "",
+      detail: "",
+      files: [],
+      pull_requests: [],
+      branches: [],
+    });
+    fireEvent.click(screen.getByRole("button", { name: "New thread on a session" }));
+    const picker = await screen.findByRole("dialog", { name: "New thread on a session" });
+    fireEvent.click((await within(picker).findAllByRole("option"))[0] as HTMLElement);
+    const sheet = await screen.findByRole("dialog", { name: "New thread" });
+    await waitFor(() =>
+      expect(within(sheet).getByLabelText<HTMLInputElement>("Title").value).toBe("The plan"),
+    );
+    fireEvent.click(within(sheet).getByRole("button", { name: "Close" }));
+    const notice = await waitFor(() => {
+      const shown = document.querySelector<HTMLElement>(".kept-draft");
+      expect(shown).not.toBeNull();
+      return shown!;
+    });
+    // From the notice's top to the foot of the screen is out of it.
+    notice.getBoundingClientRect = () =>
+      new DOMRect(0, document.documentElement.clientHeight - 90, 300, 60);
+    fireEvent.focusIn(document.body);
+    await waitFor(() => expect(rootMargin()).toBe("-0px 0px -90px 0px"));
+    // A bar beneath it growing lifts it, which the root's style says.
+    notice.getBoundingClientRect = () =>
+      new DOMRect(0, document.documentElement.clientHeight - 130, 300, 60);
+    document.documentElement.style.setProperty("--list-bar-height", "40px");
+    await waitFor(() => expect(rootMargin()).toBe("-0px 0px -130px 0px"));
+    document.documentElement.style.removeProperty("--list-bar-height");
+    // Gone, it hides nothing.
+    fireEvent.click(within(notice).getByRole("button", { name: "Dismiss" }));
     await waitFor(() => expect(rootMargin()).toBe("-0px 0px -0px 0px"));
   });
 
