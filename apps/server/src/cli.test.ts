@@ -417,7 +417,7 @@ describe("agention serve and passkey-link", () => {
   it("leaves the name unset when a start fails before serving", async () => {
     const failed = await onBusyPort("--name", "Typo");
     expect(failed.code).toBe(1);
-    expect(failed.stderr).toContain("cannot listen");
+    expect(failed.stderr).toContain("EADDRINUSE");
     expect(storedNameOf()).toBeUndefined();
     expect(await start("--name", "Right")).toBe(0);
     expect(storedNameOf()).toBe("Right");
