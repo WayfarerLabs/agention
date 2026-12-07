@@ -535,7 +535,10 @@ A pull request should:
 Maintainers release from `main`, and only CI publishes:
 
 1. Changes land on `main` with Conventional Commit messages, and release-please keeps a release pull
-   request open that sets the next version everywhere it appears and writes its changelog entry.
+   request open that sets the next version everywhere it appears and writes its changelog entry. Its
+   workflow runs one at a time, and each run rewrites the pull request even when its notes are
+   unchanged, so once the runs after quick merges finish, the release pull request holds main as the
+   last of them left it, with only the versions and the changelog changed.
 2. Merging the release pull request tags its commit `vX.Y.Z` and publishes the GitHub release. That
    merge is a release's human approval; CI publishes with no further step.
 3. The tag starts [`release.yml`](.github/workflows/release.yml). Its build job refuses a tag that
