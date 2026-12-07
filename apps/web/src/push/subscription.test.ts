@@ -222,6 +222,55 @@ describe("the browser's subscription", () => {
       expect(held.subscription).toBe(newSub);
       expect(held.unsubscribed).toBe(0);
     });
+
+    it("does not stop a new subscription created while the initial notifications read was in flight", async () => {
+      keepDeviceNotifications({ state: "on" });
+      held.subscription = null;
+      const freshSub = subscription(serverKey, "https://fcm.googleapis.com/fcm/send/fresh");
+      api.on("GET", "/notifications", () => {
+        // Browser had dropped the subscription at startup, and the operator turned
+        // notifications on again while the initial GET /notifications was delayed.
+        held.subscription = freshSub;
+        return {
+          body: { enabled: true, public_key: serverPublicKey, devices: [] },
+        };
+      });
+      await refreshDevice("token");
+      expect(readDeviceNotifications()).toEqual({ state: "on" });
+      expect(held.subscription).toBe(freshSub);
+      expect(held.unsubscribed).toBe(0);
+    });
+
+    it("tears down only the inspected subscription and skips stopping if operator intent changes during teardown", async () => {
+      keepDeviceNotifications({ state: "on" });
+      let unsubscribedOld = 0;
+      const newSub = subscription(serverKey, "https://fcm.googleapis.com/fcm/send/replacement");
+      const oldSub = {
+        endpoint: "https://fcm.googleapis.com/fcm/send/old",
+        options: { applicationServerKey: serverKey },
+        toJSON: () => ({
+          endpoint: "https://fcm.googleapis.com/fcm/send/old",
+          keys: { p256dh: "p", auth: "a" },
+        }),
+        unsubscribe: async () => {
+          unsubscribedOld++;
+          // While oldSub is being unsubscribed, operator intent changes and a
+          // replacement subscription takes its place.
+          held.subscription = null;
+          await turnOff(undefined, "token");
+          held.subscription = newSub;
+          keepDeviceNotifications({ state: "on" });
+          return true;
+        },
+      } as unknown as PushSubscription;
+      held.subscription = oldSub;
+      api.on("POST", "/notifications/devices/refresh", failure("not_found", "device not found"));
+      await refreshDevice("token");
+      expect(unsubscribedOld).toBe(1);
+      expect(held.unsubscribed).toBe(0);
+      expect(readDeviceNotifications()).toEqual({ state: "on" });
+      expect(held.subscription).toBe(newSub);
+    });
   });
 
   describe("turnOn", () => {

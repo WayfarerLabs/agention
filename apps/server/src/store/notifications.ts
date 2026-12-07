@@ -505,14 +505,11 @@ export function checkNotification(
     }
     const close = () => {
       if (notified != null) {
-        if (count > 0) {
-          closeNotified(store, { operator, threadId: message.threadId, seq: notified });
-        } else {
-          db.prepare(
-            `UPDATE thread_marks SET notified_seq = NULL
-             WHERE actor_id = ? AND thread_id = ? AND notified_seq = ?`,
-          ).run(operator, message.threadId, notified);
-        }
+        closeNotified(
+          store,
+          { operator, threadId: message.threadId, seq: notified },
+          { notify: count > 0 },
+        );
       }
       return undefined;
     };

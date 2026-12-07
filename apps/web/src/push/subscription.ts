@@ -228,6 +228,7 @@ export async function turnOn(publicKey: string, csrf: string | undefined): Promi
     throw failure;
   }
   keepDeviceNotifications({ state: "on" });
+  intent++;
   return device;
 }
 
@@ -315,6 +316,7 @@ export async function turnOff(device: PushDevice | undefined, csrf: string | und
       }
     }
   }
+  intent++;
   await unsubscribeHere();
   keepDeviceNotifications({ state: "off" });
 }
@@ -322,27 +324,47 @@ export async function turnOff(device: PushDevice | undefined, csrf: string | und
 // forgetNotificationsHere ends this device's notifications in the browser as
 // it signs out, which the server's sign-out ends there.
 export function forgetNotificationsHere(): void {
+  intent++;
   keepDeviceNotifications({ state: "off" });
   void unsubscribeHere();
 }
+
+// Monotonic counter bumped whenever the operator turns notifications on or off
+// or signs out, so an in-flight background refresh never overwrites later
+// operator intent.
+let intent = 0;
+
+const stillExpected = (expectedIntent: number): boolean =>
+  intent === expectedIntent && readDeviceNotifications().state === "on";
 
 const endpointOf = (subscription: PushSubscription | undefined): string | undefined =>
   subscription?.toJSON().endpoint ?? subscription?.endpoint;
 
 // stop records that this device's notifications stopped, and why, ending the
-// browser's subscription, unless the operator changed them meanwhile (or
-// replaced the subscription with a different endpoint).
-async function stop(why: StopReason, expectedEndpoint?: string): Promise<void> {
-  if (readDeviceNotifications().state !== "on") {
+// inspected browser subscription, unless the operator changed notifications
+// meanwhile or a different subscription (including a newly created one after
+// an initially absent lookup) is now held.
+async function stop(
+  why: StopReason,
+  expected: { intent: number; endpoint: string | undefined },
+): Promise<void> {
+  if (!stillExpected(expected.intent)) {
     return;
   }
-  if (expectedEndpoint !== undefined) {
-    const current = await heldSubscription();
-    if (endpointOf(current?.subscription) !== expectedEndpoint) {
-      return;
+  const current = await heldSubscription();
+  if (!stillExpected(expected.intent) || endpointOf(current?.subscription) !== expected.endpoint) {
+    return;
+  }
+  if (current !== undefined) {
+    try {
+      await current.subscription.unsubscribe();
+    } catch {
+      // Nothing more to do here: the server sends to it no more.
     }
   }
-  await unsubscribeHere();
+  if (!stillExpected(expected.intent)) {
+    return;
+  }
   keepDeviceNotifications({ state: "stopped", why });
 }
 
@@ -359,16 +381,17 @@ export async function refreshDevice(csrf: string | undefined): Promise<void> {
   if (readDeviceNotifications().state !== "on" || !pushSupported()) {
     return;
   }
+  const started = intent;
   const held = await heldSubscription();
   const heldEndpoint = endpointOf(held?.subscription);
   const { public_key } = await loadNotifications();
   if (held === undefined || !underKey(held.subscription, public_key)) {
-    await stop("dropped", heldEndpoint);
+    await stop("dropped", { intent: started, endpoint: heldEndpoint });
     return;
   }
   const body = await subscriptionInput(held.subscription, held.registration, refreshAnswerWait);
   if (
-    readDeviceNotifications().state !== "on" ||
+    !stillExpected(started) ||
     endpointOf((await heldSubscription())?.subscription) !== heldEndpoint
   ) {
     return;
@@ -380,7 +403,7 @@ export async function refreshDevice(csrf: string | undefined): Promise<void> {
     });
   } catch (failure) {
     if (failure instanceof ApiFailure && failure.code === "not_found") {
-      await stop("removed", heldEndpoint);
+      await stop("removed", { intent: started, endpoint: heldEndpoint });
       return;
     }
     throw failure;
