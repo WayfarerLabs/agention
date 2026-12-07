@@ -105,6 +105,51 @@ describe("a holder gone", () => {
     expect(dropped.flat()).toEqual([upload]);
   });
 
+  it("drops a removed upload once the save it makes as the page goes lands", async () => {
+    const { dropped, letGo } = await savedThenRemoved();
+    letGo();
+    holder.stop();
+    await waitFor(() => expect(api.drafts.get(key)?.draft?.files).toEqual([]));
+    await waitFor(() => expect(dropped.flat()).toEqual([upload]));
+  });
+
+  it("drops a removed upload the server holds no longer, found as the page goes", async () => {
+    const { dropped, letGo } = await savedThenRemoved();
+    // The save without it lands, but its answer is lost.
+    const saves = api.callsTo("POST", "/t/41/draft").length;
+    api.on("POST", "/t/41/draft", (call) => {
+      api.keepDraft(key, (call.body as { draft: ThreadDraft }).draft);
+      return Promise.reject(new TypeError("Failed to fetch"));
+    });
+    await waitFor(() => expect(api.callsTo("POST", "/t/41/draft")).toHaveLength(saves + 1), {
+      timeout: 4000,
+    });
+    letGo();
+    holder.stop();
+    await waitFor(() => expect(dropped.flat()).toEqual([upload]));
+  });
+
+  it("keeps a removed upload while the server may hold a newer draft naming it", async () => {
+    const { dropped, letGo } = await savedThenRemoved();
+    // The going save reads a draft without it, a save naming it lands since,
+    // so the going save conflicts, and the read after that fails.
+    let reads = 0;
+    api.on("GET", "/t/41/draft", () => {
+      reads += 1;
+      return reads === 1
+        ? { body: { ...api.standing(key), draft: reply() } }
+        : Promise.reject(new TypeError("Failed to fetch"));
+    });
+    api.on("POST", "/t/41/draft", () =>
+      failure("conflict", "stale revision", { field: "revision" }),
+    );
+    letGo();
+    holder.stop();
+    await waitFor(() => expect(reads).toBe(2));
+    await settle();
+    expect(dropped.flat()).toEqual([]);
+  });
+
   it("keeps no copy, after an answer it awaited, once another page has taken its words up", async () => {
     const answer = held();
     api.on("POST", "/t/41/draft/discard", async () => {

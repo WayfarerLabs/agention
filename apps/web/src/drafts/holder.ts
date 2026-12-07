@@ -265,8 +265,19 @@ export class DraftHolder<D extends AnyDraft> {
       each();
     }
     if (dirty && !this.#holding) {
-      void saving.then(() => this.#place.saveGone(this.#csrf()));
+      void saving.then(() => this.#saveGone());
     }
+  }
+
+  // #saveGone saves the copy of a page that went (CopyPlace.saveGone), and
+  // drops what the page removed from its draft once the server is found
+  // holding no draft that names it, as a live page's save does.
+  #saveGone(): void {
+    void this.#place.saveGone(this.#csrf()).then((found) => {
+      if (found !== undefined) {
+        this.#out.held(found.draft ?? this.#empty());
+      }
+    });
   }
 
   // Whether the page holds its saves: in a conflict, until the operator
@@ -449,8 +460,8 @@ export class DraftHolder<D extends AnyDraft> {
   }
 
   // removeWhenSaved removes an upload the page dropped from its draft once
-  // the server holds the draft without it, so no saved draft names an upload
-  // already gone.
+  // the server holds the draft without it, so no draft this page saves names
+  // an upload it removed.
   removeWhenSaved(upload: string): void {
     this.#out.removing.add(upload);
   }
@@ -560,7 +571,7 @@ export class DraftHolder<D extends AnyDraft> {
     if (this.#dirty) {
       if (this.#stopped) {
         if (this.#keepCopy() && !this.#holding) {
-          void this.#place.saveGone(this.#csrf());
+          this.#saveGone();
         }
         return;
       }
@@ -903,7 +914,7 @@ export class DraftHolder<D extends AnyDraft> {
     if (isEmptyDraft(this.#state.draft)) {
       this.#forgetCopy(this.#empty());
     } else if (this.#keepCopy()) {
-      void this.#place.saveGone(this.#csrf());
+      this.#saveGone();
     }
   }
 
@@ -929,7 +940,7 @@ export class DraftHolder<D extends AnyDraft> {
     }
     if (this.#stopped) {
       if (this.#dirty && this.#keepCopy()) {
-        void this.#place.saveGone(this.#csrf());
+        this.#saveGone();
       }
       return;
     }
@@ -999,14 +1010,14 @@ export class DraftHolder<D extends AnyDraft> {
       }
       this.#end("discard");
       if (this.#stopped && this.#dirty && this.#keepCopy()) {
-        void this.#place.saveGone(this.#csrf());
+        this.#saveGone();
       }
       return "conflict";
     }
     this.#end("discard");
     if (this.#stopped) {
       if (this.#dirty && this.#keepCopy()) {
-        void this.#place.saveGone(this.#csrf());
+        this.#saveGone();
       }
       return "failed";
     }
@@ -1032,7 +1043,7 @@ export class DraftHolder<D extends AnyDraft> {
       this.#out.dropped(removing);
       if (this.#stopped) {
         if (this.#keepCopy()) {
-          void this.#place.saveGone(this.#csrf());
+          this.#saveGone();
         }
         return;
       }
