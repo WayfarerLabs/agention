@@ -1654,7 +1654,10 @@ server longer.
 `POST /s/:agent/:session/uploads/:upload/remove` removes one of the writer's own completed uploads
 that no message names, uploaded in that session, with its bytes, so it stops counting against the
 writer's pending limits at once. Any other reference, another writer's, another session's, one
-attached or one still arriving, is `not_found`, as for a reference that names nothing.
+attached, one still arriving, or one a live draft of the writer's still names, is `not_found`, as
+for a reference that names nothing. A page removes an upload once the draft it held no longer names
+it, but another page or device can have saved it back into the draft meanwhile, so the server keeps
+it while any live draft names it.
 
 An upload still arriving has not yet answered with its reference; ending its request stops it, and
 the server removes what arrived. The web UI's **Remove** calls it for an uploaded file; the bridge
@@ -1716,18 +1719,18 @@ security headers, the general API's version on the general API included.
 
 #### Refusals on bodies and files
 
-| Situation                                                     | Code            | Status |
-| ------------------------------------------------------------- | --------------- | ------ |
-| A body sent chunked                                           | `invalid_input` | 411    |
-| A body over its bound, an upload's over 100 MiB               | `invalid_input` | 413    |
-| A body that stopped arriving, or took over 30 seconds         | `invalid_input` | 408    |
-| Pending uploads at their limit, by count or bytes             | `invalid_input` | 400    |
-| An upload's bytes not numbering its `Content-Length`          | `invalid_input` | 400    |
-| A message's `attachments` refused                             | `invalid_input` | 400    |
-| The disk under the free-space floor                           | `storage_full`  | 507    |
-| An unknown thread, message or name, or a file's missing bytes | `not_found`     | 404    |
-| An upload to remove that is not the writer's pending one      | `not_found`     | 404    |
-| A range outside the file                                      | `invalid_input` | 416    |
+| Situation                                                                                            | Code            | Status |
+| ---------------------------------------------------------------------------------------------------- | --------------- | ------ |
+| A body sent chunked                                                                                  | `invalid_input` | 411    |
+| A body over its bound, an upload's over 100 MiB                                                      | `invalid_input` | 413    |
+| A body that stopped arriving, or took over 30 seconds                                                | `invalid_input` | 408    |
+| Pending uploads at their limit, by count or bytes                                                    | `invalid_input` | 400    |
+| An upload's bytes not numbering its `Content-Length`                                                 | `invalid_input` | 400    |
+| A message's `attachments` refused                                                                    | `invalid_input` | 400    |
+| The disk under the free-space floor                                                                  | `storage_full`  | 507    |
+| An unknown thread, message or name, or a file's missing bytes                                        | `not_found`     | 404    |
+| An upload to remove that is not the writer's pending one, or that a live draft of the writer's names | `not_found`     | 404    |
+| A range outside the file                                                                             | `invalid_input` | 416    |
 
 ## API documentation
 

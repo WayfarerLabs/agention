@@ -378,7 +378,8 @@ export function useDraftFiles(
   );
 
   // A removal that fails leaves the upload to expire, and says nothing: the
-  // server refuses one a message attached, or one already gone, as not found.
+  // server refuses one a message attached, one a draft still names, or one
+  // already gone, as not found.
   const removeUpload = useCallback(
     (upload: string) => {
       request("POST", sessionPath(target.agent, target.session, `/uploads/${upload}/remove`), {
