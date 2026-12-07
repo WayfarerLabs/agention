@@ -32,9 +32,10 @@ import type { Selection } from "./selection.tsx";
 // labelled with how many threads the filters keep, its name going on to say
 // what it selects, so the name begins with the words it shows, with, once every
 // thread shown is selected while the list holds more, the offer to select
-// all of them, or to go back to those shown, in a region that announces it,
-// above the list's first thread. The checkbox stands in the place the list
-// gives it at the end of the chips' row (at), so it takes no row of its own.
+// all of them, or to go back to those shown while any is, in a region that
+// announces it, above the list's first thread. The checkbox stands in the
+// place the list gives it at the end of the chips' row (at), so it takes no
+// row of its own.
 // While the list loads, the place holds the count (count) with the
 // checkbox's room unseen, so the row stands still as the list arrives; a list
 // with no rows shows the count alone. While every row is under a folded
@@ -116,9 +117,18 @@ export function SelectHead({
       {everything ? (
         <p>
           All {plural(total, "thread")} that match are selected.{" "}
-          <button type="button" className="link" onClick={() => selection.selectEverything(false)}>
-            Select only the {shown} shown
-          </button>
+          {/* With every header folded, none is shown to go back to. The
+              link keeps its place among the paragraph's children, so the one
+              offering to select all that match turns into it, keeping focus. */}
+          {shown > 0 && (
+            <button
+              type="button"
+              className="link"
+              onClick={() => selection.selectEverything(false)}
+            >
+              Select only the {shown} shown
+            </button>
+          )}
         </p>
       ) : (
         wholePage &&
