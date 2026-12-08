@@ -12,8 +12,7 @@ index of those docs.
   (`docs/sdd/2026-11-24-audit-log/`), accepted 2026-11-25, thread numbers
   (`docs/sdd/2026-11-29-thread-numbers/`), accepted 2026-11-29, drafts and live threads
   (`docs/sdd/2026-11-29-drafts-and-live-threads/`), accepted 2026-11-30, the actor API
-  (`docs/sdd/2026-11-29-actor-api/`), accepted 2026-11-30, test messages
-  (`docs/sdd/2026-12-02-test-messages/`), accepted 2026-12-03, and separate releases
+  (`docs/sdd/2026-11-29-actor-api/`), accepted 2026-11-30, and separate releases
   (`docs/sdd/2026-11-22-separate-releases/`), accepted 2026-11-22; SDD check:
   `scripts/check-sdd.sh`, in the "SDD records" gate of `scripts/check.sh`
 

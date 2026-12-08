@@ -1,6 +1,6 @@
 # Test messages: High-Level Architecture
 
-- Status: Draft
+- Status: Built in #263, 2026-12-04.
 - Date: 2026-12-02
 - Requirements: [frd.md](frd.md); plan: [plan.md](plan.md)
 - Ownership: the effort lead
