@@ -455,6 +455,24 @@ export class FakeUpload {
   }
 }
 
+// fileDrag gives what a drag of files from the device carries, as a drag
+// event's init: its files, and an item for each, telling folders apart as
+// the browser does. jsdom has no DataTransfer.
+export function fileDrag(files: readonly File[], folders: readonly File[] = []) {
+  return {
+    dataTransfer: {
+      types: ["Files"],
+      files,
+      items: files.map((file) => ({
+        kind: "file",
+        getAsFile: () => file,
+        webkitGetAsEntry: () => ({ isDirectory: folders.includes(file) }),
+      })),
+      dropEffect: "none",
+    },
+  };
+}
+
 // installUploads stands in for XMLHttpRequest, recording each request sent.
 export function installUploads(): FakeUpload[] {
   const sent: FakeUpload[] = [];

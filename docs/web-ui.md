@@ -462,9 +462,10 @@ first release more than 30 days after the one that numbered them.
   shows a check for a moment once the message is copied. Where the browser refuses the clipboard,
   the message says so, and you can select the text to copy it by hand. Each code block in a message
   has a copy button of its own, as [Markdown and diagrams](#markdown-and-diagrams) describes.
-- A message's files show under it, and **Attach** beside **Send** adds yours, as
-  [Attachments](operator-guide.md#attachments) describes. While the thread's current messages carry
-  any, its head holds **Files**, folded, with how many there are and the space they take.
+- A message's files show under it, and **Attach** beside **Send**, a pasted image, or files dropped
+  anywhere on the thread add yours, as [Attachments](operator-guide.md#attachments) describes. While
+  the thread's current messages carry any, its head holds **Files**, folded, with how many there are
+  and the space they take.
 - The GitHub pull requests and branches a message is about show on one short line under its text,
   beside an icon of two lines merging into one: one by its short form, `owner/name#135` for a pull
   request or `owner/name:branch` for a branch; two or more as a count, such as **2 pull requests, 1
@@ -852,39 +853,39 @@ a session.
   the session has now; and **Revoke** for each of the session's credentials, which asks once more.
   **New thread** opens a sheet for a title, the message, its details, its files, and the pull
   requests and branches it is about, as a thread's composer takes them: **Attach** at the sheet's
-  foot, or a pasted image, adds files, the button beside it adds pull requests and branches as the
-  composer's does, and while [voice](operator-guide.md#voice) is on, **Dictate** puts what you say
-  in the box you were last in. The first message needs text, a file, a pull request, or a branch.
-  **Send** waits for the files to upload, and for a recording until its text is in or you discard
-  it, then starts the thread and opens it; while it is on its way the sheet stays as it is, though a
-  phone's second back gesture leaves it, the start going on as when you leave any other way. A
-  recording holds the sheet open too: **Close**, `Esc`, and a phone's back gesture, however often,
-  wait until its text is in or you discard it, so closing it never drops what you said; leaving the
-  sheet any other way, as Back does, discards a recording, as leaving a thread does. The server
-  keeps what the sheet holds as the session's new thread draft, one for each session, saved as a
-  thread's draft is and saying so the same way, so **Close**, or leaving the sheet any other way,
-  keeps it, files, pull requests, and branches included, and the session's row shows a pencil while
-  it waits; the sheet opens with it on any device. Closing it with **Close**, `Esc`, or a phone's
-  back gesture while it holds anything, and no start is on its way, leaves a short notice at the
-  foot of the page, above any bar there, saying the draft is kept for the session, with **Discard
-  draft**, which drops the draft and its files at once as the sheet's does, the notice then saying
-  so for a few seconds before it goes, and **Dismiss**, which waits while a discard is on its way.
-  The notice takes no focus; it goes by itself after about ten seconds, though not while the pointer
-  is over it or focus is in it, and goes at once when you go to another page or open the sheet
-  again. **Discard draft**, while no recording is there, at once empties the sheet, ends the draft,
-  and removes its files, keeping anything you write meanwhile as the draft; starting the thread ends
-  it, and what you change while it starts stays as the next draft. A start this device sent as you
-  left the sheet, as Back took you elsewhere, or whose answer was lost, is never sent twice from
-  this device, and one still being prepared as you leave is not sent at all, its words staying as
-  the draft: sending again first settles it, and if it went through, the sheet closes, the thread
-  already in the list, or, if you changed the words since, stays open with what you changed and says
-  the earlier start went through. The session's agent reads it as your words at its terminal and
-  replies in it; the thread asks you nothing, since only agents ask. When the session has stopped,
-  is quiet, or has no active credential, the sheet says it is not likely to see the thread, and why:
-  a stopped session not until it is started again, a quiet one not soon, and one without a
-  credential not until you approve a registration for it. The thread is stranded until the session
-  reads it. `Ctrl+Enter` or `Cmd+Enter` in the sheet does what its **Send** does, as
-  [Keyboard shortcuts](#keyboard-shortcuts) describes.
+  foot, a pasted image, or files dropped anywhere on the sheet add files, the button beside it adds
+  pull requests and branches as the composer's does, and while [voice](operator-guide.md#voice) is
+  on, **Dictate** puts what you say in the box you were last in. The first message needs text, a
+  file, a pull request, or a branch. **Send** waits for the files to upload, and for a recording
+  until its text is in or you discard it, then starts the thread and opens it; while it is on its
+  way the sheet stays as it is, though a phone's second back gesture leaves it, the start going on
+  as when you leave any other way. A recording holds the sheet open too: **Close**, `Esc`, and a
+  phone's back gesture, however often, wait until its text is in or you discard it, so closing it
+  never drops what you said; leaving the sheet any other way, as Back does, discards a recording, as
+  leaving a thread does. The server keeps what the sheet holds as the session's new thread draft,
+  one for each session, saved as a thread's draft is and saying so the same way, so **Close**, or
+  leaving the sheet any other way, keeps it, files, pull requests, and branches included, and the
+  session's row shows a pencil while it waits; the sheet opens with it on any device. Closing it
+  with **Close**, `Esc`, or a phone's back gesture while it holds anything, and no start is on its
+  way, leaves a short notice at the foot of the page, above any bar there, saying the draft is kept
+  for the session, with **Discard draft**, which drops the draft and its files at once as the
+  sheet's does, the notice then saying so for a few seconds before it goes, and **Dismiss**, which
+  waits while a discard is on its way. The notice takes no focus; it goes by itself after about ten
+  seconds, though not while the pointer is over it or focus is in it, and goes at once when you go
+  to another page or open the sheet again. **Discard draft**, while no recording is there, at once
+  empties the sheet, ends the draft, and removes its files, keeping anything you write meanwhile as
+  the draft; starting the thread ends it, and what you change while it starts stays as the next
+  draft. A start this device sent as you left the sheet, as Back took you elsewhere, or whose answer
+  was lost, is never sent twice from this device, and one still being prepared as you leave is not
+  sent at all, its words staying as the draft: sending again first settles it, and if it went
+  through, the sheet closes, the thread already in the list, or, if you changed the words since,
+  stays open with what you changed and says the earlier start went through. The session's agent
+  reads it as your words at its terminal and replies in it; the thread asks you nothing, since only
+  agents ask. When the session has stopped, is quiet, or has no active credential, the sheet says it
+  is not likely to see the thread, and why: a stopped session not until it is started again, a quiet
+  one not soon, and one without a credential not until you approve a registration for it. The thread
+  is stranded until the session reads it. `Ctrl+Enter` or `Cmd+Enter` in the sheet does what its
+  **Send** does, as [Keyboard shortcuts](#keyboard-shortcuts) describes.
 
 - Above the agents, as on the thread list, **Sort** and **Group** choose how they show, and the
   page's address keeps your choice, so going back to the view or a link to it shows it the same.

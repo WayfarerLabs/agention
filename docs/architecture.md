@@ -3511,16 +3511,45 @@ passkey list. Signing in again moves focus to the control the offer unlocked.
 A message's files come in two halves: attaching them, in `src/attach/`, which a thread's composer
 and the new-thread sheet share, and showing them, in `src/views/thread/files/`.
 [Attachments](operator-guide.md#attachments) describes both for the operator, and the comments of
-`src/attach/attach.ts` and `AttachButton.tsx` give Attach's pickers, pasting and each case of a
-file's upload.
+`src/attach/attach.ts`, `AttachButton.tsx`, and `drop.tsx` give Attach's pickers, pasting, dropping,
+and each case of a file's upload.
 
+- **Dropping.** The thread page's `<article>` and the new-thread sheet's dialog each take files
+  dropped anywhere on them (`useFileDrop`), adding them through the draft's `add`, as Attach's
+  pickers do, and only while Attach is enabled; a dialog open within them, such as a diagram's
+  viewer, takes none, nor the sheet's backdrop, a drag over which is over the dialog element itself
+  (`inZone`). Only drags of files from the device count: `stopStrayFileDrops` marks a drag that
+  begins in the page already carrying a file, as an image a thread shows does in Chromium and
+  Firefox, with the type `application/x-agention-in-page` as it starts, and no zone takes a marked
+  drag, nor one from another Agention tab, which carries the mark too. It marks no other drag, since
+  in WebKit writing anything as a drag starts keeps the browser from writing the drag's own text,
+  link or image. WebKit adds an image's file only after `dragstart`, so there an image a thread
+  shows may go unmarked, and should its drop target see `Files`, the image attaches as a dropped
+  file would; that is acceptable, since the operator chose to drop it there. While a drag of files
+  is over them, an overlay covers them, taking no pointer, so the drag and its drop reach what lies
+  beneath and nothing that hides the overlay can strand a drop or block a click. A `dragenter` or
+  `dragover` the zone takes shows it; it goes on the drop, as a `dragleave` names something outside
+  the zone as where the drag went, or once no `dragover` has reached the zone for a second. A
+  `dragleave` that names nothing, as on leaving the window, or in Safari on crossing between
+  elements, is left to that wait. The HTML standard has browsers repeat `dragover` about every 350
+  ms while a drag is over the page, moving or not; a browser that repeats it less often only makes
+  the overlay flicker, since the drop lands all the same. The thread page's `<article>` reaches at
+  least the foot of the screen, so the room beneath a short thread takes a drop too. A folder
+  dropped among the files, which `DataTransferItem.webkitGetAsEntry()` tells apart, is refused in
+  the list, without its size, rather than uploaded. The drop's default is prevented, so a message or
+  Details box puts no name or path in its text. `stopStrayFileDrops`, which `App` installs once,
+  answers any other `dragover` carrying files, from the device or the page's own, with
+  `dropEffect = "none"` and prevents the default of any other `drop` carrying them, such as one on a
+  page that waits, so the browser drops nothing elsewhere on the page and opens neither a file nor
+  what a marked drag came from in its place; drags of text, links, and the list's group order pass
+  untouched.
 - **Send waits**, wherever it is, until the message's files have uploaded and while a recording for
   it opens the microphone, records, transcribes or awaits Retry, saying why on Send's
   `aria-describedby` (`sendWait` in `src/attach/attach.ts`); a recording on an ask's card counts for
   the composer's Send, which sends that answer, and Ctrl or Cmd+Enter, in the composer, on an ask's
   card, or in the new-thread sheet, wait as its Send does.
-- **Refusals.** A file whose name cannot be a file's (`fileName`), one over 100 MiB, or an eleventh,
-  is refused in the list, saying why, without uploading.
+- **Refusals.** A file whose name cannot be a file's (`fileName`), one over 100 MiB, an eleventh, or
+  a dropped folder, is refused in the list, saying why, without uploading.
 - **Uploading.** The others upload one at a time, in the order added. `uploadFile` in `src/api.ts`
   sends each with `XMLHttpRequest`, which reports upload progress, as the `File` itself, so the
   browser states its length, declaring `File.type`, else `typeOfName`. No progress for 60 seconds

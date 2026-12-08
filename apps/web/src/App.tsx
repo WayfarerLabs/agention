@@ -1,4 +1,5 @@
 import { type ReactNode, useEffect, useLayoutEffect, useRef } from "react";
+import { stopStrayFileDrops } from "./attach/drop.tsx";
 import { AttentionProvider, useAttention } from "./attention.tsx";
 import { ErrorBoundary, PageFailed } from "./boundary.tsx";
 import { Failure, focusLanding, PageHeading, useScrollClearOf } from "./components.tsx";
@@ -76,6 +77,10 @@ function Shell() {
   // A press on a control beside a resting bar lands where it was pressed
   // (holdFocusThroughPresses).
   useEffect(() => holdFocusThroughPresses(), []);
+
+  // A file dropped where no page takes it does nothing, rather than the
+  // browser leaving the page to open it (stopStrayFileDrops).
+  useEffect(() => stopStrayFileDrops(), []);
 
   // While this device's notifications are on, its subscription is refreshed
   // with the server once signed in, as the page starts and after each in-app

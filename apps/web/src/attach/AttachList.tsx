@@ -92,8 +92,13 @@ export function AttachList({
           return (
             <li key={file.id}>
               <p className="attached-file">
-                <span className="file-name">{file.name}</span>{" "}
-                <span className="muted">{byteSize(file.size)}</span>
+                <span className="file-name">{file.name}</span>
+                {file.size !== undefined && (
+                  <>
+                    {" "}
+                    <span className="muted">{byteSize(file.size)}</span>
+                  </>
+                )}
               </p>
               <div className="attached-state">
                 <FileState file={file} />

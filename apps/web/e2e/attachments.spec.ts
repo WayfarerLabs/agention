@@ -4,10 +4,13 @@
 // played and text read, a PDF opened in its tab and a missing file marked;
 // every file downloading under its name; the operator attaching a file and
 // pasting an image, which the agent reads, and the thread's files folded in
-// its head; a file left unsent kept with the draft as the page is left;
+// its head; a file left unsent kept with the draft as the page is left; a
+// file dropped on the thread, or beneath a short one, attached, a folder
+// refused, and one dropped beside the thread not opened;
 // Attach's menu on a phone, each item its own picker; and bytes of HTML and
 // script declared as each type shown, opened on their own, running nothing.
-import type { BrowserContext, Page } from "@playwright/test";
+import { mkdirSync, writeFileSync } from "node:fs";
+import type { BrowserContext, Locator, Page, Request } from "@playwright/test";
 import type { ThreadGetResult, WriteResult } from "@wayfarerlabs/agention-api";
 import type { Agent } from "./agent.ts";
 import { pdf, png, removeContents, signIn, threads, upload, webm } from "./files.ts";
@@ -234,17 +237,214 @@ test("a file left unsent stays with the draft as the page is left, until removed
   await composer.getByRole("button", { name: "Remove draft.txt" }).click();
   expect((await removed).status()).toBe(200);
   await expect(composer.getByText("draft.txt")).toHaveCount(0);
-  // The draft, empty, ends once its save lands.
+  await draftEnded();
+});
+
+// draftEnded waits for a thread's draft, emptied, to end once its save
+// lands, leaving nothing for the tests after.
+async function draftEnded(thread = 1) {
   await expect
     .poll(
       () =>
-        page.evaluate(async () => {
-          const answer = await fetch("/api/web/t/1/draft");
+        page.evaluate(async (thread) => {
+          const answer = await fetch(`/api/web/t/${thread}/draft`);
           return ((await answer.json()) as { live: boolean }).live;
-        }),
+        }, thread),
       { timeout: 10_000 },
     )
     .toBe(false);
+}
+
+type Point = { x: number; y: number };
+type DragStep = { type: "dragEnter" | "dragOver" | "drop" | "dragCancel"; where: Locator | Point };
+
+// drag drags files from the device over the page to the middle of where,
+// or to a point, through the browser's own handling of a drag from outside
+// it, as from the device's file manager, and drops them there unless told to
+// hold them over the page.
+async function drag(where: Locator | Point, files: string | string[], { drop = true } = {}) {
+  const steps: DragStep["type"][] = ["dragEnter", "dragOver", ...(drop ? ["drop" as const] : [])];
+  await dragThrough(
+    files,
+    steps.map((type) => ({ type, where })),
+  );
+}
+
+// dragThrough sends a drag of files from the device through the browser's
+// handling step by step, each step at the middle of where or at a point.
+async function dragThrough(files: string | string[], steps: DragStep[]) {
+  const cdp = await context.newCDPSession(page);
+  const data = { items: [], files: [files].flat(), dragOperationsMask: 1 };
+  try {
+    for (const { type, where } of steps) {
+      const box = "x" in where ? { ...where, width: 0, height: 0 } : (await where.boundingBox())!;
+      const at = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+      await cdp.send("Input.dispatchDragEvent", { type, ...at, data });
+    }
+  } finally {
+    await cdp.detach();
+  }
+}
+
+test("a file dropped anywhere on the thread joins the reply's files; one dropped on the list beside it does nothing", async () => {
+  await page.goto("/t/1");
+  const composer = page.getByRole("region", { name: "Reply" });
+  const thread = page.locator("article").filter({ has: composer });
+  const attached = composer.getByRole("list", { name: "Files to send" }).getByRole("listitem");
+  const file = test.info().outputPath("dropped.txt");
+  writeFileSync(file, "Dropped by the operator.\n");
+
+  // Over the thread's head, far from the composer, the page shows it takes
+  // the file, and dropped there the file uploads into the draft.
+  const head = page.getByRole("heading", { level: 1 });
+  await drag(head, file, { drop: false });
+  await expect(thread.locator(".drop-overlay")).toBeVisible();
+  await drag(head, file);
+  await expect(thread.locator(".drop-overlay")).toHaveCount(0);
+  await expect(attached).toHaveCount(1);
+  await expect(attached.getByText("dropped.txt")).toBeVisible();
+  await expect(attached.getByText("Uploaded")).toBeVisible();
+  await expect(composer.getByText("Draft saved")).toBeVisible({ timeout: 10_000 });
+
+  // Dropped on the list beside the thread, it does nothing: the page stays,
+  // and so does the draft. The headless shell opens no file dropped on a
+  // page that refuses nothing, so what shows the browser would not open it
+  // is the answer the page gave its drag: nothing may drop there, and no
+  // drop arrived.
+  const list = page.locator(".list-pane");
+  await expect(list).toBeVisible();
+  await page.evaluate(() => {
+    const answers: string[] = [];
+    (window as unknown as { dragAnswers: string[] }).dragAnswers = answers;
+    for (const type of ["dragover", "drop"]) {
+      window.addEventListener(type, (event) => {
+        const { dataTransfer, defaultPrevented } = event as DragEvent;
+        answers.push(`${type} ${defaultPrevented ? dataTransfer?.dropEffect : "open"}`);
+      });
+    }
+  });
+  await drag(list, file);
+  const answers = await page.evaluate(
+    () => (window as unknown as { dragAnswers: string[] }).dragAnswers,
+  );
+  expect(answers.length).toBeGreaterThan(0);
+  expect(new Set(answers)).toEqual(new Set(["dragover none"]));
+  await expect(page).toHaveURL(/\/t\/1$/);
+  await expect(attached).toHaveCount(1);
+  await expect(composer.getByRole("textbox", { name: "Message" })).toHaveValue("");
+
+  // Removed, it leaves nothing pending for the tests after.
+  await composer.getByRole("button", { name: "Remove dropped.txt" }).click();
+  await expect(attached).toHaveCount(0);
+  await draftEnded();
+
+  // On a short thread the page reaches the foot of the screen, so a file
+  // dropped on the room beneath its bar attaches too; a folder dropped with
+  // it is refused, saying why, and never uploads.
+  const short = await agent.send<WriteResult>("POST", threads, {
+    request_id: "files-drop",
+    title: "Short thread",
+    text: "Drop something here.",
+  });
+  expect(short.status, JSON.stringify(short.body)).toBe(200);
+  await page.goto(`/t/${short.body.thread_id}`);
+  const bar = await page.locator("article > .action-bar").boundingBox();
+  const height = page.viewportSize()!.height;
+  expect(bar!.y + bar!.height).toBeLessThan(height - 40);
+  const folder = test.info().outputPath("photos");
+  mkdirSync(folder, { recursive: true });
+  const uploaded: string[] = [];
+  const recordUpload = (request: Request) => {
+    const url = new URL(request.url());
+    if (request.method() === "POST" && url.pathname.endsWith("/uploads")) {
+      uploaded.push(url.searchParams.get("name") ?? "");
+    }
+  };
+  page.on("request", recordUpload);
+  const box = (await thread.boundingBox())!;
+  await drag({ x: box.x + box.width / 2, y: height - 20 }, [folder, file]);
+  await expect(attached).toHaveCount(2);
+  await expect(attached.filter({ hasText: "dropped.txt" }).getByText("Uploaded")).toBeVisible();
+  // The folder is refused as it is added: nothing of it uploads, so there is
+  // nothing to retry.
+  const refused = attached.filter({ hasText: "photos" });
+  await expect(refused.getByRole("alert")).toBeVisible();
+  await expect(refused.getByRole("button", { name: "Retry photos" })).toHaveCount(0);
+  page.off("request", recordUpload);
+  expect(uploaded).toEqual(["dropped.txt"]);
+  for (const name of ["photos", "dropped.txt"]) {
+    await composer.getByRole("button", { name: `Remove ${name}` }).click();
+  }
+  await expect(attached).toHaveCount(0);
+  await draftEnded(short.body.thread_id);
+});
+
+test("files dragged over the page never leave it covered, a drop on the message box lands in its files, and the new-thread sheet's backdrop takes none", async () => {
+  await page.goto("/t/1");
+  const composer = page.getByRole("region", { name: "Reply" });
+  const overlay = page.locator(".drop-overlay");
+  const file = test.info().outputPath("flicked.txt");
+  writeFileSync(file, "Flicked past.\n");
+
+  // A quick flick: the drag enters the thread's head and is over the list
+  // beside it at once, then given up there. The overlay goes, and a click
+  // after lands where it is aimed.
+  const head = page.getByRole("heading", { level: 1 });
+  const list = page.locator(".list-pane");
+  await dragThrough(file, [{ type: "dragEnter", where: head }]);
+  await expect(overlay).toBeVisible();
+  await dragThrough(file, [
+    { type: "dragOver", where: list },
+    { type: "dragCancel", where: list },
+  ]);
+  await expect(overlay).toHaveCount(0);
+  const box = composer.getByRole("textbox", { name: "Message" });
+  await box.click();
+  await expect(box).toBeFocused();
+
+  // Dropped on the message box, the file attaches, putting nothing in the
+  // box, and the page stays. Chromium sends a dragover where a drop lands
+  // just before it, so a drop with none between, once the overlay went, is
+  // the unit tests' (drop.test.tsx).
+  const attached = composer.getByRole("list", { name: "Files to send" }).getByRole("listitem");
+  await dragThrough(file, [
+    { type: "dragEnter", where: box },
+    { type: "dragOver", where: box },
+  ]);
+  await expect(overlay).toBeVisible();
+  await dragThrough(file, [{ type: "drop", where: box }]);
+  await expect(overlay).toHaveCount(0);
+  await expect(attached).toHaveCount(1);
+  await expect(box).toHaveValue("");
+  await expect(attached.getByText("Uploaded")).toBeVisible();
+  await expect(page).toHaveURL(/\/t\/1$/);
+  await composer.getByRole("button", { name: "Remove flicked.txt" }).click();
+  await expect(attached).toHaveCount(0);
+  await draftEnded();
+
+  // The new-thread sheet takes files dropped on it, but not on its
+  // backdrop: a drag over that covers nothing, and dropped there, the file
+  // attaches nowhere.
+  await page.goto("/sessions");
+  await page.getByRole("button", { name: "Options for builder/main" }).click();
+  await page.getByRole("button", { name: "New thread", exact: true }).click();
+  const sheet = page.getByRole("dialog", { name: "New thread" });
+  const panel = (await sheet.boundingBox())!;
+  const backdrop = { x: panel.x / 2, y: panel.y + panel.height / 2 };
+  await drag(backdrop, file, { drop: false });
+  // Two frames on, the overlay would show were it to.
+  await page.evaluate(
+    () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
+  );
+  expect(await overlay.count()).toBe(0);
+  await drag(backdrop, file);
+  await expect(sheet.getByRole("list", { name: "Files to send" })).toHaveCount(0);
+  await drag(sheet.getByLabel("Title"), file, { drop: false });
+  await expect(sheet.locator(".drop-overlay")).toBeVisible();
+  await dragThrough(file, [{ type: "dragCancel", where: sheet.getByLabel("Title") }]);
+  await expect(overlay).toHaveCount(0);
+  await sheet.getByRole("button", { name: "Close" }).click();
+  await expect(sheet).toHaveCount(0);
 });
 
 test("on a phone, Attach opens a menu of where files come from, each its own picker", async ({

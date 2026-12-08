@@ -13,6 +13,7 @@ import {
 } from "react";
 import type { ThreadSummary } from "@wayfarerlabs/agention-api";
 import { describeFailure } from "./api.ts";
+import type { FileDrop } from "./attach/drop.tsx";
 import { settlerWords } from "./format.tsx";
 import { SettledFlag } from "./icons.tsx";
 import { serverName } from "./server-name.ts";
@@ -438,6 +439,7 @@ export function MoreButton({
 // scrolls under its foot, and the two are one form when it submits; onClose
 // runs once it closes, which closing sheet does. onKeyDown takes the keys
 // pressed anywhere in it, such as a field place's shortcuts (useFieldShortcuts).
+// Given a drop of files, the whole sheet takes it, though not its backdrop.
 export function Sheet({
   sheet,
   heading,
@@ -448,6 +450,7 @@ export function Sheet({
   children,
   held = false,
   heldThroughBack = false,
+  drop,
 }: {
   sheet: RefObject<HTMLDialogElement | null>;
   heading: string;
@@ -460,6 +463,8 @@ export function Sheet({
   heldThroughBack?: boolean;
   onSubmit?: (event: FormEvent) => void;
   onKeyDown?: (event: KeyboardEvent) => void;
+  // What takes files dropped anywhere on the sheet, when it takes them.
+  drop?: FileDrop;
   foot: ReactNode;
   children: ReactNode;
 }) {
@@ -488,6 +493,7 @@ export function Sheet({
       ref={sheet}
       className="sheet"
       aria-labelledby={`${id}-heading`}
+      {...drop?.zone}
       onClose={() => {
         const focused = reopen.current;
         if (focused !== undefined) {
@@ -531,6 +537,7 @@ export function Sheet({
           {body}
         </form>
       )}
+      {drop?.overlay}
     </dialog>
   );
 }

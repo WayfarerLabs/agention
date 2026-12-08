@@ -689,7 +689,11 @@ instead: **Take a photo** and **Record a video** open the camera, **Photos and v
 device's library, and **Other files** documents such as PDFs, office files and archives. A laptop
 with a touch screen keeps the file picker. Pasting an image into the message box or **Details**
 attaches it, named by when you pasted it, such as `pasted-20261122-143005.png`; a paste that carries
-text, as from a spreadsheet, pastes the text.
+text, as from a spreadsheet, pastes the text. On a computer you can also drag files from your file
+manager or desktop and drop them anywhere on the thread or the sheet, its boxes included, which
+attaches them as **Attach** does; while you drag them over it, it shows a dashed outline and **Drop
+to attach**. A folder dropped with them is refused, saying so, while the files beside it attach. A
+file dropped elsewhere on the page, such as on the list beside the thread, does nothing.
 
 Each file uploads as soon as you add it, one at a time. **Remove** takes a file off the message and
 the server; **Retry** sends again one that failed, and **Upload again** one the server no longer
@@ -720,10 +724,10 @@ The limits:
 - The server refuses an upload, saying its disk is too full, unless the disk holding its data
   directory keeps 1 GiB free beyond the files arriving.
 - You, with whatever your API keys upload, and each agent session, can hold at most 20 files, and 1
-  GiB, uploaded and not yet sent. A file you remove, or leave unsent by going to another page or
-  closing the sheet, stops counting at once. One never sent and never removed is removed a day
-  later, so a program of yours that uploads files and never sends them can use up your share until
-  then.
+  GiB, uploaded and not yet sent. A file you remove, or discard with the draft that holds it, stops
+  counting at once, while one a draft keeps still counts. One never sent and never removed is
+  removed a day later, so a program of yours that uploads files and never sends them can use up your
+  share until then.
 
 Agention changes nothing in a file, so a photo keeps what its camera recorded, its location
 included, and an agent that fetches it can read that. Remove the location before attaching a photo
