@@ -16,7 +16,8 @@ import { afterNextNavigation, currentListView, listHref, navigate } from "./rout
 // stays the list's source of truth; a view is current while the list on
 // screen is its list, which is worked out here, never stored.
 
-export const loadSavedViews = () => request<SavedViewList>("GET", "/saved-views");
+export const loadSavedViews = (signal: AbortSignal) =>
+  request<SavedViewList>("GET", "/saved-views", { signal });
 
 // sameValue says whether two values of a part of the list are alike, a part
 // that takes several values compared as a set, in any order.
@@ -51,10 +52,11 @@ export const currentViews = (views: readonly SavedView[], shown: ThreadsView): S
   views.filter((each) => sameList(each.view, shown));
 
 // The Saved views sheet's key, g v, opens it from anywhere. The thread list
-// opens its own sheet while it is mounted, as on the list's page and beside
-// a thread; elsewhere, as on a thread's page alone, on a phone, or in
-// Sessions or Settings, the page goes to the list first, the one a thread
-// page returns to, and the list opens its sheet as it mounts. The sheet is
+// opens its own sheet while it is shown, as on the list's page and beside a
+// thread; elsewhere, as on a thread's page alone, on a phone, where the list
+// is hidden behind the thread, or in Sessions or Settings, the page goes to
+// the list first, the one a thread page returns to, and the list opens its
+// sheet as it shows. The sheet is
 // owed to that navigation alone, so a list it does not mount, as for a
 // redirect to sign-in or on the list's own address while the list has
 // failed, never opens it later unasked: the next navigation forgets it. The
@@ -78,12 +80,15 @@ export function openSavedViews(): void {
 }
 
 // useSavedViewsOpener makes open what g v does while the calling component,
-// the thread list, is mounted, and does it at once if g v asked before the
-// list was there.
-export function useSavedViewsOpener(open: () => void): void {
+// the thread list, is shown, and does it at once if g v asked before the
+// list showed.
+export function useSavedViewsOpener(open: () => void, shown: boolean): void {
   const latest = useRef(open);
   latest.current = open;
   useEffect(() => {
+    if (!shown) {
+      return;
+    }
     const each = () => latest.current();
     opener = each;
     if (owed) {
@@ -95,5 +100,5 @@ export function useSavedViewsOpener(open: () => void): void {
         opener = undefined;
       }
     };
-  }, []);
+  }, [shown]);
 }

@@ -34,8 +34,8 @@ import { openedThreadState } from "../../opening-threads.tsx";
 import { threadHref } from "../../routes.ts";
 import { CodeLinksMark, RowCodeLink } from "../code-links.tsx";
 import type { ListShown } from "../filter-links.tsx";
-import { ListBeside, landFrom } from "../side-by-side.tsx";
-import { RowFocusOwed } from "./focus-owed.ts";
+import { landFrom, ListPlace } from "../side-by-side.tsx";
+import { RowFocusLeft, RowFocusOwed } from "./focus-owed.ts";
 import { ListSelection, longPress, threadKey } from "./selection.tsx";
 
 // What stands out about the asks open to the operator: the one the thread
@@ -120,10 +120,12 @@ function MessageCount({ unread, total }: { unread: number; total: number }) {
 //
 // Side by side, the row of the thread open beside the list is marked current,
 // and opening it again moves focus to where opening it lands, in the
-// thread's pane; the row of the thread just left is where going back to the list
-// lands; and a row that goes while its link has focus, as the row of a thread
-// archived beside the list does once the list follows, gives focus to the
-// page's heading, so it is not lost, unless the list's bar owes the rows
+// thread's pane. At either width, the row of the thread just left is where
+// going back to the list lands; and a row that goes while its link has focus,
+// as the row of a thread archived beside the list does once the list follows,
+// or that of a thread read out of a list of the unread once the list shows
+// again, tells the list its place (RowFocusLeft), so focus goes to the row
+// then in its place and is not lost, unless the list's bar owes the rows
 // focus (RowFocusOwed), as after a mark key, and places it itself.
 //
 // Within a list that selects (ListSelection), the row carries a checkbox
@@ -143,26 +145,17 @@ export function ThreadRow({
 }) {
   const href = threadHref(thread.id);
   const drafted = useDraftMark(draftKey(thread.id));
-  const beside = useContext(ListBeside);
-  const current = beside?.open === href;
-  const left = beside?.left === href;
+  const place = useContext(ListPlace);
+  const current = place.sideBySide && place.open === href;
+  const left = place.left === href;
   const link = useRef<HTMLAnchorElement>(null);
   const focusOwed = useContext(RowFocusOwed);
-  // Whether the list was side by side as the row last showed.
-  const sideBySide = useRef(false);
-  useLayoutEffect(() => {
-    sideBySide.current = beside !== undefined;
-  });
+  const focusLeft = useContext(RowFocusLeft);
   useLayoutEffect(() => {
     const shown = link.current;
     return () => {
-      if (
-        sideBySide.current &&
-        shown !== null &&
-        shown === document.activeElement &&
-        focusOwed?.current !== true
-      ) {
-        shown.closest("main")?.querySelector<HTMLElement>("h1")?.focus();
+      if (shown !== null && shown === document.activeElement && focusOwed?.current !== true) {
+        focusLeft?.(rowLinks().indexOf(shown));
       }
     };
   }, []);
@@ -364,6 +357,13 @@ function usePress(select: (() => void) | undefined) {
 // not rendered, so not among them.
 export const rowLinks = (): HTMLAnchorElement[] =>
   Array.from(document.querySelectorAll<HTMLAnchorElement>("a.thread-link"));
+
+// rowInPlace finds the link of the row now at a place among the rows, where
+// one that went stood, or with none there, the last row's.
+export const rowInPlace = (at: number): HTMLAnchorElement | undefined => {
+  const links = rowLinks();
+  return links[at] ?? links.at(-1);
+};
 
 // needsYou says whether a row's thread is unread or blocked on the operator.
 export const needsYou = (link: HTMLAnchorElement) => link.hasAttribute("data-needs-you");

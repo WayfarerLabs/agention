@@ -415,7 +415,8 @@ describe("a thread with a draft", () => {
     // the point, so message 10 never shows replaced: the page still loads.
     expect(document.getElementById("message-10")).toBeNull();
     expect(screen.queryByRole("region", { name: "Reply" })).toBeNull();
-    expect(screen.getByText("Loading…")).toBeTruthy();
+    // The thread's, not that of the list hidden behind it.
+    expect(screen.getByText("Loading…", { ignore: "[hidden] *" })).toBeTruthy();
     release();
     await offer(50);
     const card = screen.getByRole("region", { name: /^Ask 1\b/ });

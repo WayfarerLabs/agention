@@ -60,7 +60,7 @@ export interface ListKeys {
 }
 
 // useListShortcuts gives the thread list's shortcuts their actions while the
-// list is mounted.
+// list is mounted, which act while it is shown (keyboard.tsx).
 export function useListShortcuts({
   search,
   filters,

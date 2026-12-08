@@ -19,7 +19,7 @@ import { Failure, focusLeftWith } from "../../components.tsx";
 import { useAction } from "../../data.ts";
 import { actionLabel, actOn, outcome, targetsOf } from "./actions.ts";
 import { threadKey } from "./selection.tsx";
-import { rowLinks } from "./ThreadRow.tsx";
+import { rowInPlace, rowLinks } from "./ThreadRow.tsx";
 
 // The root's property holding how tall the bar at the list's foot is, which
 // the scroll padding of the page and of the list's own pane keeps clear.
@@ -193,8 +193,7 @@ function useFocusReturn(
     }
     aim(undefined);
     if ("row" in started) {
-      const links = rowLinks();
-      const row = rowOf(started.row) ?? links[started.at] ?? links.at(-1);
+      const row = rowOf(started.row) ?? rowInPlace(started.at);
       if (row === undefined) {
         toFallback();
       } else {

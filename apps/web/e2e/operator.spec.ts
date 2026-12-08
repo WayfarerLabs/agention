@@ -1166,16 +1166,24 @@ test("at a desktop's width the list stands beside the thread open, kept as chose
   await sort.selectOption("Latest message");
   await expect(page).toHaveURL(/\/\?sort=latest$/);
 
-  // Crossing to a phone's width with the thread's pane itself focused keeps
-  // focus on the page, and the thread shows alone, as before; on a phone the
-  // list shows alone too.
+  // Crossing to a phone's width with focus on a row of the list beside the
+  // thread, which hides the list, puts focus on the thread's heading.
   await first.click();
   await expect(pane.getByRole("heading", { level: 1 })).toHaveText(titles[0] ?? "");
-  await pane.focus();
   const wide = page.viewportSize();
+  await list.locator("a.thread-link").nth(1).focus();
+  await resize(page, { width: 390, height: 844 });
+  await expect(page.getByRole("heading", { level: 1 })).toBeFocused();
+  if (wide !== null) {
+    await resize(page, wide);
+  }
+  // Crossing to a phone's width with the thread's pane itself focused keeps
+  // focus on the page, and the thread shows alone, the list hidden behind
+  // it; on a phone the list shows alone too.
+  await pane.focus();
   await resize(page, { width: 390, height: 844 });
   await expect(list).toHaveCount(0);
-  await expect(page.locator("ul.threads")).toHaveCount(0);
+  await expect(page.locator("ul.threads")).toBeHidden();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(titles[0] ?? "");
   expect(await page.evaluate(() => document.activeElement !== document.body)).toBe(true);
   await page.keyboard.press("u");
@@ -1183,7 +1191,7 @@ test("at a desktop's width the list stands beside the thread open, kept as chose
   await fitsAcross(page.locator(".list-head"), page.locator("main"));
   await page.locator("ul.threads").getByRole("link").first().click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(titles[0] ?? "");
-  await expect(page.locator("ul.threads")).toHaveCount(0);
+  await expect(page.locator("ul.threads")).toBeHidden();
   await page.keyboard.press("u");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Threads");
   if (wide !== null) {

@@ -45,10 +45,10 @@ import { currentViews, loadSavedViews, useSavedViewsOpener } from "../saved-view
 import type { ListShown } from "./filter-links.tsx";
 import { type BackToList, FoldAllControls, useBackToList, type WholeFolds } from "./list-head.tsx";
 import { beforeFoldingAll, foldTree, threadRows } from "./row-keys.ts";
-import { ListBeside } from "./side-by-side.tsx";
+import { ListPlace } from "./side-by-side.tsx";
 import { Chips, chipsOf } from "./list/Chips.tsx";
 import { FilterSheet } from "./list/FilterSheet.tsx";
-import { RowFocusOwed } from "./list/focus-owed.ts";
+import { RowFocusLeft, RowFocusOwed } from "./list/focus-owed.ts";
 import { groupFoldKey, GroupedRows, treeHeaders } from "./list/Groups.tsx";
 import { ListBar, type MarkKey, ShownActions } from "./list/ListBar.tsx";
 import { distinct, type ListedThread } from "./list/listing.ts";
@@ -59,7 +59,7 @@ import { ListSelection, threadKey, useSelection } from "./list/selection.tsx";
 import { SelectHead, SelectionActions } from "./list/SelectionControls.tsx";
 import { useSessionPages } from "./list/SessionThreads.tsx";
 import { type ListKeys, useListShortcuts } from "./list/shortcuts.ts";
-import { ThreadRow } from "./list/ThreadRow.tsx";
+import { rowInPlace, ThreadRow } from "./list/ThreadRow.tsx";
 
 // The thread list, built filters first: with no filter on it holds every
 // thread the operator has not archived, and every way of narrowing it is a
@@ -88,16 +88,26 @@ export function ThreadList() {
   const [loaded, setLoaded] = useState<{ filters: string; total: number }>();
   const total = loaded?.filters === filters ? loaded.total : undefined;
   const onTotal = useCallback((count: number) => setLoaded({ filters, total: count }), [filters]);
-  // The page has one title and one level-one heading: side by side, the
-  // thread's while one is open beside the list, and the list's otherwise.
-  const threadBeside = useContext(ListBeside)?.open !== undefined;
-  usePageTitle(threadBeside ? undefined : "Threads");
+  // The page has one title and one level-one heading: the thread's while one
+  // is open from the list, beside it or in its place, and the list's
+  // otherwise.
+  const { open: threadOpen, hidden } = useContext(ListPlace);
+  usePageTitle(threadOpen === undefined ? "Threads" : undefined);
   // Choosing a filter, an order or a grouping shows that list in place of
   // this one (showList), so going back leaves the list rather than stepping
   // through every choice. Choosing a search, as removing its chip does,
   // replaces any search still being typed; choosing anything else applies
   // that search first, so the choice keeps it.
   const search = useSearchText(view, (text) => showList({ ...currentListView(), search: text }));
+  // Text typed but not yet applied goes as the list hides, as when a row
+  // tapped opens its thread in the list's place: applied then, it would
+  // change the list the thread goes back to.
+  const { reset: resetSearch } = search;
+  useLayoutEffect(() => {
+    if (hidden) {
+      resetSearch(view.search);
+    }
+  }, [hidden, resetSearch, view.search]);
   const choose = (change: Partial<ThreadsView>) => {
     if ("search" in change) {
       search.reset(change.search);
@@ -125,7 +135,9 @@ export function ThreadList() {
   // focus gone, so focus moves to Filters, or, while the search field takes
   // the head's row, to the field.
   const focusHead = () => (opener.current ?? field.box.current)?.focus();
-  // The sheet's counts load while it is open, and again after each change.
+  // The sheet's counts load while it is open, and again after each change,
+  // but not while the list is hidden, though the sheet's close, as the list
+  // hides, has yet to land.
   const [sheetOpen, setSheetOpen] = useState(false);
   const openSheet = () => {
     sheet.current?.showModal();
@@ -134,15 +146,16 @@ export function ThreadList() {
     // rise over the sheet as it opens.
     sheetHeading.current?.focus();
   };
-  const counts = useFollowing(filters, sheetOpen, () =>
+  const counts = useFollowing(filters, !hidden && sheetOpen, () =>
     request<ThreadCounts>("GET", `/threads/counts${filters}`),
   );
   // The operator's groups and tags, which name the groups chosen, say which
-  // groups and tags are gone and color them, loaded while the sheet is open,
-  // either filter is on or the list is grouped by session group.
+  // groups and tags are gone and color them, loaded while the list shows and
+  // the sheet is open, either filter is on, or the list is grouped by session
+  // group.
   const naming =
     view.session_group !== undefined || view.tag !== undefined || view.group === "session_group";
-  const known = useFollowing(`${filters}|${sheetOpen}`, sheetOpen || naming, () =>
+  const known = useFollowing(`${filters}|${sheetOpen}`, !hidden && (sheetOpen || naming), () =>
     request<GroupsAndTags>("GET", "/groups-and-tags"),
   );
   const chips = chipsOf(view, known);
@@ -172,16 +185,17 @@ export function ThreadList() {
   const onHeaders = useCallback((names: readonly string[]) => setHeads({ here, names }), [here]);
   const count = <ListEnd selectAt={setSelectAt} />;
   // The operator's saved views, which name the button by those whose list is
-  // on screen, and fill its sheet, open while it is mounted.
-  const savedViews = useResource(loadSavedViews);
+  // on screen, and fill its sheet, which is open while it is mounted, loaded
+  // while the list shows.
+  const savedViews = useResource(loadSavedViews, { paused: hidden });
   const savedButton = useRef<HTMLButtonElement>(null);
   const [savedOpen, setSavedOpen] = useState(false);
   const openSaved = useCallback(() => setSavedOpen(true), []);
-  useSavedViewsOpener(openSaved);
+  useSavedViewsOpener(openSaved, !hidden);
   const current = currentViews(savedViews.data?.views ?? [], view);
   return (
     <PaletteProvider known={known}>
-      {!threadBeside && <PageHeading visuallyHidden>Threads</PageHeading>}
+      {threadOpen === undefined && <PageHeading visuallyHidden>Threads</PageHeading>}
       <ListHead
         view={view}
         saved={{ name: savedViewsName(current), button: savedButton, open: openSaved }}
@@ -296,11 +310,13 @@ const noHeaders: readonly string[] = [];
 // own beneath it (SessionThreads.tsx). One polite status region says what the
 // list's actions did and, on arrival from a thread page that went back after
 // sending, what it sent. The list is mounted afresh for each address, so a list
-// chosen afresh starts quiet. Side by side it stays mounted as threads open
-// beside it, so what it said goes as the page moves on, and it loads again on
-// each return to it from a thread, so a list gone back to is current, as one
-// mounted afresh would be, and as each change the page makes lands, such as the
-// thread beside it being read, besides its refresh. It holds the list's
+// chosen afresh starts quiet. It stays mounted as threads open from it, so what
+// it said goes as the page moves on, and it loads again on each return to it
+// from a thread, so a list gone back to is current, as one mounted afresh would
+// be. Side by side it also loads again as each change the page makes lands,
+// such as the thread beside it being read, besides its refresh; one at a time,
+// hidden behind the thread, it neither refreshes nor loads, and its sessions,
+// out of sight, are far from the screen. It holds the list's
 // selection (useSelection) and its keyboard shortcuts, among them the one that
 // selects a row and those that mark threads, which act through the bar; head is
 // what the shortcuts acting on the list's head, and on all of its headers, do.
@@ -344,6 +360,7 @@ function ListBody({
   // list's own load, on its timer and on each refresh, reloads those
   // unfolded and near the screen beside it.
   const grouped = view.group !== undefined;
+  const { sideBySide, hidden } = useContext(ListPlace);
   const sessions = useSessionPages(view);
   const { reloadNear } = sessions;
   const pages = usePages<ListedThread, Omit<ThreadListAnswer, "threads" | "next">>(
@@ -359,24 +376,26 @@ function ListBody({
         // answer is whole.
         grouped ? reloadNear().then(() => signal.throwIfAborted()) : undefined,
       ]).then(([{ threads, ...rest }]) => ({ ...rest, rows: threads })),
+    { paused: hidden },
   );
   const { refresh } = pages;
-  const beside = useContext(ListBeside) !== undefined;
+  // One at a time, the list loads again as it shows again, its load no
+  // longer paused.
   const seen = useRef(pathname);
   useEffect(() => {
     const returned = seen.current !== pathname && matchRoute(pathname).name === "threads";
     seen.current = pathname;
-    if (beside && returned) {
+    if (sideBySide && returned) {
       refresh();
     }
-  }, [beside, pathname, refresh]);
+  }, [sideBySide, pathname, refresh]);
   useEffect(() => {
-    if (!beside) {
+    if (!sideBySide) {
       return;
     }
     window.addEventListener(changeLanded, refresh);
     return () => window.removeEventListener(changeLanded, refresh);
-  }, [beside, refresh]);
+  }, [sideBySide, refresh]);
   const { data } = pages;
   // The threads loaded: grouped, every session's that shows any, in the
   // order of their headers.
@@ -465,6 +484,41 @@ function ListBody({
   const marking = useRef<MarkKey>(undefined);
   // Whether the bar owes the rows focus, which they leave to it as they go.
   const focusOwed = useRef(false);
+  // The place among the rows of one that went while it held focus, which the
+  // row now in its place takes, without scrolling, once the list has changed,
+  // unless focus went elsewhere meanwhile; with no row left, the page's
+  // heading takes it. A row that goes with the whole list, as another list's
+  // address mounts another in its place, has no place to leave, so the
+  // page's heading, which stays, takes focus at once: the list going says so
+  // before its rows go.
+  const focusLeftAt = useRef<number>(undefined);
+  const going = useRef(false);
+  const page = useRef<HTMLElement>(undefined);
+  useLayoutEffect(() => {
+    going.current = false;
+    page.current = body.current?.closest("main") ?? undefined;
+    return () => {
+      going.current = true;
+    };
+  }, []);
+  const focusLeft = useCallback((at: number) => {
+    if (going.current) {
+      page.current?.querySelector<HTMLElement>("h1")?.focus();
+    } else {
+      focusLeftAt.current = at;
+    }
+  }, []);
+  useLayoutEffect(() => {
+    const at = focusLeftAt.current;
+    focusLeftAt.current = undefined;
+    const focus = document.activeElement;
+    if (at === undefined || (focus !== null && focus !== document.body)) {
+      return;
+    }
+    const taking =
+      rowInPlace(at) ?? body.current?.closest("main")?.querySelector<HTMLElement>("h1");
+    taking?.focus({ preventScroll: true });
+  });
   useListShortcuts({
     ...head,
     toggle: selection.toggle,
@@ -508,61 +562,63 @@ function ListBody({
           ) : (
             <ListSelection.Provider value={selection}>
               <RowFocusOwed.Provider value={focusOwed}>
-                {view.group === undefined ? (
-                  <>
-                    <ul className="threads">
-                      {rows.map((thread) => (
-                        <ThreadRow key={thread.id} thread={thread} level={2} list={list} />
-                      ))}
-                    </ul>
-                    <MoreButton next={next} loading={pages.loading} more={pages.more} />
-                  </>
-                ) : (
-                  <>
-                    <GroupedRows
-                      groups={groups}
-                      grouping={view.group}
-                      list={list}
-                      pages={sessions.pages}
-                    />
-                    {groups !== undefined && sessionsLeftOut(groups, total) && (
-                      <LeftOut items="sessions">Filter the list to see the others.</LeftOut>
-                    )}
-                  </>
-                )}
-                <ListBar fallback={fallback} keys={marking} focusOwed={focusOwed}>
-                  {(acting) =>
-                    selection.selecting ? (
-                      <SelectionActions
-                        view={view}
-                        selection={selection}
-                        total={total}
-                        asOf={asOf}
-                        refresh={refresh}
-                        say={say}
-                        acting={acting}
+                <RowFocusLeft.Provider value={focusLeft}>
+                  {view.group === undefined ? (
+                    <>
+                      <ul className="threads">
+                        {rows.map((thread) => (
+                          <ThreadRow key={thread.id} thread={thread} level={2} list={list} />
+                        ))}
+                      </ul>
+                      <MoreButton next={next} loading={pages.loading} more={pages.more} />
+                    </>
+                  ) : (
+                    <>
+                      <GroupedRows
+                        groups={groups}
+                        grouping={view.group}
+                        list={list}
+                        pages={sessions.pages}
                       />
-                    ) : (
-                      <ShownActions
-                        view={view}
-                        threads={shownThreads}
-                        total={total}
-                        more={grouped ? shownThreads.length < total : next !== undefined}
-                        rest={
-                          !grouped
-                            ? "more"
-                            : groups !== undefined && sessionsLeftOut(groups, total)
-                              ? "filter"
-                              : "unfold"
-                        }
-                        refresh={refresh}
-                        said={said}
-                        say={say}
-                        acting={acting}
-                      />
-                    )
-                  }
-                </ListBar>
+                      {groups !== undefined && sessionsLeftOut(groups, total) && (
+                        <LeftOut items="sessions">Filter the list to see the others.</LeftOut>
+                      )}
+                    </>
+                  )}
+                  <ListBar fallback={fallback} keys={marking} focusOwed={focusOwed}>
+                    {(acting) =>
+                      selection.selecting ? (
+                        <SelectionActions
+                          view={view}
+                          selection={selection}
+                          total={total}
+                          asOf={asOf}
+                          refresh={refresh}
+                          say={say}
+                          acting={acting}
+                        />
+                      ) : (
+                        <ShownActions
+                          view={view}
+                          threads={shownThreads}
+                          total={total}
+                          more={grouped ? shownThreads.length < total : next !== undefined}
+                          rest={
+                            !grouped
+                              ? "more"
+                              : groups !== undefined && sessionsLeftOut(groups, total)
+                                ? "filter"
+                                : "unfold"
+                          }
+                          refresh={refresh}
+                          said={said}
+                          say={say}
+                          acting={acting}
+                        />
+                      )
+                    }
+                  </ListBar>
+                </RowFocusLeft.Provider>
               </RowFocusOwed.Provider>
             </ListSelection.Provider>
           )
