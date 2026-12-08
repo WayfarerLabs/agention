@@ -1148,6 +1148,18 @@ Together they keep the threads holding one open ask that meets them all, so any 
 open threads. One definition of each filter's condition serves the list, its total, its counts and
 its roll-ups.
 
+Every filter keeps a thread by that thread alone, so a list can leave threads out before building
+them. Filters needing nothing rolled up from a thread's messages and asks narrow the threads first
+(`narrowsBase` in `listParts`, `apps/server/src/store/thread-filters.ts`), before the rest of each
+thread's row is built and the list is ranked: those on the thread's own fields, its session's, and
+its agent's, and those looking a thread up in an index of their own, as search, pull requests,
+branches, and drafts do. Those naming sessions, agents, topics, or tags find their sessions' threads
+by index, so a list narrowed by one of them costs about what it holds. Filters on what is rolled up
+from a thread's messages and asks keep threads after. The rule leaving archived threads out reads
+only a thread's own fields too, but keeps threads after, since, measured, narrowing by it costs more
+than it spares. Counting each value of a filter by agent, session, topic, group, or tag narrows
+nothing, since each count lists every one holding a thread.
+
 ### Sort orders
 
 A session's list has one order, which the operator's list calls `priority` and takes by default. The

@@ -10,8 +10,9 @@ import {
   type ThreadList,
   threadsQuery,
   type ThreadSummary,
+  threadsView,
 } from "@wayfarerlabs/agention-api";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "../errors.ts";
 import { createGroup, setAgentTags, setSessionGroup, setSessionTags } from "./groups-and-tags.ts";
 import { archiveThread, markRead } from "./marks.ts";
@@ -20,7 +21,7 @@ import { revokeRegistration } from "./registrations.ts";
 import { type Agent, Fixture, hour, start as began, unusedThreadId } from "./test-fixture.ts";
 import { countThreads } from "./thread-counts.ts";
 import { ftsQuery, searchNumbers } from "./thread-filters.ts";
-import { listSessionThreads, listThreads } from "./thread-lists.ts";
+import { findThreadNeighbors, listSessionThreads, listThreads } from "./thread-lists.ts";
 
 // Its subject is the operator's whole list, so it starts with no other session's threads
 // (otherThreads).
@@ -741,6 +742,16 @@ describe("search", () => {
     expect(titles(list({ search: `#${notes}` }))).not.toContain(`Release #${notes}3`);
   });
 
+  it("finds a thread by its number within the sessions a filter keeps", () => {
+    const side = fixture.registerAgent("builder", "side");
+    const notes = fixture.threadTarget(agent, 2).id;
+    start("Side plan", { text: `Follows #${notes}.` }, side);
+    const search = `#${notes}`;
+    expect(titles(list({ search }))).toEqual(["Side plan", "Release notes are up"]);
+    expect(titles(list({ search, session: "builder/main" }))).toEqual(["Release notes are up"]);
+    expect(titles(list({ search, session: "builder/side" }))).toEqual(["Side plan"]);
+  });
+
   it("reads which words of a search name a thread by its number, each an exact term", () => {
     expect(JSON.parse(searchNumbers("#12 notes #3.4 #0 #x 12"))).toEqual([
       [12, '"notes"* "#3.4" "#0"* "#x"* "12"*'],
@@ -870,6 +881,46 @@ describe("narrowing", () => {
   it("never reaches another session for an agent", () => {
     const page = listThreads(fixture.store, side.identity, threadsQuery.parse({}));
     expect(titles(page)).toEqual(["side"]);
+  });
+
+  it("finds the threads of the agents, sessions, topics, and tags it keeps by index, reading no others", () => {
+    // The plan of every statement a read prepares: a list's page's, total's,
+    // and roll-ups', or the threads beside one. A plan names threads,
+    // sessions, and agents by the aliases the statements give them: t, s,
+    // and g.
+    const planOf = (read: () => unknown) => {
+      const prepare = vi.spyOn(fixture.db, "prepare");
+      read();
+      const statements = prepare.mock.calls.map(([sql]) => sql);
+      prepare.mockRestore();
+      return statements.flatMap((sql) =>
+        (fixture.db.prepare(`EXPLAIN QUERY PLAN ${sql}`).all() as { detail: string }[]).map(
+          (row) => row.detail,
+        ),
+      );
+    };
+    const scans = (plan: string[]) => plan.filter((detail) => /^SCAN [tsg]\b/u.test(detail));
+    // The whole list reads every thread, as the matchers see.
+    expect(scans(planOf(() => list({})))).toContain("SCAN t");
+    const narrowed: Query[] = [
+      { agent: "builder" },
+      { session: ["builder/main", "reviewer/main"] },
+      { topic: "builder/main/auth", group: "topic" },
+      { tag: "infra", group: "session" },
+    ];
+    for (const query of narrowed) {
+      expect([query, scans(planOf(() => list(query)))]).toEqual([query, []]);
+    }
+    // The threads beside one let it through whatever the list keeps, which
+    // keeps SQLite from narrowing by an agent's name on its own.
+    const beside = () =>
+      findThreadNeighbors(
+        fixture.store,
+        fixture.operator,
+        fixture.threadTarget(agent, 1),
+        threadsView.parse({ agent: "builder" }),
+      );
+    expect(scans(planOf(beside))).toEqual([]);
   });
 });
 

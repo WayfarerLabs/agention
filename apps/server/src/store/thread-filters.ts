@@ -38,11 +38,16 @@ export const carriedTags = `(
   UNION SELECT s.id, a.name FROM agent_tags a JOIN sessions s ON s.agent_id = a.agent_id
 )`;
 
-// A part of a list: which threads it keeps, over seen as th, and whether a
-// list's filters turn it on.
+// A part of a list: which threads it keeps, over seen as th, whether a
+// list's filters turn it on, and whether it narrows base (threadsSeen), as a
+// part whose keeps reads only what base holds of a thread can: the list then
+// keeps threads by it before building the rest of their rows, rolling up
+// their asks, and ranking them, so it builds only the threads it may keep. A
+// part narrowing base that reads more fails to prepare.
 interface Part {
   keeps: string;
   on: (query: ThreadFilters) => boolean;
+  narrowsBase?: true;
 }
 
 // namedBy keeps the threads whose live messages name one of the entries of a
@@ -80,6 +85,16 @@ const numberSearch = `EXISTS (
     OR ${titleMatch("n.value ->> 1")} OR ${messageMatch("n.value ->> 1")})
 )`;
 
+// sessionsNamed keeps the threads of the sessions a parameter binds as a JSON
+// array of their names, each [agent, session] (namesOf), by the sessions'
+// ids. It finds each session from its names by the agents' and sessions'
+// unique indexes, reading no other session.
+const sessionsNamed = (parameter: string) => `th.session_id IN (
+  SELECT s.id FROM json_each(:${parameter}) n
+  JOIN agents g ON g.name = n.value ->> 0
+  JOIN sessions s ON s.agent_id = g.id AND s.name = n.value ->> 1
+)`;
+
 // The threads holding the viewer's live drafts, a reply's, which only the
 // operator writes, so an agent viewing holds none.
 const liveDrafts = `SELECT thread_id FROM drafts
@@ -92,6 +107,8 @@ const liveDrafts = `SELECT thread_id FROM drafts
 // ask, which only an ask meeting every one of them can be, and so only open
 // threads.
 const listParts = {
+  // Measured, testing this in base costs more than it spares, even with most
+  // threads archived, so it keeps rows of seen.
   not_archived: {
     keeps: "NOT th.archived",
     on: (query) => !query.include_archived && query.draft !== "only",
@@ -99,16 +116,19 @@ const listParts = {
   search: {
     keeps: `${operatorTitleSearch} OR ${operatorMessageSearch} OR ${numberSearch}`,
     on: searching,
+    narrowsBase: true,
   },
   status: { keeps: "th.status = :status", on: (query) => query.status !== undefined },
   settled: {
     keeps: "IIF(:settled = 'only', th.settled, NOT th.settled)",
     on: (query) => query.settled !== undefined,
+    narrowsBase: true,
   },
   unread: { keeps: "th.unread > 0", on: (query) => query.unread },
   draft: {
     keeps: `IIF(:draft = 'only', th.id IN (${liveDrafts}), th.id NOT IN (${liveDrafts}))`,
     on: (query) => query.draft !== undefined,
+    narrowsBase: true,
   },
   // A live message by the viewer beyond the other party's read mark, and for
   // stranded, while the session is quiet, has no active credential or has
@@ -117,34 +137,51 @@ const listParts = {
     keeps: "IIF(:agent_read = 'stranded', th.stranded, th.unread_by_other)",
     on: (query) => query.agent_read !== undefined,
   },
+  // Agents, sessions, and topics keep threads by their sessions' ids, so
+  // narrowing base finds those sessions' threads by index rather than reading
+  // every thread.
   agent: {
-    keeps: "th.agent_name IN (SELECT value FROM json_each(:agent))",
+    keeps: `th.session_id IN (
+      SELECT s.id FROM sessions s JOIN agents g ON g.id = s.agent_id
+      WHERE g.name IN (SELECT value FROM json_each(:agent))
+    )`,
     on: (query) => query.agent !== undefined,
+    narrowsBase: true,
   },
   session: {
-    keeps: "th.agent_name || '/' || th.session_name IN (SELECT value FROM json_each(:session))",
+    keeps: sessionsNamed("session"),
     on: (query) => query.session !== undefined,
+    narrowsBase: true,
   },
   topic: {
-    keeps: `th.agent_name || '/' || th.session_name || '/' || th.topic
-      IN (SELECT value FROM json_each(:topic))`,
+    keeps: `${sessionsNamed("topic_sessions")}
+      AND th.agent_name || '/' || th.session_name || '/' || th.topic
+        IN (SELECT value FROM json_each(:topic))`,
     on: (query) => query.topic !== undefined,
+    narrowsBase: true,
   },
   pull_request: {
     keeps: namedBy("pull_request"),
     on: (query) => query.pull_request !== undefined,
+    narrowsBase: true,
   },
-  branch: { keeps: namedBy("branch"), on: (query) => query.branch !== undefined },
+  branch: {
+    keeps: namedBy("branch"),
+    on: (query) => query.branch !== undefined,
+    narrowsBase: true,
+  },
   // A session in no group counts as in the group 0, which no group's id is.
   session_group: {
     keeps: "COALESCE(th.group_id, 0) IN (SELECT value FROM json_each(:session_group))",
     on: (query) => query.session_group !== undefined,
+    narrowsBase: true,
   },
   tag: {
     keeps: `th.session_id IN (
       SELECT session_id FROM ${carriedTags} WHERE name IN (SELECT value FROM json_each(:tag))
     )`,
     on: (query) => query.tag !== undefined,
+    narrowsBase: true,
   },
   asks: { keeps: "th.lead_number IS NOT NULL", on: keepsAsks },
 } satisfies Record<string, Part>;
@@ -153,7 +190,10 @@ type Parts = Record<keyof typeof listParts, Part>;
 
 // The parts of a session's list, which its agent reads: its search stays on
 // titles.
-const sessionParts: Parts = { ...listParts, search: { keeps: titleSearch, on: searching } };
+const sessionParts: Parts = {
+  ...listParts,
+  search: { keeps: titleSearch, on: searching, narrowsBase: true },
+};
 
 // What each filter on asks keeps of open asks, over open_asks as o, at the
 // value the query binds for it: priority binds its set as a JSON array.
@@ -167,12 +207,43 @@ const askKeeps: Record<AskFilter, string> = {
 // The filters with none on.
 export const unfiltered = threadFilters.parse({});
 
-// where is the condition a query's list keeps threads by: that of every part
-// its filters turn on, for the operator's list unless scope is "session".
-export function where(query: ThreadFilters, scope: "operator" | "session" = "operator"): string {
+// partsOn are the parts a query's filters turn on, of the operator's list
+// unless scope is "session".
+function partsOn(query: ThreadFilters, scope: "operator" | "session" = "operator"): Part[] {
   const parts = scope === "session" ? sessionParts : listParts;
-  const on: Part[] = Object.values(parts).filter((part) => part.on(query));
-  return on.length === 0 ? "1" : on.map((part) => `(${part.keeps})`).join(" AND ");
+  return Object.values(parts).filter((part) => part.on(query));
+}
+
+// allOf is the condition that keeps the threads every part given keeps.
+function allOf(parts: readonly Part[]): string {
+  return parts.length === 0 ? "1" : parts.map((part) => `(${part.keeps})`).join(" AND ");
+}
+
+// where is the condition the operator's list keeps threads by under a
+// query, over seen: that of every part its filters turn on.
+export function where(query: ThreadFilters): string {
+  return allOf(partsOn(query));
+}
+
+// A list's condition in two: what narrows base, which threadsSeen keeps
+// threads by before building the rest of their rows, and what keeps the rows
+// of seen after. Together they are where's.
+interface Condition {
+  narrows: string;
+  keeps: string;
+}
+
+// conditionOf splits a query's condition, as where reads it, for the
+// operator's list unless scope is "session".
+export function conditionOf(
+  query: ThreadFilters,
+  scope: "operator" | "session" = "operator",
+): Condition {
+  const on = partsOn(query, scope);
+  return {
+    narrows: allOf(on.filter((part) => part.narrowsBase === true)),
+    keeps: allOf(on.filter((part) => part.narrowsBase !== true)),
+  };
 }
 
 // askConditions is what an open ask must meet for the filters on asks.
@@ -256,6 +327,13 @@ function linkKeysOf(
   return JSON.stringify((shortForms ?? []).map((text) => shortFormKey(text, parse)));
 }
 
+// namesOf binds the sessions of a filter's paths, agent/session or
+// agent/session/topic, as a JSON array of each one's names, [agent, session]
+// (sessionsNamed). The filter's schema refused any path that does not parse.
+function namesOf(paths: string[] | undefined): string {
+  return JSON.stringify((paths ?? []).map((path) => path.split("/").slice(0, 2)));
+}
+
 // The threads a list reaches, over threads as t: those of every session the
 // viewer reaches, bound by sessionScope. threadsSeen leaves out test threads
 // for every viewer but their own session.
@@ -293,8 +371,9 @@ export function parametersOf(
     impact: query.impact ?? null,
     effort: query.effort ?? null,
     agent: JSON.stringify(query.agent ?? []),
-    session: JSON.stringify(query.session ?? []),
+    session: namesOf(query.session),
     topic: JSON.stringify(query.topic ?? []),
+    topic_sessions: namesOf(query.topic),
     session_group: JSON.stringify(
       (query.session_group ?? []).map((group) => (group === noGroup ? 0 : group)),
     ),
@@ -339,10 +418,11 @@ export function reachOf(store: Store, identity: Identity, now: number): Reach {
 // totalOf counts the threads a query's list holds, of those scope admits: by
 // default every session the viewer reaches.
 export function totalOf(reach: Reach, query: ThreadFilters, scope = reached): number {
+  const { narrows, keeps } = conditionOf(query);
   const [row] = listAll<{ total: number }>(
     reach.db,
-    `${threadsSeen(scope, leadOf(query, defaultSort))}
-     SELECT count(*) AS total FROM seen th WHERE ${where(query)}`,
+    `${threadsSeen(scope, leadOf(query, defaultSort), narrows)}
+     SELECT count(*) AS total FROM seen th WHERE ${keeps}`,
     { ...reach.scope, ...parametersOf(query, reach.viewing, reach.now) },
   );
   if (row === undefined) {
@@ -388,14 +468,15 @@ export function matchingThreads(
   limit: number,
 ): ThreadActionInput["threads"] {
   const reach = reachOf(store, identity, now);
+  const { narrows, keeps } = conditionOf(filters);
   return listAll<ThreadActionInput["threads"][number]>(
     reach.db,
-    `${threadsSeen(reached, leadOf(filters, defaultSort))}
+    `${threadsSeen(reached, leadOf(filters, defaultSort), narrows)}
      SELECT * FROM (
        SELECT th.id AS thread_id,
          (SELECT max(p.seq) FROM message_positions p WHERE p.thread_id = th.id AND p.pos <= :as_of)
            AS through
-       FROM seen th WHERE ${where(filters)}
+       FROM seen th WHERE ${keeps}
      ) WHERE through IS NOT NULL
      ORDER BY thread_id LIMIT :limit`,
     {

@@ -171,6 +171,17 @@ describe("the threads above and below", () => {
       expect(around(2, grouped, side)).toEqual(["m1", "s1"]);
     });
 
+    it("leave its group where the list shows it, once a filter on what it names leaves it out", () => {
+      const named = { text: "See the fix.", pull_requests: [{ repo: "acme/app", number: 1 }] };
+      fixture.write(side.identity, fixture.threadTarget(side, 1), named);
+      fixture.advance(1);
+      fixture.write(agent.identity, fixture.threadTarget(agent, 1), named);
+      start("s2", side);
+      const naming = { ...grouped, pull_request: "acme/app#1" };
+      expect(titles(naming)).toEqual(["m1", "s1"]);
+      expect(around(2, naming, side)).toEqual(["m1", "s1"]);
+    });
+
     it("place a group holding no other thread of the list by that thread", () => {
       const other = fixture.registerAgent("builder", "other");
       start("o1", other);

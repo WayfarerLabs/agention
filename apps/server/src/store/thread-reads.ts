@@ -135,11 +135,16 @@ export function latestPosition(db: Database): number {
 // thread. Whatever scope admits, it holds a test thread only for the viewer
 // that is its requester, the session itself, so no read of the operator's,
 // nor of another session's, ever counts or lists one. scope reads the
-// threads as t, their sessions as s and their agents as g. Callers bind a
-// ViewerAndCutoff and whatever lead's conditions name, and select from seen.
-export function threadsSeen(scope: string, lead: Lead = mostPressing): string {
+// threads as t, their sessions as s and their agents as g. narrows keeps
+// threads by what base holds of each, read as th: its own fields, its
+// session's and agent's, the viewer's marks, and its topic. Every column of
+// seen is the thread's own, so narrowing changes no row it keeps; it only
+// spares building the rest of each row, and rolling up the asks, of the
+// threads it leaves out. Callers bind a ViewerAndCutoff and whatever lead's
+// and narrows' conditions name, and select from seen.
+export function threadsSeen(scope: string, lead: Lead = mostPressing, narrows = "1"): string {
   return `
-    WITH base AS (
+    WITH base AS (SELECT * FROM (
       SELECT
         t.id, t.session_id, t.number, t.title, t.created_at, t.last_seq,
         g.name AS agent_name, s.name AS session_name,
@@ -158,7 +163,11 @@ export function threadsSeen(scope: string, lead: Lead = mostPressing): string {
         ${quietOf("s")} AS quiet,
         reported.state AS session_state, reported.outcome AS session_outcome,
         member.group_id, grouped.name AS group_name,
-        ${testThread("t")} AS test
+        ${testThread("t")} AS test,
+        (
+          SELECT l.topic FROM live_messages l
+          WHERE l.thread_id = t.id AND l.topic IS NOT NULL ORDER BY l.seq DESC LIMIT 1
+        ) AS topic
       FROM threads t
       JOIN sessions s ON s.id = t.session_id
       JOIN agents g ON g.id = s.agent_id
@@ -176,7 +185,7 @@ export function threadsSeen(scope: string, lead: Lead = mostPressing): string {
         )
       WHERE (${scope})
         AND (NOT ${testThread("t")} OR t.requester_actor_id = :viewer)
-    ),
+    ) th WHERE ${narrows}),
     placed AS (
       SELECT o.*, asking.created_at AS asked_at,
         row_number() OVER (PARTITION BY o.thread_id ORDER BY ${askOrder}) AS place,
@@ -238,10 +247,6 @@ export function threadsSeen(scope: string, lead: Lead = mostPressing): string {
         ) AS unread,
         (SELECT count(*) FROM live_messages l WHERE l.thread_id = base.id) AS message_count,
         base.archived_seq > 0 AND base.archived_seq = base.last_seq AS archived,
-        (
-          SELECT l.topic FROM live_messages l
-          WHERE l.thread_id = base.id AND l.topic IS NOT NULL ORDER BY l.seq DESC LIMIT 1
-        ) AS topic,
         r.open_list, COALESCE(r.open_count, 0) AS open_count,
         r.earliest_number, r.earliest_seq,
         r.ask_priority_rank, r.ask_answer_by,
