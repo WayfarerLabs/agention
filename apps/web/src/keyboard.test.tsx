@@ -1,5 +1,5 @@
 import type { Message } from "@wayfarerlabs/agention-api";
-import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import {
@@ -9,6 +9,7 @@ import {
   type ShortcutPlace,
   shortcuts,
   shortcutsChoice,
+  useFieldShortcuts,
   useShortcuts,
 } from "./keyboard.tsx";
 import {
@@ -406,6 +407,8 @@ describe("on a thread's page", () => {
     press("Enter", { ctrlKey: true, shiftKey: true });
     press("Enter", { ctrlKey: true, altKey: true });
     press("Enter", { metaKey: true, ctrlKey: true });
+    // Long enough for a send the keys made to be made.
+    await new Promise((resolve) => setTimeout(resolve, 0));
     expect(page.writes()).toEqual([]);
   });
 
@@ -850,6 +853,36 @@ describe("a page as it shows", () => {
   });
 });
 
+describe("a field place within a dialog", () => {
+  it("acts within the dialog that holds it, but not while another is open", () => {
+    const sent: string[] = [];
+    function NewThread() {
+      const keys = useFieldShortcuts("New thread", { sendNewThread: (key) => sent.push(key) });
+      return (
+        <dialog open onKeyDown={keys}>
+          <textarea aria-label="Message" />
+        </dialog>
+      );
+    }
+    render(
+      <KeyboardProvider>
+        <NewThread />
+      </KeyboardProvider>,
+    );
+    screen.getByRole("textbox", { name: "Message" }).focus();
+    expect(press("Enter", { ctrlKey: true })).toBe(false);
+    expect(sent).toEqual(["Enter"]);
+    const other = document.body.appendChild(document.createElement("dialog"));
+    other.setAttribute("open", "");
+    try {
+      expect(press("Enter", { ctrlKey: true })).toBe(true);
+      expect(sent).toEqual(["Enter"]);
+    } finally {
+      other.remove();
+    }
+  });
+});
+
 describe("keys the page keeps", () => {
   it("does nothing with a key typed into a text field, a select or editable content", async () => {
     await openList();
@@ -899,6 +932,8 @@ describe("keys the page keeps", () => {
       expect(attach.getAttribute("aria-expanded")).toBe("true");
       attach.focus();
       press("Enter", { ctrlKey: true });
+      // Long enough for a send the keys made to be made.
+      await new Promise((resolve) => setTimeout(resolve, 0));
       expect(page.writes()).toEqual([]);
     } finally {
       vi.unstubAllGlobals();
@@ -1020,6 +1055,8 @@ describe("Enter and Ctrl+Enter in the composer", () => {
     expect(press("Enter", { ctrlKey: true })).toBe(false);
     await within(screen.getByRole("region", { name: "Reply" })).findByRole("alert");
     expect(press("Enter", { ctrlKey: true, repeat: true })).toBe(false);
+    // Long enough for a send the repeat made to be made.
+    await new Promise((resolve) => setTimeout(resolve, 0));
     expect(page.writes()).toHaveLength(1);
     // Pressed again, it sends again.
     press("Enter", { ctrlKey: true });
@@ -1094,6 +1131,8 @@ describe("The keys in an ask's card", () => {
     expect(press("Enter", { ctrlKey: true })).toBe(false);
     await within(screen.getByRole("region", { name: "Reply" })).findByRole("alert");
     expect(press("Enter", { ctrlKey: true, repeat: true })).toBe(false);
+    // Long enough for a send the repeat made to be made.
+    await new Promise((resolve) => setTimeout(resolve, 0));
     expect(page.writes()).toHaveLength(1);
     press("Enter", { ctrlKey: true });
     await waitFor(() => expect(page.writes()).toHaveLength(2));
@@ -1161,6 +1200,8 @@ describe("The keys in an ask's card", () => {
     press("Enter", { ctrlKey: true });
     fireEvent.change(field("Notes"), { target: { value: "MySQL." } });
     expect(press("Enter", { ctrlKey: true, isComposing: true })).toBe(true);
+    // Long enough for a send the keys made to be made.
+    await new Promise((resolve) => setTimeout(resolve, 0));
     expect(page.writes()).toEqual([]);
   });
 
@@ -1189,6 +1230,7 @@ describe("the shortcuts declared", () => {
     ["Anywhere", "Session"],
     ["Composer"],
     ["Ask card"],
+    ["New thread"],
     ["Registration"],
     ["Settings"],
   ];

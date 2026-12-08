@@ -62,7 +62,7 @@ import { focusOnStop } from "./views/row-keys.ts";
 
 // Where a shortcut acts: anywhere, on the thread list, on a thread's page,
 // on the sessions' rows, on a session's page, or within a field place
-// (fieldPlaces).
+// (fieldPlaces), the new-thread sheet among them.
 const shortcutPlaces = [
   "Anywhere",
   "Thread list",
@@ -72,6 +72,7 @@ const shortcutPlaces = [
   "Session",
   "Composer",
   "Ask card",
+  "New thread",
   "Registration",
   "Settings",
 ] as const;
@@ -85,6 +86,7 @@ const fieldPlaces = [
   "List head",
   "Composer",
   "Ask card",
+  "New thread",
   "Registration",
   "Settings",
 ] as const satisfies readonly ShortcutPlace[];
@@ -96,10 +98,10 @@ type FieldPlace = (typeof fieldPlaces)[number];
 // with Ctrl or Meta held, pressed in a text field does not, so one exception
 // stays on with the switch off: a shortcut of a field place whose every key
 // is a chord, pressed in one of that place's text fields, as Send is from the
-// composer's boxes and an ask's field. Everything else follows the switch:
-// single keys, Escape, and a chord pressed anywhere but a text field, such as
-// on the composer's buttons. Classify any new shortcut by this rule
-// (staysOn).
+// composer's boxes, an ask's field, and the new-thread sheet's fields.
+// Everything else follows the switch: single keys, Escape, and a chord
+// pressed anywhere but a text field, such as on the composer's buttons.
+// Classify any new shortcut by this rule (staysOn).
 
 // Whether a place's keys act while focus is in another place's area.
 const reachesAcross: Record<ShortcutPlace, boolean> = {
@@ -111,6 +113,7 @@ const reachesAcross: Record<ShortcutPlace, boolean> = {
   Session: false,
   Composer: false,
   "Ask card": false,
+  "New thread": false,
   Registration: false,
   Settings: false,
 };
@@ -133,7 +136,8 @@ export interface Shortcut {
   once?: true;
 }
 
-// The keys that send, from the composer and from an ask's card alike.
+// The keys that send, from the composer, an ask's card, and the new-thread
+// sheet alike.
 const sendKeys = ["Control+Enter", "Meta+Enter"] as const;
 
 export const shortcuts = {
@@ -339,6 +343,12 @@ export const shortcuts = {
     keys: ["Escape"],
     description: "Leave the field for its card",
   },
+  sendNewThread: {
+    place: "New thread",
+    keys: sendKeys,
+    description: "Send",
+    once: true,
+  },
   leaveRegistrationName: {
     place: "Registration",
     keys: ["Escape"],
@@ -502,8 +512,16 @@ export function cancelOnEscape(cancel: () => void): (event: ReactKeyboardEvent) 
 }
 
 // overlaid says whether a dialog or an options menu is open, which takes the
-// keys for itself, the composer's own included.
-const overlaid = () => document.querySelector("dialog[open]") !== null || anyMenuOpen();
+// keys for itself, the composer's own included. A field place within a
+// dialog, as the new-thread sheet's is, names where it is, and its own dialog
+// does not count: only another, such as one it opened, or a menu.
+const overlaid = (place?: Element) => {
+  const own = place?.closest("dialog");
+  return (
+    Array.from(document.querySelectorAll("dialog[open]")).some((dialog) => dialog !== own) ||
+    anyMenuOpen()
+  );
+};
 
 // heldBack says whether a key is the page's own: already handled, typed into
 // a text field, where any composition is, or pressed while a dialog or a menu
@@ -574,15 +592,16 @@ function useRegistered<P extends ShortcutPlace>(
 
 // useFieldShortcuts gives a field place (fieldPlaces) a key handler for its
 // shortcuts, all of them, while no dialog or menu is open, such as Attach's
-// within the composer's form: each while the shortcuts are on, anywhere in
-// the place, and with them off only as staysOn allows.
+// within the composer's form, but the dialog that holds the place, if one
+// does: each while the shortcuts are on, anywhere in the place, and with them
+// off only as staysOn allows.
 export function useFieldShortcuts<P extends FieldPlace>(
   _place: P,
   actions: PlaceActions<P>,
 ): (event: ReactKeyboardEvent) => void {
   const { on } = useKeyboardContext();
   return (event) => {
-    if (event.defaultPrevented || composing(event) || overlaid()) {
+    if (event.defaultPrevented || composing(event) || overlaid(event.currentTarget)) {
       return;
     }
     for (const [id, action] of Object.entries(actions) as [ShortcutId, ShortcutAction][]) {

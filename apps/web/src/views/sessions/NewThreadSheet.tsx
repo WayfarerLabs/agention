@@ -8,15 +8,7 @@ import {
   type WebThreadStartInput,
   type WebWriteResult,
 } from "@wayfarerlabs/agention-api";
-import {
-  type ClipboardEvent,
-  type FormEvent,
-  type ReactNode,
-  useId,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { type ClipboardEvent, type ReactNode, useId, useMemo, useRef, useState } from "react";
 import { request, sessionPath } from "../../api.ts";
 import {
   attachmentsOf,
@@ -36,6 +28,7 @@ import { spentRefusal } from "../../drafts/sync.ts";
 import { DraftStatusLine } from "../../drafts/DraftStatus.tsx";
 import { useDraft } from "../../drafts/use-draft.ts";
 import { type Absence, AbsenceReason, absenceOf } from "../../format.tsx";
+import { useFieldShortcuts } from "../../keyboard.tsx";
 import { navigate } from "../../router.tsx";
 import { threadHref } from "../../routes.ts";
 import { useDictationInto, useVoiceOn } from "../../voice/Dictation.tsx";
@@ -158,6 +151,8 @@ export function NewThreadSheet({
     drafted.title === undefined &&
     drafted.text === undefined &&
     drafted.detail === undefined;
+  // Whether Send can start the thread now, by click or by its shortcut.
+  const canSend = !send.pending && ready && draft.operation === undefined;
   const edit = (set: (value: string) => void) => (value: string) => {
     send.clear();
     set(value);
@@ -176,11 +171,10 @@ export function NewThreadSheet({
     disabled: send.pending,
     onActive: setDictating,
   });
-  const submit = async (event: FormEvent) => {
-    event.preventDefault();
-    // A discard on its way holds Send, as the draft's holder takes one at a
-    // time.
-    if (!ready || draft.operation !== undefined) {
+  const submit = async () => {
+    // Only while Send can: a discard on its way holds it too, as the draft's
+    // holder takes one at a time.
+    if (!canSend) {
       return;
     }
     const sentFiles = fileIds;
@@ -259,6 +253,8 @@ export function NewThreadSheet({
     }
   };
   const holding = !isEmptyNewThreadDraft(draft.draft) || files.files.length > 0;
+  // Its shortcut, within it: Send, as the composer's.
+  const keys = useFieldShortcuts("New thread", { sendNewThread: () => void submit() });
 
   return (
     <Sheet
@@ -279,7 +275,11 @@ export function NewThreadSheet({
       }}
       held={send.pending || dictating}
       heldThroughBack={dictating}
-      onSubmit={(event) => void submit(event)}
+      onSubmit={(event) => {
+        event.preventDefault();
+        void submit();
+      }}
+      onKeyDown={keys}
       foot={
         <>
           <div className="sheet-tools">
@@ -312,7 +312,7 @@ export function NewThreadSheet({
           </button>
           <button
             type="submit"
-            disabled={send.pending || !ready || draft.operation !== undefined}
+            disabled={!canSend}
             aria-describedby={waiting === undefined ? undefined : `${id}-hold`}
           >
             Send
