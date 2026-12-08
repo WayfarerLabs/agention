@@ -654,6 +654,12 @@ legend {
   width: 100%;
 }
 
+/* A session's own Show more, in a grouped list, keeps the space a row leaves
+   beneath it from whatever follows, such as the next session's header. */
+.session-threads > .more {
+  margin-bottom: var(--space-3);
+}
+
 /* Messages */
 
 .muted,

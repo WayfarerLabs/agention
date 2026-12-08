@@ -2725,6 +2725,23 @@ from `packages/api`, for the filters on open asks and the status they keep.
 [The thread list](web-ui.md#the-thread-list) describes its head, filters, rows, selection and bar,
 which the files of `src/views/list/` implement.
 
+- **Grouped loading.** A grouped list's own request (`ListBody` in `src/views/ThreadList.tsx`) asks
+  for a page of one thread, which it does not show, for the roll-ups, the total, and `as_of`; the
+  headers come from the roll-ups, every session they list (`GroupedRows` in
+  `src/views/list/Groups.tsx`). Each session expanded loads its own threads (`SessionThreads.tsx`):
+  the view's request with the session as its one session filter, and the grouping only by topic,
+  since within one session every other grouping orders as the flat list does; a page at a time with
+  its own **Show more**; first once an `IntersectionObserver` finds its place within half a screen
+  of the part of the list on screen, and it goes on watching. The list holds what every session
+  loaded by its path (`useSessionPages`), apart from the headers drawn, so a session drawn afresh or
+  expanded again shows what it had at once, and the selection, the bar, and the keys work over every
+  session's threads in the order of their headers, those under a collapsed header among them. One
+  timer refreshes it all: the list's own load, on the timer of `useResource` and on each refresh,
+  reloads the roll-ups and the sessions expanded and near the screen, each keeping its pages, and
+  marks every other session it holds stale, to reload once it is next expanded and near. A session
+  never expanded near the screen loads nothing. Focus the head owes the list waits until no session
+  placed is still finding out whether it is near the screen or loading its first page, so it can
+  land on the row that held it.
 - **Groups and tags.** A session group is named in the address by its id, so the list loads the
   operator's groups and tags while the sheet is open, a group or tag filter is on or the list is
   grouped by session group, to name the groups chosen, to say which group or tag was removed, and to
@@ -3288,16 +3305,18 @@ signing out leaves them, since they name nothing but threads the device was alre
   name alone otherwise. A key holds a default, folded or unfolded, and the names of the headers that
   differ from it (`useFolds`); every header starts unfolded. **Fold all** and **Unfold all**
   (`foldAllUnder` and `unfoldAllUnder`) set the default and clear the names, so a header that
-  arrives later, as the list loads more or a new group or session appears, takes the default: a set
-  of every name folded could not say that, and would miss everything loaded after it. They take a
-  list of names to leave as they were, which the sessions view gives for **Waiting for approval**,
-  kept under the groups' key, so its state is written as a name differing from the new default where
-  it does. Where the list's head has room for only one button, the one that does both shows **Unfold
-  all** while every header of the tree the list holds now is folded (`everyFolded`), and **Fold
-  all** otherwise: the headers at every level, folded away or not, named as the list draws them
-  (`treeHeaders` in `src/views/list/Groups.tsx` and in `src/views/sessions/SessionFolds.tsx`, the
-  latter for the grouping on screen alone), so a header kept from a list no longer on screen counts
-  for nothing. Before the list holds any header, the record's default says. Toggling one header adds
+  arrives later, as a session of the thread list loads its threads under their topics, or a new
+  group or session appears, takes the default: a set of every name folded could not say that, and
+  would miss everything loaded after it. They take a list of names to leave as they were, which the
+  sessions view gives for **Waiting for approval**, kept under the groups' key, so its state is
+  written as a name differing from the new default where it does. Where the list's head has room for
+  only one button, the one that does both shows **Unfold all** while every header of the tree the
+  list holds now is folded (`everyFolded`), and **Fold all** otherwise: the headers at every level,
+  folded away or not, named as the list draws them (`treeHeaders` in `src/views/list/Groups.tsx` and
+  in `src/views/sessions/SessionFolds.tsx`, the latter for the grouping on screen alone), a
+  session's topics as its roll-up and the threads it has loaded name them, so a header kept from a
+  list no longer on screen counts for nothing, and a session folded before it loaded still counts
+  its topics. Before the list holds any header, the record's default says. Toggling one header adds
   or removes its name. While the default is unfolded, the record is a plain list of the names
   folded, the shape every key had before **Fold all**, so the names an older release kept keep their
   meaning; after **Fold all** it is an object, `all` holding the default and `except` the names

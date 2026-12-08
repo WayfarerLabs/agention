@@ -176,13 +176,13 @@ export function SettledMark({ thread }: { thread: ThreadSummary }) {
   );
 }
 
-// LeftOut says, in one line beside a list, that it left some of its items
+// LeftOut notes, in one line beside a list, that it left some of its items
 // out, past the most a list that comes whole holds, naming what it lists, as
-// in "agents".
-export function LeftOut({ items }: { items: string }) {
+// in "agents", followed by how to reach the rest, when there is a way.
+export function LeftOut({ items, children }: { items: string; children?: ReactNode }) {
   return (
-    <p className="muted">
-      Only the first {maxListed} {items} are listed.
+    <p className="muted" role="note">
+      Only the first {maxListed} {items} are listed.{children !== undefined && <> {children}</>}
     </p>
   );
 }
@@ -411,21 +411,31 @@ export function Tags({ tags }: { tags: { label: ReactNode; tone?: string | undef
   );
 }
 
-// MoreButton loads the next page of a list.
+// MoreButton loads the next page of a list. Where a page holds several
+// lists, each with its own, name says whose it is, as in "Show more of Agent
+// builder Session main".
 export function MoreButton({
   next,
   loading,
   more,
+  name,
 }: {
   next: string | undefined;
   loading: boolean;
   more: () => void;
+  name?: string | undefined;
 }) {
   if (next === undefined) {
     return null;
   }
   return (
-    <button type="button" className="secondary more" disabled={loading} onClick={more}>
+    <button
+      type="button"
+      className="secondary more"
+      aria-label={name}
+      disabled={loading}
+      onClick={more}
+    >
       Show more
     </button>
   );

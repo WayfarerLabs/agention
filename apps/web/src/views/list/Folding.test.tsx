@@ -3,9 +3,9 @@ import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-libra
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   FakeApi,
+  failure,
   message,
   participants,
-  type Reply,
   renderAt,
   stubWidth,
   threadAnswer,
@@ -13,6 +13,8 @@ import {
   titleOf,
 } from "../../test-support.tsx";
 import { navigate } from "../../router.tsx";
+import { showAll } from "../../test-screen.ts";
+import { listReply } from "../../test-thread-list.ts";
 import type { ListedThread } from "./listing.ts";
 
 // The thread list, grouped, folded whole and moved through by key: its
@@ -20,8 +22,10 @@ import type { ListedThread } from "./listing.ts";
 
 let api: FakeApi;
 
+// Every session's place is on screen, so each unfolded loads its threads.
 beforeEach(() => {
   api = new FakeApi();
+  showAll();
 });
 
 afterEach(() => {
@@ -42,20 +46,10 @@ const threads: ListedThread[] = [
   threadSummary({ agent: "reviewer", id: 44, title: "Review", unread: 1 }),
 ];
 
-// serve answers the list as pages of the threads given, a page holding the
-// threads before each cut.
-function serve(listed: ListedThread[] = threads, cuts: number[] = []) {
-  const bounds = [0, ...cuts, listed.length];
-  api.on("GET", "/threads", (call): Reply => {
-    const page = Number(call.url.searchParams.get("cursor") ?? "0");
-    return {
-      body: {
-        threads: listed.slice(bounds[page], bounds[page + 1]),
-        ...(page + 2 < bounds.length ? { next: String(page + 1) } : {}),
-        total: listed.length,
-      },
-    };
-  });
+// serve answers the list as the server does from the threads given, in the
+// list's order.
+function serve(listed: ListedThread[] = threads) {
+  api.on("GET", "/threads", listReply(listed));
 }
 
 async function openList(address = "/?group=session_group") {
@@ -170,6 +164,43 @@ describe("moving through the list grouped", () => {
     expect(window.location.pathname).toBe("/");
   });
 
+  it("puts focus owed back on the list once a session's first page fails", async () => {
+    api.on("GET", "/threads", async (call) => {
+      const params = call.url.searchParams;
+      if (params.get("group") === "topic" && params.get("session") === "builder/main") {
+        return failure("internal", "internal error");
+      }
+      return listReply(threads)(call);
+    });
+    renderAt("/?group=session_group");
+    await screen.findByRole("heading", { name: /Review/ });
+    const group = screen.getByRole<HTMLSelectElement>("combobox", { name: "Group" });
+    group.focus();
+    fireEvent.change(group, { target: { value: "topic" } });
+    await waitFor(() => expect(window.location.search).toBe("?group=topic"));
+    await waitFor(() => expect(at()).toBe("Agent builder Session main"));
+  });
+
+  it("leaves focus on an unfolded header with l while its session's threads load", async () => {
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    api.on("GET", "/threads", async (call) => {
+      if (call.url.searchParams.getAll("session").includes("builder/side")) {
+        await held;
+      }
+      return listReply(threads)(call);
+    });
+    renderAt("/?group=session_group");
+    await screen.findByRole("heading", { name: /Review/ });
+    header("Agent builder Session side").focus();
+    press("l");
+    expect(at()).toBe("Agent builder Session side");
+    release();
+    await screen.findByRole("heading", { name: /Side/ });
+    press("l");
+    expect(at()).toBe("Side");
+  });
+
   it("folds with h and Left, then moves to the header above, from a row to its header, and at the top does nothing", async () => {
     await openList();
     rowLink("Loose").focus();
@@ -275,6 +306,38 @@ describe("returning to the list from its head", () => {
     await waitFor(() => expect(document.activeElement).toBe(header("Agent builder Session side")));
     expect(header("Agent builder Session side")).not.toBe(before);
   });
+
+  it("puts focus back on the row that had it on Escape, once its session's first page shows", async () => {
+    // Grouped by topic, each session's first page waits until released.
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    api.on("GET", "/threads", async (call) => {
+      const params = call.url.searchParams;
+      if (params.get("group") === "topic" && params.has("session")) {
+        await held;
+      }
+      return listReply(threads)(call);
+    });
+    renderAt("/?group=session_group");
+    await screen.findByRole("heading", { name: /Review/ });
+    rowLink("Loose").focus();
+    // The arrows browsing the closed pick list choose as they go, owing the
+    // list nothing.
+    const group = screen.getByRole<HTMLSelectElement>("combobox", { name: "Group" });
+    group.focus();
+    fireEvent.keyDown(group, { key: "ArrowDown" });
+    fireEvent.change(group, { target: { value: "topic" } });
+    await waitFor(() => expect(window.location.search).toBe("?group=topic"));
+    await screen.findByRole("button", { name: "Agent builder Session main" });
+    fireEvent.keyUp(group, { key: "ArrowDown" });
+    expect(document.activeElement).toBe(group);
+    // Escape while the sessions load leaves focus on the pick list until
+    // the row that had it shows.
+    press("Escape");
+    expect(document.activeElement).toBe(group);
+    release();
+    await waitFor(() => expect(at()).toBe("Loose"));
+  });
 });
 
 describe("folding the list whole", () => {
@@ -295,7 +358,8 @@ describe("folding the list whole", () => {
       "No group",
     ]);
     pressAll("z", "r");
-    expect(stops()).toEqual(everything);
+    // Each session unfolded loads its threads.
+    await waitFor(() => expect(stops()).toEqual(everything));
     // The controls do the same, and a click that leaves focus on a row,
     // as a browser may, moves it to the top-level header too.
     rowLink("Review").focus();
@@ -303,7 +367,7 @@ describe("folding the list whole", () => {
     expect(at()).toBe("No group");
     expect(stops()).toEqual(["Group Billing", "No group"]);
     fireEvent.click(foldPair("Unfold all"));
-    expect(stops()).toEqual(everything);
+    await waitFor(() => expect(stops()).toEqual(everything));
   });
 
   it("turns its one button to Unfold all once every header is folded, and back to Fold all once one is unfolded, keeping focus", async () => {
@@ -327,7 +391,7 @@ describe("folding the list whole", () => {
     expect(toggle.getAttribute("aria-label")).toBe("Unfold all");
     toggle.focus();
     fireEvent.click(toggle);
-    expect(stops()).toEqual(everything);
+    await waitFor(() => expect(stops()).toEqual(everything));
     expect(toggle.getAttribute("aria-label")).toBe("Fold all");
     // z then m and z then r turn it too.
     pressAll("z", "m");
@@ -352,14 +416,38 @@ describe("folding the list whole", () => {
     fireEvent.click(header("No group"));
     expect(button().getAttribute("aria-label")).toBe("Unfold all");
     fireEvent.click(button());
-    expect(stops()).toEqual(everything);
+    await waitFor(() => expect(stops()).toEqual(everything));
+  });
+
+  it("counts a folded session's topics though it has not loaded, so reopened it still offers Fold all", async () => {
+    const onTopics = [
+      threadSummary({ id: 41, title: "Auth", topic: "auth" }),
+      threadSummary({ id: 42, title: "Loose" }),
+      threadSummary({ agent: "reviewer", id: 44, title: "Review" }),
+    ];
+    serve(onTopics);
+    renderAt("/?group=topic");
+    await screen.findByRole("heading", { name: /Review/ });
+    // Each session folded by hand leaves builder/main's topics unfolded.
+    fireEvent.click(header("Agent builder Session main"));
+    fireEvent.click(header("Agent reviewer Session main"));
+    expect(foldToggle().getAttribute("aria-label")).toBe("Fold all");
+    // Opened again, builder/main loads nothing, and its topics still count.
+    cleanup();
+    api = new FakeApi();
+    serve(onTopics);
+    renderAt("/?group=topic");
+    await screen.findByRole("button", { name: "Agent builder Session main" });
+    expect(expanded("Agent builder Session main")).toBe(false);
+    expect(foldToggle().getAttribute("aria-label")).toBe("Fold all");
   });
 
   it("counts only the headers the list holds, so one unfolded and then filtered out leaves Unfold all", async () => {
-    api.on("GET", "/threads", (call): Reply => {
+    api.on("GET", "/threads", (call) => {
       const agents = call.url.searchParams.getAll("agent");
-      const kept = threads.filter((thread) => agents.length === 0 || agents.includes(thread.agent));
-      return { body: { threads: kept, total: kept.length } };
+      return listReply(
+        threads.filter((thread) => agents.length === 0 || agents.includes(thread.agent)),
+      )(call);
     });
     renderAt("/?group=session_group");
     await screen.findByRole("heading", { name: /Review/ });
@@ -393,11 +481,14 @@ describe("folding the list whole", () => {
   });
 
   it("shows a header that arrives after Fold all folded", async () => {
-    serve(threads, [3]);
+    serve(threads.slice(0, 3));
     renderAt("/?group=session");
     await screen.findByRole("heading", { name: /Side/ });
     fireEvent.click(foldPair("Fold all"));
-    fireEvent.click(screen.getByRole("button", { name: "Show more" }));
+    // A session gets a thread, and the list refreshes as the page regains
+    // focus.
+    serve();
+    fireEvent(window, new Event("focus"));
     await screen.findByRole("button", { name: "Agent reviewer Session main" });
     expect(expanded("Agent reviewer Session main")).toBe(false);
     expect(screen.queryByRole("heading", { name: /Review/ })).toBeNull();
@@ -409,9 +500,9 @@ describe("folding the list whole", () => {
     });
     let release = () => {};
     const held = new Promise<void>((resolve) => (release = resolve));
-    api.on("GET", "/threads", async () => {
+    api.on("GET", "/threads", async (call) => {
       await held;
-      return { body: { threads, total: threads.length } };
+      return listReply(threads)(call);
     });
     renderAt("/?group=session");
     await screen.findAllByRole("button", { name: "Fold all" });

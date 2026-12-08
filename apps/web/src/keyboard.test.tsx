@@ -23,7 +23,8 @@ import {
   titleOf,
   voiceOn,
 } from "./test-support.tsx";
-import { see } from "./test-screen.ts";
+import { see, showAll } from "./test-screen.ts";
+import { listReply } from "./test-thread-list.ts";
 import {
   openDetails,
   path,
@@ -66,8 +67,10 @@ const rows = [
   }),
 ];
 
+// Grouped, every session's place is on screen, so each loads its threads.
 async function openList() {
-  page.api.on("GET", "/threads", { body: { threads: rows, total: rows.length } });
+  showAll();
+  page.api.on("GET", "/threads", listReply(rows));
   renderAt("/");
   await screen.findByRole("heading", { level: 2, name: /Read one/ });
 }
