@@ -2809,16 +2809,18 @@ which the files of `src/views/list/` implement.
   the view's request with the session as its one session filter, and the grouping only by topic,
   since within one session every other grouping orders as the flat list does; a page at a time with
   its own **Show more**; first once an `IntersectionObserver` finds its place within half a screen
-  of the part of the list on screen, and it goes on watching. The list holds what every session
-  loaded by its path (`useSessionPages`), apart from the headers drawn, so a session drawn afresh or
-  expanded again shows what it had at once, and the selection, the bar, and the keys work over every
-  session's threads in the order of their headers, those under a collapsed header among them. One
-  timer refreshes it all: the list's own load, on the timer of `useResource` and on each refresh,
-  reloads the roll-ups and the sessions expanded and near the screen, each keeping its pages, and
-  marks every other session it holds stale, to reload once it is next expanded and near. A session
-  never expanded near the screen loads nothing. Focus the head owes the list waits until no session
-  placed is still finding out whether it is near the screen or loading its first page, so it can
-  land on the row that held it.
+  of the part of the list on screen, and it goes on watching; hidden behind a thread one at a time,
+  every session counts as far from the screen. The list holds what every session loaded by its path
+  (`useSessionPages`), apart from the headers drawn, so a session drawn afresh or expanded again
+  shows what it had at once, and the selection, the bar, and the keys work over every session's
+  threads in the order of their headers, those under a collapsed header among them. One timer
+  refreshes it all: the list's own load, on the timer of `useResource` and on each refresh, reloads
+  the roll-ups and the sessions expanded and near the screen, each keeping its pages, and marks
+  every other session it holds stale, to reload once it is next expanded and near, showing the rows
+  it held while it does, as each session does once a list hidden behind a thread shows again. A
+  session never expanded near the screen loads nothing. Focus the head owes the list waits until no
+  session placed is still finding out whether it is near the screen or loading its first page, so it
+  can land on the row that held it.
 - **Groups and tags.** A session group is named in the address by its id, so the list loads the
   operator's groups and tags while the sheet is open, a group or tag filter is on or the list is
   grouped by session group, to name the groups chosen, to say which group or tag was removed, and to
@@ -2855,9 +2857,10 @@ which the files of `src/views/list/` implement.
   never storing it, by comparing the list on screen, as `listViewOf` reads it, with each view's,
   part by part, a part taking several values compared as a set, and pull requests and branches by
   their keys, as the filter matches them. The list loads the views as it loads its threads,
-  refreshing them alike, so its button can name the current views. `g v` opens the sheet through the
-  list while it is mounted, on its page and beside a thread, and otherwise goes to the list first,
-  the one a thread page returns to, which opens it as it mounts.
+  refreshing them alike, and like them not while it is hidden behind a thread, so its button can
+  name the current views. `g v` opens the sheet through the list while it is shown, on its page and
+  beside a thread, and otherwise goes to the list first, the one a thread page returns to, which
+  opens it as it shows.
 - **Selection and the bar.** The list selects threads to act on together (`selection.tsx`, whose
   header comment says what the selection holds and how long it lasts), and its body ends, while it
   has rows, in one bar (`ListBar.tsx`), whose element stays as its two states give way to each
@@ -2889,11 +2892,30 @@ lays out the default while no width is set; the divider lays the minimums out to
 and measures where the width landed. The browser keeps the width, in CSS pixels, under
 `agention.list-width`, one width for both tabs.
 
-The width is read in the script, with a media query, since it decides what is mounted: one at a
-time, the list is not mounted while a thread is open. Side by side, the list stays mounted with its
-filters, folds, loaded pages and scroll, and loads again on each return to it from a thread and as
-each change the page makes lands, besides its refresh; each thread mounts afresh in its pane; and
-each pane has its own error boundary.
+The width is read in the script, with a media query, since it decides what is shown: one at a time,
+the list is hidden while a thread is open. At either width the list stays mounted with its filters,
+folds, loaded pages, and selection, and loads again on each return to it from a thread, so going
+back lands focus on the row of the thread left, where it was (`ListPlace` in
+`src/views/side-by-side.tsx` carries what is open and what was left). A row that goes while it holds
+focus, as one read out of a list of the unread does once the list loads again, passes focus to the
+row then in its place (`RowFocusLeft` in `src/views/list/focus-owed.ts`), or, as the list itself
+gives way to another list's address, to the page's heading. Side by side, the list's own pane keeps
+its scroll, and the list loads again as each change the page makes lands, besides its refresh. One
+at a time, the list's pane carries `hidden`, which keeps it out of the accessibility tree and out of
+focus; its shortcuts act nowhere (`src/keyboard.tsx`); hiding it closes the sheets open in it and
+drops a search still being typed, which applied later would change the list the thread returns to;
+an options menu left open in it keeps nothing from acting (`anyMenuOpen` in `src/OptionsMenu.tsx`
+passes over a hidden one) and stays open until a tap elsewhere or a navigation closes it. The thread
+list starts no load of its own while hidden: its threads, the saved views, the groups and tags it
+names, and the filter sheet's counts pause (`useResource`'s `paused`, `useFollowing`'s `enabled`), a
+load of the list's own under way stopping, and load once as it shows again; a grouped list's session
+already loading a page finishes it. The Sessions tab's rows read the registrations waiting, the
+sessions, and the groups and tags, which the session or registration open reads too, so those go on
+refreshing. The page scrolls the list one at a time, so `Panes` notes the page's scroll and the
+list's address as each navigation is announced while the list shows alone, before the page follows
+it, as the browser notes it for **Back**, and puts it back in a layout effect as the list shows
+again on that address, before the browser paints and before the shell lands focus on the row. Each
+thread mounts afresh in its pane, and each pane has its own error boundary.
 
 The list beside a thread is the list its history entry returns to (`currentListView` in
 `src/router.tsx`), and choosing another order or filter there replaces that entry's state
@@ -2999,8 +3021,11 @@ focus is still on the landing itself or on nothing, as when the control that had
 where the operator has put it meanwhile. Crossing the breakpoint, if it took away what held focus,
 moves focus to where a navigation lands.
 
-A row that goes while it holds focus passes it to the page's heading, unless the list's bar owes the
-rows focus (`RowFocusOwed`, `src/views/list/focus-owed.ts`, whose comment says when).
+A row that goes while it holds focus tells the list its place (`RowFocusLeft`), and the list passes
+focus to the row then in that place, or to the page's heading with no row left or once the list
+gives way to another list's address, unless the list's bar owes the rows focus (`RowFocusOwed`),
+which then passes it on itself once its action is done; both are in `src/views/list/focus-owed.ts`,
+whose comments say when.
 
 A component that moves focus does it in a layout effect, never a passive one. A passive effect runs
 after the browser paints, so when the change that calls for the move came from an awaited request,
@@ -3020,19 +3045,20 @@ Settings' lists.
 
 - **Side by side.** The view uses the Threads tab's panes
   ([The list and a thread side by side](#the-list-and-a-thread-side-by-side)): the rows' pane stays
-  mounted while sessions open and close beside it. Every row's chevron is a link to its address,
-  carrying the arrangement's query, so each session or registration opened is a history entry; the
-  open one's row is `aria-current="page"`, opening it again moves focus into its pane, and returning
-  to the rows lands on the row left. The arrangement on screen is the layout's own, as the thread
-  list is: going back or forward corrects the query of the entry gone to (`correctPoppedEntry`). The
-  session's pane (`SessionPane.tsx`) shows the session from the view's one reading of the sessions,
-  under the page's one level-one heading; a session that reading does not hold, as one past the 500
-  of an agent's it lists, it reads on its own (`GET /s/:agent/:session`), again as the view
-  refreshes and as a change lands, and says so when there is no such session. The read stays mounted
-  beside the listed session, asking nothing while the list holds it, and the session stays at one
-  place in the tree, showing what it last showed until the read arrives, so a session crossing into
-  or out of the list keeps what is open on it. One pane at a time, as on a phone, what a row opens
-  shows alone, as a thread does.
+  mounted while sessions open and close, beside it or, one at a time, in its place while it is
+  hidden. Every row's chevron is a link to its address, carrying the arrangement's query, so each
+  session or registration opened is a history entry; the open one's row is `aria-current="page"`,
+  opening it again moves focus into its pane, and returning to the rows lands on the row left. The
+  arrangement on screen is the layout's own, as the thread list is: going back or forward corrects
+  the query of the entry gone to (`correctPoppedEntry`). The session's pane (`SessionPane.tsx`)
+  shows the session from the view's one reading of the sessions, under the page's one level-one
+  heading; a session that reading does not hold, as one past the 500 of an agent's it lists, it
+  reads on its own (`GET /s/:agent/:session`), again as the view refreshes and as a change lands,
+  and says so when there is no such session. The read stays mounted beside the listed session,
+  asking nothing while the list holds it, and the session stays at one place in the tree, showing
+  what it last showed until the read arrives, so a session crossing into or out of the list keeps
+  what is open on it. One pane at a time, as on a phone, what a row opens shows alone, as a thread
+  does.
 - **Search.** A combobox at the top of the rows (`SessionSearch.tsx`), which `/` focuses, finds
   agents and sessions by name through `GET /sessions/names` once typing pauses, as the thread list's
   search waits, its text checked first against the API's own schema, so text the API would refuse

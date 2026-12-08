@@ -49,6 +49,10 @@ import { focusOnStop } from "./views/row-keys.ts";
 // through the rows from the session's pane, though o acts only on a row
 // that holds focus, and the session's keys do not.
 //
+// A place whose area is hidden acts nowhere: one pane at a time, the list
+// stays mounted, hidden behind the thread or the session open from it, and
+// none of its keys reach it there.
+//
 // The lists' keys that fold, h, l, and z then a, act only on the header or
 // row holding focus, as o does (views/row-keys.ts), so from the thread or
 // the session beside the list they do nothing, and never fold the list from
@@ -540,7 +544,9 @@ interface Keyboard {
   register: (id: ShortcutId, action: () => ShortcutAction, area?: Area) => () => void;
 }
 
-// The part of the page a place holds, side by side: its pane.
+// The part of the page a place holds, its pane: side by side, where its keys
+// act first while focus is within it, and one at a time, hidden while
+// something open from the list stands in its place.
 type Area = RefObject<HTMLElement | null>;
 
 // ShortcutArea names, for the views within it, the area their place holds.
@@ -678,9 +684,11 @@ export function KeyboardProvider({ children }: { children: ReactNode }) {
       const focus = document.activeElement;
       const holds = (area: Area | undefined) =>
         focus !== null && area?.current?.contains(focus) === true;
+      const shown = (area: Area | undefined) =>
+        (area?.current?.closest("[hidden]") ?? null) === null;
       const inArea = [...actions.current.values()].some(({ area }) => holds(area));
       const acting = completed.filter(
-        ({ place, area }) => !inArea || holds(area) || reachesAcross[place],
+        ({ place, area }) => shown(area) && (!inArea || holds(area) || reachesAcross[place]),
       );
       const order = ({ place }: { place: ShortcutPlace }) => shortcutPlaces.indexOf(place);
       const focused = acting.find(({ area }) => holds(area));

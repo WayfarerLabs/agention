@@ -32,11 +32,16 @@ and **Forward** move between the threads you opened, and back to the list with n
 stays as you set it, its filters, order, folds and scroll, as threads open beside it and as you go
 back and forward; the row of the thread open is outlined, and choosing it again takes you to the
 thread; and choosing another order or filter keeps the thread open. The thread scrolls with the page
-while the list stays in view, scrolling on its own. Going back to the list from a thread, with its
-**Threads** button, **Back**, `u` or `Esc`, puts focus on the row of the thread you left. Opening a
-thread, from the list, with **Thread above** or **Thread below**, or as archiving or sending moves
-you on, puts focus on its heading once it has loaded, on a phone too, unless you have moved focus
-elsewhere while it loaded.
+while the list stays in view, scrolling on its own. One at a time, the list waits behind the thread
+as you left it, its filters, order, folds, selection, and scroll, dropping a search you were still
+typing as you opened the thread. Going back to the list from a thread, with its **Threads** button,
+**Back**, `u`, or `Esc`, puts focus on the row of the thread you left, and on a phone the list is
+where you left it. Should that row leave the list, as a thread you read leaves a list of the unread,
+or should any row holding focus leave it, focus moves to the row in its place; should another list
+take the list's place, as going back to a list with other filters does, focus moves to the page's
+heading. Opening a thread, from the list, with **Thread above** or **Thread below**, or as archiving
+or sending moves you on, puts focus on its heading once it has loaded, on a phone too, unless you
+have moved focus elsewhere while it loaded.
 
 Side by side, a divider between the list and the thread sets how wide the list is. Drag it to give
 the list more or less of the window's width, or focus it with `Tab` and move it with the left and
@@ -736,10 +741,11 @@ it opens on a page of its own, as a thread does. Each session has its own addres
 `/sessions/<agent>/<session>`, and each registration waiting its own, `/registrations/<number>`, so
 **Back** and **Forward** move between what you opened, and back to the rows with none open, and a
 reload or a bookmark returns to it. The rows stay as you arranged them while sessions open beside
-them and as you go back and forward. A session shows there what its row shows, then its detail,
-described below, over a bar at its foot, whose **Sessions** closes it, returning to the rows; its
-**⋯** button holds its row's options. While nothing is open, the right side holds a line on choosing
-a session.
+them and as you go back and forward, and on a phone, going back to them leaves them where you left
+them, focus on the row of what you had open. A session shows there what its row shows, then its
+detail, described below, over a bar at its foot, whose **Sessions** closes it, returning to the
+rows; its **⋯** button holds its row's options. While nothing is open, the right side holds a line
+on choosing a session.
 
 ### Search and pending registrations
 

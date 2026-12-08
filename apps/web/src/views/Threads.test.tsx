@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-libra
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { changeLanded } from "../api.ts";
 import { leaveNotice } from "../notice.ts";
+import { navigate } from "../router.tsx";
 import {
   failure,
   FakeApi,
@@ -16,6 +17,7 @@ import {
 } from "../test-support.tsx";
 import { showAll } from "../test-screen.ts";
 import { listReply } from "../test-thread-list.ts";
+import { searchPause } from "./list/search.tsx";
 import { autoAdvanceChoice } from "./thread/neighbor-thread.ts";
 import { textBox, written } from "./thread/thread-test-support.tsx";
 
@@ -607,7 +609,17 @@ describe("side by side", () => {
     expect(listPane().querySelector("ul.threads")).toBe(list);
   });
 
-  it("keeps focus in the page when the row that has it goes, as an archived thread's does", async () => {
+  it("gives focus to the page's heading when the row that has it goes with its list, as another list's address shows another", async () => {
+    await openList();
+    press("j");
+    press("j");
+    expect(document.activeElement).toBe(rowLink("Second"));
+    act(() => navigate("/?sort=latest"));
+    await waitFor(() => expect(rowLink("Second")).toBeTruthy());
+    expect(document.activeElement).toBe(screen.getByRole("heading", { level: 1, name: "Threads" }));
+  });
+
+  it("passes focus to the row in its place when the row that has it goes, as an archived thread's does", async () => {
     await openList();
     await openFromList("Second");
     press("u");
@@ -617,9 +629,7 @@ describe("side by side", () => {
     await waitFor(() =>
       expect(within(listPane()).queryByRole("link", { name: /Second/ })).toBeNull(),
     );
-    expect(document.activeElement).toBe(
-      within(listPane()).getByRole("heading", { level: 1, name: "Threads" }),
-    );
+    expect(document.activeElement).toBe(rowLink("Third"));
   });
 });
 
@@ -663,20 +673,72 @@ describe("across the breakpoint", () => {
 });
 
 describe("one at a time, below a desktop's width", () => {
-  it("shows the thread alone, and the list alone again on going back", async () => {
+  it("mounts the list hidden behind a thread opened at its address, asking nothing for it until it shows", async () => {
+    resize(false);
+    serve();
+    // The thread returns to a list filtered by a tag, whose name the list
+    // reads from the operator's groups and tags.
+    renderAt(threadPath(42), { from: "/?tag=release" });
+    await waitFor(() => expect(titleOf(screen.getByRole("heading", { level: 1 }))).toBe("Second"));
+    expect(listLoads()).toHaveLength(0);
+    expect(api.callsTo("GET", "/saved-views")).toHaveLength(0);
+    expect(api.callsTo("GET", "/groups-and-tags")).toHaveLength(0);
+    press("u");
+    await waitFor(() => expect(api.callsTo("GET", "/groups-and-tags").length).toBeGreaterThan(0));
+    expect(listLoads().length).toBeGreaterThan(0);
+    expect(api.callsTo("GET", "/saved-views").length).toBeGreaterThan(0);
+  });
+
+  it("shows the thread alone, the list hidden and still, and the list again on going back, focus on the row left", async () => {
     resize(false);
     serve();
     renderAt("/");
     await screen.findByRole("heading", { level: 2, name: /First/ });
-    fireEvent.click(screen.getByRole("link", { name: /^#42 Second/ }));
+    const second = screen.getByRole("link", { name: /^#42 Second/ });
+    fireEvent.click(second);
     await waitFor(() => expect(titleOf(screen.getByRole("heading", { level: 1 }))).toBe("Second"));
     expect(screen.queryByRole("region", { name: "Thread list" })).toBeNull();
     expect(screen.queryByRole("heading", { level: 2, name: /First/ })).toBeNull();
+    // Hidden, the list is still mounted, and neither it nor its saved views
+    // refresh.
+    expect(second.isConnected).toBe(true);
+    expect(second.closest("[hidden]")).not.toBeNull();
+    const loads = listLoads().length;
+    const savedLoads = api.callsTo("GET", "/saved-views").length;
+    act(() => {
+      window.dispatchEvent(new Event("focus"));
+    });
+    expect(listLoads()).toHaveLength(loads);
+    expect(api.callsTo("GET", "/saved-views")).toHaveLength(savedLoads);
     press("u");
-    await waitFor(() =>
-      expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Threads"),
-    );
-    expect(document.activeElement).toBe(screen.getByRole("heading", { level: 1 }));
+    await waitFor(() => expect(document.activeElement).toBe(second));
+    expect(second.closest("[hidden]")).toBeNull();
+    // Shown again, the list loads again.
+    await waitFor(() => expect(listLoads()).toHaveLength(loads + 1));
+  });
+
+  it("drops a search still being typed as a row opens its thread in the list's place, the thread going back to the list left", async () => {
+    resize(false);
+    serve();
+    renderAt("/");
+    await screen.findByRole("heading", { level: 2, name: /First/ });
+    fireEvent.click(screen.getByRole("button", { name: /^Search/ }));
+    const box = screen.getByRole<HTMLInputElement>("searchbox", { name: "Search threads" });
+    fireEvent.change(box, { target: { value: "Second" } });
+    fireEvent.click(screen.getByRole("link", { name: /^#42 Second/ }));
+    await waitFor(() => expect(titleOf(screen.getByRole("heading", { level: 1 }))).toBe("Second"));
+    const loads = listLoads().length;
+    await act(() => new Promise((resolve) => setTimeout(resolve, searchPause + 100)));
+    expect(window.history.state).toMatchObject({ from: "/" });
+    expect(box.value).toBe("");
+    press("u");
+    await waitFor(() => expect(window.location.pathname).toBe("/"));
+    expect(window.location.search).toBe("");
+    expect(
+      listLoads()
+        .slice(loads)
+        .map((call) => call.url.searchParams.get("search")),
+    ).not.toContain("Second");
   });
 
   it("opens a thread alone, focus on the page's content while it loads and on its heading once it shows", async () => {
@@ -737,7 +799,7 @@ describe("one at a time, below a desktop's width", () => {
     expect(document.activeElement).toBe(screen.getByRole("heading", { level: 1 }));
   });
 
-  it("leaves focus where it was when the row that has it goes, as before", async () => {
+  it("passes focus to the row in its place when the row that has it goes, and to the last row past the end", async () => {
     resize(false);
     serve();
     renderAt("/");
@@ -751,6 +813,13 @@ describe("one at a time, below a desktop's width", () => {
       window.dispatchEvent(new Event("focus"));
     });
     await waitFor(() => expect(second.isConnected).toBe(false));
-    expect(document.activeElement).toBe(document.body);
+    const third = screen.getByRole("link", { name: /^#43 Third/ });
+    expect(document.activeElement).toBe(third);
+    api.on("GET", "/threads", { body: { threads: [rows[0]], total: 1 } });
+    act(() => {
+      window.dispatchEvent(new Event("focus"));
+    });
+    await waitFor(() => expect(third.isConnected).toBe(false));
+    expect(document.activeElement).toBe(screen.getByRole("link", { name: /^#41 First/ }));
   });
 });

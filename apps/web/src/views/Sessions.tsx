@@ -355,8 +355,8 @@ export function Sessions({
 // layout's own, so going back or forward between sessions, or onto the rows'
 // own entry, leaves the rows as arranged: before the page follows the entry
 // gone to, its query is corrected to the arrangement as set, so the entry, a
-// reload and the rows agree. One at a time, each entry's arrangement shows
-// as it was.
+// reload and the rows agree. One at a time, the rows, hidden while something
+// is open, follow the arrangement each entry names.
 function useKeptArrangement(sideBySide: boolean, arranged: string): void {
   useLayoutEffect(() => {
     if (!sideBySide) {
