@@ -1,6 +1,7 @@
 import {
   type GroupsAndTags,
   type ThreadCounts,
+  type ThreadGroups,
   threadFilters,
   type ThreadList as ThreadListAnswer,
   type ThreadsView,
@@ -16,7 +17,14 @@ import {
   useState,
 } from "react";
 import { changeLanded, query, request } from "../api.ts";
-import { Loadable, MoreButton, PageHeading, Status, usePageTitle } from "../components.tsx";
+import {
+  LeftOut,
+  Loadable,
+  MoreButton,
+  PageHeading,
+  Status,
+  usePageTitle,
+} from "../components.tsx";
 import { useFollowing, usePages, useResource } from "../data.ts";
 import { everyFolded, foldAllUnder, unfoldAllUnder, useFolds } from "../device.ts";
 import { openPicker } from "../icon-controls.tsx";
@@ -49,6 +57,7 @@ import { useSearchText } from "./list/search.tsx";
 import { SavedViewsSheet, savedViewsName } from "./list/SavedViews.tsx";
 import { ListSelection, threadKey, useSelection } from "./list/selection.tsx";
 import { SelectHead, SelectionActions } from "./list/SelectionControls.tsx";
+import { useSessionPages } from "./list/SessionThreads.tsx";
 import { type ListKeys, useListShortcuts } from "./list/shortcuts.ts";
 import { ThreadRow } from "./list/ThreadRow.tsx";
 
@@ -144,16 +153,16 @@ export function ThreadList() {
   const [selectAt, setSelectAt] = useState<HTMLElement | null>(null);
   // Fold all and Unfold all reach the headers of the list's grouping alone,
   // each grouping folding apart; ungrouped, there are none.
-  const grouped = view.group === undefined ? undefined : groupFoldKey(view.group);
+  const foldKey = view.group === undefined ? undefined : groupFoldKey(view.group);
   const whole: WholeFolds | undefined =
-    grouped === undefined
+    foldKey === undefined
       ? undefined
       : {
           foldAll: () => {
             beforeFoldingAll();
-            foldAllUnder(grouped);
+            foldAllUnder(foldKey);
           },
-          unfoldAll: () => unfoldAllUnder(grouped),
+          unfoldAll: () => unfoldAllUnder(foldKey),
         };
   // The headers of the list's tree, as the list on screen holds them, which
   // say which of Fold all and Unfold all the button shows; none while
@@ -188,8 +197,8 @@ export function ThreadList() {
         leave={back.leave}
         picked={back.picked}
         end={
-          grouped !== undefined &&
-          whole !== undefined && <ListFoldAll foldKey={grouped} whole={whole} headers={headers} />
+          foldKey !== undefined &&
+          whole !== undefined && <ListFoldAll foldKey={foldKey} whole={whole} headers={headers} />
         }
       />
       {/* The search's chip hides while the field shows the search. */}
@@ -282,24 +291,25 @@ function ListFoldAll({ foldKey, whole, headers }: ListFolds) {
 // No headers, while the list is ungrouped or loads.
 const noHeaders: readonly string[] = [];
 
-// ListBody is the list as its address names it, a page at a time, flat or
-// grouped. One polite status region says what the list's actions did and, on
-// arrival from a thread page that went back after sending, what it sent. The
-// list is mounted afresh for each address, so a list chosen afresh starts
-// quiet. Side by side it stays mounted as threads open beside it, so what it
-// said goes as the page moves on, and it loads again on each return to it
-// from a thread, so a list gone back to is current, as one mounted afresh
-// would be, and as each change the page makes lands, such as the thread
-// beside it being read, besides its refresh. It holds the list's selection
-// (useSelection) and its keyboard shortcuts, among them the one that selects
-// a row and those that mark threads, which act through the bar; head is what
-// the shortcuts acting on the list's head, and on all of its headers, do. At
-// its foot, while it has rows, one bar acts on threads (ListBar): on every
-// thread shown (ShownActions) while none is selected, its caption saying
-// what the status region says, and on those selected (SelectionActions)
-// while any are. Escape within the list clears the selection. It tells the
-// list the headers of its tree as it loads (onHeaders), and once it shows its
-// threads, settles focus its head owes it (back).
+// ListBody is the list as its address names it: flat, a page at a time; or
+// grouped, a header for every session, each session's threads loading on their
+// own beneath it (SessionThreads.tsx). One polite status region says what the
+// list's actions did and, on arrival from a thread page that went back after
+// sending, what it sent. The list is mounted afresh for each address, so a list
+// chosen afresh starts quiet. Side by side it stays mounted as threads open
+// beside it, so what it said goes as the page moves on, and it loads again on
+// each return to it from a thread, so a list gone back to is current, as one
+// mounted afresh would be, and as each change the page makes lands, such as the
+// thread beside it being read, besides its refresh. It holds the list's
+// selection (useSelection) and its keyboard shortcuts, among them the one that
+// selects a row and those that mark threads, which act through the bar; head is
+// what the shortcuts acting on the list's head, and on all of its headers, do.
+// At its foot, while it holds anything, one bar acts on threads (ListBar): on
+// every thread shown (ShownActions) while none is selected, its caption saying
+// what the status region says, and on those selected (SelectionActions) while
+// any are. Escape within the list clears the selection. It tells the list the
+// headers of its tree as it loads (onHeaders), and once it shows its threads,
+// settles focus its head owes it (back).
 function ListBody({
   list,
   empty,
@@ -328,14 +338,30 @@ function ListBody({
   useEffect(() => {
     say(takeNotice() ?? "");
   }, [pathname]);
+  // Grouped, the list's own request is for its roll-ups, total, and as_of,
+  // with a page of one thread, since no page is smaller, which it does not
+  // show; each session loads its own threads (SessionThreads.tsx), and the
+  // list's own load, on its timer and on each refresh, reloads those
+  // unfolded and near the screen beside it.
+  const grouped = view.group !== undefined;
+  const sessions = useSessionPages(view);
+  const { reloadNear } = sessions;
   const pages = usePages<ListedThread, Omit<ThreadListAnswer, "threads" | "next">>(
     (cursor, signal) =>
-      request<ThreadListAnswer>("GET", `/threads${query({ ...queryOf(view), cursor })}`, {
-        signal,
-      }).then(({ threads, ...rest }) => ({ ...rest, rows: threads })),
+      Promise.all([
+        request<ThreadListAnswer>(
+          "GET",
+          `/threads${query({ ...queryOf(view), cursor, ...(grouped ? { limit: 1 } : {}) })}`,
+          { signal },
+        ),
+        // reloadNear gives up quietly once a newer load stops it, which
+        // would leave the roll-ups alone to answer; the flat list's own
+        // answer is whole.
+        grouped ? reloadNear().then(() => signal.throwIfAborted()) : undefined,
+      ]).then(([{ threads, ...rest }]) => ({ ...rest, rows: threads })),
   );
-  const beside = useContext(ListBeside) !== undefined;
   const { refresh } = pages;
+  const beside = useContext(ListBeside) !== undefined;
   const seen = useRef(pathname);
   useEffect(() => {
     const returned = seen.current !== pathname && matchRoute(pathname).name === "threads";
@@ -352,10 +378,28 @@ function ListBody({
     return () => window.removeEventListener(changeLanded, refresh);
   }, [beside, refresh]);
   const { data } = pages;
+  // The threads loaded: grouped, every session's that shows any, in the
+  // order of their headers.
+  const { rowsOf } = sessions;
   const shown = useMemo(
-    () => (data === undefined ? undefined : { ...data, rows: distinct(data.rows) }),
-    [data],
+    () =>
+      data === undefined
+        ? undefined
+        : {
+            ...data,
+            rows: grouped
+              ? (data.groups?.sessions ?? []).flatMap(
+                  (session) => rowsOf(`${session.agent}/${session.session}`) ?? [],
+                )
+              : distinct(data.rows),
+          },
+    [data, grouped, rowsOf],
   );
+  // Whether the list holds anything to show: grouped, a session to head,
+  // whether or not any of its threads has loaded.
+  const holds =
+    shown !== undefined &&
+    (grouped ? (shown.groups?.sessions.length ?? 0) > 0 : shown.rows.length > 0);
   useEffect(() => {
     if (data !== undefined) {
       onTotal(data.total);
@@ -370,13 +414,19 @@ function ListBody({
   );
   useEffect(() => onHeaders(headers), [headers, onHeaders]);
   // Focus the head owes the list goes to it in the commit that shows its
-  // threads.
-  const { shown: settle } = back;
+  // threads: grouped, once no session placed is waiting to find out whether
+  // it is near the screen or to load its first page. Until then the list is
+  // loading, so an Escape in its head owes it focus too, rather than putting
+  // focus on a header that shows before the row that held it.
+  const { shown: settle, loading } = back;
+  const { waiting, settled } = sessions;
   useLayoutEffect(() => {
-    if (shown !== undefined) {
+    if (shown !== undefined && !waiting()) {
       settle();
+    } else {
+      loading();
     }
-  }, [shown, settle]);
+  }, [shown, settle, loading, waiting, settled]);
   const body = useRef<HTMLDivElement>(null);
   // The threads shown, by key: those loaded but for any under a folded
   // header, which renders none. They are read from the rows on the page after
@@ -405,7 +455,12 @@ function ListBody({
     return () => observer.disconnect();
   }, [readRendered]);
   const selection = useSelection(shown?.rows ?? noRows, rendered);
-  const shownKeys = useMemo(() => new Set(rendered), [rendered]);
+  // The threads loaded that show, those under a folded header left out, which
+  // the bar's bulk marks act on.
+  const shownThreads = useMemo(() => {
+    const keys = new Set(rendered);
+    return (shown?.rows ?? noRows).filter((thread) => keys.has(threadKey(thread)));
+  }, [shown, rendered]);
   // The mark keys' action, which the bar's state gives while the bar shows.
   const marking = useRef<MarkKey>(undefined);
   // Whether the bar owes the rows focus, which they leave to it as they go.
@@ -439,30 +494,42 @@ function ListBody({
       <Status>{said}</Status>
       <SelectHead
         selection={selection}
-        total={shown !== undefined && shown.rows.length > 0 ? shown.total : undefined}
+        total={holds ? shown.total : undefined}
         checkbox={selectAll}
         count={count}
-        empty={shown !== undefined && shown.rows.length === 0}
+        empty={shown !== undefined && !holds}
         at={selectAt}
         leaveTo={fallback}
       />
-      <Loadable data={shown} failure={pages.failure} retry={pages.refresh}>
+      <Loadable data={shown} failure={pages.failure} retry={refresh}>
         {({ rows, next, groups, total, as_of: asOf }) =>
-          rows.length === 0 ? (
+          !holds ? (
             <p className="empty">{empty}</p>
           ) : (
             <ListSelection.Provider value={selection}>
               <RowFocusOwed.Provider value={focusOwed}>
                 {view.group === undefined ? (
-                  <ul className="threads">
-                    {rows.map((thread) => (
-                      <ThreadRow key={thread.id} thread={thread} level={2} list={list} />
-                    ))}
-                  </ul>
+                  <>
+                    <ul className="threads">
+                      {rows.map((thread) => (
+                        <ThreadRow key={thread.id} thread={thread} level={2} list={list} />
+                      ))}
+                    </ul>
+                    <MoreButton next={next} loading={pages.loading} more={pages.more} />
+                  </>
                 ) : (
-                  <GroupedRows threads={rows} groups={groups} grouping={view.group} list={list} />
+                  <>
+                    <GroupedRows
+                      groups={groups}
+                      grouping={view.group}
+                      list={list}
+                      pages={sessions.pages}
+                    />
+                    {groups !== undefined && sessionsLeftOut(groups, total) && (
+                      <LeftOut items="sessions">Filter the list to see the others.</LeftOut>
+                    )}
+                  </>
                 )}
-                <MoreButton next={next} loading={pages.loading} more={pages.more} />
                 <ListBar fallback={fallback} keys={marking} focusOwed={focusOwed}>
                   {(acting) =>
                     selection.selecting ? (
@@ -471,17 +538,24 @@ function ListBody({
                         selection={selection}
                         total={total}
                         asOf={asOf}
-                        refresh={pages.refresh}
+                        refresh={refresh}
                         say={say}
                         acting={acting}
                       />
                     ) : (
                       <ShownActions
                         view={view}
-                        threads={rows.filter((thread) => shownKeys.has(threadKey(thread)))}
+                        threads={shownThreads}
                         total={total}
-                        more={next !== undefined}
-                        refresh={pages.refresh}
+                        more={grouped ? shownThreads.length < total : next !== undefined}
+                        rest={
+                          !grouped
+                            ? "more"
+                            : groups !== undefined && sessionsLeftOut(groups, total)
+                              ? "filter"
+                              : "unfold"
+                        }
+                        refresh={refresh}
                         said={said}
                         say={say}
                         acting={acting}
@@ -500,3 +574,12 @@ function ListBody({
 
 // No rows, while the list loads, and none shown.
 const noRows: never[] = [];
+
+// sessionsLeftOut says whether a grouped list's roll-ups left sessions out,
+// past the most they list. They say they left something out (truncated)
+// also when, grouped by topic, they left out topics alone; the sessions
+// listed then hold every thread the list holds, and otherwise fewer.
+function sessionsLeftOut(groups: ThreadGroups, total: number): boolean {
+  const listed = groups.sessions.reduce((sum, session) => sum + session.rollup.threads, 0);
+  return groups.truncated && listed < total;
+}

@@ -123,40 +123,46 @@ leaves focus on it, so the arrows go on through the choices; `Esc` then returns 
   threads under its header; by **Topic**, each session's threads under its header, and under their
   topics' when they carry two or more, those without one under **No topic**; or by **Agent**, each
   agent's threads under its header, and under their sessions' when it has two or more. Groups,
-  sessions, topics and agents come in the order of their first thread, and the list loads a page at
-  a time, its threads arriving group by group. Each header shows all its group holds, collapsed or
-  not, and before all of it has loaded: how many threads, the closed envelope with how many are
-  unread or the open envelope when none is, **Blocked on you** when an agent's ask blocks its work
-  on your answer, the highest priority of an open ask, the archive box when all are archived, and,
-  in the warning's color on a session's or an agent's header while it is quiet, **last seen** and
-  when, or **never seen** (an agent is quiet while every session it shows is). A session group's
-  header adds up its sessions'. A header's name, and each of those marks a filter matches, is a link
-  that adds what the header heads (its group, session, topic or agent) and the mark's own filter to
-  the filters on, keeping the others, the order and the grouping: the name and the count keep all
-  its threads, the envelope its unread ones, **Blocked on you** those blocking an agent on your
-  answer, and the priority those with an ask at that priority. While a filter on open asks is on,
-  **Blocked on you** and the priority link nowhere, since they count every open ask of the threads
-  shown while those filters keep a thread for one ask meeting them all. **No topic**, which no
-  filter names, the archive box and **last seen** link nowhere. A session's header, whichever way
-  the list is grouped, follows its name with a small arrow of its own, which opens the session's
-  page in the sessions view; an agent's, a topic's and a group's have none. The chevron before a
-  header's name collapses everything under it or expands it again, as a click anywhere else on the
-  header does but on a link. Every header starts expanded, and this browser keeps the ones you
-  collapse, for each way of grouping, a session group's however you rename it. **Fold all**, two
-  chevrons pointing together, folds every header, at every level, at once, and **Unfold all**, two
-  chevrons pointing apart, unfolds them all. They stand at the right end of the list's head, after
-  its other controls, as the room that row leaves them allows: both side by side where it has room
-  for both, as on a desktop; where it has room for one, as on many phones, one button in their
-  place, **Fold all** while any header the list holds is expanded, at any level and whether or not a
-  folded header hides it, and **Unfold all** once every one is folded; and where it has room for
-  neither, both on a line of their own beneath the row. While the search field takes the head's row,
-  they give way to it, and `z` then `m` or `r` still fold or unfold the list. A header that arrives
-  afterwards, as the list loads more or a new group, session, topic, or agent appears, arrives
-  folded after **Fold all** and unfolded after **Unfold all**, until you fold or unfold it on its
-  own, so unfolding one header after **Fold all** shows the headers under it folded, and you open
-  the list a level at a time. This browser keeps what they did with the rest of the folds, for each
-  way of grouping. Nothing folded loads, so **Unfold all** on a long list shows only what the list
-  has loaded.
+  sessions, topics, and agents come in the order of their first thread. Every session the list holds
+  has its header, up to 500, whether or not any of its threads has loaded. A session loads its own
+  threads once it is expanded and near the screen, a page at a time, with **Show more** at its end
+  while it holds more; one under a collapsed header, its own or an agent's or a group's above it,
+  loads nothing, so after **Fold all** the list shows no threads and its sessions load none. As the
+  list refreshes, only the sessions expanded and near the screen load again; any other does once it
+  is next expanded and near. When the list holds more than 500 sessions, it ends by saying so, and a
+  filter narrows it to the rest. Each header shows all its group holds, collapsed or not, and before
+  any of it has loaded: how many threads, the closed envelope with how many are unread or the open
+  envelope when none is, **Blocked on you** when an agent's ask blocks its work on your answer, the
+  highest priority of an open ask, the archive box when all are archived, and, in the warning's
+  color on a session's or an agent's header while it is quiet, **last seen** and when, or **never
+  seen** (an agent is quiet while every session it shows is). A session group's header adds up its
+  sessions'. A header's name, and each of those marks a filter matches, is a link that adds what the
+  header heads (its group, session, topic, or agent) and the mark's own filter to the filters on,
+  keeping the others, the order, and the grouping: the name and the count keep all its threads, the
+  envelope its unread ones, **Blocked on you** those blocking an agent on your answer, and the
+  priority those with an ask at that priority. While a filter on open asks is on, **Blocked on you**
+  and the priority link nowhere, since they count every open ask of the threads shown while those
+  filters keep a thread for one ask meeting them all. **No topic**, which no filter names, the
+  archive box, and **last seen** link nowhere. A session's header, whichever way the list is
+  grouped, follows its name with a small arrow of its own, which opens the session's page in the
+  sessions view; an agent's, a topic's, and a group's have none. The chevron before a header's name
+  collapses everything under it or expands it again, as a click anywhere else on the header does but
+  on a link. Every header starts expanded, and this browser keeps the ones you collapse, for each
+  way of grouping, a session group's however you rename it. **Fold all**, two chevrons pointing
+  together, folds every header, at every level, at once, and **Unfold all**, two chevrons pointing
+  apart, unfolds them all. They stand at the right end of the list's head, after its other controls,
+  as the room that row leaves them allows: both side by side where it has room for both, as on a
+  desktop; where it has room for one, as on many phones, one button in their place, **Fold all**
+  while any header the list holds is expanded, at any level and whether or not a folded header hides
+  it, and **Unfold all** once every one is folded; and where it has room for neither, both on a line
+  of their own beneath the row. While the search field takes the head's row, they give way to it,
+  and `z` then `m` or `r` still fold or unfold the list. A header that arrives afterwards, as a
+  session's threads load under their topics or a new group, session, topic, or agent appears,
+  arrives folded after **Fold all** and unfolded after **Unfold all**, until you fold or unfold it
+  on its own, so unfolding one header after **Fold all** shows the headers under it folded, and you
+  open the list a level at a time. This browser keeps what they did with the rest of the folds, for
+  each way of grouping. Nothing folded loads: a session under a collapsed header keeps what it had
+  loaded, which shows again at once as you expand it.
 - Every way of narrowing the list is a filter. Different filters combine, each narrowing what the
   others keep; several values chosen in one filter, such as two agents, each keep their own threads.
   **Filters** opens a sheet holding them all, each a row of choices whose first turns it off, and

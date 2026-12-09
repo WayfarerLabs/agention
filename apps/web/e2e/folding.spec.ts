@@ -11,7 +11,10 @@
 // keep it there; and Fold all and Unfold all fit the end of the head's row
 // by the room it leaves them. The banner stays at the top of the screen,
 // over the headers stuck beneath it, except on a screen too short to spare
-// it the room.
+// it the room. On a short screen, a session far below what the list's pane
+// shows loads its threads only as it scrolls near, and a tick of the list
+// reloads only the sessions near what shows, side by side or not, across the
+// width where the panes part.
 import type { BrowserContext, Locator, Page, Request } from "@playwright/test";
 import type { PublicKey, WriteResult } from "@wayfarerlabs/agention-api";
 import { registrationCode } from "@wayfarerlabs/agention-api/registration-code";
@@ -539,6 +542,114 @@ test("the banner stays at the top of the screen as the page scrolls, with an out
     );
     expect(inPane.filter((at) => at >= top - 1 && at <= top + padding + 1)).toHaveLength(1);
   } finally {
+    await resize(page, wide);
+  }
+});
+
+test("a session below a short screen loads its threads only as it scrolls near", async () => {
+  const wide = page.viewportSize() ?? { width: 1280, height: 800 };
+  // Eight more sessions, each with a thread newer than reviewer/main's,
+  // which the list ordered by latest message therefore puts last, below the
+  // sessions above it, before any loads, as far as a short screen and a half.
+  // An API key approves them, sparing a trip through the Sessions tab each.
+  await page.goto("/settings/api-keys");
+  const section = page.getByRole("region", { name: "API keys" });
+  await section.getByRole("button", { name: "Create an API key" }).click();
+  await section.getByLabel("Name").fill("Approver");
+  await section.getByRole("checkbox", { name: "sessions:read" }).check();
+  await section.getByRole("checkbox", { name: "sessions:approve" }).check();
+  await section.getByRole("button", { name: "Create key" }).click();
+  const approver = await section.getByLabel("API key", { exact: true }).inputValue();
+  await section.getByRole("button", { name: "Done" }).click();
+  for (let index = 1; index <= 8; index += 1) {
+    const session = `f${String(index).padStart(2, "0")}`;
+    const key = new Agent(server);
+    const submitted = await key.send<{ code: string }>("POST", "/registrations", {
+      agent: "filler",
+      session,
+    });
+    const listed = await callWithKey<{ registrations: { id: number; code: string }[] }>(
+      server,
+      approver,
+      "GET",
+      "/registrations",
+    );
+    const id = listed.body.registrations.find((each) => each.code === submitted.body.code)?.id;
+    const approved = await callWithKey(server, approver, "POST", `/registrations/${id}/approve`, {
+      agent: { name: "filler", existing: index > 1 },
+      session: { name: session, existing: false },
+    });
+    expect(approved.status, JSON.stringify(approved.body)).toBe(200);
+    await write(key, `/s/filler/${session}/threads`, session);
+  }
+  const asked: string[] = [];
+  const record = (request: Request) => {
+    const url = new URL(request.url());
+    if (url.pathname.endsWith("/threads")) {
+      asked.push(...url.searchParams.getAll("session"));
+    }
+  };
+  try {
+    // Side by side on a short screen, the list's own pane scrolls.
+    await resize(page, { width: wide.width, height: 360 });
+    page.on("request", record);
+    await page.goto("/?sort=latest&group=session");
+    const list = page.getByRole("region", { name: "Thread list" });
+    const review = list.getByRole("link", { name: /^#\d+ Review one/ });
+    await expect(list.getByRole("link", { name: /^#\d+ f08/ })).toBeVisible();
+    await expect(header("Agent reviewer Session main")).toBeAttached();
+    // Far below what the pane shows, reviewer/main has loaded nothing.
+    await page.waitForLoadState("networkidle");
+    expect(asked).not.toContain("reviewer/main");
+    await expect(review).toHaveCount(0);
+    // Scrolled to the foot of the pane, it loads its threads.
+    await page.locator(".list-pane").evaluate((pane) => pane.scrollTo(0, pane.scrollHeight));
+    await expect(review).toBeVisible();
+    expect(asked).toContain("reviewer/main");
+  } finally {
+    page.off("request", record);
+    await resize(page, wide);
+  }
+});
+
+test("crossing the width where panes stand side by side, a tick of the list reloads only the sessions near what shows", async () => {
+  const wide = page.viewportSize() ?? { width: 1280, height: 800 };
+  const asked: string[] = [];
+  const record = (request: Request) => {
+    const url = new URL(request.url());
+    if (url.pathname.endsWith("/threads")) {
+      asked.push(...url.searchParams.getAll("session"));
+    }
+  };
+  // The sessions a tick of the list's timer reloads, as the page regains
+  // focus.
+  const tick = async () => {
+    await page.waitForLoadState("networkidle");
+    asked.length = 0;
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await page.waitForLoadState("networkidle");
+    return [...asked];
+  };
+  try {
+    // Side by side on a short screen, the list's own pane scrolls.
+    await resize(page, { width: wide.width, height: 360 });
+    page.on("request", record);
+    await page.goto("/?sort=latest&group=session");
+    const list = page.getByRole("region", { name: "Thread list" });
+    await expect(list.getByRole("link", { name: /^#\d+ f08/ })).toBeVisible();
+    const sessions = await page.locator(".list-pane .session-threads").count();
+    const besideTick = await tick();
+    expect(besideTick.length).toBeGreaterThan(0);
+    expect(besideTick.length).toBeLessThan(sessions);
+    // Narrower, one pane at a time, the page scrolls the list instead.
+    await resize(page, { width: 900, height: 360 }, false);
+    await expect(page.locator(".side-by-side")).toHaveCount(0);
+    const aloneTick = await tick();
+    expect(aloneTick.length).toBeGreaterThan(0);
+    expect(aloneTick.length).toBeLessThan(sessions);
+    expect(aloneTick).not.toContain("reviewer/main");
+  } finally {
+    page.off("request", record);
     await resize(page, wide);
   }
 });

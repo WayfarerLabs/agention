@@ -26,16 +26,17 @@ import {
 } from "../filter-links.tsx";
 import { SessionPageLink } from "../session-page-link.tsx";
 import { type ListedThread, sessionOf } from "./listing.ts";
+import { type SessionPages, SessionThreads } from "./SessionThreads.tsx";
 import { ThreadRow } from "./ThreadRow.tsx";
 
-// The list grouped, folding the rows loaded inline under headers: by session
+// The list grouped, folding its rows inline under headers: by session
 // group, the sessions under their groups when the list holds two or more, no
 // group counting as one; by session, the sessions alone; by topic, the
 // sessions, each session's threads under their topics when they carry two or
 // more; or by agent, each agent's under its sessions when it has two or more.
-// The list arrives a group at a time, each group's threads together, but a
-// group whose first thread changed between pages can arrive in two runs, so
-// rows fold under their group's header whichever page brought them.
+// The headers come from the roll-ups the list carries, every session they
+// list in their order, and each session's threads load on their own under
+// its header (SessionThreads.tsx).
 // Depth shows through the headers' styles, the outer a sticky, tinted bar and
 // the inner a light subheader, rather than through indentation. Every header
 // rolls up its whole group, loaded or not, from the roll-ups the list
@@ -260,13 +261,13 @@ function gather<T>(items: readonly T[], key: (item: T) => string): [string, T[]]
   return [...groups];
 }
 
-// headsOf gives what the headers show: the roll-up of each session and
-// topic; of each agent, its roll-up and presence composed from its
-// sessions'; and of each session group, its roll-up composed likewise. When
-// the list left some groups out, the last agent or session group listed may
-// be missing sessions, so it shows none.
+// headsOf gives what the headers above the sessions show, which a session's
+// and a topic's carry in their own roll-ups: of each agent, its roll-up and
+// presence composed from its sessions', and how many it has; and of each
+// session group, its roll-up composed likewise, and how many groups there
+// are. When the list left some sessions out, the last agent or session group
+// listed may be missing some, so it shows no roll-up.
 function headsOf(groups: ThreadGroups | undefined) {
-  const sessions = new Map(groups?.sessions.map((each) => [pathOf(each), each]));
   const listed = groups?.sessions ?? [];
   const complete = <T,>(all: T[]) => (groups?.truncated === true ? all.slice(0, -1) : all);
   const agents = gather(listed, (each) => each.agent);
@@ -287,7 +288,6 @@ function headsOf(groups: ThreadGroups | undefined) {
     ]),
   );
   return {
-    session: (path: string): SessionGroup | undefined => sessions.get(path),
     agent: (agent: string) => agentHeads.get(agent),
     sessionsOf: (agent: string) => agents.find(([name]) => name === agent)?.[1].length ?? 0,
     group: (key: string) => groupHeads.get(key),
@@ -301,54 +301,51 @@ type Heads = ReturnType<typeof headsOf>;
 // treeHeaders names it: grouped by topic, a session's topics when it carries
 // two or more, as its roll-up or the rows loaded say; grouped by session
 // group, the groups when the list holds two or more, no group among them,
-// as the roll-ups or the rows loaded say, the sessions heading the list
-// otherwise, as grouped by session or by topic; and grouped by agent, an
-// agent's sessions when it has two or more, as the roll-ups or the rows
-// loaded say.
-const topicsBranch = (
-  grouping: ThreadGrouping,
-  session: SessionGroup | undefined,
-  loaded: number,
-) => grouping === "topic" && Math.max(session?.topics?.length ?? 0, loaded) >= 2;
-const groupsBranch = (grouping: ThreadGrouping, heads: Heads, loaded: number) =>
-  grouping === "session_group" && Math.max(heads.groups, loaded) >= 2;
-const sessionsBranch = (heads: Heads, agent: string, loaded: number) =>
-  Math.max(heads.sessionsOf(agent), loaded) >= 2;
+// the sessions heading the list otherwise, as grouped by session or by
+// topic; and grouped by agent, an agent's sessions when it has two or more.
+const topicsBranch = (grouping: ThreadGrouping, session: SessionGroup, loaded: number) =>
+  grouping === "topic" && Math.max(session.topics?.length ?? 0, loaded) >= 2;
+const groupsBranch = (grouping: ThreadGrouping, heads: Heads) =>
+  grouping === "session_group" && heads.groups >= 2;
+const sessionsBranch = (heads: Heads, agent: string) => heads.sessionsOf(agent) >= 2;
 
-// treeHeaders names every header of the list's tree as GroupedRows draws it
-// for the threads loaded, at every level, folded away or not, as this
-// browser keeps their folds.
+// treeHeaders names every header of the list's tree, at every level, folded
+// away or not, as this browser keeps their folds: every session the roll-ups
+// list, with the agents and groups holding them, as GroupedRows draws them,
+// and the topics of each session as its roll-up and the threads it has
+// loaded give them, which GroupedRows draws only once they load, so a
+// session folded away before it loaded still names its topics.
 export function treeHeaders(
   threads: ListedThread[],
   groups: ThreadGroups | undefined,
   grouping: ThreadGrouping,
 ): string[] {
   const heads = headsOf(groups);
+  const listed = groups?.sessions ?? [];
   if (grouping === "agent") {
-    return gather(threads, (thread) => thread.agent).flatMap(([agent, held]) => {
-      const sessions = gather(held, pathOf);
-      return [
-        agentHeader(agent),
-        ...(sessionsBranch(heads, agent, sessions.length)
-          ? sessions.map(([path]) => sessionHeader(path))
-          : []),
-      ];
-    });
+    return gather(listed, (session) => session.agent).flatMap(([agent, held]) => [
+      agentHeader(agent),
+      ...(sessionsBranch(heads, agent)
+        ? held.map((session) => sessionHeader(pathOf(session)))
+        : []),
+    ]);
   }
-  const sessionHeaders = (held: ListedThread[]) =>
-    gather(held, pathOf).flatMap(([path, inSession]) => {
-      const topics = gather(inSession, (thread) => thread.topic ?? "");
-      return [
-        sessionHeader(path),
-        ...(topicsBranch(grouping, heads.session(path), topics.length)
-          ? topics.map(([, onTopic]) => topicHeader(path, onTopic[0]?.topic))
-          : []),
-      ];
+  const loaded = new Map(gather(threads, pathOf));
+  const sessionHeaders = (held: SessionGroup[]) =>
+    held.flatMap((session) => {
+      const path = pathOf(session);
+      const topics = new Set([
+        ...(session.topics ?? []).map(({ topic }) => topicHeader(path, topic)),
+        ...(loaded.get(path) ?? []).map((thread) => topicHeader(path, thread.topic)),
+      ]);
+      return [sessionHeader(path), ...(topicsBranch(grouping, session, topics.size) ? topics : [])];
     });
-  const sessionGroups = gather(threads, groupKeyOf);
-  return groupsBranch(grouping, heads, sessionGroups.length)
-    ? sessionGroups.flatMap(([key, held]) => [groupHeader(key), ...sessionHeaders(held)])
-    : sessionHeaders(threads);
+  return groupsBranch(grouping, heads)
+    ? gather(listed, groupKeyOf).flatMap(([key, held]) => [
+        groupHeader(key),
+        ...sessionHeaders(held),
+      ])
+    : sessionHeaders(listed);
 }
 
 const rowsOf = (threads: ListedThread[], level: FoldLevel, list: ListShown) => (
@@ -359,79 +356,93 @@ const rowsOf = (threads: ListedThread[], level: FoldLevel, list: ListShown) => (
   </ul>
 );
 
-// GroupedRows folds the rows loaded under their groups' headers.
+// GroupedRows draws a header for every session the roll-ups list, in their
+// order, under its agent's or its group's as the grouping has it, whether or
+// not any of its threads has loaded, and under each its threads as they load
+// (SessionThreads), grouped by topic under their topics' headers when they
+// branch.
 export function GroupedRows({
-  threads,
   groups,
   grouping,
   list,
+  pages,
 }: {
-  threads: ListedThread[];
   groups: ThreadGroups | undefined;
   grouping: ThreadGrouping;
   list: ListShown;
+  pages: SessionPages;
 }) {
   const folds = useFolds(groupFoldKey(grouping), groupFoldTree);
   const palette = usePalette();
   const heads = headsOf(groups);
+  const listed = groups?.sessions ?? [];
   const top: Placement = { level: 2, depth: "outer" };
+  // A session's threads, at the placement of what its header holds: under
+  // their topics when they branch, or else as rows.
+  const threadsOf = (session: SessionGroup, at: Placement, spoken: string) => {
+    const path = pathOf(session);
+    return (
+      <SessionThreads key={path} path={path} name={spoken} pages={pages}>
+        {(inSession) => {
+          const topics = gather(inSession, (thread) => thread.topic ?? "");
+          return topicsBranch(grouping, session, topics.length)
+            ? topics.map(([, onTopic]) => {
+                const topic = onTopic[0]?.topic;
+                return (
+                  <GroupFold
+                    key={topic ?? ""}
+                    header={topicHeader(path, topic)}
+                    at={at}
+                    label={
+                      topic === undefined
+                        ? bare("No topic")
+                        : located([["topic", topic]], { topic: [`${path}/${topic}`] })
+                    }
+                    rollup={session.topics?.find((each) => each.topic === topic)?.rollup}
+                    folds={folds}
+                    list={list}
+                  >
+                    {rowsOf(onTopic, under(at).level, list)}
+                  </GroupFold>
+                );
+              })
+            : rowsOf(inSession, at.level, list);
+        }}
+      </SessionThreads>
+    );
+  };
+  // A session under its header, at a placement, its place named as given.
+  const sessionFold = (session: SessionGroup, at: Placement, place: Place) => {
+    const path = pathOf(session);
+    const label = located(place, { session: [path] });
+    return (
+      <GroupFold
+        key={path}
+        header={sessionHeader(path)}
+        at={at}
+        label={label}
+        session={sessionOf(path)}
+        rollup={session.rollup}
+        presence={session.presence}
+        folds={folds}
+        list={list}
+      >
+        {threadsOf(session, under(at), label.spoken)}
+      </GroupFold>
+    );
+  };
   if (grouping !== "agent") {
-    // Each session under its header, at a placement.
-    const sessionFolds = (held: ListedThread[], at: Placement) =>
-      gather(held, pathOf).map(([path, inSession]) => {
-        const [first] = inSession;
-        const session = heads.session(path);
-        const topics = gather(inSession, (thread) => thread.topic ?? "");
-        const branches = topicsBranch(grouping, session, topics.length);
-        const inner = under(at);
-        return (
-          <GroupFold
-            key={path}
-            header={sessionHeader(path)}
-            at={at}
-            label={located(
-              [
-                ["agent", first?.agent ?? ""],
-                ["session", first?.session ?? ""],
-              ],
-              { session: [path] },
-            )}
-            session={sessionOf(path)}
-            rollup={session?.rollup}
-            presence={session?.presence}
-            folds={folds}
-            list={list}
-          >
-            {branches
-              ? topics.map(([, onTopic]) => {
-                  const topic = onTopic[0]?.topic;
-                  return (
-                    <GroupFold
-                      key={topic ?? ""}
-                      header={topicHeader(path, topic)}
-                      at={inner}
-                      label={
-                        topic === undefined
-                          ? bare("No topic")
-                          : located([["topic", topic]], { topic: [`${path}/${topic}`] })
-                      }
-                      rollup={session?.topics?.find((each) => each.topic === topic)?.rollup}
-                      folds={folds}
-                      list={list}
-                    >
-                      {rowsOf(onTopic, under(inner).level, list)}
-                    </GroupFold>
-                  );
-                })
-              : rowsOf(inSession, inner.level, list)}
-          </GroupFold>
-        );
-      });
-    const sessionGroups = gather(threads, groupKeyOf);
-    if (!groupsBranch(grouping, heads, sessionGroups.length)) {
-      return sessionFolds(threads, top);
+    const sessionFolds = (held: SessionGroup[], at: Placement) =>
+      held.map((session) =>
+        sessionFold(session, at, [
+          ["agent", session.agent],
+          ["session", session.session],
+        ]),
+      );
+    if (!groupsBranch(grouping, heads)) {
+      return sessionFolds(listed, top);
     }
-    return sessionGroups.map(([key, held]) => {
+    return gather(listed, groupKeyOf).map(([key, held]) => {
       const group = held[0]?.group;
       return (
         <GroupFold
@@ -461,38 +472,23 @@ export function GroupedRows({
       );
     });
   }
-  return gather(threads, (thread) => thread.agent).map(([agent, held]) => {
-    const sessions = gather(held, pathOf);
-    const branches = sessionsBranch(heads, agent, sessions.length);
+  return gather(listed, (session) => session.agent).map(([agent, held]) => {
     const inner = under(top);
+    const label = located([["agent", agent]], { agent: [agent] });
     return (
       <GroupFold
         key={agent}
         header={agentHeader(agent)}
         at={top}
-        label={located([["agent", agent]], { agent: [agent] })}
+        label={label}
         rollup={heads.agent(agent)?.rollup}
         presence={heads.agent(agent)?.presence}
         folds={folds}
         list={list}
       >
-        {branches
-          ? sessions.map(([path, inSession]) => (
-              <GroupFold
-                key={path}
-                header={sessionHeader(path)}
-                at={inner}
-                label={located([["session", inSession[0]?.session ?? ""]], { session: [path] })}
-                session={sessionOf(path)}
-                rollup={heads.session(path)?.rollup}
-                presence={heads.session(path)?.presence}
-                folds={folds}
-                list={list}
-              >
-                {rowsOf(inSession, under(inner).level, list)}
-              </GroupFold>
-            ))
-          : rowsOf(held, inner.level, list)}
+        {sessionsBranch(heads, agent)
+          ? held.map((session) => sessionFold(session, inner, [["session", session.session]]))
+          : held.map((session) => threadsOf(session, inner, label.spoken))}
       </GroupFold>
     );
   });

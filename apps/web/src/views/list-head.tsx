@@ -96,9 +96,12 @@ export function FoldAllControls({ whole, folded }: { whole: WholeFolds; folded: 
 
 // What a list's head does to give focus back to the list (useBackToList).
 export interface BackToList {
-  // Puts focus on the list at once, or, while it has no header or row, as
-  // while it loads, once it shows.
+  // Puts focus on the list at once, or, while it loads or has no header or
+  // row, once it shows.
   leave: () => void;
+  // Says the list is loading what its head chose, until it next shows, for
+  // a list whose headers can show before its rows do.
+  loading: () => void;
   // Puts focus on the list once the list a pick in the head chose shows,
   // should focus still be on the pick list then.
   picked: (from: HTMLElement | null) => void;
@@ -111,10 +114,12 @@ export interface BackToList {
 // the header or row that last held focus in the list's pane, kept as focus
 // moves there. A pick, or an Escape while the list has no header or row,
 // owes the list focus from the control it was pressed on, which the list
-// takes once it next shows (shown), until focus leaves that control.
+// takes once it next shows (shown), until focus leaves that control; so does
+// an Escape while the list says it is loading (loading).
 export function useBackToList(rows: Rows): BackToList {
   const last = useRef<HTMLElement>(undefined);
   const owed = useRef<HTMLElement>(undefined);
+  const loading = useRef(false);
   useEffect(() => {
     const note = (event: FocusEvent) => {
       const target = event.target;
@@ -143,12 +148,16 @@ export function useBackToList(rows: Rows): BackToList {
     };
     return {
       leave: () => {
-        if (!enterList(rows, last.current)) {
+        if (loading.current || !enterList(rows, last.current)) {
           owe(document.activeElement);
         }
       },
+      loading: () => {
+        loading.current = true;
+      },
       picked: owe,
       shown: () => {
+        loading.current = false;
         const from = owed.current;
         owed.current = undefined;
         if (from !== undefined && document.activeElement === from) {

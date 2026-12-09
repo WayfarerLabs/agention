@@ -14,6 +14,8 @@ import {
   threadSummary,
   titleOf,
 } from "../test-support.tsx";
+import { showAll } from "../test-screen.ts";
+import { listReply } from "../test-thread-list.ts";
 import { autoAdvanceChoice } from "./thread/neighbor-thread.ts";
 import { textBox, written } from "./thread/thread-test-support.tsx";
 
@@ -426,7 +428,8 @@ describe("side by side", () => {
       ],
       truncated: false,
     };
-    api.on("GET", "/threads", { body: { threads: rows, total: rows.length, groups } });
+    api.on("GET", "/threads", listReply(rows, { groups }));
+    showAll();
     renderAt("/?group=session");
     const list = await screen.findByRole("region", { name: "Thread list" });
     await within(list).findByRole("heading", { level: 3, name: /First/ });
@@ -529,6 +532,42 @@ describe("side by side", () => {
     const loads = listLoads().length;
     window.dispatchEvent(new Event(changeLanded));
     await waitFor(() => expect(listLoads().length).toBe(loads + 1));
+  });
+
+  it("ends a bar's action grouped only once the list's sessions reload, though a change landing meanwhile supersedes its load", async () => {
+    showAll();
+    serve();
+    const reply = listReply(rows);
+    api.on("GET", "/threads", reply);
+    api.on("POST", "/threads/actions", { body: { acted: [], declined: [], kept: [] } });
+    renderAt("/?group=session");
+    await waitFor(() => expect(rowLink("First")).toBeTruthy());
+    await openFromList("First");
+    // From here each load of the session's threads waits until released, or
+    // until a newer load stops it.
+    let release = () => {};
+    const released = new Promise<void>((resolve) => (release = resolve));
+    api.on("GET", "/threads", async (call) => {
+      if (call.url.searchParams.has("session")) {
+        await released;
+      }
+      return reply(call);
+    });
+    const sessionLoads = () =>
+      listLoads().filter((call) => call.url.searchParams.has("session")).length;
+    const before = sessionLoads();
+    // The mark's change landing loads the list, and the mark loads it again.
+    fireEvent.click(within(listPane()).getByRole("button", { name: "Mark all read" }));
+    await waitFor(() => expect(sessionLoads()).toBe(before + 2));
+    // Another change landing supersedes the mark's load, whose roll-ups
+    // have answered, before its session has.
+    window.dispatchEvent(new Event(changeLanded));
+    await waitFor(() => expect(sessionLoads()).toBe(before + 3));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+    const status = within(listPane()).getByRole("status");
+    expect(status.textContent).toBe("");
+    release();
+    await waitFor(() => expect(status.textContent).not.toBe(""));
   });
 
   it("keeps the list as set going back from thread to thread, neither changing nor remounting it", async () => {

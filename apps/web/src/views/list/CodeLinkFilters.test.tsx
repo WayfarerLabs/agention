@@ -2,6 +2,8 @@ import type { ThreadCounts, ThreadSummary } from "@wayfarerlabs/agention-api";
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { FakeApi, noCounts, renderAt, threadSummary } from "../../test-support.tsx";
+import { showAll } from "../../test-screen.ts";
+import { listReply } from "../../test-thread-list.ts";
 
 // The thread list's filters on pull requests and branches, their chips and
 // address, and what a row shows of them.
@@ -37,7 +39,7 @@ const counts: ThreadCounts = {
 };
 
 function serve(threads: ThreadSummary[]) {
-  api.on("GET", "/threads", { body: { threads, total: threads.length } });
+  api.on("GET", "/threads", listReply(threads));
   api.on("GET", "/threads/counts", { body: counts });
 }
 
@@ -236,6 +238,7 @@ describe("a row's pull requests and branches", () => {
   });
 
   it("lead from a grouped list's rows to the list on screen too", async () => {
+    showAll();
     serve([one]);
     renderAt("/?group=session");
     await screen.findByText("About one");

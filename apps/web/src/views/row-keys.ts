@@ -130,7 +130,8 @@ export function open(rows: Rows): void {
 }
 
 // unfold unfolds the header holding focus, or, unfolded already, moves focus
-// to the next stop, the first under it. On a row it does nothing.
+// to the first stop under it, if it holds one yet, as it may not while what
+// it holds loads. On a row it does nothing.
 export function unfold(rows: Rows): void {
   const stops = stopsOf(rows);
   const at = focusedStop(stops, rows);
@@ -142,7 +143,10 @@ export function unfold(rows: Rows): void {
     header.click();
     return;
   }
-  stops[at + 1]?.focus();
+  const first = stops[at + 1];
+  if (first !== undefined && header.closest(head)?.nextElementSibling?.contains(first) === true) {
+    first.focus();
+  }
 }
 
 // fold folds the header holding focus, or, folded already, or on a row,

@@ -4,10 +4,14 @@ import { seenAfter } from "./views/thread/seen.ts";
 
 // The screen for component tests: jsdom lays nothing out, so here an
 // IntersectionObserver sees nothing on screen until a test puts an element
-// there (show), as a page opened and left alone would show nothing it reads.
+// there (show), as a page opened and left alone would show nothing it reads,
+// or puts everything there (showAll), as a screen tall enough for all of it,
+// and takes an element off it again (hide), as scrolling it away does.
 
 const watchers = new Set<FakeIntersectionObserver>();
 const shown = new Set<Element>();
+let everything = false;
+const hidden = new Set<Element>();
 // The root margin of the latest observer made, which a test reads.
 let margin = "";
 
@@ -50,7 +54,10 @@ class FakeIntersectionObserver implements IntersectionObserver {
       .filter((target) => this.#targets.has(target))
       .map(
         (target) =>
-          ({ target, isIntersecting: shown.has(target) }) as unknown as IntersectionObserverEntry,
+          ({
+            target,
+            isIntersecting: (everything || shown.has(target)) && !hidden.has(target),
+          }) as unknown as IntersectionObserverEntry,
       );
     if (entries.length > 0) {
       this.#callback(entries, this);
@@ -64,12 +71,32 @@ globalThis.IntersectionObserver = FakeIntersectionObserver;
 export function show(...elements: Element[]): void {
   for (const element of elements) {
     shown.add(element);
+    hidden.delete(element);
   }
+  report(elements);
+}
+
+// hide takes elements off screen, though everything else is on it.
+export function hide(...elements: Element[]): void {
+  for (const element of elements) {
+    shown.delete(element);
+    hidden.add(element);
+  }
+  report(elements);
+}
+
+// report tells every observer where the elements given are.
+function report(elements: Element[]): void {
   act(() => {
     for (const watcher of watchers) {
       watcher.report(elements);
     }
   });
+}
+
+// showAll puts everything on screen, whatever shows from now on too.
+export function showAll(): void {
+  everything = true;
 }
 
 // rootMargin is the root margin of the latest observer made.
@@ -78,6 +105,8 @@ export const rootMargin = () => margin;
 // clearScreen takes everything off screen, between tests.
 export function clearScreen(): void {
   shown.clear();
+  hidden.clear();
+  everything = false;
 }
 
 // endOf finds the end marker of a message on the page.

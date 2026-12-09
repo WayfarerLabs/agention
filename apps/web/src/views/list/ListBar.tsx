@@ -224,35 +224,47 @@ function useFocusReturn(
   return { press, fromRow, pressed };
 }
 
+// How the threads a list holds beyond those shown are shown: the flat list's
+// Show more; a grouped list's headers unfolded and each session's own Show
+// more; or, past the most sessions a grouped list heads, a filter narrowing
+// it to them.
+export type RestShown = "more" | "unfold" | "filter";
+
 // A bulk mark acts on the threads shown, at most as many as one action
-// takes, and says when more remain.
-const remaining = (more: boolean, verb: string) =>
-  more ? ` More threads remain: show more to ${verb} them too.` : "";
+// takes, and says when more remain, and how to show them.
+const remainingHow: Record<RestShown, string> = {
+  more: "show more",
+  unfold: "unfold their headers and show more of their sessions",
+  filter: "filter the list",
+};
+const remaining = (more: boolean, rest: RestShown, verb: string) =>
+  more ? ` More threads remain: ${remainingHow[rest]} to ${verb} them too.` : "";
 
 // ShownActions is what the bar holds while no thread is selected, acting on
 // every thread shown, as Select all takes them, those under a folded header
 // left out: Mark all read, marking read those holding anything unread; and
-// Archive all read, while archived threads are not included and no filter
-// keeps only threads with open asks, marking read and archiving those holding
-// nothing unread, which keeps those holding an ask open to the operator and
-// says so. Each is disabled while it would act on no thread, Archive all read
-// while every thread it takes holds an ask open, and both while an action of
-// the bar's is under way, which lasts until the list has tried to load
-// afresh, so what they offer then is what the list holds, or, when that
-// load failed, the list's own error and its retry show. The caption says how many
-// threads are shown, of how many the filters keep, or what the last action
-// did (said); the list's status region announces that, so the caption's copy
-// is hidden from assistive technology. more says whether the list holds
-// threads not loaded; say tells the list's status region what was done. The
-// mark keys mark read or unread the current row's thread alone, as these
-// buttons mark the threads shown, while no action of the bar's is under way;
-// pressed on the row, focus goes back to it, or the row in its place should
-// it leave the list.
+// Archive all read, while archived threads are not included and no filter keeps
+// only threads with open asks, marking read and archiving those holding nothing
+// unread, which keeps those holding an ask open to the operator and says so.
+// Each is disabled while it would act on no thread, Archive all read while
+// every thread it takes holds an ask open, and both while an action of the
+// bar's is under way, which lasts until the list has tried to load afresh, so
+// what they offer then is what the list holds, or, when that load failed, the
+// list's own error and its retry show. The caption says how many threads are
+// shown, of how many the filters keep, or what the last action did (said); the
+// list's status region announces that, so the caption's copy is hidden from
+// assistive technology. more says whether the list holds threads not loaded,
+// and rest how to show them; say tells the list's status region what
+// was done. The mark keys mark read or unread the current row's thread alone,
+// as these buttons mark the threads shown, while no action of the bar's is
+// under way; pressed on the row, focus goes back to it, or the row in its place
+// should it leave the list.
 export function ShownActions({
   view,
   threads,
   total,
   more,
+  rest,
   refresh,
   said,
   say,
@@ -262,6 +274,7 @@ export function ShownActions({
   threads: ThreadSummary[];
   total: number;
   more: boolean;
+  rest: RestShown;
   refresh: () => Promise<boolean>;
   said: string;
   say: (text: string) => void;
@@ -296,7 +309,9 @@ export function ShownActions({
     } else {
       say(
         outcome(chosen, done) +
-          ("pressed" in from ? remaining(more || taken.length < acted.length, from.verb) : ""),
+          ("pressed" in from
+            ? remaining(more || taken.length < acted.length, rest, from.verb)
+            : ""),
       );
     }
   };

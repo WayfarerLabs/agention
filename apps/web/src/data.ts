@@ -190,31 +190,41 @@ interface PagedResource<T, Extra extends object = object> extends Resource<Page<
   more(): void;
 }
 
-// usePages loads a paged list through useResource. Each refresh reloads every
-// page shown so far, following the cursors, so the list stays whole and
-// current as it changes. The first page's other fields, such as its total, come
-// along with the rows. A load aborted, as useResource's are, reads no further
+// loadPages loads the first pages of a paged list, as many as count, following
+// the cursors, as one page: every row, the first page's other fields, such as
+// its total, and the cursor past the last. A load aborted reads no further
 // page.
+export async function loadPages<T, Extra extends object = object>(
+  loadPage: (cursor: string | undefined, signal: AbortSignal) => Promise<Page<T> & Extra>,
+  count: number,
+  signal: AbortSignal,
+): Promise<Page<T> & Extra> {
+  const rows: T[] = [];
+  let first: (Page<T> & Extra) | undefined;
+  let next: string | undefined;
+  for (let page = 0; page < count; page++) {
+    signal.throwIfAborted();
+    const answer = await loadPage(next, signal);
+    first ??= answer;
+    rows.push(...answer.rows);
+    next = answer.next;
+    if (next === undefined) {
+      break;
+    }
+  }
+  return { ...(first as Page<T> & Extra), rows, next };
+}
+
+// usePages loads a paged list through useResource. Each refresh reloads every
+// page shown so far (loadPages), so the list stays whole and current as it
+// changes.
 export function usePages<T, Extra extends object = object>(
   loadPage: (cursor: string | undefined, signal: AbortSignal) => Promise<Page<T> & Extra>,
 ): PagedResource<T, Extra> {
   const pages = useRef(1);
-  const resource = useResource<Page<T> & Extra>(async (signal) => {
-    const rows: T[] = [];
-    let first: (Page<T> & Extra) | undefined;
-    let next: string | undefined;
-    for (let page = 0; page < pages.current; page++) {
-      signal.throwIfAborted();
-      const answer = await loadPage(next, signal);
-      first ??= answer;
-      rows.push(...answer.rows);
-      next = answer.next;
-      if (next === undefined) {
-        break;
-      }
-    }
-    return { ...(first as Page<T> & Extra), rows, next };
-  });
+  const resource = useResource<Page<T> & Extra>((signal) =>
+    loadPages(loadPage, pages.current, signal),
+  );
   const { refresh } = resource;
   const more = useCallback(() => {
     pages.current += 1;

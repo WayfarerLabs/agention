@@ -6,17 +6,22 @@ import type { ListedThread } from "./listing.ts";
 import {
   clickFold,
   FakeApi,
-  type Reply,
   renderAt,
+  settle,
   threadSummary,
   titled,
   titleOf,
 } from "../../test-support.tsx";
+import { clearScreen, hide, show, showAll } from "../../test-screen.ts";
+import { listReply } from "../../test-thread-list.ts";
 
 let api: FakeApi;
 
+// Every session's place is on screen, so each unfolded loads its threads,
+// but in the tests of loading as the screen comes near.
 beforeEach(() => {
   api = new FakeApi();
+  showAll();
 });
 
 afterEach(() => {
@@ -85,22 +90,27 @@ const sessionsAlone = (rolled: ThreadGroups): ThreadGroups => ({
   sessions: rolled.sessions.map(({ topics: _topics, ...session }) => session),
 });
 
-// serve answers the list as pages of the threads given, each carrying the
-// roll-ups, a page holding the threads before each cut.
-function serve(threads: ThreadSummary[], cuts: number[] = [], rolled: ThreadGroups = groups) {
-  const bounds = [0, ...cuts, threads.length];
-  api.on("GET", "/threads", (call): Reply => {
-    const page = Number(call.url.searchParams.get("cursor") ?? "0");
-    return {
-      body: {
-        threads: threads.slice(bounds[page], bounds[page + 1]),
-        ...(page + 2 < bounds.length ? { next: String(page + 1) } : {}),
-        total: threads.length,
-        groups: rolled,
-      },
-    };
-  });
+// serve answers the list as the server does from the threads given, in the
+// list's order, carrying the roll-ups given, each session's threads in pages
+// of pageSize.
+function serve(
+  threads: ThreadSummary[],
+  { rolled = groups, pageSize }: { rolled?: ThreadGroups; pageSize?: number } = {},
+) {
+  api.on(
+    "GET",
+    "/threads",
+    listReply(threads, { groups: rolled, ...(pageSize === undefined ? {} : { pageSize }) }),
+  );
 }
+
+// sessionCalls lists the requests for a session's threads, by the session
+// each names.
+const sessionCalls = () =>
+  api
+    .callsTo("GET", "/threads")
+    .flatMap((call) => call.url.searchParams.getAll("session"))
+    .sort();
 
 // header finds a group's disclosure button, by what it heads.
 const header = (label: string) => screen.getByRole("button", { name: label });
@@ -222,45 +232,214 @@ describe("grouped by topic", () => {
     expect(within(side).getByTitle("Archived").querySelector("svg")).not.toBeNull();
   });
 
-  it("stands a header with its roll-up before all its rows have loaded, and shows more as the list's own pages", async () => {
-    serve(bySession, [1]);
-    renderAt("/?group=topic");
-    await screen.findByRole("heading", { name: titled("Auth one") });
-    expect(outerHeaders()).toEqual(["Agent builder Session main"]);
-    expect(targets("Agent builder Session main")[0]).toBe("/?session=builder/main&group=topic");
-    expect(rows(4)).toEqual(["Auth one"]);
-    fireEvent.click(screen.getByRole("button", { name: "Show more" }));
+  it("pages each session on its own, with its own Show more", async () => {
+    serve(bySession, { pageSize: 1 });
+    renderAt("/?unread=true&group=topic");
     await screen.findByRole("heading", { name: titled("Side") });
-    expect(rows(4)).toEqual(["Auth one", "Auth two", "Loose"]);
-    expect(api.callsTo("GET", "/threads").at(-1)?.url.searchParams.get("group")).toBe("topic");
-  });
-
-  it("folds a group's rows under one header though they arrive in two runs", async () => {
-    // A group whose first thread changed between pages comes again on the
-    // next one.
-    const moved = threadSummary({ id: 46, title: "Moved", topic: "auth" });
-    serve([...bySession.slice(0, 4), moved, ...bySession.slice(4)], [4]);
-    renderAt("/?group=topic");
-    await screen.findByRole("heading", { name: titled("Review") });
-    fireEvent.click(screen.getByRole("button", { name: "Show more" }));
-    await screen.findByRole("heading", { name: titled("Moved") });
-    expect(outerHeaders()).toHaveLength(3);
-    expect(innerHeaders()).toHaveLength(2);
-    expect(rows(4)).toEqual(["Auth one", "Auth two", "Moved", "Loose"]);
-  });
-
-  it("names a header without a roll-up when the list left its group out", async () => {
-    serve(bySession, [], { sessions: groups.sessions.slice(0, 1), truncated: true });
-    renderAt("/?group=topic");
-    await screen.findByRole("heading", { name: titled("Side") });
+    // The list's own request asks for its roll-ups alone.
+    expect(api.callsTo("GET", "/threads")[0]?.url.searchParams.get("limit")).toBe("1");
     expect(outerHeaders()).toEqual([
       "Agent builder Session main",
       "Agent reviewer Session main",
       "Agent builder Session side",
     ]);
-    // Without a roll-up, a header has no marks, its label alone linking.
-    expect(bar("Agent reviewer Session main").querySelector(".roll-up")).toBeNull();
-    expect(targets("Agent reviewer Session main")).toEqual(["/?session=reviewer/main&group=topic"]);
+    expect(rows(4)).toEqual(["Auth one"]);
+    // Each session asks for the list as the view names it, its own session
+    // the one filter on sessions.
+    const asked = api
+      .callsTo("GET", "/threads")
+      .find((call) => call.url.searchParams.get("session") === "builder/main");
+    expect(asked?.url.searchParams.get("group")).toBe("topic");
+    expect(asked?.url.searchParams.get("unread")).toBe("true");
+    expect(asked?.url.searchParams.has("cursor")).toBe(false);
+    // Only builder/main holds more, so it alone offers more, named for it.
+    const more = screen.getAllByRole("button", { name: /^Show more/ });
+    expect(more.map((button) => button.getAttribute("aria-label"))).toEqual([
+      "Show more of Agent builder Session main",
+    ]);
+    fireEvent.click(more[0]!);
+    await screen.findByRole("heading", { name: titled("Auth two") });
+    expect(api.callsTo("GET", "/threads").at(-1)?.url.searchParams.getAll("session")).toEqual([
+      "builder/main",
+    ]);
+    expect(api.callsTo("GET", "/threads").at(-1)?.url.searchParams.get("cursor")).toBe("1");
+    fireEvent.click(
+      screen.getByRole("button", { name: "Show more of Agent builder Session main" }),
+    );
+    await screen.findByRole("heading", { name: titled("Loose") });
+    expect(rows(4)).toEqual(["Auth one", "Auth two", "Loose"]);
+    expect(rows(3)).toEqual(["Review", "Side"]);
+    expect(screen.queryByRole("button", { name: /^Show more/ })).toBeNull();
+  });
+
+  it("reloads its roll-ups and every session loaded as it refreshes, each keeping its pages", async () => {
+    serve(bySession, { pageSize: 1 });
+    api.on("POST", "/threads/actions", { body: { acted: [], declined: [], kept: [] } });
+    renderAt("/?group=topic");
+    await screen.findByRole("heading", { name: titled("Side") });
+    fireEvent.click(
+      screen.getByRole("button", { name: "Show more of Agent builder Session main" }),
+    );
+    await screen.findByRole("heading", { name: titled("Auth two") });
+    const before = api.callsTo("GET", "/threads").length;
+    fireEvent.click(screen.getByRole("button", { name: "Mark all read" }));
+    await waitFor(() => expect(api.callsTo("GET", "/threads").length).toBe(before + 5));
+    const reloaded = api
+      .callsTo("GET", "/threads")
+      .slice(before)
+      .map((call) => [
+        call.url.searchParams.get("session") ?? "list",
+        call.url.searchParams.get("cursor") ?? "first",
+      ])
+      .sort();
+    expect(reloaded).toEqual([
+      ["builder/main", "1"],
+      ["builder/main", "first"],
+      ["builder/side", "first"],
+      ["list", "first"],
+      ["reviewer/main", "first"],
+    ]);
+    expect(rows(4)).toEqual(["Auth one", "Auth two"]);
+  });
+
+  it("reloads on its timer only the sessions unfolded and near the screen, any other once it is back", async () => {
+    // Forty sessions of a thread each, every one on screen.
+    const many = Array.from({ length: 40 }, (_, index) =>
+      threadSummary({ session: `s${index}`, id: 100 + index, title: `Thread ${index}` }),
+    );
+    // Their roll-ups as the fake server works them out.
+    api.on("GET", "/threads", listReply(many));
+    renderAt("/?group=session");
+    await screen.findByRole("heading", { name: titled("Thread 39") });
+    await settle();
+    // What a tick of the list's timer asks for, as the page regains focus.
+    const asked = async (act: () => void) => {
+      const before = api.callsTo("GET", "/threads").length;
+      act();
+      await settle();
+      return api
+        .callsTo("GET", "/threads")
+        .slice(before)
+        .map((call) => call.url.searchParams.get("session")?.replace("builder/", "") ?? "list");
+    };
+    const tick = () => fireEvent(window, new Event("focus"));
+    const place = (session: string) =>
+      header(`Agent builder Session ${session}`)
+        .closest(".group")
+        ?.querySelector(".session-threads") as HTMLElement;
+    expect(await asked(tick)).toHaveLength(41);
+    // Scrolled so all but five are far from the screen, a tick reloads the
+    // five alone, and a session folded away is not reloaded either.
+    hide(...many.slice(5).map((thread) => place(thread.session)));
+    expect((await asked(tick)).sort()).toEqual(["list", "s0", "s1", "s2", "s3", "s4"]);
+    await clickFold(header("Agent builder Session s0"));
+    expect((await asked(tick)).sort()).toEqual(["list", "s1", "s2", "s3", "s4"]);
+    // Each that missed a tick reloads once it is back, and once only.
+    expect(await asked(() => show(place("s7")))).toEqual(["s7"]);
+    expect(await asked(() => show(place("s7")))).toEqual([]);
+    expect(await asked(() => fireEvent.click(header("Agent builder Session s0")))).toEqual(["s0"]);
+    // One that missed none asks for nothing as it comes back.
+    expect(await asked(() => hide(place("s1")))).toEqual([]);
+    expect(await asked(() => show(place("s1")))).toEqual([]);
+  });
+
+  it("reloads a session whose first page is still on its way, its older answer passed over", async () => {
+    // builder/main's first answer, which still holds Loose, waits; by the
+    // next, Loose has left the list.
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    let asked = 0;
+    api.on("GET", "/threads", async (call) => {
+      if (call.url.searchParams.get("session") !== "builder/main") {
+        return listReply(bySession)(call);
+      }
+      asked += 1;
+      if (asked === 1) {
+        await held;
+        return listReply(bySession)(call);
+      }
+      return listReply(bySession.filter((thread) => thread.title !== "Loose"))(call);
+    });
+    renderAt("/?group=topic");
+    await screen.findByRole("heading", { name: titled("Side") });
+    fireEvent(window, new Event("focus"));
+    await screen.findByRole("heading", { name: titled("Auth one") });
+    release();
+    await settle();
+    expect(rows(4)).toEqual(["Auth one", "Auth two"]);
+  });
+
+  it("heads every session the roll-ups list, those with no thread loaded among them", async () => {
+    serve(bySession);
+    renderAt("/?group=topic");
+    await screen.findByRole("heading", { name: titled("Side") });
+    // Unfolded below the screen, a session loads nothing until it comes near.
+    cleanup();
+    clearScreen();
+    api = new FakeApi();
+    serve(bySession);
+    renderAt("/?group=topic");
+    await waitFor(() =>
+      expect(outerHeaders()).toEqual([
+        "Agent builder Session main",
+        "Agent reviewer Session main",
+        "Agent builder Session side",
+      ]),
+    );
+    await settle();
+    expect(sessionCalls()).toEqual([]);
+    expect(rows(3)).toEqual([]);
+    // Each still shows its roll-up.
+    expect(bar("Agent reviewer Session main").querySelector(".roll-up")).not.toBeNull();
+    // Coming near the screen, a session loads its own threads.
+    const reviewer = header("Agent reviewer Session main").closest(".group") as HTMLElement;
+    show(reviewer.querySelector(".session-threads") as HTMLElement);
+    await screen.findByRole("heading", { name: titled("Review") });
+    expect(sessionCalls()).toEqual(["reviewer/main"]);
+    expect(rows(3)).toEqual(["Review"]);
+  });
+
+  it("loads nothing for a folded session, and nothing but the list's own request folded whole", async () => {
+    window.localStorage.setItem(
+      "agention.collapsed-groups.topic",
+      JSON.stringify({ all: "folded", except: [] }),
+    );
+    serve(bySession);
+    renderAt("/?group=topic");
+    await waitFor(() => expect(outerHeaders()).toHaveLength(3));
+    await settle();
+    expect(api.callsTo("GET", "/threads")).toHaveLength(1);
+    expect(sessionCalls()).toEqual([]);
+    // Unfolding one loads its threads alone.
+    await clickFold(header("Agent reviewer Session main"));
+    await screen.findByRole("heading", { name: titled("Review") });
+    expect(sessionCalls()).toEqual(["reviewer/main"]);
+  });
+
+  it("notes when the roll-ups left sessions out, and only then", async () => {
+    serve(bySession, { rolled: { sessions: groups.sessions.slice(0, 2), truncated: true } });
+    renderAt("/?group=topic");
+    await screen.findByRole("heading", { name: titled("Review") });
+    expect(outerHeaders()).toEqual(["Agent builder Session main", "Agent reviewer Session main"]);
+    expect(screen.getByRole("note")).toBeTruthy();
+    // Grouped by topic, the roll-ups say they left something out when they
+    // left out topics alone, every session listed.
+    cleanup();
+    api = new FakeApi();
+    const [main, ...rest] = groups.sessions;
+    serve(bySession, {
+      rolled: {
+        sessions: [
+          ...(main === undefined ? [] : [{ ...main, topics: main.topics?.slice(0, 1) ?? [] }]),
+          ...rest,
+        ],
+        truncated: true,
+      },
+    });
+    renderAt("/?group=topic");
+    await screen.findByRole("heading", { name: titled("Side") });
+    expect(outerHeaders()).toHaveLength(3);
+    expect(screen.queryByRole("note")).toBeNull();
   });
 
   it("collapses a header, hiding everything under it, and keeps that on this device", async () => {
@@ -283,7 +462,7 @@ describe("grouped by topic", () => {
     await screen.findByRole("heading", { name: titled("Review") });
     expect(header("Agent builder Session main").getAttribute("aria-expanded")).toBe("false");
     await clickFold(header("Agent builder Session main"));
-    expect(screen.getByRole("heading", { name: titled("Auth one") })).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: titled("Auth one") })).toBeTruthy();
     // Grouped another way, the headers are its own.
     await clickFold(header("Agent builder Session main"));
     cleanup();
@@ -314,9 +493,36 @@ describe("grouped by topic", () => {
   });
 
   it("makes the header checkbox unavailable, keeping focus, while every thread is under a folded header", async () => {
-    serve(bySession);
+    // builder/main alone, its threads under two topics.
+    serve(bySession.slice(0, 3));
     renderAt("/?group=topic");
     await screen.findByRole("heading", { name: titled("Auth one") });
+    const selectAll = () =>
+      screen.getByRole<HTMLInputElement>("checkbox", { name: /^\d+ threads?, select all shown$/ });
+    const selected = () => screen.queryByRole("group", { name: / selected$/ });
+    fireEvent.click(selectAll());
+    await clickFold(header("Topic auth"));
+    await clickFold(header("No topic"));
+    await waitFor(() => expect(selectAll().getAttribute("aria-disabled")).toBe("true"));
+    // A press leaves the selection, all of it folded away, as it was, and
+    // the checkbox's mixed mark with it.
+    expect(selectAll().indeterminate).toBe(true);
+    fireEvent.click(selectAll());
+    expect(selected()?.getAttribute("aria-label")).toBe("3 selected");
+    expect(selectAll().indeterminate).toBe(true);
+    // Clearing from the bar sends focus to the checkbox, which keeps it.
+    const clear = within(selected()!).getByRole("button", { name: "Clear selection" });
+    clear.focus();
+    fireEvent.click(clear);
+    await waitFor(() => expect(document.activeElement).toBe(selectAll()));
+    fireEvent.click(screen.getAllByRole("button", { name: "Unfold all" })[0]!);
+    await waitFor(() => expect(selectAll().getAttribute("aria-disabled")).toBeNull());
+  });
+
+  it("keeps the selection through Fold all, the checkbox unavailable, keeping focus", async () => {
+    serve(bySession);
+    renderAt("/?group=topic");
+    await screen.findByRole("heading", { name: titled("Side") });
     const selectAll = () =>
       screen.getByRole<HTMLInputElement>("checkbox", { name: /^\d+ threads?, select all shown$/ });
     const selected = () => screen.queryByRole("group", { name: / selected$/ });
@@ -338,9 +544,28 @@ describe("grouped by topic", () => {
     await waitFor(() => expect(selectAll().getAttribute("aria-disabled")).toBeNull());
   });
 
-  it("keeps the header checkbox available with every thread that matches selected, to clear them", async () => {
-    serve(bySession, [2]);
+  it("shows a session folded away and unfolded again as it had loaded, loading nothing meanwhile", async () => {
+    serve(bySession, { pageSize: 1 });
     renderAt("/?group=topic");
+    await screen.findByRole("heading", { name: titled("Side") });
+    fireEvent.click(
+      screen.getByRole("button", { name: "Show more of Agent builder Session main" }),
+    );
+    await screen.findByRole("heading", { name: titled("Auth two") });
+    const before = api.callsTo("GET", "/threads").length;
+    await clickFold(header("Agent builder Session main"));
+    await clickFold(header("Agent builder Session main"));
+    // Its two pages show at once, and it asks for nothing, having missed
+    // no reload.
+    expect(rows(4)).toEqual(["Auth one", "Auth two"]);
+    await settle();
+    expect(api.callsTo("GET", "/threads")).toHaveLength(before);
+  });
+
+  it("keeps the header checkbox available with every thread that matches selected, to clear them", async () => {
+    serve(bySession, { pageSize: 2 });
+    renderAt("/?group=topic");
+    await screen.findByRole("heading", { name: titled("Side") });
     const selectAll = await screen.findByRole<HTMLInputElement>("checkbox", {
       name: /^\d+ threads?, select all shown$/,
     });
@@ -361,8 +586,9 @@ describe("grouped by topic", () => {
   });
 
   it("offers no way back to the threads shown while every header is folded", async () => {
-    serve(bySession, [2]);
+    serve(bySession, { pageSize: 2 });
     renderAt("/?group=topic");
+    await screen.findByRole("heading", { name: titled("Side") });
     fireEvent.click(
       await screen.findByRole("checkbox", { name: /^\d+ threads?, select all shown$/ }),
     );
@@ -385,8 +611,9 @@ describe("grouped by topic", () => {
   });
 
   it("moves focus to the header checkbox as the banner's link goes while it holds it", async () => {
-    serve(bySession, [2]);
+    serve(bySession, { pageSize: 2 });
     renderAt("/?group=topic");
+    await screen.findByRole("heading", { name: titled("Side") });
     const selectAll = await screen.findByRole<HTMLInputElement>("checkbox", {
       name: /^\d+ threads?, select all shown$/,
     });
@@ -429,7 +656,7 @@ describe("grouped by topic", () => {
   });
 
   it("says how many threads the list holds on the sheet's Show button", async () => {
-    serve(bySession, [2]);
+    serve(bySession, { pageSize: 2 });
     renderAt("/?group=topic");
     await screen.findByRole("heading", { name: titled("Auth one") });
     fireEvent.click(screen.getByRole("button", { name: /^Filters/ }));
@@ -441,7 +668,8 @@ describe("grouped by topic", () => {
     serve(bySession);
     api.on("POST", "/threads/actions", { body: { acted: [], declined: [], kept: [] } });
     renderAt("/?group=topic");
-    fireEvent.click(await screen.findByRole("button", { name: "Archive all read" }));
+    await screen.findByRole("heading", { name: titled("Side") });
+    fireEvent.click(screen.getByRole("button", { name: "Archive all read" }));
     await waitFor(() => expect(api.callsTo("POST", "/threads/actions")).toHaveLength(1));
     expect(api.callsTo("POST", "/threads/actions")[0]?.body).toEqual({
       action: "read_and_archive",
@@ -451,8 +679,16 @@ describe("grouped by topic", () => {
         { thread_id: 45, through: 1 },
       ],
     });
-    // The list loads again.
-    await waitFor(() => expect(api.callsTo("GET", "/threads")).toHaveLength(2));
+    // The list loads again: its roll-ups, and every session loaded.
+    await waitFor(() => expect(api.callsTo("GET", "/threads")).toHaveLength(8));
+    expect(sessionCalls()).toEqual([
+      "builder/main",
+      "builder/main",
+      "builder/side",
+      "builder/side",
+      "reviewer/main",
+      "reviewer/main",
+    ]);
   });
   it("marks read and archives only the threads shown, as Select all takes them, not those under a folded header", async () => {
     serve(bySession);
@@ -467,7 +703,10 @@ describe("grouped by topic", () => {
       action: "read",
       threads: [{ thread_id: 44, through: 1 }],
     });
-    await waitFor(() => expect(api.callsTo("GET", "/threads")).toHaveLength(2));
+    // The list loads again: its roll-ups, and every session loaded, none
+    // folded away.
+    await waitFor(() => expect(api.callsTo("GET", "/threads")).toHaveLength(7));
+    expect(sessionCalls().filter((session) => session === "builder/main")).toHaveLength(1);
     fireEvent.click(screen.getByRole("button", { name: "Archive all read" }));
     await waitFor(() => expect(api.callsTo("POST", "/threads/actions")).toHaveLength(2));
     expect(api.callsTo("POST", "/threads/actions")[1]?.body).toEqual({
@@ -475,11 +714,37 @@ describe("grouped by topic", () => {
       threads: [{ thread_id: 45, through: 1 }],
     });
   });
+  it("says threads remain after a bulk mark with a session folded, whether it folded before or after loading", async () => {
+    const markAllRead = async (marks: number) => {
+      fireEvent.click(await screen.findByRole("button", { name: "Mark all read" }));
+      await waitFor(() => expect(api.callsTo("POST", "/threads/actions")).toHaveLength(marks));
+      await waitFor(() => expect(screen.getByRole("status").textContent).not.toBe(""));
+      return screen.getByRole("status").textContent;
+    };
+    serve(bySession);
+    api.on("POST", "/threads/actions", { body: { acted: [], declined: [], kept: [] } });
+    renderAt("/?group=topic");
+    await screen.findByRole("heading", { name: titled("Side") });
+    // Every thread loaded and shown, nothing remains.
+    const whole = await markAllRead(1);
+    // Folded once loaded, its threads remain, which the bar says.
+    await clickFold(header("Agent builder Session main"));
+    const foldedLoaded = await markAllRead(2);
+    expect(foldedLoaded).not.toBe(whole);
+    // Folded before loading, the bar says the same.
+    cleanup();
+    api = new FakeApi();
+    serve(bySession);
+    api.on("POST", "/threads/actions", { body: { acted: [], declined: [], kept: [] } });
+    renderAt("/?group=topic");
+    await screen.findByRole("heading", { name: titled("Side") });
+    expect(await markAllRead(1)).toBe(foldedLoaded);
+  });
 });
 
 describe("grouped by session", () => {
   it("folds its rows under each session's header alone, whatever their topics", async () => {
-    serve(bySession, [], sessionsAlone(groups));
+    serve(bySession, { rolled: sessionsAlone(groups) });
     renderAt("/?group=session");
     await screen.findByRole("heading", { level: 3, name: titled("Auth one") });
     expect(api.callsTo("GET", "/threads")[0]?.url.searchParams.get("group")).toBe("session");
@@ -490,11 +755,22 @@ describe("grouped by session", () => {
     ]);
     expect(innerHeaders()).toEqual([]);
     expect(rows(3)).toEqual(["Auth one", "Auth two", "Loose", "Review", "Side"]);
+    // A session's own request leaves the grouping out, which orders one
+    // session as the flat list does; grouped by topic it keeps it.
+    const sessionRequests = api
+      .callsTo("GET", "/threads")
+      .filter((call) => call.url.searchParams.has("session"));
+    expect(sessionRequests).toHaveLength(3);
+    expect(sessionRequests.map((call) => call.url.searchParams.has("group"))).toEqual([
+      false,
+      false,
+      false,
+    ]);
   });
 });
 describe("a header's links", () => {
   it("add the header's group and the mark's filter to the list on screen, folding nothing", async () => {
-    serve(bySession, [], sessionsAlone(groups));
+    serve(bySession, { rolled: sessionsAlone(groups) });
     renderAt("/?unread=true&sort=due&group=session");
     await screen.findByRole("heading", { name: titled("Auth one") });
     const entries = window.history.length;
@@ -526,7 +802,7 @@ describe("a header's links", () => {
   });
 
   it("leave focus where it is when they lead to the list on screen", async () => {
-    serve(bySession, [], sessionsAlone(groups));
+    serve(bySession, { rolled: sessionsAlone(groups) });
     renderAt("/?session=builder/main&group=session");
     await screen.findByRole("heading", { name: titled("Auth one") });
     const label = within(bar("Agent builder Session main")).getAllByRole("link")[0] as HTMLElement;
@@ -538,13 +814,15 @@ describe("a header's links", () => {
 
   it("lead from a low priority to the asks at low priority", async () => {
     const rolled = sessionsAlone(groups);
-    serve(bySession, [], {
-      ...rolled,
-      sessions: rolled.sessions.map((each) =>
-        each.agent === "reviewer"
-          ? { ...each, rollup: rollup(1, { unread: 1, priority: "low" }) }
-          : each,
-      ),
+    serve(bySession, {
+      rolled: {
+        ...rolled,
+        sessions: rolled.sessions.map((each) =>
+          each.agent === "reviewer"
+            ? { ...each, rollup: rollup(1, { unread: 1, priority: "low" }) }
+            : each,
+        ),
+      },
     });
     renderAt("/?group=session");
     await screen.findByRole("heading", { name: titled("Review") });
@@ -554,7 +832,7 @@ describe("a header's links", () => {
   });
 
   it("leave the heading going by its button's name alone", async () => {
-    serve(bySession, [], sessionsAlone(groups));
+    serve(bySession, { rolled: sessionsAlone(groups) });
     renderAt("/?group=session");
     await screen.findByRole("heading", { name: titled("Auth one") });
     expect(
@@ -570,7 +848,7 @@ describe("a header's link to a session's page", () => {
     names.map((name) => sessionPage(name)?.getAttribute("href") ?? null);
 
   it("follows a session's label", async () => {
-    serve(bySession, [], sessionsAlone(groups));
+    serve(bySession, { rolled: sessionsAlone(groups) });
     renderAt("/?group=session");
     await screen.findByRole("heading", { name: titled("Auth one") });
     expect(pages(outerHeaders())).toEqual([
@@ -596,7 +874,7 @@ describe("a header's link to a session's page", () => {
 
 describe("a header's marks under a filter on open asks", () => {
   it("leave Blocked on you and the priority plain, the rest linking", async () => {
-    serve(bySession, [], sessionsAlone(groups));
+    serve(bySession, { rolled: sessionsAlone(groups) });
     renderAt("/?impact=assuming&group=session");
     await screen.findByRole("heading", { name: titled("Auth one") });
     expect(targets("Agent builder Session main")).toEqual([
@@ -645,7 +923,7 @@ describe("grouped by agent", () => {
     const [main, ...rest] = groups.sessions;
     const quiet =
       main === undefined ? [] : [{ ...main, presence: { last_seen_at: later, quiet: true } }];
-    serve(byAgent, [], { sessions: [...quiet, ...rest], truncated: false });
+    serve(byAgent, { rolled: { sessions: [...quiet, ...rest], truncated: false } });
     renderAt("/?group=agent");
     await screen.findByRole("heading", { name: titled("Side") });
     expect(
@@ -654,17 +932,23 @@ describe("grouped by agent", () => {
   });
 
   it("composes no roll-up for an agent whose sessions the list may have left out", async () => {
-    // The roll-ups come in the list's order, cut after builder's first
-    // session, so builder's may be missing some and reviewer's are missing.
-    serve(byAgent, [], { sessions: groups.sessions.slice(0, 1), truncated: true });
+    // The roll-ups come in the list's order, cut after reviewer's session
+    // and builder's first, so builder's may be missing some.
+    const [main, reviewer] = groups.sessions;
+    serve(
+      [bySession[3], ...byAgent].filter((each) => each !== undefined),
+      {
+        rolled: {
+          sessions: [reviewer, main].filter((each) => each !== undefined),
+          truncated: true,
+        },
+      },
+    );
     renderAt("/?group=agent");
-    await screen.findByRole("heading", { name: titled("Side") });
-    expect(outerHeaders()).toEqual(["Agent builder", "Agent reviewer"]);
+    await screen.findByRole("heading", { name: titled("Auth one") });
+    expect(outerHeaders()).toEqual(["Agent reviewer", "Agent builder"]);
+    expect(bar("Agent reviewer").querySelector(".roll-up")).not.toBeNull();
     expect(bar("Agent builder").querySelector(".roll-up")).toBeNull();
-    expect(bar("Agent reviewer").querySelector(".roll-up")).toBeNull();
-    expect(innerHeaders()).toEqual(["Session main", "Session side"]);
-    expect(bar("Session main").querySelector(".roll-up")).not.toBeNull();
-    expect(bar("Session side").querySelector(".roll-up")).toBeNull();
   });
 });
 
@@ -686,7 +970,7 @@ describe("grouped by session group", () => {
   const innermostHeaders = () => namesOf(".subgroup-head > .fold-main > h4");
 
   it("folds the sessions under their group's header, each group composed from its sessions", async () => {
-    serve(inGroups, [], grouped);
+    serve(inGroups, { rolled: grouped });
     renderAt("/?group=session_group");
     await screen.findByRole("heading", { level: 4, name: titled("Auth one") });
     expect(api.callsTo("GET", "/threads")[0]?.url.searchParams.get("group")).toBe("session_group");
@@ -708,7 +992,7 @@ describe("grouped by session group", () => {
   });
 
   it("keeps a group's fold by its id, so it stays collapsed once renamed", async () => {
-    serve(inGroups, [], grouped);
+    serve(inGroups, { rolled: grouped });
     renderAt("/?group=session_group");
     await screen.findByRole("heading", { name: titled("Auth one") });
     await clickFold(header("Group Billing"));
@@ -720,12 +1004,13 @@ describe("grouped by session group", () => {
       inGroups.map((thread) =>
         thread.group === undefined ? thread : { ...thread, group: ledger },
       ),
-      [],
       {
-        ...grouped,
-        sessions: grouped.sessions.map((each) =>
-          each.group === undefined ? each : { ...each, group: ledger },
-        ),
+        rolled: {
+          ...grouped,
+          sessions: grouped.sessions.map((each) =>
+            each.group === undefined ? each : { ...each, group: ledger },
+          ),
+        },
       },
     );
     renderAt("/?group=session_group");
@@ -735,9 +1020,11 @@ describe("grouped by session group", () => {
 
   it("leaves the sessions heading the list while every one is in one group", async () => {
     const allBilling = bySession.map((thread) => ({ ...thread, group: billing }));
-    serve(allBilling, [], {
-      sessions: sessionsAlone(groups).sessions.map((each) => ({ ...each, group: billing })),
-      truncated: false,
+    serve(allBilling, {
+      rolled: {
+        sessions: sessionsAlone(groups).sessions.map((each) => ({ ...each, group: billing })),
+        truncated: false,
+      },
     });
     renderAt("/?group=session_group");
     await screen.findByRole("heading", { level: 3, name: titled("Auth one") });
@@ -746,7 +1033,7 @@ describe("grouped by session group", () => {
   });
 
   it("leaves the groups out grouped by session, though sessions are in them", async () => {
-    serve(inGroups, [], grouped);
+    serve(inGroups, { rolled: grouped });
     renderAt("/?group=session");
     await screen.findByRole("heading", { level: 3, name: titled("Auth one") });
     expect(outerHeaders()).toEqual([
@@ -757,11 +1044,22 @@ describe("grouped by session group", () => {
   });
 
   it("composes no roll-up for a group whose sessions the list may have left out", async () => {
-    serve(inGroups, [], { sessions: grouped.sessions.slice(0, 1), truncated: true });
+    // The roll-ups come in the list's order, cut after no group's session
+    // and Billing's first, so Billing's may be missing some.
+    const [mainInBilling, , reviewerInNone] = grouped.sessions;
+    serve(
+      [review, ...inGroups].filter((each) => each !== undefined),
+      {
+        rolled: {
+          sessions: [reviewerInNone, mainInBilling].filter((each) => each !== undefined),
+          truncated: true,
+        },
+      },
+    );
     renderAt("/?group=session_group");
     await screen.findByRole("heading", { name: titled("Review") });
-    expect(outerHeaders()).toEqual(["Group Billing", "No group"]);
+    expect(outerHeaders()).toEqual(["No group", "Group Billing"]);
+    expect(bar("No group").querySelector(".roll-up")).not.toBeNull();
     expect(bar("Group Billing").querySelector(".roll-up")).toBeNull();
-    expect(bar("No group").querySelector(".roll-up")).toBeNull();
   });
 });
