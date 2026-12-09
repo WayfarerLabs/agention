@@ -667,8 +667,8 @@ first release more than 30 days after the one that numbered them.
   if you had chosen **Stop**. While a recording is there, here or on an ask's card, from the moment
   the microphone is asked for through recording and transcribing to awaiting **Retry**, **Send** and
   its shortcut wait and say why, so your words are never lost under a send; the new-thread sheet's
-  **Send** waits the same way. **Dictate** waits in turn while a message is on its way. Text that
-  arrives after you discarded the draft it was for goes nowhere.
+  **Send** and its shortcut wait the same way. **Dictate** waits in turn while a message is on its
+  way. Text that arrives after you discarded the draft it was for goes nowhere.
 
 ### While you write
 
@@ -889,7 +889,8 @@ a session.
   is quiet, or has no active credential, the sheet says it is not likely to see the thread, and why:
   a stopped session not until it is started again, a quiet one not soon, and one without a
   credential not until you approve a registration for it. The thread is stranded until the session
-  reads it.
+  reads it. `Ctrl+Enter` or `Cmd+Enter` in the sheet does what its **Send** does, as
+  [Keyboard shortcuts](#keyboard-shortcuts) describes.
 
 - Above the agents, as on the thread list, **Sort** and **Group** choose how they show, and the
   page's address keeps your choice, so going back to the view or a link to it shows it the same.
@@ -1079,50 +1080,51 @@ Alt or Cmd held unless the key needs it; AltGr, which types a key such as `]` on
 counts as none for the punctuation it types, though Ctrl and Alt with a letter, a digit or a key
 that types nothing, such as Esc, never act. The keys the table lists for a field, such as the
 composer's, and for the list's head are the exception: they act within those text fields and on
-those controls, its pick lists included. On a phone without a keyboard nothing changes. Press `?`
-anywhere to list them all.
+those controls, the list head's pick lists included, and the new-thread sheet's within its own
+dialog. On a phone without a keyboard nothing changes. Press `?` anywhere to list them all.
 
-| Where           | Key                             | What it does                                                                                                                                                                                |
-| --------------- | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Anywhere        | `?`                             | Lists the shortcuts                                                                                                                                                                         |
-| Anywhere        | `g` then `t`, `s` or `,`        | Goes to Threads, Sessions or Settings, Threads and Sessions as you left them, the second key within 1.5 seconds; any other key after `g`, as after `z`, does what it does alone             |
-| Anywhere        | `g` then `v`                    | Opens **Saved views**, going to the thread list first where it is not on screen                                                                                                             |
-| The thread list | `j` and `k`, or `Down` and `Up` | Moves to the next or previous thread or header shown, stopping at either end                                                                                                                |
-| The thread list | `l` or `Right`                  | Unfolds the header that has focus, or once unfolded, moves to the first thing under it                                                                                                      |
-| The thread list | `h` or `Left`                   | Folds the header that has focus, or once folded, moves to the header above; from a thread, moves to its header                                                                              |
-| The thread list | `z` then `a`                    | Folds or unfolds the header that has focus, or the header of the thread that has focus                                                                                                      |
-| The thread list | `z` then `m` or `r`             | **Fold all** or **Unfold all**, the second key within 1.5 seconds                                                                                                                           |
-| The thread list | `n` and `N`                     | Moves to the next or previous thread that is unread or blocked on you, going round, from the thread or header that has focus                                                                |
-| The thread list | `o`                             | Opens the thread of the row that has focus, as `Enter` on its link does, or folds or unfolds the header that has focus                                                                      |
-| The thread list | `x`                             | Selects or unselects the thread, to act on it with others; on a header, does nothing                                                                                                        |
-| The thread list | `I` and `U`                     | Marks read or unread the threads selected, as **Read** and **Unread** in the bar do, or with none selected, the thread; on a header, only the threads selected                              |
-| The thread list | `/`                             | Opens the list's search field, selecting what it holds                                                                                                                                      |
-| The thread list | `f`                             | Opens **Filters**                                                                                                                                                                           |
-| The thread list | `s`                             | Puts focus on the order, opening its choices where the browser can                                                                                                                          |
-| The thread list | `b`                             | Puts focus on the grouping, opening its choices where the browser can                                                                                                                       |
-| A list's head   | `Esc`                           | Puts focus back on the list, on the thread, session, or header that last had focus there; in the thread list's open search field, closes it                                                 |
-| A thread        | `u` or `Esc`                    | Returns to the thread list; held, it acts once, so `Esc` held in a field leaves the field and stays on the thread                                                                           |
-| A thread        | `r`                             | Puts focus in the composer's message box                                                                                                                                                    |
-| A thread        | `e`                             | **Archive all**, then where **Auto-advance** says; while an ask is open to you, says why it waits                                                                                           |
-| A thread        | `I`                             | **Mark read**: reads the thread through the newest message shown                                                                                                                            |
-| A thread        | `U`                             | **Mark unread from here** on the message that has focus, or else on the first that was unread as you opened the thread, or else on the agent's latest loaded message, returning to the list |
-| A thread        | `[` and `]`                     | **Thread above** and **Thread below**                                                                                                                                                       |
-| A thread        | `n`                             | **Jump to unread**, or **Jump to open ask**                                                                                                                                                 |
-| A thread        | `1` to `9`                      | Chooses that suggested answer on the ask that has focus, or else the first open ask                                                                                                         |
-| The sessions    | `j` and `k`, or `Down` and `Up` | Moves to the next or previous header or row, a session's or a registration's, stopping at either end                                                                                        |
-| The sessions    | `l` or `Right`                  | Unfolds the header that has focus, or once unfolded, moves to the first thing under it                                                                                                      |
-| The sessions    | `h` or `Left`                   | Folds the header that has focus, or once folded, moves to the header above; from a row, moves to its header                                                                                 |
-| The sessions    | `z` then `a`                    | Folds or unfolds the header that has focus, or the header of the row that has focus                                                                                                         |
-| The sessions    | `z` then `m` or `r`             | **Fold all** or **Unfold all**, while the sessions are grouped by **Group** or **Agent**                                                                                                    |
-| The sessions    | `o`                             | Opens the session or the registration of the row that has focus, or folds or unfolds the header that has focus                                                                              |
-| The sessions    | `/`                             | Puts focus in **Find an agent or session**, selecting what it holds                                                                                                                         |
-| A session       | `u` or `Esc`                    | Returns to the sessions' rows, from a registration's page too; held, it acts once                                                                                                           |
-| The composer    | `Ctrl+Enter` or `Cmd+Enter`     | **Send**, once there is something to send; held, it sends once, not again as it repeats                                                                                                     |
-| The composer    | `Esc`                           | Leaves the composer for its heading, where the thread's keys act again                                                                                                                      |
-| An ask's card   | `Ctrl+Enter` or `Cmd+Enter`     | **Send**, from its **Notes** or **Your answer** field or its dictation controls, as the composer's does                                                                                     |
-| An ask's card   | `Esc`                           | Leaves its **Notes** or **Your answer** field or its dictation controls for the card, where the thread's keys act again                                                                     |
-| A registration  | `Esc`                           | Leaves its **New session name** or **New agent name** field for the page's heading, keeping the name, where the session's keys act again                                                    |
-| Settings        | `Esc`                           | Leaves a text field of the open section's form for the section's heading, keeping what you typed and every other choice, saving nothing                                                     |
+| Where                | Key                             | What it does                                                                                                                                                                                |
+| -------------------- | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Anywhere             | `?`                             | Lists the shortcuts                                                                                                                                                                         |
+| Anywhere             | `g` then `t`, `s` or `,`        | Goes to Threads, Sessions or Settings, Threads and Sessions as you left them, the second key within 1.5 seconds; any other key after `g`, as after `z`, does what it does alone             |
+| Anywhere             | `g` then `v`                    | Opens **Saved views**, going to the thread list first where it is not on screen                                                                                                             |
+| The thread list      | `j` and `k`, or `Down` and `Up` | Moves to the next or previous thread or header shown, stopping at either end                                                                                                                |
+| The thread list      | `l` or `Right`                  | Unfolds the header that has focus, or once unfolded, moves to the first thing under it                                                                                                      |
+| The thread list      | `h` or `Left`                   | Folds the header that has focus, or once folded, moves to the header above; from a thread, moves to its header                                                                              |
+| The thread list      | `z` then `a`                    | Folds or unfolds the header that has focus, or the header of the thread that has focus                                                                                                      |
+| The thread list      | `z` then `m` or `r`             | **Fold all** or **Unfold all**, the second key within 1.5 seconds                                                                                                                           |
+| The thread list      | `n` and `N`                     | Moves to the next or previous thread that is unread or blocked on you, going round, from the thread or header that has focus                                                                |
+| The thread list      | `o`                             | Opens the thread of the row that has focus, as `Enter` on its link does, or folds or unfolds the header that has focus                                                                      |
+| The thread list      | `x`                             | Selects or unselects the thread, to act on it with others; on a header, does nothing                                                                                                        |
+| The thread list      | `I` and `U`                     | Marks read or unread the threads selected, as **Read** and **Unread** in the bar do, or with none selected, the thread; on a header, only the threads selected                              |
+| The thread list      | `/`                             | Opens the list's search field, selecting what it holds                                                                                                                                      |
+| The thread list      | `f`                             | Opens **Filters**                                                                                                                                                                           |
+| The thread list      | `s`                             | Puts focus on the order, opening its choices where the browser can                                                                                                                          |
+| The thread list      | `b`                             | Puts focus on the grouping, opening its choices where the browser can                                                                                                                       |
+| A list's head        | `Esc`                           | Puts focus back on the list, on the thread, session, or header that last had focus there; in the thread list's open search field, closes it                                                 |
+| A thread             | `u` or `Esc`                    | Returns to the thread list; held, it acts once, so `Esc` held in a field leaves the field and stays on the thread                                                                           |
+| A thread             | `r`                             | Puts focus in the composer's message box                                                                                                                                                    |
+| A thread             | `e`                             | **Archive all**, then where **Auto-advance** says; while an ask is open to you, says why it waits                                                                                           |
+| A thread             | `I`                             | **Mark read**: reads the thread through the newest message shown                                                                                                                            |
+| A thread             | `U`                             | **Mark unread from here** on the message that has focus, or else on the first that was unread as you opened the thread, or else on the agent's latest loaded message, returning to the list |
+| A thread             | `[` and `]`                     | **Thread above** and **Thread below**                                                                                                                                                       |
+| A thread             | `n`                             | **Jump to unread**, or **Jump to open ask**                                                                                                                                                 |
+| A thread             | `1` to `9`                      | Chooses that suggested answer on the ask that has focus, or else the first open ask                                                                                                         |
+| The sessions         | `j` and `k`, or `Down` and `Up` | Moves to the next or previous header or row, a session's or a registration's, stopping at either end                                                                                        |
+| The sessions         | `l` or `Right`                  | Unfolds the header that has focus, or once unfolded, moves to the first thing under it                                                                                                      |
+| The sessions         | `h` or `Left`                   | Folds the header that has focus, or once folded, moves to the header above; from a row, moves to its header                                                                                 |
+| The sessions         | `z` then `a`                    | Folds or unfolds the header that has focus, or the header of the row that has focus                                                                                                         |
+| The sessions         | `z` then `m` or `r`             | **Fold all** or **Unfold all**, while the sessions are grouped by **Group** or **Agent**                                                                                                    |
+| The sessions         | `o`                             | Opens the session or the registration of the row that has focus, or folds or unfolds the header that has focus                                                                              |
+| The sessions         | `/`                             | Puts focus in **Find an agent or session**, selecting what it holds                                                                                                                         |
+| A session            | `u` or `Esc`                    | Returns to the sessions' rows, from a registration's page too; held, it acts once                                                                                                           |
+| The composer         | `Ctrl+Enter` or `Cmd+Enter`     | **Send**, once there is something to send; held, it sends once, not again as it repeats                                                                                                     |
+| The composer         | `Esc`                           | Leaves the composer for its heading, where the thread's keys act again                                                                                                                      |
+| An ask's card        | `Ctrl+Enter` or `Cmd+Enter`     | **Send**, from its **Notes** or **Your answer** field or its dictation controls, as the composer's does                                                                                     |
+| An ask's card        | `Esc`                           | Leaves its **Notes** or **Your answer** field or its dictation controls for the card, where the thread's keys act again                                                                     |
+| The new-thread sheet | `Ctrl+Enter` or `Cmd+Enter`     | **Send**, once there is something to send, from its **Title**, **Message**, or **Details** field or its other controls, as the composer's does                                              |
+| A registration       | `Esc`                           | Leaves its **New session name** or **New agent name** field for the page's heading, keeping the name, where the session's keys act again                                                    |
+| Settings             | `Esc`                           | Leaves a text field of the open section's form for the section's heading, keeping what you typed and every other choice, saving nothing                                                     |
 
 Leaving a thread with `u`, `Esc` or a `g` key keeps its draft, as leaving it any other way does. `U`
 on a thread looks only at the messages the page has loaded, so on a thread you have read whose agent
@@ -1163,9 +1165,10 @@ viewer's own keys stay on.
 
 Turning them off turns off the single keys, the arrows' part in them, and `Esc`, which a screen
 reader or voice control may take for its own. `Ctrl+Enter` and `Cmd+Enter`, pressed in the
-composer's boxes or an ask card's field to send, stay on either way, since a chord pressed in a text
-field does not get in the way of screen readers or voice control; on the composer's buttons and an
-ask's dictation controls, they follow the switch.
+composer's boxes, an ask card's field, or the new-thread sheet's fields to send, stay on either way,
+since a chord pressed in a text field does not get in the way of screen readers or voice control; on
+the composer's buttons, an ask's dictation controls, and the sheet's other controls, they follow the
+switch.
 
 `Esc` in a small form that replaces the button that opened it does what its **Cancel** does and puts
 focus back on that button. It is the form's own key, not a shortcut, so it stays on with the

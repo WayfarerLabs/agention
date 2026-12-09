@@ -19,6 +19,7 @@ import {
   uploadAnswer,
   voiceOn,
 } from "../../test-support.tsx";
+import { shortcutsChoice } from "../../keyboard.tsx";
 import { navigate } from "../../router.tsx";
 
 // The new-thread sheet's files and dictation, which work as the composer's
@@ -713,6 +714,136 @@ describe("dictation in the new-thread sheet", () => {
     answer({ body: { text: "Soon." } });
     await waitFor(() => expect(box("Message").value).toBe("Here it is. Soon."));
     expect(discard()).not.toBeNull();
+  });
+});
+
+describe("Ctrl+Enter and Cmd+Enter in the new-thread sheet", () => {
+  // press presses a key where focus is, as the keyboard does.
+  const press = (init: KeyboardEventInit) =>
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: "Enter", ...init });
+  const starts = () => api.callsTo("POST", `${sessionPath}/threads`);
+  // startsAs answers a start as the server does, and the thread it opens.
+  function startsAs(reply: Reply = { body: { thread_id: 43, seq: 1 } }) {
+    api.on("POST", `${sessionPath}/threads`, reply);
+    api.on("GET", "/t/43", {
+      body: threadAnswer(threadSummary({ id: 43, title: "The plan", unread: 0 }), [
+        operatorMessage(1, { text: "Here it is." }),
+      ]),
+    });
+  }
+
+  it.each([
+    ["Ctrl", { ctrlKey: true }],
+    ["Cmd", { metaKey: true }],
+  ])(
+    "starts the thread with %s+Enter, and only once there is something to send",
+    async (_, init) => {
+      await openSheet();
+      startsAs();
+      within(sheet()).getByLabelText("Title").focus();
+      expect(press(init)).toBe(false);
+      fireEvent.change(within(sheet()).getByLabelText("Title"), {
+        target: { value: "The plan" },
+      });
+      press(init);
+      expect(starts()).toEqual([]);
+      fireEvent.change(box("Message"), { target: { value: "Here it is." } });
+      press(init);
+      await screen.findByRole("heading", { level: 1, name: titled("The plan") });
+      expect(starts().map((call) => call.body)).toMatchObject([
+        { title: "The plan", text: "Here it is." },
+      ]);
+    },
+  );
+
+  it("starts the thread from its controls too, such as Attach", async () => {
+    await openSheet();
+    startsAs();
+    write("The plan", "Here it is.");
+    control("Attach files").focus();
+    press({ ctrlKey: true });
+    await screen.findByRole("heading", { level: 1, name: titled("The plan") });
+    expect(starts()).toHaveLength(1);
+  });
+
+  it("starts nothing more as a held chord repeats, though its start failed", async () => {
+    await openSheet();
+    startsAs(failure("internal", "internal error"));
+    write("The plan", "Here it is.");
+    box("Message").focus();
+    expect(press({ ctrlKey: true })).toBe(false);
+    await within(sheet()).findByRole("alert");
+    expect(press({ ctrlKey: true, repeat: true })).toBe(false);
+    // Long enough for a start the repeat made to be made.
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(starts()).toHaveLength(1);
+    // Pressed again, it starts it again.
+    press({ ctrlKey: true });
+    await waitFor(() => expect(starts()).toHaveLength(2));
+  });
+
+  it("starts nothing while a start is on its way", async () => {
+    await openSheet();
+    write("The plan", "Here it is.");
+    let started: (reply: Reply) => void = () => undefined;
+    api.on(
+      "POST",
+      `${sessionPath}/threads`,
+      () => new Promise<Reply>((resolve) => (started = resolve)),
+    );
+    box("Message").focus();
+    press({ ctrlKey: true });
+    await waitFor(() => expect(control("Close").disabled).toBe(true));
+    press({ ctrlKey: true });
+    // Long enough for a start the second press made to be made.
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(starts()).toHaveLength(1);
+    started(failure("internal", "internal error"));
+    await within(sheet()).findByRole("alert");
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(starts()).toHaveLength(1);
+  });
+
+  it.each(["Title", "Message"])(
+    "starts the thread from %s with the shortcuts off, but not from its other controls",
+    async (field) => {
+      window.localStorage.setItem(shortcutsChoice, "false");
+      await openSheet();
+      startsAs();
+      write("The plan", "Here it is.");
+      control("Attach files").focus();
+      expect(press({ ctrlKey: true })).toBe(true);
+      // Long enough for a start the press made to be made.
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(starts()).toEqual([]);
+      within(sheet()).getByLabelText(field).focus();
+      expect(press({ ctrlKey: true })).toBe(false);
+      await screen.findByRole("heading", { level: 1, name: titled("The plan") });
+      expect(starts()).toHaveLength(1);
+    },
+  );
+
+  it("starts nothing while Attach's menu is open in the sheet, and starts once it closes", async () => {
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      media: query,
+      matches: query === "(pointer: coarse)",
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    }));
+    await openSheet();
+    startsAs();
+    write("The plan", "Here it is.");
+    fireEvent.click(control("Attach files"));
+    expect(control("Attach files").getAttribute("aria-expanded")).toBe("true");
+    control("Attach files").focus();
+    press({ ctrlKey: true });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(starts()).toEqual([]);
+    fireEvent.click(control("Attach files"));
+    expect(control("Attach files").getAttribute("aria-expanded")).toBe("false");
+    press({ ctrlKey: true });
+    await screen.findByRole("heading", { level: 1, name: titled("The plan") });
+    expect(starts()).toHaveLength(1);
   });
 });
 

@@ -2,6 +2,7 @@ import { maxListed } from "@wayfarerlabs/agention-api";
 import {
   type FormEvent,
   Fragment,
+  type KeyboardEvent,
   type ReactNode,
   type RefObject,
   useEffect,
@@ -445,12 +446,14 @@ export function MoreButton({
 // wide screen, as the filter sheet is, open from the moment it mounts with
 // focus on its heading, so a phone's keyboard does not rise over it. Its body
 // scrolls under its foot, and the two are one form when it submits; onClose
-// runs once it closes, which closing sheet does.
+// runs once it closes, which closing sheet does. onKeyDown takes the keys
+// pressed anywhere in it, such as a field place's shortcuts (useFieldShortcuts).
 export function Sheet({
   sheet,
   heading,
   onClose,
   onSubmit,
+  onKeyDown,
   foot,
   children,
   held = false,
@@ -466,6 +469,7 @@ export function Sheet({
   // while closing would lose what only the sheet holds.
   heldThroughBack?: boolean;
   onSubmit?: (event: FormEvent) => void;
+  onKeyDown?: (event: KeyboardEvent) => void;
   foot: ReactNode;
   children: ReactNode;
 }) {
@@ -522,6 +526,7 @@ export function Sheet({
         }
       }}
       onKeyDown={(event) => {
+        onKeyDown?.(event);
         // A keydown's default is what makes Escape cancel the dialog, and
         // the browser may not let its cancel event be refused every time.
         if (held && event.key === "Escape") {
