@@ -1366,7 +1366,8 @@ streamed.
 
 A handler runs with the store and the server's configuration (`Services`): the voice settings the
 environment supplies, the transcription provider and the push public key, which Settings,
-transcribing and notifications read.
+transcribing and notifications read, and the kinds of the audit sinks configured, which
+`listAuditSinks` answers ([Reading the log](#reading-the-log)).
 
 ### General operations
 
