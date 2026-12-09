@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { FakeApi, renderAt } from "../test-support.tsx";
+import { FakeApi, renderAt, signedIn } from "../test-support.tsx";
 import {
   firstSection,
   sectionHref,
@@ -138,6 +138,14 @@ describe("Settings' sections", () => {
     await screen.findByRole("heading", { level: 2, name: "Passkeys" });
     expect(window.location.pathname).toBe("/settings/passkeys");
     expect(window.history.length).toBe(entries);
+  });
+});
+
+describe("Settings' navigation", () => {
+  it("names the version the server's session answer reports", async () => {
+    api.on("GET", "/session", { body: { ...signedIn, server: { version: "9.8.7-wired" } } });
+    await open("/settings", firstSection.title);
+    expect(navigation().textContent).toContain("9.8.7-wired");
   });
 });
 

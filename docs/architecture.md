@@ -2707,7 +2707,9 @@ that file does and why.
 
 The UI reads the server's name from the `application-name` metadata the server writes into its page
 ([The web UI's files](#the-web-uis-files)), in `src/server-name.ts`, and shows it as the banner's
-brand and after each page's own name in its title.
+brand and after each page's own name in its title. It reads the server's version from the browser
+session's state, which only a signed-in browser's carries (`GET /session` and the sign-in and
+passkey link ceremonies' answers), and Settings shows it at the foot of its navigation.
 
 A tab opened before the server is upgraded keeps running the UI it loaded, so it may need a reload
 to work with the new server.
@@ -3643,6 +3645,12 @@ every generated manifest, and in the bridge's package spec in every generated MC
 the generated outputs stay current without regeneration. A `v*` tag runs
 `.github/workflows/release.yml`, which publishes both packages through npm's trusted publishing, as
 [CONTRIBUTING.md](../CONTRIBUTING.md#releasing) describes.
+
+The server reports the version in its own `package.json`, which its bundle embeds
+([Source and packages](#source-and-packages)): `agention version` prints it, each audit event names
+it as its product's, and a signed-in browser's session state carries it, which Settings shows
+([Web UI](#web-ui)). No unauthenticated answer carries it. Run from source between releases, the
+server reports the last release's version.
 
 The general API has a version of its own, which a release bumps only when it changes the API's
 contract, as [Versions of the APIs](#versions-of-the-apis) describes. The sessions view marks a live

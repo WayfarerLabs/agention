@@ -4235,6 +4235,13 @@ button.diagram-open img {
   margin-top: var(--space-4);
 }
 
+/* The server's version, quiet at the navigation's foot. */
+.settings-version {
+  margin: var(--space-4) 0 0;
+  color: var(--color-muted);
+  font-size: var(--text-small);
+}
+
 .settings-nav a {
   display: flex;
   align-items: center;

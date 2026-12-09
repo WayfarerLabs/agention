@@ -149,6 +149,7 @@ export const signedIn: SessionState = {
   signed_in: true,
   operator: { name: "operator" },
   csrf_token: csrf,
+  server: { version: "0.0.0-test" },
 };
 
 export function failure(

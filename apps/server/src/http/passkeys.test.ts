@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import packageJson from "../../package.json" with { type: "json" };
 import { issuePasskeyLink, passkeyLinkLifetime } from "../auth/passkey-links.ts";
 import { challengeLifetime } from "../auth/sealed-challenges.ts";
 import { defaultRates } from "./rates.ts";
@@ -59,6 +60,7 @@ describe("the first passkey link", () => {
       signed_in: true,
       operator: { name: "morgan" },
       csrf_token: expect.any(String),
+      server: { version: packageJson.version },
     });
     expect(finished.setCookies).toContainEqual(
       expect.stringMatching(

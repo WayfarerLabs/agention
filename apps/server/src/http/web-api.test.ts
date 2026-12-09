@@ -13,6 +13,7 @@ import {
   type WriteResult,
 } from "@wayfarerlabs/agention-api";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import packageJson from "../../package.json" with { type: "json" };
 import { openBrowserSession } from "../auth/browser-sessions.ts";
 import { findOperator } from "../store/index.ts";
 import { hour } from "../store/test-fixture.ts";
@@ -48,12 +49,13 @@ const markRead = (options = {}) =>
   harness.web("POST", `/t/${harness.threadId("builder", "main", 1)}/read`, { through: 1 }, options);
 
 describe("the browser session", () => {
-  it("reports the signed-in operator and the CSRF token", async () => {
+  it("reports the signed-in operator, the CSRF token and the server's version", async () => {
     const response = await harness.web("GET", "/session");
     expect(response.body).toEqual({
       signed_in: true,
       operator: { name: "operator" },
       csrf_token: harness.csrf,
+      server: { version: packageJson.version },
     } satisfies SessionState);
   });
 
