@@ -1059,11 +1059,12 @@ a message reaches it the way the operator's would, which depends on how its agen
   session list's thread counts and the check of whether a thread notifies never meet one. The reads
   that do not go through it hold the same: `authorizeThread` answers a test thread to the operator
   as not found, and so does the lookup of old addresses. Where the operator's list and wait stand
-  among every message, `as_of` and an empty wait's `since`, counts no test message, so comparing two
-  tells nothing of one. A session's own list and wait leave its test threads out for a request
-  stating a version of the general API from before them. No message may reference a test thread. A
-  session's marks on a test thread infer no status, and nothing about one notifies: delivery is no
-  agent credential's write.
+  among every message, `as_of` and an empty wait's `since`, counts no test message, so a delivery
+  alone never moves it; a later message's position can still stand past a test message's, leaving a
+  gap there. A session's own list and wait leave its test threads out for a request stating a
+  version of the general API from before them. No message may reference a test thread. A session's
+  marks on a test thread infer no status, and nothing about one notifies: delivery is no agent
+  credential's write.
 - **No audit events.** Scheduling, delivery and archiving a test thread record nothing in the audit
   log; a refused schedule is recorded as any refusal is ([Audit log](#audit-log)).
 
