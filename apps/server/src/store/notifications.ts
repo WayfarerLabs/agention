@@ -575,12 +575,13 @@ export function closeOf(store: Store, cleared: ClearedNotified): Close | undefin
 // for a close, its worker still able to close.
 function deviceAsFound(db: Database, target: PushTarget, closing: boolean): boolean {
   return (
-    db
-      .prepare(
-        `SELECT 1 FROM push_subscriptions WHERE id = ? AND p256dh = ? AND auth = ?
-         ${closing ? "AND can_close = 1" : ""}`,
-      )
-      .get(target.id, target.p256dh, target.auth) !== undefined
+    db.one(
+      `SELECT 1 FROM push_subscriptions WHERE id = ? AND p256dh = ? AND auth = ?
+       ${closing ? "AND can_close = 1" : ""}`,
+      target.id,
+      target.p256dh,
+      target.auth,
+    ) !== undefined
   );
 }
 
@@ -591,11 +592,12 @@ function deviceAsFound(db: Database, target: PushTarget, closing: boolean): bool
 export function stillWanted(store: Store, notification: Notification, target: PushTarget): boolean {
   const { db } = store;
   return db.readTransaction(() => {
-    const marked = db
-      .prepare(
-        "SELECT 1 FROM thread_marks WHERE actor_id = ? AND thread_id = ? AND notified_seq = ?",
-      )
-      .get(notification.operator, notification.threadId, notification.seq);
+    const marked = db.one(
+      "SELECT 1 FROM thread_marks WHERE actor_id = ? AND thread_id = ? AND notified_seq = ?",
+      notification.operator,
+      notification.threadId,
+      notification.seq,
+    );
     return deviceAsFound(db, target, false) && marked !== undefined;
   });
 }
@@ -607,11 +609,12 @@ export function stillWanted(store: Store, notification: Notification, target: Pu
 export function closeStillWanted(store: Store, close: Close, target: PushTarget): boolean {
   const { db } = store;
   return db.readTransaction(() => {
-    const newer = db
-      .prepare(
-        "SELECT 1 FROM thread_marks WHERE actor_id = ? AND thread_id = ? AND notified_seq > ?",
-      )
-      .get(close.operator, close.threadId, close.seq);
+    const newer = db.one(
+      "SELECT 1 FROM thread_marks WHERE actor_id = ? AND thread_id = ? AND notified_seq > ?",
+      close.operator,
+      close.threadId,
+      close.seq,
+    );
     return deviceAsFound(db, target, true) && newer === undefined;
   });
 }

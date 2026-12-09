@@ -356,6 +356,18 @@ describe("Database.readTransaction", () => {
     ).toThrow(TypeError);
     expect(database.readTransaction(() => true)).toBe(true);
   });
+
+  it("refuses nesting without clearing the outer read-only guard", () => {
+    database.readTransaction(() => {
+      expect(() => database.readTransaction(() => 1)).toThrow(Error);
+      expect(database.mustOne<{ query_only: number }>("PRAGMA query_only").query_only).toBe(1);
+      expect(() =>
+        database.prepare("INSERT INTO agents (name, created_at) VALUES ('nope', 1)").run(),
+      ).toThrow();
+      expect(() => database.afterCommit(() => undefined)).toThrow(Error);
+    });
+    expect(database.mustOne<{ query_only: number }>("PRAGMA query_only").query_only).toBe(0);
+  });
 });
 
 describe("Database query helpers", () => {

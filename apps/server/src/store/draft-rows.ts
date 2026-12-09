@@ -128,9 +128,11 @@ export function checkUnspent(
   requestId: string,
   revision: number | undefined,
 ): void {
-  const spent = db
-    .prepare("SELECT 1 FROM draft_spent_sends WHERE actor_id = ? AND request_id = ?")
-    .get(actor, requestId);
+  const spent = db.one(
+    "SELECT 1 FROM draft_spent_sends WHERE actor_id = ? AND request_id = ?",
+    actor,
+    requestId,
+  );
   if (spent !== undefined && revision !== (draftRow(db, actor, key)?.revision ?? 0)) {
     throw new ApiError(
       "conflict",

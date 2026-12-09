@@ -135,8 +135,8 @@ export function browserSessionIdentity(session: {
   };
 }
 
-// identityForBrowserSession builds the operator's identity from a browser
-// session: every session, with every scope, signed in when the session opened.
+// identityForBrowserSession loads an operator browser session by cookie hash
+// and builds its identity, returning undefined if none exists.
 export function identityForBrowserSession(
   db: Database,
   hash: Uint8Array,

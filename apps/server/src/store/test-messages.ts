@@ -93,9 +93,11 @@ export function scheduleTest(
       throw notFound();
     }
     if (input.thread_id !== undefined) {
-      const named = db
-        .prepare(`SELECT 1 FROM threads t WHERE id = ? AND session_id = ? AND ${testThread("t")}`)
-        .get(input.thread_id, sessionId);
+      const named = db.one(
+        `SELECT 1 FROM threads t WHERE id = ? AND session_id = ? AND ${testThread("t")}`,
+        input.thread_id,
+        sessionId,
+      );
       if (named === undefined) {
         throw invalidInput("thread_id", "names no test thread of this session");
       }

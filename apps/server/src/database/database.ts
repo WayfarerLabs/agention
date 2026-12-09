@@ -133,6 +133,9 @@ export class Database {
   // acquiring the write lock and refusing any write, and rolls back if fn
   // throws or returns a promise.
   readTransaction<T>(fn: () => T): T {
+    if (this.#connection.isTransaction) {
+      throw new Error("cannot start a read transaction inside an active transaction");
+    }
     this.#connection.exec("PRAGMA query_only = ON");
     this.#readOnly = true;
     try {

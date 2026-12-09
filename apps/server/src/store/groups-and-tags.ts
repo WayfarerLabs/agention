@@ -208,7 +208,7 @@ export function removeGroup(store: Store, identity: Identity, id: number): void 
 
 // tagExists says whether a tag of the name exists.
 function tagExists(db: Database, name: string): boolean {
-  return db.prepare("SELECT 1 FROM tags WHERE name = ?").get(name) !== undefined;
+  return db.one("SELECT 1 FROM tags WHERE name = ?", name) !== undefined;
 }
 
 // readTag reads a tag as its changes answer it, refusing one that does not
@@ -316,7 +316,7 @@ export function putInGroup(
     db.prepare("DELETE FROM session_group_members WHERE session_id = ?").run(sessionId);
     return;
   }
-  if (db.prepare("SELECT 1 FROM session_groups WHERE id = ?").get(group) === undefined) {
+  if (db.one("SELECT 1 FROM session_groups WHERE id = ?", group) === undefined) {
     throw notFound(field);
   }
   db.prepare(

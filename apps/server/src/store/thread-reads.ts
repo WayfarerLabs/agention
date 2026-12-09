@@ -682,7 +682,6 @@ export function readMessages(
   );
   const files = readAttachments(db, span);
   const links = readLinks(db, span);
-  const references = answeredReferences(db, threadId);
   return rows.map((row) => {
     const attached = files.get(row.seq);
     const own = asks.get(row.seq);
@@ -703,7 +702,13 @@ export function readMessages(
       ...(row.detail === null ? {} : { detail: row.detail }),
       ...(row.message_references === null
         ? {}
-        : { references: references(JSON.parse(row.message_references) as StoredReference[]) }),
+        : {
+            references: answeredReferences(
+              db,
+              threadId,
+              JSON.parse(row.message_references) as StoredReference[],
+            ),
+          }),
       ...links.get(row.seq),
       ...(attached === undefined ? {} : { attachments: attached }),
       ...(row.topic === null ? {} : { topic: row.topic }),
@@ -732,24 +737,24 @@ export type StoredReference = Omit<Reference, "thread_id"> & { thread?: number }
 function answeredReferences(
   db: Database,
   threadId: number,
-): (stored: StoredReference[]) => Reference[] {
-  return (stored) =>
-    stored.flatMap(({ thread, ...reference }) => {
-      if (thread === undefined) {
-        return [reference];
-      }
-      const named = db.one<{ id: number }>(
-        `SELECT named.id FROM threads t
-         JOIN threads named ON named.session_id = t.session_id AND named.number = ?
-         WHERE t.id = ?`,
-        thread,
-        threadId,
-      );
-      if (named !== undefined) {
-        return [{ ...reference, thread_id: named.id }];
-      }
-      return reference.url !== undefined || reference.identifier !== undefined ? [reference] : [];
-    });
+  stored: StoredReference[],
+): Reference[] {
+  return stored.flatMap(({ thread, ...reference }) => {
+    if (thread === undefined) {
+      return [reference];
+    }
+    const named = db.one<{ id: number }>(
+      `SELECT named.id FROM threads t
+       JOIN threads named ON named.session_id = t.session_id AND named.number = ?
+       WHERE t.id = ?`,
+      thread,
+      threadId,
+    );
+    if (named !== undefined) {
+      return [{ ...reference, thread_id: named.id }];
+    }
+    return reference.url !== undefined || reference.identifier !== undefined ? [reference] : [];
+  });
 }
 
 // pageOf splits rows read with one extra past the limit into a page and

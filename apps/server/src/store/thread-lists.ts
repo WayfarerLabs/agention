@@ -336,26 +336,13 @@ function parametersOf(query: ThreadFilters, viewing: ViewerAndCutoff, now: numbe
   };
 }
 
-// listStatement prepares one of a list's statements. Each takes every
-// parameter a list binds, of which it names only those its query's parts
-// and filters use, so it allows the others; every other statement keeps
-// node:sqlite's refusal of a parameter it does not name.
-function listStatement(db: Database, sql: string) {
+// listAll mirrors Database.all while allowing surplus named parameters, since
+// every list query receives the full filter parameter bag and names only those
+// its active parts use.
+function listAll<T extends SqlRow<T>>(db: Database, sql: string, parameters: Parameters): T[] {
   const statement = db.prepare(sql);
   statement.setAllowUnknownNamedParameters(true);
-  return statement;
-}
-
-function listAll<T extends SqlRow<T>>(db: Database, sql: string, parameters: Parameters): T[] {
-  return listStatement(db, sql).all(parameters) as T[];
-}
-
-function listMustOne<T extends SqlRow<T>>(db: Database, sql: string, parameters: Parameters): T {
-  const row = listStatement(db, sql).get(parameters) as T | undefined;
-  if (row === undefined) {
-    throw new Error("expected a row, got none");
-  }
-  return row;
+  return statement.all(parameters) as T[];
 }
 
 // The order of a list is one tuple of keys per thread, ascending, so a page
@@ -649,13 +636,16 @@ function reachOf(store: Store, identity: Identity, now: number): Reach {
 // totalOf counts the threads a query's list holds, of those scope admits: by
 // default every session the viewer reaches.
 function totalOf(reach: Reach, query: ThreadFilters, scope = reached): number {
-  const { total } = listMustOne<{ total: number }>(
+  const [row] = listAll<{ total: number }>(
     reach.db,
     `${threadsSeen(scope, leadOf(query, defaultSort))}
      SELECT count(*) AS total FROM seen th WHERE ${where(query)}`,
     { ...reach.scope, ...parametersOf(query, reach.viewing, reach.now) },
   );
-  return total;
+  if (row === undefined) {
+    throw new Error("expected a row, found none");
+  }
+  return row.total;
 }
 
 // threadKept says whether the operator's list, under these filters, keeps
@@ -941,12 +931,12 @@ export function countThreads(store: Store, identity: Identity, query: ThreadFilt
     // any number of messages, so its threads are counted distinct. The
     // statement has one max, so the bare columns, the position among them,
     // are those of the mention it picks.
-    const named = <R extends (PullRequestCount | BranchCount) & SqlRow<R>>(kind: LinkKind) =>
+    const named = <R extends (PullRequestCount | BranchCount) & SqlRow<R>>(kind: R["kind"]) =>
       listedOf(
         listAll<R>(
           db,
           `${threadsSeen(reached, leadOf(query, defaultSort))}
-           SELECT k.repo, k.number, k.branch, k.position AS position, count(DISTINCT th.id) AS total,
+           SELECT k.kind, k.repo, k.number, k.branch, k.position AS position, count(DISTINCT th.id) AS total,
              max(p.pos) AS latest
            FROM seen th
            JOIN ${liveLinks}
@@ -1032,11 +1022,13 @@ export function countThreads(store: Store, identity: Identity, query: ThreadFilt
 
 // The count of an entry of a kind, as countThreads reads it.
 interface PullRequestCount {
+  kind: "pull_request";
   repo: string;
   number: number;
   total: number;
 }
 interface BranchCount {
+  kind: "branch";
   repo: string;
   branch: string;
   total: number;

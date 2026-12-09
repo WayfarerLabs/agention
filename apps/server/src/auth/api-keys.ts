@@ -200,9 +200,7 @@ export function revokeApiKey(store: Store, identity: Identity, id: number): ApiK
     authorizeScope(db, identity, "keys:write", now);
     const personId = ownPerson(db, identity);
     deleteDead(db, now);
-    const found = db
-      .prepare("SELECT 1 FROM api_keys WHERE id = ? AND person_id = ?")
-      .get(id, personId);
+    const found = db.one("SELECT 1 FROM api_keys WHERE id = ? AND person_id = ?", id, personId);
     if (found === undefined) {
       throw notFound("id");
     }

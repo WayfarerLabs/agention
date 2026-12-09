@@ -374,8 +374,7 @@ function insertPasskey(
   usedAt: number | null,
 ): number {
   if (
-    db.prepare("SELECT 1 FROM passkeys WHERE credential_id = ?").get(passkey.credentialId) !==
-    undefined
+    db.one("SELECT 1 FROM passkeys WHERE credential_id = ?", passkey.credentialId) !== undefined
   ) {
     throw invalidInput("credential", "this passkey is already registered here");
   }
