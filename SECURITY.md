@@ -408,7 +408,11 @@ guide's "Audit log" lists what it records.
   kept only as its class and its error code or HTTP status. Of an answer the server reads only its
   status, `Retry-After`, and a partial success's count of rejected events, never logging the
   destination's message. A destination that refuses a delivery for good pauses the sink until the
-  next start rather than being sent it again, and its events wait in the database meanwhile.
+  next start rather than being sent it again, and its events wait in the database meanwhile. A sink
+  passes an event its destination did not take only for a partial success's rejected events, and by
+  `agention audit skip-event`, which needs the data directory, as writing the database does, and
+  skips only the single event the destination refused, recording the skip as an event of its own,
+  which the destination then receives.
 
 ### Attachments
 

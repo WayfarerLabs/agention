@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createGroup } from "../store/index.ts";
 import { Fixture } from "../store/test-fixture.ts";
 import type { AuditRecord } from "./cursors.ts";
-import { cursorsOf } from "./cursors.ts";
+import { cursorsOf, skipEvent } from "./cursors.ts";
 import { AuditDispatcher } from "./dispatcher.ts";
 import {
   type AnswerSort,
@@ -32,8 +32,8 @@ describe("sorting an answer", () => {
     ["a 504", { status: 504 }, 3, "retry"],
     ["a timeout", { failure: "timeout" }, 3, "retry"],
     ["a network error", { failure: "network" }, 3, "retry"],
-    ["a 400", { status: 400 }, 3, "paused"],
     ["a 401", { status: 401 }, 3, "paused"],
+    ["a 403", { status: 403 }, 3, "paused"],
     ["a 404", { status: 404 }, 3, "paused"],
     ["a 500", { status: 500 }, 3, "paused"],
     ["a 501", { status: 501 }, 3, "paused"],
@@ -41,8 +41,12 @@ describe("sorting an answer", () => {
     ["a 302", { status: 302 }, 3, "paused"],
     ["a 307", { status: 307 }, 3, "paused"],
     ["a 308", { status: 308 }, 3, "paused"],
+    ["a 400 for several events", { status: 400 }, 2, "narrow"],
+    ["a 400 for a single event", { status: 400 }, 1, "paused"],
     ["a 413 for several events", { status: 413 }, 2, "halve"],
     ["a 413 for a single event", { status: 413 }, 1, "paused"],
+    ["a 422 for several events", { status: 422 }, 2, "narrow"],
+    ["a 422 for a single event", { status: 422 }, 1, "paused"],
   ];
   it.each(cases)("sorts %s", (_, answer, events, sorted) => {
     expect(sortAnswer(answer, events)).toBe(sorted);
@@ -521,14 +525,122 @@ describe("the OTLP sink", () => {
     start();
     await until(() => cursor() === 5);
     expect(receiver.sequences).toEqual([[1, 2, 3, 4, 5], [1, 2, 3], [1, 2], [3, 4], [5]]);
+    // Later batches stay halved.
+    record();
+    record();
+    record();
+    await until(() => cursor() === 8);
+    expect(receiver.sequences.slice(5)).toEqual([[6, 7], [8]]);
     // Then it takes none.
     receiver.answer = () => ({ status: 413 });
     record();
     record();
     await until(refused);
-    expect(receiver.sequences.slice(5)).toEqual([[6, 7], [6]]);
-    expect([cursor(), sinkRow()]).toMatchObject([5, { error_class: "refused", error_status: 413 }]);
+    expect(receiver.sequences.slice(7)).toEqual([[9, 10], [9]]);
+    expect([cursor(), sinkRow()]).toMatchObject([8, { error_class: "refused", error_status: 413 }]);
+    // The event it refused alone is kept, for agention audit skip-event.
+    expect(
+      fixture.db.prepare("SELECT refused_seq FROM audit_sinks WHERE name = 'otlp'").get(),
+    ).toEqual({ refused_seq: 9 });
   });
+
+  it.each([400, 422])(
+    "halves a batch an HTTP %i refuses down to the one event refused, which skip-event moves past",
+    async (status) => {
+      for (let i = 0; i < 5; i++) {
+        record();
+      }
+      // The destination refuses the third event's content, alone or not.
+      receiver.answer = (request) =>
+        sequencesOf(request.body).includes(3) ? { status } : { status: 200 };
+      const first = start();
+      await until(refused);
+      expect(receiver.sequences).toEqual([[1, 2, 3, 4, 5], [1, 2, 3], [1, 2], [3, 4], [3]]);
+      expect([cursor(), logged.at(-1)]).toEqual([
+        2,
+        expect.stringContaining("agention audit skip-event --data DIR otlp"),
+      ]);
+      expect(skipEvent(fixture.store, "otlp")).toMatchObject({ outcome: "skipped", seq: 3 });
+      await first.stop();
+
+      // The next start resumes from the event after, the skip's own included.
+      start();
+      await until(() => cursor() === 6);
+      expect(receiver.sequences.slice(5)).toEqual([[4, 5, 6]]);
+    },
+  );
+
+  it("narrows a batch a stray 400 refuses only until it delivers that batch's events", async () => {
+    for (let i = 0; i < 8; i++) {
+      record();
+    }
+    // The destination refuses the first request alone, then takes all.
+    receiver.answer = () => (receiver.received.length === 1 ? { status: 400 } : { status: 200 });
+    start();
+    await until(() => cursor() === 8);
+    expect(receiver.sequences).toEqual([
+      [1, 2, 3, 4, 5, 6, 7, 8],
+      [1, 2, 3, 4],
+      [5, 6, 7, 8],
+    ]);
+    // Later batches go at full size again.
+    for (let i = 0; i < 8; i++) {
+      record();
+    }
+    await until(() => cursor() === 16);
+    expect(receiver.sequences.slice(3)).toEqual([[9, 10, 11, 12, 13, 14, 15, 16]]);
+    expect(logged).toEqual([]);
+  });
+
+  it("narrows a batch a restart sends to the event refused alone before it, so skip-event still reaches it", async () => {
+    record();
+    // The destination refuses the first event's content, alone or not.
+    receiver.answer = (request) =>
+      sequencesOf(request.body).includes(1) ? { status: 400 } : { status: 200 };
+    const first = start();
+    await until(refused);
+    expect(logged.at(-1)).toContain("agention audit skip-event --data DIR otlp");
+    // More are recorded, and the server restarts before anyone skips it.
+    record();
+    record();
+    await first.stop();
+
+    const lines = logged.length;
+    const second = start();
+    await until(() => logged.length > lines);
+    expect(receiver.sequences).toEqual([[1], [1, 2, 3], [1, 2], [1]]);
+    expect(logged.at(-1)).toContain("agention audit skip-event --data DIR otlp");
+    expect(skipEvent(fixture.store, "otlp")).toMatchObject({ outcome: "skipped", seq: 1 });
+    await second.stop();
+
+    start();
+    await until(() => cursor() === 4);
+    expect(receiver.sequences.slice(4)).toEqual([[2, 3, 4]]);
+  });
+
+  it.each([401, 403, 404])(
+    "sends a batch an HTTP %i refuses once, without halving it, naming no event to skip",
+    async (status) => {
+      record();
+      record();
+      record();
+      receiver.answer = () => ({ status });
+      start();
+      await until(refused);
+      await settle();
+      expect(receiver.sequences).toEqual([[1, 2, 3]]);
+      expect(logged.at(-1)).not.toContain("skip-event");
+      expect(skipEvent(fixture.store, "otlp")).toEqual({ outcome: "no_single_event", status });
+      // Nor for a single event.
+      const sink = new OtlpSink({ url: receiver.url(), headers: new Map() });
+      const event: AuditRecord = { seq: 1, uid: "u", time: 1, json: "{}" };
+      expect(await sink.deliver([event])).toStrictEqual({
+        outcome: "paused",
+        status,
+        refusedSeq: undefined,
+      });
+    },
+  );
 
   it("keeps its headers and its URL out of every event, stderr line and audit_sinks row", async () => {
     const marker = "MARKER";

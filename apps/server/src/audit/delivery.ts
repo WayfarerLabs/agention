@@ -11,7 +11,10 @@ import type { AuditRecord } from "./cursors.ts";
 // after the time the destination asked for, if longer. paused: the
 // destination refused the delivery for good, answering status, so sending it
 // again would only be refused again; the sink sends nothing more until the
-// server's next start. A sink's delivery that throws is a retry.
+// server's next start. refusedSeq names the single event the destination
+// refused, when the refused request held that one alone and the refusal can
+// be about it (aboutTheEvents), which agention audit skip-event moves the
+// sink past. A sink's delivery that throws is a retry.
 export type Delivery =
   | { outcome: "accepted"; count: number; rejected?: number | undefined }
   | {
@@ -23,7 +26,7 @@ export type Delivery =
       status?: number | undefined;
       retryAfter?: number | undefined;
     }
-  | { outcome: "paused"; status: number };
+  | { outcome: "paused"; status: number; refusedSeq?: number | undefined };
 
 // accepted answers a delivery that took the whole batch.
 export const accepted = (batch: readonly AuditRecord[]): Delivery => ({

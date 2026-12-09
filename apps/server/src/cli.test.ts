@@ -83,6 +83,7 @@ describe("agention", () => {
     "backup --help",
     "audit --help",
     "audit forget-sink -h",
+    "audit skip-event --help",
   ])("prints help on stdout for %s", async (line) => {
     const result = await runCaptured(line.split(" "));
     expect(result.code).toBe(0);
@@ -276,6 +277,8 @@ describe("agention serve and passkey-link", () => {
         ]),
     ["forget-sink without a kind", ["audit", "forget-sink", "--data", "DATA"]],
     ["forget-sink of an unknown kind", ["audit", "forget-sink", "--data", "DATA", "syslog"]],
+    ["skip-event without --data", ["audit", "skip-event", "otlp"]],
+    ["skip-event of an unknown kind", ["audit", "skip-event", "--data", "DATA", "syslog"]],
   ])("refuses %s before touching the data directory", async (_, args) => {
     const audit = path.join(root, "audit");
     const result = await runCaptured(
@@ -733,6 +736,108 @@ describe("agention serve and passkey-link", () => {
       db.close();
     }
   });
+
+  it("moves an OTLP sink past the one event its destination refused, while the server runs", async () => {
+    createDatabase(true);
+    // The destination refuses every request; one of a single event pauses
+    // the sink, once the halving a 413 brings has reached one.
+    const sequences: number[][] = [];
+    let status = 413;
+    const receiver = createHttpServer((request, response) => {
+      let body = "";
+      request.on("data", (chunk: Buffer) => (body += chunk.toString()));
+      request.on("end", () => {
+        type Attribute = { key: string; value: { intValue?: string } };
+        const sent = JSON.parse(body) as {
+          resourceLogs: { scopeLogs: { logRecords: { attributes: Attribute[] }[] }[] }[];
+        };
+        sequences.push(
+          sent.resourceLogs.flatMap((logs) =>
+            logs.scopeLogs.flatMap((scope) =>
+              scope.logRecords.map((each) =>
+                Number(
+                  each.attributes.find((one) => one.key === "agention.audit.sequence")?.value
+                    .intValue,
+                ),
+              ),
+            ),
+          ),
+        );
+        response.statusCode = status;
+        response.end();
+      });
+    });
+    await new Promise<void>((resolve) => receiver.listen(0, "127.0.0.1", resolve));
+    // Each run of the server stops however the test ends.
+    const stop = new AbortController();
+    const again = new AbortController();
+    try {
+      const url = `http://127.0.0.1:${(receiver.address() as AddressInfo).port}/v1/logs`;
+      const skip = ["audit", "skip-event", "--data", data, "otlp"];
+      const first = await serving(stop.signal, "--audit-otlp", url);
+      for (let i = 0; i < 200 && !first.stderr.text.includes("paused"); i++) {
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      }
+      expect(sequences).toEqual([[1, 2], [1]]);
+      expect(first.stderr.text).toContain("agention audit skip-event --data DIR otlp");
+      const skipped = await runCaptured(skip);
+      expect(skipped.code).toBe(0);
+      const db = new DatabaseSync(path.join(data, "agention.db"));
+      try {
+        expect(
+          db.prepare("SELECT delivered_seq FROM audit_sinks WHERE name = 'otlp'").get(),
+        ).toEqual({ delivered_seq: 1 });
+      } finally {
+        db.close();
+      }
+      expect((await runCaptured(skip)).code).toBe(2);
+      stop.abort();
+      expect(await first.running).toBe(0);
+
+      // The next start resumes from the event after, the skip's own included.
+      status = 200;
+      const second = await serving(again.signal, "--audit-otlp", url);
+      for (let i = 0; i < 200 && sequences.length < 3; i++) {
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      }
+      again.abort();
+      expect(await second.running).toBe(0);
+      expect(sequences.slice(2)).toEqual([[2, 3]]);
+      expect((await runCaptured(skip)).code).toBe(2);
+    } finally {
+      stop.abort();
+      again.abort();
+      receiver.closeAllConnections();
+      receiver.close();
+    }
+  });
+
+  it("fails skip-event on one line, changing nothing, on a state it cannot act on or a busy database", async () => {
+    createDatabase(true);
+    const db = new DatabaseSync(path.join(data, "agention.db"));
+    try {
+      // A refusal naming an event that is not the next after the cursor,
+      // which no path of the server writes.
+      db.exec(`INSERT INTO audit_sinks (name, delivered_seq, created_at, failing_since,
+        error_class, error_status, refused_seq) VALUES ('otlp', 0, 1, 1, 'refused', 400, 2)`);
+      const skip = ["audit", "skip-event", "--data", data, "otlp"];
+      const unknown = await runCaptured(skip);
+      expect([unknown.code, unknown.stderr.trim().split("\n")]).toEqual([1, [expect.any(String)]]);
+      // A write a server holds past the busy timeout.
+      db.exec("BEGIN IMMEDIATE");
+      try {
+        const busy = await runCaptured(skip);
+        expect([busy.code, busy.stderr.trim().split("\n")]).toEqual([1, [expect.any(String)]]);
+      } finally {
+        db.exec("ROLLBACK");
+      }
+      expect(db.prepare("SELECT delivered_seq FROM audit_sinks").get()).toEqual({
+        delivered_seq: 0,
+      });
+    } finally {
+      db.close();
+    }
+  }, 15_000);
 
   it("shares the audit directory with the group --audit-group names", async () => {
     // A group this user is in, by the name the system's group database gives

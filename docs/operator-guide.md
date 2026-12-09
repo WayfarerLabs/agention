@@ -1154,16 +1154,36 @@ What the server does with each answer follows OTLP's rules:
   connection. The wait between tries doubles from a second to 5 minutes, or is as long as the
   destination asks with `Retry-After`, up to 5 minutes.
 - **Paused: any other `4xx` or `5xx` answer, a plain `500` included, pauses the export until the
-  server starts again**, since OTLP forbids sending a refused request again, except that a `413`
-  first halves a batch of several events and pauses only for a single one. A redirect pauses it too,
-  since the server follows none: give the URL it leads to.
+  server starts again**, since OTLP forbids sending a refused request again, except that a `400`,
+  `413`, or `422`, which can be about the events themselves, first halves a batch of several events,
+  until a request is taken or holds a single event, and pauses only for a single one. After a `413`
+  it keeps the smaller requests until the server restarts; after a `400` or `422`, only until it has
+  delivered the events the refused request held. A redirect pauses it too, since the server follows
+  none: give the URL it leads to.
 
 A paused sink sends nothing more, and keeps its place and every event after it, which retention
 keeps too, so its backlog grows in the database. Standard error says it is paused, with the status,
 what to correct, and how far behind it is, then again every 15 minutes, and Settings show it as
 **Paused** with the same. Correct the destination, the URL, or the headers, and restart the server:
 the sink resumes where it stopped. A restart without the correction sends the refused batch once
-more and pauses again.
+more, halving it for a `400`, `413`, or `422`, and pauses again.
+
+A destination can also refuse one event for good, such as with a `413` for an event larger than it
+takes even alone, or a `400` or `422` for something in that event, and a restart sends that event
+first again. Halving narrows a refused batch down to that event, so the sink pauses on it alone,
+however many events are behind it, and standard error names its sequence and
+`agention audit skip-event`. Once you are sure the destination will never take that event, move the
+sink past it, with the server running or not, then restart the server.
+
+```bash
+agention audit skip-event --data ~/.local/share/agention otlp
+```
+
+The sink no longer sends that event; the database keeps it, as it does every event, until retention
+removes it. The skip records an event of its own, naming the sink and the event skipped, which the
+destination receives once the sink resumes, so its copy says where the gap is. The command skips one
+event, and only the one the sink is paused on: for a sink not paused, or one paused by a refusal
+that names no single event, it changes nothing and says what to correct.
 
 A collector on the same machine is the usual destination: it forwards what Agention sends to
 protocols the server does not speak. The recipes below run the
@@ -1323,7 +1343,7 @@ database keeps ([Retention](#retention)). For anything older, and for evidence
 ([What the log proves](#what-the-log-proves)), consult the copies the sinks configured deliver, to
 the files in `--audit-dir`, standard output, or an OTLP destination; the section says so first,
 naming the sinks configured. Each copy holds only what was accepted and is still kept there: an OTLP
-destination can reject events for good in a partial success
+destination can reject events for good in a partial success, or be skipped past an event it refused
 ([Sending over OTLP](#sending-over-otlp)), so a sink shown up to date can still have gaps; and each
 copy lasts only as long as its destination keeps it, the files only for `--audit-keep-days`, so
 raise that, or have a collector carry them off, for as long as you need the record. The files are
@@ -1333,11 +1353,12 @@ JSON lines, which most tools read as they are, such as DuckDB's
 Under **Delivery** it shows how each sink is delivering the log: how many events it is behind and
 since when, when it last delivered, and, while it fails, since when and the error's code, such as
 `ENOSPC` for a full disk, or the HTTP status its destination answered. A sink whose destination
-refused a delivery for good shows as **Paused**, with the status and what to correct
-([Sending over OTLP](#sending-over-otlp)). A sink no longer configured that still keeps its place in
-the log says so, with the last failure it had, if any, and the `agention audit forget-sink` command
-that lets it go. Under **Events** follows the log itself, a table of one row to an event, newest
-first, 50 events at a time.
+refused a delivery for good shows as **Paused**, with the status and what to correct, and for a
+`400`, `413`, or `422`, that `agention audit skip-event` moves it past a single event refused for
+that event's own content or size ([Sending over OTLP](#sending-over-otlp)). A sink no longer
+configured that still keeps its place in the log says so, with the last failure it had, if any, and
+the `agention audit forget-sink` command that lets it go. Under **Events** follows the log itself, a
+table of one row to an event, newest first, 50 events at a time.
 
 Each row gives the event's time, its action, whether it succeeded or failed, and the credential that
 made it; on a phone the credential moves into the opened row. Its action opens the row onto when
@@ -1595,5 +1616,6 @@ registered.
 | `agention passkey-link`      | Prints a one-time link to register or replace the operator's passkeys  |
 | `agention backup`            | Writes a consistent copy of the database, while the server runs or not |
 | `agention audit forget-sink` | Removes an audit sink's place, so retention no longer waits for it     |
+| `agention audit skip-event`  | Moves a paused OTLP sink past the one event its destination refused    |
 
 Every command takes `--help`.
