@@ -1,4 +1,5 @@
 import { type RefCallback, type RefObject, useCallback, useEffect, useRef, useState } from "react";
+import { useKeptDraftShown } from "../sessions/KeptDraftNotice.tsx";
 
 // Reading means seen: a message counts as read once the operator has had a
 // real chance to see it. Its end has been on screen for about a second while
@@ -173,6 +174,15 @@ function hiddenBy(bar: HTMLElement | null): number {
   return bar !== null && getComputedStyle(bar).position === "sticky" ? bar.offsetHeight : 0;
 }
 
+// The bottom of the screen the kept draft's notice hides, in pixels: from its
+// top to the foot of the layout viewport the observer watches, since it
+// floats above the bars there.
+function coveredBy(notice: HTMLElement | null): number {
+  return notice === null
+    ? 0
+    : Math.max(0, document.documentElement.clientHeight - notice.getBoundingClientRect().top);
+}
+
 // attending says whether the page is visible and focused.
 const attending = () => document.visibilityState === "visible" && document.hasFocus();
 
@@ -182,7 +192,8 @@ const attending = () => document.visibilityState === "visible" && document.hasFo
 // (SeenTracker.reach): as the page last rendered (through), and as it stands
 // at once (now), for a page that goes before it renders again. bar is
 // the bar that floats over the messages at the foot of the screen, whose
-// height the screen leaves out, as it leaves out the banner's at its top.
+// height the screen leaves out, as it leaves out the banner's at its top and
+// the kept draft's notice while it shows (KeptDraftNotice.tsx).
 export function useSeen(
   listed: readonly number[],
   after: number,
@@ -236,16 +247,20 @@ export function useSeen(
     return tracker.reach(latest.current.after, latest.current.listed);
   }, [tracker]);
 
-  // The screen less the banner stuck at its top (App.tsx, Frame) and the
-  // bar floating at its foot, measured again as either changes height, or
-  // rests or sticks again: the bar while a text field has focus, and both on
-  // a short screen.
+  // The screen less the banner stuck at its top (App.tsx, Frame), and the
+  // bar floating at its foot or the kept draft's notice above it, measured
+  // again as any changes height, or rests or sticks again: the bar while a
+  // text field has focus, and both on a short screen; and as the notice comes
+  // and goes, or moves with the heights of the bars beneath it, which the
+  // root's style holds.
+  const noticeShown = useKeptDraftShown();
   const [hidden, setHidden] = useState({ top: 0, bottom: 0 });
   useEffect(() => {
     const banner = document.querySelector<HTMLElement>("header.banner");
+    const notice = noticeShown ? document.querySelector<HTMLElement>(".notice.kept-draft") : null;
     const measure = () => {
       const top = hiddenBy(banner);
-      const bottom = hiddenBy(bar.current);
+      const bottom = Math.max(hiddenBy(bar.current), coveredBy(notice));
       setHidden((was) => (was.top === top && was.bottom === bottom ? was : { top, bottom }));
     };
     // Focus moves before the bar changes, so it measures once it has.
@@ -257,7 +272,7 @@ export function useSeen(
     measure();
     const resizing =
       typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(measure);
-    for (const each of [banner, bar.current]) {
+    for (const each of [banner, bar.current, notice]) {
       if (each !== null) {
         resizing?.observe(each);
       }
@@ -266,14 +281,18 @@ export function useSeen(
     document.addEventListener("focusin", later);
     document.addEventListener("focusout", later);
     short.addEventListener?.("change", measure);
+    // The bars' heights, on the root's style, place the notice above them.
+    const restyled = notice === null ? undefined : new MutationObserver(measure);
+    restyled?.observe(document.documentElement, { attributeFilter: ["style"] });
     return () => {
       window.clearTimeout(waiting);
       resizing?.disconnect();
       document.removeEventListener("focusin", later);
       document.removeEventListener("focusout", later);
       short.removeEventListener?.("change", measure);
+      restyled?.disconnect();
     };
-  }, [bar]);
+  }, [bar, noticeShown]);
 
   // One observer watches every marker, made again when the screen changes;
   // a marker that stays on screen keeps its stretch.
