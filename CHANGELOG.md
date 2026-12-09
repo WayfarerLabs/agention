@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.11.0](https://github.com/WayfarerLabs/agention/compare/v0.10.0...v0.11.0) (2026-12-09)
+
+
+### Features
+
+* **web:** attach files dropped on a thread or the new-thread sheet ([ee78783](https://github.com/WayfarerLabs/agention/commit/ee78783de25f4476b11831ce12e25df416830a66))
+* **web:** send a new thread with Ctrl+Enter ([5909dfc](https://github.com/WayfarerLabs/agention/commit/5909dfc15a5d9e5f2eaf66eb2e98b1e9f26ceede))
+* **web:** show the server's version at the foot of Settings' navigation ([0dcae67](https://github.com/WayfarerLabs/agention/commit/0dcae671f6209c543f0d55c42edf0cee8e150cac))
+
+
+### Bug Fixes
+
+* **server:** reject nested readTransaction early and polish query helpers ([27d6b14](https://github.com/WayfarerLabs/agention/commit/27d6b14f8273a13d997566ea3ce9d13f714dcba2))
+* **web:** head every session of a grouped list and page each on its own ([75f5442](https://github.com/WayfarerLabs/agention/commit/75f544239830121a10fec6a90b5cd5cdd82a7632))
+* **web:** read nothing on a thread page while a modal dialog lies over it ([a7fdbad](https://github.com/WayfarerLabs/agention/commit/a7fdbad31e423829e445bbcca13466232895b404))
+
 ## [0.10.0](https://github.com/WayfarerLabs/agention/compare/v0.9.1...v0.10.0) (2026-12-07)
 
 
