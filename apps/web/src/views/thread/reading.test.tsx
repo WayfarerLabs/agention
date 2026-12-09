@@ -42,6 +42,30 @@ describe("reading a thread", () => {
     await waitFor(() => expect(page.reads()).toEqual([2]));
   });
 
+  it("reads nothing while a modal dialog lies over the page, whatever the operator does in it", async () => {
+    await page.open(log(2, 2));
+    page.api.on("GET", "/sessions", {
+      body: {
+        agents: [{ agent: "builder", tags: [], sessions: [sessionSummary()], truncated: false }],
+      },
+    });
+    page.api.on("GET", "/groups-and-tags", { body: noGroupsOrTags });
+    fireEvent.click(screen.getByRole("button", { name: "New thread on a session" }));
+    const picker = await screen.findByRole("dialog", { name: "New thread on a session" });
+    see(1, 2);
+    await pause();
+    expect(page.reads()).toEqual([]);
+    // The press that closes it is in it too, so the messages beneath wait
+    // for the operator to act on the page.
+    fireEvent(picker, new Event("pointerdown", { bubbles: true }));
+    act(() => (picker as HTMLDialogElement).close());
+    await act(() => new Promise((resolve) => setTimeout(resolve, seenAfter + 300)));
+    expect(page.reads()).toEqual([]);
+    // Closed, the page reads again as the operator acts on it.
+    see(1, 2);
+    await waitFor(() => expect(page.reads()).toEqual([2]));
+  });
+
   it("reads through the run of messages seen, stopping at one never on screen", async () => {
     await page.open(log(4, 4));
     see(1, 2, 4);
