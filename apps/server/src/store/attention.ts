@@ -3,7 +3,7 @@ import { authorizeScope, holds, type Identity, ownPerson } from "../identity.ts"
 import { bridgeVersionOf, failingOf } from "./presence.ts";
 import { countPendingRegistrations } from "./registrations.ts";
 import type { Store } from "./store.ts";
-import { countUnreadThreads } from "./thread-lists.ts";
+import { countUnreadThreads } from "./thread-counts.ts";
 
 // countAttention counts what waits on the operator, as the thread list and
 // the sessions view each define it, in one transaction: the threads the

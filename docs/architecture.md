@@ -1370,14 +1370,16 @@ General operations (`general-operations.ts`) are every operation of the general 
 one scope it requires. Being in the list is what puts an operation on the general API, so one left
 out is not there, and the authorization policy decides who may call each one in it. The list holds a
 thread's operations (`thread-operations.ts`), starting a thread, the session's own status, thread
-list and wait, and the operator's operations below, with what the web UI's Settings manage, the API
-keys, passkeys, settings, transcribing and notifications, in `settings-operations.ts`, and the
-operator's drafts, in `draft-operations.ts` ([Drafts](#drafts)). The web mount attaches the same
-list to the browser session, which holds every scope, so the web UI calls each operation the general
-API serves, by the same handler and under the same rule, but for sending a message and starting a
-thread: both lists are built from one declaration (`generalOperationsFor`), and the web mount's
-(`web-operations.ts`) take `draft_revision` and answer where the draft stands, as [Drafts](#drafts)
-describes. The policy refuses the session's own operations to the browser as `not_found`.
+list, wait and scheduled tests, and the operator's operations below, with the sessions directory,
+logs, groups and tags in `session-directory-operations.ts`, what the web UI's Settings manage (the
+API keys, passkeys, settings, transcribing and notifications) in `settings-operations.ts`, the
+operator's drafts in `draft-operations.ts` ([Drafts](#drafts)), and audit log reads in
+`audit-operations.ts`. The web mount attaches the same list to the browser session, which holds
+every scope, so the web UI calls each operation the general API serves, by the same handler and
+under the same rule, but for sending a message and starting a thread: both lists are built from one
+declaration (`generalOperationsFor`), and the web mount's (`web-operations.ts`) take
+`draft_revision` and answer where the draft stands, as [Drafts](#drafts) describes. The policy
+refuses the session's own operations to the browser as `not_found`.
 
 - **Starting a thread** is one operation, `startThread`, on `POST /s/:agent/:session/threads`: a
   session starts one with the operator, and the operator starts one on a session
@@ -2038,7 +2040,7 @@ no device is on, so a device turned on later is not denied a thread already mark
 - **A settling message** closes the thread's notification, when its mark is set, and never notifies,
   whatever the views' filters.
 - **Any other** is matched against each notifying view's filters, through the list's own count
-  scoped to the thread (`threadKept` in `apps/server/src/store/thread-lists.ts`), so a rule never
+  scoped to the thread (`threadKept` in `apps/server/src/store/thread-filters.ts`), so a rule never
   means what its view would not show, and its order and grouping play no part. With the mark set, a
   thread no view keeps any more closes its notification, so its next match notifies again, and one a
   view still keeps changes nothing. With the mark clear, a match sets the operator's `notified_seq`

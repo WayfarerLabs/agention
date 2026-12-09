@@ -12,7 +12,8 @@ import { ApiError, invalidInput } from "../errors.ts";
 import { authorizeScope, type Identity } from "../identity.ts";
 import { archiveFound, checkThrough, lowerReadMark, openAsksThrough } from "./marks.ts";
 import type { Store } from "./store.ts";
-import { matchingThreads, readAsOf } from "./thread-lists.ts";
+import { matchingThreads } from "./thread-filters.ts";
+import { readAsOf } from "./thread-lists.ts";
 import {
   authorizeThread,
   declineAsks,

@@ -30,7 +30,7 @@ import { closeNotified } from "./notified.ts";
 import { sessionThreadOf } from "./old-format.ts";
 import { readView } from "./saved-views.ts";
 import type { ClearedNotified, Store } from "./store.ts";
-import { threadKept } from "./thread-lists.ts";
+import { threadKept } from "./thread-filters.ts";
 import { readThread } from "./thread-reads.ts";
 
 // Notifications, as the store keeps them: which saved views notify, the

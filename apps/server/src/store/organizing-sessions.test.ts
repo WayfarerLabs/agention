@@ -27,7 +27,7 @@ import {
 import { approveRegistration, findRegistrationByKey, submitRegistration } from "./registrations.ts";
 import { listSessions } from "./sessions.ts";
 import { type Agent, Fixture, newPublicKey, testOrigin } from "./test-fixture.ts";
-import { countThreads } from "./thread-lists.ts";
+import { countThreads } from "./thread-counts.ts";
 
 // The colors of groups and tags, the operator's order of groups, tags as rows
 // of their own, and a session's group and tags given on its approval.
