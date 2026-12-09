@@ -1,8 +1,17 @@
 import type { GroupsAndTags, SessionsPage, SessionSummary } from "@wayfarerlabs/agention-api";
 import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, beforeEach, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { navigate } from "../../router.tsx";
-import { FakeApi, noGroupsOrTags, renderAt, sessionSummary } from "../../test-support.tsx";
+import {
+  FakeApi,
+  noGroupsOrTags,
+  operatorMessage,
+  renderAt,
+  sessionSummary,
+  threadAnswer,
+  threadSummary,
+  titled,
+} from "../../test-support.tsx";
 
 // New thread in the banner: a session picked from every session, grouped as
 // the sessions view groups them, those the thread list's filters keep first,
@@ -244,4 +253,81 @@ it("says a session not found may be one left out, when the list leaves sessions 
   const partial = await shown(true);
   // A note says so once some are left out.
   expect([whole.notes, partial.notes]).toEqual([0, 1]);
+});
+
+// The thread the sheet starts returns to the thread list the operator was
+// last on, as a thread opened from the list's row does.
+describe("the thread it starts", () => {
+  const list = "/?agent=reviewer&sort=latest&group=session";
+
+  beforeEach(() => {
+    api.on("GET", "/threads", { body: { threads: [], next: undefined } });
+    api.on("POST", "/s/reviewer/main/threads", { body: { thread_id: 43, seq: 1 } });
+    api.on("GET", "/t/43", {
+      body: threadAnswer(
+        threadSummary({ id: 43, agent: "reviewer", title: "The plan", unread: 0 }),
+        [operatorMessage(1, { text: "Here it is." })],
+      ),
+    });
+  });
+
+  // start starts a thread on reviewer's session from the banner, and waits
+  // for its page.
+  async function start() {
+    fireEvent.click(await screen.findByRole("button", { name: "New thread on a session" }));
+    const picker = await screen.findByRole("dialog", { name: "New thread on a session" });
+    const options = await within(picker).findAllByRole("option");
+    fireEvent.click(options.find((each) => /reviewer/.test(each.textContent ?? "")) as HTMLElement);
+    const sheet = await screen.findByRole("dialog", { name: "New thread" });
+    fireEvent.change(within(sheet).getByLabelText("Title"), { target: { value: "The plan" } });
+    fireEvent.change(within(sheet).getByLabelText("Message"), {
+      target: { value: "Here it is." },
+    });
+    const send = within(sheet).getByRole<HTMLButtonElement>("button", { name: "Send" });
+    await waitFor(() => expect(send.disabled).toBe(false));
+    fireEvent.click(send);
+    await screen.findByRole("heading", { level: 1, name: titled("The plan") });
+    expect(window.location.pathname).toBe("/t/43");
+  }
+
+  const threadsTab = () =>
+    within(screen.getByRole("navigation", { name: "Views" })).getByRole("link", {
+      name: "Threads",
+    });
+
+  it("returns to the list on screen", async () => {
+    renderAt(list);
+    await screen.findByRole("combobox", { name: "Group" });
+    await start();
+    expect(window.history.state).toEqual({ from: list });
+    expect(threadsTab().getAttribute("href")).toBe(list);
+  });
+
+  it("returns to the list the thread on screen returns to", async () => {
+    api.on("GET", "/t/7", {
+      body: threadAnswer(threadSummary({ id: 7, title: "Earlier", unread: 0 }), [
+        operatorMessage(1),
+      ]),
+    });
+    renderAt("/t/7", { from: list });
+    await screen.findByRole("heading", { level: 1, name: titled("Earlier") });
+    await start();
+    expect(window.history.state).toEqual({ from: list });
+    expect(threadsTab().getAttribute("href")).toBe(list);
+  });
+
+  it("returns, from another tab, to the list the Threads tab was left on", async () => {
+    renderAt(list);
+    await screen.findByRole("combobox", { name: "Group" });
+    api.on("GET", "/registrations", { body: { registrations: [] } });
+    fireEvent.click(
+      within(screen.getByRole("navigation", { name: "Views" })).getByRole("link", {
+        name: "Sessions",
+      }),
+    );
+    await screen.findByRole("heading", { level: 1, name: "Sessions" });
+    await start();
+    expect(window.history.state).toEqual({ from: list });
+    expect(threadsTab().getAttribute("href")).toBe(list);
+  });
 });

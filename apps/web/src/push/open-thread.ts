@@ -1,7 +1,6 @@
 import { openThreadMessage } from "@wayfarerlabs/agention-api";
 import { openSessionThread } from "../old-format/addresses.tsx";
-import { navigate } from "../router.tsx";
-import { threadHref } from "../routes.ts";
+import { openThread } from "../opening-threads.tsx";
 
 // listenForOpenThread has the page open the thread the service worker names
 // when the operator opens a notification and the worker picks this window,
@@ -18,7 +17,7 @@ export function listenForOpenThread(): void {
   navigator.serviceWorker.addEventListener("message", (event: MessageEvent) => {
     const message = openThreadMessage.safeParse(event.data);
     if (message.success) {
-      navigate(threadHref(message.data.thread_id));
+      openThread(message.data.thread_id);
       return;
     }
     openSessionThread(event.data); // Old format (agention#218): older workers' messages.

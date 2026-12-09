@@ -233,8 +233,8 @@ disagreement is the finding.
   a message, by its option and with `U`, archive through a message, with the divider after what it
   archived once unfolded, and archive all, going where Auto-advance says, the thread that was above
   it, the one below or the list, and Thread above and Thread below, with `[` and `]`, through the
-  list the thread returns to, alike beside the list and on a phone, from the list, from a link and
-  after a reload, following the thread when its own answers and replies move it in the list, a
+  list the thread returns to, alike beside the list and on a phone, from the list, by its address
+  and after a reload, following the thread when its own answers and replies move it in the list, a
   thread read out of a list kept to the unread, grouped or not, keeping its place there, a held key
   acting once, Send held while the page moves, and back to the list, which says so, at its end; Send
   and what answers it kept on a short screen while writing, After sending's pick list, back to the
@@ -307,57 +307,59 @@ disagreement is the finding.
   flicked quickly across the page's edge, or off an open menu, uncovering the page, files held still
   over a thread and over the sheet for about 3 seconds and then dropped without moving attaching,
   the outline at most flickering meanwhile, and an image a thread shows dragged within the page
-  covering nothing and attaching nothing, and in Safari, selected text and a link dragged within or
-  out of the page still carrying their text and URL; and pull requests and branches: a message's one
-  entry and its fold, the thread's fold, a row's one entry, beside its checkbox too, and its mark
-  counting several, each entry leading to the thread list filtered by it, alone from a message or
-  the thread's fold and added to the list on screen from a row, but selecting the row in its place
-  when held by touch, and when tapped while a touch selection is under way, the forge link beside a
-  message's or the fold's entry opening the forge's page in a new tab, the filter sheet's **Pull
-  request** and **Branch** with their counts, chips, and the address, and the git control in the
-  composer and the New Thread sheet, adding a pasted URL or a short form, saying why it refuses one,
-  and **Remove**, to a reply or a new thread naming a pull request alone, on a phone's width too;
-  and settled threads: the composer's **Settle the thread**, refused before sending without text and
-  by the server with an ask open, shown at the toggle with the draft kept, and loaded by an edit or
-  a change of answers of a settling message; the message's **Settled the thread**; the thread's head
-  showing the **Settled** flag, who settled it, and when; a row's **Settled** flag and words naming
-  who settled it at 320 pixels across, in both themes; a session's, an agent's, and a group's counts
-  of Settled threads opening them; the filter sheet's **Settled** segment with its counts and chips;
-  and a reply from either party ending Settled; and drafts: a reply with an answer picked, notes,
-  details, **Settle the thread** and a file, written in one browser and finished in another, which
-  then shows it ended; **Saving draft**, **Draft saved** and **Not saved yet** offline and back
-  online; two tabs of one thread, the older offering **Load it** and **Keep mine** and keeping its
-  words until chosen; a new thread's draft kept by **Close** and its session row's pencil, and the
-  notice **Close** leaves, its **Discard draft** dropping the draft and the pencil at once, then
-  saying so alone for a few seconds and going, focus back on the row's options, staying while
-  focused or hovered before that, and clear of the foot bars on a phone; **Discard draft** removing
-  the draft's files; the list's pencil and the filter sheet's **Draft** segment, **Only** finding an
-  archived thread with **Archived** shown and unavailable; drafts a browser kept before the server
-  kept them moved from two browsers; and the copies left unsaved gone after signing out; and holding
-  and reading: a thread holding still while a reply is written, the agent's new messages behind
-  **Show 1 new message**, a draft opened on another device holding what arrived since it was
-  written, showing them with nothing to change and with an answered or revised ask, **Show them**
-  and **Keep writing**, the words that wait placed by **Ask**, **Message**, and **Discard**,
-  **Send** waiting on them, a send refused for messages waiting and the offer in its place, and
-  **Archive all** through the point; opening a thread and leaving it, a jump to a message's address,
-  and messages arriving or shown reading nothing until the operator acts with them on screen, a
-  wheel, a drag, a tap and typing each reading what is on screen after about a second, a message a
-  scroll never reaches staying unread, a fling past messages reading none, and **Mark read** and `I`
-  on the thread; `Esc` on each control of the thread list's and the Sessions tab's heads and a pick
-  of an order or a grouping there putting focus back on the list, and the arrows on a closed pick
-  list, choosing as they go or opening its picker, never taking focus from it, in each browser; the
-  Threads and Sessions tabs, and `g` then `t` or `s`, returning from another tab to the list or the
-  sessions as left, with what was open there, from a thread or a session to the list it was opened
-  from, and forgetting it all on signing out, on a phone and side by side; **Fold all** and **Unfold
-  all** at the end of the thread list's and the Sessions tab's heads, side by side on a desktop, as
-  one button turning as headers fold and unfold where the row has room for one, as on a phone, and
-  beneath the row where it has none, never flickering between them as a window is resized; and the
-  header checkbox by touch with nothing selected, labelled with the count at the end of the chips'
-  row (`docs/operator-guide.md` "Signing in", "Adding it to a phone or a desktop", "Voice",
-  "Attachments" and "Approving agents"; `docs/web-ui.md`). Real-phone passkeys, the web UI added to
-  a phone's home screen and opening standalone, Send above a phone's keyboard while writing,
-  dictation with a real provider, diagrams and their viewer in iOS Safari, what each item of
-  Attach's menu opens on a real phone, holding a row down to select it in Android Chrome, After
+  covering nothing and attaching nothing (in Chromium and Firefox), and in Safari, selected text and
+  a link dragged within or out of the page still carrying their text and URL; and pull requests and
+  branches: a message's one entry and its fold, the thread's fold, a row's one entry, beside its
+  checkbox too, and its mark counting several, each entry leading to the thread list filtered by it,
+  alone from a message or the thread's fold and added to the list on screen from a row, but
+  selecting the row in its place when held by touch, and when tapped while a touch selection is
+  under way, the forge link beside a message's or the fold's entry opening the forge's page in a new
+  tab, the filter sheet's **Pull request** and **Branch** with their counts, chips, and the address,
+  and the git control in the composer and the New Thread sheet, adding a pasted URL or a short form,
+  saying why it refuses one, and **Remove**, to a reply or a new thread naming a pull request alone,
+  on a phone's width too; and settled threads: the composer's **Settle the thread**, refused before
+  sending without text and by the server with an ask open, shown at the toggle with the draft kept,
+  and loaded by an edit or a change of answers of a settling message; the message's **Settled the
+  thread**; the thread's head showing the **Settled** flag, who settled it, and when; a row's
+  **Settled** flag and words naming who settled it at 320 pixels across, in both themes; a
+  session's, an agent's, and a group's counts of Settled threads opening them; the filter sheet's
+  **Settled** segment with its counts and chips; and a reply from either party ending Settled; and
+  drafts: a reply with an answer picked, notes, details, **Settle the thread** and a file, written
+  in one browser and finished in another, which then shows it ended; **Saving draft**, **Draft
+  saved** and **Not saved yet** offline and back online; two tabs of one thread, the older offering
+  **Load it** and **Keep mine** and keeping its words until chosen; a new thread's draft kept by
+  **Close** and its session row's pencil, and the notice **Close** leaves, its **Discard draft**
+  dropping the draft and the pencil at once, then saying so alone for a few seconds and going, focus
+  back on the row's options, staying while focused or hovered before that, and clear of the foot
+  bars on a phone; **Discard draft** removing the draft's files; the list's pencil and the filter
+  sheet's **Draft** segment, **Only** finding an archived thread with **Archived** shown and
+  unavailable; drafts a browser kept before the server kept them moved from two browsers; and the
+  copies left unsaved gone after signing out; and holding and reading: a thread holding still while
+  a reply is written, the agent's new messages behind **Show 1 new message**, a draft opened on
+  another device holding what arrived since it was written, showing them with nothing to change and
+  with an answered or revised ask, **Show them** and **Keep writing**, the words that wait placed by
+  **Ask**, **Message**, and **Discard**, **Send** waiting on them, a send refused for messages
+  waiting and the offer in its place, and **Archive all** through the point; opening a thread and
+  leaving it, a jump to a message's address, and messages arriving or shown reading nothing until
+  the operator acts with them on screen, a wheel, a drag, a tap and typing each reading what is on
+  screen after about a second, a message a scroll never reaches staying unread, a fling past
+  messages reading none, and **Mark read** and `I` on the thread; `Esc` on each control of the
+  thread list's and the Sessions tab's heads and a pick of an order or a grouping there putting
+  focus back on the list, and the arrows on a closed pick list, choosing as they go or opening its
+  picker, never taking focus from it, in each browser; the Threads and Sessions tabs, and `g` then
+  `t` or `s`, returning from another tab to the list or the sessions as left, with what was open
+  there, from a thread or a session to the list it was opened from, a thread started from **New
+  thread** or opened from a notification, on the Threads tab and from Sessions or Settings, keeping
+  the list, and forgetting it all on signing out, on a phone and side by side; **Fold all** and
+  **Unfold all** at the end of the thread list's and the Sessions tab's heads, side by side on a
+  desktop, as one button turning as headers fold and unfold where the row has room for one, as on a
+  phone, and beneath the row where it has none, never flickering between them as a window is
+  resized; and the header checkbox by touch with nothing selected, labelled with the count at the
+  end of the chips' row (`docs/operator-guide.md` "Signing in", "Adding it to a phone or a desktop",
+  "Voice", "Attachments" and "Approving agents"; `docs/web-ui.md`). Real-phone passkeys, the web UI
+  added to a phone's home screen and opening standalone, Send above a phone's keyboard while
+  writing, dictation with a real provider, diagrams and their viewer in iOS Safari, what each item
+  of Attach's menu opens on a real phone, holding a row down to select it in Android Chrome, After
   sending's pick list told at a glance from the thread bar's arrow buttons just below it, its
   choices read in the phone's own picker, and a photo from the phone read by an agent, with an
   image, a PDF, a video and a text file an agent attached opened in Android Chrome and Windows Edge
