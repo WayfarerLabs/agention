@@ -2326,16 +2326,16 @@ first events the refused request held. A delivery that throws is a retry.
   half so several servers failing together do not try again together, or after the time the
   destination asked for with `Retry-After`, if that is longer, up to 5 minutes (`retryDelay`). The
   dispatcher keeps each sink's state in memory, and says on stderr, naming the sink by its kind,
-  when it starts failing, every 15 minutes while it goes on failing, with how far behind it is and
-  its oldest undelivered event, and when it recovers. Every failure is also noted in `audit_sinks`,
-  which `listAuditSinks` answers ([Reading the log](#reading-the-log)), so Settings and stderr
-  agree: since when the sink's deliveries have been failing, which a failure before a restart keeps
-  until the sink next delivers, and the failure's class, its error code, if it had one, and the HTTP
-  status, if the destination answered one. The "still failing" line says since when from that stored
-  time. The statement that moves the cursor notes when it delivered and clears the failure. A
-  delivery still under way after 60 seconds is named on stderr as stalled, every 15 minutes while it
-  stays so, without being ended, and again once it completes. Nothing waits for a sink: a write only
-  inserts its row.
+  when it starts failing, at the first failure after each 15 minutes while it goes on failing, with
+  how far behind it is and its oldest undelivered event, and when it recovers. Every failure is also
+  noted in `audit_sinks`, which `listAuditSinks` answers ([Reading the log](#reading-the-log)), so
+  Settings and stderr agree: since when the sink's deliveries have been failing, which a failure
+  before a restart keeps until the sink next delivers, and the failure's class, its error code, if
+  it had one, and the HTTP status, if the destination answered one. The "still failing" line says
+  since when from that stored time. The statement that moves the cursor notes when it delivered and
+  clears the failure. A delivery still under way after 60 seconds is named on stderr as stalled,
+  every 15 minutes while it stays so, without being ended, and again once it completes. Nothing
+  waits for a sink: a write only inserts its row.
 - **Paused.** A destination that refused a delivery for good ends its sink's loop until the next
   start: the sink sends nothing more, and keeps its cursor and every event after it, which retention
   keeps too. `audit_sinks` notes the refusal as the sink's failure, of class `refused` with the

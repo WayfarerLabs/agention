@@ -1062,10 +1062,11 @@ events after it wait for it.
 
 A sink that fails, such as a full disk, is tried again after a wait that doubles from a second to 5
 minutes while it goes on failing, and nothing else waits for it. The server says so on standard
-error when it starts failing, every 15 minutes while it goes on failing, with how far behind it is,
-and when it recovers. A delivery still under way after a minute, such as to a pipe that nothing
-reads, is named on standard error as stalled, every 15 minutes while it stays so, and once it
-completes. Undelivered events wait in the database meanwhile, on the same disk as everything else.
+error when it starts failing, again at the first try after each 15 minutes while it goes on failing,
+so up to 5 minutes later, with how far behind it is, and when it recovers. A delivery still under
+way after a minute, such as to a pipe that nothing reads, is named on standard error as stalled,
+every 15 minutes while it stays so, and once it completes. Undelivered events wait in the database
+meanwhile, on the same disk as everything else.
 
 Stopping the server gives the sinks 5 seconds to deliver what is pending. A file write that a
 stalled disk holds keeps the server from exiting until the service manager kills it, as systemd does
@@ -1184,6 +1185,11 @@ removes it. The skip records an event of its own, naming the sink and the event 
 destination receives once the sink resumes, so its copy says where the gap is. The command skips one
 event, and only the one the sink is paused on: for a sink not paused, or one paused by a refusal
 that names no single event, it changes nothing and says what to correct.
+
+The OpenTelemetry Collector answers a request larger than its receiver's `max_request_body_size`, 20
+MiB unless set, with a `400` rather than a `413`, so the sink pauses on it rather than halving it. A
+request of up to 100 events can reach a few MiB, as each event's map takes about three times the
+space of its JSON, so leave that limit at its default or set it well above that.
 
 A collector on the same machine is the usual destination: it forwards what Agention sends to
 protocols the server does not speak. The recipes below run the
