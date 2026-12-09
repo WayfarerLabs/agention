@@ -528,6 +528,21 @@ describe("the OTLP sink", () => {
     await until(refused);
     expect(receiver.sequences.slice(5)).toEqual([[6, 7], [6]]);
     expect([cursor(), sinkRow()]).toMatchObject([5, { error_class: "refused", error_status: 413 }]);
+    // The event it refused alone is kept, for agention audit skip-event.
+    expect(
+      fixture.db.prepare("SELECT refused_seq FROM audit_sinks WHERE name = 'otlp'").get(),
+    ).toEqual({ refused_seq: 6 });
+  });
+
+  it("answers how many events the request it was refused held", async () => {
+    receiver.answer = () => ({ status: 400 });
+    const sink = new OtlpSink({ url: receiver.url(), headers: new Map() });
+    const event: AuditRecord = { seq: 1, uid: "u", time: 1, json: "{}" };
+    expect(await sink.deliver([event, { ...event, seq: 2 }])).toEqual({
+      outcome: "paused",
+      status: 400,
+      refused: 2,
+    });
   });
 
   it("keeps its headers and its URL out of every event, stderr line and audit_sinks row", async () => {

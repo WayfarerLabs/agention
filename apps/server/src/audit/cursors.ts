@@ -127,7 +127,8 @@ export function advanceCursor(store: Store, kind: SinkKind, through: number): bo
       store.db
         .prepare(
           `UPDATE audit_sinks SET delivered_seq = max(delivered_seq, :through), delivered_at = :now,
-             failing_since = NULL, error_class = NULL, error_code = NULL, error_status = NULL
+             failing_since = NULL, error_class = NULL, error_code = NULL, error_status = NULL,
+             refused_seq = NULL
            WHERE name = :kind`,
         )
         .run({ through, now: store.clock(), kind }).changes === 1,
@@ -136,11 +137,13 @@ export function advanceCursor(store: Store, kind: SinkKind, through: number): bo
 
 // What audit_sinks keeps of a failed delivery: its class, and the error code
 // or the HTTP status it had, if any, never a message, which can name where
-// the sink delivers.
+// the sink delivers; and for a refusal of a single event, that event's
+// sequence, which agention audit skip-event moves the sink past.
 export interface SinkFailure {
   errorClass: AuditSinkErrorClass;
   code?: string | undefined;
   status?: number | undefined;
+  refusedSeq?: number | undefined;
 }
 
 // noteSinkFailure notes that a sink's delivery failed: since when its
@@ -158,13 +161,15 @@ export function noteSinkFailure(
     const row = store.db.one<{ failing_since: number }>(
       `UPDATE audit_sinks SET failing_since = CASE :errorClass
            WHEN 'refused' THEN :now ELSE coalesce(failing_since, :now) END,
-         error_class = :errorClass, error_code = :code, error_status = :status
+         error_class = :errorClass, error_code = :code, error_status = :status,
+         refused_seq = :refusedSeq
        WHERE name = :kind RETURNING failing_since`,
       {
         now: store.clock(),
         errorClass: failure.errorClass,
         code: failure.code ?? null,
         status: failure.status ?? null,
+        refusedSeq: failure.refusedSeq ?? null,
         kind,
       },
     );
@@ -229,5 +234,78 @@ export function forgetSink(store: Store, kind: SinkKind): number | undefined {
       deliveredSeq: forgotten.delivered_seq,
     });
     return forgotten.delivered_seq;
+  });
+}
+
+// What agention audit skip-event found: the event it moved a sink past, or
+// why it moved none.
+export type SkipEvent =
+  // The sink's cursor moved past the event, which was recorded.
+  | { outcome: "skipped"; seq: number; uid: string }
+  // Its cursor is already past the event refused, seq, so the next start of
+  // agention serve resumes it from the event after.
+  | { outcome: "skipped_already"; seq: number }
+  // The sink is paused, answered status, by a refusal that named no single
+  // event: one of several events, or not about the event, such as of its
+  // credentials or its address.
+  | { outcome: "no_single_event"; status: number }
+  // The sink is not paused, or has no cursor at all.
+  | { outcome: "not_paused" };
+
+// A state skipEvent cannot act on, which no path of the server makes, such
+// as a refused event no longer the next after the cursor.
+export class SkipEventError extends Error {}
+
+// skipEvent moves a paused sink's cursor past the one event its destination
+// refused, when the pause named that event in refused_seq, and records that
+// the command line skipped it, naming the sink and the event, in one
+// transaction. Any other state changes nothing. The sink stays paused, as
+// audit_sinks keeps it, until the next start of agention serve resumes it
+// from the event after; a server still running delivers nothing more to it
+// meanwhile, since its loop ended with the pause. A start whose first
+// delivery is under way, its result not yet overwriting the refusal, may
+// still deliver the skipped event, as delivering at least once allows.
+export function skipEvent(store: Store, kind: SinkKind): SkipEvent {
+  const { db } = store;
+  return db.transaction(() => {
+    const sink = db.one<{
+      delivered_seq: number;
+      error_class: AuditSinkErrorClass | null;
+      error_status: number | null;
+      refused_seq: number | null;
+    }>(
+      `SELECT delivered_seq, error_class, error_status, refused_seq FROM audit_sinks
+       WHERE name = ?`,
+      kind,
+    );
+    if (sink?.error_class !== "refused") {
+      return { outcome: "not_paused" };
+    }
+    if (sink.refused_seq === null) {
+      // A refusal always keeps its status, as audit_sinks' CHECK holds.
+      return { outcome: "no_single_event", status: sink.error_status ?? 0 };
+    }
+    if (sink.refused_seq <= sink.delivered_seq) {
+      return { outcome: "skipped_already", seq: sink.refused_seq };
+    }
+    // The refused event was the first after the cursor when the sink sent
+    // it, and a delivery, the cursor's one other move, clears it, so it
+    // still is.
+    const next = db.one<{ seq: number; uid: string }>(
+      "SELECT seq, uid FROM audit_events WHERE seq > ? ORDER BY seq LIMIT 1",
+      sink.delivered_seq,
+    );
+    if (next?.seq !== sink.refused_seq) {
+      throw new SkipEventError(
+        `the ${kind} sink's refused event, sequence ${sink.refused_seq}, is not the next it ` +
+          "would send; nothing was changed",
+      );
+    }
+    db.prepare("UPDATE audit_sinks SET delivered_seq = ? WHERE name = ?").run(next.seq, kind);
+    recordAudit(store, store.clock(), { kind: "cli", command: "audit skip-event" }, "skipEvent", {
+      sink: kind,
+      skipped: { seq: next.seq, uid: next.uid },
+    });
+    return { outcome: "skipped", seq: next.seq, uid: next.uid };
   });
 }

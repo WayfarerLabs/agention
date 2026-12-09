@@ -23,7 +23,7 @@ import {
 export const ocsfVersion = "1.9.0";
 
 // The commands of the command line that record events.
-export type CliCommand = "passkey-link" | "audit forget-sink";
+export type CliCommand = "passkey-link" | "audit forget-sink" | "audit skip-event";
 
 export type CredentialKind = "browser_session" | "api_key" | "registration" | "cli" | "none";
 

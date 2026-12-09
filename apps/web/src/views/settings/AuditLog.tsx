@@ -4,6 +4,7 @@ import {
   type AuditEventsQuery,
   type AuditSink,
   type AuditSinkList,
+  aboutTheEvents,
   auditEventsQuery,
   refusedSinkFix,
 } from "@wayfarerlabs/agention-api";
@@ -287,6 +288,13 @@ function SinkState({ sink }: { sink: AuditSink }) {
         <p className="hint">
           Its destination refused a delivery for good, so it sends nothing more until the server
           restarts. To resume it, {refusedSinkFix(sink.error_status)}.
+          {aboutTheEvents(sink.error_status) && (
+            <>
+              {" "}
+              If the server's standard error names <code>agention audit skip-event</code>, run it
+              before restarting.
+            </>
+          )}
         </p>
       )}
       {!sink.configured && (

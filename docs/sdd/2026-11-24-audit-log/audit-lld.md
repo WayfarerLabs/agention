@@ -35,7 +35,7 @@ words, without requirement numbers or pointers here.
 | `S/http/rates.ts`                             | `spendOnFailure` recording a failure once it has spent its budget                     |
 | `S/errors.ts`                                 | an `ApiError` naming the key and code of a refusal the log records, never in its body |
 | every mutating store function (table below)   | its `recordAudit` call                                                                |
-| `S/cli.ts`                                    | the options, `agention audit forget-sink`, the usage text                             |
+| `S/cli.ts`                                    | the options, `agention audit forget-sink` and `skip-event`, the usage text            |
 | `packages/private-files/src/private-files.ts` | a group-readable directory and file under the same rule                               |
 | `apps/server/src/audit/fixtures/` (new)       | the pinned OCSF class schemas the tests validate against ([Testing](#testing-notes))  |
 
@@ -793,7 +793,7 @@ only successes, which use the routed path, reach events from it. The writes with
 // Who an event is by: an identity, the command line, or no one.
 export type AuditActor =
   | { kind: "identity"; identity: Identity }
-  | { kind: "cli"; command: "passkey-link" | "audit forget-sink" }
+  | { kind: "cli"; command: "passkey-link" | "audit forget-sink" | "audit skip-event" }
   | { kind: "none"; origin: RequestOrigin };
 
 // recordAudit builds an action's event and inserts it, inside the caller's
@@ -962,8 +962,49 @@ and the operator guide's options table (`docs/operator-guide.md:110-120`) listin
 `agention audit forget-sink --data DIR KIND`, with `KIND` `stdout` or `file` (and `otlp` from P3),
 opens the database as `agention passkey-link` does (`S/cli.ts:385-428`), removes the sink's cursor,
 and records `forgetSink` with the sequence it had delivered, in one transaction. A kind with no
-cursor is a usage error that changes nothing. `agention audit` lists `forget-sink` as its one
-command, and the top-level usage (`S/cli.ts:24-36`) gains `audit`.
+cursor is a usage error that changes nothing. `agention audit` lists its commands, `forget-sink` and
+`skip-event` (below), and the top-level usage (`S/cli.ts:24-36`) gains `audit`.
+
+`agention audit skip-event --data DIR KIND`, from the operator's ruling of 2026-12-09
+([FRD](frd.md#operator-rulings-2026-11-24-onward)), moves a sink paused by the refusal of a single
+event past that event, for a destination that refuses the event itself:
+
+- **What the pause keeps.** The OTLP sink's `paused` delivery says how many of the batch's first
+  events the refused request held, fewer than the batch once a `413` has halved it. When that is
+  one, and the refusal can be about that event's content or size, a `400`, `413`, or `422`
+  (`aboutTheEvents` in `packages/api`, an allow-list the dispatcher and Settings read), the
+  dispatcher keeps the event's sequence in `audit_sinks.refused_seq` with the refusal; any other
+  failure, and every delivery, clears it. The ruling's `422` stands with the `400` as content
+  rejected. This refines the ruling's "when the refused batch is a single event" by the ruling's own
+  case, an event "too large on its own (a 413 even alone), or the vendor rejects its content (a
+  400)" (FRD), so a bad token or address never offers a good event to skip; the lead ruled it on
+  2026-12-09. A migration of its own adds the column, its `CHECK` holding it to a refusal
+  (`error_class IS 'refused'`, so a null class fails it) and never behind the cursor; the status
+  rule lives in the code alone, so the pause's write never fails on it.
+- **What it does.** It opens the database as `forget-sink` does and, in one transaction, moves the
+  cursor onto that event and records `skipEvent`, API Activity 6003 with activity Update, by the
+  command line, its resources the sink, as `forgetSink`'s, with the cursor it now has, and the event
+  skipped, `audit_event:UID` with its sequence. It leaves the refusal in place: a running server's
+  sink stays paused, its loop ended, until the next start, which resumes it from the event after,
+  and a second run finds the cursor already on the event and changes nothing, so one run never skips
+  two events. A start whose first delivery is still under way when it runs may deliver the event
+  anyway, which at least once allows, so it says the event may not reach the destination.
+- **What it refuses.** A sink not paused, or with no cursor; a sink paused by a refusal that named
+  no single event, of several events or not about the event, saying what to correct as the pause
+  does; and a sink already past its refused event: each a usage error, changing nothing, as
+  `forget-sink`'s missing cursor is. A database still busy or locked once its busy timeout has
+  passed, and a refused event no longer the next after the cursor, which no path of the server
+  writes (`SkipEventError`), fail on one line with exit 1 through the command line's one catch,
+  which gives every command the busy database's line. It takes any kind, though only `otlp` pauses.
+- **The hint.** The pause's stderr line, and its repeat every 15 minutes, names the event's sequence
+  and the command, as `agention audit skip-event --data DIR otlp`, only when the pause kept
+  `refused_seq`, as something to run before restarting once sure the destination refuses that event
+  itself. A restart sends that event with the events behind it: a `413` halves its way back to it,
+  but a `400` or `422` refuses the whole request, which names no single event, so a skip is no
+  longer possible. Whether a `400` or `422` of several events should halve as a `413` does is the
+  operator's question, open in thread 512. Settings, which has no `refused_seq`, adds to a paused
+  sink's advice, for a `400`, `413`, or `422`, to run the command before restarting if standard
+  error names it.
 
 ## Collectors and the file sink's group
 

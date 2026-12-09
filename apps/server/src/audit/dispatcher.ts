@@ -1,4 +1,4 @@
-import { formatTimestamp, refusedSinkFix } from "@wayfarerlabs/agention-api";
+import { aboutTheEvents, formatTimestamp, refusedSinkFix } from "@wayfarerlabs/agention-api";
 import type { Store } from "../store/store.ts";
 import type { SinkKind } from "./actions.ts";
 import {
@@ -55,14 +55,14 @@ export const stallAfter = 60_000;
 
 // What the dispatcher keeps of each sink, in memory: its cursor, since when
 // it has been failing, as audit_sinks keeps it, its failures in a row, the
-// status that paused it, since when the delivery under way began, and when
+// refusal that paused it, since when the delivery under way began, and when
 // its trouble was last said.
 interface SinkState {
   sink: Sink;
   delivered: number;
   failingSince: number | undefined;
   failures: number;
-  pausedBy: number | undefined;
+  pausedBy: Refusal | undefined;
   deliveringSince: number | undefined;
   stalled: boolean;
   reportedAt: number;
@@ -70,6 +70,14 @@ interface SinkState {
 
 // A failed delivery, as the dispatcher handles it.
 type Failure = Exclude<Delivery, { outcome: "accepted" }>;
+
+// A refusal that paused a sink: the status it answered, and the sequence of
+// the event it refused when the request held that one alone and the
+// refusal can be about it (aboutTheEvents).
+interface Refusal {
+  status: number;
+  single: number | undefined;
+}
 
 const at = (time: number | undefined) => (time === undefined ? "none" : formatTimestamp(time));
 const behind = (count: number) => `${count} ${count === 1 ? "event" : "events"} behind`;
@@ -191,8 +199,9 @@ export class AuditDispatcher {
     for (;;) {
       // What the delivery failed with, or undefined once it delivered.
       let failure: Failure | undefined;
+      let batch: AuditRecord[] | undefined;
       try {
-        const batch = readBatch(this.#store, state.delivered);
+        batch = readBatch(this.#store, state.delivered);
         if (batch.length === 0) {
           if (this.#stopping) {
             return;
@@ -224,7 +233,11 @@ export class AuditDispatcher {
       if (failure === undefined) {
         this.#recovered(state);
       } else if (failure.outcome === "paused") {
-        this.#paused(state, failure.status);
+        this.#paused(state, {
+          status: failure.status,
+          single:
+            failure.refused === 1 && aboutTheEvents(failure.status) ? batch?.[0]?.seq : undefined,
+        });
         return;
       } else if (this.#stopping) {
         return;
@@ -316,27 +329,43 @@ export class AuditDispatcher {
   }
 
   // paused notes in audit_sinks that the sink's destination refused a
-  // delivery for good, as its last failure, of class refused with the status,
-  // and says so on stderr with what to correct, again every report interval
-  // (checkSinks). The sink's loop then ends, keeping its cursor and every
-  // event after it, until the next start, whose first result overwrites the
-  // failure.
-  #paused(state: SinkState, status: number): void {
-    state.pausedBy = status;
+  // delivery for good, as its last failure, of class refused with the status
+  // and, for a single event refused, its sequence, and says so on stderr with
+  // what to correct, again every report interval (checkSinks). The sink's
+  // loop then ends, keeping its cursor and every event after it, until the
+  // next start, whose first result overwrites the failure.
+  #paused(state: SinkState, refusal: Refusal): void {
+    state.pausedBy = refusal;
     state.reportedAt = this.#store.clock();
-    const reason = this.#note(state, `HTTP ${status}`, { errorClass: "refused", status });
+    const reason = this.#note(state, `HTTP ${refusal.status}`, {
+      errorClass: "refused",
+      status: refusal.status,
+      refusedSeq: refusal.single,
+    });
     this.#log(
-      `audit sink ${state.sink.kind} is paused: ${this.#pausedLine(state, status, reason)}`,
+      `audit sink ${state.sink.kind} is paused: ${this.#pausedLine(state, refusal, reason)}`,
     );
   }
 
   // pausedLine says on one line why a sink is paused, what to correct, and
-  // how far behind it is, since its backlog grows while it is.
-  #pausedLine(state: SinkState, status: number, reason = `HTTP ${status}`): string {
+  // how far behind it is, since its backlog grows while it is. For a refusal
+  // of a single event that can be about the event, it names agention audit
+  // skip-event, to run before the restart.
+  #pausedLine(state: SinkState, refusal: Refusal, reason = `HTTP ${refusal.status}`): string {
+    const { kind } = state.sink;
     const lag = lagOf(this.#store, state.delivered);
+    const refused =
+      refusal.single === undefined
+        ? "a delivery"
+        : `a delivery of the single event at sequence ${refusal.single}`;
+    const skip =
+      refusal.single === undefined
+        ? ""
+        : `; or, if it refuses that event itself, run agention audit skip-event --data DIR ` +
+          `${kind} before restarting the server`;
     return (
-      `its destination refused a delivery with ${reason}, so it sends nothing more; ` +
-      `${refusedSinkFix(status)}; ${behind(lag.behind)}, the oldest recorded ` +
+      `its destination refused ${refused} with ${reason}, so it sends nothing more; ` +
+      `${refusedSinkFix(refusal.status)}${skip}; ${behind(lag.behind)}, the oldest recorded ` +
       `${at(lag.oldest)}`
     );
   }

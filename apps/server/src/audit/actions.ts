@@ -429,6 +429,19 @@ export const auditActions = {
       data: { delivered_seq: input.deliveredSeq },
     },
   ]),
+  skipEvent: write(3, (input: { sink: SinkKind; skipped: { seq: number; uid: string } }) => [
+    {
+      type: "audit_sink",
+      uid: `audit_sink:${input.sink}`,
+      name: input.sink,
+      data: { delivered_seq: input.skipped.seq },
+    },
+    {
+      type: "audit_event",
+      uid: `audit_event:${input.skipped.uid}`,
+      data: { sequence: input.skipped.seq },
+    },
+  ]),
   signIn: authentication(1, signedIn),
   usePasskeyLink: authentication(1, signedIn),
   signOut: authentication(2, (_input: Record<string, never>) => ({})),

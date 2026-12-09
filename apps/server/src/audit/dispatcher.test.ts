@@ -13,6 +13,7 @@ import {
   noteSinkFailure,
   openCursor,
   openEndQuery,
+  skipEvent,
 } from "./cursors.ts";
 import { accepted, type Delivery } from "./delivery.ts";
 import { AuditDispatcher, type Sink } from "./dispatcher.ts";
@@ -423,7 +424,7 @@ describe("the dispatcher", () => {
   it("pauses a sink its destination refused, keeping its cursor and events from retention, until the next start", async () => {
     record();
     const sink = new FakeSink();
-    sink.answer = () => ({ outcome: "paused", status: 400 });
+    sink.answer = (batch) => ({ outcome: "paused", status: 400, refused: batch.length });
     const first = start(fixture.store, [sink]);
     await until(() => logged.length === 1);
     expect(logged[0]).toContain("400");
@@ -441,6 +442,84 @@ describe("the dispatcher", () => {
     start(fixture.store, [sink]);
     await until(() => sink.received.length === 2);
     expect(state("file")).toMatchObject({ failing_since: null, error_code: null });
+  });
+
+  it("names agention audit skip-event only for a refusal of a single event, keeping which", async () => {
+    record();
+    record();
+    record();
+    const sink = new FakeSink("otlp");
+    // The destination refuses the batch as sent; then, as a 413 does once
+    // the sink has halved its way down to one event, that one alone.
+    sink.answer = (batch) => ({ outcome: "paused", status: 400, refused: batch.length });
+    const first = start(fixture.store, [sink]);
+    await until(() => logged.length === 1);
+    const refused = () =>
+      fixture.db.prepare("SELECT refused_seq FROM audit_sinks WHERE name = 'otlp'").get();
+    expect([logged[0], refused()]).toEqual([
+      expect.not.stringContaining("skip-event"),
+      { refused_seq: null },
+    ]);
+    await first.stop();
+
+    sink.answer = () => ({ outcome: "paused", status: 413, refused: 1 });
+    start(fixture.store, [sink]);
+    await until(() => logged.length === 2);
+    expect([logged[1], refused()]).toEqual([
+      expect.stringContaining("agention audit skip-event --data DIR otlp"),
+      { refused_seq: 1 },
+    ]);
+    // It says so again every report interval while the sink stays paused.
+    fixture.advance(15 * 60_000);
+    await until(() => logged.length === 3);
+    expect(logged[2]).toContain("agention audit skip-event --data DIR otlp");
+  });
+
+  it("names no event to skip once a restart before the skip sends it with the events behind it", async () => {
+    record();
+    const sink = new FakeSink("otlp");
+    // A destination that refuses the first event's content, alone or not.
+    sink.answer = (batch) => ({ outcome: "paused", status: 400, refused: batch.length });
+    const first = start(fixture.store, [sink]);
+    await until(() => logged.length === 1);
+    expect(logged[0]).toContain("skip-event");
+    record();
+    record();
+    await first.stop();
+
+    start(fixture.store, [sink]);
+    await until(() => logged.length === 2);
+    expect([sink.offered.at(-1)?.length, logged[1]]).toEqual([
+      3,
+      expect.not.stringContaining("skip-event"),
+    ]);
+    expect(skipEvent(fixture.store, "otlp")).toEqual({ outcome: "no_single_event", status: 400 });
+  });
+
+  it.each([
+    [400, true],
+    [413, true],
+    [422, true],
+    [401, false],
+    [403, false],
+    [404, false],
+    [405, false],
+    [407, false],
+    [302, false],
+    [500, false],
+  ])("names the single event an HTTP %i refused for skip-event: %s", async (status, named) => {
+    record();
+    const sink = new FakeSink("otlp");
+    sink.answer = () => ({ outcome: "paused", status, refused: 1 });
+    start(fixture.store, [sink]);
+    await until(() => logged.length === 1);
+    expect([
+      logged[0]?.includes("agention audit skip-event"),
+      fixture.db.prepare("SELECT refused_seq FROM audit_sinks").get(),
+    ]).toEqual([named, { refused_seq: named ? 1 : null }]);
+    expect(skipEvent(fixture.store, "otlp")).toMatchObject({
+      outcome: named ? "skipped" : "no_single_event",
+    });
   });
 
   it("stops a sink whose cursor is removed while it runs, giving it no new one", async () => {

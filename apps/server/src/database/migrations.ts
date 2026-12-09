@@ -1145,4 +1145,13 @@ export const migrations: readonly string[] = [
     SELECT RAISE(ABORT, 'a sink''s cursor only moves forward');
   END;
   `,
+  `
+  -- The sequence of the one event a destination refused, when a refusal that
+  -- paused a sink was of a single event and can be about that event, which
+  -- agention audit skip-event moves the sink past: until then the event after
+  -- its cursor, and once skipped, its cursor. It goes with such a refusal, so
+  -- it is null for any other state.
+  ALTER TABLE audit_sinks ADD COLUMN refused_seq INTEGER CHECK (refused_seq IS NULL
+    OR (error_class IS 'refused' AND refused_seq >= delivered_seq));
+  `,
 ];

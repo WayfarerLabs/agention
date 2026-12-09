@@ -1,5 +1,7 @@
 # Audit log: Functional Requirements
 
+<!-- cspell:ignore resends -->
+
 - Status: Accepted by the operator on 2026-11-25, with the rulings recorded under
   [Operator rulings](#operator-rulings-2026-11-24-onward).
 - Date: 2026-11-24
@@ -293,3 +295,24 @@ should it go?" The operator picked "audit:read sees it all (Recommended)", whose
 - "the audit viewer in settings is an afterthought. It should only work against events in that
   window and should readily tell people to consult hte [sic] files for the full record."
 - "Or OTLP once we get there."
+
+**2026-12-09, on getting a sink past an event refused for good.** Answered in Agention, thread 512,
+on 2026-12-09. The question: "When one audit event is refused for good by the OTLP collector, how
+should the sink get past it?" Its detail (message 3) set out the case:
+
+> ## The case
+>
+> - **How it starts:** a collector or vendor refuses one particular event for good. It could be too
+>   large on its own (a 413 even alone), or the vendor rejects its content (a 400).
+> - **Why it sticks:** the sink pauses, as designed, and a restart resends that same event first, so
+>   it pauses again. `agention audit forget-sink otlp` doesn't help: the sink then restarts from the
+>   oldest event kept, which is still at or before this one.
+> - **Context:** OpenTelemetry's own exporters drop the batch instead. The design chose to pause, so
+>   audit events never silently go missing.
+
+The operator picked "A skip command (Recommended)", whose option read:
+
+> **A. A skip command (recommended)**: `agention audit skip-event --data DIR otlp` moves that sink
+> past the one event it's paused on, and records the skip as an audit event of its own. The pause
+> message names the command when the refused batch is a single event. Cost: A small command and a
+> test. Nothing is skipped without you choosing to.
