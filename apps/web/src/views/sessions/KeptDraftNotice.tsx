@@ -135,8 +135,8 @@ function KeptDraftNotice({
     const timer = window.setTimeout(onDone, endedNoticeTime);
     return () => window.clearTimeout(timer);
   }, [ended, onDone]);
-  // Where focus came from as it first entered the notice, which it returns
-  // to as its buttons go.
+  // Where focus came from when it entered the notice, which it returns to as
+  // its buttons go.
   const came = useRef<HTMLElement | null>(null);
   const giveFocusBack = () => {
     if (focusLeftWith(box.current)) {
@@ -192,8 +192,11 @@ function KeptDraftNotice({
       onPointerEnter={() => setPointer(true)}
       onPointerLeave={() => setPointer(false)}
       onFocus={(event) => {
-        if (event.relatedTarget instanceof HTMLElement) {
-          came.current ??= event.relatedTarget;
+        if (
+          event.relatedTarget instanceof HTMLElement &&
+          box.current?.contains(event.relatedTarget) !== true
+        ) {
+          came.current = event.relatedTarget;
         }
         setFocus(true);
       }}

@@ -286,6 +286,26 @@ describe("the new-thread sheet's draft", () => {
     expect(box("Message").value).toBe("Written meanwhile");
   });
 
+  it("moves focus to Title when Discard draft removes itself", async () => {
+    api.keepDraft("s.builder/main", {
+      title: "Old",
+      text: "Not needed",
+      detail: "",
+      files: [],
+      pull_requests: [],
+      branches: [],
+    });
+    await openSheet();
+    await waitFor(() => expect(box("Message").value).toBe("Not needed"));
+    const discard = control("Discard draft");
+    act(() => discard.focus());
+    fireEvent.click(discard);
+    await waitFor(() =>
+      expect(within(sheet()).queryByRole("button", { name: "Discard draft" })).toBeNull(),
+    );
+    expect(document.activeElement).toBe(within(sheet()).getByLabelText("Title"));
+  });
+
   it("keeps what is written while the start is on its way as the next draft", async () => {
     await openSheet();
     let release: () => void = () => {};

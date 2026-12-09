@@ -262,6 +262,21 @@ describe("the kept draft's notice", () => {
     expect(document.activeElement).toBe(options());
   });
 
+  it("returns focus where it last entered from after leaving and re-entering the notice", async () => {
+    api.keepDraft(key, draft());
+    await closeWithDraft();
+    await waitFor(() => expect(inNotice("Discard draft").hasAttribute("disabled")).toBe(false));
+    const launch = screen.getByRole("button", { name: "New thread on a session" });
+    act(() => inNotice("Discard draft").focus());
+    act(() => launch.focus());
+    act(() => inNotice("Discard draft").focus());
+    // Moving between controls inside the notice keeps the outside control as the return target.
+    act(() => inNotice("Dismiss").focus());
+    fireEvent.click(inNotice("Dismiss"));
+    expect(notice()).toBeNull();
+    expect(document.activeElement).toBe(launch);
+  });
+
   it("goes by itself, but not while focus is in it", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     api.keepDraft(key, draft());
