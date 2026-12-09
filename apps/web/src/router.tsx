@@ -1,14 +1,8 @@
 import { type ThreadsView, threadsView } from "@wayfarerlabs/agention-api";
-import {
-  type AnchorHTMLAttributes,
-  type MouseEvent,
-  type ReactNode,
-  type Ref,
-  useSyncExternalStore,
-} from "react";
+import { type AnchorHTMLAttributes, type MouseEvent, type Ref, useSyncExternalStore } from "react";
 import { type QueryValues, query } from "./api.ts";
 import { type PathKind, placeOf } from "./components.tsx";
-import { matchRoute, threadHref } from "./routes.ts";
+import { matchRoute } from "./routes.ts";
 
 // Navigation over the History API, between the routes routes.ts names.
 
@@ -155,10 +149,9 @@ export function Link({
   return <a {...rest} href={to} onClick={onClick} />;
 }
 
-// A thread page returns to the list it was opened from: a link from the list
-// to a thread records the list in the new history entry's state, as from, and
-// a link between threads carries it on. A page opened any other way returns
-// to the list with no filters.
+// A thread page returns to the list it was opened from, which its history
+// entry's state records as from (originOf); opening-threads.tsx says what
+// each way the page opens a thread records there.
 
 // The parts of a list's view that are no filters: its order, its direction
 // and its grouping, which turning filters off or on leaves as they are.
@@ -213,13 +206,20 @@ export function originOf(state: unknown): ThreadsView {
   return listViewOf(new URLSearchParams());
 }
 
-// currentListView reads the list the page is on: on the list, the one its
-// address names; on a thread page, the one the page returns to, which the
-// list beside the thread shows when they are side by side.
+// listViewAt reads the list a page of the Threads tab is on, by its address
+// and its history entry's state: on the list, the one its address names; on a
+// thread page, the one the page returns to, which the list beside the thread
+// shows when they are side by side.
+export function listViewAt(path: string, state: unknown): ThreadsView {
+  const url = new URL(path, window.location.origin);
+  return matchRoute(url.pathname).name === "threads"
+    ? listViewOf(url.searchParams)
+    : originOf(state);
+}
+
+// currentListView reads the list the page on screen is on (listViewAt).
 export function currentListView(): ThreadsView {
-  return matchRoute(window.location.pathname).name === "threads"
-    ? listViewOf(new URLSearchParams(window.location.search))
-    : originOf(window.history.state);
+  return listViewAt(currentPath(), window.history.state);
 }
 
 // useListView returns currentListView, and re-renders when it changes.
@@ -241,17 +241,6 @@ export function showList(view: ThreadsView): void {
   const kept = typeof state === "object" && state !== null ? state : {};
   window.history.replaceState({ ...kept, from: listHref(view) }, "", currentPath());
   window.dispatchEvent(new Event(navigated));
-}
-
-// ThreadLink links to another thread, by its number, carrying on the list the
-// thread page on screen returns to, as its history entry holds it when
-// followed.
-export function ThreadLink({ id, children }: { id: number; children: ReactNode }) {
-  return (
-    <Link to={threadHref(id)} state={() => ({ from: listHref(originOf(window.history.state)) })}>
-      {children}
-    </Link>
-  );
 }
 
 // safeReturnPath accepts a path to come back to after signing in only if it

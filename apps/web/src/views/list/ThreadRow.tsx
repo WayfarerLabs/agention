@@ -29,7 +29,8 @@ import {
 import { Mark } from "../../icons.tsx";
 import { threadKey as draftKey } from "../../drafts/device.ts";
 import { useDraftMark } from "../../drafts/marks.tsx";
-import { currentListView, Link, listHref } from "../../router.tsx";
+import { Link } from "../../router.tsx";
+import { openedThreadState } from "../../opening-threads.tsx";
 import { threadHref } from "../../routes.ts";
 import { CodeLinksMark, RowCodeLink } from "../code-links.tsx";
 import type { ListShown } from "../filter-links.tsx";
@@ -227,7 +228,7 @@ export function ThreadRow({
       <Link
         ref={link}
         to={href}
-        state={() => ({ from: listHref(currentListView()) })}
+        state={openedThreadState}
         {...(current ? { follow: openAgain } : {})}
         className="thread-link"
         aria-current={current ? "page" : undefined}

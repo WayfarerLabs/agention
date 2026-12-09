@@ -18,8 +18,10 @@ The tabs, **Threads**, **Sessions**, and **Settings**, take you between the view
 you stay signed in on the page: the thread list with its filters, order, grouping, and search, and
 any thread open from it, or the sessions as you arranged them, and any session open. From a thread
 or a session they go to the list it was opened from, as `u` does, and on the list itself they open
-it afresh, the thread list with no filter on or the sessions as they first show. Reloading the page
-keeps the view on screen as it is.
+it afresh, the thread list with no filter on or the sessions as they first show. A thread you open
+in the page, from the list, a link in a message, **New thread**, or a notification, keeps the thread
+list you were last on; one you open by its address, or in a new window, returns to the list with no
+filters. Reloading the page keeps the view on screen as it is.
 
 On a screen at least 1024 pixels wide at the browser's usual text size, a desktop's, **Threads**
 shows the thread list and the thread you open side by side across the window, the list on the left;
@@ -424,12 +426,13 @@ first release more than 30 days after the one that numbered them.
   the thread side by side, so if answering or replying here moves the thread in it, they follow it
   to its new place, on a phone as beside the list. A thread the list's filters leave out, such as
   one read out of a list kept to the unread, or an archived one, counts where the list's order would
-  put it within its group, which stays where the list shows it. A thread you opened from a link
-  moves through the list with no filters, the one **Threads** returns to; a reload keeps the list
-  you opened it from. Unlike `k` and `j` in the list, they go through threads in folded groups too,
-  since a phone shows no list to fold. At the top or bottom of the list, they go back to the list,
-  which says so. **Back** returns to this thread. Side by side, the thread opens beside the list,
-  which keeps its scroll, its row outlined; on a phone the same buttons are in the thread's bar.
+  put it within its group, which stays where the list shows it. A thread you opened by its address,
+  or in a new window, moves through the list with no filters, the one **Threads** returns to; a
+  reload keeps the list you opened it from. Unlike `k` and `j` in the list, they go through threads
+  in folded groups too, since a phone shows no list to fold. At the top or bottom of the list, they
+  go back to the list, which says so. **Back** returns to this thread. Side by side, the thread
+  opens beside the list, which keeps its scroll, its row outlined; on a phone the same buttons are
+  in the thread's bar.
 - The messages you archived fold into one line at the top, **N archived messages**, which shows
   them, each with the archive box. A message you send to an archived thread is archived with the
   rest, but stays in view until you leave the page. Once you show them, a thin rule, **Archived
