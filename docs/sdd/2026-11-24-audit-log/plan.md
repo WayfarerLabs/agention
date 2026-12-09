@@ -216,6 +216,20 @@ agent's signed request are refused; gates and CI pass, and P2 ships in a release
       copies to consult for anything older and for evidence, each holding only what its destination
       accepted and still keeps, or that none does. Done when it merges, as its own pull request
       stacked on #318. (#328)
+- [ ] `agention audit skip-event --data DIR KIND` (operator ruling, 2026-12-09): a sink paused by a
+      refusal of a single event moved past that one event, which the pause keeps in
+      `audit_sinks.refused_seq` (a migration of its own), in one transaction with the `skipEvent`
+      event naming the sink and the event; every other state (not paused or no cursor, a refusal
+      naming no single event, the event already skipped) refused, changing nothing, and a busy
+      database or an impossible state said on one line; the pause's stderr line naming the command,
+      to run before restarting, only for a single event refused, refined by the lead on 2026-12-09
+      to a refusal that can be about the event's content or size (a `400`, `413`, or `422`), the
+      ruling's own case (FRD, "a 413 even alone" or "the vendor rejects its content (a 400)").
+      Tests: the cursor moved past exactly one event, the skip recorded, each refusal, the hint only
+      for a single event's refusal about the event, and a restart before the skip leaving no single
+      event to skip. Collateral: the operator guide's OTLP section and commands, `--help`, the
+      architecture document, SECURITY.md, the live testing guide, and review check A20. Done when it
+      merges, stacked on #328.
 
 **Done when:** on a live instance, an API key's writes reach a local OpenTelemetry Collector; with
 the collector stopped, the lag appears on stderr, and once it restarts every event arrives, none

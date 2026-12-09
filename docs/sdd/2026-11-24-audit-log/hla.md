@@ -314,18 +314,22 @@ loop until the next start. The rest of this section describes the outcomes as P3
   redirect. OTLP leaves a 3xx to HTTP; the sink pauses on one because it follows no redirect, so
   sending the request again would only get the same redirect. Sorting an answer into retry, pause,
   or halve (below) is a pure function of the answer.
-- **A paused sink** keeps its cursor and every event after it, so nothing is skipped (FRD R11) and
-  retention keeps them (R8). It sends nothing more. `audit_sinks` records the pause as the sink's
-  last error, of class `refused` with the answer's status, which the next start's first result
-  overwrites as any result does; no column marks it. Its stderr line says it is paused and that the
-  destination or the sink's options need correcting, and repeats every 15 minutes while it stays
-  paused, with how far behind it is, since its backlog grows. A pause arrives with the OTLP sink in
-  P3, which is when Settings and the sinks' state in `listAuditSinks` start showing one: a sink
-  whose last error is `refused`, a class P3 adds, shows as paused, with its status and what to
-  correct. Sinks change only on restart (Configuration), so the next start of `agention serve`,
-  after the operator corrects the destination or the options, resumes it from its cursor. A start
-  with neither corrected sends that batch once more and pauses again: one request per start, never a
-  loop.
+- **A paused sink** keeps its cursor and every event after it, so nothing is skipped (FRD R11)
+  unless the operator chooses to (below), and retention keeps them (R8). It sends nothing more.
+  `audit_sinks` records the pause as the sink's last error, of class `refused` with the answer's
+  status, which the next start's first result overwrites as any result does; no column marks it. Its
+  stderr line says it is paused and that the destination or the sink's options need correcting, and
+  repeats every 15 minutes while it stays paused, with how far behind it is, since its backlog
+  grows. A pause arrives with the OTLP sink in P3, which is when Settings and the sinks' state in
+  `listAuditSinks` start showing one: a sink whose last error is `refused`, a class P3 adds, shows
+  as paused, with its status and what to correct. Sinks change only on restart (Configuration), so
+  the next start of `agention serve`, after the operator corrects the destination or the options,
+  resumes it from its cursor. A start with neither corrected sends that batch once more and pauses
+  again: one request per start, never a loop. A destination that refuses one event itself, too large
+  alone or rejected for its content, would refuse it again; when the refused request held that event
+  alone and its status was a 400, 413, or 422, `audit_sinks` also keeps the event's sequence and the
+  stderr line names `agention audit skip-event`, to run before the restart
+  ([Forgetting a sink](#forgetting-a-sink)).
 - **413 and partial success are neither.** A 413 halves the batch, a smaller request rather than the
   same one again; a single event refused with 413 pauses the sink. An OTLP partial success is a
   success whose rejected records are final, per the protocol (R11): the sink advances past them,
@@ -403,6 +407,13 @@ options.
 for it, and records an event naming the sink and the sequence it had delivered. It opens the
 database as `agention passkey-link` does, so it works whether or not the server runs; a sink still
 configured gets a new cursor at the next start.
+
+`agention audit skip-event --data DIR KIND`, from the operator's ruling of 2026-12-09, moves a sink
+paused on one event its destination refuses itself past that event, and records an event naming the
+sink and the event skipped, which the destination receives once the sink resumes. It opens the
+database as `forget-sink` does and acts only on the event the pause kept; every other state, a
+refusal of several events or any other status included, changes nothing. The sink stays paused until
+the next start, which resumes it from the event after. [`audit-lld.md`](audit-lld.md) designs it.
 
 ### Viewer (P2)
 
@@ -574,12 +585,15 @@ FRD R5 and R16 state the rules; the design adds:
     sink's option cannot prune what it never received. _Alternative:_ a grace period, which still
     prunes after a long enough mistake.
 20. **A refusal for good pauses the sink until the next start** (FRD R11), keeping its events and
-    cursor. _Alternatives:_ retrying it at the longest backoff, which OTLP forbids; skipping the
-    rejected batch, which loses events R11 promises; a pause that survives restarts until the sink's
-    options change, which needs a stored fingerprint of a URL and headers that can carry secrets, to
-    spare one rejected request per start; a pause stored in `audit_sinks` until the operator clears
-    it with `agention audit resume-sink KIND`, modeled on `forget-sink`, which needs no fingerprint
-    and sends nothing while nothing is corrected, but costs a column, a command, and its event, and
+    cursor. The one exception is the operator's explicit choice: `agention audit skip-event` moves a
+    sink past a single event its destination refuses itself (the operator's ruling, 2026-12-09),
+    recording the skip. _Alternatives:_ retrying it at the longest backoff, which OTLP forbids;
+    skipping a rejected batch or event automatically, which loses events R11 promises without anyone
+    choosing to; a pause that survives restarts until the sink's options change, which needs a
+    stored fingerprint of a URL and headers that can carry secrets, to spare one rejected request
+    per start; a pause stored in `audit_sinks` until the operator clears it with
+    `agention audit resume-sink KIND`, modeled on `forget-sink`, which needs no fingerprint and
+    sends nothing while nothing is corrected, but costs a column, a command, and its event, and
     makes every fix two steps: a correction restarted without the command leaves the sink paused and
     its backlog growing, while a pause that ends at the next start ends with the restart every
     correction needs anyway.
