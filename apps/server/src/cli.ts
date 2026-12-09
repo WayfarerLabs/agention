@@ -1,12 +1,13 @@
 // esbuild copies this import into the bundle, so a built server carries the
 // version it was built at.
 import packageJson from "../package.json" with { type: "json" };
-import { canonicalOrigin, name, quoted } from "@wayfarerlabs/agention-api";
+import { canonicalOrigin, name, quoted, refusedSinkFix } from "@wayfarerlabs/agention-api";
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs, type ParseArgsConfig } from "node:util";
-import { forgetSink, sinkKinds } from "./audit/cursors.ts";
+import type { SinkKind } from "./audit/actions.ts";
+import { forgetSink, sinkKinds, SkipEventError, skipEvent } from "./audit/cursors.ts";
 import { AuditDispatcher } from "./audit/dispatcher.ts";
 import { auditFlags, openSinks } from "./audit/serve-options.ts";
 import { issuePasskeyLink, passkeyLinkLifetime } from "./auth/passkey-links.ts";
@@ -136,6 +137,8 @@ const auditUsage = `Usage: agention audit <command> [options]
 
 Commands:
   forget-sink  Remove an audit sink's cursor, so retention no longer waits for it
+  skip-event   Move a paused audit sink past the one event its destination
+               refused
 
 Run agention audit <command> --help for a command's options.
 `;
@@ -148,6 +151,31 @@ serve stops being given its option, and keeps every event it has not
 delivered from retention, so run this for a sink that is gone for good. A
 sink still configured starts again from the oldest event kept at the next
 start of agention serve. It works whether or not the server is running.
+
+Options:
+  --data DIR  The server's data directory
+  -h, --help  Print this help
+`;
+
+const skipEventUsage = `Usage: agention audit skip-event --data DIR KIND
+
+Moves a paused audit sink of kind KIND (otlp, the one kind that pauses) past
+the single event its destination refused, so the sink sends it no more, and
+records the skip in the audit log, naming the event. A server started since
+the refusal may already have that event in flight, so the destination can
+still receive it. Use it when a destination refuses one event for good, which
+restarting cannot get past.
+
+It acts only on the event agention serve's pause message names, as
+"agention audit skip-event --data DIR otlp", which it does when the refused
+request held that one event alone and the refusal can be about its content or
+size (a 400, 413, or 422). Run it before restarting the server: a restart can
+send that event with the events behind it, and a refusal of several events
+names none to skip. For a sink not paused, or paused by a refusal that names
+no single event, it changes nothing; correct the destination or the sink's
+options instead. The sink stays paused until the next start of agention serve,
+which resumes it from the event after. It works whether or not the server is
+running.
 
 Options:
   --data DIR  The server's data directory
@@ -232,8 +260,15 @@ export async function run(args: readonly string[], io: Io): Promise<number> {
       io.stderr.write(`agention ${command}: ${error.message} (${error.reason})\n`);
       return exitFailure;
     }
-    if (error instanceof BackupError) {
+    if (error instanceof BackupError || error instanceof SkipEventError) {
       io.stderr.write(`agention ${command}: ${error.message}\n`);
+      return exitFailure;
+    }
+    // SQLite's busy or locked, primary codes 5 and 6, once the busy timeout
+    // has passed, as a server's long write can hold the database.
+    const sqlite = (error as { errcode?: unknown } | null)?.errcode;
+    if (typeof sqlite === "number" && [5, 6].includes(sqlite & 0xff)) {
+      io.stderr.write(`agention ${command}: the database stayed busy or locked; try again\n`);
       return exitFailure;
     }
     throw error;
@@ -564,6 +599,12 @@ async function backup(args: string[], io: Io): Promise<number> {
   return exitOK;
 }
 
+// The audit command's own commands, each with its help text.
+const auditCommands = new Map<string, [string, Command]>([
+  ["forget-sink", [forgetSinkUsage, forgetSinkCommand]],
+  ["skip-event", [skipEventUsage, skipEventCommand]],
+]);
+
 async function audit(args: string[], io: Io): Promise<number> {
   const [command, ...rest] = args;
   if (command === undefined) {
@@ -574,16 +615,30 @@ async function audit(args: string[], io: Io): Promise<number> {
     io.stdout.write(auditUsage);
     return exitOK;
   }
-  if (command !== "forget-sink") {
+  const entry = auditCommands.get(command);
+  if (entry === undefined) {
     io.stderr.write(`agention audit: unknown command ${JSON.stringify(command)}\n\n${auditUsage}`);
     return exitUsage;
   }
+  const [help, handler] = entry;
   if (isHelp(rest[0])) {
-    io.stdout.write(forgetSinkUsage);
+    io.stdout.write(help);
     return exitOK;
   }
+  return handler(rest, io);
+}
+
+// openSinkDatabase reads an audit command's --data and KIND, naming what it
+// does to the sink in a usage error, and opens the database, or answers
+// undefined, having said so, when the directory holds none.
+function openSinkDatabase(
+  command: string,
+  doing: string,
+  args: string[],
+  io: Io,
+): { db: Database; sink: SinkKind } | undefined {
   const { values: flags, positionals } = parseWithPositionals(
-    rest,
+    args,
     { data: { type: "string" } },
     1,
   );
@@ -592,16 +647,24 @@ async function audit(args: string[], io: Io): Promise<number> {
   const sink = sinkKinds.find((each) => each === kind);
   if (sink === undefined) {
     throw new UsageError(
-      `name the KIND of sink to forget: ${sinkKinds.slice(0, -1).join(", ")}, or ${sinkKinds.at(-1)}`,
+      `name the KIND of sink to ${doing}: ${sinkKinds.slice(0, -1).join(", ")}, or ${sinkKinds.at(-1)}`,
     );
   }
   if (!existsSync(databaseFile(data))) {
     io.stderr.write(
-      `agention audit forget-sink: ${data} holds no Agention database; check --data\n`,
+      `agention audit ${command}: ${data} holds no Agention database; check --data\n`,
     );
+    return undefined;
+  }
+  return { db: Database.open(databaseFile(data), { log: serverLog(io) }), sink };
+}
+
+async function forgetSinkCommand(args: string[], io: Io): Promise<number> {
+  const opened = openSinkDatabase("forget-sink", "forget", args, io);
+  if (opened === undefined) {
     return exitFailure;
   }
-  const db = Database.open(databaseFile(data), { log: serverLog(io) });
+  const { db, sink } = opened;
   try {
     const delivered = forgetSink(createStore(db), sink);
     if (delivered === undefined) {
@@ -611,6 +674,42 @@ async function audit(args: string[], io: Io): Promise<number> {
       `Forgot the ${sink} sink's cursor, which had delivered through sequence ${delivered}.\n`,
     );
     return exitOK;
+  } finally {
+    db.close();
+  }
+}
+
+async function skipEventCommand(args: string[], io: Io): Promise<number> {
+  const opened = openSinkDatabase("skip-event", "move past its refused event", args, io);
+  if (opened === undefined) {
+    return exitFailure;
+  }
+  const { db, sink } = opened;
+  try {
+    const skip = skipEvent(createStore(db), sink);
+    switch (skip.outcome) {
+      case "skipped":
+        io.stdout.write(
+          `Moved the ${sink} sink past sequence ${skip.seq} (event ${skip.uid}), which its ` +
+            "destination refused, so it may not reach the destination. The next start of " +
+            "agention serve resumes the sink from the event after.\n",
+        );
+        return exitOK;
+      case "skipped_already":
+        throw new UsageError(
+          `the ${sink} sink is already past sequence ${skip.seq}, the event its destination ` +
+            "refused; the next start of agention serve resumes it; nothing was changed",
+        );
+      case "no_single_event":
+        throw new UsageError(
+          `the ${sink} sink is paused by an HTTP ${skip.status} that named no single event to ` +
+            `skip: ${refusedSinkFix(skip.status)}; nothing was changed`,
+        );
+      case "not_paused":
+        throw new UsageError(
+          `the ${sink} sink is not paused, so no event to skip; nothing was changed`,
+        );
+    }
   } finally {
     db.close();
   }

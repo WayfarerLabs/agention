@@ -1165,6 +1165,26 @@ what to correct, and how far behind it is, then again every 15 minutes, and Sett
 the sink resumes where it stopped. A restart without the correction sends the refused batch once
 more and pauses again.
 
+A destination can also refuse one event for good, such as with a `413` for an event larger than it
+takes even alone, or a `400` or `422` for something in that event, and a restart sends that event
+first again. When the refused request held that event alone, and the refusal can be about it (a
+`400`, `413`, or `422`), standard error names its sequence and `agention audit skip-event`. Once you
+are sure the destination will never take that event, move the sink past it, with the server running
+or not, **before** you restart the server. A restart sends the event with the events behind it: a
+`413` halves its way back to the one event and pauses on it again, but a `400` or `422` refuses the
+whole request, and a refusal of several events names none to skip, so the command can no longer
+help.
+
+```bash
+agention audit skip-event --data ~/.local/share/agention otlp
+```
+
+The sink no longer sends that event; the database keeps it, as it does every event, until retention
+removes it. The skip records an event of its own, naming the sink and the event skipped, which the
+destination receives once the sink resumes, so its copy says where the gap is. The command skips one
+event, and only the one the sink is paused on: for a sink not paused, or one paused by a refusal
+that names no single event, it changes nothing and says what to correct.
+
 A collector on the same machine is the usual destination: it forwards what Agention sends to
 protocols the server does not speak. The recipes below run the
 [OpenTelemetry Collector](https://opentelemetry.io/docs/collector/) Contrib distribution, or
@@ -1323,7 +1343,7 @@ database keeps ([Retention](#retention)). For anything older, and for evidence
 ([What the log proves](#what-the-log-proves)), consult the copies the sinks configured deliver, to
 the files in `--audit-dir`, standard output, or an OTLP destination; the section says so first,
 naming the sinks configured. Each copy holds only what was accepted and is still kept there: an OTLP
-destination can reject events for good in a partial success
+destination can reject events for good in a partial success, or be skipped past an event it refused
 ([Sending over OTLP](#sending-over-otlp)), so a sink shown up to date can still have gaps; and each
 copy lasts only as long as its destination keeps it, the files only for `--audit-keep-days`, so
 raise that, or have a collector carry them off, for as long as you need the record. The files are
@@ -1333,11 +1353,12 @@ JSON lines, which most tools read as they are, such as DuckDB's
 Under **Delivery** it shows how each sink is delivering the log: how many events it is behind and
 since when, when it last delivered, and, while it fails, since when and the error's code, such as
 `ENOSPC` for a full disk, or the HTTP status its destination answered. A sink whose destination
-refused a delivery for good shows as **Paused**, with the status and what to correct
-([Sending over OTLP](#sending-over-otlp)). A sink no longer configured that still keeps its place in
-the log says so, with the last failure it had, if any, and the `agention audit forget-sink` command
-that lets it go. Under **Events** follows the log itself, a table of one row to an event, newest
-first, 50 events at a time.
+refused a delivery for good shows as **Paused**, with the status and what to correct, and for a
+`400`, `413`, or `422`, to run `agention audit skip-event` before restarting if standard error names
+it ([Sending over OTLP](#sending-over-otlp)). A sink no longer configured that still keeps its place
+in the log says so, with the last failure it had, if any, and the `agention audit forget-sink`
+command that lets it go. Under **Events** follows the log itself, a table of one row to an event,
+newest first, 50 events at a time.
 
 Each row gives the event's time, its action, whether it succeeded or failed, and the credential that
 made it; on a phone the credential moves into the opened row. Its action opens the row onto when
@@ -1595,5 +1616,6 @@ registered.
 | `agention passkey-link`      | Prints a one-time link to register or replace the operator's passkeys  |
 | `agention backup`            | Writes a consistent copy of the database, while the server runs or not |
 | `agention audit forget-sink` | Removes an audit sink's place, so retention no longer waits for it     |
+| `agention audit skip-event`  | Moves a paused OTLP sink past the one event its destination refused    |
 
 Every command takes `--help`.

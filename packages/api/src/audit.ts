@@ -132,6 +132,19 @@ export function refusedSinkFix(status: number): string {
   return `${what}, then restart the server, which resumes the sink where it stopped`;
 }
 
+// The refusals that can be about the events a request held: their content
+// (400, 422) or their size (413). Any other, such as of the sink's
+// credentials or address, or a redirect, no event can cure.
+const eventRefusals: ReadonlySet<number> = new Set([400, 413, 422]);
+
+// aboutTheEvents says whether a refusal with status can be about the events
+// the request held. Only such a refusal of a single event names that event
+// for agention audit skip-event, which the server's stderr line says and
+// Settings tells the operator to look for.
+export function aboutTheEvents(status: number): boolean {
+  return eventRefusals.has(status);
+}
+
 export const auditSink = z.object({
   kind: auditSinkKind,
   configured: z.boolean().describe("whether this server delivers to it"),

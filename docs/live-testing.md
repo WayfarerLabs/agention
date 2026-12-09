@@ -55,9 +55,15 @@ disagreement is the finding.
   good, such as its `bearertokenauth` refusing a wrong token with `401`, pausing the sink after one
   request, named on standard error with what to correct and again 15 minutes later, Settings showing
   it as Paused with the status, and a restart with the token corrected resuming it with nothing
-  lost; a URL the rule refuses, and a malformed header, refusing the start by naming the option or
-  the variable and never printing the value; and neither the URL nor a header in any stderr line,
-  Settings, or `GET /api/audit/sinks` (`docs/operator-guide.md` "Sending over OTLP").
+  lost; a Collector refusing one event for good, such as one whose request size limit an event
+  exceeds alone, which it answers with `400`, pausing the sink with that event's sequence and
+  `agention audit skip-event` named only when that event went out alone, as the sole event behind or
+  once a `413` halved its way to it, the command run before any restart moving past it and recording
+  its own event, a second run changing nothing, and the next start resuming from the event after,
+  while a restart before the skip sends the event with those behind it and names none to skip; a URL
+  the rule refuses, and a malformed header, refusing the start by naming the option or the variable
+  and never printing the value; and neither the URL nor a header in any stderr line, Settings, or
+  `GET /api/audit/sinks` (`docs/operator-guide.md` "Sending over OTLP").
 - **HTTP API** through the real listener: a session's signed requests on the general API (key-signed
   tokens) and the web mount (passkey session and CSRF). The token cases: no token, a signature by
   another key than the one it names, an unknown key, another audience (refused naming the general
@@ -479,7 +485,8 @@ On top of the method's failure classes, look for:
   change; an event naming another credential than the one that made the write; a message's or an
   answer's text, a title, a file name, a push subscription's endpoint or keys, or any secret in a
   line or a stderr message; an event delivered out of order, or lost across a restart, a failing
-  sink or a paused one; the OTLP sink's URL or headers anywhere but its requests.
+  sink or a paused one, but the one `agention audit skip-event` moved a sink past; the OTLP sink's
+  URL or headers anywhere but its requests.
 - **Environment masking**: the session name variables, `AGENTION_` and `AGENTWORKS_`, present,
   absent, empty or mixed, a different umask, clock skew between bridge and server,
   `NODE_TLS_REJECT_UNAUTHORIZED=0` in the bridge's environment.

@@ -251,6 +251,28 @@ describe("audit sinks", () => {
     }
   });
 
+  it("keep the one event a destination refused only with a refusal, never behind the cursor", () => {
+    sink(5);
+    const set = (errorClass: string | null, status: number | null, refused: number | null) =>
+      database
+        .prepare(
+          `UPDATE audit_sinks SET failing_since = ?, error_class = ?, error_status = ?,
+             refused_seq = ?`,
+        )
+        .run(errorClass === null ? null : 1, errorClass, status, refused);
+    set("refused", 413, 6);
+    set("refused", 413, 5);
+    set("refused", 400, null);
+    set(null, null, null);
+    for (const [errorClass, status, refused] of [
+      [null, null, 6],
+      ["retryable", 503, 6],
+      ["refused", 413, 4],
+    ] as const) {
+      expect(() => set(errorClass, status, refused), `${errorClass} ${refused}`).toThrow(/CHECK/);
+    }
+  });
+
   it("keep each sink's cursor and failure from an earlier release, the failure as retryable", () => {
     database.close();
     const file = path.join(root, "earlier.db");

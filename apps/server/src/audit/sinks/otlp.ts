@@ -205,7 +205,7 @@ export class OtlpSink implements Sink {
               };
         case "paused":
           if ("status" in answer) {
-            return { outcome: "paused", status: answer.status };
+            return { outcome: "paused", status: answer.status, refused: sending.length };
           }
           throw new Error("only an answered status pauses a sink");
       }

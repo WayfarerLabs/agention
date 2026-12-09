@@ -118,28 +118,38 @@ describe("the audit log in Settings", () => {
     expect(stdout?.textContent).toMatch(/Up to date/);
   });
 
-  it("shows a sink its destination refused as paused, with its status and what to correct", async () => {
-    serve(() => [], {
-      sinks: [
-        {
-          kind: "otlp",
-          configured: true,
-          delivered_seq: 5,
-          behind: 2,
-          oldest_undelivered: time,
-          failing_since: time,
-          error_class: "refused",
-          error_status: 401,
-        },
-      ],
-    });
-    await open();
-    const otlp = (
-      await within(section()).findByRole("heading", { name: "OpenTelemetry (OTLP)" })
-    ).closest("li");
-    expect(otlp?.querySelector(".tags .danger")?.textContent).toContain("401");
-    expect(otlp?.querySelector(".hint")?.textContent).toContain(refusedSinkFix(401));
-  });
+  it.each([
+    [401, false],
+    [413, true],
+  ])(
+    "shows a sink an HTTP %i paused, with what to correct, and skip-event to run first: %s",
+    async (status, skip) => {
+      serve(() => [], {
+        sinks: [
+          {
+            kind: "otlp",
+            configured: true,
+            delivered_seq: 5,
+            behind: 2,
+            oldest_undelivered: time,
+            failing_since: time,
+            error_class: "refused",
+            error_status: status,
+          },
+        ],
+      });
+      await open();
+      const otlp = (
+        await within(section()).findByRole("heading", { name: "OpenTelemetry (OTLP)" })
+      ).closest("li");
+      expect(otlp?.querySelector(".tags .danger")?.textContent).toContain(String(status));
+      const hint = otlp?.querySelector(".hint");
+      expect(hint?.textContent).toContain(refusedSinkFix(status));
+      expect(hint?.querySelector("code")?.textContent).toBe(
+        skip ? "agention audit skip-event" : undefined,
+      );
+    },
+  );
 
   it("gives a refused sink no longer configured no advice to resume it", async () => {
     serve(() => [], {
