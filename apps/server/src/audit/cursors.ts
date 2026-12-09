@@ -28,19 +28,19 @@ export const maxBatchBytes = 1024 * 1024;
 export function openCursor(store: Store, kind: SinkKind): number {
   const { db } = store;
   return db.transaction(() => {
-    const held = db.prepare("SELECT delivered_seq FROM audit_sinks WHERE name = ?").get(kind) as
-      { delivered_seq: number } | undefined;
+    const held = db.one<{ delivered_seq: number }>(
+      "SELECT delivered_seq FROM audit_sinks WHERE name = ?",
+      kind,
+    );
     if (held !== undefined) {
       return held.delivered_seq;
     }
-    const { start } = db
-      .prepare(
-        `SELECT coalesce(
-           (SELECT min(seq) - 1 FROM audit_events),
-           (SELECT seq FROM sqlite_sequence WHERE name = 'audit_events'),
-           0) AS start`,
-      )
-      .get() as { start: number };
+    const { start } = db.mustOne<{ start: number }>(
+      `SELECT coalesce(
+         (SELECT min(seq) - 1 FROM audit_events),
+         (SELECT seq FROM sqlite_sequence WHERE name = 'audit_events'),
+         0) AS start`,
+    );
     db.prepare("INSERT INTO audit_sinks (name, delivered_seq, created_at) VALUES (?, ?, ?)").run(
       kind,
       start,
@@ -76,12 +76,12 @@ export const openEndQuery = `SELECT min(open_until) AS ends
 export function readBatch(store: Store, delivered: number): AuditRecord[] {
   const { db } = store;
   return db.transaction(() => {
-    const rows = db.prepare(batchQuery).all({ delivered, now: store.clock() }) as {
+    const rows = db.all<{
       seq: number;
       uid: string;
       time: number;
       event: string;
-    }[];
+    }>(batchQuery, { delivered, now: store.clock() });
     const batch: AuditRecord[] = [];
     let bytes = 0;
     for (const row of rows) {
@@ -107,10 +107,11 @@ export function readBatch(store: Store, delivered: number): AuditRecord[] {
 // deliverable to that sink.
 export function nextOpenEnd(store: Store, delivered: number): number | undefined {
   const { db } = store;
-  return db.transaction(() => {
-    const row = db.prepare(openEndQuery).get({ delivered, now: store.clock() }) as {
-      ends: number | null;
-    };
+  return db.readTransaction(() => {
+    const row = db.mustOne<{ ends: number | null }>(openEndQuery, {
+      delivered,
+      now: store.clock(),
+    });
     return row.ends ?? undefined;
   });
 }
@@ -144,13 +145,11 @@ export function noteSinkFailure(
   code: string | undefined,
 ): number | undefined {
   return store.db.transaction(() => {
-    const row = store.db
-      .prepare(
-        `UPDATE audit_sinks SET failing_since = coalesce(failing_since, :now), error_code = :code
-         WHERE name = :kind RETURNING failing_since`,
-      )
-      .get({ now: store.clock(), code: code ?? null, kind }) as
-      { failing_since: number } | undefined;
+    const row = store.db.one<{ failing_since: number }>(
+      `UPDATE audit_sinks SET failing_since = coalesce(failing_since, :now), error_code = :code
+       WHERE name = :kind RETURNING failing_since`,
+      { now: store.clock(), code: code ?? null, kind },
+    );
     return row?.failing_since;
   });
 }
@@ -172,10 +171,11 @@ export interface Lag {
 
 export function lagOf(store: Store, delivered: number): Lag {
   const { db } = store;
-  return db.transaction(() => {
-    const row = db
-      .prepare("SELECT count(*) AS behind, min(time) AS oldest FROM audit_events WHERE seq > ?")
-      .get(delivered) as { behind: number; oldest: number | null };
+  return db.readTransaction(() => {
+    const row = db.mustOne<{ behind: number; oldest: number | null }>(
+      "SELECT count(*) AS behind, min(time) AS oldest FROM audit_events WHERE seq > ?",
+      delivered,
+    );
     return { behind: row.behind, oldest: row.oldest ?? undefined };
   });
 }
@@ -183,13 +183,12 @@ export function lagOf(store: Store, delivered: number): Lag {
 // cursorsOf lists every cursor the database holds, by kind.
 export function cursorsOf(store: Store): { kind: SinkKind; delivered: number }[] {
   const { db } = store;
-  return db.transaction(() =>
-    (
-      db.prepare("SELECT name, delivered_seq FROM audit_sinks ORDER BY name").all() as {
-        name: SinkKind;
-        delivered_seq: number;
-      }[]
-    ).map((row) => ({ kind: row.name, delivered: row.delivered_seq })),
+  return db.readTransaction(() =>
+    db
+      .all<{ name: SinkKind; delivered_seq: number }>(
+        "SELECT name, delivered_seq FROM audit_sinks ORDER BY name",
+      )
+      .map((row) => ({ kind: row.name, delivered: row.delivered_seq })),
   );
 }
 
@@ -200,9 +199,10 @@ export function cursorsOf(store: Store): { kind: SinkKind; delivered: number }[]
 export function forgetSink(store: Store, kind: SinkKind): number | undefined {
   const { db } = store;
   return db.transaction(() => {
-    const forgotten = db
-      .prepare("DELETE FROM audit_sinks WHERE name = ? RETURNING delivered_seq")
-      .get(kind) as { delivered_seq: number } | undefined;
+    const forgotten = db.one<{ delivered_seq: number }>(
+      "DELETE FROM audit_sinks WHERE name = ? RETURNING delivered_seq",
+      kind,
+    );
     if (forgotten === undefined) {
       return undefined;
     }

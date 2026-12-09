@@ -12,17 +12,16 @@ import { liveSessionsOf } from "./browser-sessions.ts";
 // to a recent sign-in, as adding one is.
 
 function listOf(db: Database, identity: Identity, now: number): PasskeyList {
-  const rows = db
-    .prepare(
-      `SELECT id, name, created_at, last_used_at FROM passkeys
-       WHERE person_id = ? ORDER BY created_at, id`,
-    )
-    .all(ownPerson(db, identity)) as {
+  const rows = db.all<{
     id: number;
     name: string;
     created_at: number;
     last_used_at: number | null;
-  }[];
+  }>(
+    `SELECT id, name, created_at, last_used_at FROM passkeys
+     WHERE person_id = ? ORDER BY created_at, id`,
+    ownPerson(db, identity),
+  );
   return {
     passkeys: rows.map((row) => ({
       id: row.id,
@@ -38,7 +37,7 @@ function listOf(db: Database, identity: Identity, now: number): PasskeyList {
 // listPasskeys lists the operator's passkeys, oldest first.
 export function listPasskeys(store: Store, identity: Identity): PasskeyList {
   const { db } = store;
-  return db.transaction(() => {
+  return db.readTransaction(() => {
     const now = store.clock();
     authorizeScope(db, identity, "passkeys:read", now);
     return listOf(db, identity, now);
@@ -51,9 +50,11 @@ export function renamePasskey(store: Store, identity: Identity, id: number, name
   return db.transaction(() => {
     const now = store.clock();
     authorizeScope(db, identity, "passkeys:write", now);
-    const previous = db
-      .prepare("SELECT name FROM passkeys WHERE id = ? AND person_id = ?")
-      .get(id, ownPerson(db, identity)) as { name: string } | undefined;
+    const previous = db.one<{ name: string }>(
+      "SELECT name FROM passkeys WHERE id = ? AND person_id = ?",
+      id,
+      ownPerson(db, identity),
+    );
     if (previous === undefined) {
       throw notFound("id");
     }
@@ -78,9 +79,10 @@ export function removePasskey(store: Store, identity: Identity, id: number): Pas
       const now = store.clock();
       authorizeCall(db, identity, { group: "general", name: "removePasskey" }, now);
       authorizeScope(db, identity, "passkeys:write", now);
-      const held = db
-        .prepare("SELECT id, name FROM passkeys WHERE person_id = ?")
-        .all(ownPerson(db, identity)) as { id: number; name: string }[];
+      const held = db.all<{ id: number; name: string }>(
+        "SELECT id, name FROM passkeys WHERE person_id = ?",
+        ownPerson(db, identity),
+      );
       const passkey = held.find((row) => row.id === id);
       if (passkey === undefined) {
         throw notFound("id");

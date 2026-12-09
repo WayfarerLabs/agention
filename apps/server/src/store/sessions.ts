@@ -62,12 +62,11 @@ interface UpdateRow extends Status {
 
 // The latest entry of a session's log, found through the primary key.
 function latestUpdate(db: Database, sessionId: number): UpdateRow | undefined {
-  return db
-    .prepare(
-      `SELECT seq, state, outcome, title, goal, percent, note, inferred, created_at
-       FROM session_updates WHERE session_id = ? ORDER BY seq DESC LIMIT 1`,
-    )
-    .get(sessionId) as unknown as UpdateRow | undefined;
+  return db.one<UpdateRow>(
+    `SELECT seq, state, outcome, title, goal, percent, note, inferred, created_at
+     FROM session_updates WHERE session_id = ? ORDER BY seq DESC LIMIT 1`,
+    sessionId,
+  );
 }
 
 // merged applies an update to the current status, which is undefined before
@@ -281,9 +280,11 @@ function authorizeLogReader(
 
 // readMarkOf reads how far an actor has read a session's log.
 function readMarkOf(db: Database, actor: number, sessionId: number): number {
-  const row = db
-    .prepare("SELECT read_seq FROM session_marks WHERE actor_id = ? AND session_id = ?")
-    .get(actor, sessionId) as { read_seq: number } | undefined;
+  const row = db.one<{ read_seq: number }>(
+    "SELECT read_seq FROM session_marks WHERE actor_id = ? AND session_id = ?",
+    actor,
+    sessionId,
+  );
   return row?.read_seq ?? 0;
 }
 
@@ -296,19 +297,18 @@ export function sessionLog(
   query: SessionLogQuery,
 ): SessionLog {
   const { db } = store;
-  return db.transaction(() => {
+  return db.readTransaction(() => {
     const sessionId = authorizeLogReader(db, identity, "sessions:read", target, store.clock());
-    const rows = db
-      .prepare(
-        `SELECT seq, state, outcome, title, goal, percent, note, inferred, created_at
-         FROM session_updates WHERE session_id = :session AND (:before IS NULL OR seq < :before)
-         ORDER BY seq DESC LIMIT :limit`,
-      )
-      .all({
+    const rows = db.all<UpdateRow>(
+      `SELECT seq, state, outcome, title, goal, percent, note, inferred, created_at
+       FROM session_updates WHERE session_id = :session AND (:before IS NULL OR seq < :before)
+       ORDER BY seq DESC LIMIT :limit`,
+      {
         session: sessionId,
         before: query.before ?? null,
         limit: query.limit,
-      }) as unknown as UpdateRow[];
+      },
+    );
     return {
       updates: rows.map(toUpdate),
       read_through: readMarkOf(db, identity.actor, sessionId),
@@ -330,14 +330,15 @@ export function readSessionLog(
     if (input.through > (latestUpdate(db, sessionId)?.seq ?? 0)) {
       throw invalidInput("through", "is beyond the session's latest update");
     }
-    const { read_seq: readThrough } = db
-      .prepare(
-        `INSERT INTO session_marks (actor_id, session_id, read_seq) VALUES (?, ?, ?)
-         ON CONFLICT (actor_id, session_id) DO UPDATE
-           SET read_seq = max(read_seq, excluded.read_seq)
-         RETURNING read_seq`,
-      )
-      .get(identity.actor, sessionId, input.through) as { read_seq: number };
+    const { read_seq: readThrough } = db.mustOne<{ read_seq: number }>(
+      `INSERT INTO session_marks (actor_id, session_id, read_seq) VALUES (?, ?, ?)
+       ON CONFLICT (actor_id, session_id) DO UPDATE
+         SET read_seq = max(read_seq, excluded.read_seq)
+       RETURNING read_seq`,
+      identity.actor,
+      sessionId,
+      input.through,
+    );
     return { read_through: readThrough };
   });
 }
@@ -401,57 +402,53 @@ function summarizer(
 ): (row: SessionRow) => SessionSummary {
   const sessionIds = JSON.stringify(sessions.map((session) => session.id));
   const registrations = groupBy(
-    db
-      .prepare(
-        `SELECT id, public_key, session_id FROM registrations
-         WHERE status = 'approved' AND session_id IN (SELECT value FROM json_each(?))
-         ORDER BY id`,
-      )
-      .all(sessionIds) as { id: number; public_key: PublicKey; session_id: number }[],
+    db.all<{ id: number; public_key: PublicKey; session_id: number }>(
+      `SELECT id, public_key, session_id FROM registrations
+       WHERE status = 'approved' AND session_id IN (SELECT value FROM json_each(?))
+       ORDER BY id`,
+      sessionIds,
+    ),
     (registration) => registration.session_id,
   );
   const threads = new Map(
-    (
-      db
-        .prepare(
-          `${threadsSeen("t.session_id IN (SELECT value FROM json_each(:session_ids))")}
-           SELECT session_id, count(*) AS total, count(*) FILTER (WHERE unread > 0) AS unread,
-             count(*) FILTER (WHERE stranded) AS stranded,
-             count(*) FILTER (WHERE settled) AS settled
-           FROM seen WHERE NOT archived GROUP BY session_id`,
-        )
-        .all({ ...viewing, session_ids: sessionIds }) as {
+    db
+      .all<{
         session_id: number;
         total: number;
         unread: number;
         stranded: number;
         settled: number;
-      }[]
-    ).map(({ session_id, ...counts }) => [session_id, counts]),
+      }>(
+        `${threadsSeen("t.session_id IN (SELECT value FROM json_each(:session_ids))")}
+         SELECT session_id, count(*) AS total, count(*) FILTER (WHERE unread > 0) AS unread,
+           count(*) FILTER (WHERE stranded) AS stranded,
+           count(*) FILTER (WHERE settled) AS settled
+         FROM seen WHERE NOT archived GROUP BY session_id`,
+        { ...viewing, session_ids: sessionIds },
+      )
+      .map(({ session_id, ...counts }) => [session_id, counts]),
   );
   const asks = new Map(
-    (
-      db
-        .prepare(
-          `SELECT t.session_id, count(*) AS count,
-             count(*) FILTER (WHERE a.impact = 'blocking') AS blocking_count
-           FROM open_asks a JOIN threads t ON t.id = a.thread_id
-           WHERE t.session_id IN (SELECT value FROM json_each(?))
-           GROUP BY t.session_id`,
-        )
-        .all(sessionIds) as { session_id: number; count: number; blocking_count: number }[]
-    ).map((row) => [row.session_id, { count: row.count, blocking_count: row.blocking_count }]),
+    db
+      .all<{ session_id: number; count: number; blocking_count: number }>(
+        `SELECT t.session_id, count(*) AS count,
+           count(*) FILTER (WHERE a.impact = 'blocking') AS blocking_count
+         FROM open_asks a JOIN threads t ON t.id = a.thread_id
+         WHERE t.session_id IN (SELECT value FROM json_each(?))
+         GROUP BY t.session_id`,
+        sessionIds,
+      )
+      .map((row) => [row.session_id, { count: row.count, blocking_count: row.blocking_count }]),
   );
   const groups = new Map(
-    (
-      db
-        .prepare(
-          `SELECT m.session_id, g.id, g.name
-           FROM session_group_members m JOIN session_groups g ON g.id = m.group_id
-           WHERE m.session_id IN (SELECT value FROM json_each(?))`,
-        )
-        .all(sessionIds) as { session_id: number; id: number; name: string }[]
-    ).map((row) => [row.session_id, { id: row.id, name: row.name }]),
+    db
+      .all<{ session_id: number; id: number; name: string }>(
+        `SELECT m.session_id, g.id, g.name
+         FROM session_group_members m JOIN session_groups g ON g.id = m.group_id
+         WHERE m.session_id IN (SELECT value FROM json_each(?))`,
+        sessionIds,
+      )
+      .map((row) => [row.session_id, { id: row.id, name: row.name }]),
   );
   const sessionTags = tagsOf(db, "session_tags", "session_id", sessionIds);
   return (row: SessionRow): SessionSummary => ({
@@ -499,35 +496,33 @@ export function listSessions(store: Store, identity: Identity, query: SessionsQu
     query.cursor === undefined
       ? undefined
       : decodeCursor("sessions", query.cursor, ["string"], "cursor");
-  return db.transaction(() => {
+  return db.readTransaction(() => {
     const now = store.clock();
     authorizeScope(db, identity, "sessions:read", now);
     const viewing = viewerAndCutoff(store, identity.actor, now);
-    const agents = db
-      .prepare(
-        `SELECT id, name FROM agents WHERE :after = 0 OR name > :agent ORDER BY name LIMIT :limit`,
-      )
-      .all({
+    const agents = db.all<{ id: number; name: string }>(
+      `SELECT id, name FROM agents WHERE :after = 0 OR name > :agent ORDER BY name LIMIT :limit`,
+      {
         after: position === undefined ? 0 : 1,
         agent: position?.[0] ?? "",
         limit: query.limit + 1,
-      }) as { id: number; name: string }[];
+      },
+    );
     const page = pageOf(agents, query.limit);
-    const sessions = db
-      .prepare(
-        `SELECT * FROM (
-           SELECT ${sessionColumns},
-             row_number() OVER (PARTITION BY s.agent_id ORDER BY ${sessionOrder}) AS place
-           ${sessionSources}
-           WHERE s.agent_id IN (SELECT value FROM json_each(:agents))
-         )
-         WHERE place <= :listed ORDER BY agent_id, place`,
-      )
-      .all({
+    const sessions = db.all<SessionRow>(
+      `SELECT * FROM (
+         SELECT ${sessionColumns},
+           row_number() OVER (PARTITION BY s.agent_id ORDER BY ${sessionOrder}) AS place
+         ${sessionSources}
+         WHERE s.agent_id IN (SELECT value FROM json_each(:agents))
+       )
+       WHERE place <= :listed ORDER BY agent_id, place`,
+      {
         ...viewing,
         agents: JSON.stringify(page.rows.map((agent) => agent.id)),
         listed: maxListed + 1,
-      }) as unknown as SessionRow[];
+      },
+    );
     const toSummary = summarizer(db, viewing, sessions);
     const agentTags = tagsOf(
       db,
@@ -561,13 +556,14 @@ export function getSession(
   target: SessionTarget,
 ): SessionSummary {
   const { db } = store;
-  return db.transaction(() => {
+  return db.readTransaction(() => {
     const now = store.clock();
     const sessionId = authorizeSession(db, identity, "sessions:read", target, now);
     const viewing = viewerAndCutoff(store, identity.actor, now);
-    const row = db
-      .prepare(`SELECT ${sessionColumns} ${sessionSources} WHERE s.id = :session`)
-      .get({ ...viewing, session: sessionId }) as unknown as SessionRow;
+    const row = db.mustOne<SessionRow>(
+      `SELECT ${sessionColumns} ${sessionSources} WHERE s.id = :session`,
+      { ...viewing, session: sessionId },
+    );
     return summarizer(db, viewing, [row])(row);
   });
 }
@@ -580,12 +576,11 @@ function tagsOf(
   column: "agent_id" | "session_id",
   ids: string,
 ): Map<number, string[]> {
-  const rows = db
-    .prepare(
-      `SELECT ${column} AS owner, name FROM ${table}
-       WHERE ${column} IN (SELECT value FROM json_each(?)) ORDER BY name`,
-    )
-    .all(ids) as { owner: number; name: string }[];
+  const rows = db.all<{ owner: number; name: string }>(
+    `SELECT ${column} AS owner, name FROM ${table}
+     WHERE ${column} IN (SELECT value FROM json_each(?)) ORDER BY name`,
+    ids,
+  );
   return new Map(
     [...groupBy(rows, (row) => row.owner)].map(([owner, held]) => [
       owner,

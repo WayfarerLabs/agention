@@ -38,24 +38,24 @@ export function pollThreads(
   limit: number,
 ): { sessionId: number; result: WaitResult } {
   const { db } = store;
-  return db.transaction(() => {
+  return db.readTransaction(() => {
     const now = store.clock();
     const sessionId = authorizeSession(db, identity, "threads:read", target, now);
-    const { last_pos: latest } = db
-      .prepare("SELECT last_pos FROM sessions WHERE id = ?")
-      .get(sessionId) as { last_pos: number };
-    const rows = db
-      .prepare(
-        `${threadsSeen(inSession(identity))}
-         SELECT * FROM seen WHERE unread > 0 AND latest_pos > :since
-         ORDER BY latest_pos LIMIT :limit`,
-      )
-      .all({
+    const { last_pos: latest } = db.mustOne<{ last_pos: number }>(
+      "SELECT last_pos FROM sessions WHERE id = ?",
+      sessionId,
+    );
+    const rows = db.all<ThreadRow>(
+      `${threadsSeen(inSession(identity))}
+       SELECT * FROM seen WHERE unread > 0 AND latest_pos > :since
+       ORDER BY latest_pos LIMIT :limit`,
+      {
         session_id: sessionId,
         since: since > latest ? 0 : since,
         limit: limit + 1,
         ...viewerAndCutoff(store, identity.actor, now),
-      }) as unknown as ThreadRow[];
+      },
+    );
     const page = pageOf(rows, limit);
     const last = page.rows.at(-1);
     const covered = page.more && last !== undefined ? last.latest_pos : latest;
@@ -149,28 +149,27 @@ export function pollEverySession(
   limit: number,
 ): { result: OperatorWaitResult; expiresAt: number | undefined } {
   const { db } = store;
-  return db.transaction(() => {
+  return db.readTransaction(() => {
     const now = store.clock();
     const expiresAt = authorizeScope(db, identity, "threads:read", now);
     const latest = latestPosition(db);
     // Positions only grow, so a thread holds a message past since exactly when
     // its latest message is past it, and the scope reads only the newer ones.
-    const rows = db
-      .prepare(
-        `${threadsSeen(
-          `${reached} AND t.id IN (SELECT thread_id FROM message_positions WHERE pos > :since)`,
-        )}
-         SELECT seen.*, p.pos AS position FROM seen
-         JOIN message_positions p ON p.thread_id = seen.id AND p.seq = seen.last_seq
-         WHERE seen.unread > 0
-         ORDER BY p.pos LIMIT :limit`,
-      )
-      .all({
+    const rows = db.all<ThreadRow & { position: number }>(
+      `${threadsSeen(
+        `${reached} AND t.id IN (SELECT thread_id FROM message_positions WHERE pos > :since)`,
+      )}
+       SELECT seen.*, p.pos AS position FROM seen
+       JOIN message_positions p ON p.thread_id = seen.id AND p.seq = seen.last_seq
+       WHERE seen.unread > 0
+       ORDER BY p.pos LIMIT :limit`,
+      {
         since: since > latest ? 0 : since,
         limit: limit + 1,
         ...sessionScope(identity),
         ...viewerAndCutoff(store, identity.actor, now),
-      }) as unknown as (ThreadRow & { position: number })[];
+      },
+    );
     const page = pageOf(rows, limit);
     const last = page.rows.at(-1);
     const covered = page.more && last !== undefined ? last.position : latest;

@@ -1,5 +1,5 @@
 import {
-  agentMessageSendInput,
+  messageSendInput,
   formatTimestamp,
   sessionLogQuery,
   sessionsQuery,
@@ -269,7 +269,7 @@ describe("a write that reports the status", () => {
           fixture.store,
           agent.identity,
           target(),
-          agentMessageSendInput.parse({
+          messageSendInput.parse({
             request_id: requestId,
             seen_through: 1,
             text: "Over to you.",

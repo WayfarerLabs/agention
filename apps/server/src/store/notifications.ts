@@ -66,23 +66,19 @@ export function readNotifications(
   publicKey: string,
 ): NotificationsState {
   const { db } = store;
-  return db.transaction(() => {
+  return db.readTransaction(() => {
     const now = store.clock();
     authorizeScope(db, identity, "notifications:read", now);
     const current = browserSessionOf(identity)?.id;
-    const devices = (
-      db
-        .prepare(
-          `SELECT id, label, session_id, created_at, accepted_at FROM push_subscriptions
-           ORDER BY id`,
-        )
-        .all() as unknown as DeviceRow[]
-    ).map((row) => deviceOf(row, current));
-    const notifying = (
-      db.prepare("SELECT id FROM saved_views WHERE notifies = 1 ORDER BY id").all() as {
-        id: number;
-      }[]
-    ).map((row) => row.id);
+    const devices = db
+      .all<DeviceRow>(
+        `SELECT id, label, session_id, created_at, accepted_at FROM push_subscriptions
+         ORDER BY id`,
+      )
+      .map((row) => deviceOf(row, current));
+    const notifying = db
+      .all<{ id: number }>("SELECT id FROM saved_views WHERE notifies = 1 ORDER BY id")
+      .map((row) => row.id);
     return {
       public_key: publicKey,
       recent: signedInRecently(identity, now),
@@ -100,8 +96,10 @@ export function notifyView(store: Store, identity: Identity, id: number): void {
   db.transaction(() => {
     const now = store.clock();
     authorizeScope(db, identity, "notifications:write", now);
-    const row = db.prepare("SELECT name, view, notifies FROM saved_views WHERE id = ?").get(id) as
-      { name: string; view: string; notifies: number } | undefined;
+    const row = db.one<{ name: string; view: string; notifies: number }>(
+      "SELECT name, view, notifies FROM saved_views WHERE id = ?",
+      id,
+    );
     if (row === undefined) {
       throw notFound("view");
     }
@@ -127,8 +125,10 @@ export function stopNotifying(store: Store, identity: Identity, id: number): voi
   db.transaction(() => {
     const now = store.clock();
     authorizeScope(db, identity, "notifications:write", now);
-    const row = db.prepare("SELECT name, notifies FROM saved_views WHERE id = ?").get(id) as
-      { name: string; notifies: number } | undefined;
+    const row = db.one<{ name: string; notifies: number }>(
+      "SELECT name, notifies FROM saved_views WHERE id = ?",
+      id,
+    );
     if (row === undefined) {
       throw notFound("id");
     }
@@ -160,12 +160,11 @@ const deviceOf = (row: DeviceRow, current: string | undefined): PushDevice => ({
 // readDevice reads a device as Settings list it.
 const readDevice = (db: Database, id: number, current: string): PushDevice =>
   deviceOf(
-    db
-      .prepare(
-        `SELECT id, label, session_id, created_at, accepted_at FROM push_subscriptions
-         WHERE id = ?`,
-      )
-      .get(id) as unknown as DeviceRow,
+    db.mustOne<DeviceRow>(
+      `SELECT id, label, session_id, created_at, accepted_at FROM push_subscriptions
+       WHERE id = ?`,
+      id,
+    ),
     current,
   );
 
@@ -230,12 +229,11 @@ interface HeldRow {
 }
 
 const heldRow = (db: Database, endpoint: string) =>
-  db
-    .prepare(
-      `SELECT id, p256dh, auth, label, can_close, passkey_id, session_id FROM push_subscriptions
-       WHERE endpoint = ?`,
-    )
-    .get(endpoint) as HeldRow | undefined;
+  db.one<HeldRow>(
+    `SELECT id, p256dh, auth, label, can_close, passkey_id, session_id FROM push_subscriptions
+     WHERE endpoint = ?`,
+    endpoint,
+  );
 
 // updateHeld brings a held subscription up to date: the keys, label and
 // worker's ability the device sent, and the browser session and passkey now
@@ -251,11 +249,13 @@ function updateHeld(
   session: BrowserSessionCredential,
 ): PushDeviceResult {
   const { db } = store;
-  const replaced = (
-    db
-      .prepare("DELETE FROM push_subscriptions WHERE session_id = ? AND id <> ? RETURNING id")
-      .all(session.id, held.id) as { id: number }[]
-  ).map((row) => row.id);
+  const replaced = db
+    .all<{ id: number }>(
+      "DELETE FROM push_subscriptions WHERE session_id = ? AND id <> ? RETURNING id",
+      session.id,
+      held.id,
+    )
+    .map((row) => row.id);
   const changed =
     replaced.length > 0 ||
     !subscription.p256dh.equals(held.p256dh) ||
@@ -305,35 +305,33 @@ export function turnOnDevice(
     if (held !== undefined) {
       return updateHeld(store, identity, now, held, subscription, session);
     }
-    const replaced = (
-      db
-        .prepare("DELETE FROM push_subscriptions WHERE session_id = ? RETURNING id")
-        .all(session.id) as { id: number }[]
-    ).map((row) => row.id);
-    const { count } = db.prepare("SELECT count(*) AS count FROM push_subscriptions").get() as {
-      count: number;
-    };
+    const replaced = db
+      .all<{ id: number }>(
+        "DELETE FROM push_subscriptions WHERE session_id = ? RETURNING id",
+        session.id,
+      )
+      .map((row) => row.id);
+    const { count } = db.mustOne<{ count: number }>(
+      "SELECT count(*) AS count FROM push_subscriptions",
+    );
     if (count >= maxPushDevices) {
       throw invalidInput(
         undefined,
         `${maxPushDevices} devices receive notifications, the most there can be; remove one first`,
       );
     }
-    const { id } = db
-      .prepare(
-        `INSERT INTO push_subscriptions (endpoint, p256dh, auth, passkey_id, session_id, label,
-           can_close, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
-      )
-      .get(
-        subscription.endpoint,
-        subscription.p256dh,
-        subscription.auth,
-        session.passkeyId,
-        session.id,
-        subscription.label,
-        subscription.canClose,
-        now,
-      ) as { id: number };
+    const { id } = db.mustOne<{ id: number }>(
+      `INSERT INTO push_subscriptions (endpoint, p256dh, auth, passkey_id, session_id, label,
+         can_close, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
+      subscription.endpoint,
+      subscription.p256dh,
+      subscription.auth,
+      session.passkeyId,
+      session.id,
+      subscription.label,
+      subscription.canClose,
+      now,
+    );
     recordAudit(store, now, actorOf(identity), "addPushDevice", {
       device: { id, name: subscription.label },
       replaced,
@@ -376,8 +374,7 @@ export function removeDevice(store: Store, identity: Identity, id: number): void
     const now = store.clock();
     authorizeCall(db, identity, { group: "general", name: "removeDevice" }, now);
     authorizeScope(db, identity, "notifications:write", now);
-    const row = db.prepare("SELECT label FROM push_subscriptions WHERE id = ?").get(id) as
-      { label: string } | undefined;
+    const row = db.one<{ label: string }>("SELECT label FROM push_subscriptions WHERE id = ?", id);
     if (row === undefined) {
       throw notFound("id");
     }
@@ -397,9 +394,10 @@ export function turnOffDevice(store: Store, identity: Identity): void {
     const now = store.clock();
     checkCredential(db, identity, now);
     const session = thisBrowser(identity);
-    const row = db
-      .prepare("DELETE FROM push_subscriptions WHERE session_id = ? RETURNING id, label")
-      .get(session.id) as { id: number; label: string } | undefined;
+    const row = db.one<{ id: number; label: string }>(
+      "DELETE FROM push_subscriptions WHERE session_id = ? RETURNING id, label",
+      session.id,
+    );
     if (row === undefined) {
       throw notFound();
     }
@@ -420,12 +418,10 @@ export interface PushTarget {
 // pushTargets reads the devices a push goes to: every one, or only those
 // whose worker can close.
 function pushTargets(db: Database, closing: boolean): PushTarget[] {
-  return db
-    .prepare(
-      `SELECT id, endpoint, p256dh, auth FROM push_subscriptions
-       ${closing ? "WHERE can_close = 1" : ""} ORDER BY id`,
-    )
-    .all() as unknown as PushTarget[];
+  return db.all<PushTarget>(
+    `SELECT id, endpoint, p256dh, auth FROM push_subscriptions
+     ${closing ? "WHERE can_close = 1" : ""} ORDER BY id`,
+  );
 }
 
 // A notification the check decided on: the thread, the agent's message that
@@ -488,17 +484,17 @@ export function checkNotification(
   const { db } = store;
   return db.transaction(() => {
     const now = store.clock();
-    const { count } = db.prepare("SELECT count(*) AS count FROM push_subscriptions").get() as {
-      count: number;
-    };
+    const { count } = db.mustOne<{ count: number }>(
+      "SELECT count(*) AS count FROM push_subscriptions",
+    );
     const operator = findOperator(db)?.actorId;
     if (operator === undefined) {
       return undefined;
     }
-    const notified = (
-      db
-        .prepare("SELECT notified_seq FROM thread_marks WHERE actor_id = ? AND thread_id = ?")
-        .get(operator, message.threadId) as { notified_seq: number | null } | undefined
+    const notified = db.one<{ notified_seq: number | null }>(
+      "SELECT notified_seq FROM thread_marks WHERE actor_id = ? AND thread_id = ?",
+      operator,
+      message.threadId,
     )?.notified_seq;
     if (count === 0 && notified == null) {
       return undefined;
@@ -513,15 +509,17 @@ export function checkNotification(
       }
       return undefined;
     };
-    const { settles } = db
-      .prepare("SELECT settles FROM messages WHERE thread_id = ? AND seq = ?")
-      .get(message.threadId, message.seq) as { settles: number };
+    const { settles } = db.mustOne<{ settles: number }>(
+      "SELECT settles FROM messages WHERE thread_id = ? AND seq = ?",
+      message.threadId,
+      message.seq,
+    );
     if (settles === 1) {
       return close();
     }
-    const views = db
-      .prepare("SELECT view FROM saved_views WHERE notifies = 1 ORDER BY id")
-      .all() as { view: string }[];
+    const views = db.all<{ view: string }>(
+      "SELECT view FROM saved_views WHERE notifies = 1 ORDER BY id",
+    );
     // A notifying view never has a refused filter on, which notifyView and
     // replaceSavedView keep so; one is skipped all the same.
     const kept = views
@@ -577,12 +575,13 @@ export function closeOf(store: Store, cleared: ClearedNotified): Close | undefin
 // for a close, its worker still able to close.
 function deviceAsFound(db: Database, target: PushTarget, closing: boolean): boolean {
   return (
-    db
-      .prepare(
-        `SELECT 1 FROM push_subscriptions WHERE id = ? AND p256dh = ? AND auth = ?
-         ${closing ? "AND can_close = 1" : ""}`,
-      )
-      .get(target.id, target.p256dh, target.auth) !== undefined
+    db.one(
+      `SELECT 1 FROM push_subscriptions WHERE id = ? AND p256dh = ? AND auth = ?
+       ${closing ? "AND can_close = 1" : ""}`,
+      target.id,
+      target.p256dh,
+      target.auth,
+    ) !== undefined
   );
 }
 
@@ -592,12 +591,13 @@ function deviceAsFound(db: Database, target: PushTarget, closing: boolean): bool
 // newer notification.
 export function stillWanted(store: Store, notification: Notification, target: PushTarget): boolean {
   const { db } = store;
-  return db.transaction(() => {
-    const marked = db
-      .prepare(
-        "SELECT 1 FROM thread_marks WHERE actor_id = ? AND thread_id = ? AND notified_seq = ?",
-      )
-      .get(notification.operator, notification.threadId, notification.seq);
+  return db.readTransaction(() => {
+    const marked = db.one(
+      "SELECT 1 FROM thread_marks WHERE actor_id = ? AND thread_id = ? AND notified_seq = ?",
+      notification.operator,
+      notification.threadId,
+      notification.seq,
+    );
     return deviceAsFound(db, target, false) && marked !== undefined;
   });
 }
@@ -608,12 +608,13 @@ export function stillWanted(store: Store, notification: Notification, target: Pu
 // since that notification replaces the one the close is for on the device.
 export function closeStillWanted(store: Store, close: Close, target: PushTarget): boolean {
   const { db } = store;
-  return db.transaction(() => {
-    const newer = db
-      .prepare(
-        "SELECT 1 FROM thread_marks WHERE actor_id = ? AND thread_id = ? AND notified_seq > ?",
-      )
-      .get(close.operator, close.threadId, close.seq);
+  return db.readTransaction(() => {
+    const newer = db.one(
+      "SELECT 1 FROM thread_marks WHERE actor_id = ? AND thread_id = ? AND notified_seq > ?",
+      close.operator,
+      close.threadId,
+      close.seq,
+    );
     return deviceAsFound(db, target, true) && newer === undefined;
   });
 }

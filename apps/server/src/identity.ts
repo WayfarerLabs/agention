@@ -90,13 +90,12 @@ export function identityForRegistration(
   registrationId: number,
   origin: RequestOrigin,
 ): Identity | undefined {
-  const row = db
-    .prepare(
-      `SELECT r.session_id, a.id AS actor_id
-       FROM registrations r JOIN actors a ON a.session_id = r.session_id
-       WHERE r.id = ?`,
-    )
-    .get(registrationId) as { session_id: number; actor_id: number } | undefined;
+  const row = db.one<{ session_id: number; actor_id: number }>(
+    `SELECT r.session_id, a.id AS actor_id
+     FROM registrations r JOIN actors a ON a.session_id = r.session_id
+     WHERE r.id = ?`,
+    registrationId,
+  );
   if (row === undefined) {
     return undefined;
   }
@@ -110,33 +109,60 @@ export function identityForRegistration(
   };
 }
 
-// identityForBrowserSession builds the operator's identity from a browser
+// browserSessionIdentity builds the operator's identity from a browser
 // session: every session, with every scope, signed in when the session opened.
+export function browserSessionIdentity(session: {
+  actor: number;
+  hash: Uint8Array;
+  id: string;
+  passkeyId: number;
+  createdAt: number;
+  origin: RequestOrigin;
+}): Identity {
+  return {
+    actor: session.actor,
+    actorType: "person",
+    method: "passkey",
+    credential: {
+      kind: "browser_session",
+      hash: session.hash,
+      id: session.id,
+      passkeyId: session.passkeyId,
+    },
+    signedInAt: session.createdAt,
+    grants: { sessions: "all", scopes },
+    origin: session.origin,
+  };
+}
+
+// identityForBrowserSession loads an operator browser session by cookie hash
+// and builds its identity, returning undefined if none exists.
 export function identityForBrowserSession(
   db: Database,
   hash: Uint8Array,
   origin: RequestOrigin,
 ): Identity | undefined {
-  const row = db
-    .prepare(
-      `SELECT a.id AS actor_id, b.id, b.passkey_id, b.created_at
-       FROM browser_sessions b JOIN actors a ON a.person_id = b.person_id
-       WHERE b.hash = ?`,
-    )
-    .get(hash) as
-    { actor_id: number; id: string; passkey_id: number; created_at: number } | undefined;
-  if (row === undefined) {
-    return undefined;
-  }
-  return {
-    actor: row.actor_id,
-    actorType: "person",
-    method: "passkey",
-    credential: { kind: "browser_session", hash, id: row.id, passkeyId: row.passkey_id },
-    signedInAt: row.created_at,
-    grants: { sessions: "all", scopes },
-    origin,
-  };
+  const row = db.one<{
+    actor_id: number;
+    id: string;
+    passkey_id: number;
+    created_at: number;
+  }>(
+    `SELECT a.id AS actor_id, b.id, b.passkey_id, b.created_at
+     FROM browser_sessions b JOIN actors a ON a.person_id = b.person_id
+     WHERE b.hash = ?`,
+    hash,
+  );
+  return row === undefined
+    ? undefined
+    : browserSessionIdentity({
+        actor: row.actor_id,
+        hash,
+        id: row.id,
+        passkeyId: row.passkey_id,
+        createdAt: row.created_at,
+        origin,
+      });
 }
 
 // identityForApiKey builds the identity of an API key its verifier found
@@ -178,8 +204,10 @@ export function requirePerson(identity: Identity): void {
 // holds of their own: their passkeys and API keys. Any other actor has no
 // person, and is refused as not_found.
 export function ownPerson(db: Database, identity: Identity): number {
-  const row = db.prepare("SELECT person_id FROM actors WHERE id = ?").get(identity.actor) as
-    { person_id: number | null } | undefined;
+  const row = db.one<{ person_id: number | null }>(
+    "SELECT person_id FROM actors WHERE id = ?",
+    identity.actor,
+  );
   if (row?.person_id === null || row === undefined) {
     throw notFound();
   }
@@ -200,18 +228,20 @@ export function ownPerson(db: Database, identity: Identity): number {
 export function checkCredential(db: Database, identity: Identity, now: number): number | undefined {
   const { credential } = identity;
   if (credential.kind === "registration") {
-    const registration = db
-      .prepare("SELECT status FROM registrations WHERE id = ?")
-      .get(credential.registrationId) as { status: string } | undefined;
+    const registration = db.one<{ status: string }>(
+      "SELECT status FROM registrations WHERE id = ?",
+      credential.registrationId,
+    );
     if (registration?.status !== "approved") {
       throw agentUnauthenticated(unapprovedKey(registration?.status));
     }
     return undefined;
   }
   if (credential.kind === "api_key") {
-    const key = db
-      .prepare("SELECT revoked_at, expires_at FROM api_keys WHERE id = ?")
-      .get(credential.id) as { revoked_at: number | null; expires_at: number | null } | undefined;
+    const key = db.one<{ revoked_at: number | null; expires_at: number | null }>(
+      "SELECT revoked_at, expires_at FROM api_keys WHERE id = ?",
+      credential.id,
+    );
     // A key deleted as dead no longer says why it is, so its refusal names no
     // key.
     if (key === undefined) {
@@ -223,12 +253,13 @@ export function checkCredential(db: Database, identity: Identity, now: number): 
     }
     return key.expires_at ?? undefined;
   }
-  const live = db
-    .prepare(
-      `SELECT min(idle_expires_at, absolute_expires_at) AS expires_at FROM browser_sessions
-       WHERE hash = ? AND idle_expires_at > ? AND absolute_expires_at > ?`,
-    )
-    .get(credential.hash, now, now) as { expires_at: number } | undefined;
+  const live = db.one<{ expires_at: number }>(
+    `SELECT min(idle_expires_at, absolute_expires_at) AS expires_at FROM browser_sessions
+     WHERE hash = ? AND idle_expires_at > ? AND absolute_expires_at > ?`,
+    credential.hash,
+    now,
+    now,
+  );
   if (live === undefined) {
     throw unauthenticated();
   }

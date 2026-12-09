@@ -13,9 +13,7 @@ export const serverName = singleLineText({ min: 1, max: 40 });
 // storedName reads the server's name, undefined until the first start to
 // listen stores it.
 export function storedName(db: Database): string | undefined {
-  const { name } = db.prepare("SELECT name FROM instance WHERE id = 1").get() as {
-    name: string | null;
-  };
+  const { name } = db.mustOne<{ name: string | null }>("SELECT name FROM instance WHERE id = 1");
   return name === null ? undefined : checked(name);
 }
 
@@ -24,9 +22,10 @@ export function storedName(db: Database): string | undefined {
 // stored first.
 export function storeName(db: Database, name: string): string {
   return db.transaction(() => {
-    const row = db
-      .prepare("UPDATE instance SET name = coalesce(name, ?) WHERE id = 1 RETURNING name")
-      .get(name) as { name: string };
+    const row = db.mustOne<{ name: string }>(
+      "UPDATE instance SET name = coalesce(name, ?) WHERE id = 1 RETURNING name",
+      name,
+    );
     return checked(row.name);
   });
 }

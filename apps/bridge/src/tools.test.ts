@@ -1,5 +1,5 @@
 import {
-  agentMessageSendInput,
+  messageSendInput,
   generalApi,
   generalApiHeader,
   includeArchivedFilter,
@@ -97,7 +97,7 @@ describe("the tool list", () => {
     const { tools: listed } = await bridge.client.listTools();
     const schema = (name: string) => listed.find((tool) => tool.name === name)?.inputSchema;
     expect(schema("thread_create")?.properties).toEqual(propertiesOf(threadCreateInput));
-    const { answers, ...sent } = propertiesOf(agentMessageSendInput);
+    const { answers, ...sent } = propertiesOf(messageSendInput);
     expect(answers).toBeDefined();
     expect(schema("message_send")?.properties).toEqual({
       ...sent,

@@ -1,5 +1,5 @@
 import {
-  type AgentMessageSendInput,
+  type MessageSendInput,
   type Ask,
   type DraftStanding,
   type Answer,
@@ -121,14 +121,13 @@ export function authorizeThread(
   now: number,
   field?: string,
 ): StoredThread {
-  const thread = db
-    .prepare(
-      `SELECT t.id, t.session_id, t.number, t.requester_actor_id, t.audience_actor_id,
-         t.last_seq, a.name AS agent, s.name AS session, ${testThread("t")} AS test
-       FROM threads t JOIN sessions s ON s.id = t.session_id JOIN agents a ON a.id = s.agent_id
-       WHERE t.id = ?`,
-    )
-    .get(id) as unknown as StoredThread | undefined;
+  const thread = db.one<StoredThread>(
+    `SELECT t.id, t.session_id, t.number, t.requester_actor_id, t.audience_actor_id,
+       t.last_seq, a.name AS agent, s.name AS session, ${testThread("t")} AS test
+     FROM threads t JOIN sessions s ON s.id = t.session_id JOIN agents a ON a.id = s.agent_id
+     WHERE t.id = ?`,
+    id,
+  );
   authorize(db, identity, scope, thread?.session_id, now, field);
   if (thread === undefined || (thread.test === 1 && !seesTests(identity))) {
     throw notFound(field);
@@ -169,12 +168,12 @@ function replayed(
   requestId: string,
   digest: Uint8Array,
 ): WriteResult | undefined {
-  const prior = db
-    .prepare(
-      `SELECT m.seq, m.digest, m.thread_id
-       FROM messages m WHERE m.actor_id = ? AND m.request_id = ?`,
-    )
-    .get(actor, requestId) as { seq: number; digest: Uint8Array; thread_id: number } | undefined;
+  const prior = db.one<{ seq: number; digest: Uint8Array; thread_id: number }>(
+    `SELECT m.seq, m.digest, m.thread_id
+     FROM messages m WHERE m.actor_id = ? AND m.request_id = ?`,
+    actor,
+    requestId,
+  );
   if (prior === undefined) {
     return undefined;
   }
@@ -317,9 +316,10 @@ export function appendMessage(
   const { db } = store;
   const { parts } = write;
   const asked: number[] = [];
-  const { last_pos: position } = db
-    .prepare("UPDATE sessions SET last_pos = last_pos + 1 WHERE id = ? RETURNING last_pos")
-    .get(thread.session_id) as { last_pos: number };
+  const { last_pos: position } = db.mustOne<{ last_pos: number }>(
+    "UPDATE sessions SET last_pos = last_pos + 1 WHERE id = ? RETURNING last_pos",
+    thread.session_id,
+  );
   db.prepare(
     `INSERT INTO messages (thread_id, seq, session_id, session_pos, actor_id, registration_id,
        method, created_at, request_id, digest, text, detail, message_references, replaces_seq,
@@ -346,9 +346,10 @@ export function appendMessage(
     settles: Number(parts.settles === true),
   });
   if (parts.asks !== undefined) {
-    const { highest } = db
-      .prepare("SELECT COALESCE(MAX(number), 0) AS highest FROM asks WHERE thread_id = ?")
-      .get(thread.id) as { highest: number };
+    const { highest } = db.mustOne<{ highest: number }>(
+      "SELECT COALESCE(MAX(number), 0) AS highest FROM asks WHERE thread_id = ?",
+      thread.id,
+    );
     const insert = db.prepare(
       `INSERT INTO asks (thread_id, number, seq, question, suggestions, multiple, impact,
          priority, effort, answer_by, fallback)
@@ -445,15 +446,16 @@ function storedReferences(
   sessionId: number,
   references: Reference[] | undefined,
 ): StoredReference[] | undefined {
-  const find = db.prepare(
-    `SELECT number, ${testThread("t")} AS test FROM threads t WHERE id = ? AND session_id = ?`,
-  );
   return references?.map(({ thread_id: id, ...reference }, index) => {
     if (id === undefined) {
       return reference;
     }
     const field = `references.${index}.thread_id`;
-    const row = find.get(id, sessionId) as { number: number; test: number } | undefined;
+    const row = db.one<{ number: number; test: number }>(
+      `SELECT number, ${testThread("t")} AS test FROM threads t WHERE id = ? AND session_id = ?`,
+      id,
+      sessionId,
+    );
     if (row?.test === 1 && seesTests(identity)) {
       throw invalidInput(field, "names a test thread, which no message may reference");
     }
@@ -471,14 +473,14 @@ interface StoredMessage {
 }
 
 function findMessage(db: Database, threadId: number, seq: number): StoredMessage | undefined {
-  return db
-    .prepare(
-      `SELECT m.seq, m.actor_id,
-         EXISTS (SELECT 1 FROM live_messages l WHERE l.thread_id = m.thread_id AND l.seq = m.seq)
-           AS live
-       FROM messages m WHERE m.thread_id = ? AND m.seq = ?`,
-    )
-    .get(threadId, seq) as unknown as StoredMessage | undefined;
+  return db.one<StoredMessage>(
+    `SELECT m.seq, m.actor_id,
+       EXISTS (SELECT 1 FROM live_messages l WHERE l.thread_id = m.thread_id AND l.seq = m.seq)
+         AS live
+     FROM messages m WHERE m.thread_id = ? AND m.seq = ?`,
+    threadId,
+    seq,
+  );
 }
 
 interface StoredAsk {
@@ -490,16 +492,16 @@ interface StoredAsk {
 }
 
 function findAsk(db: Database, threadId: number, number: number): StoredAsk | undefined {
-  return db
-    .prepare(
-      `SELECT a.number, a.suggestions, a.multiple,
-         EXISTS (SELECT 1 FROM live_messages l WHERE l.thread_id = a.thread_id AND l.seq = a.seq)
-           AS live,
-         EXISTS (SELECT 1 FROM open_asks o WHERE o.thread_id = a.thread_id AND o.number = a.number)
-           AS open
-       FROM asks a WHERE a.thread_id = ? AND a.number = ?`,
-    )
-    .get(threadId, number) as unknown as StoredAsk | undefined;
+  return db.one<StoredAsk>(
+    `SELECT a.number, a.suggestions, a.multiple,
+       EXISTS (SELECT 1 FROM live_messages l WHERE l.thread_id = a.thread_id AND l.seq = a.seq)
+         AS live,
+       EXISTS (SELECT 1 FROM open_asks o WHERE o.thread_id = a.thread_id AND o.number = a.number)
+         AS open
+     FROM asks a WHERE a.thread_id = ? AND a.number = ?`,
+    threadId,
+    number,
+  );
 }
 
 // numbered names asks by number in a sentence: "ask 3", "asks 3 and 4".
@@ -525,26 +527,30 @@ function checkParts(db: Database, thread: StoredThread, actor: number, parts: Pa
     if (replaced.live !== 1) {
       throw invalidInput("replaces", "names a message another message already replaced");
     }
-    answeredAgain = (
-      db
-        .prepare(
-          `SELECT n.ask FROM answers n
-           JOIN asks a ON a.thread_id = n.thread_id AND a.number = n.ask
-           JOIN live_messages l ON l.thread_id = a.thread_id AND l.seq = a.seq
-           WHERE n.thread_id = ? AND n.seq = ? ORDER BY n.ask`,
-        )
-        .all(thread.id, parts.replaces) as { ask: number }[]
-    ).map((row) => row.ask);
-    withdrawnAgain = (
-      db
-        .prepare("SELECT ask FROM withdrawals WHERE thread_id = ? AND seq = ? ORDER BY ask")
-        .all(thread.id, parts.replaces) as { ask: number }[]
-    ).map((row) => row.ask);
-    stillOpen = (
-      db
-        .prepare("SELECT number FROM open_asks WHERE thread_id = ? AND seq = ? ORDER BY number")
-        .all(thread.id, parts.replaces) as { number: number }[]
-    ).map((row) => row.number);
+    answeredAgain = db
+      .all<{ ask: number }>(
+        `SELECT n.ask FROM answers n
+         JOIN asks a ON a.thread_id = n.thread_id AND a.number = n.ask
+         JOIN live_messages l ON l.thread_id = a.thread_id AND l.seq = a.seq
+         WHERE n.thread_id = ? AND n.seq = ? ORDER BY n.ask`,
+        thread.id,
+        parts.replaces,
+      )
+      .map((row) => row.ask);
+    withdrawnAgain = db
+      .all<{ ask: number }>(
+        "SELECT ask FROM withdrawals WHERE thread_id = ? AND seq = ? ORDER BY ask",
+        thread.id,
+        parts.replaces,
+      )
+      .map((row) => row.ask);
+    stillOpen = db
+      .all<{ number: number }>(
+        "SELECT number FROM open_asks WHERE thread_id = ? AND seq = ? ORDER BY number",
+        thread.id,
+        parts.replaces,
+      )
+      .map((row) => row.number);
   }
 
   // Each answer names an open ask, except that a replacement answers again
@@ -625,11 +631,13 @@ function checkParts(db: Database, thread: StoredThread, actor: number, parts: Pa
 // many more, and says what the writer can do: the requester withdraws them,
 // and the audience answers or declines them.
 function checkNothingWaiting(db: Database, threadId: number, requester: boolean): void {
-  const open = (
-    db
-      .prepare("SELECT number FROM open_asks WHERE thread_id = ? ORDER BY number LIMIT ?")
-      .all(threadId, maxListedAsks + 1) as { number: number }[]
-  ).map((row) => row.number);
+  const open = db
+    .all<{ number: number }>(
+      "SELECT number FROM open_asks WHERE thread_id = ? ORDER BY number LIMIT ?",
+      threadId,
+      maxListedAsks + 1,
+    )
+    .map((row) => row.number);
   if (open.length === 0) {
     return;
   }
@@ -734,16 +742,21 @@ function addThread(
       { sessionId, replaced: undefined, actor: identity.actor, now },
       parts.attachments,
     );
-    const { number } = db
-      .prepare("SELECT COALESCE(MAX(number), 0) + 1 AS number FROM threads WHERE session_id = ?")
-      .get(sessionId) as { number: number };
-    const { id } = db
-      .prepare(
-        `INSERT INTO threads (session_id, number, requester_actor_id, audience_actor_id, title,
-           created_at, last_seq)
-         VALUES (?, ?, ?, ?, ?, ?, 1) RETURNING id`,
-      )
-      .get(sessionId, number, requester, audience, title, now) as { id: number };
+    const { number } = db.mustOne<{ number: number }>(
+      "SELECT COALESCE(MAX(number), 0) + 1 AS number FROM threads WHERE session_id = ?",
+      sessionId,
+    );
+    const { id } = db.mustOne<{ id: number }>(
+      `INSERT INTO threads (session_id, number, requester_actor_id, audience_actor_id, title,
+         created_at, last_seq)
+       VALUES (?, ?, ?, ?, ?, ?, 1) RETURNING id`,
+      sessionId,
+      number,
+      requester,
+      audience,
+      title,
+      now,
+    );
     const asked = appendMessage(store, { id, session_id: sessionId }, 1, writerOf(identity), {
       requestId,
       digest,
@@ -865,7 +878,7 @@ export function sendMessage(
   store: Store,
   identity: Identity,
   target: ThreadTarget,
-  input: AgentMessageSendInput,
+  input: MessageSendInput,
 ): WriteResult {
   return writeMessage(store, identity, target, input).result;
 }
@@ -876,7 +889,7 @@ export function sendDraftedMessage(
   store: Store,
   identity: Identity,
   target: ThreadTarget,
-  input: AgentMessageSendInput,
+  input: MessageSendInput,
   drafted: Drafted,
 ): WebWriteResult {
   return withDraft(writeMessage(store, identity, target, input, drafted));
@@ -888,7 +901,7 @@ function writeMessage(
   store: Store,
   identity: Identity,
   target: ThreadTarget,
-  input: AgentMessageSendInput,
+  input: MessageSendInput,
   drafted?: Drafted,
 ): Written {
   const { db } = store;
@@ -1064,7 +1077,7 @@ export function getThread(
   query: ThreadGetQuery,
 ): ThreadGetResult {
   const { db } = store;
-  return db.transaction(() => {
+  return db.readTransaction(() => {
     const now = store.clock();
     const stored = authorizeThread(db, identity, "threads:read", target.id, now);
     return {

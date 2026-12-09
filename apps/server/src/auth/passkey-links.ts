@@ -53,9 +53,11 @@ export function findPasskeyLink(db: Database, token: string, now: number): Passk
   if (hash === undefined) {
     return undefined;
   }
-  const row = db
-    .prepare("SELECT operator_name FROM passkey_links WHERE hash = ? AND expires_at > ?")
-    .get(hash, now) as { operator_name: string } | undefined;
+  const row = db.one<{ operator_name: string }>(
+    "SELECT operator_name FROM passkey_links WHERE hash = ? AND expires_at > ?",
+    hash,
+    now,
+  );
   return row === undefined ? undefined : { hash, operatorName: row.operator_name };
 }
 
@@ -64,8 +66,9 @@ export function findPasskeyLink(db: Database, token: string, now: number): Passk
 // a link answers at most one ceremony.
 export function consumePasskeyLink(db: Database, hash: Buffer, now: number): string | undefined {
   deleteExpired(db, now);
-  const row = db
-    .prepare("DELETE FROM passkey_links WHERE hash = ? RETURNING operator_name")
-    .get(hash) as { operator_name: string } | undefined;
+  const row = db.one<{ operator_name: string }>(
+    "DELETE FROM passkey_links WHERE hash = ? RETURNING operator_name",
+    hash,
+  );
   return row?.operator_name;
 }

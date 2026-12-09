@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { invalidInputBody } from "./errors.ts";
 import { sessionLogQuery, sessionUpdateInput } from "./sessions.ts";
-import { agentMessageSendInput, threadCreateInput } from "./threads.ts";
+import { messageSendInput, threadCreateInput } from "./threads.ts";
 
 function fieldOf(result: { error?: Parameters<typeof invalidInputBody>[0] | undefined }) {
   return result.error === undefined ? undefined : invalidInputBody(result.error).error.field;
@@ -67,8 +67,8 @@ describe("a write's status", () => {
   const writes = [
     ["threadCreateInput", threadCreateInput, { request_id: "r-1", title: "Release" }],
     [
-      "agentMessageSendInput",
-      agentMessageSendInput,
+      "messageSendInput",
+      messageSendInput,
       { request_id: "r-2", seen_through: 1, text: "Shipped." },
     ],
   ] as const;

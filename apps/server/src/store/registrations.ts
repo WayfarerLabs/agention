@@ -77,9 +77,10 @@ const registrationsShown = `
   )`;
 
 function readRegistration(db: Database, id: number, now: number): RegistrationRow | undefined {
-  return db
-    .prepare(`${registrationsShown} SELECT * FROM shown WHERE id = :id`)
-    .get({ id, now }) as unknown as RegistrationRow | undefined;
+  return db.one<RegistrationRow>(`${registrationsShown} SELECT * FROM shown WHERE id = :id`, {
+    id,
+    now,
+  });
 }
 
 function toRegistration(row: RegistrationRow): Registration {
@@ -132,8 +133,10 @@ export function findRegistrationByKey(
   db: Database,
   publicKey: PublicKey,
 ): { id: number; status: StoredStatus } | undefined {
-  return db.prepare("SELECT id, status FROM registrations WHERE public_key = ?").get(publicKey) as
-    { id: number; status: StoredStatus } | undefined;
+  return db.one<{ id: number; status: StoredStatus }>(
+    "SELECT id, status FROM registrations WHERE public_key = ?",
+    publicKey,
+  );
 }
 
 // submitRegistration records a new key as a pending registration with the
@@ -159,24 +162,26 @@ export function submitRegistration(
     }
     deleteExpiredPending(db, now);
     const code = registrationCode(publicKey);
-    const pending = db
-      .prepare("SELECT public_key FROM registrations WHERE status = 'pending' AND expires_at > ?")
-      .all(now) as { public_key: PublicKey }[];
+    const pending = db.all<{ public_key: PublicKey }>(
+      "SELECT public_key FROM registrations WHERE status = 'pending' AND expires_at > ?",
+      now,
+    );
     if (pending.some((other) => registrationCode(other.public_key) === code)) {
       throw invalidInput(
         undefined,
         "another pending registration has this key's code; generate a new key and register again",
       );
     }
-    const { id } = db
-      .prepare(
-        `INSERT INTO registrations (public_key, proposed_agent, proposed_session, status,
-           created_at, expires_at)
-         VALUES (?, ?, ?, 'pending', ?, ?) RETURNING id`,
-      )
-      .get(publicKey, input.agent, input.session, now, now + registrationLifetime) as {
-      id: number;
-    };
+    const { id } = db.mustOne<{ id: number }>(
+      `INSERT INTO registrations (public_key, proposed_agent, proposed_session, status,
+         created_at, expires_at)
+       VALUES (?, ?, ?, 'pending', ?, ?) RETURNING id`,
+      publicKey,
+      input.agent,
+      input.session,
+      now,
+      now + registrationLifetime,
+    );
     const row = readRegistration(db, id, now) as RegistrationRow;
     recordAudit(store, now, { kind: "registration_key", registrationId: id, origin }, "register", {
       registration: refOf(row),
@@ -200,22 +205,21 @@ export function listRegistrations(
     query.cursor === undefined
       ? [null]
       : decodeCursor("registrations", query.cursor, ["number"], "cursor");
-  return db.transaction(() => {
+  return db.readTransaction(() => {
     const now = store.clock();
     authorizeScope(db, identity, "sessions:read", now);
-    const rows = db
-      .prepare(
-        `${registrationsShown}
-         SELECT * FROM shown
-         WHERE (:status IS NULL OR status = :status) AND (:before IS NULL OR id < :before)
-         ORDER BY id DESC LIMIT :limit`,
-      )
-      .all({
+    const rows = db.all<RegistrationRow>(
+      `${registrationsShown}
+       SELECT * FROM shown
+       WHERE (:status IS NULL OR status = :status) AND (:before IS NULL OR id < :before)
+       ORDER BY id DESC LIMIT :limit`,
+      {
         now,
         status: query.status ?? null,
         before,
         limit: query.limit + 1,
-      }) as unknown as RegistrationRow[];
+      },
+    );
     const page = pageOf(rows, query.limit);
     const last = page.rows.at(-1);
     return {
@@ -231,9 +235,10 @@ export function listRegistrations(
 // pending as shown, so not expired. The caller runs it in its transaction,
 // having authorized the operator.
 export function countPendingRegistrations(db: Database, now: number): number {
-  const { pending } = db
-    .prepare(`${registrationsShown} SELECT count(*) AS pending FROM shown WHERE status = 'pending'`)
-    .get({ now }) as { pending: number };
+  const { pending } = db.mustOne<{ pending: number }>(
+    `${registrationsShown} SELECT count(*) AS pending FROM shown WHERE status = 'pending'`,
+    { now },
+  );
   return pending;
 }
 

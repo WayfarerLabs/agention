@@ -24,8 +24,9 @@ export interface SealedChallenge {
 
 // The instance table is persisted state, so its key is checked when read.
 function challengeKey(db: Database): Buffer {
-  const row = db.prepare("SELECT challenge_key FROM instance WHERE id = 1").get() as
-    { challenge_key: Uint8Array } | undefined;
+  const row = db.one<{ challenge_key: Uint8Array }>(
+    "SELECT challenge_key FROM instance WHERE id = 1",
+  );
   if (row?.challenge_key.length !== 32) {
     throw new Error("the instance's challenge key is missing or malformed");
   }

@@ -19,13 +19,15 @@ import {
 } from "@wayfarerlabs/agention-api";
 import { createApiKey, listApiKeys, revokeApiKey } from "../auth/api-keys.ts";
 import { listPasskeys, removePasskey, renamePasskey } from "../auth/operator-passkeys.ts";
-import { clearVoiceSettings, readSettings, saveVoiceSettings } from "../store/index.ts";
 import {
+  clearVoiceSettings,
   notifyView,
   readNotifications,
+  readSettings,
   removeDevice,
+  saveVoiceSettings,
   stopNotifying,
-} from "../store/notifications.ts";
+} from "../store/index.ts";
 import { operation } from "./operations.ts";
 import { recordingBytes, transcribe } from "./transcription-route.ts";
 

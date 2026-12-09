@@ -21,19 +21,15 @@ export interface StoredEvent {
 
 // The newest sequence a database has taken, 0 before its first event.
 export function lastSeq(db: Database): number {
-  const { seq } = db
-    .prepare(
-      "SELECT coalesce((SELECT seq FROM sqlite_sequence WHERE name = 'audit_events'), 0) AS seq",
-    )
-    .get() as { seq: number };
+  const { seq } = db.mustOne<{ seq: number }>(
+    "SELECT coalesce((SELECT seq FROM sqlite_sequence WHERE name = 'audit_events'), 0) AS seq",
+  );
   return seq;
 }
 
 // eventsAfter reads the events after a sequence, in order.
 export function eventsAfter(db: Database, after = 0): StoredEvent[] {
-  return db
-    .prepare("SELECT * FROM audit_events WHERE seq > ? ORDER BY seq")
-    .all(after) as unknown as StoredEvent[];
+  return db.all<StoredEvent>("SELECT * FROM audit_events WHERE seq > ? ORDER BY seq", after);
 }
 
 // An event parsed, for reading its fields in a test.

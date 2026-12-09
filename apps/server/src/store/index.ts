@@ -40,6 +40,15 @@ export {
   saveThreadDraft,
 } from "./drafts.ts";
 export { archiveThread, bulkArchive, bulkRead, markRead, markUnread } from "./marks.ts";
+export {
+  notifyView,
+  readNotifications,
+  refreshDevice,
+  removeDevice,
+  stopNotifying,
+  turnOffDevice,
+  turnOnDevice,
+} from "./notifications.ts";
 export { type Channel, everySession, SessionNotifier, type WaitOutcome } from "./notifier.ts";
 export { maxOperatorWaits, OperatorWaits } from "./operator-waits.ts";
 export { actOnMatchingThreads, actOnThreads } from "./thread-actions.ts";

@@ -61,13 +61,13 @@ export function beginUpload(
       resolveSession(db, target.agent, target.session),
       now,
     );
-    const held = db
-      .prepare(
-        `SELECT count(*) AS files, COALESCE(SUM(size), 0) AS bytes FROM files
-         WHERE actor_id = ? AND attached_at IS NULL
-           AND (completed_at IS NULL OR completed_at > ?)`,
-      )
-      .get(identity.actor, now - pendingLifetime) as { files: number; bytes: number };
+    const held = db.mustOne<{ files: number; bytes: number }>(
+      `SELECT count(*) AS files, COALESCE(SUM(size), 0) AS bytes FROM files
+       WHERE actor_id = ? AND attached_at IS NULL
+         AND (completed_at IS NULL OR completed_at > ?)`,
+      identity.actor,
+      now - pendingLifetime,
+    );
     if (held.files >= maxPendingFiles) {
       throw invalidInput(
         undefined,
@@ -84,22 +84,19 @@ export function beginUpload(
       );
     }
     const ref = randomBytes(16).toString("base64url");
-    const { id } = db
-      .prepare(
-        `INSERT INTO files (ref, name, type, size, actor_id, session_id, registration_id,
-           created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
-      )
-      .get(
-        ref,
-        file.name,
-        file.type,
-        file.size,
-        identity.actor,
-        sessionId,
-        identity.credential.kind === "registration" ? identity.credential.registrationId : null,
-        now,
-      ) as { id: number };
+    const { id } = db.mustOne<{ id: number }>(
+      `INSERT INTO files (ref, name, type, size, actor_id, session_id, registration_id,
+         created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
+      ref,
+      file.name,
+      file.type,
+      file.size,
+      identity.actor,
+      sessionId,
+      identity.credential.kind === "registration" ? identity.credential.registrationId : null,
+      now,
+    );
     return { id, ref, ...file, sessionId, identity };
   });
   store.uploadsInFlight.add(upload.id);
@@ -181,18 +178,19 @@ export function removeUpload(
       resolveSession(db, target.agent, target.session),
       now,
     );
-    const file = db
-      .prepare(
-        `SELECT id FROM files
-         WHERE ref = ? AND actor_id = ? AND session_id = ?
-           AND completed_at IS NOT NULL AND attached_at IS NULL
-           AND NOT EXISTS (
-             SELECT 1 FROM drafts, json_each(drafts.content, '$.files') AS named
-             WHERE drafts.actor_id = files.actor_id AND drafts.content IS NOT NULL
-               AND json_extract(named.value, '$.upload') = files.ref
-           )`,
-      )
-      .get(ref, identity.actor, sessionId) as { id: number } | undefined;
+    const file = db.one<{ id: number }>(
+      `SELECT id FROM files
+       WHERE ref = ? AND actor_id = ? AND session_id = ?
+         AND completed_at IS NOT NULL AND attached_at IS NULL
+         AND NOT EXISTS (
+           SELECT 1 FROM drafts, json_each(drafts.content, '$.files') AS named
+           WHERE drafts.actor_id = files.actor_id AND drafts.content IS NOT NULL
+             AND json_extract(named.value, '$.upload') = files.ref
+         )`,
+      ref,
+      identity.actor,
+      sessionId,
+    );
     if (file === undefined) {
       throw notFound("upload");
     }
@@ -231,14 +229,12 @@ export function abortUpload(store: Store, upload: Upload, log: (message: string)
 // upload. An incomplete file's chunks are all full ones, its last being
 // written only at the end, so the sum is exact.
 export function bytesArriving(store: Store): number {
-  return store.db.transaction(() => {
-    const { bytes } = store.db
-      .prepare(
-        `SELECT COALESCE(SUM(
-           f.size - (SELECT count(*) FROM file_chunks c WHERE c.file_id = f.id) * ${chunkBytes}
-         ), 0) AS bytes FROM files f WHERE f.completed_at IS NULL`,
-      )
-      .get() as { bytes: number };
+  return store.db.readTransaction(() => {
+    const { bytes } = store.db.mustOne<{ bytes: number }>(
+      `SELECT COALESCE(SUM(
+         f.size - (SELECT count(*) FROM file_chunks c WHERE c.file_id = f.id) * ${chunkBytes}
+       ), 0) AS bytes FROM files f WHERE f.completed_at IS NULL`,
+    );
     return bytes;
   });
 }
@@ -247,10 +243,8 @@ export function bytesArriving(store: Store): number {
 // included, since that is the disk they take, and their bytes. An upload
 // still arriving is not yet a file.
 export function storageTotals(db: Database): FileTotals {
-  return db
-    .prepare(
-      `SELECT count(*) AS count, COALESCE(SUM(size), 0) AS bytes FROM files
-       WHERE completed_at IS NOT NULL`,
-    )
-    .get() as unknown as FileTotals;
+  return db.mustOne<FileTotals>(
+    `SELECT count(*) AS count, COALESCE(SUM(size), 0) AS bytes FROM files
+     WHERE completed_at IS NOT NULL`,
+  );
 }

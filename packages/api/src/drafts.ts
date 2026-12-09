@@ -14,10 +14,10 @@ import { maxReferences, reference } from "./references.ts";
 import { sessionParams } from "./routes.ts";
 import { multilineText } from "./text.ts";
 import { sessionPath } from "./thread-lists.ts";
-import { outcomeGoesWithStopped, writeStatusFields } from "./sessions.ts";
+import { outcomeGoesWithStopped } from "./sessions.ts";
 import {
   maxAnswers,
-  messageFields,
+  messageSendFields,
   needsAPart,
   needsText,
   threadCreateFields,
@@ -422,8 +422,7 @@ export type DraftKeysQuery = z.infer<typeof draftKeysQuery>;
 // ends a draft.
 const draftRevision = sequence.describe("The revision of the draft this was written from.");
 
-export const webMessageSendInput = messageFields
-  .extend(writeStatusFields)
+export const webMessageSendInput = messageSendFields
   .extend({ draft_revision: draftRevision.optional() })
   .superRefine(needsText)
   .superRefine(needsAPart)
