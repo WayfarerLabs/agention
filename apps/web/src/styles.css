@@ -1566,7 +1566,6 @@ button.picker[aria-expanded="true"] .icon {
 .passkeys,
 .api-keys,
 .audit-sinks,
-.audit-events,
 .push-devices,
 .references,
 .messages,
@@ -4474,27 +4473,143 @@ textarea.secret {
   }
 }
 
-/* The audit log's events, one to a row, each opening onto where it came
-   from and the event itself; and an API key's own, under Recent activity. */
-.audit-event {
-  padding: var(--space-3) 0;
+/* The audit log's events as a table, one row to an event (AuditEvents.tsx),
+   in Settings' audit log and an API key's Recent activity. A row's action is
+   its disclosure button, filling its cell to a touch's height, its chevron
+   turned while closed; the row it opens spans every column, its JSON
+   scrolling within it rather than widening the table. The columns have
+   fixed widths, so a long name wraps within its own cell rather than
+   squeezing the others: the time's fits a date and a time of day, the
+   outcome's a success, and the action's most actions' names whole. Where the
+   table is narrower than its four columns fit, as on a phone or beside
+   Settings' navigation at a small window's width, the credential's column
+   gives way, the opened row naming the credential instead, and the time
+   wraps its date above its time of day. */
+.audit-table {
+  container: audit-table / inline-size;
+  margin: var(--space-2) 0 var(--space-3);
+}
+
+.audit-table table {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  font-size: var(--text-small);
+}
+
+.audit-table th,
+.audit-table td {
+  padding: 0 var(--space-2);
   border-bottom: 1px solid var(--color-border);
+  text-align: left;
+  vertical-align: middle;
+  overflow-wrap: anywhere;
 }
 
-.audit-event-head {
+.audit-table thead th {
+  padding-block: var(--space-1);
+  color: var(--color-muted);
+  font-weight: 600;
+}
+
+.audit-table th.audit-time {
+  width: 7.5rem;
+}
+
+/* Beside a credential's column, the action's takes a share of the width;
+   with none, as in Recent activity, it takes what the others leave. */
+@container audit-table (width >= 30rem) {
+  .audit-table table:has(.audit-credential) th.audit-action {
+    width: 38%;
+  }
+}
+
+.audit-table th.audit-outcome {
+  width: 6rem;
+}
+
+.audit-table tbody th {
+  font-weight: 400;
+}
+
+/* A cell that wraps keeps clear of the row's border; the action's button
+   fills its own to a touch's height. */
+.audit-table .audit-row > td {
+  padding-block: var(--space-1);
+}
+
+.audit-table td.audit-time {
+  color: var(--color-muted);
+}
+
+/* A failure's flag wraps as one block with corners, not as pieces of a
+   pill. */
+.audit-table td.audit-outcome .flag {
+  display: inline-block;
+  border-radius: var(--radius-small);
+}
+
+button.audit-toggle {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-2);
-  margin: 0 0 var(--space-1);
+  gap: var(--space-1);
+  width: 100%;
+  min-height: var(--touch);
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
 }
 
-.audit-event-head .tags {
-  margin: 0;
+button.audit-toggle > .icon {
+  flex: none;
+}
+
+button.audit-toggle[aria-expanded="false"] > .icon {
+  transform: rotate(-90deg);
+}
+
+button.audit-toggle > code {
+  min-width: 0;
+}
+
+.audit-row:has(+ .audit-detail) > * {
+  border-bottom: 0;
+}
+
+.audit-detail > td {
+  padding-bottom: var(--space-3);
+}
+
+.audit-credential-fact {
+  display: none;
+}
+
+@container audit-table (width < 30rem) {
+  /* The column stays, of no width and unseen, so an opened row spanning
+     every column spans only those shown; a column taken out of the table's
+     grid would leave the span an empty column to fill. */
+  .audit-table .audit-credential {
+    width: 0;
+    padding: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    visibility: hidden;
+  }
+
+  .audit-table th.audit-time {
+    width: 4.75rem;
+  }
+
+  .audit-table .audit-credential-fact {
+    display: block;
+  }
 }
 
 /* A summary keeps the browser's disclosure marker, with room to tap. */
-.audit-event summary,
 .recent-activity summary {
   box-sizing: border-box;
   min-height: var(--touch);
@@ -4510,11 +4625,20 @@ textarea.secret {
   overflow-wrap: anywhere;
 }
 
+.audit-event-facts dt {
+  font-weight: 600;
+}
+
 .audit-event-facts dd {
   margin: 0;
 }
 
+/* Of no width of its own, so it never widens the table, and as wide as the
+   row it opened. */
 .audit-event-json {
+  box-sizing: border-box;
+  width: 0;
+  min-width: 100%;
   max-height: 24rem;
   font-size: var(--text-small);
 }

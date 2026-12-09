@@ -161,14 +161,16 @@ Building measures each form on a log of 300,000 events, as P1 measured delivery'
 ```ts
 {
   sinks: {
-    kind: "stdout" | "file";
+    kind: "stdout" | "file" | "otlp"; // otlp in version 12, left out before it
     configured: boolean;         // this server delivers to it
     delivered_seq?: number;      // its cursor, absent once forgotten
     behind?: number;             // events after its cursor, absent with no cursor
     oldest_undelivered?: string; // when the first of them was recorded
     delivered_at?: string;       // when it last delivered
     failing_since?: string;      // since when it has been failing
+    error_class?: "retryable" | "refused"; // the last failure's class, while it fails; version 12
     error_code?: string;         // the last failure's error code, while it fails
+    error_status?: number;       // the HTTP status it answered, while it fails; version 12
   }[];
 }
 ```
@@ -178,7 +180,7 @@ shows both cases the stderr lines name: a cursor no sink is configured for, whic
 retention until `agention audit forget-sink` removes it, as `configured` false; and a configured
 sink whose cursor was forgotten while the server ran, which the dispatcher stopped until the next
 start, as `configured` true with no `delivered_seq`. No sink configured and no cursor answers an
-empty list, which Settings shows as the log kept in the database alone.
+empty list; Settings' record note then says no sink delivers the log anywhere else.
 
 - **Which sinks are configured** is the server's configuration, not the database's, so it reaches
   the handler as `Services.auditSinks`, the kinds `agention serve` opened (`S/cli.ts:358`), beside
@@ -257,29 +259,45 @@ the log's own included, are not recorded.
 ## The web UI
 
 - **Settings, Audit log** (`/settings/audit-log`), under Access after API keys
-  (`W/views/settings/sections.ts:41-43`):
+  (`W/views/settings/sections.ts:41-43`), a convenience over the recent events the database keeps
+  (operator rulings, 2026-12-09):
+  - **The record note** comes first, from `listAuditSinks`: the page shows only recent events, as
+    many as the database keeps (`--audit-retention-days`), and to consult for anything older the
+    copies delivered to the sinks this server delivers to, named by where each delivers (the daily
+    files in the audit directory, standard output, an OTLP destination), each holding what it
+    accepted and still keeps; or, with none configured, that no sink delivers the log anywhere else.
+    It points at the operator guide's Audit log section for what can leave a copy short (an OTLP
+    partial success rejecting events for good, which the cursor passes while Delivery shows the sink
+    up to date, and each destination's own retention), and promises neither completeness nor
+    retention of its own.
   - **Delivery**, from `listAuditSinks`, loaded and refreshed with the list's first page: each sink
     by its kind, never its destination, with when it last delivered, how many events behind it is
     and since when, and, while failing, since when and its code; a cursor no sink is configured for,
     with the failure it last had, marked as its last rather than going on, and what to run to forget
-    it; or, with none, that the log is kept in the database alone.
-  - **Events**, from `listAuditEvents`: newest first, 50 at a time with Show older; each row its
-    time, action, outcome (a failure marked, with its count, and still counting while `open`), and
-    its credential by name: the passkey for a browser session, the key's name, the agent and session
-    for a registration, the user for the command line. Each name and the address are read from the
-    event's OCSF fields (`audit-lld.md` "The actor and the credential"). Opening a row, its Details,
-    shows its sequence, the address it came from, its path and user agent where it has them, the two
-    ways to narrow the log from it, and the event's JSON.
-  - **Filters** are set from a row, Only this credential and Only this action, and a Failures only
-    switch, each shown above the list and removed there, and carried in the address under the API's
-    own query names, read back through the API's own query schema, so a filtered log can be linked
-    and an address the schema refuses narrows nothing
+    it; or, with none, that no sink is configured.
+  - **Events**, from `listAuditEvents`: a table, newest first, 50 rows at a time with Show more, a
+    row to each event. Its columns: Time, brief; Action, the row's header cell, holding the row's
+    disclosure button, with `aria-expanded` and, while open, `aria-controls` naming the row it
+    opens; Outcome (a failure marked, with its count, and still counting while `open`); and
+    Credential, by name: the browser and the passkey that signed it in for a browser session, the
+    key's name, the agent and session for a registration, the user for the command line. Each name
+    and the address are read from the event's OCSF fields (`audit-lld.md` "The actor and the
+    credential"). Each row opens on its own a row beneath it spanning every column, with the
+    credential (shown only where its column has given way), the exact time, the sequence, the
+    address it came from, its path and user agent where it has them, the two ways to narrow the log
+    from it, and the event's JSON. Where the table's container is narrower than 30rem, as on a
+    phone, the Credential column gives way, kept in the table at no width so an opened row spans
+    only the columns shown.
+  - **Filters** are set from an opened row, Only this credential and Only this action, and a
+    Failures only switch, each shown above the table and removed there, and carried in the address
+    under the API's own query names, read back through the API's own query schema, so a filtered log
+    can be linked and an address the schema refuses narrows nothing
     ([decision Q6](#q6-filters-set-from-the-events)).
 - **An API key's recent activity**: each key's entry (`ApiKeyItem`,
   `W/views/settings/ApiKeys.tsx:162-286`) gains a Recent activity disclosure which, once opened,
-  loads the key's ten newest events, by its credential, shown as the log's rows, with a link to the
-  log filtered by the key. The key list makes no audit request until one is opened
-  ([decision Q4](#q4-a-keys-activity)).
+  loads the key's ten newest events, by its credential, shown as the log's table without the
+  Credential column, its opened rows naming no credential, with a link to the log filtered by the
+  key. The key list makes no audit request until one is opened ([decision Q4](#q4-a-keys-activity)).
 
 ## Versioning
 

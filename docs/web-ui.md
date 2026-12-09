@@ -924,32 +924,33 @@ a session.
 **Settings** is in sections, each at its own address under `/settings/`: under **Access**, your
 **Passkeys** (`/settings/passkeys`), as [Signing in](operator-guide.md#signing-in) describes, **API
 keys** (`/settings/api-keys`), as [API keys](operator-guide.md#api-keys) describes, each key with
-its **Recent activity**, and the **Audit log** (`/settings/audit-log`), how each sink delivers it,
-failing or paused, and its events, which narrow from an event to its credential or action, or to
-failures, as [Reading it in Agention](operator-guide.md#reading-it-in-agention) describes; under
-**Features**, **Threads** (`/settings/threads`), whose **Auto-advance** chooses where **Archive
-all** takes you, as [A thread](#a-thread) describes, **Groups and tags**
-(`/settings/groups-and-tags`), as [Groups and tags](#groups-and-tags) describes, **Saved views**
-(`/settings/saved-views`), as [Saved views](#saved-views) describes, with each view's **Notify**
-switch, which sets which views notify, **Notifications** (`/settings/notifications`), this device's
-switch and the devices that receive notifications, as
-[Notifications](operator-guide.md#notifications) describes, **Voice** (`/settings/voice`), as
-[Voice](operator-guide.md#voice) describes, **Storage** (`/settings/storage`), as
-[Attachments](operator-guide.md#attachments) describes, and **Keyboard** (`/settings/keyboard`), as
-[Keyboard shortcuts](#keyboard-shortcuts) describes; and **Sign out** (`/settings/sign-out`), which
-signs this browser out, forgetting the copies of drafts it had yet to save, and leaves your others
-signed in. On a wide screen the sections are listed beside the one open; on a phone Settings opens
-on the list, and each section has a link back to it. `/passkeys` leads to Passkeys. While your
-sign-in is too old for a change to passkeys, API keys, or voice, or to turn this device's
-notifications on or remove another device, each control for that change is unavailable, with a
-**Sign in again** button right under it that names what it unlocks, as **Sign in again to turn on
-notifications**, and says why. Signing in there unlocks every such change for the next 10 minutes
-and moves focus to the control under which you signed in, so the next tap makes the change. Signing
-out also ends this browser's notifications. Turning this device on, and each start of Agention while
-it is on, tells the server whether this browser's Agention can close notifications when a thread
-stops needing you, so it is sent closes only once it can. While you are signed in, the page also
-closes this device's notifications of threads you have read or archived, or that an agent settled,
-as [When a notification closes](operator-guide.md#when-a-notification-closes) describes.
+its **Recent activity**, and the **Audit log** (`/settings/audit-log`), which says first that it
+shows only the recent events the database keeps and to consult the copies its sinks deliver for
+anything older, then how each sink delivers it, failing or paused, and its events in a table, a row
+to each, which opens onto the event and narrows from it to its credential or action, or to failures,
+as [Reading it in Agention](operator-guide.md#reading-it-in-agention) describes; under **Features**,
+**Threads** (`/settings/threads`), whose **Auto-advance** chooses where **Archive all** takes you,
+as [A thread](#a-thread) describes, **Groups and tags** (`/settings/groups-and-tags`), as
+[Groups and tags](#groups-and-tags) describes, **Saved views** (`/settings/saved-views`), as
+[Saved views](#saved-views) describes, with each view's **Notify** switch, which sets which views
+notify, **Notifications** (`/settings/notifications`), this device's switch and the devices that
+receive notifications, as [Notifications](operator-guide.md#notifications) describes, **Voice**
+(`/settings/voice`), as [Voice](operator-guide.md#voice) describes, **Storage**
+(`/settings/storage`), as [Attachments](operator-guide.md#attachments) describes, and **Keyboard**
+(`/settings/keyboard`), as [Keyboard shortcuts](#keyboard-shortcuts) describes; and **Sign out**
+(`/settings/sign-out`), which signs this browser out, forgetting the copies of drafts it had yet to
+save, and leaves your others signed in. On a wide screen the sections are listed beside the one
+open; on a phone Settings opens on the list, and each section has a link back to it. `/passkeys`
+leads to Passkeys. While your sign-in is too old for a change to passkeys, API keys, or voice, or to
+turn this device's notifications on or remove another device, each control for that change is
+unavailable, with a **Sign in again** button right under it that names what it unlocks, as **Sign in
+again to turn on notifications**, and says why. Signing in there unlocks every such change for the
+next 10 minutes and moves focus to the control under which you signed in, so the next tap makes the
+change. Signing out also ends this browser's notifications. Turning this device on, and each start
+of Agention while it is on, tells the server whether this browser's Agention can close notifications
+when a thread stops needing you, so it is sent closes only once it can. While you are signed in, the
+page also closes this device's notifications of threads you have read or archived, or that an agent
+settled, as [When a notification closes](operator-guide.md#when-a-notification-closes) describes.
 
 At the foot of the list of sections is the version of Agention the server runs, as
 `agention version` prints it, which this tab learned when it loaded or you signed in, so a tab left

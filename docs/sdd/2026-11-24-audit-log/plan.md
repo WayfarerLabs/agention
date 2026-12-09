@@ -208,6 +208,14 @@ agent's signed request are refused; gates and CI pass, and P2 ships in a release
       its collector recipes for syslog, GELF, and Loki; SECURITY.md's outbound rules; the
       architecture document; the development contract's optional integrations (a log collector or
       SIEM the operator runs); the live testing guide's collector check. (#318)
+- [ ] Settings' audit log as a table, and as a convenience over the database's recent events
+      (operator rulings, 2026-12-09): a row to each event, its action the row's header and
+      disclosure button, its opened row spanning the columns, the Credential column giving way below
+      a 30rem container; Recent activity as the same table without it; a record note first, saying
+      the page shows only the recent events the database keeps and naming the configured sinks'
+      copies to consult for anything older and for evidence, each holding only what its destination
+      accepted and still keeps, or that none does. Done when it merges, as its own pull request
+      stacked on #318. (#328)
 
 **Done when:** on a live instance, an API key's writes reach a local OpenTelemetry Collector; with
 the collector stopped, the lag appears on stderr, and once it restarts every event arrives, none

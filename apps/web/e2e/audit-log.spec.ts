@@ -1,9 +1,9 @@
 // The audit log in Chromium against the real server, on a server of these
 // tests' own that delivers the log to standard output: the sink shown as
-// configured, a key's writes found in Settings' Audit log by narrowing to the
-// key, and in the key's Recent activity; and the section fitting a phone's
-// width.
-import type { BrowserContext, Page } from "@playwright/test";
+// configured, a key's writes found in Settings' Audit log's table by
+// narrowing to the key, and in the key's Recent activity; and the section
+// fitting a phone's width, the credential's column giving way.
+import type { BrowserContext, Locator, Page } from "@playwright/test";
 import { callWithKey } from "./agent.ts";
 import { type Agention, expect, reportPolicyRefusals, resize, test } from "./fixtures.ts";
 
@@ -54,6 +54,12 @@ test.afterAll(async () => {
 const keys = () => page.getByRole("region", { name: "API keys" });
 const log = () => page.getByRole("region", { name: "Audit log" });
 const events = () => log().getByRole("region", { name: "Events" });
+// The events' rows, each found by its header, the action's cell, which holds
+// the row's disclosure button.
+const eventRows = () =>
+  events()
+    .getByRole("row")
+    .filter({ has: page.getByRole("rowheader") });
 
 // createKey creates a key in Settings with the scopes given, and answers its
 // secret.
@@ -91,32 +97,48 @@ test("a key's writes are found in the audit log, narrowed to the key, and in its
     .filter({ has: page.getByText("Standard output") });
   await expect(stdout).toContainText("Up to date");
   await expect(stdout).not.toContainText("No longer configured");
-  const written = events().getByRole("article").filter({ hasText: "API key Writer" }).first();
-  await expect(written).toContainText("createGroup");
+  const written = eventRows().filter({ hasText: "API key Writer" }).first();
+  await expect(written.getByRole("rowheader")).toHaveText("createGroup");
 
-  await written.getByText("Details").click();
-  await written.getByRole("button", { name: "Only this credential" }).click();
+  await written.getByRole("button").click();
+  await events().getByRole("button", { name: "Only this credential" }).click();
   await expect(page).toHaveURL(/\?credential_kind=api_key&credential_id=\d+$/);
   // Only the key's own events remain: its first use and its write.
-  await expect(events().getByRole("article")).toHaveCount(2);
-  await expect(events().getByRole("article").first()).toContainText("createGroup");
-  await expect(events().getByRole("article").last()).toContainText("activateApiKey");
+  await expect(eventRows()).toHaveCount(2);
+  await expect(eventRows().first().getByRole("rowheader")).toHaveText("createGroup");
+  await expect(eventRows().last().getByRole("rowheader")).toHaveText("activateApiKey");
 
   await page.goto("/settings/api-keys");
   const key = keys().getByRole("article", { name: "API key Writer" });
   await key.getByText("Recent activity").click();
-  await expect(key.getByRole("article", { name: /^createGroup, event/ })).toBeVisible();
+  await expect(
+    key.getByRole("table", { name: "Recent activity" }).getByRole("rowheader", {
+      name: "createGroup",
+    }),
+  ).toBeVisible();
   await key.getByRole("link", { name: "All of its activity in the audit log" }).click();
-  await expect(events().getByRole("article")).toHaveCount(2);
+  await expect(eventRows()).toHaveCount(2);
 });
 
 test("the audit log fits a phone's width, an event opened", async () => {
   await resize(page, phone);
   try {
     await page.goto("/settings/audit-log");
-    const first = events().getByRole("article").first();
-    await first.getByText("Details").click();
-    await expect(first.locator("pre")).toBeVisible();
+    await eventRows().first().getByRole("button").click();
+    await expect(events().locator("pre")).toBeVisible();
+    // The credential's column gives way to the opened row's naming it.
+    await expect(events().getByRole("columnheader", { name: "Credential" })).toBeHidden();
+    await expect(events().locator("dd.audit-credential-fact")).toBeVisible();
+    // The opened row spans only the columns shown, so the outcome's column
+    // still reaches the table's edge, with no empty column after it.
+    const right = async (cell: Locator) => {
+      const box = await cell.boundingBox();
+      return box === null ? Number.NaN : box.x + box.width;
+    };
+    const tableRight = await right(events().getByRole("table"));
+    expect(
+      Math.abs((await right(eventRows().first().locator("td.audit-outcome"))) - tableRight),
+    ).toBeLessThanOrEqual(1);
     await expectNoOverflow();
     await events().getByRole("checkbox", { name: "Failures only" }).check();
     await expect(page).toHaveURL(/outcome=failure/);
