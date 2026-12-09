@@ -3167,6 +3167,65 @@ button.attach {
   gap: var(--space-3);
 }
 
+/* A thread's page reaches at least the foot of the screen, from below the
+   banner and the page's padding, so files dropped on the room beneath a
+   short thread land on it; what it holds, and its bar, stay where they
+   were, the room after them empty. It holds the overlay of files dragged
+   over it, as the sheet, a dialog, does already. */
+.thread-page {
+  position: relative;
+  min-height: calc(100dvh - var(--banner-height, 0px) - var(--space-4));
+}
+
+/* Files dragged over the page writing a message, a thread's page or the
+   new-thread sheet (drop.tsx): a dashed outline and a tint over all of it,
+   above the bars stuck to it and beneath the banner and menus. It takes no
+   pointer, its label included, so a drag and its drop reach what lies
+   beneath, and it is never in the way of a click. The label stays in the
+   middle of the screen while the page runs past it, and within the page
+   where it ends sooner. Nothing moves, so nothing waits on reduced
+   motion. */
+.drop-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: var(--layer-sticky);
+  border: 2px dashed var(--color-accent);
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--color-accent-bg) 75%, transparent);
+  pointer-events: none;
+}
+
+/* Over the sheet, its corners are the sheet's. */
+.sheet > .drop-overlay {
+  border-radius: inherit;
+}
+
+.drop-label {
+  position: sticky;
+  top: 50%;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: fit-content;
+  margin: 0 auto;
+  padding: var(--space-2) var(--space-4);
+  border-radius: var(--radius);
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+  transform: translateY(-50%);
+}
+
+@media (forced-colors: active) {
+  .drop-overlay {
+    border-color: Highlight;
+    background: none;
+  }
+
+  .drop-label {
+    border: 1px solid Highlight;
+  }
+}
+
 .composer .actions > .hold {
   margin: 0;
 }

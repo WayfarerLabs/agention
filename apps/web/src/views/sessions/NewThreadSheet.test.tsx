@@ -6,6 +6,7 @@ import {
   FakeApi,
   type FakeUpload,
   failure,
+  fileDrag,
   installRecorder,
   installUploads,
   operatorMessage,
@@ -127,6 +128,30 @@ describe("the new-thread sheet's files", () => {
     expect(listed()).toHaveLength(2);
     expect(listed().every((name) => name?.startsWith("pasted-"))).toBe(true);
     expect(box("Message").value).toBe("");
+  });
+
+  it("attaches files dropped anywhere on the sheet, covering it while they are dragged over", async () => {
+    await openSheet();
+    const drag = fileDrag([file("plan.png")]);
+    const overlay = () => sheet().querySelector(".drop-overlay");
+    fireEvent.dragEnter(within(sheet()).getByLabelText("Title"), drag);
+    expect(overlay()).not.toBeNull();
+    expect(fireEvent.drop(box("Details"), drag)).toBe(false);
+    expect(overlay()).toBeNull();
+    expect(listed()).toEqual(["plan.png"]);
+    expect(box("Details").value).toBe("");
+    await waitFor(() => expect(uploads).toHaveLength(1));
+  });
+
+  it("takes nothing dropped on the backdrop around the sheet", async () => {
+    await openSheet();
+    const drag = fileDrag([file("plan.png")]);
+    // The backdrop is the dialog's own, so a drag over it is over the dialog.
+    fireEvent.dragEnter(sheet(), drag);
+    expect(sheet().querySelector(".drop-overlay")).toBeNull();
+    expect(fireEvent.drop(sheet(), drag)).toBe(false);
+    expect(listed()).toEqual([]);
+    expect(uploads).toEqual([]);
   });
 
   it("removes a file, and its upload from the server", async () => {
@@ -872,16 +897,26 @@ describe("the new-thread sheet while its start is on its way", () => {
     expect(fireEvent.keyDown(sheet(), { key: "Escape" })).toBe(false);
     expect(control("Attach files").disabled).toBe(true);
     expect(control("Dictate").disabled).toBe(true);
-    // A pasted image attaches nothing.
+    // A pasted image attaches nothing, nor a dropped file, which the sheet
+    // shows it does not take.
     fireEvent.paste(box("Message"), {
       clipboardData: { files: [file("late.png")], types: ["Files"] },
     });
+    const drag = fileDrag([file("late.png")]);
+    const overlay = () => sheet().querySelector(".drop-overlay");
+    fireEvent.dragEnter(box("Message"), drag);
+    expect(overlay()).toBeNull();
+    // Nor does the browser open the file in the page's place.
+    expect(fireEvent.drop(box("Message"), drag)).toBe(false);
     expect(listed()).toEqual(["one.png"]);
     expect(uploads).toHaveLength(1);
-    // Once the start fails, the sheet works again, its file still there.
+    // Once the start fails, the sheet works again, its file still there, and
+    // the drag still over it covers it with its next dragover.
     started(failure("internal", "internal error"));
     await waitFor(() => expect(control("Close").disabled).toBe(false));
     expect(listed()).toEqual(["one.png"]);
+    fireEvent.dragOver(box("Message"), drag);
+    expect(overlay()).not.toBeNull();
     expect(api.callsTo("POST", removal(1))).toEqual([]);
   });
 

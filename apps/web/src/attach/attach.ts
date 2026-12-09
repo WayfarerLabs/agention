@@ -46,7 +46,8 @@ type UploadState =
 
 // A file of the draft: kept from the message a replacement replaces, by its
 // name there; added, with its upload; or refused as it was added, saying
-// why, without uploading.
+// why, without uploading, with its size unless it is a folder, whose size
+// means nothing.
 export type DraftFile =
   | { id: number; kind: "kept"; name: string; size: number }
   | {
@@ -59,7 +60,7 @@ export type DraftFile =
       file: File | undefined;
       state: UploadState;
     }
-  | { id: number; kind: "refused"; name: string; size: number; why: string };
+  | { id: number; kind: "refused"; name: string; size: number | undefined; why: string };
 
 // The types a pasted image is attached as, with the extension its name takes.
 const pastedTypes: Readonly<Record<string, string>> = {
@@ -236,7 +237,10 @@ export function sendWait(files: readonly DraftFile[], recording: boolean): strin
 }
 
 // Why a file is refused as it is added, without uploading, if it is.
-function refusal(name: string, size: number, count: number): string | undefined {
+function refusal(name: string, size: number, count: number, folder: boolean): string | undefined {
+  if (folder) {
+    return "A folder cannot be attached: attach the files in it.";
+  }
   if (!fileName.safeParse(name).success) {
     return "Its name cannot be used: rename the file and choose it again.";
   }
@@ -255,8 +259,9 @@ export interface DraftFiles {
   // What of it the draft keeps (draftFilesOf).
   saved: SavedDraftFile[];
   // add adds files, each under the name given, made unique in the draft,
-  // and uploads them in turn; one that breaks a limit is refused.
-  add(added: { file: File; name: string }[]): void;
+  // and uploads them in turn; one that breaks a limit, or a folder, which
+  // cannot be read as a file, is refused.
+  add(added: { file: File; name: string; folder?: boolean }[]): void;
   // remove drops a file and its upload: it stops an upload with bytes still
   // to send, which the server then removes, and removes one the server may
   // have completed through its remove route, once it answers if it is still
@@ -487,16 +492,16 @@ export function useDraftFiles(
     [],
   );
 
-  const add = useCallback((added: { file: File; name: string }[]) => {
+  const add = useCallback((added: { file: File; name: string; folder?: boolean }[]) => {
     setFiles((current) => {
       const listed = [...current];
-      for (const { file, name: given } of added) {
+      for (const { file, name: given, folder = false } of added) {
         const taken = new Set(
           listed.flatMap((each) => (each.kind === "refused" ? [] : [fileNameKey(each.name)])),
         );
         const name = uniqueName(given, taken);
         const count = listed.filter((each) => each.kind !== "refused").length;
-        const why = refusal(name, file.size, count);
+        const why = refusal(name, file.size, count, folder);
         const id = nextId.current++;
         listed.push(
           why === undefined
@@ -509,7 +514,7 @@ export function useDraftFiles(
                 file,
                 state: { kind: "waiting" },
               }
-            : { id, kind: "refused", name: given, size: file.size, why },
+            : { id, kind: "refused", name: given, size: folder ? undefined : file.size, why },
         );
       }
       return listed;

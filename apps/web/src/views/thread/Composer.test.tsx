@@ -15,6 +15,7 @@ import {
   ask,
   csrf,
   failure,
+  fileDrag,
   message,
   operatorMessage,
   type Reply,
@@ -1042,11 +1043,19 @@ describe("editing", () => {
     fireEvent.click(option(3, "Change answer"));
     await waitFor(() => expect(textBox()).toHaveProperty("disabled", true));
     expect(sendButton()).toHaveProperty("disabled", true);
+    // Files dragged over the page meanwhile neither cover it nor attach, as
+    // Attach waits too.
+    const drag = fileDrag([new File(["notes"], "notes.txt")]);
+    const heading = screen.getByRole("heading", { level: 1 });
+    fireEvent.dragEnter(heading, drag);
+    expect(document.querySelector(".drop-overlay")).toBeNull();
+    expect(fireEvent.drop(heading, drag)).toBe(false);
     expect(option(3, "Change answer")).toHaveProperty("disabled", true);
     expect(choices(2).every((input) => input.disabled)).toBe(true);
     arrive();
     await waitFor(() => expect(textBox().value).toBe("Not now."));
     expect(textBox()).toHaveProperty("disabled", false);
+    expect(screen.queryByRole("list", { name: "Files to send" })).toBeNull();
     // The page shows the changed ask's card, and moves focus to it.
     await waitFor(() => expect(document.activeElement).toBe(card(1)));
     expect(within(card(1)).getByRole("button", { name: "Undo" })).toBeTruthy();

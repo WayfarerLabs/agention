@@ -18,6 +18,7 @@ import {
   useFilesInDraft,
 } from "../../attach/attach.ts";
 import { AttachButton } from "../../attach/AttachButton.tsx";
+import { useFileDrop } from "../../attach/drop.tsx";
 import { AttachList } from "../../attach/AttachList.tsx";
 import { Failure, focusLeftWith, PathParts, Sheet } from "../../components.tsx";
 import { newRequestId, useAction, useStillOpen } from "../../data.ts";
@@ -158,6 +159,9 @@ export function NewThreadSheet({
     send.clear();
     set(value);
   };
+  // Files dropped anywhere on the sheet join the message's, while Attach
+  // can.
+  const drop = useFileDrop(files, send.pending);
   const pasted = attachPasted(files);
   const paste = (event: ClipboardEvent<HTMLElement>) => {
     if (!send.pending) {
@@ -281,6 +285,7 @@ export function NewThreadSheet({
         void submit();
       }}
       onKeyDown={keys}
+      drop={drop}
       foot={
         <>
           <div className="sheet-tools">

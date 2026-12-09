@@ -17,6 +17,7 @@ import {
 } from "react";
 import { describeFailure, PageFailure, request, threadPath } from "../../api.ts";
 import { useFilesInDraft } from "../../attach/attach.ts";
+import { useFileDrop } from "../../attach/drop.tsx";
 import {
   Loadable,
   PageHeading,
@@ -682,6 +683,8 @@ function ThreadPage({
     holdPoint: hold.point,
     focusOn,
   });
+  // Files dropped anywhere on the page join the reply's, while Attach can.
+  const drop = useFileDrop(files, loading.pending);
   const context: MessageContext = {
     target,
     origin,
@@ -768,7 +771,7 @@ function ThreadPage({
 
   const tags = thread.credential_active ? [] : [{ label: "No active credential" }];
   return (
-    <article>
+    <article className="thread-page" {...drop.zone}>
       <header className="thread-header">
         <div className="thread-title">
           <PageHeading>
@@ -915,6 +918,7 @@ function ThreadPage({
         whyAsked={archiveAsked}
         bar={bar}
       />
+      {drop.overlay}
     </article>
   );
 }
