@@ -1,4 +1,4 @@
-import { formatTimestamp } from "@wayfarerlabs/agention-api";
+import { formatTimestamp, refusedSinkFix } from "@wayfarerlabs/agention-api";
 import type { Store } from "../store/store.ts";
 import type { SinkKind } from "./actions.ts";
 import {
@@ -9,22 +9,25 @@ import {
   nextOpenEnd,
   errorCode,
   noteSinkFailure,
+  type SinkFailure,
   openCursor,
   readBatch,
 } from "./cursors.ts";
+import { type Backoff, defaultBackoff, type Delivery, retryDelay } from "./delivery.ts";
 
 // The dispatcher delivers the audit log to its sinks, at least once and in
 // sequence: one loop per sink, from the sink's cursor, waking when a
 // transaction records events and polling for what the command line records.
 // A sink that fails or stalls falls behind and says so on stderr; nothing
-// waits for it.
+// waits for it. A sink whose destination refused a delivery for good pauses
+// until the next start, keeping its cursor and every event after it.
 
 // A sink delivers events in sequence order to one destination, named by its
-// kind. A delivery that resolves has delivered the whole batch; one that
-// throws has failed, and its batch is sent again.
+// kind, answering what became of each batch (Delivery); one that throws has
+// failed in a way that may pass, and its batch is sent again.
 export interface Sink {
   readonly kind: SinkKind;
-  deliver(batch: readonly AuditRecord[]): Promise<void>;
+  deliver(batch: readonly AuditRecord[]): Promise<Delivery>;
   close(): Promise<void>;
 }
 
@@ -34,7 +37,7 @@ export interface DispatcherOptions {
   // unless woken: what the command line records is found this way.
   pollInterval?: number;
   // How long a failed delivery waits before it is tried again.
-  retryInterval?: number;
+  backoff?: Backoff;
   // How often the dispatcher checks for a stalled delivery and a report due.
   checkInterval?: number;
   // How long a sink has at shutdown to deliver what is pending.
@@ -42,7 +45,6 @@ export interface DispatcherOptions {
 }
 
 export const defaultPollInterval = 30_000;
-export const defaultRetryInterval = 5_000;
 export const defaultCheckInterval = 5_000;
 export const defaultShutdownGrace = 5_000;
 // How often a sink failing or stalled, or a cursor no sink is configured for,
@@ -52,37 +54,55 @@ export const reportInterval = 15 * 60_000;
 export const stallAfter = 60_000;
 
 // What the dispatcher keeps of each sink, in memory: its cursor, since when
-// it has been failing, as audit_sinks keeps it, since when the delivery under
-// way began, and when its trouble was last said.
+// it has been failing, as audit_sinks keeps it, its failures in a row, the
+// status that paused it, since when the delivery under way began, and when
+// its trouble was last said.
 interface SinkState {
   sink: Sink;
   delivered: number;
   failingSince: number | undefined;
+  failures: number;
+  pausedBy: number | undefined;
   deliveringSince: number | undefined;
   stalled: boolean;
   reportedAt: number;
 }
 
+// A failed delivery, as the dispatcher handles it.
+type Failure = Exclude<Delivery, { outcome: "accepted" }>;
+
 const at = (time: number | undefined) => (time === undefined ? "none" : formatTimestamp(time));
+const behind = (count: number) => `${count} ${count === 1 ? "event" : "events"} behind`;
 
 const reasonOf = (error: unknown) => {
   const { code, message } = error as NodeJS.ErrnoException;
   return code ?? message;
 };
 
+// retryOf takes a delivery that threw, or a failure of reading the database,
+// as a retry.
+const retryOf = (error: unknown): Failure => ({
+  outcome: "retry",
+  reason: reasonOf(error),
+  code: errorCode(error),
+});
+
 // The stop's abort of a delivery under way, which is no failure of the sink.
-const stopping = new Error("the server is stopping");
+const stopping: Failure = { outcome: "retry", reason: "the server is stopping" };
 
 export class AuditDispatcher {
   readonly #store: Store;
   readonly #sinks: readonly Sink[];
   readonly #log: (message: string) => void;
   readonly #poll: number;
-  readonly #retry: number;
+  readonly #backoff: Backoff;
   readonly #check: number;
   readonly #grace: number;
   readonly #abort = new AbortController();
-  readonly #sleepers = new Set<() => void>();
+  // Each sleeper's wake, and whether a recorded event wakes it as well as
+  // the stop: a sink with nothing to send wakes for new events, while a
+  // retry waits out its backoff.
+  readonly #sleepers = new Map<() => void, boolean>();
   #states: SinkState[] = [];
   #stopping = false;
   #loops: Promise<void>[] = [];
@@ -94,7 +114,7 @@ export class AuditDispatcher {
     this.#sinks = sinks;
     this.#log = options.log;
     this.#poll = options.pollInterval ?? defaultPollInterval;
-    this.#retry = options.retryInterval ?? defaultRetryInterval;
+    this.#backoff = options.backoff ?? defaultBackoff;
     this.#check = options.checkInterval ?? defaultCheckInterval;
     this.#grace = options.shutdownGrace ?? defaultShutdownGrace;
   }
@@ -107,6 +127,8 @@ export class AuditDispatcher {
       sink,
       delivered: openCursor(this.#store, sink.kind),
       failingSince: undefined,
+      failures: 0,
+      pausedBy: undefined,
       deliveringSince: undefined,
       stalled: false,
       reportedAt: 0,
@@ -114,7 +136,7 @@ export class AuditDispatcher {
     this.#checkSinks();
     this.#checker = setInterval(() => this.#checkSinks(), this.#check);
     this.#checker.unref();
-    this.#store.auditWake.listen(() => this.#wakeAll());
+    this.#store.auditWake.listen(() => this.#wake("recorded"));
     this.#loops = this.#states.map((state) => this.#run(state));
   }
 
@@ -126,7 +148,7 @@ export class AuditDispatcher {
     this.#stopping = true;
     clearInterval(this.#checker);
     this.#store.auditWake.listen(undefined);
-    this.#wakeAll();
+    this.#wake("stopping");
     const grace = setTimeout(() => this.#abort.abort(), this.#grace);
     try {
       await Promise.all(this.#loops);
@@ -135,14 +157,17 @@ export class AuditDispatcher {
     }
   }
 
-  #wakeAll(): void {
-    for (const wake of [...this.#sleepers]) {
-      wake();
+  #wake(why: "recorded" | "stopping"): void {
+    for (const [wake, forEvents] of [...this.#sleepers]) {
+      if (forEvents || why === "stopping") {
+        wake();
+      }
     }
   }
 
-  // sleep waits for ms, or until a wake or the stop, whichever comes first.
-  #sleep(ms: number): Promise<void> {
+  // sleep waits for ms, or until the stop, or, forEvents, until an event is
+  // recorded, whichever comes first.
+  #sleep(ms: number, forEvents: boolean): Promise<void> {
     if (this.#stopping) {
       return Promise.resolve();
     }
@@ -154,18 +179,18 @@ export class AuditDispatcher {
       };
       const timer = setTimeout(done, ms);
       timer.unref();
-      this.#sleepers.add(done);
+      this.#sleepers.set(done, forEvents);
     });
   }
 
   // run delivers a sink's batches until the stop, and then what is pending,
   // until none is or a delivery fails. A sink whose cursor is removed while it
-  // runs stops.
+  // runs stops, and so does a sink its destination pauses.
   async #run(state: SinkState): Promise<void> {
     const { sink } = state;
     for (;;) {
       // What the delivery failed with, or undefined once it delivered.
-      let failure: unknown;
+      let failure: Failure | undefined;
       try {
         const batch = readBatch(this.#store, state.delivered);
         if (batch.length === 0) {
@@ -175,12 +200,12 @@ export class AuditDispatcher {
           // An open failure holds back what follows it until its minute ends.
           const opens = nextOpenEnd(this.#store, state.delivered);
           const wait = opens === undefined ? this.#poll : opens - this.#store.clock() + 1;
-          await this.#sleep(Math.max(1, Math.min(this.#poll, wait)));
+          await this.#sleep(Math.max(1, Math.min(this.#poll, wait)), true);
           continue;
         }
-        failure = await this.#deliver(state, batch);
-        if (failure === undefined) {
-          const through = batch.at(-1)?.seq ?? state.delivered;
+        const delivery = await this.#deliver(state, batch);
+        if (delivery.outcome === "accepted") {
+          const through = batch[delivery.count - 1]?.seq ?? state.delivered;
           if (!advanceCursor(this.#store, sink.kind, through)) {
             this.#log(
               `audit sink ${sink.kind} stops: its cursor was removed while the server ran; ` +
@@ -189,36 +214,43 @@ export class AuditDispatcher {
             return;
           }
           state.delivered = through;
+          this.#rejected(state, delivery.rejected ?? 0);
+        } else {
+          failure = delivery;
         }
       } catch (error) {
-        failure = error;
+        failure = retryOf(error);
       }
       if (failure === undefined) {
         this.#recovered(state);
+      } else if (failure.outcome === "paused") {
+        this.#paused(state, failure.status);
+        return;
       } else if (this.#stopping) {
         return;
       } else {
         this.#failed(state, failure);
-        await this.#sleep(this.#retry);
+        const random = Math.random();
+        await this.#sleep(
+          retryDelay(this.#backoff, state.failures, failure.retryAfter, random),
+          false,
+        );
       }
     }
   }
 
-  // deliver hands a batch to its sink and answers why it failed, if it did.
-  // The stop's abort ends it, whether or not the sink can stop its write: what
-  // it wrote is delivered again.
-  #deliver(state: SinkState, batch: readonly AuditRecord[]): Promise<unknown> {
+  // deliver hands a batch to its sink and answers what became of it. The
+  // stop's abort ends it, whether or not the sink can stop its write: what it
+  // wrote is delivered again.
+  #deliver(state: SinkState, batch: readonly AuditRecord[]): Promise<Delivery> {
     const { signal } = this.#abort;
     state.deliveringSince = this.#store.clock();
-    return new Promise<unknown>((resolve) => {
+    return new Promise<Delivery>((resolve) => {
       const aborted = () => resolve(stopping);
       signal.addEventListener("abort", aborted, { once: true });
       state.sink
         .deliver(batch)
-        .then(
-          () => resolve(undefined),
-          (error: unknown) => resolve(error ?? new Error("the sink failed")),
-        )
+        .then(resolve, (error: unknown) => resolve(retryOf(error ?? new Error("the sink failed"))))
         .finally(() => {
           signal.removeEventListener("abort", aborted);
         });
@@ -231,9 +263,22 @@ export class AuditDispatcher {
     });
   }
 
+  // rejected says when a destination took a batch but rejected some of its
+  // events as invalid, which are final and never sent again.
+  #rejected(state: SinkState, rejected: number): void {
+    if (rejected <= 0) {
+      return;
+    }
+    this.#log(
+      `audit sink ${state.sink.kind} delivered through sequence ${state.delivered}, but its ` +
+        `destination rejected ${rejected} of those events as invalid, which are not sent again`,
+    );
+  }
+
   // recovered ends a sink's failure once it delivers again; advancing its
   // cursor cleared what audit_sinks kept of the failure.
   #recovered(state: SinkState): void {
+    state.failures = 0;
     if (state.failingSince !== undefined) {
       state.failingSince = undefined;
       this.#log(
@@ -245,20 +290,18 @@ export class AuditDispatcher {
   // failed notes a failed delivery in audit_sinks, whatever failed, the sink
   // or the database, so Settings and stderr agree: since when the sink has
   // been failing, which a failure before a restart keeps until the sink next
-  // delivers, and the error's code. It says so on stderr when the sink starts
-  // failing in this run, and every report interval while it goes on, since
-  // the time audit_sinks keeps.
-  #failed(state: SinkState, error: unknown): void {
+  // delivers, and the failure's class, code and status. It says so on stderr
+  // when the sink starts failing in this run, and every report interval while
+  // it goes on, since the time audit_sinks keeps.
+  #failed(state: SinkState, failure: Failure & { outcome: "retry" }): void {
     const now = this.#store.clock();
     const starting = state.failingSince === undefined;
-    let reason = reasonOf(error);
-    try {
-      state.failingSince =
-        noteSinkFailure(this.#store, state.sink.kind, errorCode(error)) ?? state.failingSince;
-    } catch (noting) {
-      reason += `, and noting it failed: ${reasonOf(noting)}`;
-    }
-    state.failingSince ??= now;
+    state.failures += 1;
+    const reason = this.#note(state, failure.reason, {
+      errorClass: "retryable",
+      code: failure.code,
+      status: failure.status,
+    });
     if (!starting && now - state.reportedAt < reportInterval) {
       return;
     }
@@ -266,10 +309,50 @@ export class AuditDispatcher {
     const lag = lagOf(this.#store, state.delivered);
     this.#log(
       starting
-        ? `audit sink ${state.sink.kind} is failing: ${reason}; ${lag.behind} events behind`
+        ? `audit sink ${state.sink.kind} is failing: ${reason}; ${behind(lag.behind)}`
         : `audit sink ${state.sink.kind} is still failing, since ${at(state.failingSince)}: ` +
-            `${reason}; ${lag.behind} events behind, the oldest recorded ${at(lag.oldest)}`,
+            `${reason}; ${behind(lag.behind)}, the oldest recorded ${at(lag.oldest)}`,
     );
+  }
+
+  // paused notes in audit_sinks that the sink's destination refused a
+  // delivery for good, as its last failure, of class refused with the status,
+  // and says so on stderr with what to correct, again every report interval
+  // (checkSinks). The sink's loop then ends, keeping its cursor and every
+  // event after it, until the next start, whose first result overwrites the
+  // failure.
+  #paused(state: SinkState, status: number): void {
+    state.pausedBy = status;
+    state.reportedAt = this.#store.clock();
+    const reason = this.#note(state, `HTTP ${status}`, { errorClass: "refused", status });
+    this.#log(
+      `audit sink ${state.sink.kind} is paused: ${this.#pausedLine(state, status, reason)}`,
+    );
+  }
+
+  // pausedLine says on one line why a sink is paused, what to correct, and
+  // how far behind it is, since its backlog grows while it is.
+  #pausedLine(state: SinkState, status: number, reason = `HTTP ${status}`): string {
+    const lag = lagOf(this.#store, state.delivered);
+    return (
+      `its destination refused a delivery with ${reason}, so it sends nothing more; ` +
+      `${refusedSinkFix(status)}; ${behind(lag.behind)}, the oldest recorded ` +
+      `${at(lag.oldest)}`
+    );
+  }
+
+  // note keeps a failure in audit_sinks and the sink's state, answering the
+  // reason stderr gives, with why noting it failed, if it did.
+  #note(state: SinkState, reason: string, failure: SinkFailure): string {
+    let said = reason;
+    try {
+      state.failingSince =
+        noteSinkFailure(this.#store, state.sink.kind, failure) ?? state.failingSince;
+    } catch (noting) {
+      said += `, and noting it failed: ${reasonOf(noting)}`;
+    }
+    state.failingSince ??= this.#store.clock();
+    return said;
   }
 
   // checkSinks names each delivery that has stalled, once it has run longer
@@ -279,6 +362,13 @@ export class AuditDispatcher {
     const now = this.#store.clock();
     try {
       for (const state of this.#states) {
+        if (state.pausedBy !== undefined && now - state.reportedAt >= reportInterval) {
+          state.reportedAt = now;
+          this.#log(
+            `audit sink ${state.sink.kind} is still paused, since ${at(state.failingSince)}: ` +
+              this.#pausedLine(state, state.pausedBy),
+          );
+        }
         const since = state.deliveringSince;
         if (since === undefined || now - since < stallAfter) {
           continue;
@@ -291,7 +381,7 @@ export class AuditDispatcher {
         const lag = lagOf(this.#store, state.delivered);
         this.#log(
           `audit sink ${state.sink.kind} is stalled: a delivery under way since ${at(since)}; ` +
-            `${lag.behind} events behind, the oldest recorded ${at(lag.oldest)}`,
+            `${behind(lag.behind)}, the oldest recorded ${at(lag.oldest)}`,
         );
       }
       if (this.#notConfiguredAt !== undefined && now - this.#notConfiguredAt < reportInterval) {
@@ -306,7 +396,7 @@ export class AuditDispatcher {
         const lag = lagOf(this.#store, cursor.delivered);
         this.#log(
           `audit sink ${cursor.kind} is not configured but keeps its cursor, which holds back ` +
-            `retention: ${lag.behind} events behind, the oldest recorded ${at(lag.oldest)}; ` +
+            `retention: ${behind(lag.behind)}, the oldest recorded ${at(lag.oldest)}; ` +
             `agention audit forget-sink removes it`,
         );
       }

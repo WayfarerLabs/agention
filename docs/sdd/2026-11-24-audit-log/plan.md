@@ -182,31 +182,32 @@ agent's signed request are refused; gates and CI pass, and P2 ships in a release
 
 ## P3: shipping over OTLP
 
-- [ ] `Delivery` as accepted, retry, or paused; backoff from 1 second to 5 minutes, jittered, for a
+- [x] `Delivery` as accepted, retry, or paused; backoff from 1 second to 5 minutes, jittered, for a
       retry; `Retry-After` honored; a paused sink sending nothing more, keeping its cursor and
       events, recorded as its last error in `audit_sinks`, of class `refused` with the status, and
       on stderr every 15 minutes with what to correct, and resumed by the next start, whose first
-      result overwrites that error; a 413 halving the batch, and pausing for a single event.
-- [ ] Settings and the sinks' state in `listAuditSinks` showing a sink whose last error is `refused`
+      result overwrites that error; a 413 halving the batch, and pausing for a single event. (#318)
+- [x] Settings and the sinks' state in `listAuditSinks` showing a sink whose last error is `refused`
       as paused, with its status and what to correct; `otlp` among its kinds and `refused` among its
       last error classes, a change to the general API's contract under its version rule, and the
-      regenerated `docs/api/openapi.json`.
-- [ ] The OTLP sink (`--audit-otlp`): OTLP/HTTP JSON, the event as a map body with promoted
-      attributes, headers from `AGENTION_AUDIT_OTLP_HEADERS`, retries on a 429, 502, 503, or 504, a
-      timeout, or a network error only, a 413 halving a batch of several events, every other 4xx or
-      5xx (a 413 for a single event included) and a redirect pausing, a partial success final and
-      counted; the transcription provider's URL rule, no redirect followed, a 10-second timeout.
-- [ ] Tests: the answer sort as a pure function over a table (429, 502, 503, 504, a timeout, and a
-      network error retry; 400, 401, 500, and 3xx pause; 413 halves, and pauses for a single event);
-      against a local receiver, shape and headers, a pausing answer sending one request and then
-      nothing more, partial success, 413 halving, no redirect followed, refused URLs, and the
-      headers in no event, stderr line, or `audit_sinks` error.
-- [ ] Collateral: the operator guide's OTLP sink, saying plainly that any OTLP 4xx or 5xx other than
-      429, 502, 503, and 504, a plain 500 included, pauses the export until the next start, except
-      that a 413 first halves a batch of several events and pauses only for a single one, and its
-      collector recipes for syslog, GELF, and Loki; SECURITY.md's outbound rules; the architecture
-      document; the development contract's optional integrations (a log collector or SIEM the
-      operator runs); the live testing guide's collector check.
+      regenerated `docs/api/openapi.json`. (#318)
+- [x] The OTLP sink (`--audit-otlp`): OTLP/HTTP JSON, the event as a map body with promoted
+      attributes, headers from `AGENTION_AUDIT_OTLP_HEADERS`, retries on a 408, 429, 502, 503, or
+      504, a timeout, or a network error only, a 413 halving a batch of several events, every other
+      4xx or 5xx (a 413 for a single event included) and a redirect pausing, a partial success final
+      and counted; the transcription provider's URL rule, no redirect followed, a 10-second timeout.
+      (#318)
+- [x] Tests: the answer sort as a pure function over a table (408, 429, 502, 503, 504, a timeout,
+      and a network error retry; 400, 401, 500, and 3xx pause; 413 halves, and pauses for a single
+      event); against a local receiver, shape and headers, a pausing answer sending one request and
+      then nothing more, partial success, 413 halving, no redirect followed, refused URLs, and the
+      headers in no event, stderr line, or `audit_sinks` error. (#318)
+- [x] Collateral: the operator guide's OTLP sink, saying plainly that any OTLP 4xx or 5xx other than
+      408, 429, 502, 503, and 504, a plain 500 included, pauses the export until the next start,
+      except that a 413 first halves a batch of several events and pauses only for a single one, and
+      its collector recipes for syslog, GELF, and Loki; SECURITY.md's outbound rules; the
+      architecture document; the development contract's optional integrations (a log collector or
+      SIEM the operator runs); the live testing guide's collector check. (#318)
 
 **Done when:** on a live instance, an API key's writes reach a local OpenTelemetry Collector; with
 the collector stopped, the lag appears on stderr, and once it restarts every event arrives, none

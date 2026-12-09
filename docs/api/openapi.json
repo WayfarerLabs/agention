@@ -2,8 +2,8 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Agention API",
-    "version": "general v11",
-    "description": "The general API, for every client but the web UI: the operator's programs and Agention's agent bridge. Every body is JSON but a file's bytes, which an upload sends and a file read answers, and a recording's, which transcribing sends, and every refusal is the shared error shape. The general API serves versions 10 to 11."
+    "version": "general v12",
+    "description": "The general API, for every client but the web UI: the operator's programs and Agention's agent bridge. Every body is JSON but a file's bytes, which an upload sends and a file read answers, and a recording's, which transcribing sends, and every refusal is the shared error shape. The general API serves versions 10 to 12."
   },
   "externalDocs": {
     "description": "How to call the general API: keys, reading, waiting and files",
@@ -10753,7 +10753,7 @@
       "get": {
         "operationId": "apiListAuditSinks",
         "summary": "Read each audit sink's delivery: how far behind it is, and whether it is failing",
-        "description": "Lists each sink this server delivers to, and each sink no longer configured whose cursor the database keeps, which holds back retention until agention audit forget-sink removes it. A sink is named by its kind, never where it delivers.",
+        "description": "Lists each sink this server delivers to, and each sink no longer configured whose cursor the database keeps, which holds back retention until agention audit forget-sink removes it. A sink is named by its kind, never where it delivers. The otlp sink, added in version 12, is left out of answers to versions 10 and 11.",
         "tags": [
           "api"
         ],
@@ -10794,7 +10794,8 @@
                             "type": "string",
                             "enum": [
                               "stdout",
-                              "file"
+                              "file",
+                              "otlp"
                             ]
                           },
                           "configured": {
@@ -10825,9 +10826,23 @@
                             "type": "string",
                             "description": "since when its deliveries have been failing, kept across a restart until it next delivers"
                           },
+                          "error_class": {
+                            "type": "string",
+                            "enum": [
+                              "retryable",
+                              "refused"
+                            ],
+                            "description": "while it fails, the class of its last failure: retryable, sent again after a backoff; or refused, a destination that refused it for good, which pauses the sink until the server's next start. Added in version 12, and left out of answers to versions 10 and 11."
+                          },
                           "error_code": {
                             "type": "string",
                             "description": "while it fails, the error code of its last failure, such as ENOSPC, when the failure had one; never a message, which can name where the sink delivers"
+                          },
+                          "error_status": {
+                            "type": "integer",
+                            "minimum": 100,
+                            "maximum": 999,
+                            "description": "while it fails, the HTTP status the destination answered its last failure with, when it answered one. Added in version 12, and left out of answers to versions 10 and 11."
                           }
                         },
                         "required": [
@@ -10882,7 +10897,7 @@
         "description": "The general API version the server speaks.",
         "schema": {
           "type": "string",
-          "const": "11"
+          "const": "12"
         }
       }
     },

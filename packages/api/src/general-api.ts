@@ -10,7 +10,7 @@ import { z } from "zod";
 // (CONTRIBUTING.md "The general API"); oldest moves only by a maintainer's
 // decision. The general API continues the agent API's line, which ended at 9.
 export const generalApi: { readonly version: number; readonly oldest: number } = {
-  version: 11,
+  version: 12,
   oldest: 10,
 };
 
@@ -18,8 +18,8 @@ export const generalApi: { readonly version: number; readonly oldest: number } =
 // operation's olderAnswer, leaves out of answers to an earlier version arrived
 // in, so a client written against that version never meets it. Test messages:
 // the scheduleTest operation, test threads, test on a thread's summary and the
-// test author kind.
-export const generalApiAddedIn = { testMessages: 11 } as const;
+// test author kind. The OTLP audit sink: its row in the sinks' delivery.
+export const generalApiAddedIn = { testMessages: 11, otlpSink: 12 } as const;
 
 export const generalApiHeader = "Agention-API";
 

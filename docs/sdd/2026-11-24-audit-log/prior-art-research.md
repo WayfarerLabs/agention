@@ -113,11 +113,11 @@ and reachable through a collector's transform._
   needing an enterprise number, and receivers must accept only 480 octets (2048 over TLS) [S17,
   S18]. _Decision 6: deferred as a sink._
 - **OpenTelemetry logs** are a stable data model and protocol (`/v1/logs`, port 4318, JSON with
-  lowerCamelCase keys and int64 as strings; retry only on 429, 502, 503, 504; honor `Retry-After`;
-  never retry a partial success) [S9, S10]. The JavaScript logs SDK is still "Development" [S58],
-  and no audit or security semantic convention exists [S59]. So OTLP is an envelope: the OCSF object
-  as the record's body, a few attributes promoted **(analysis)**. _Decision 6: the OTLP sink writes
-  OTLP/HTTP JSON itself, without the SDK._
+  lowerCamelCase keys and int64 as strings; retry only on 408, 429, 502, 503, 504, the table as of
+  v1.12.0; honor `Retry-After`; never retry a partial success) [S9, S10]. The JavaScript logs SDK is
+  still "Development" [S58], and no audit or security semantic convention exists [S59]. So OTLP is
+  an envelope: the OCSF object as the record's body, a few attributes promoted **(analysis)**.
+  _Decision 6: the OTLP sink writes OTLP/HTTP JSON itself, without the SDK._
 - **CloudEvents** is a routing envelope, not a security taxonomy; its rule that `source` and `id`
   identify an event uniquely is worth borrowing under at-least-once delivery [S60, S61].
   _Decision 11._

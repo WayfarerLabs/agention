@@ -1,3 +1,4 @@
+import type { AuditSinkErrorClass } from "@wayfarerlabs/agention-api";
 import type { Store } from "../store/store.ts";
 import type { SinkKind } from "./actions.ts";
 import { openAt, recordAudit } from "./record.ts";
@@ -7,7 +8,7 @@ import { openAt, recordAudit } from "./record.ts";
 // after its cursor, in sequence, stopping before the first coalesced failure
 // still open.
 
-export const sinkKinds: readonly SinkKind[] = ["stdout", "file"];
+export const sinkKinds: readonly SinkKind[] = ["stdout", "file", "otlp"];
 
 // An event as a sink receives it.
 export interface AuditRecord {
@@ -126,29 +127,46 @@ export function advanceCursor(store: Store, kind: SinkKind, through: number): bo
       store.db
         .prepare(
           `UPDATE audit_sinks SET delivered_seq = max(delivered_seq, :through), delivered_at = :now,
-             failing_since = NULL, error_code = NULL
+             failing_since = NULL, error_class = NULL, error_code = NULL, error_status = NULL
            WHERE name = :kind`,
         )
         .run({ through, now: store.clock(), kind }).changes === 1,
   );
 }
 
+// What audit_sinks keeps of a failed delivery: its class, and the error code
+// or the HTTP status it had, if any, never a message, which can name where
+// the sink delivers.
+export interface SinkFailure {
+  errorClass: AuditSinkErrorClass;
+  code?: string | undefined;
+  status?: number | undefined;
+}
+
 // noteSinkFailure notes that a sink's delivery failed: since when its
 // deliveries have been failing, kept from the first failure after it last
-// delivered, even across a restart, until its next delivery; and the error
-// code of the last failure, if it had one, never its message, which can name
-// where the sink delivers. It answers since when the sink has been failing,
-// or undefined for a sink with no cursor, which it leaves as it is.
+// delivered, even across a restart, until its next delivery, but for a
+// refusal, which pauses the sink from its own time; and the last failure's
+// class, code and status. It answers since when the sink has been
+// failing, or undefined for a sink with no cursor, which it leaves as it is.
 export function noteSinkFailure(
   store: Store,
   kind: SinkKind,
-  code: string | undefined,
+  failure: SinkFailure,
 ): number | undefined {
   return store.db.transaction(() => {
     const row = store.db.one<{ failing_since: number }>(
-      `UPDATE audit_sinks SET failing_since = coalesce(failing_since, :now), error_code = :code
+      `UPDATE audit_sinks SET failing_since = CASE :errorClass
+           WHEN 'refused' THEN :now ELSE coalesce(failing_since, :now) END,
+         error_class = :errorClass, error_code = :code, error_status = :status
        WHERE name = :kind RETURNING failing_since`,
-      { now: store.clock(), code: code ?? null, kind },
+      {
+        now: store.clock(),
+        errorClass: failure.errorClass,
+        code: failure.code ?? null,
+        status: failure.status ?? null,
+        kind,
+      },
     );
     return row?.failing_since;
   });

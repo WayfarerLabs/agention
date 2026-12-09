@@ -305,8 +305,8 @@ jittered; and a pause, for a destination that refused the request for good, whic
 loop until the next start. The rest of this section describes the outcomes as P3 has them.
 
 - **Never dropped, never resent against the protocol.** A failure that may pass is `retry`: for
-  OTLP, a 429, 502, 503, or 504, a timeout, or a network error; for stdout and a file, any failed
-  write, which nothing forbids repeating and which a freed disk or a fixed permission ends. A
+  OTLP, a 408, 429, 502, 503, or 504, a timeout, or a network error; for stdout and a file, any
+  failed write, which nothing forbids repeating and which a freed disk or a fixed permission ends. A
   destination that refuses a request for good is `paused`: for OTLP, every other 4xx or 5xx, which
   OTLP forbids retrying
   ([Retryable Response Codes](https://opentelemetry.io/docs/specs/otlp/#retryable-response-codes)),
@@ -371,9 +371,9 @@ so it is evidence against the box (FRD R9) only once a collector has shipped it 
 `/v1/logs`, Loki's `/otlp/v1/logs`). Resource attributes `service.name` `agention` and
 `service.version`; one log record per event with `timeUnixNano`, `severityNumber` 9 (13 for a
 failure), `eventName` `ocsf.<class>`, the event as a map `body`, and `ocsf.class_uid`,
-`ocsf.activity_id` and `agention.audit.sequence` as attributes. Retries only on a 429, 502, 503, or
-504, a timeout, or a network error, honoring `Retry-After`. Headers, such as a vendor's API key,
-come from `AGENTION_AUDIT_OTLP_HEADERS` in the `OTEL_EXPORTER_OTLP_HEADERS` format. The URL is
+`ocsf.activity_id` and `agention.audit.sequence` as attributes. Retries only on a 408, 429, 502,
+503, or 504, a timeout, or a network error, honoring `Retry-After`. Headers, such as a vendor's API
+key, come from `AGENTION_AUDIT_OTLP_HEADERS` in the `OTEL_EXPORTER_OTLP_HEADERS` format. The URL is
 checked by the transcription provider's rule (`S/transcription/base-url.ts`): HTTPS anywhere but
 link-local and metadata addresses, plain HTTP only on the operator's own network, and no user
 information, query or fragment. It follows no redirect and times out after 10 seconds. The policy
@@ -505,8 +505,8 @@ FRD R5 and R16 state the rules; the design adds:
   cursor; a stalled sink not delaying a write; with OTLP (P3), `Retry-After` and backoff on a fake
   clock, and a paused sink sending nothing more, keeping its cursor and events, and resuming from
   that cursor at the next start.
-- **OTLP's answer sort** (P3): the pure function, as a table of cases: a 429, 502, 503, or 504, a
-  timeout, and a network error retry; a 400, 401, 500, or 3xx pauses; a 413 halves the batch, and
+- **OTLP's answer sort** (P3): the pure function, as a table of cases: a 408, 429, 502, 503, or 504,
+  a timeout, and a network error retry; a 400, 401, 500, or 3xx pauses; a 413 halves the batch, and
   pauses for a single event.
 - **Sinks:** stdout backpressure with a slow stream; file rotation, permissions, the group option
   and `--audit-keep-days`; OTLP (P3) against a local receiver: shape, a pausing answer sending one
