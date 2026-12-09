@@ -12,15 +12,17 @@ export const secretToken = z
   // cspell:disable-next-line
   .regex(/^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$/, "must be a 256-bit base64url token");
 
-// Whether the browser is signed in. Signed in, it carries the operator's name
-// and the token every mutation must send in X-CSRF-Token; signed out, it says
-// whether an operator exists yet, since until the first passkey link creates
-// one, signing in is impossible.
+// Whether the browser is signed in. Signed in, it carries the operator's name,
+// the token every mutation must send in X-CSRF-Token, and the version of
+// Agention the server runs, which the signed-out state never carries; signed out,
+// it says whether an operator exists yet, since until the first passkey link
+// creates one, signing in is impossible.
 export const sessionState = z.discriminatedUnion("signed_in", [
   z.object({
     signed_in: z.literal(true),
     operator: z.object({ name }),
     csrf_token: z.string(),
+    server: z.object({ version: z.string() }),
   }),
   z.object({ signed_in: z.literal(false), operator_exists: z.boolean() }),
 ]);

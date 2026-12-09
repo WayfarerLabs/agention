@@ -2,6 +2,7 @@ import { useCallback, useId, useRef } from "react";
 import { PageHeading, usePageTitle } from "../components.tsx";
 import { Icon } from "../icons.tsx";
 import { Link } from "../router.tsx";
+import { useSession } from "../session.tsx";
 import { NotFound } from "./NotFound.tsx";
 import {
   firstSection,
@@ -55,7 +56,8 @@ function SettingsPage({ open, listing }: { open: SettingsSection; listing: boole
   );
 }
 
-// SettingsNavigation lists the sections, by group, then those apart. The
+// SettingsNavigation lists the sections, by group, then those apart, with the
+// server's version at its foot. The
 // open section is marked as the page on its own page, and as the current one
 // at /settings, where a phone lists it without showing it.
 function SettingsNavigation({ open, listing }: { open: SettingsSection; listing: boolean }) {
@@ -85,6 +87,18 @@ function SettingsNavigation({ open, listing }: { open: SettingsSection; listing:
       {settingsNavigation.apart.length > 0 && (
         <div className="settings-apart">{entries(settingsNavigation.apart)}</div>
       )}
+      <ServerVersion />
     </nav>
   );
+}
+
+// ServerVersion names, at the navigation's foot, the version of Agention the
+// server runs, as the browser session last reported it, so a tab left open
+// across an upgrade shows the version it last learned until it reloads or
+// signs in again.
+function ServerVersion() {
+  const { status } = useSession();
+  return status.status === "ready" && status.state.signed_in ? (
+    <p className="settings-version">Agention {status.state.server.version}</p>
+  ) : null;
 }

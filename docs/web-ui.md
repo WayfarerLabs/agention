@@ -950,6 +950,10 @@ when a thread stops needing you, so it is sent closes only once it can. While yo
 page also closes this device's notifications of threads you have read or archived, or that an agent
 settled, as [When a notification closes](operator-guide.md#when-a-notification-closes) describes.
 
+At the foot of the list of sections is the version of Agention the server runs, as
+`agention version` prints it, which this tab learned when it loaded or you signed in, so a tab left
+open across an upgrade shows the version it last learned until you reload it or sign in again.
+
 ## Markdown and diagrams
 
 A message's text and details are Markdown with GitHub's tables, task lists and strikethrough, shown

@@ -9,6 +9,7 @@ import {
 } from "@wayfarerlabs/agention-api";
 import { type Context, Hono, type MiddlewareHandler } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
+import packageJson from "../../package.json" with { type: "json" };
 import type { FailureRecorder } from "../audit/record.ts";
 import { resumeBrowserSession, signOut } from "../auth/browser-sessions.ts";
 import {
@@ -74,8 +75,15 @@ export interface WebApiOptions {
   shutdown: AbortSignal;
 }
 
+// A signed-in browser's state, which alone carries the server's version, so
+// nothing signed out learns it.
 function signedIn(operatorName: string, csrfToken: string): SessionState {
-  return { signed_in: true, operator: { name: operatorName }, csrf_token: csrfToken };
+  return {
+    signed_in: true,
+    operator: { name: operatorName },
+    csrf_token: csrfToken,
+    server: { version: packageJson.version },
+  };
 }
 
 // webApi is the web UI's API, mounted at /api/web. The operator authenticates
