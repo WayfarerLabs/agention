@@ -98,6 +98,9 @@ open thread, that thread's row, or else the first thread or header. The list's k
 An order or a grouping chosen with the arrow keys on the closed pick list, as some browsers do,
 leaves focus on it, so the arrows go on through the choices; `Esc` then returns to the list.
 
+As the list refreshes, it holds its place as threads and sessions move past what you are looking at;
+at the very top of the list, what arrives shows there.
+
 ### Search, sorting, grouping, and filters
 
 - **Search** opens the search field in the row's place, holding the search on, such as
