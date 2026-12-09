@@ -2821,6 +2821,15 @@ which the files of `src/views/list/` implement.
   session never expanded near the screen loads nothing. Focus the head owes the list waits until no
   session placed is still finding out whether it is near the screen or loading its first page, so it
   can land on the row that held it.
+- **Place kept.** As the list's threads change, `PlaceKept` (`src/views/list/PlaceKept.tsx`) keeps
+  what is on screen where it stands. The browser's scroll anchoring, in Chrome and Firefox, keeps
+  the place as content is added or removed above the screen, but not as a thread or a grouped list's
+  session rises past it: React moves a keyed item up a list by moving every item it passes, what is
+  on screen among them, and the browser's anchor does not survive its element being moved.
+  `getSnapshotBeforeUpdate`, the one hook that reads the page before React changes it, notes what is
+  on screen, and the update puts it back, anchoring on a row, a fold, a placeholder, or **Show
+  more** on screen, the one that moved least within the list, and never at the list's top, where
+  what arrives shows. Its comment gives the rule in full.
 - **Groups and tags.** A session group is named in the address by its id, so the list loads the
   operator's groups and tags while the sheet is open, a group or tag filter is on or the list is
   grouped by session group, to name the groups chosen, to say which group or tag was removed, and to

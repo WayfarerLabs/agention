@@ -273,21 +273,24 @@ test("on a phone, down to the narrowest, the list's bar holds its buttons on one
   const heading = page.getByRole("heading", { level: 1 });
   try {
     // Mark all read from the foot of a list scrolled down leaves the list
-    // where it is, focus going to Select all above the list without
+    // where it is, its rows where they stood as the status above them says
+    // what it did, focus going to Select all above the list without
     // scrolling to it.
     await resize(page, { width: 390, height: 500 });
     await page.goto("/");
     await expect(rowOf("Bar two")).toBeVisible();
     await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
-    const scrolled = await page.evaluate(() => window.scrollY);
-    expect(scrolled).toBeGreaterThan(0);
+    expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+    const lastRow = page.locator("a.thread-link").last();
+    const topOf = () => lastRow.evaluate((row) => row.getBoundingClientRect().top);
+    const stood = await topOf();
     const markAll = listBar().getByRole("button", { name: "Mark all read" });
     await markAll.click();
     await expect(markAll).toBeDisabled();
     await expect(
       page.getByRole("checkbox", { name: /^\d+ threads?, select all shown$/ }),
     ).toBeFocused();
-    expect(await page.evaluate(() => window.scrollY)).toBe(scrolled);
+    expect(Math.abs((await topOf()) - stood)).toBeLessThan(2);
 
     for (const width of [390, 320]) {
       await resize(page, { width, height: 844 });
