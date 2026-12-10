@@ -76,7 +76,7 @@ function holdNeighbors(numbers: { above?: number; below?: number }) {
 const asked = () => page.api.callsTo("GET", neighborsPath).map((call: Call) => call.url);
 
 // openThread opens builder/main #41, returning to the list given, or opened
-// from a link with no list behind it.
+// by its address with no list behind it.
 function openThread(
   overrides: Partial<ThreadSummary> = {},
   from: string | undefined = "/",
@@ -156,7 +156,7 @@ describe("Thread above and Thread below", () => {
     });
   }
 
-  it("ask in the list with no filters for a thread opened from a link", async () => {
+  it("ask in the list with no filters for a thread opened by its address", async () => {
     serveNeighbors({ below: 3 });
     await openThread({}, undefined);
     press("]");

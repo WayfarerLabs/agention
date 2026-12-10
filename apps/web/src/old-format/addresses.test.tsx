@@ -104,6 +104,12 @@ describe("the old message to open a thread", () => {
     expect(window.location.pathname).toBe("/s/builder/main/threads/3");
   });
 
+  it("opens it returning to the list on screen", () => {
+    window.history.replaceState(null, "", "/?unread=true");
+    post({ type: "open-thread", agent: "builder", session: "main", thread: 3 });
+    expect(window.history.state).toEqual({ from: "/?unread=true" });
+  });
+
   it.each([
     ["a bad name", { type: "open-thread", agent: "a/b", session: "main", thread: 3 }],
     ["thread 0", { type: "open-thread", agent: "builder", session: "main", thread: 0 }],
