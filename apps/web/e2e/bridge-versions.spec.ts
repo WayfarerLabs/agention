@@ -78,6 +78,7 @@ const rolledUp = (): Locator =>
     .locator(".mark:is(.warning, .danger)");
 
 test("a session's bridge problem is marked on its row and its agent, said open, and its errors counted on the tab, until it calls at the server's version", async ({
+  browser,
   bridgeVersionsServer: server,
 }) => {
   const open = page.locator(".session-open");
@@ -100,6 +101,46 @@ test("a session's bridge problem is marked on its row and its agent, said open, 
   await page.goto("/sessions");
   await expect(problemMark("main")).toHaveClass(/\bdanger\b/);
   await expect(problemMark("side")).toHaveClass(/\bwarning\b/);
+  // The mark stands on the heading's line, its icon centered on it, with a
+  // mouse and on a phone, whose finger makes every row taller, in a row and
+  // in the session open.
+  const centered = async (head: Locator) => {
+    const [icon, heading] = await Promise.all([
+      head.locator(":scope > .mark:is(.warning, .danger) .icon").boundingBox(),
+      head.locator(":scope > :is(h1, h3, h4, h5)").boundingBox(),
+    ]);
+    expect(icon).not.toBeNull();
+    expect(heading).not.toBeNull();
+    const middle = (box: { y: number; height: number } | null) =>
+      (box?.y ?? 0) + (box?.height ?? 0) / 2;
+    expect(Math.abs(middle(icon) - middle(heading))).toBeLessThan(1);
+  };
+  for (const session of ["main", "side"]) {
+    await centered(row(session).locator(".session-head"));
+  }
+  const phone = await browser.newContext({
+    baseURL: server.origin,
+    storageState: await context.storageState(),
+    viewport: { width: 412, height: 900 },
+    hasTouch: true,
+    isMobile: true,
+  });
+  try {
+    const tab = await phone.newPage();
+    await tab.goto("/sessions");
+    for (const session of ["main", "side"]) {
+      const head = tab
+        .locator(".session-row")
+        .filter({ has: tab.getByRole("button", { name: `Options for builder/${session}` }) })
+        .locator(".session-head");
+      await expect(head.locator(":scope > .mark")).toBeVisible();
+      await centered(head);
+    }
+    await tab.goto("/sessions/builder/main");
+    await centered(tab.locator(".session-open .session-head"));
+  } finally {
+    await phone.close();
+  }
   await expect(rolledUp()).toHaveClass(/\bdanger\b/);
   await expect(rolledUp().locator(':scope > span[aria-hidden="true"]')).toHaveText("2");
   await expect(page.locator(".session-row .notice")).toHaveCount(0);
