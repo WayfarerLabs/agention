@@ -1862,9 +1862,10 @@ article:has(:is(textarea, input:not([type="checkbox"], [type="radio"])):focus) >
 }
 
 /* What a key moves focus to scrolls into view a little above the list's
-   bar, in the page one pane at a time and in the list's own pane beside a
-   thread, whose height ListBar measures as it changes. */
-:root:has(.list-pane .action-bar):not(:has(.side-by-side)),
+   bar, in the page one pane at a time, while the list shows rather than
+   hidden behind a thread, and in the list's own pane beside a thread, whose
+   height ListBar measures as it changes. */
+:root:has(.list-pane:not([hidden]) .action-bar):not(:has(.side-by-side)),
 .list-pane:has(.action-bar) {
   scroll-padding-bottom: calc(var(--list-bar-height, 0px) + var(--space-2));
 }

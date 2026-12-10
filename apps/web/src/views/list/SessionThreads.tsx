@@ -13,7 +13,7 @@ import { query, request } from "../../api.ts";
 import { Loadable, MoreButton } from "../../components.tsx";
 import { loadPages, useUnauthenticatedCheck } from "../../data.ts";
 import { queryOf } from "../../router.tsx";
-import { ListBeside } from "../side-by-side.tsx";
+import { ListPlace } from "../side-by-side.tsx";
 import { useSession } from "../../session.tsx";
 import { distinct, type ListedThread } from "./listing.ts";
 
@@ -280,7 +280,7 @@ export function SessionThreads({
   // What scrolls the list changes as the layout crosses the width where
   // panes stand side by side, the list's own pane scrolling only there, so
   // the observer is made afresh with it.
-  const beside = useContext(ListBeside) !== undefined;
+  const { sideBySide } = useContext(ListPlace);
   useEffect(() => {
     const at = place.current;
     if (at === null) {
@@ -297,7 +297,7 @@ export function SessionThreads({
     );
     watching.observe(at);
     return () => watching.disconnect();
-  }, [near, path, beside]);
+  }, [near, path, sideBySide]);
   const rows = pages.rowsOf(path);
   const status = pages.statusOf(path);
   return (

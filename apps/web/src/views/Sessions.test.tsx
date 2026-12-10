@@ -18,6 +18,7 @@ import {
   registration,
   renderAt,
   sessionSummary,
+  stubWidth,
   threadAnswer,
   threadSummary,
   titled,
@@ -974,6 +975,20 @@ describe("a session opened", () => {
 });
 
 describe("a session's options", () => {
+  it("keep nothing from acting once the list hides, the window narrowing beside a session with one open", async () => {
+    const resize = stubWidth();
+    serveLog([], 0);
+    await open([agent("builder", [sessionSummary()])], "/sessions/builder/main");
+    const list = screen.getByRole("region", { name: "Session list" });
+    const button = within(list).getByRole("button", { name: "Options for builder/main" });
+    fireEvent.click(button);
+    expect(button.getAttribute("aria-expanded")).toBe("true");
+    resize(false);
+    expect(button.closest("[hidden]")).not.toBeNull();
+    fireEvent.keyDown(document.body, { key: "?", shiftKey: true });
+    expect(screen.getByRole("dialog", { name: "Keyboard shortcuts" })).toBeTruthy();
+  });
+
   it("offer a new thread, and revoking each credential, closing on Escape", async () => {
     await open([
       agent("builder", [

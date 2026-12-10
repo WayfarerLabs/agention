@@ -34,7 +34,7 @@ export function usePageTitle(title: string | undefined): void {
 
 // focusLanding moves focus to where a navigation lands on a page: the place
 // a view marks with data-landing, on its heading or else the place itself,
-// as side by side a thread's pane or the row of the thread just left; with
+// as side by side a thread's pane, or the row of the thread just left; with
 // none marked, the page's heading, or the page itself. A landing with no
 // heading yet, as a thread's while it loads, stays pending until the first
 // heading to show in it takes focus from it (PageHeading).
@@ -48,8 +48,8 @@ export function focusLanding(page: HTMLElement): void {
 // The landing focusLanding last moved focus to with no heading in it.
 let pendingLanding: HTMLElement | undefined;
 
-// PageHeading is the view's one level-one heading, the thread's where the
-// thread list stands beside it. The shell moves focus to it after each
+// PageHeading is the view's one level-one heading, the thread's while one is
+// open from the thread list. The shell moves focus to it after each
 // navigation, so a screen reader announces the new page. The first one to
 // show in a landing focusLanding left pending takes focus as it shows, as a
 // thread's does once it loads, but only while focus is still on that

@@ -42,15 +42,21 @@ export interface Resource<T> {
 // useResource loads what load returns, and refreshes it on an interval while
 // the page is visible and when it regains focus, skipping a refresh while one
 // is still under way; refresh() always loads, unless an ending of the session
-// has started (Session.askSignal). Answers can arrive out of order, and an
-// older request never overwrites a newer one's result. Each view loads one
-// thing for its whole life: the shell mounts a view afresh for each route.
+// has started (Session.askSignal). While paused, as a list hidden behind what
+// is open from it is, it neither loads nor refreshes on its own, and a load
+// under way stops; once it is not, it loads, as it does on mounting. Answers
+// can arrive out of order, and an older request never overwrites a newer
+// one's result. Each view loads one thing for its whole life: the shell
+// mounts a view afresh for each route.
 //
 // load is given a signal that aborts when an ending starts, a newer refresh
 // supersedes it, or the view unmounts, which a load that asks more than once
 // passes on so it stops before asking again. A load stopped that way fails
 // quietly.
-export function useResource<T>(load: (signal: AbortSignal) => Promise<T>): Resource<T> {
+export function useResource<T>(
+  load: (signal: AbortSignal) => Promise<T>,
+  { paused = false }: { paused?: boolean } = {},
+): Resource<T> {
   const [state, setState] = useState<{ data?: T; failure?: unknown }>({});
   const [loading, setLoading] = useState(true);
   const loadRef = useRef(load);
@@ -121,6 +127,12 @@ export function useResource<T>(load: (signal: AbortSignal) => Promise<T>): Resou
 
   useEffect(() => {
     mounted.current = true;
+    if (paused) {
+      return () => {
+        mounted.current = false;
+        controller.current?.abort();
+      };
+    }
     refresh();
     const poll = () => {
       if (document.visibilityState === "visible" && running.current === 0) {
@@ -137,7 +149,7 @@ export function useResource<T>(load: (signal: AbortSignal) => Promise<T>): Resou
       window.removeEventListener("focus", poll);
       document.removeEventListener("visibilitychange", poll);
     };
-  }, [refresh]);
+  }, [refresh, paused]);
 
   return { data: state.data, failure: state.failure, loading, refresh };
 }
@@ -215,15 +227,17 @@ export async function loadPages<T, Extra extends object = object>(
   return { ...(first as Page<T> & Extra), rows, next };
 }
 
-// usePages loads a paged list through useResource. Each refresh reloads every
-// page shown so far (loadPages), so the list stays whole and current as it
-// changes.
+// usePages loads a paged list through useResource, paused as it says. Each
+// refresh reloads every page shown so far (loadPages), so the list stays whole
+// and current as it changes.
 export function usePages<T, Extra extends object = object>(
   loadPage: (cursor: string | undefined, signal: AbortSignal) => Promise<Page<T> & Extra>,
+  options: { paused?: boolean } = {},
 ): PagedResource<T, Extra> {
   const pages = useRef(1);
-  const resource = useResource<Page<T> & Extra>((signal) =>
-    loadPages(loadPage, pages.current, signal),
+  const resource = useResource<Page<T> & Extra>(
+    (signal) => loadPages(loadPage, pages.current, signal),
+    options,
   );
   const { refresh } = resource;
   const more = useCallback(() => {
