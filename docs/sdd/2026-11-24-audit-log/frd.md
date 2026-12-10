@@ -1,6 +1,6 @@
 # Audit log: Functional Requirements
 
-<!-- cspell:ignore resends -->
+<!-- cspell:ignore resends dismissable -->
 
 - Status: Accepted by the operator on 2026-11-25, with the rulings recorded under
   [Operator rulings](#operator-rulings-2026-11-24-onward).
@@ -316,3 +316,18 @@ The operator picked "A skip command (Recommended)", whose option read:
 > past the one event it's paused on, and records the skip as an audit event of its own. The pause
 > message names the command when the refused batch is a single event. Cost: A small command and a
 > test. Nothing is skipped without you choosing to.
+
+**2026-12-09, on which defaults change so the sinks hold the full record.** Answered in Agention,
+thread 512 (message 14), on 2026-12-09. The question, ask 4: "Which audit defaults should change so
+the sinks, not the database, hold the full record?" Its options:
+
+- "All three" (Database 30 days, files keep everything, file sink on by default);
+- "Retention only" (Database 30 days and files keep everything, but the file sink stays opt-in);
+- "None" (Leave the defaults; the viewer's note just points at the sinks).
+
+The operator picked "Retention only", with the note, verbatim:
+
+> Yeah, put this under settings.
+>
+> And maybe for bonus points, have a one-time, dismissable warning when the server is within 5 days
+> of deleting audit events. This should direct the user to settings to set up a sink.
