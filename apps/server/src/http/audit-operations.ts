@@ -1,10 +1,18 @@
-import { auditEventList, auditEventsQuery, auditSinkList } from "@wayfarerlabs/agention-api";
+import {
+  auditEventList,
+  auditEventsQuery,
+  auditSettings,
+  auditSettingsInput,
+  auditSinkList,
+} from "@wayfarerlabs/agention-api";
 import { listAuditEvents, listAuditSinks } from "../audit/read.ts";
+import { readAuditSettings, saveAuditSettings } from "../audit/settings.ts";
 import { operation } from "./operations.ts";
 
-// Reading the audit log, as general operations under audit:read: its events,
-// and each sink's delivery. Neither writes anything, so reading the log is
-// never recorded in it.
+// The audit log, as general operations: reading its events, each sink's
+// delivery, and its settings under audit:read, none of which writes anything,
+// so reading the log is never recorded in it; and saving its settings under
+// settings:write.
 export const auditOperations = [
   operation({
     name: "listAuditEvents",
@@ -43,5 +51,44 @@ export const auditOperations = [
         sinks: list.sinks.map(({ error_class: _, error_status: __, ...sink }) => sink),
       }),
     },
+  }),
+  operation({
+    name: "readAuditSettings",
+    method: "GET",
+    path: "/audit/settings",
+    summary:
+      "Read the audit log's retention windows, where each comes from, the oldest event's time, " +
+      "and whether events no sink holds are about to be removed",
+    description:
+      "Each window in effect is agention serve's option when it was given, else the value saved " +
+      "in Settings, else the default. The warning stands while no sink holds a copy of the log " +
+      "and the oldest event falls due for removal within 5 days.",
+    scope: "audit:read",
+    response: auditSettings,
+    handler: ({ store, services, identity }) =>
+      readAuditSettings(store, identity, services.auditWindows),
+  }),
+  operation({
+    name: "saveAuditSettings",
+    method: "POST",
+    path: "/audit/settings",
+    summary:
+      "Save how long the database keeps the audit log, and answer the settings as they then stand",
+    description:
+      "Lengthening the window is always saved; shortening it is refused unless a configured " +
+      "sink holds what it would remove, and the window is refused while agention serve's " +
+      "--audit-retention-days sets it. A shorter window removes what falls past it at the " +
+      "server's next sweep, within 10 minutes. The files' keep is not saved: only " +
+      "--audit-keep-days sets it.",
+    scope: "settings:write",
+    body: auditSettingsInput,
+    response: auditSettings,
+    handler: ({ store, services, identity, body }) =>
+      saveAuditSettings(
+        store,
+        identity,
+        { given: services.auditWindows, configured: services.auditSinks },
+        body,
+      ),
   }),
 ];

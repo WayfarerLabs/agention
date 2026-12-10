@@ -60,7 +60,9 @@ const scopeGrants: Record<Scope, string> = {
   "passkeys:read": "Read the passkeys.",
   "passkeys:write": "Also rename and remove passkeys.",
   "settings:read": "Read the settings, with the space attachments take.",
-  "settings:write": "Also save and clear the voice settings.",
+  "settings:write":
+    "Also save and clear the voice settings, and save how long the database keeps the audit " +
+    "log, shortening it only where an audit sink holds what it removes.",
   "transcriptions:create": "Transcribe a recording with the voice settings in effect.",
   "notifications:read": "Read the devices that receive notifications, and which views notify.",
   "notifications:write": "Also remove a device, and turn a saved view's notifying on and off.",
@@ -72,7 +74,9 @@ const scopeGrants: Record<Scope, string> = {
     "credential that made it and the address and user agent it came from, the history of " +
     "what only a passkey may do included: API keys' names, scopes, and expiries, passkeys' " +
     "names, which voice settings changed, notification devices' ids and labels, and which " +
-    "views notify; and each sink's delivery.",
+    "views notify, and the audit log's retention saved; each sink's delivery; and the " +
+    "retention windows in effect, the oldest event's time, and whether events no sink holds " +
+    "are about to be removed.",
 };
 
 // The scopes each scope includes besides itself: a write includes its

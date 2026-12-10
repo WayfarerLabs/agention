@@ -64,6 +64,16 @@ disagreement is the finding.
   the rule refuses, and a malformed header, refusing the start by naming the option or the variable
   and never printing the value; and neither the URL nor a header in any stderr line, Settings, or
   `GET /api/audit/sinks` (`docs/operator-guide.md` "Sending over OTLP").
+- **Audit retention**, on the packed server, on a disposable loopback instance with temporary state,
+  never one where the operator has enrolled a passkey: started with no sink and
+  `--audit-retention-days 3`, the warning above every view at once, at a phone's width too, and
+  Settings' Audit log showing the window as set by the option, read-only; Dismiss hiding it in that
+  browser while another browser still shows it; started again without the option, Settings refusing
+  to shorten the database's window and saving a longer one after a recent sign-in, recording
+  `setAuditSettings` with its value, the files' keep shown read-only; started again with
+  `--audit-stdout`, Settings saving a shorter window and the warning gone; and `curl` with a key
+  holding `audit:read` reading `GET /api/audit/settings` and refused saving it
+  (`docs/operator-guide.md` "Retention"; `docs/operator-api.md` "The audit log").
 - **HTTP API** through the real listener: a session's signed requests on the general API (key-signed
   tokens) and the web mount (passkey session and CSRF). The token cases: no token, a signature by
   another key than the one it names, an unknown key, another audience (refused naming the general

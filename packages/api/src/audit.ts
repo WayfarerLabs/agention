@@ -194,3 +194,98 @@ export type AuditSink = z.infer<typeof auditSink>;
 // for one it does not, which holds back retention until it is forgotten.
 export const auditSinkList = z.object({ sinks: z.array(auditSink) });
 export type AuditSinkList = z.infer<typeof auditSinkList>;
+
+// The audit log's two retention windows: how many days the database keeps
+// events, which it removes once every sink has them, and how many renamed
+// daily files the file sink keeps. Each is 0, keeping everything, to its max.
+// agention serve's options accept exactly these values, as Settings' save of
+// the database's window does, which the database's check holds it to.
+export const auditRetentionDays = { max: 36_500, default: 365 } as const;
+export const auditKeepDays = { max: 3650, default: 0 } as const;
+
+// Where a window in effect comes from: agention serve's option, which wins;
+// else the value saved in Settings, for the database's window alone; else the
+// default.
+export const auditSettingSource = z.enum(["option", "settings", "default"]);
+
+const inEffect = (unit: string) =>
+  z.number().int().min(0).describe(`the window in effect, in ${unit}; 0 keeps everything`);
+
+// The audit log's settings as they stand: the database's window, which
+// Settings saves, and the files' keep, which only agention serve's option
+// sets.
+export const auditSettings = z.object({
+  retention_days: z
+    .object({
+      value: inEffect("days"),
+      source: auditSettingSource.describe(
+        "where it comes from: agention serve's option, the value saved in Settings, or the default",
+      ),
+    })
+    .describe("how long the database keeps events, which it removes once every sink has them"),
+  keep_days: z
+    .object({
+      value: inEffect("files"),
+      source: auditSettingSource
+        .exclude(["settings"])
+        .describe("where it comes from: agention serve's option, or the default"),
+    })
+    .describe(
+      "how many renamed daily files the file sink keeps, while it is configured; only agention " +
+        "serve's --audit-keep-days sets it",
+    ),
+  oldest_event_at: z
+    .string()
+    .nullable()
+    .describe("when the oldest event the database keeps was recorded; null while it keeps none"),
+  warning: z
+    .object({
+      deletes_at: z
+        .string()
+        .describe(
+          "when the oldest event falls due for removal; once past, the server is removing events",
+        ),
+    })
+    .nullable()
+    .describe(
+      "while no sink holds a copy of the log and the oldest event falls due within 5 days, when " +
+        "it does; else null",
+    ),
+});
+export type AuditSettings = z.infer<typeof auditSettings>;
+
+// A save of the audit log's settings: the database's window.
+export const auditSettingsInput = z.object({
+  retention_days: z
+    .number()
+    .int()
+    .min(0)
+    .max(auditRetentionDays.max)
+    .nullable()
+    .optional()
+    .describe(
+      `how long the database keeps events, 0 to ${auditRetentionDays.max} days, 0 keeping ` +
+        "them forever, saved; null clears what is saved, leaving the default in effect; left " +
+        "out keeps what is saved. Refused while agention serve's --audit-retention-days sets " +
+        "it, and when shorter unless a configured sink holds what it would remove",
+    ),
+});
+export type AuditSettingsInput = z.infer<typeof auditSettingsInput>;
+
+// The environment variable holding the OTLP sink's headers, such as a
+// vendor's key, which never come from an option, so they never show in a
+// process listing.
+export const otlpHeadersVariable = "AGENTION_AUDIT_OTLP_HEADERS";
+
+// What to add to agention serve's options to set up each kind of sink, as
+// Settings shows it for each kind not set up. The server parses the same
+// options.
+export const auditSinkSetup: Readonly<Record<AuditSinkKind, string>> = {
+  stdout: "--audit-stdout",
+  file: "--audit-dir /var/lib/agention-audit",
+  otlp: "--audit-otlp https://collector.example:4318/v1/logs",
+};
+
+// What to add beside the file sink's setup for a collector that runs as its
+// own user, as Settings shows it.
+export const auditGroupSetup = "--audit-group NAME";

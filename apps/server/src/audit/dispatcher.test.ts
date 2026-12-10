@@ -127,7 +127,7 @@ describe("the dispatcher", () => {
     record();
     record();
     fixture.advance(400 * 24 * 60 * 60_000);
-    expect(await pruneAuditEvents(fixture.store, 365)).toBe(2);
+    expect(await pruneAuditEvents(fixture.store, { retentionDays: 365 })).toBe(2);
     expect(openCursor(fixture.store, "stdout")).toBe(2);
     // The browser session has long expired; the command line records still.
     issuePasskeyLink(fixture.store, "operator");
@@ -436,7 +436,7 @@ describe("the dispatcher", () => {
     await settle();
     expect(sink.offered).toHaveLength(1);
     fixture.advance(400 * 24 * 60 * 60_000);
-    expect(await pruneAuditEvents(fixture.store, 365)).toBe(0);
+    expect(await pruneAuditEvents(fixture.store, { retentionDays: 365 })).toBe(0);
     await first.stop();
     sink.answer = () => undefined;
     start(fixture.store, [sink]);
@@ -549,7 +549,7 @@ describe("a cursor no sink is configured for", () => {
     await until(() => logged.length === 2);
     expect(cursor("stdout")?.delivered).toBe(0);
     fixture.advance(400 * 24 * 60 * 60_000);
-    expect(await pruneAuditEvents(fixture.store, 365)).toBe(0);
+    expect(await pruneAuditEvents(fixture.store, { retentionDays: 365 })).toBe(0);
     const before = lastSeq(fixture.db);
     expect(forgetSink(fixture.store, "stdout")).toBe(0);
     expect(forgetSink(fixture.store, "stdout")).toBeUndefined();
