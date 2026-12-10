@@ -1195,8 +1195,14 @@ position, three sets of keys. All of these keys change as threads do, so a threa
 between two pages can be skipped or repeated, and the next refresh shows it.
 
 Beside a page, the operator's list says how many threads it holds, and where it stands among every
-message (`as_of`). Bulk read and archive take each thread through the message the list showed; bulk
-archive skips the threads holding an ask open to the operator and names them.
+message (`as_of`). Read with `started_since`, an `as_of` it answered, new in version 12 of the
+general API and refused from a request stating an older one, it marks each thread on the page with
+no message at or before that position `started_since`, the threads an action on every thread that
+matches as of it leaves out; each roll-up counts its threads so marked as `started_since_count`,
+which composing roll-ups sums, and the list counts every one it holds the same way. The list itself,
+its total and its roll-ups' other counts stay as they are now: no read answers the list as it stood
+at an earlier position. Bulk read and archive take each thread through the message the list showed;
+bulk archive skips the threads holding an ask open to the operator and names them.
 
 ### Actions on many threads
 
@@ -1221,7 +1227,16 @@ archive does, and the answer names it with those asks.
   is decided as the action runs, since a thread can come to match with no new message, as when a
   deadline passes or a tag changes, so the request states how many it expects, the list's total as
   the operator saw it, and is refused as `stale` on `expected` when they number otherwise, and as
-  `invalid_input` when more than `maxActionThreads` match.
+  `invalid_input` when more than `maxActionThreads` match. It can name threads to leave out,
+  `except`, as the web UI does for those unselected after selecting the whole list: `expected` still
+  counts every thread that matches, those excepted among them, so a change in the list is caught as
+  before, and a request excepting a thread that no longer matches, or never did, is refused as
+  `stale` on `except`, acting on none, its error's `unmatched` naming each such thread. That check
+  comes before the count's, so one refusal names every one, which the caller leaves out before it
+  chooses again; it echoes only the ids sent, so a thread gone, never there, or out of the caller's
+  reach answer alike. `except` is new in version 12 of the general API, and a request stating an
+  older version is refused as `invalid_input` on it, since a server of that version would ignore it
+  and act on the threads it names; `generalApiAddedIn` names that version.
 
 Nothing newer than that message is acted on, so a retry reaches the same messages. Declining writes
 messages from the operator in each thread holding such asks, answering each with a decline, at most
@@ -1586,7 +1601,10 @@ too, 10 the oldest.
   messages, so a request stating version 10 is answered without test threads, never meets a `test`
   mark or author, and finds no `scheduleTest`. Version 12 added the audit log's OTLP sink, whose row
   `listAuditSinks` leaves out of an answer to an earlier version, and each sink failure's
-  `error_class` and `error_status`, which its `olderAnswer` leaves out.
+  `error_class` and `error_status`, which its `olderAnswer` leaves out, and two request fields,
+  which the store refuses from a request stating an earlier version rather than ignore them as its
+  server would: `except` on acting on every thread that matches, and `started_since` on the thread
+  list.
 - **Refusals.** A request stating a version above the server's or below its oldest is refused as
   `unsupported_version`, status 400, before its body is read or the call's own authentication,
   naming the versions the server serves, never its release. Before refusing, the server reads only

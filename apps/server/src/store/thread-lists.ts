@@ -2,6 +2,8 @@ import {
   composeRollup,
   defaultSort,
   formatTimestamp,
+  generalApi,
+  generalApiAddedIn,
   type GroupRef,
   maxListed,
   priority,
@@ -20,6 +22,7 @@ import {
   type ThreadsView,
 } from "@wayfarerlabs/agention-api";
 import type { Database } from "../database/database.ts";
+import { invalidInput } from "../errors.ts";
 import { authorizeScope, type Identity } from "../identity.ts";
 import { summaryLinksFor } from "./code-links.ts";
 import { decodeCursor, encodeCursor } from "./opaque-cursors.ts";
@@ -354,9 +357,26 @@ export function readAsOf(text: string, field: string): number {
 // listThreads pages through the threads of every session the identity
 // reaches that the filters keep, in the order the query names, reversed when
 // it says so, and grouped when it names a grouping. Beside the page it counts
-// the threads the list holds and, grouped, rolls up every group.
+// the threads the list holds and, grouped, rolls up every group. With
+// started_since, an as_of, it marks each thread on the page with no message at
+// or before it, as matchingThreads leaves such a thread out, and counts the
+// threads so marked, the list's and each roll-up's (started_since_count);
+// started_since is new in version 12 of the general API, and refused from a
+// request stating an older one, whose server would ignore it.
 export function listThreads(store: Store, identity: Identity, query: ThreadsQuery): ThreadList {
   const { db } = store;
+  if (
+    query.started_since !== undefined &&
+    (identity.origin.generalApiVersion ?? generalApi.version) < generalApiAddedIn.startedSince
+  ) {
+    throw invalidInput(
+      "started_since",
+      `is new in version ${generalApiAddedIn.startedSince} of the general API; ` +
+        "state that version to mark the threads started since",
+    );
+  }
+  const since =
+    query.started_since === undefined ? undefined : readAsOf(query.started_since, "started_since");
   return db.readTransaction(() => {
     const now = store.clock();
     authorizeScope(db, identity, "threads:read", now);
@@ -377,11 +397,64 @@ export function listThreads(store: Store, identity: Identity, query: ThreadsQuer
     const total = totalOf(reach, query);
     return {
       ...page,
+      ...(since === undefined ? {} : { threads: markStartedSince(db, page.threads, since) }),
       total,
+      ...(since === undefined
+        ? {}
+        : { started_since_count: startedSinceTotal(reach, query, since) }),
       as_of: asOf(db),
-      ...(query.group === undefined ? {} : { groups: rollUpGroups(reach, query, query.group) }),
+      ...(query.group === undefined
+        ? {}
+        : { groups: rollUpGroups(reach, query, query.group, since) }),
     };
   });
+}
+
+// startedSince is the condition, over a thread as th, that it holds no message
+// at or before :since, so started since that position.
+const startedSince = `NOT EXISTS (
+  SELECT 1 FROM message_positions p WHERE p.thread_id = th.id AND p.pos <= :since)`;
+
+// startedSinceTotal counts the threads the list holds with no message at or
+// before a position, those started since it, as totalOf counts them all.
+function startedSinceTotal(reach: Reach, query: ThreadFilters, since: number): number {
+  const { narrows, keeps } = conditionOf(query);
+  const [row] = listAll<{ total: number }>(
+    reach.db,
+    `${threadsSeen(reached, leadOf(query, defaultSort), narrows)}
+     SELECT count(*) AS total FROM seen th WHERE (${keeps}) AND ${startedSince}`,
+    { ...reach.scope, ...parametersOf(query, reach.viewing, reach.now), since },
+  );
+  if (row === undefined) {
+    throw new Error("expected a row, found none");
+  }
+  return row.total;
+}
+
+// markStartedSince marks each thread with no message at or before a position,
+// one started since it.
+function markStartedSince<T extends ThreadSummary>(
+  db: Database,
+  threads: T[],
+  position: number,
+): T[] {
+  if (threads.length === 0) {
+    return threads;
+  }
+  const started = new Set(
+    db
+      .all<{ thread_id: number }>(
+        `SELECT thread_id FROM message_positions
+         WHERE thread_id IN (SELECT value FROM json_each(?))
+         GROUP BY thread_id HAVING min(pos) > ?`,
+        JSON.stringify(threads.map((thread) => thread.id)),
+        position,
+      )
+      .map((row) => row.thread_id),
+  );
+  return threads.map((thread) =>
+    started.has(thread.id) ? { ...thread, started_since: true as const } : thread,
+  );
 }
 
 // findThreadNeighbors finds the rows just above and below a thread in the
@@ -471,6 +544,8 @@ interface GroupRow {
   quiet: number;
   // The place of the group's first thread in the list.
   place: number;
+  // How many of its threads started since the list's started_since, when given.
+  started_since_count: number | null;
 }
 
 // rollUpGroups rolls up each session holding a thread the list keeps and,
@@ -483,7 +558,12 @@ interface GroupRow {
 // by topic, the sessions, and the topics within each; by agent, the agents,
 // and the sessions within each. It lists the first maxListed sessions, and as
 // many topics in all, and says when it leaves any out.
-function rollUpGroups(reach: Reach, query: ThreadsQuery, grouping: ThreadGrouping): ThreadGroups {
+function rollUpGroups(
+  reach: Reach,
+  query: ThreadsQuery,
+  grouping: ThreadGrouping,
+  since: number | undefined,
+): ThreadGroups {
   const byTopic = grouping === "topic";
   const { narrows, keeps } = conditionOf(query);
   // Each thread's place is numbered among the threads the list keeps alone:
@@ -503,7 +583,9 @@ function rollUpGroups(reach: Reach, query: ThreadsQuery, grouping: ThreadGroupin
        min(th.archived) AS archived,
        max(th.last_seen_at) AS last_seen_at,
        max(th.quiet) AS quiet,
-       min(th.place) AS place
+       min(th.place) AS place,
+       ${since === undefined ? "NULL" : `count(*) FILTER (WHERE ${startedSince})`}
+         AS started_since_count
      FROM (
        SELECT th.*, row_number() OVER (ORDER BY ${listOrder}) AS place
        FROM ranked th WHERE ${keeps}
@@ -513,6 +595,7 @@ function rollUpGroups(reach: Reach, query: ThreadsQuery, grouping: ThreadGroupin
     {
       ...reach.scope,
       ...parametersOf(query, reach.viewing, reach.now),
+      ...(since === undefined ? {} : { since }),
     },
   );
   // What holds each session: by session group, its group, no group being one
@@ -585,5 +668,6 @@ function rollupOf(row: GroupRow): Rollup {
     blocked: row.blocked === 1,
     ...(top === undefined ? {} : { priority: top }),
     archived: row.archived === 1,
+    ...(row.started_since_count === null ? {} : { started_since_count: row.started_since_count }),
   };
 }

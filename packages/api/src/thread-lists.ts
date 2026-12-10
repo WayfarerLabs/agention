@@ -300,10 +300,19 @@ export const threadsView = z.object({
 });
 export type ThreadsView = z.infer<typeof threadsView>;
 
-// The operator's one thread list, a page at a time.
+// The operator's one thread list, a page at a time, each thread started
+// since an as_of the list answered marked so when started_since names it.
 export const threadsQuery = threadsView.extend({
   cursor: cursor.optional(),
   limit: queryNumber(pageLimit),
+  started_since: cursor
+    .optional()
+    .describe(
+      "New in version 12 of the general API. An as_of this list answered with, such as the one " +
+        "you selected the whole list at: each thread with no message at or before it, so started " +
+        "since, carries started_since, as an action on every thread that matches as of it leaves " +
+        "it out. It is refused in a request stating an older version.",
+    ),
 });
 export type ThreadsQuery = z.infer<typeof threadsQuery>;
 
@@ -440,11 +449,19 @@ export const rollup = z.object({
   blocked: z.boolean(),
   priority: priority.optional(),
   archived: z.boolean(),
+  started_since_count: sequence
+    .optional()
+    .describe(
+      "New in version 12 of the general API. Present when the list is read with " +
+        "started_since: how many of the group's threads started since that as_of, those it " +
+        "marks started_since, which threads counts too.",
+    ),
 });
 export type Rollup = z.infer<typeof rollup>;
 
 // composeRollup rolls up the groups a group holds, from their own roll-ups:
-// counts sum, blocked holds when any is, the priority is the highest, and
+// counts sum, the count of threads started since among them when any part
+// carries one, blocked holds when any is, the priority is the highest, and
 // archived holds when all are.
 export function composeRollup(parts: readonly Rollup[]): Rollup {
   const rank = (each: Priority | undefined) =>
@@ -456,6 +473,14 @@ export function composeRollup(parts: readonly Rollup[]): Rollup {
     blocked: parts.some((each) => each.blocked),
     ...(top === undefined ? {} : { priority: top }),
     archived: parts.every((each) => each.archived),
+    ...(parts.some((each) => each.started_since_count !== undefined)
+      ? {
+          started_since_count: parts.reduce(
+            (sum, each) => sum + (each.started_since_count ?? 0),
+            0,
+          ),
+        }
+      : {}),
   };
 }
 
@@ -514,6 +539,13 @@ export const listedThread = threadSummary.extend({ group: groupRef.optional() })
 export const threadList = threadPage.extend({
   threads: z.array(listedThread),
   total: sequence,
+  started_since_count: sequence
+    .optional()
+    .describe(
+      "New in version 12 of the general API. Present when the list is read with " +
+        "started_since: how many of the threads it holds started since that as_of, those it " +
+        "marks started_since, which total counts too.",
+    ),
   groups: threadGroups.optional(),
   as_of: cursor.describe(
     "The position, among every message, of the latest message when the list was read. An " +
@@ -634,12 +666,13 @@ export const threadActionInput = z.object({
 export type ThreadActionInput = z.infer<typeof threadActionInput>;
 
 // One action on every thread the list's filters keep, as of the position the
-// list answered with: each thread through its latest message at or before
-// that position, leaving out a thread with none, so what arrived since the
-// list was read is not acted on unseen, and a retry reaches the same messages.
-// Which threads the filters keep is decided as it runs, and it acts only when
-// they number as many as the caller expected, since a thread can come to
-// match without a new message.
+// list answered with, but those it excepts: each thread through its latest
+// message at or before that position, leaving out a thread with none, so what
+// arrived since the list was read is not acted on unseen, and a retry reaches
+// the same messages. Which threads the filters keep is decided as it runs, and
+// it acts only when they number as many as the caller expected, the excepted
+// among them, and keep every thread it excepts, since a thread can come to
+// match, or stop matching, without a new message.
 export const matchingThreadActionInput = z.object({
   action: threadAction,
   filters: threadFilters.describe(
@@ -651,10 +684,26 @@ export const matchingThreadActionInput = z.object({
       "latest message at or before it, and a thread with none is left out.",
   ),
   expected: sequence.describe(
-    "How many threads you chose to act on: the list's total as you saw it. The action is " +
-      "refused as stale, acting on none, when the threads it would act on number otherwise, " +
-      "so read the list again and choose again.",
+    "How many threads the filters kept as you chose: the list's total as you saw it, the " +
+      "threads in except among them. The action is refused as stale, acting on none, when " +
+      "the filters keep a number of threads other than this, so read the list again and " +
+      "choose again.",
   ),
+  except: z
+    .array(threadTarget)
+    .max(maxActionThreads)
+    .refine(
+      (threads) => new Set(threads.map(({ thread_id: id }) => id)).size === threads.length,
+      "names a thread twice",
+    )
+    .optional()
+    .describe(
+      "New in version 12 of the general API. Threads the filters keep to leave out, each " +
+        "once, such as those you unselected after selecting the whole list. The action is " +
+        "refused as stale, acting on none, when the filters do not keep one of them as of " +
+        "as_of, the error's unmatched naming each such thread, so leave those out and choose " +
+        "again. It is refused in a request stating an older version.",
+    ),
 });
 export type MatchingThreadActionInput = z.infer<typeof matchingThreadActionInput>;
 
