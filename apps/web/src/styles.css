@@ -3849,14 +3849,28 @@ button.older[aria-disabled="true"] {
   color: var(--color-muted);
 }
 
+/* A list's items stand in from its edge by as much as its markers take, so
+   a numbered list's numbers, however many digits its last has
+   (Markdown.tsx), stay inside the message rather than hanging past it. */
 .markdown ul,
 .markdown ol {
   margin: 0 0 var(--space-3);
   padding-left: var(--space-5);
 }
 
+.markdown ol {
+  --list-indent: max(var(--space-5), calc((var(--marker-digits, 1) + 1.25) * 1ch));
+  padding-left: var(--list-indent);
+}
+
 .markdown li.task {
   list-style: none;
+}
+
+/* A task item shows its checkbox in place of a number, so in a numbered list
+   it stands in only as far as a bulleted list's items do. */
+.markdown ol > li.task {
+  margin-left: calc(var(--space-5) - var(--list-indent));
 }
 
 .markdown li.task > input {

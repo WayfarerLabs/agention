@@ -1,5 +1,5 @@
 import { isLinkableUrl } from "@wayfarerlabs/agention-api";
-import type { Nodes, Root, RootContent, Table } from "mdast";
+import type { List, Nodes, Root, RootContent, Table } from "mdast";
 import { fromMarkdown } from "mdast-util-from-markdown";
 import { gfmStrikethroughFromMarkdown } from "mdast-util-gfm-strikethrough";
 import { gfmTableFromMarkdown } from "mdast-util-gfm-table";
@@ -8,6 +8,7 @@ import { gfmStrikethrough } from "micromark-extension-gfm-strikethrough";
 import { gfmTable } from "micromark-extension-gfm-table";
 import { gfmTaskListItem } from "micromark-extension-gfm-task-list-item";
 import {
+  type CSSProperties,
   createContext,
   createElement,
   Fragment,
@@ -286,6 +287,13 @@ function renderTable(table: Table, context: Context, key: number): ReactNode {
   );
 }
 
+// How many digits a numbered list's last number has, for its indent to hold
+// its widest marker (styles.css).
+const markerDigitsStyle = (list: List): CSSProperties =>
+  ({
+    "--marker-digits": String((list.start ?? 1) + list.children.length - 1).length,
+  }) as CSSProperties;
+
 function renderNode(node: RootContent, context: Context, key: number): ReactNode {
   // Below maxNesting, a node with children shows as its text.
   if (context.depth > maxNesting && "children" in node) {
@@ -317,7 +325,7 @@ function renderNode(node: RootContent, context: Context, key: number): ReactNode
       const tight = !(node.spread === true || node.children.some((item) => item.spread === true));
       const items = renderChildren(node.children, { ...context, tight });
       return node.ordered === true ? (
-        <ol key={key} start={node.start ?? undefined}>
+        <ol key={key} start={node.start ?? undefined} style={markerDigitsStyle(node)}>
           {items}
         </ol>
       ) : (

@@ -129,6 +129,9 @@ const text = [
   "- [x] built",
   "- [ ] deployed",
   "",
+  "11752. Applied before.",
+  "11753. Checked after.",
+  "",
   "~~Friday~~ Today.",
   "",
   "See [the pull request](https://example.com/pull/7) or [the old notes](http://example.com/notes).",
@@ -253,6 +256,23 @@ test("the operator answers two asks in one message, and the agent reads the answ
   for (const box of await first.locator("li.task input").all()) {
     await expect(box).toBeDisabled();
   }
+  // A numbered list stands in from the text's edge by as much as its widest
+  // number takes, so a list starting at 11752 keeps its numbers inside.
+  const ordered = first.locator("ol");
+  await expect(ordered.locator("li")).toHaveCount(2);
+  const { marker, indent } = await ordered.evaluate((list: HTMLOListElement) => {
+    const context = document.createElement("canvas").getContext("2d");
+    if (context === null) throw new Error("No canvas to measure with");
+    context.font = getComputedStyle(list).font;
+    if (!context.font.includes(getComputedStyle(list).fontSize)) {
+      throw new Error(`The canvas did not take the list's font: ${context.font}`);
+    }
+    return {
+      marker: context.measureText(`${list.start + list.children.length - 1}. `).width,
+      indent: Number.parseFloat(getComputedStyle(list).paddingLeft),
+    };
+  });
+  expect(indent).toBeGreaterThanOrEqual(marker);
   await expect(first.locator("del")).toHaveText("Friday");
   await expect(first.getByRole("link")).toHaveText(["the pull request", "deploy graph"]);
   await expect(first.getByRole("link", { name: "the pull request" })).toHaveAttribute(
