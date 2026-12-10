@@ -1,5 +1,6 @@
 import {
   composePresence,
+  generalApiAddedIn,
   composeRollup,
   type Rollup,
   sessionThreadsQuery,
@@ -971,6 +972,105 @@ describe("positions", () => {
       expect(agentCursors(5, query)).toEqual(alone);
     },
   );
+});
+
+describe("threads started since an as_of", () => {
+  it("marks the threads with no message at or before it, and only when asked", () => {
+    fixture.createThread(agent);
+    const pinned = list().as_of;
+    // A message in the first thread, and a thread started, since.
+    fixture.write(agent.identity, fixture.threadTarget(agent, 1), { text: "And more." });
+    fixture.createThread(agent);
+    const since = (threads: ThreadSummary[]) =>
+      threads.map((thread) => [fixture.numberOf(thread.id), thread.started_since ?? false]);
+    expect(since(list({ started_since: pinned }).threads)).toEqual([
+      [2, true],
+      [1, false],
+    ]);
+    expect(since(list().threads)).toEqual([
+      [2, false],
+      [1, false],
+    ]);
+    // Grouped, and in a session's own page, as the web UI loads them.
+    expect(since(list({ started_since: pinned, group: "session" }).threads)).toEqual([
+      [2, true],
+      [1, false],
+    ]);
+    expect(since(list({ started_since: pinned, session: "builder/main" }).threads)).toEqual([
+      [2, true],
+      [1, false],
+    ]);
+    expect(() => list({ started_since: "not-an-as-of" })).toThrow(ApiError);
+  });
+
+  it("counts in each roll-up the threads started since, grouped by session and by topic, and only when asked", () => {
+    const reviewer = fixture.registerAgent("reviewer", "main");
+    fixture.createThread(reviewer);
+    fixture.createThread(agent, { topic: "auth" });
+    const pinned = list().as_of;
+    fixture.createThread(agent, { topic: "auth" });
+    fixture.createThread(agent);
+    // By session, whatever order the list gives them.
+    const counts = (query: Query) =>
+      [...(list(query).groups?.sessions ?? [])]
+        .sort((a, b) => a.agent.localeCompare(b.agent))
+        .map((session) => [
+          `${session.agent}/${session.session}`,
+          session.rollup.threads,
+          session.rollup.started_since_count,
+          ...(session.topics ?? []).map((topic) => [
+            topic.topic ?? "",
+            topic.rollup.threads,
+            topic.rollup.started_since_count,
+          ]),
+        ]);
+    expect(counts({ started_since: pinned, group: "session" })).toEqual([
+      ["builder/main", 3, 2],
+      ["reviewer/main", 1, 0],
+    ]);
+    expect(counts({ started_since: pinned, group: "topic" })).toEqual([
+      ["builder/main", 3, 2, ["", 1, 1], ["auth", 2, 1]],
+      ["reviewer/main", 1, 0, ["", 1, 0]],
+    ]);
+    expect(counts({ group: "session" })).toEqual([
+      ["builder/main", 3, undefined],
+      ["reviewer/main", 1, undefined],
+    ]);
+    // The list counts them as a whole, flat or grouped, with its filters.
+    expect(list({ started_since: pinned }).started_since_count).toBe(2);
+    expect(list({ started_since: pinned, group: "topic" }).started_since_count).toBe(2);
+    expect(list({ started_since: pinned, topic: "builder/main/auth" }).started_since_count).toBe(1);
+    expect(list()).not.toHaveProperty("started_since_count");
+  });
+
+  it("counts the threads started since under a filter that narrows the list before building it", () => {
+    fixture.createThread(agent, { title: "Release notes" });
+    fixture.createThread(agent, { title: "Lunch" });
+    const pinned = list().as_of;
+    fixture.createThread(agent, { title: "Release checklist" });
+    fixture.createThread(agent, { title: "Lunch again" });
+    const searched = list({ started_since: pinned, search: "release", group: "session" });
+    expect(searched.total).toBe(2);
+    expect(searched.started_since_count).toBe(1);
+    expect(searched.groups?.sessions.map((session) => session.rollup.started_since_count)).toEqual([
+      1,
+    ]);
+  });
+
+  it("refuses started_since from a request stating a version from before it", () => {
+    const older = {
+      ...fixture.operator,
+      origin: { ...fixture.operator.origin, generalApiVersion: generalApiAddedIn.startedSince - 1 },
+    };
+    const pinned = list().as_of;
+    let refused: unknown;
+    try {
+      listThreads(fixture.store, older, threadsQuery.parse({ started_since: pinned }));
+    } catch (error) {
+      refused = error;
+    }
+    expect(refused).toMatchObject({ code: "invalid_input", field: "started_since" });
+  });
 });
 
 describe("topic counts", () => {

@@ -15,11 +15,20 @@ export const generalApi: { readonly version: number; readonly oldest: number } =
 };
 
 // The version of the general API each addition the store, rather than an
-// operation's olderAnswer, leaves out of answers to an earlier version arrived
-// in, so a client written against that version never meets it. Test messages:
-// the scheduleTest operation, test threads, test on a thread's summary and the
-// test author kind. The OTLP audit sink: its row in the sinks' delivery.
-export const generalApiAddedIn = { testMessages: 11, otlpSink: 12 } as const;
+// operation's olderAnswer, handles apart arrived in: rows it leaves out of
+// answers to an earlier version, so a client written against that version
+// never meets them, and request fields it refuses from one, since a server of
+// that version would ignore them. Test messages: the scheduleTest operation,
+// test threads, test on a thread's summary and the test author kind. The OTLP
+// audit sink: its row in the sinks' delivery. Matching except: the threads an
+// action on every thread that matches leaves out. Started since: the thread
+// list's started_since, which marks the threads started since an as_of.
+export const generalApiAddedIn = {
+  testMessages: 11,
+  otlpSink: 12,
+  matchingExcept: 12,
+  startedSince: 12,
+} as const;
 
 export const generalApiHeader = "Agention-API";
 

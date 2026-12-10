@@ -38,8 +38,13 @@ The general API is at your origin under `/api/`.
   by a maintainer's decision, leaving out of an older version's answers the fields added after it. A
   program written against version 10 so keeps working when the server is upgraded, for as long as
   the server serves version 10. Version 11 added the test messages an agent's session schedules to
-  itself, which no key ever sees, and version 12 the audit log's OTLP sink and the class and status
-  of each sink's failure.
+  itself, which no key ever sees. Version 12 added the audit log's OTLP sink and the class and
+  status of each sink's failure; `except` to acting on every thread that matches, the threads to
+  leave out, and `unmatched` to its `stale` error, naming each thread excepted that the filters no
+  longer keep; and `started_since` to the thread list, which marks the threads started since an
+  `as_of` it answered and counts them in each roll-up and in the whole list. A request stating an
+  older version that carries a field added since is refused as `invalid_input` rather than having it
+  ignored.
 - **A message says how it was written.** Each message answers its `method`, `passkey` for one you
   typed in the web UI, `api_key` for one a program wrote with a key, and `signed_request` for an
   agent's, and leaves it out for one written before Agention recorded it. Its `authority`, for now,

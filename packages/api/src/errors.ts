@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { threadId } from "./bounds.ts";
 import { message } from "./threads.ts";
 
 // The error codes the API answers with, on every route and in the agent
@@ -20,7 +21,10 @@ export const statusByErrorCode = {
   // indistinguishable by design.
   not_found: 404,
   // Another message landed on the thread after the latest one the writer had
-  // seen; the error carries the messages the writer missed.
+  // seen, and the error carries the messages the writer missed; or the threads
+  // an action on every thread that matches would act on are not those the
+  // caller chose, and on except the error names the threads it excepts that
+  // the filters do not keep.
   stale: 409,
   // A request id was reused with different content.
   request_id_conflict: 409,
@@ -55,12 +59,24 @@ export const errorCode = z.enum(Object.keys(statusByErrorCode) as [ErrorCode, ..
 
 // The one error shape, on both API mounts and in the bridge's tool errors.
 // field names the input at fault, as a dotted path such as "references.2.url".
+// unmatched, new in version 12 of the general API, is on a stale refusal of
+// except alone: the threads except names that the filters do not keep, which
+// echoes only what the caller sent, so a thread that is gone, never was, or
+// is out of the caller's reach answer alike.
 export const errorBody = z.object({
   error: z.object({
     code: errorCode,
     message: z.string(),
     field: z.string().optional(),
     missed: z.array(message).optional(),
+    unmatched: z
+      .array(threadId)
+      .optional()
+      .describe(
+        "New in version 12 of the general API. On a stale refusal of an action on every " +
+          "thread that matches, the threads its except names that the filters do not keep as " +
+          "of its as_of; leave them out and choose again.",
+      ),
   }),
 });
 export type ErrorBody = z.infer<typeof errorBody>;
