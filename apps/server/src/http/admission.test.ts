@@ -105,6 +105,7 @@ describe("the web mount's own routes", () => {
     ["POST", "/passkeys/x/remove", undefined],
     ["POST", "/settings/voice", "{"],
     ["POST", "/settings/voice/clear", undefined],
+    ["POST", "/audit/settings", "{"],
     ["POST", "/keys", "{"],
     ["POST", "/keys/x/revoke", undefined],
     ["POST", "/notifications/devices", "{"],

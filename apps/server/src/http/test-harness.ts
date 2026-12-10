@@ -14,6 +14,8 @@ import {
 import type { Hono } from "hono";
 import { SignJWT } from "jose";
 import { generateKeyPairSync, type KeyObject } from "node:crypto";
+import type { SinkKind } from "../audit/actions.ts";
+import type { GivenWindows } from "../audit/settings.ts";
 import { openBrowserSession } from "../auth/browser-sessions.ts";
 import { type PushKey, settlePushKey } from "../push/vapid.ts";
 import { findOperator, type VoiceEnvironment } from "../store/index.ts";
@@ -35,6 +37,7 @@ export const testServices: Services = {
   transcription: { transcribe: () => Promise.resolve("") },
   pushPublicKey: "",
   auditSinks: [],
+  auditWindows: {},
 };
 
 // The cookies a server at the test origin sets.
@@ -102,6 +105,10 @@ export class Harness {
       voiceEnvironment?: VoiceEnvironment;
       transcription?: TranscriptionProvider;
       apiDocs?: boolean;
+      // The kinds of the audit sinks the server delivers to, and the audit
+      // log's windows its options gave.
+      auditSinks?: readonly SinkKind[];
+      auditWindows?: GivenWindows;
       // How many threads another session holds first (Fixture).
       otherThreads?: number;
     } = {},
@@ -118,6 +125,8 @@ export class Harness {
           ? {}
           : { voiceEnvironment: options.voiceEnvironment }),
         ...(options.transcription === undefined ? {} : { transcription: options.transcription }),
+        ...(options.auditSinks === undefined ? {} : { auditSinks: options.auditSinks }),
+        ...(options.auditWindows === undefined ? {} : { auditWindows: options.auditWindows }),
         store: this.fixture.store,
         origin,
         name: options.name ?? "Agention",

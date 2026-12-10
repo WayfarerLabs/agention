@@ -257,7 +257,6 @@ describe("agention serve and passkey-link", () => {
     ["an audit group without an audit directory", serve("--audit-group", "agention")],
     ["audit files to keep without an audit directory", serve("--audit-keep-days", "3")],
     ["an empty audit directory", serve("--audit-dir", "")],
-    ["no audit files to keep", serve("--audit-dir", "AUDIT", "--audit-keep-days", "0")],
     ["audit files kept past 3650", serve("--audit-dir", "AUDIT", "--audit-keep-days", "3651")],
     ["an audit retention past 36500 days", serve("--audit-retention-days", "36501")],
     ["an audit retention that is not a whole number", serve("--audit-retention-days", "1.5")],
@@ -719,8 +718,18 @@ describe("agention serve and passkey-link", () => {
     };
     expect(cursors()).toEqual([{ name: "stdout", delivered_seq: 2 }]);
 
+    // A window saved in Settings, which forgetting the last cursor leaves
+    // removing events no sink received, is named on standard error.
+    const settings = new DatabaseSync(path.join(data, "agention.db"));
+    try {
+      settings.prepare("INSERT INTO audit_settings (id, retention_days) VALUES (1, 3)").run();
+    } finally {
+      settings.close();
+    }
     const forget = ["audit", "forget-sink", "--data", data, "stdout"];
-    expect((await runCaptured(forget)).code).toBe(0);
+    const forgotten = await runCaptured(forget);
+    expect(forgotten.code).toBe(0);
+    expect(forgotten.stderr).not.toBe("");
     expect((await runCaptured(forget)).code).toBe(2);
     expect(cursors()).toEqual([]);
     const db = new DatabaseSync(path.join(data, "agention.db"));
@@ -735,6 +744,26 @@ describe("agention serve and passkey-link", () => {
     } finally {
       db.close();
     }
+  });
+
+  it("names no window on forgetting a cursor while another remains, or with none saved", async () => {
+    createDatabase();
+    const run = (sql: string) => {
+      const db = new DatabaseSync(path.join(data, "agention.db"));
+      try {
+        db.exec(sql);
+      } finally {
+        db.close();
+      }
+    };
+    run(`INSERT INTO audit_sinks (name, delivered_seq, created_at) VALUES ('stdout', 0, 0), ('file', 0, 0);
+      INSERT INTO audit_settings (id, retention_days) VALUES (1, 3);`);
+    const forget = (kind: string) => runCaptured(["audit", "forget-sink", "--data", data, kind]);
+    // Another cursor remains, which holds back every event after it.
+    expect(await forget("stdout")).toMatchObject({ code: 0, stderr: "" });
+    // The last cursor goes, but no window is saved.
+    run("UPDATE audit_settings SET retention_days = NULL");
+    expect(await forget("file")).toMatchObject({ code: 0, stderr: "" });
   });
 
   it("moves an OTLP sink past the one event its destination refused, while the server runs", async () => {

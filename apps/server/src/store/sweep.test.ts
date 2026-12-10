@@ -57,7 +57,7 @@ function passes(): () => number {
 describe("the sweep's schedule", () => {
   it("runs a pass at once, then one every interval until it stops", async () => {
     expire();
-    const sweeps = sweepRegularly(fixture.store, log, { auditRetentionDays: 365 });
+    const sweeps = sweepRegularly(fixture.store, log, { auditWindows: { retentionDays: 365 } });
     await sweeps.first;
     expect(files()).toBe(0);
     expire();
@@ -80,7 +80,7 @@ describe("the sweep's schedule", () => {
     let free = Number.MAX_SAFE_INTEGER;
     const freePages = vi.spyOn(fixture.db, "freePages").mockImplementation(() => free--);
     const counted = passes();
-    const sweeps = sweepRegularly(fixture.store, log, { auditRetentionDays: 365 });
+    const sweeps = sweepRegularly(fixture.store, log, { auditWindows: { retentionDays: 365 } });
     let firstDone = false;
     void sweeps.first.then(() => (firstDone = true));
     await vi.advanceTimersByTimeAsync(sweepInterval * 3);
@@ -98,12 +98,15 @@ describe("the sweep's schedule", () => {
 
   it("logs a pass that fails, and runs the next", async () => {
     expire();
-    vi.spyOn(fixture.db, "transaction").mockImplementationOnce(() => {
-      throw new Error("disk I/O error");
-    });
-    // Keeping audit events forever, the pass's first transaction is the
+    // The pass's first transaction is the prune's, and its second the
     // uploads'.
-    const sweeps = sweepRegularly(fixture.store, log, { auditRetentionDays: 0 });
+    const transaction = fixture.db.transaction.bind(fixture.db);
+    vi.spyOn(fixture.db, "transaction")
+      .mockImplementationOnce(transaction)
+      .mockImplementationOnce(() => {
+        throw new Error("disk I/O error");
+      });
+    const sweeps = sweepRegularly(fixture.store, log, { auditWindows: { retentionDays: 0 } });
     await sweeps.first;
     expect([logged.length, files()]).toEqual([1, 1]);
     await vi.advanceTimersByTimeAsync(sweepInterval);
@@ -113,11 +116,11 @@ describe("the sweep's schedule", () => {
 
   it("logs a prune that fails, and still sweeps the uploads", async () => {
     expire();
-    // With a retention, the pass's first transaction is the prune's.
+    // The pass's first transaction is the prune's.
     vi.spyOn(fixture.db, "transaction").mockImplementationOnce(() => {
       throw new Error("disk I/O error");
     });
-    const sweeps = sweepRegularly(fixture.store, log, { auditRetentionDays: 1 });
+    const sweeps = sweepRegularly(fixture.store, log, { auditWindows: { retentionDays: 1 } });
     await sweeps.first;
     expect([logged.length, files()]).toEqual([1, 0]);
     await sweeps.stop();
@@ -152,7 +155,7 @@ describe("the sweep's schedule", () => {
       expect(onDisk()).toBe(true);
       reader.exec("COMMIT");
       const store = createStore(reopened, { clock: () => fixture.now, grantableScopes: grantable });
-      const sweeps = sweepRegularly(store, log, { auditRetentionDays: 365 });
+      const sweeps = sweepRegularly(store, log, { auditWindows: { retentionDays: 365 } });
       await sweeps.first;
       await sweeps.stop();
       expect(onDisk()).toBe(false);

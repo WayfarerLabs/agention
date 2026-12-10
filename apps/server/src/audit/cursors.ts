@@ -1,4 +1,5 @@
 import type { AuditSinkErrorClass } from "@wayfarerlabs/agention-api";
+import type { Database } from "../database/database.ts";
 import type { Store } from "../store/store.ts";
 import type { SinkKind } from "./actions.ts";
 import { openAt, recordAudit } from "./record.ts";
@@ -21,6 +22,13 @@ export interface AuditRecord {
 // The most a batch holds: 100 events, or 1 MiB of them, but always one.
 export const maxBatchEvents = 100;
 export const maxBatchBytes = 1024 * 1024;
+
+// holdsAnyCursor says whether the database keeps any sink's cursor, for a
+// sink configured or not. While one does, retention removes only events
+// every cursor has passed, so none is removed that no sink received.
+export function holdsAnyCursor(db: Database): boolean {
+  return db.one("SELECT 1 AS held FROM audit_sinks LIMIT 1") !== undefined;
+}
 
 // openCursor gives a sink new to the database its cursor, just before the
 // oldest event retained, or, with none retained, at the latest sequence ever

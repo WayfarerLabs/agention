@@ -1164,7 +1164,7 @@ describe("a database an earlier release wrote", () => {
     }
   });
 
-  it("opens with every earlier row intact, no files, API keys, message links, audit events, drafts, or test messages, and the starting saved view", () => {
+  it("opens with every earlier row intact, no files, API keys, message links, audit events or settings, drafts, or test messages, and the starting saved view", () => {
     const file = path.join(root, "agention.db");
     const before = withRaw(file, (connection) => {
       connection.exec(`PRAGMA application_id = ${applicationId}`);
@@ -1206,6 +1206,7 @@ describe("a database an earlier release wrote", () => {
           "message_links",
           "audit_events",
           "audit_sinks",
+          "audit_settings",
           "saved_views",
           "push_subscriptions",
           "drafts",
@@ -1222,10 +1223,11 @@ describe("a database an earlier release wrote", () => {
         after.message_links,
         after.audit_events,
         after.audit_sinks,
+        after.audit_settings,
         after.push_subscriptions,
         after.drafts,
         after.test_messages,
-      ]).toEqual([[], [], [], [], [], [], [], [], [], []]);
+      ]).toEqual([[], [], [], [], [], [], [], [], [], [], []]);
       expect(after.saved_views?.map((row) => (JSON.parse(row) as { name: string }).name)).toEqual([
         "Blocking asks",
       ]);

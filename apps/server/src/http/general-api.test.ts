@@ -223,6 +223,8 @@ async function requests(): Promise<Record<string, Call>> {
     discardNewThreadDraft: ["POST", "/s/builder/main/draft/discard", { revision: 0 }],
     listAuditEvents: ["GET", "/audit/events", undefined],
     listAuditSinks: ["GET", "/audit/sinks", undefined],
+    readAuditSettings: ["GET", "/audit/settings", undefined],
+    saveAuditSettings: ["POST", "/audit/settings", { retention_days: 400 }],
   };
 }
 

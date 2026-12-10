@@ -1154,4 +1154,15 @@ export const migrations: readonly string[] = [
   ALTER TABLE audit_sinks ADD COLUMN refused_seq INTEGER CHECK (refused_seq IS NULL
     OR (error_class IS 'refused' AND refused_seq >= delivered_seq));
   `,
+  `
+  -- The audit log's settings saved in Settings, in one row made by the first
+  -- save that changes them and kept from then on. retention_days is how many
+  -- days the database keeps events, 0 keeping them forever; null until saved,
+  -- or once cleared, which leaves the default in effect. agention serve's own
+  -- --audit-retention-days, when given, wins over it.
+  CREATE TABLE audit_settings (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    retention_days INTEGER CHECK (retention_days IS NULL OR retention_days BETWEEN 0 AND 36500)
+  ) STRICT;
+  `,
 ];

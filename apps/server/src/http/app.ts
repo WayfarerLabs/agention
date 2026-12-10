@@ -9,6 +9,7 @@ import { Hono, type MiddlewareHandler } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import type { SinkKind } from "../audit/actions.ts";
 import { failureRecorder } from "../audit/record.ts";
+import type { GivenWindows } from "../audit/settings.ts";
 import { ApiError } from "../errors.ts";
 import type { Store, VoiceEnvironment } from "../store/index.ts";
 import { openAiCompatible, type TranscriptionProvider } from "../transcription/provider.ts";
@@ -102,6 +103,8 @@ export interface AppOptions {
   pushPublicKey: string;
   // The kinds of the audit sinks the server delivers to; none unless given.
   auditSinks?: readonly SinkKind[];
+  // The audit log's windows agention serve's options gave; none unless given.
+  auditWindows?: GivenWindows;
 }
 
 const notFoundBody: ErrorBody = { error: { code: "not_found", message: "not found" } };
@@ -191,6 +194,7 @@ export function createApp(options: AppOptions): Hono {
     transcription: options.transcription ?? openAiCompatible(),
     pushPublicKey: options.pushPublicKey,
     auditSinks: options.auditSinks ?? [],
+    auditWindows: options.auditWindows ?? {},
   };
   const mounted = { store, origin, budgets, recordFailure, shutdown, log, services };
   app.route("/api/web", webApi({ ...mounted, name }));

@@ -122,9 +122,9 @@ agention serve --data ~/.local/share/agention --origin https://agention.example.
 | `--audit-stdout`           | Deliver the [audit log](#sinks) to standard output                                                                       |
 | `--audit-dir DIR`          | Deliver the audit log to files in `DIR`                                                                                  |
 | `--audit-group NAME`       | Share `--audit-dir` with a group, for a collector that runs as its own user                                              |
-| `--audit-keep-days N`      | The renamed audit files to keep, 1 to 3,650; 30 by default                                                               |
+| `--audit-keep-days N`      | The renamed audit files to keep, 1 to 3,650, or 0 to keep every one, as by default                                       |
 | `--audit-otlp URL`         | Deliver the audit log over OTLP to `URL`, a collector's or a vendor's logs URL                                           |
-| `--audit-retention-days N` | Days, 1 to 36,500, to keep audit events, or 0 to keep them forever; 365 by default                                       |
+| `--audit-retention-days N` | Days, 1 to 36,500, to keep audit events, or 0 to keep them forever; 365 by default; wins over Settings                   |
 
 [Giving it an HTTPS origin](#giving-it-an-https-origin) says when to set `--listen` and the TLS
 options. Three optional environment variables
@@ -875,16 +875,16 @@ keys**. **Create an API key** asks for:
 - **Name**: up to 50 characters on one line, such as the program that will hold the key.
 - **Scopes**: what the key may do, as you, at least one of them:
 
-  | Scope               | What it grants                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
-  | ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-  | `threads:read`      | Reading the thread list and its counts, what waits on you, the threads above and below one in it, any thread with its messages and its files, and waiting for new messages in any session                                                                                                                                                                                                                                                                                        |
-  | `threads:write`     | Also starting threads, writing in them, answering asks, uploading files to attach and removing those not yet sent, and marking threads read, unread or archived, one at a time or in bulk; reading, archiving, or writing in a thread closes its notifications on your devices                                                                                                                                                                                                   |
-  | `sessions:read`     | Reading the sessions view with its agents, groups and tags, finding any agent or session by name and reading the session, each session's log, and agents' registrations                                                                                                                                                                                                                                                                                                          |
-  | `sessions:write`    | Also marking a session's log read, and managing groups and tags: creating, renaming, recoloring, ordering and removing groups, creating, renaming, recoloring and removing tags, a tag's rename reaching the saved views naming it, and setting a session's group and an agent's or a session's tags                                                                                                                                                                             |
-  | `sessions:approve`  | Also approving, rejecting and revoking agents' registrations; with `sessions:write` too, an approval can also set the session's group and tags                                                                                                                                                                                                                                                                                                                                   |
-  | `saved-views:read`  | Reading your saved views, each with its thread list                                                                                                                                                                                                                                                                                                                                                                                                                              |
-  | `saved-views:write` | Also saving, renaming, replacing and removing saved views, which changes what notifies you when a view notifies (see [Notifications](#notifications))                                                                                                                                                                                                                                                                                                                            |
-  | `audit:read`        | Reading the [audit log](#audit-log) and how each sink is delivering it: every event's credential, with the names of keys, passkeys, agents and sessions, the address and user agent of every sign-in and request, your own included, and the history of what only your passkey may do: each key's name, scopes and expiry, each passkey's name, which voice settings changed, never their values, each notification device's id and label, and which views were turned to notify |
+  | Scope               | What it grants                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+  | ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+  | `threads:read`      | Reading the thread list and its counts, what waits on you, the threads above and below one in it, any thread with its messages and its files, and waiting for new messages in any session                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+  | `threads:write`     | Also starting threads, writing in them, answering asks, uploading files to attach and removing those not yet sent, and marking threads read, unread or archived, one at a time or in bulk; reading, archiving, or writing in a thread closes its notifications on your devices                                                                                                                                                                                                                                                                                                                                                                        |
+  | `sessions:read`     | Reading the sessions view with its agents, groups and tags, finding any agent or session by name and reading the session, each session's log, and agents' registrations                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+  | `sessions:write`    | Also marking a session's log read, and managing groups and tags: creating, renaming, recoloring, ordering and removing groups, creating, renaming, recoloring and removing tags, a tag's rename reaching the saved views naming it, and setting a session's group and an agent's or a session's tags                                                                                                                                                                                                                                                                                                                                                  |
+  | `sessions:approve`  | Also approving, rejecting and revoking agents' registrations; with `sessions:write` too, an approval can also set the session's group and tags                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+  | `saved-views:read`  | Reading your saved views, each with its thread list                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+  | `saved-views:write` | Also saving, renaming, replacing and removing saved views, which changes what notifies you when a view notifies (see [Notifications](#notifications))                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+  | `audit:read`        | Reading the [audit log](#audit-log) and how each sink is delivering it: every event's credential, with the names of keys, passkeys, agents and sessions, the address and user agent of every sign-in and request, your own included, and the history of what only your passkey may do: each key's name, scopes and expiry, each passkey's name, which voice settings changed, never their values, each notification device's id and label, which views were turned to notify, and the audit log's retention saved in Settings; and the retention windows in effect, the oldest event's time, and whether events no sink holds are about to be removed |
 
   A write or approve scope includes its resource's read; `sessions:write` and `sessions:approve`
   include neither the other. `sessions:approve` lets whoever holds the key let an agent into your
@@ -1041,9 +1041,9 @@ when the server starts again:
 | `--audit-stdout`           | Writes each event as one JSON line to standard output, where systemd's journal, `docker logs` or a platform's log pipeline collects it. The server writes nothing else there; its own messages go to standard error                               |
 | `--audit-dir DIR`          | Writes each event as one JSON line to `DIR/audit.jsonl` and syncs it to the disk. At the first write of a later UTC day, the file is renamed for the day it was written, `audit-2026-11-26.jsonl`, and a new one started, for a collector to tail |
 | `--audit-group NAME`       | Shares `--audit-dir`'s directory and files with group `NAME`, for a collector that runs as its own user ([below](#a-collector-that-runs-as-its-own-user))                                                                                         |
-| `--audit-keep-days N`      | How many renamed files `--audit-dir` keeps, 1 to 3,650; 30 by default. The oldest beyond that are removed                                                                                                                                         |
+| `--audit-keep-days N`      | How many renamed files `--audit-dir` keeps, 1 to 3,650, the oldest beyond that removed; or 0 to keep every one, as by default ([Retention](#retention))                                                                                           |
 | `--audit-otlp URL`         | Sends each event as an OpenTelemetry log record to `URL`, over OTLP/HTTP with JSON, such as an OpenTelemetry Collector's `http://127.0.0.1:4318/v1/logs` ([Sending over OTLP](#sending-over-otlp))                                                |
-| `--audit-retention-days N` | How long the database keeps events, 1 to 36,500 days, or 0 to keep them forever; 365 by default ([Retention](#retention))                                                                                                                         |
+| `--audit-retention-days N` | How long the database keeps events, 1 to 36,500 days, or 0 to keep them forever. Left out, the number saved in Settings, else 365 ([Retention](#retention))                                                                                       |
 
 `--audit-dir` makes the directory, and any missing directory above it, readable only by you, mode
 0700, with files of mode 0600, as the data directory is
@@ -1312,9 +1312,32 @@ and when, never what was written.
 
 ### Retention
 
-The database removes events older than `--audit-retention-days`, 365 by default, oldest first, and
-only once every sink has received them; with no sink, by age alone. It checks as the server starts
-and every 10 minutes after.
+Two windows set what the log keeps. How many days the database keeps events, 365 by default, is
+`--audit-retention-days` when you give it, else what you saved in Settings, else the default; the
+option wins, and Settings shows the window as set there and cannot change it, so give the option to
+keep the window out of the browser's reach. How many renamed daily files `--audit-dir` keeps, every
+one by default, is `--audit-keep-days` alone, which Settings shows but never changes. 0 keeps
+everything.
+
+The database removes events older than its window, oldest first, and only once every sink has
+received them; with no sink, by age alone. It checks as the server starts and every 10 minutes
+after, reading the window then, so a change saved in Settings applies within 10 minutes, with no
+restart.
+
+Every renamed file is kept unless you give `--audit-keep-days`, and they grow on the audit
+directory's disk by about as much as the log records each day; have a collector carry them off and
+remove them, or give the option. Settings never shortens the files' keep: a sink set up later starts
+at the oldest event the database still keeps and never receives what was removed before it, so older
+files may be the only copy.
+
+Settings, behind a sign-in within the last 10 minutes, can always lengthen the database's window,
+but shortens it only while a sink is set up and holds its place in the log, so the database removes
+only events that sink received. To shorten it with no sink, give the option.
+
+A window saved shorter while a sink was set up stays in effect if that sink is later forgotten
+(below). Events recorded from then on are removed once they pass that window, delivered nowhere. The
+web UI warns of that from 5 days before, which under a window of 5 days or less is no real lead, so
+lengthen the window in Settings before forgetting your last sink.
 
 A sink you stop giving `serve` keeps its place in the database, so that one start without its option
 cannot let retention remove what it never received. The server names it on standard error as it
@@ -1326,11 +1349,13 @@ agention audit forget-sink --data ~/.local/share/agention file
 ```
 
 Its `KIND` is `stdout`, `file`, or `otlp`. Forgetting a sink records an event of its own. Forgetting
-one that a running server still delivers to stops that sink at its next delivery, which goes out
-first, saying so on standard error, until the server starts again and gives it a new place. A sink's
-place is kept by its kind, so giving `--audit-dir` another directory, or `--audit-otlp` another URL,
-carries on where the old one stopped. To give a sink every event the database still holds instead,
-stop the server, forget the sink, and start the server again.
+the last one, with a window saved in Settings, says on standard error that the database now removes
+events past that window that no sink received. Forgetting one that a running server still delivers
+to stops that sink at its next delivery, which goes out first, saying so on standard error, until
+the server starts again and gives it a new place. A sink's place is kept by its kind, so giving
+`--audit-dir` another directory, or `--audit-otlp` another URL, carries on where the old one
+stopped. To give a sink every event the database still holds instead, stop the server, forget the
+sink, and start the server again.
 
 ### What the log proves
 
@@ -1351,9 +1376,9 @@ the files in `--audit-dir`, standard output, or an OTLP destination; the section
 naming the sinks configured. Each copy holds only what was accepted and is still kept there: an OTLP
 destination can reject events for good in a partial success, or be skipped past an event it refused
 ([Sending over OTLP](#sending-over-otlp)), so a sink shown up to date can still have gaps; and each
-copy lasts only as long as its destination keeps it, the files only for `--audit-keep-days`, so
-raise that, or have a collector carry them off, for as long as you need the record. The files are
-JSON lines, which most tools read as they are, such as DuckDB's
+copy lasts only as long as its destination keeps it, the files every one unless you give
+`--audit-keep-days`, so keep that for as long as you need the record, or have a collector carry them
+off. The files are JSON lines, which most tools read as they are, such as DuckDB's
 `SELECT * FROM read_json_auto('audit*.jsonl')`.
 
 Under **Delivery** it shows how each sink is delivering the log: how many events it is behind and
@@ -1412,6 +1437,10 @@ disk, and logs that it did.
   why and how much space it needs, and starts anyway, nothing lost. Each start tries again; until
   one succeeds, freed space stays in the database file for reuse.
 - A database restored from a backup made before 0.5.0 is rewritten the same way.
+
+The audit log's files are kept: `--audit-dir` without `--audit-keep-days` now keeps every renamed
+file, where earlier releases kept the newest 30 and removed the rest. To go on removing them, give
+`--audit-keep-days 30` ([Retention](#retention)).
 
 Agents keep working while their plugins catch up. The bridge and the server state on every call the
 version of the general API they speak, which a release changes whenever it changes the general API,

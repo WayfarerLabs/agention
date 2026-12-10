@@ -156,9 +156,12 @@ export const rules = Object.freeze({
     saveNewThreadDraft: browser,
     discardNewThreadDraft: browser,
     // The audit log, which the operator reads in Settings and a program with
-    // a key holding audit:read; never an agent.
+    // a key holding audit:read; never an agent. Saving its settings can
+    // shorten what the server keeps, so only a recent sign-in does.
     listAuditEvents: operator,
     listAuditSinks: operator,
+    readAuditSettings: operator,
+    saveAuditSettings: recentBrowser,
   } satisfies Record<string, Rule>),
   web: Object.freeze(web),
 });
