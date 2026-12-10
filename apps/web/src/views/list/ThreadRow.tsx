@@ -132,7 +132,9 @@ function MessageCount({ unread, total }: { unread: number; total: number }) {
 // named by its heading, with a mouse or a trackpad, and on a touch screen
 // while anything is selected; there a finger held on the row selects it, and
 // while anything is selected a tap selects or unselects it in place of
-// opening it, or of following its pull request or branch.
+// opening it, or of following its pull request or branch. The checkbox is
+// disabled on a thread the selection cannot take, one started since the whole
+// list was selected.
 export function ThreadRow({
   thread,
   level,
@@ -172,11 +174,16 @@ export function ThreadRow({
   const selection = useContext(ListSelection);
   const key = threadKey(thread);
   const selected = selection?.isSelected(key) === true;
-  const press = usePress(selection === undefined ? undefined : () => selection.toggle(key));
+  // A row the selection cannot take, as one started since the whole list was
+  // selected, is left to open on a held finger as on a tap.
+  const press = usePress(
+    selection === undefined || !selection.selectable(key) ? undefined : () => selection.toggle(key),
+  );
   // On a touch screen, while anything is selected, a tap anywhere on the
   // row selects, its pull request or branch included; one on its checkbox is
-  // left to the checkbox, which selects as it changes.
-  const tapSelects = selection?.touch === true && selection.selecting;
+  // left to the checkbox, which selects as it changes. A row the selection
+  // cannot take opens as usual.
+  const tapSelects = selection?.touch === true && selection.selecting && selection.selectable(key);
   const onClickCapture = (event: MouseEvent) => {
     if (tapSelects && !(event.target instanceof HTMLInputElement)) {
       event.preventDefault();
@@ -215,6 +222,7 @@ export function ThreadRow({
           className="row-select"
           aria-labelledby={headingId}
           checked={selected}
+          disabled={!selection.selectable(key)}
           onChange={() => selection.toggle(key)}
         />
       )}

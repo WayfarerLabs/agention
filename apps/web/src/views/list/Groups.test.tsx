@@ -6,6 +6,7 @@ import type { ListedThread } from "./listing.ts";
 import {
   clickFold,
   FakeApi,
+  failure,
   renderAt,
   settle,
   threadSummary,
@@ -13,7 +14,7 @@ import {
   titleOf,
 } from "../../test-support.tsx";
 import { clearScreen, hide, show, showAll } from "../../test-screen.ts";
-import { listReply } from "../../test-thread-list.ts";
+import { type ListServed, listReply } from "../../test-thread-list.ts";
 
 let api: FakeApi;
 
@@ -92,16 +93,12 @@ const sessionsAlone = (rolled: ThreadGroups): ThreadGroups => ({
 
 // serve answers the list as the server does from the threads given, in the
 // list's order, carrying the roll-ups given, each session's threads in pages
-// of pageSize.
+// of pageSize, with what else ListServed sets.
 function serve(
   threads: ThreadSummary[],
-  { rolled = groups, pageSize }: { rolled?: ThreadGroups; pageSize?: number } = {},
+  { rolled = groups, ...served }: { rolled?: ThreadGroups } & Omit<ListServed, "groups"> = {},
 ) {
-  api.on(
-    "GET",
-    "/threads",
-    listReply(threads, { groups: rolled, ...(pageSize === undefined ? {} : { pageSize }) }),
-  );
+  api.on("GET", "/threads", listReply(threads, { groups: rolled, ...served }));
 }
 
 // sessionCalls lists the requests for a session's threads, by the session
@@ -116,6 +113,10 @@ const sessionCalls = () =>
 const header = (label: string) => screen.getByRole("button", { name: label });
 // bar is the header's bar, holding its label and its roll-up.
 const bar = (label: string) => header(label).closest(".group-head, .subgroup-head") as HTMLElement;
+// selectedOn says how many of a header's threads its bar says are selected,
+// if it says.
+const selectedOn = (label: string) =>
+  bar(label).querySelector(".roll-up-selected")?.textContent ?? null;
 // filterLinks lists the links on a header's bar that filter the list, in
 // order, leaving out the link to a session's page (sessionPage); targets
 // lists where they lead.
@@ -142,6 +143,11 @@ const namesOf = (selector: string) =>
 const outerHeaders = () => namesOf(".group-head > .fold-main > h2");
 const innerHeaders = () => namesOf(".subgroup-head > .fold-main > h3");
 
+// The button confirming an open question.
+const confirmation = () =>
+  within(document.querySelector(".bar-confirm") as HTMLElement).getAllByRole<HTMLButtonElement>(
+    "button",
+  )[0] as HTMLButtonElement;
 describe("grouped by topic", () => {
   it("asks the list for its grouping, and folds its rows under each session's header and its topics' when two or more", async () => {
     serve(bySession);
@@ -471,77 +477,170 @@ describe("grouped by topic", () => {
     expect(header("Agent builder").getAttribute("aria-expanded")).toBe("true");
   });
 
-  it("selects from the header checkbox only the threads shown, none under a folded header", async () => {
+  it("selects the whole list from the header checkbox, the threads under a folded header among them, which its header counts", async () => {
     serve(bySession);
-    api.on("POST", "/threads/actions", { body: { acted: [], declined: [], kept: [] } });
+    api.on("POST", "/threads/actions/matching", {
+      body: { acted: [], declined: [], kept: [] },
+    });
     renderAt("/?group=topic");
-    await screen.findByRole("heading", { name: titled("Auth one") });
+    await screen.findByRole("heading", { name: titled("Side") });
     await clickFold(header("Agent builder Session main"));
-    // The list reads the rows shown as the page changes, once the click is
-    // handled, as a browser does before the next one.
     await new Promise((resolve) => setTimeout(resolve));
-    fireEvent.click(screen.getByRole("checkbox", { name: /^\d+ threads?, select all shown$/ }));
+    const selectAll = screen.getByRole<HTMLInputElement>("checkbox", {
+      name: /^\d+ threads?, select all$/,
+    });
+    fireEvent.click(selectAll);
+    // The list loads again as the whole list is selected; that load is done.
+    await settle();
+    expect(selectAll.checked).toBe(true);
+    expect(screen.getByRole("group", { name: "5 selected" })).toBeTruthy();
+    // The folded header says how many of its threads are selected; one
+    // unfolded shows its rows instead.
+    expect(selectedOn("Agent builder Session main")).toBe("3 selected");
+    expect(selectedOn("Agent reviewer Session main")).toBeNull();
+    // Unselecting one leaves every other, those folded away among them.
+    fireEvent.click(screen.getByRole("checkbox", { name: titled("Review") }));
+    expect(selectAll.indeterminate).toBe(true);
+    expect(screen.getByRole("group", { name: "4 selected" })).toBeTruthy();
     fireEvent.click(
       within(screen.getByRole("group", { name: / selected$/ })).getByRole("button", {
         name: "Mark read",
       }),
     );
-    await waitFor(() => expect(api.callsTo("POST", "/threads/actions")).toHaveLength(1));
-    expect(api.callsTo("POST", "/threads/actions")[0]?.body).toMatchObject({
-      threads: [{ thread_id: 44 }, { thread_id: 45 }],
+    fireEvent.click(await screen.findByRole("button", { name: "Mark read" }));
+    await waitFor(() => expect(api.callsTo("POST", "/threads/actions/matching")).toHaveLength(1));
+    expect(api.callsTo("POST", "/threads/actions/matching")[0]?.body).toMatchObject({
+      expected: 5,
+      except: [{ thread_id: 44 }],
     });
   });
 
-  it("makes the header checkbox unavailable, keeping focus, while every thread is under a folded header", async () => {
-    // builder/main alone, its threads under two topics.
-    serve(bySession.slice(0, 3));
+  it("acts on every thread that matches but those unselected while a session holds threads not loaded", async () => {
+    serve(bySession, { pageSize: 2 });
+    api.on("POST", "/threads/actions/matching", {
+      body: { acted: [], declined: [], kept: [] },
+    });
     renderAt("/?group=topic");
-    await screen.findByRole("heading", { name: titled("Auth one") });
-    const selectAll = () =>
-      screen.getByRole<HTMLInputElement>("checkbox", { name: /^\d+ threads?, select all shown$/ });
-    const selected = () => screen.queryByRole("group", { name: / selected$/ });
-    fireEvent.click(selectAll());
-    await clickFold(header("Topic auth"));
-    await clickFold(header("No topic"));
-    await waitFor(() => expect(selectAll().getAttribute("aria-disabled")).toBe("true"));
-    // A press leaves the selection, all of it folded away, as it was, and
-    // the checkbox's mixed mark with it.
-    expect(selectAll().indeterminate).toBe(true);
-    fireEvent.click(selectAll());
-    expect(selected()?.getAttribute("aria-label")).toBe("3 selected");
-    expect(selectAll().indeterminate).toBe(true);
-    // Clearing from the bar sends focus to the checkbox, which keeps it.
-    const clear = within(selected()!).getByRole("button", { name: "Clear selection" });
-    clear.focus();
-    fireEvent.click(clear);
-    await waitFor(() => expect(document.activeElement).toBe(selectAll()));
+    await screen.findByRole("heading", { name: titled("Side") });
+    fireEvent.click(screen.getAllByRole("button", { name: "Fold all" })[0]!);
+    await waitFor(() =>
+      expect(header("Agent builder Session main").getAttribute("aria-expanded")).toBe("false"),
+    );
+    await new Promise((resolve) => setTimeout(resolve));
+    const selectAll = screen.getByRole<HTMLInputElement>("checkbox", {
+      name: /^\d+ threads?, select all$/,
+    });
+    // With every header folded, it still selects the whole list.
+    expect(selectAll.getAttribute("aria-disabled")).toBeNull();
+    fireEvent.click(selectAll);
+    expect(screen.getByRole("group", { name: "5 selected" })).toBeTruthy();
+    expect(selectedOn("Agent reviewer Session main")).toBe("1 selected");
     fireEvent.click(screen.getAllByRole("button", { name: "Unfold all" })[0]!);
-    await waitFor(() => expect(selectAll().getAttribute("aria-disabled")).toBeNull());
+    fireEvent.click(await screen.findByRole("checkbox", { name: titled("Review") }));
+    await clickFold(header("Agent reviewer Session main"));
+    expect(selectedOn("Agent reviewer Session main")).toBeNull();
+    fireEvent.click(
+      within(screen.getByRole("group", { name: "4 selected" })).getByRole("button", {
+        name: "Mark read",
+      }),
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Mark read" }));
+    await waitFor(() => expect(api.callsTo("POST", "/threads/actions/matching")).toHaveLength(1));
+    expect(api.callsTo("POST", "/threads/actions/matching")[0]?.body).toMatchObject({
+      action: "read",
+      expected: 5,
+      except: [{ thread_id: 44 }],
+    });
   });
 
-  it("keeps the selection through Fold all, the checkbox unavailable, keeping focus", async () => {
+  it("neither draws checked nor counts in a header a thread arriving after the whole list was selected, wherever it lands", async () => {
     serve(bySession);
     renderAt("/?group=topic");
     await screen.findByRole("heading", { name: titled("Side") });
-    const selectAll = () =>
-      screen.getByRole<HTMLInputElement>("checkbox", { name: /^\d+ threads?, select all shown$/ });
-    const selected = () => screen.queryByRole("group", { name: / selected$/ });
-    fireEvent.click(selectAll());
+    await clickFold(header("Agent builder Session main"));
+    fireEvent.click(screen.getByRole("checkbox", { name: /^\d+ threads?, select all$/ }));
+    expect(selectedOn("Agent builder Session main")).toBe("3 selected");
+    const [main, reviewer, side] = groups.sessions;
+    // serveSince serves the list moved on, with threads started since in
+    // reviewer/main and in builder/main as given, each counted in its
+    // session's roll-up as started since.
+    const serveSince = (inReviewer: ThreadSummary[], inMain: ThreadSummary[], asOf: string) =>
+      serve([...inMain, ...bySession.slice(0, 3), ...inReviewer, ...bySession.slice(3)], {
+        asOf,
+        startedSince: [...inReviewer, ...inMain].map((thread) => thread.id),
+        rolled: {
+          sessions: [
+            { ...main!, rollup: rollup(3 + inMain.length, { started_since_count: inMain.length }) },
+            {
+              ...reviewer!,
+              rollup: rollup(1 + inReviewer.length, { started_since_count: inReviewer.length }),
+            },
+            { ...side!, rollup: rollup(1, { started_since_count: 0 }) },
+          ],
+          truncated: false,
+        },
+      });
+    // The list loads again as the whole list is selected; that load is done.
+    await settle();
+    // One lands elsewhere, in reviewer/main.
+    const arrived = threadSummary({ agent: "reviewer", id: 46, title: "Arrived since" });
+    serveSince([arrived], [], "as-of-1");
+    fireEvent.focus(window);
+    await screen.findByRole("heading", { name: titled("Arrived since") });
+    const arrivedBox = screen.getByRole<HTMLInputElement>("checkbox", {
+      name: titled("Arrived since"),
+    });
+    expect([arrivedBox.checked, arrivedBox.disabled]).toEqual([false, true]);
+    expect(screen.getByRole<HTMLInputElement>("checkbox", { name: titled("Review") }).checked).toBe(
+      true,
+    );
+    expect(selectedOn("Agent builder Session main")).toBe("3 selected");
+    await clickFold(header("Agent reviewer Session main"));
+    expect(selectedOn("Agent reviewer Session main")).toBe("1 selected");
+    // Then one lands in the folded builder/main itself.
+    const builderArrived = threadSummary({ id: 47, title: "Builder arrived", topic: "auth" });
+    serveSince([arrived], [builderArrived], "as-of-2");
+    fireEvent.focus(window);
+    await waitFor(() =>
+      expect(bar("Agent builder Session main").querySelector(".roll-up-count")?.textContent).toBe(
+        "4 threads",
+      ),
+    );
+    expect(selectedOn("Agent builder Session main")).toBe("3 selected");
+    expect(selectedOn("Agent reviewer Session main")).toBe("1 selected");
+    expect(screen.getByRole("group", { name: "5 selected" })).toBeTruthy();
+  });
+
+  it("keeps the threads picked through Fold all, each folded header counting its own", async () => {
+    serve(bySession);
+    renderAt("/?group=topic");
+    await screen.findByRole("heading", { name: titled("Side") });
+    fireEvent.click(screen.getByRole("checkbox", { name: titled("Auth one") }));
+    fireEvent.click(screen.getByRole("checkbox", { name: titled("Side") }));
     fireEvent.click(screen.getAllByRole("button", { name: "Fold all" })[0]!);
-    await waitFor(() => expect(selectAll().getAttribute("aria-disabled")).toBe("true"));
-    // A press leaves the selection, all of it folded away, as it was, and
-    // the checkbox's mixed mark with it.
-    expect(selectAll().indeterminate).toBe(true);
-    fireEvent.click(selectAll());
-    expect(selected()?.getAttribute("aria-label")).toBe("5 selected");
-    expect(selectAll().indeterminate).toBe(true);
+    await waitFor(() =>
+      expect(header("Agent builder Session main").getAttribute("aria-expanded")).toBe("false"),
+    );
+    const selectAll = screen.getByRole<HTMLInputElement>("checkbox", {
+      name: /^\d+ threads?, select all$/,
+    });
+    expect(selectAll.indeterminate).toBe(true);
+    expect(screen.getByRole("group", { name: "2 selected" })).toBeTruthy();
+    expect(
+      [
+        "Agent builder Session main",
+        "Agent reviewer Session main",
+        "Agent builder Session side",
+      ].map(selectedOn),
+    ).toEqual(["1 selected", null, "1 selected"]);
     // Clearing from the bar sends focus to the checkbox, which keeps it.
-    const clear = within(selected()!).getByRole("button", { name: "Clear selection" });
+    const clear = within(screen.getByRole("group", { name: "2 selected" })).getByRole("button", {
+      name: "Clear selection",
+    });
     clear.focus();
     fireEvent.click(clear);
-    await waitFor(() => expect(document.activeElement).toBe(selectAll()));
-    fireEvent.click(screen.getAllByRole("button", { name: "Unfold all" })[0]!);
-    await waitFor(() => expect(selectAll().getAttribute("aria-disabled")).toBeNull());
+    await waitFor(() => expect(document.activeElement).toBe(selectAll));
+    expect(selectedOn("Agent builder Session main")).toBeNull();
   });
 
   it("shows a session folded away and unfolded again as it had loaded, loading nothing meanwhile", async () => {
@@ -562,97 +661,350 @@ describe("grouped by topic", () => {
     expect(api.callsTo("GET", "/threads")).toHaveLength(before);
   });
 
-  it("keeps the header checkbox available with every thread that matches selected, to clear them", async () => {
+  it("loads again as the whole list is selected, so a session's page loaded since the list's own answer marks a thread started since", async () => {
+    serve(bySession, { pageSize: 2 });
+    renderAt("/?group=topic");
+    await screen.findByRole("heading", { name: titled("Auth two") });
+    // A thread starts in builder/main after the list's own answer, and the
+    // session's next page, loaded before anything is selected, holds it.
+    const arrived = threadSummary({ id: 47, title: "Arrived since" });
+    serve([...bySession.slice(0, 3), arrived, ...bySession.slice(3)], {
+      pageSize: 2,
+      startedSince: [arrived.id],
+    });
+    fireEvent.click(
+      screen.getByRole("button", { name: "Show more of Agent builder Session main" }),
+    );
+    await screen.findByRole("heading", { name: titled("Arrived since") });
+    fireEvent.click(screen.getByRole("checkbox", { name: /^\d+ threads?, select all$/ }));
+    await waitFor(() =>
+      expect(
+        screen.getByRole<HTMLInputElement>("checkbox", { name: titled("Arrived since") }).disabled,
+      ).toBe(true),
+    );
+    expect(
+      screen.getByRole<HTMLInputElement>("checkbox", { name: titled("Arrived since") }).checked,
+    ).toBe(false);
+  });
+
+  it("keeps a folded agent's header, which composes its sessions' roll-ups, to an exact count as a thread arrives", async () => {
+    const rolled = sessionsAlone(groups);
+    serve(bySession, { rolled });
+    renderAt("/?group=agent");
+    await screen.findByRole("heading", { name: titled("Side") });
+    await clickFold(header("Agent builder"));
+    fireEvent.click(screen.getByRole("checkbox", { name: /^\d+ threads?, select all$/ }));
+    expect(selectedOn("Agent builder")).toBe("4 selected");
+    // The list loads again as the whole list is selected; that load is done.
+    await settle();
+    // A thread starts in builder/side, which the agent's roll-up takes in.
+    const arrived = threadSummary({ session: "side", id: 47, title: "Arrived since" });
+    const [main, reviewer, side] = rolled.sessions;
+    serve([...bySession, arrived], {
+      asOf: "as-of-1",
+      startedSince: [arrived.id],
+      rolled: {
+        sessions: [
+          { ...main!, rollup: { ...main!.rollup, started_since_count: 0 } },
+          { ...reviewer!, rollup: { ...reviewer!.rollup, started_since_count: 0 } },
+          { ...side!, rollup: { ...side!.rollup, threads: 2, started_since_count: 1 } },
+        ],
+        truncated: false,
+      },
+    });
+    fireEvent.focus(window);
+    await waitFor(() =>
+      expect(bar("Agent builder").querySelector(".roll-up-count")?.textContent).toBe("5 threads"),
+    );
+    expect(selectedOn("Agent builder")).toBe("4 selected");
+  });
+
+  it("counts a thread unselected under the topic it is in now, once it has moved", async () => {
+    serve(bySession);
+    renderAt("/?group=topic");
+    await screen.findByRole("heading", { name: titled("Side") });
+    fireEvent.click(screen.getByRole("checkbox", { name: /^\d+ threads?, select all$/ }));
+    fireEvent.click(screen.getByRole("checkbox", { name: titled("Auth two") }));
+    // The list loads again as the whole list is selected; that load is done.
+    await settle();
+    // Auth two leaves its topic, which the roll-ups and the rows now say.
+    const [authOne, authTwo, loose, ...rest] = bySession;
+    const [main, ...others] = groups.sessions;
+    serve([authOne!, { ...authTwo!, topic: undefined }, loose!, ...rest], {
+      asOf: "as-of-1",
+      rolled: {
+        sessions: [
+          {
+            ...main!,
+            topics: [
+              { topic: "auth", rollup: rollup(1, { started_since_count: 0 }) },
+              { rollup: rollup(2, { started_since_count: 0 }) },
+            ],
+          },
+          ...others,
+        ],
+        truncated: false,
+      },
+    });
+    fireEvent.focus(window);
+    await waitFor(() =>
+      expect(bar("No topic").querySelector(".roll-up-count")?.textContent).toBe("2 threads"),
+    );
+    await clickFold(header("No topic"));
+    expect(selectedOn("No topic")).toBe("1 selected");
+    await clickFold(header("Topic auth"));
+    expect(selectedOn("Topic auth")).toBe("1 selected");
+    // Loaded no more, it is counted as it was last loaded, in its new topic.
+    const rolledNow = {
+      sessions: [
+        {
+          ...main!,
+          topics: [
+            { topic: "auth", rollup: rollup(1, { started_since_count: 0 }) },
+            { rollup: rollup(2, { started_since_count: 0 }) },
+          ],
+        },
+        ...others,
+      ],
+      truncated: false,
+    };
+    serve([authOne!, loose!, ...rest], { asOf: "as-of-2", rolled: rolledNow });
+    fireEvent.focus(window);
+    await settle();
+    expect(screen.queryByRole("heading", { name: titled("Auth two") })).toBeNull();
+    expect(selectedOn("No topic")).toBe("1 selected");
+    expect(selectedOn("Topic auth")).toBe("1 selected");
+  });
+
+  it("asks about the whole list while a session's page failed to load under the pin, its Confirm waiting until it loads again", async () => {
+    const reply = listReply(bySession);
+    let failing = true;
+    api.on("GET", "/threads", (call) =>
+      failing &&
+      call.url.searchParams.has("started_since") &&
+      call.url.searchParams.getAll("session").includes("builder/main")
+        ? failure("internal", "the session could not be read")
+        : reply(call),
+    );
+    api.on("POST", "/threads/actions/matching", {
+      body: { acted: [], declined: [], kept: [] },
+    });
+    renderAt("/?group=topic");
+    await screen.findByRole("heading", { name: titled("Side") });
+    fireEvent.click(screen.getByRole("checkbox", { name: /^\d+ threads?, select all$/ }));
+    await screen.findByRole("button", { name: "Try again" });
+    const bar = () => screen.getByRole("group", { name: "5 selected" });
+    fireEvent.click(within(bar()).getByRole("button", { name: "Mark read" }));
+    // It asks, its Confirm waiting, and pressed, sends nothing and says why.
+    expect(screen.getByRole("button", { name: "Cancel" })).toBeTruthy();
+    expect(confirmation().getAttribute("aria-disabled")).toBe("true");
+    expect(screen.getByRole("status").textContent).toBe("");
+    fireEvent.click(confirmation());
+    expect(api.callsTo("POST", "/threads/actions/matching")).toEqual([]);
+    expect(screen.getByRole("status").textContent).not.toBe("");
+    // Tried again, it loads, and Confirm acts.
+    failing = false;
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Try again" })).toBeNull());
+    expect(confirmation().getAttribute("aria-disabled")).toBeNull();
+    // Ready, Confirm no longer says it waits.
+    expect(screen.getByRole("status").textContent).toBe("");
+    fireEvent.click(confirmation());
+    await waitFor(() => expect(api.callsTo("POST", "/threads/actions/matching")).toHaveLength(1));
+  });
+
+  it("leaves no word of a waiting Confirm once the whole list is let go", async () => {
+    const reply = listReply(bySession);
+    api.on("GET", "/threads", (call) =>
+      call.url.searchParams.has("started_since") &&
+      call.url.searchParams.getAll("session").includes("builder/main")
+        ? failure("internal", "the session could not be read")
+        : reply(call),
+    );
+    renderAt("/?group=topic");
+    await screen.findByRole("heading", { name: titled("Side") });
+    const head = () => screen.getByRole("checkbox", { name: /^\d+ threads?, select all$/ });
+    fireEvent.click(head());
+    await screen.findByRole("button", { name: "Try again" });
+    const bar = () => screen.getByRole("group", { name: "5 selected" });
+    fireEvent.click(within(bar()).getByRole("button", { name: "Mark read" }));
+    fireEvent.click(confirmation());
+    expect(screen.getByRole("status").textContent).not.toBe("");
+    // Let go from the header, the bar goes, and what it said with it.
+    fireEvent.click(head());
+    await waitFor(() => expect(screen.queryByRole("group", { name: "5 selected" })).toBeNull());
+    expect(screen.getByRole("status").textContent).toBe("");
+  });
+
+  it("sets aside a session's answer read before the pin, so its arrival is not drawn checked", async () => {
+    const reply = listReply(bySession);
+    let release = () => {};
+    let holding = true;
+    // builder/main's first page is held until the test lets it go.
+    api.on("GET", "/threads", (call) => {
+      const answer = reply(call);
+      return holding && call.url.searchParams.getAll("session").includes("builder/main")
+        ? new Promise((resolve) => (release = () => resolve(answer)))
+        : answer;
+    });
+    renderAt("/?group=topic");
+    await screen.findByRole("heading", { name: titled("Side") });
+    const place = header("Agent builder Session main")
+      .closest(".group")
+      ?.querySelector(".session-threads") as HTMLElement;
+    // Scrolled far away while it loads, the pin is taken.
+    hide(place);
+    fireEvent.click(screen.getByRole("checkbox", { name: /^\d+ threads?, select all$/ }));
+    await settle();
+    holding = false;
+    release();
+    await settle();
+    // Its answer, read before the pin, is set aside, so no row of it shows
+    // unmarked as though selected.
+    expect(screen.queryByRole("heading", { name: titled("Auth one") })).toBeNull();
+    // Back near the screen, it loads under the pin.
+    show(place);
+    await screen.findByRole("heading", { name: titled("Auth one") });
+    expect(
+      api
+        .callsTo("GET", "/threads")
+        .filter((call) => call.url.searchParams.getAll("session").includes("builder/main"))
+        .at(-1)
+        ?.url.searchParams.has("started_since"),
+    ).toBe(true);
+  });
+
+  it("holds an open question's Confirm while a session coming near loads under the pin", async () => {
+    const reply = listReply(bySession);
+    let release = () => {};
+    let holding = false;
+    api.on("GET", "/threads", (call) => {
+      const answer = reply(call);
+      return holding && call.url.searchParams.getAll("session").includes("builder/side")
+        ? new Promise((resolve) => (release = () => resolve(answer)))
+        : answer;
+    });
+    api.on("POST", "/threads/actions/matching", {
+      body: { acted: [], declined: [], kept: [] },
+    });
+    renderAt("/?group=topic");
+    await screen.findByRole("heading", { name: titled("Side") });
+    const place = header("Agent builder Session side")
+      .closest(".group")
+      ?.querySelector(".session-threads") as HTMLElement;
+    hide(place);
+    fireEvent.click(screen.getByRole("checkbox", { name: /^\d+ threads?, select all$/ }));
+    await settle();
+    const bar = () => screen.getByRole("group", { name: "5 selected" });
+    fireEvent.click(within(bar()).getByRole("button", { name: "Mark read" }));
+    const waiting = () => confirmation().getAttribute("aria-disabled") === "true";
+    expect(waiting()).toBe(false);
+    // builder/side, marked stale as the pin was taken, comes near and loads.
+    holding = true;
+    show(place);
+    await waitFor(() => expect(waiting()).toBe(true));
+    // Focus stays on Confirm as it waits.
+    expect(document.activeElement).toBe(confirmation());
+    fireEvent.click(confirmation());
+    expect(api.callsTo("POST", "/threads/actions/matching")).toEqual([]);
+    holding = false;
+    release();
+    await waitFor(() => expect(waiting()).toBe(false));
+    fireEvent.click(confirmation());
+    await waitFor(() => expect(api.callsTo("POST", "/threads/actions/matching")).toHaveLength(1));
+  });
+
+  it("loads nothing for a folded session as the whole list is selected, and asks without it", async () => {
+    serve(bySession);
+    api.on("POST", "/threads/actions/matching", {
+      body: { acted: [], declined: [], kept: [] },
+    });
+    renderAt("/?group=topic");
+    await screen.findByRole("heading", { name: titled("Side") });
+    await clickFold(header("Agent builder Session main"));
+    await settle();
+    const before = api.callsTo("GET", "/threads").length;
+    fireEvent.click(screen.getByRole("checkbox", { name: /^\d+ threads?, select all$/ }));
+    await settle();
+    expect(
+      api
+        .callsTo("GET", "/threads")
+        .slice(before)
+        .flatMap((call) => call.url.searchParams.getAll("session")),
+    ).not.toContain("builder/main");
+    fireEvent.click(
+      within(screen.getByRole("group", { name: "5 selected" })).getByRole("button", {
+        name: "Mark read",
+      }),
+    );
+    // It asks, its Confirm enabled.
+    expect(screen.getByRole("button", { name: "Cancel" })).toBeTruthy();
+    expect(confirmation().getAttribute("aria-disabled")).toBeNull();
+  });
+
+  it.each(["folded", "far from the screen"])(
+    "is not held up by a session that left the list and came back %s",
+    async (how) => {
+      serve(bySession);
+      api.on("POST", "/threads/actions/matching", {
+        body: { acted: [], declined: [], kept: [] },
+      });
+      renderAt("/?group=topic");
+      await screen.findByRole("heading", { name: titled("Side") });
+      if (how === "folded") {
+        await clickFold(header("Agent builder Session side"));
+        await settle();
+      }
+      // builder/side, its rows loaded, leaves the list as its thread stops
+      // matching.
+      const [main, reviewer] = groups.sessions;
+      serve(bySession.slice(0, 4), {
+        rolled: { sessions: [main!, reviewer!], truncated: false },
+      });
+      fireEvent.focus(window);
+      await waitFor(() =>
+        expect(screen.queryByRole("button", { name: "Agent builder Session side" })).toBeNull(),
+      );
+      fireEvent.click(screen.getByRole("checkbox", { name: /^\d+ threads?, select all$/ }));
+      await settle();
+      if (how !== "folded") {
+        // Only the sessions on screen now stay there.
+        const near = [...document.querySelectorAll(".session-threads")];
+        clearScreen();
+        show(...near);
+      }
+      // It comes back with the rows it loaded before the pin.
+      serve(bySession);
+      fireEvent.focus(window);
+      await screen.findByRole("button", { name: "Agent builder Session side" });
+      await settle();
+      fireEvent.click(
+        within(screen.getByRole("group", { name: / selected$/ })).getByRole("button", {
+          name: "Mark read",
+        }),
+      );
+      // It asks, its Confirm enabled.
+      expect(screen.getByRole("button", { name: "Cancel" })).toBeTruthy();
+      expect(confirmation().getAttribute("aria-disabled")).toBeNull();
+    },
+  );
+
+  it("keeps the header checkbox available with every header folded and the whole list selected, to clear it", async () => {
     serve(bySession, { pageSize: 2 });
     renderAt("/?group=topic");
     await screen.findByRole("heading", { name: titled("Side") });
     const selectAll = await screen.findByRole<HTMLInputElement>("checkbox", {
-      name: /^\d+ threads?, select all shown$/,
+      name: /^\d+ threads?, select all$/,
     });
     fireEvent.click(selectAll);
-    fireEvent.click(
-      await screen.findByRole("button", { name: /^Select all \d+ threads that match$/ }),
-    );
     fireEvent.click(screen.getAllByRole("button", { name: "Fold all" })[0]!);
     await waitFor(() =>
       expect(header("Agent builder Session main").getAttribute("aria-expanded")).toBe("false"),
     );
-    // The list reads the rows shown as the page changes, once the click is
-    // handled, as a browser does before the next one.
     await new Promise((resolve) => setTimeout(resolve));
-    expect(selectAll.getAttribute("aria-disabled")).toBeNull();
+    expect(selectAll.checked).toBe(true);
     fireEvent.click(selectAll);
     await waitFor(() => expect(screen.queryByRole("group", { name: / selected$/ })).toBeNull());
-  });
-
-  it("offers no way back to the threads shown while every header is folded", async () => {
-    serve(bySession, { pageSize: 2 });
-    renderAt("/?group=topic");
-    await screen.findByRole("heading", { name: titled("Side") });
-    fireEvent.click(
-      await screen.findByRole("checkbox", { name: /^\d+ threads?, select all shown$/ }),
-    );
-    // Pressed with focus on it, the offer turns into the way back, keeping focus.
-    const offer = await screen.findByRole("button", {
-      name: /^Select all \d+ threads that match$/,
-    });
-    offer.focus();
-    fireEvent.click(offer);
-    const back = () => screen.queryByRole("button", { name: /^Select only the \d+ shown$/ });
-    expect(document.activeElement).toBe(back());
-    fireEvent.click(screen.getAllByRole("button", { name: "Fold all" })[0]!);
-    await waitFor(() => expect(back()).toBeNull());
-    // Every thread that matches stays selected.
-    expect(screen.getByRole("group", { name: / selected$/ }).getAttribute("aria-label")).toBe(
-      "5 selected",
-    );
-    fireEvent.click(screen.getAllByRole("button", { name: "Unfold all" })[0]!);
-    await waitFor(() => expect(back()).not.toBeNull());
-  });
-
-  it("moves focus to the header checkbox as the banner's link goes while it holds it", async () => {
-    serve(bySession, { pageSize: 2 });
-    renderAt("/?group=topic");
-    await screen.findByRole("heading", { name: titled("Side") });
-    const selectAll = await screen.findByRole<HTMLInputElement>("checkbox", {
-      name: /^\d+ threads?, select all shown$/,
-    });
-    // Pressed where focus is, as the keyboard does.
-    const press = (key: string) => fireEvent.keyDown(document.activeElement!, { key });
-    fireEvent.click(selectAll);
-    // Escape clears the selection, and the banner with it.
-    const offer = await screen.findByRole("button", {
-      name: /^Select all \d+ threads that match$/,
-    });
-    offer.focus();
-    press("Escape");
-    await waitFor(() => {
-      expect(offer.isConnected).toBe(false);
-      expect(document.activeElement).toBe(selectAll);
-    });
-    // Going while focus is elsewhere, as on nothing, it leaves focus be.
-    fireEvent.click(selectAll);
-    const unfocused = await screen.findByRole("button", {
-      name: /^Select all \d+ threads that match$/,
-    });
-    (document.activeElement as HTMLElement).blur();
-    fireEvent.click(screen.getByRole("button", { name: "Clear selection" }));
-    await waitFor(() => expect(unfocused.isConnected).toBe(false));
-    await Promise.resolve();
-    expect(document.activeElement).toBe(document.body);
-    // Folding every header leaves no thread shown to go back to.
-    fireEvent.click(selectAll);
-    fireEvent.click(
-      await screen.findByRole("button", { name: /^Select all \d+ threads that match$/ }),
-    );
-    const back = screen.getByRole("button", { name: /^Select only the \d+ shown$/ });
-    back.focus();
-    press("z");
-    press("m");
-    await waitFor(() => {
-      expect(back.isConnected).toBe(false);
-      expect(document.activeElement).toBe(selectAll);
-    });
   });
 
   it("says how many threads the list holds on the sheet's Show button", async () => {
@@ -968,6 +1320,16 @@ describe("grouped by session group", () => {
     truncated: false,
   };
   const innermostHeaders = () => namesOf(".subgroup-head > .fold-main > h4");
+
+  it("counts the threads selected under a folded group's header from its sessions' roll-ups", async () => {
+    serve(inGroups, { rolled: grouped });
+    renderAt("/?group=session_group");
+    await screen.findByRole("heading", { level: 4, name: titled("Side") });
+    fireEvent.click(screen.getByRole("checkbox", { name: /^\d+ threads?, select all$/ }));
+    fireEvent.click(screen.getByRole("checkbox", { name: titled("Side") }));
+    await clickFold(header("Group Billing"));
+    expect(selectedOn("Group Billing")).toBe("3 selected");
+  });
 
   it("folds the sessions under their group's header, each group composed from its sessions", async () => {
     serve(inGroups, { rolled: grouped });

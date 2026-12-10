@@ -23,16 +23,20 @@ export class ApiFailure extends Error {
   readonly field: string | undefined;
   // The messages a stale write missed.
   readonly missed: Message[] | undefined;
+  // The threads excepted that a stale action on every thread that matches
+  // found the filters no longer keep.
+  readonly unmatched: number[] | undefined;
 
   constructor(
     code: FailureCode,
     message: string,
-    details: { field?: string; missed?: Message[] } = {},
+    details: { field?: string; missed?: Message[]; unmatched?: number[] } = {},
   ) {
     super(message);
     this.code = code;
     this.field = details.field;
     this.missed = details.missed;
+    this.unmatched = details.unmatched;
   }
 }
 
@@ -60,10 +64,11 @@ function failureFrom(status: number, text: string): ApiFailure {
   if (!body.success) {
     return new ApiFailure("unexpected", `The server answered with status ${status}.`);
   }
-  const { code, message, field, missed } = body.data.error;
+  const { code, message, field, missed, unmatched } = body.data.error;
   return new ApiFailure(code, message, {
     ...(field === undefined ? {} : { field }),
     ...(missed === undefined ? {} : { missed }),
+    ...(unmatched === undefined ? {} : { unmatched }),
   });
 }
 

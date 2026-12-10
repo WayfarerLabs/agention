@@ -9,8 +9,9 @@ import {
   type ThreadGroups,
   type ThreadGrouping,
   type ThreadsView,
+  type ThreadSummary,
 } from "@wayfarerlabs/agention-api";
-import type { ReactNode } from "react";
+import { type ReactNode, useContext, useMemo } from "react";
 import { PathParts, pathWord, type Place } from "../../components.tsx";
 import { Fold, type FoldDepth, type FoldLevel } from "../../Fold.tsx";
 import { type Folds, useFolds } from "../../device.ts";
@@ -26,6 +27,7 @@ import {
 } from "../filter-links.tsx";
 import { SessionPageLink } from "../session-page-link.tsx";
 import { type ListedThread, sessionOf } from "./listing.ts";
+import { ListSelection } from "./selection.tsx";
 import { type SessionPages, SessionThreads } from "./SessionThreads.tsx";
 import { ThreadRow } from "./ThreadRow.tsx";
 
@@ -95,7 +97,8 @@ const bare = (text: string, narrowing?: Partial<ThreadsView>): Headed => ({
   narrowing,
 });
 
-// RollupMarks shows a roll-up: how many threads, the closed envelope with how
+// RollupMarks shows a roll-up: how many threads, and how many of them are
+// selected when the header says (GroupFold), the closed envelope with how
 // many are unread or the open envelope when none is, whether any is blocked
 // on the operator, the highest priority open, the archive box when all are
 // archived, and, in the warning's tone while a session or an agent is quiet,
@@ -111,11 +114,14 @@ function RollupMarks({
   presence,
   label,
   list,
+  selected,
 }: {
   rollup: Rollup;
   presence: Presence | undefined;
   label: Headed;
   list: ListShown;
+  // How many of its threads are selected, when the header says.
+  selected: number | undefined;
 }) {
   const { narrowing, spoken } = label;
   const scope = narrowing === undefined ? undefined : { narrowing, label: spoken, list };
@@ -136,6 +142,9 @@ function RollupMarks({
   return (
     <span className="roll-up">
       {linked({}, `${threads} of ${spoken}`, <span className="roll-up-count">{threads}</span>)}
+      {selected !== undefined && selected > 0 && (
+        <span className="roll-up-selected">{selected} selected</span>
+      )}
       {scope === undefined ? (
         <UnreadCount unread={rollup.unread} />
       ) : (
@@ -187,7 +196,10 @@ function under({ level, depth }: Placement): Placement {
 // carries them. A header with a filter links its label to the group's
 // threads. A header of one session follows its label with a link to the
 // session's page, beside the fold's button as the label is, never within
-// it. A collapsed header hides everything under it.
+// it. A collapsed header hides everything under it, and says how many of
+// its threads are selected, while any is, beside its count, so no selection
+// is out of sight, as the tally counts them under the headers it names
+// (owns): its own, or for a group, its sessions'.
 function GroupFold({
   header,
   at,
@@ -195,6 +207,8 @@ function GroupFold({
   session,
   rollup,
   presence,
+  owns,
+  tally,
   folds,
   list,
   children,
@@ -206,11 +220,15 @@ function GroupFold({
   session?: { agent: string; session: string } | undefined;
   rollup: Rollup | undefined;
   presence?: Presence | undefined;
+  owns: readonly string[];
+  tally: Tally;
   folds: Folds;
   list: ListShown;
   children: ReactNode;
 }) {
   const { narrowing } = label;
+  const folded = folds.folded(header);
+  const selected = folded ? selectedUnder(tally, rollup, owns) : undefined;
   return (
     <Fold
       level={at.level}
@@ -230,16 +248,67 @@ function GroupFold({
           })}
       marks={
         rollup !== undefined && (
-          <RollupMarks rollup={rollup} presence={presence} label={label} list={list} />
+          <RollupMarks
+            rollup={rollup}
+            presence={presence}
+            label={label}
+            list={list}
+            selected={selected}
+          />
         )
       }
       kept={folds.kept(header)}
-      folded={folds.folded(header)}
+      folded={folded}
       toggle={() => folds.toggle(header)}
     >
       {children}
     </Fold>
   );
+}
+
+// What the selection marks under each header, by the header's name, counted
+// once as the selection changes: the threads picked, or with the whole list
+// selected (whole), its exceptions.
+interface Tally {
+  whole: boolean;
+  counts: ReadonlyMap<string, number>;
+}
+
+function tallyOf(marked: readonly ThreadSummary[], whole: boolean): Tally {
+  const counts = new Map<string, number>();
+  const add = (name: string) => counts.set(name, (counts.get(name) ?? 0) + 1);
+  for (const thread of marked) {
+    const path = pathOf(thread);
+    add(sessionHeader(path));
+    add(topicHeader(path, thread.topic));
+    add(agentHeader(thread.agent));
+  }
+  return { whole, counts };
+}
+
+// selectedUnder counts the threads selected under the headers named, whose
+// roll-up, when known, says how many threads they hold, loaded or not: those
+// marked, or with the whole list selected, every one but those marked and
+// those started since it was selected, and undefined while the roll-up is
+// not known. A roll-up the list read without started_since, before the whole
+// list was selected, is the list as it was then, so it holds none started
+// since; every one read since counts them (started_since_count). Right after
+// the whole list is selected afresh, as from mixed, the roll-ups and rows
+// still carry the previous pin's started since until the reload under the
+// new one lands: that is display alone, while the question's Confirm waits
+// for that reload.
+function selectedUnder(
+  { whole, counts }: Tally,
+  rollup: Rollup | undefined,
+  names: readonly string[],
+): number | undefined {
+  const marked = names.reduce((sum, name) => sum + (counts.get(name) ?? 0), 0);
+  if (!whole) {
+    return marked;
+  }
+  return rollup === undefined
+    ? undefined
+    : Math.max(rollup.threads - (rollup.started_since_count ?? 0) - marked, 0);
 }
 
 // Where this browser keeps the headers folded under each grouping, every
@@ -374,6 +443,10 @@ export function GroupedRows({
 }) {
   const folds = useFolds(groupFoldKey(grouping), groupFoldTree);
   const palette = usePalette();
+  const selection = useContext(ListSelection);
+  const marked = selection?.marked;
+  const whole = selection?.whole === true;
+  const tally = useMemo(() => tallyOf(marked ?? [], whole), [marked, whole]);
   const heads = headsOf(groups);
   const listed = groups?.sessions ?? [];
   const top: Placement = { level: 2, depth: "outer" };
@@ -392,6 +465,8 @@ export function GroupedRows({
                   <GroupFold
                     key={topic ?? ""}
                     header={topicHeader(path, topic)}
+                    owns={[topicHeader(path, topic)]}
+                    tally={tally}
                     at={at}
                     label={
                       topic === undefined
@@ -423,6 +498,8 @@ export function GroupedRows({
         label={label}
         session={sessionOf(path)}
         rollup={session.rollup}
+        owns={[sessionHeader(path)]}
+        tally={tally}
         presence={session.presence}
         folds={folds}
         list={list}
@@ -448,6 +525,8 @@ export function GroupedRows({
         <GroupFold
           key={key}
           header={groupHeader(key)}
+          owns={held.map((session) => sessionHeader(pathOf(session)))}
+          tally={tally}
           at={top}
           label={
             group === undefined
@@ -479,6 +558,8 @@ export function GroupedRows({
       <GroupFold
         key={agent}
         header={agentHeader(agent)}
+        owns={[agentHeader(agent)]}
+        tally={tally}
         at={top}
         label={label}
         rollup={heads.agent(agent)?.rollup}
