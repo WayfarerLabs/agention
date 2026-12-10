@@ -87,6 +87,11 @@ export const listWidthServerName = "List width";
 // delivers the log to standard output.
 export const auditServerName = "Audit";
 
+// The name of the server the audit retention tests start for themselves,
+// which delivers the log to no sink and keeps it 3 days, so the warning of
+// events no sink holds stands from its first event.
+export const retentionServerName = "Retention";
+
 // The name of the server the folding tests start for themselves.
 export const foldingServerName = "Folding";
 
@@ -268,6 +273,7 @@ export const test = base.extend<
     holdingServer: Agention;
     listWidthServer: Agention;
     auditServer: Agention;
+    retentionServer: Agention;
     foldingServer: Agention;
     listPlaceServer: Agention;
     screenshotsServer: Agention;
@@ -298,6 +304,10 @@ export const test = base.extend<
   listWidthServer: [serving(listWidthServerName), { scope: "worker" }],
 
   auditServer: [serving(auditServerName, ["--audit-stdout"]), { scope: "worker" }],
+  retentionServer: [
+    serving(retentionServerName, ["--audit-retention-days", "3"]),
+    { scope: "worker" },
+  ],
   foldingServer: [serving(foldingServerName), { scope: "worker" }],
   listPlaceServer: [serving(listPlaceServerName), { scope: "worker" }],
   screenshotsServer: [serving(screenshotsServerName), { scope: "worker" }],

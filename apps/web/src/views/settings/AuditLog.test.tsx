@@ -1,13 +1,30 @@
-import { type AuditEvent, type AuditSinkList, refusedSinkFix } from "@wayfarerlabs/agention-api";
+import {
+  type AuditEvent,
+  type AuditSettings,
+  type AuditSinkList,
+  auditSinkKind,
+  auditSinkSetup,
+  refusedSinkFix,
+} from "@wayfarerlabs/agention-api";
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { type Call, FakeApi, renderAt } from "../../test-support.tsx";
-import { auditLogHref, filtersOf, sinkPlaces } from "./AuditLog.tsx";
+import {
+  type Call,
+  type Reply,
+  failure,
+  FakeApi,
+  installPasskeys,
+  noAuditWarning,
+  renderAt,
+  signInAgainFor,
+} from "../../test-support.tsx";
+import { auditLogHref, filtersOf, sinkNames, sinkPlaces } from "./AuditLog.tsx";
 
 let api: FakeApi;
 
 beforeEach(() => {
   api = new FakeApi();
+  api.on("GET", "/passkeys", { body: { passkeys: [], recent: true } });
 });
 
 afterEach(() => {
@@ -84,10 +101,15 @@ async function open(path = "/settings/audit-log") {
 }
 
 describe("the audit log in Settings", () => {
-  it("says no sink delivers the log, or how each does", async () => {
+  it("says how to set up each kind of sink not set up, or how each delivers", async () => {
     serve(() => []);
     await open();
-    await within(section()).findByText(/no sink is configured/i);
+    const delivery = within(section()).getByRole("region", { name: "Delivery" });
+    for (const kind of auditSinkKind.options) {
+      const item = within(delivery).getByRole("heading", { name: sinkNames[kind] }).closest("li");
+      const command = item?.querySelector("details pre.command");
+      expect([kind, command?.textContent]).toEqual([kind, auditSinkSetup[kind]]);
+    }
     cleanup();
 
     serve(() => [], {
@@ -373,5 +395,184 @@ describe("the audit log in Settings", () => {
     await waitFor(() => expect(eventRows()).toHaveLength(75));
     expect(queries.map((query) => query.get("before"))).toContain("26");
     expect(within(eventsRegion()).queryByRole("button", { name: "Show more" })).toBeNull();
+  });
+});
+
+describe("the audit log's retention in Settings", () => {
+  const retention = () => within(section()).getByRole("region", { name: "Retention" });
+  const field = (name: RegExp) => within(retention()).queryByRole("textbox", { name });
+  const days = /days the database keeps/i;
+  const files = /renamed audit files kept/i;
+  const configured: AuditSinkList = {
+    sinks: [{ kind: "stdout", configured: true, delivered_seq: 3, behind: 0 }],
+  };
+
+  async function openWith(settings: AuditSettings, sinks = noSinks, recent = true) {
+    serve(() => [], sinks);
+    api.on("GET", "/audit/settings", { body: settings });
+    api.on("GET", "/passkeys", { body: { passkeys: [], recent } });
+    await open();
+    await within(section()).findByRole("region", { name: "Retention" });
+  }
+
+  // describedBy reads the text of what an element's aria-describedby names.
+  const describedBy = (element: HTMLElement) =>
+    (element.getAttribute("aria-describedby") ?? "")
+      .split(" ")
+      .map((id) => document.getElementById(id)?.textContent ?? "")
+      .join(" ");
+
+  // The files' keep, which Settings shows and never changes.
+  const keep = () => retention().querySelector(".audit-keep") as HTMLElement;
+
+  it("shows the window an option sets as set there, with no field to change it", async () => {
+    await openWith({ ...noAuditWarning, retention_days: { value: 30, source: "option" } });
+    expect(field(days)).toBeNull();
+    expect(within(retention()).queryByRole("button", { name: "Save" })).toBeNull();
+  });
+
+  it("offers the default only for a window saved here", async () => {
+    await openWith({ ...noAuditWarning, retention_days: { value: 400, source: "settings" } });
+    expect((field(days) as HTMLInputElement).value).toBe("400");
+    expect(within(retention()).getAllByRole("button", { name: "Use the default" })).toHaveLength(1);
+    cleanup();
+    await openWith(noAuditWarning);
+    expect(within(retention()).queryByRole("button", { name: "Use the default" })).toBeNull();
+  });
+
+  it("shows the files' keep with no field, whether the option or the default sets it", async () => {
+    for (const keepDays of [
+      { value: 0, source: "default" as const },
+      { value: 7, source: "option" as const },
+    ]) {
+      await openWith({ ...noAuditWarning, keep_days: keepDays });
+      expect(field(files)).toBeNull();
+      expect(keep().querySelector("input")).toBeNull();
+      cleanup();
+    }
+  });
+
+  it("says the window cannot shorten while no sink is set up", async () => {
+    await openWith(noAuditWarning);
+    const held = (input: HTMLElement | null) =>
+      (input?.getAttribute("aria-describedby") ?? "")
+        .split(" ")
+        .some((id) => id.endsWith("-shorten"));
+    expect(held(field(days))).toBe(true);
+    cleanup();
+    await openWith(noAuditWarning, configured);
+    expect(held(field(days))).toBe(false);
+  });
+
+  it("saves the window, and shows the server's refusal at its field", async () => {
+    await openWith(noAuditWarning);
+    api.on(
+      "POST",
+      "/audit/settings",
+      failure("invalid_input", "would remove events no audit sink holds a copy of", {
+        field: "retention_days",
+      }),
+    );
+    fireEvent.change(field(days) as HTMLElement, { target: { value: "30" } });
+    fireEvent.click(within(retention()).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(field(days)?.getAttribute("aria-invalid")).toBe("true"));
+    expect(api.callsTo("POST", "/audit/settings").map((call) => call.body)).toEqual([
+      { retention_days: 30 },
+    ]);
+    expect(describedBy(field(days) as HTMLElement)).toMatch(/would remove events/i);
+  });
+
+  it.each(["", "abc", "1.5", "36501"])(
+    "sends nothing for %j, and says why at the field",
+    async (typed) => {
+      await openWith({ ...noAuditWarning, retention_days: { value: 400, source: "settings" } });
+      fireEvent.change(field(days) as HTMLElement, { target: { value: typed } });
+      fireEvent.click(within(retention()).getByRole("button", { name: "Save" }));
+      await waitFor(() => expect(field(days)?.getAttribute("aria-invalid")).toBe("true"));
+      expect(api.callsTo("POST", "/audit/settings")).toEqual([]);
+    },
+  );
+
+  it("follows the window as it changes, until the operator types in its field", async () => {
+    let settings: AuditSettings = noAuditWarning;
+    serve(() => []);
+    api.on("GET", "/audit/settings", () => ({ body: settings }));
+    await open();
+    await within(section()).findByRole("region", { name: "Retention" });
+    expect((field(days) as HTMLInputElement).value).toBe("365");
+    settings = { ...noAuditWarning, retention_days: { value: 400, source: "settings" } };
+    fireEvent.focus(window);
+    await waitFor(() => expect((field(days) as HTMLInputElement).value).toBe("400"));
+    fireEvent.change(field(days) as HTMLElement, { target: { value: "500" } });
+    settings = { ...noAuditWarning, retention_days: { value: 600, source: "settings" } };
+    fireEvent.focus(window);
+    await waitFor(() =>
+      expect(within(retention()).getByRole("button", { name: "Use the default" })).toBeDefined(),
+    );
+    await waitFor(() => expect(api.callsTo("GET", "/audit/settings").length).toBeGreaterThan(2));
+    expect((field(days) as HTMLInputElement).value).toBe("500");
+  });
+
+  it("shows what a save took until newer settings land, clearing what it said of the field", async () => {
+    const saved: AuditSettings = {
+      ...noAuditWarning,
+      retention_days: { value: 400, source: "settings" },
+    };
+    let answer: Reply = { body: saved };
+    serve(() => []);
+    api.on("GET", "/audit/settings", () => answer);
+    api.on("POST", "/audit/settings", { body: noAuditWarning });
+    await open();
+    await within(section()).findByRole("region", { name: "Retention" });
+    fireEvent.change(field(days) as HTMLElement, { target: { value: "abc" } });
+    fireEvent.click(within(retention()).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(field(days)?.getAttribute("aria-invalid")).toBe("true"));
+    // The settings read after the save fails, so the field keeps what the save took.
+    answer = failure("internal", "the server is busy");
+    fireEvent.click(within(retention()).getByRole("button", { name: "Use the default" }));
+    await waitFor(() => expect(api.callsTo("GET", "/audit/settings").length).toBeGreaterThan(1));
+    expect((field(days) as HTMLInputElement).value).toBe("365");
+    expect(field(days)?.getAttribute("aria-invalid")).not.toBe("true");
+    // Once newer settings land, the field follows them again.
+    answer = { body: { ...noAuditWarning, retention_days: { value: 500, source: "settings" } } };
+    fireEvent.focus(window);
+    await waitFor(() => expect((field(days) as HTMLInputElement).value).toBe("500"));
+  });
+
+  it("says why Retention cannot show when the sign-in check fails, and tries again", async () => {
+    serve(() => []);
+    api.on("GET", "/audit/settings", { body: noAuditWarning });
+    let answer: Reply = failure("internal", "the server is busy");
+    api.on("GET", "/passkeys", () => answer);
+    await open();
+    const again = await within(section()).findByRole("button", { name: "Try again" });
+    expect(within(section()).queryByRole("region", { name: "Retention" })).toBeNull();
+    answer = { body: { passkeys: [], recent: true } };
+    fireEvent.click(again);
+    await within(section()).findByRole("region", { name: "Retention" });
+  });
+
+  it("holds Save back without a recent sign-in, offering to sign in again", async () => {
+    installPasskeys({ id: "laptop", rawId: "laptop", type: "public-key", response: {} });
+    await openWith(noAuditWarning, noSinks, false);
+    const save = within(retention()).getByRole("button", { name: "Save" });
+    expect(save).toHaveProperty("disabled", true);
+    expect(signInAgainFor(save)).toBeDefined();
+  });
+
+  it("names the database's window in the record's note, and the warning while it stands", async () => {
+    await openWith({
+      ...noAuditWarning,
+      retention_days: { value: 3, source: "option" },
+      warning: { deletes_at: "2099-01-01T00:00:00.000Z" },
+    });
+    const note = section().querySelector(".notice") as HTMLElement;
+    expect(note.classList.contains("warning")).toBe(true);
+    expect(note.querySelector("time")?.getAttribute("datetime")).toBe("2099-01-01T00:00:00.000Z");
+    cleanup();
+    await openWith(noAuditWarning);
+    expect((section().querySelector(".notice") as HTMLElement).classList.contains("warning")).toBe(
+      false,
+    );
   });
 });

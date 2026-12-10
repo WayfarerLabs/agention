@@ -1381,15 +1381,29 @@ copy lasts only as long as its destination keeps it, the files every one unless 
 off. The files are JSON lines, which most tools read as they are, such as DuckDB's
 `SELECT * FROM read_json_auto('audit*.jsonl')`.
 
-Under **Delivery** it shows how each sink is delivering the log: how many events it is behind and
-since when, when it last delivered, and, while it fails, since when and the error's code, such as
-`ENOSPC` for a full disk, or the HTTP status its destination answered. A sink whose destination
-refused a delivery for good shows as **Paused**, with the status and what to correct, and for a
-`400`, `413`, or `422`, to run `agention audit skip-event` before restarting if standard error names
-it ([Sending over OTLP](#sending-over-otlp)). A sink no longer configured that still keeps its place
-in the log says so, with the last failure it had, if any, and the `agention audit forget-sink`
-command that lets it go. Under **Events** follows the log itself, a table of one row to an event,
-newest first, 50 events at a time.
+Under **Retention** it shows the database's window as set by `--audit-retention-days`, saved there,
+or the default. Set by the option, it cannot be changed there; otherwise it can be saved, after a
+sign-in within the last 10 minutes, or returned to its default with **Use the default**, under the
+rules of [Retention](#retention): it says beside it when it cannot shorten, and a save the server
+refuses says why at the window. Beneath it, how many renamed files the audit directory keeps, as
+`--audit-keep-days` or the default sets it, which only that option changes. While no sink keeps a
+copy of the log and the oldest event is within 5 days of removal, or already being removed, the
+section says so first, as a warning at the top of every view does until you dismiss it in that
+browser ([Settings](web-ui.md#settings)).
+
+Under **Delivery** it shows each kind of sink. A kind that is not set up says what it suits and,
+opened, exactly what to add to `agention serve` to set it up, then restart it: `--audit-stdout`,
+`--audit-dir /var/lib/agention-audit` with `--audit-group` for a collector that runs as its own
+user, or `--audit-otlp` with `AGENTION_AUDIT_OTLP_HEADERS` in the server's environment if the
+destination needs headers. For each sink set up it shows how it is delivering the log: how many
+events it is behind and since when, when it last delivered, and, while it fails, since when and the
+error's code, such as `ENOSPC` for a full disk, or the HTTP status its destination answered. A sink
+whose destination refused a delivery for good shows as **Paused**, with the status and what to
+correct, and for a `400`, `413`, or `422`, to run `agention audit skip-event` before restarting if
+standard error names it ([Sending over OTLP](#sending-over-otlp)). A sink no longer configured that
+still keeps its place in the log says so, with the last failure it had, if any, and the
+`agention audit forget-sink` command that lets it go. Under **Events** follows the log itself, a
+table of one row to an event, newest first, 50 events at a time.
 
 Each row gives the event's time, its action, whether it succeeded or failed, and the credential that
 made it; on a phone the credential moves into the opened row. Its action opens the row onto when
