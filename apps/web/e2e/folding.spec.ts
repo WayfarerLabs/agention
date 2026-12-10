@@ -474,7 +474,9 @@ test("the banner stays at the top of the screen as the page scrolls, with an out
     // and the outer header it scrolls past sticks at the banner's foot.
     await resize(page, { width: 412, height: 560 });
     await page.goto("/?group=session_group");
-    await expect(rows.first()).toBeVisible();
+    // Every session's rows, before the page scrolls: a session that loads
+    // after it would move the outer headers from where they are measured.
+    await expect(rows).toHaveCount(5);
     await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
     const foot = (await edges(banner)).bottom;
     expect((await edges(banner)).top).toBe(0);
