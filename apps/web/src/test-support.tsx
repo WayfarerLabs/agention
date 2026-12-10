@@ -2,6 +2,7 @@
 // fixtures shaped as the server answers.
 import {
   type AttentionCounts,
+  type AuditSettings,
   type DraftStanding,
   isEmptyNewThreadDraft,
   isEmptyThreadDraft,
@@ -130,6 +131,14 @@ export const noAttention: AttentionCounts = {
   failing_sessions: 0,
 };
 
+// The audit log's settings at their defaults, with no warning standing.
+export const noAuditWarning: AuditSettings = {
+  retention_days: { value: 365, source: "default" },
+  keep_days: { value: 0, source: "default" },
+  oldest_event_at: null,
+  warning: null,
+};
+
 export const noGroupsOrTags: GroupsAndTags = { groups: [], tags: [], truncated: false };
 
 // No device receives notifications and no view notifies, with a recent
@@ -193,6 +202,7 @@ export class FakeApi {
     this.on("GET", "/notifications", { body: noNotifications });
     this.on("GET", "/audit/sinks", { body: { sinks: [] } });
     this.on("GET", "/audit/events", { body: { events: [] } });
+    this.on("GET", "/audit/settings", { body: noAuditWarning });
     vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) =>
       this.#fetch(input, init),
     );

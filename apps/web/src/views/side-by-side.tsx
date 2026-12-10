@@ -238,7 +238,8 @@ const paneTop = "--pane-top";
 // at its foot, stay within the screen: below the banner, and below what else
 // stands above it until the page scrolls that away. It measures again as the
 // page scrolls, as the window resizes and as what stands above the page's
-// content, such as the banner, changes in height.
+// content, such as the banner, or above the pane within it, such as a notice,
+// changes in height.
 function usePaneTop(sideBySide: boolean, pane: RefObject<HTMLElement | null>): void {
   useEffect(() => {
     const shown = pane.current;
@@ -260,6 +261,9 @@ function usePaneTop(sideBySide: boolean, pane: RefObject<HTMLElement | null>): v
     window.addEventListener("scroll", soon, { passive: true });
     window.addEventListener("resize", soon);
     const above = typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(soon);
+    // What stands above the pane: what precedes the page's content, as the
+    // banner does, and what precedes the pane within it, as a notice at the
+    // top of the page's content does.
     const page = shown.closest("main");
     for (
       let before = page?.previousElementSibling;
@@ -267,6 +271,16 @@ function usePaneTop(sideBySide: boolean, pane: RefObject<HTMLElement | null>): v
       before = before.previousElementSibling
     ) {
       above?.observe(before);
+    }
+    for (let within: Element | null = shown; within !== null && within !== page;) {
+      for (
+        let before = within.previousElementSibling;
+        before;
+        before = before.previousElementSibling
+      ) {
+        above?.observe(before);
+      }
+      within = within.parentElement;
     }
     return () => {
       above?.disconnect();
