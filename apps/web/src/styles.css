@@ -3433,6 +3433,13 @@ ul.staged li {
   align-items: baseline;
 }
 
+/* A mark beside the heading, as for a problem or a draft, stands as tall as
+   the heading's line, so its icon is centered on that line rather than at
+   the head's top. */
+.session-head > .mark {
+  min-height: var(--touch);
+}
+
 .session-lead {
   display: flex;
   flex: none;
