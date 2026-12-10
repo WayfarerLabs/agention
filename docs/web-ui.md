@@ -243,8 +243,8 @@ at the very top of the list, what arrives shows there.
 
 - At the right end of the row of chips, just above the first thread, the list says how many threads
   its filters keep, such as **143 threads**, as the label of the checkbox that selects every thread
-  shown, on every device. The row holds it alone while no filter is on, so it takes no row of its
-  own, and it wraps to the right end of a line of its own where the chips leave it no room. It
+  they keep, on every device. The row holds it alone while no filter is on, so it takes no row of
+  its own, and it wraps to the right end of a line of its own where the chips leave it no room. It
   follows the filters, and threads arriving or leaving; it says nothing while the count is not yet
   known, holding a one-digit count's room, and shows no checkbox while a list has no threads; while
   a list loads it holds the checkbox's room, so a usual count arrives without moving anything, and
@@ -297,55 +297,81 @@ at the very top of the list, what arrives shows there.
   among the row's marks says how many, which a screen reader says in full, such as **2 pull
   requests, 1 branch**, and the thread's head lists them.
 - A bar at the foot of the list, **List actions** to a screen reader, acts on every thread shown,
-  leaving out those under a folded header, as **Select all** does. It stays in view as the list
-  scrolls, below its last row once you reach it, and a row you move to with the keys scrolls into
-  view above it. While you type in the list's search field, it waits at the end of the list instead.
-  Its caption says how many threads are shown, such as **25 of 40 shown** while more match, and
-  after an action, what that action did, as the status line does. Each of its buttons shows an icon
-  over a short word and keeps its place: **Mark all read** marks read the threads shown that hold
-  anything unread, and **Archive all read**, while archived threads are not included and no filter
-  keeps only threads with open asks, archives those that hold nothing unread, keeping those with an
-  ask open to you, each through the latest message shown. Neither asks first. Each is dimmed while
-  it would act on no thread, **Archive all read** also while every thread it would archive holds an
-  ask open to you. Once its action is done, focus stays on the one you pressed while it can act
-  again, and otherwise moves to **Select all**, without moving the list, so pressing again does
-  nothing unasked. Both act on at most 500 threads at once, and say when more remain. While anything
-  is selected, the same bar acts on the threads selected instead.
+  leaving out those under a folded header. It stays in view as the list scrolls, below its last row
+  once you reach it, and a row you move to with the keys scrolls into view above it. While you type
+  in the list's search field, it waits at the end of the list instead. Its caption says how many
+  threads are shown, such as **25 of 40 shown** while more match, and after an action, what that
+  action did, as the status line does. Each of its buttons shows an icon over a short word and keeps
+  its place: **Mark all read** marks read the threads shown that hold anything unread, and **Archive
+  all read**, while archived threads are not included and no filter keeps only threads with open
+  asks, archives those that hold nothing unread, keeping those with an ask open to you, each through
+  the latest message shown. Neither asks first. Each is dimmed while it would act on no thread,
+  **Archive all read** also while every thread it would archive holds an ask open to you. Once its
+  action is done, focus stays on the one you pressed while it can act again, and otherwise moves to
+  **Select all**, without moving the list, so pressing again does nothing unasked. Both act on at
+  most 500 threads at once, and say when more remain. While anything is selected, the same bar acts
+  on the threads selected instead.
 - **Selecting threads** acts on several at once. With a mouse or a trackpad, each row has a checkbox
   at its start; on a phone or a tablet, hold a row down, anywhere on it, its pull request or branch
   too, to select it, and then, while anything is selected, a tap selects or unselects a row rather
   than opening it or following its pull request or branch. `x` selects or unselects the row holding
   focus, on its link, its checkbox, or its pull request or branch. The checkbox above the list,
-  labelled with the count of threads and read aloud as, for example, "143 threads, select all
-  shown", which a phone or a tablet shows too with nothing selected, selects every thread shown,
-  leaving out those under a folded header, and selects nothing while every thread is under one,
-  looking dimmed, unless every thread that matches is selected, which it then clears; once it has,
-  while the list holds more, a button beneath it, such as **Select all 40 threads that match**,
-  selects every thread the filters keep, up to 500 at once, and another, such as **Select only the
-  25 shown**, goes back while any thread is shown. While anything is selected, the bar at the foot
-  of the list says how many and offers, after **Clear**, **Read**, which marks them read;
-  **Unread**, which marks each thread unread from the agent's latest message, leaving out a thread
-  holding none, so the count it gives is of the threads now unread; **Archive**, which marks them
-  read and archives them, keeping each thread holding an ask open to you as it was and saying how
-  many it kept; and **Decline**, available while a thread selected holds an ask open to you, which
-  first declines every such ask in messages of yours, up to ten answers to a message, which the
-  agent reads, then marks the thread read and archives it. A screen reader names them in full:
-  **Clear selection**, **Mark read**, **Mark unread**, **Mark read and archive**, and **Decline,
-  mark read and archive**. With more than 500 selected, only **Clear** is available, and the bar
-  says to select fewer. Declining asks first: for the threads selected, with how many asks and
-  threads; for every thread that matches, with how many of them hold an ask open to you, as the
-  counts of the filters give it. An action on the threads selected acts on at most 500 at once, each
-  through the latest message the list showed; an action on every thread that matches asks first,
-  with how many, and acts on the threads the filters keep, each through its latest message when the
-  list was last loaded, leaving out a thread started since; when the threads that match have changed
-  in number since, as when a deadline passed, it acts on none, and the list loads again and asks
-  again. Either way a message that arrived since stays unread and brings its thread back, and
-  declining leaves as it was a thread holding such a message, since you have not seen it. The status
-  line says what the action did, and the selection clears. **Clear**, or `Esc` within the list,
-  clears it too; with the question open, `Esc` answers it with **Cancel**. Focus that was in the bar
-  as the selection clears moves to **Select all**, and so does focus on the button beneath it as
-  that button goes, as when every header folds. The selection stays as the list refreshes and loads
-  more, and a thread that leaves the list leaves it.
+  which a phone or a tablet shows too with nothing selected, selects the whole list as it stands:
+  every thread the filters keep, whether shown, under a folded header, or not loaded yet, as the
+  list was last loaded; a thread started since is not among them, nor counted, and shows unselected,
+  its checkbox unavailable and a tap on it opening it, until you select the whole list again. A
+  thread that already existed and comes back into the list since, as an archived thread getting a
+  message, or a read one while the list keeps only the unread, shows selected and counts in a folded
+  header, though it was not in the list as you selected it; acting on the whole list then finds the
+  list changed, acts on nothing, and asks again with the list as it stands, unless another left the
+  list as it came back, as below. It is labelled with how many that is, such as **21 threads**,
+  followed, while fewer show, by how many do, such as **20 shown**, and read aloud as, for example,
+  "21 threads, select all". It is checked while every one is selected, mixed while some are, any
+  unselected among them, a thread started since too, and empty while none is; pressed while checked
+  it clears the selection, and otherwise selects the whole list. Unselecting a thread then leaves
+  every other one selected, those folded away and not loaded among them, until you select it again
+  or the list no longer holds it; once the list holds nothing, nothing is selected. A folded header
+  holding selected threads says how many beside its count, such as **1 selected**, leaving out any
+  thread started since you selected the whole list. While the filters keep more than 500 threads,
+  the most one action takes, the checkbox selects nothing, drawn as a gray box, with its dash while
+  rows are selected one by one, its tooltip and, pressed, the status line saying to narrow the
+  filters, unless every thread is already selected, which it then clears; rows can still be selected
+  one by one. While anything is selected, the bar at the foot of the list says how many and offers,
+  after **Clear**, **Read**, which marks them read; **Unread**, which marks each thread unread from
+  the agent's latest message, leaving out a thread holding none, so the count it gives is of the
+  threads now unread; **Archive**, which marks them read and archives them, keeping each thread
+  holding an ask open to you as it was and saying how many it kept; and **Decline**, available while
+  a thread selected holds an ask open to you, which first declines every such ask in messages of
+  yours, up to ten answers to a message, which the agent reads, then marks the thread read and
+  archives it. A screen reader names them in full: **Clear selection**, **Mark read**, **Mark
+  unread**, **Mark read and archive**, and **Decline, mark read and archive**. With more than 500
+  selected, or the whole list selected when it held more than 500, only **Clear** is available, and
+  the bar says to select fewer or to narrow the filters. Declining the threads selected one by one
+  asks first, with how many asks and threads, and acts on at most 500 at once, each through the
+  latest message the list showed, as the other actions on them do without asking. Every action on
+  the whole list asks first, with how many, and for declining with how many of them hold an ask open
+  to you, as the counts of the filters give it; it acts on every thread the filters keep but those
+  unselected, each through its latest message when the whole list was selected, leaving out a thread
+  started since. Selecting the whole list loads the list again, and with it only the sessions
+  expanded and near the screen; nothing folded loads for it, and a session far from the screen loads
+  once it comes near. The question asks at once, but its confirming button waits until the list and
+  those sessions have loaded since you selected the whole list, the question saying so meanwhile, as
+  does pressing it; a load that failed shows its error and **Try again** in the list. Changing the
+  selection while it asks, as by unselecting a thread, closes it, so you choose again with the
+  selection as it now stands. A thread leaving the list after you selected the whole list leaves the
+  count in the bar as it was, and the first confirm then finds the list changed and acts on none, so
+  you look again. When the threads that match have changed in number since, as when a deadline
+  passed, or a thread unselected no longer matches, it acts on none, though one thread leaving the
+  list as another comes into it keeps their number, which it does not catch: it lets go of each
+  thread unselected that no longer matches, loads the list again, selects the whole list as it now
+  stands, and asks again at once, its confirming button waiting again until the list has loaded,
+  unless that is more than 500, you chose otherwise meanwhile, or the list could not load, which the
+  list then shows. Either way a message that arrived since stays unread and brings its thread back,
+  and declining leaves as it was a thread holding such a message, since you have not seen it. The
+  status line says what the action did, and the selection clears. **Clear**, or `Esc` within the
+  list, clears it too; with the question open, `Esc` answers it with **Cancel**. Focus that was in
+  the bar as the selection clears moves to **Select all**. The selection stays as the list refreshes
+  and loads more, and a thread selected one by one that leaves the list leaves it.
 
 ## A thread
 

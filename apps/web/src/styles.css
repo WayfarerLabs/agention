@@ -562,7 +562,8 @@ button.link {
   text-underline-offset: 0.15em;
 }
 
-button:disabled {
+button:disabled,
+.confirm button[aria-disabled="true"] {
   cursor: default;
   opacity: 0.6;
 }
@@ -1174,11 +1175,51 @@ legend {
   visibility: hidden;
 }
 
-/* The checkbox while no row is shown: it selects nothing, yet keeps focus,
-   as a disabled one would not. */
+/* The checkbox while the list holds more threads than one action takes: it
+   selects nothing, yet keeps focus, as a disabled one would not. Drawn as an
+   empty box on the muted surface, at full strength, so it reads as
+   unavailable rather than faint. */
 .list-end .select-all input[aria-disabled="true"] {
-  cursor: default;
-  opacity: 0.6;
+  appearance: none;
+  border: 2px solid var(--color-border);
+  border-radius: 0.2rem;
+  background: var(--color-surface-2);
+  cursor: not-allowed;
+}
+
+/* Mixed while some threads are selected, it still shows the dash. */
+.list-end .select-all input[aria-disabled="true"]:indeterminate {
+  background:
+    linear-gradient(var(--color-muted), var(--color-muted)) center / 0.625rem 2px no-repeat,
+    var(--color-surface-2);
+}
+
+/* Forced colors drop the box's background, the dash with it, so the box
+   keeps them in the system's colors for what is unavailable. */
+@media (forced-colors: active) {
+  .list-end .select-all input[aria-disabled="true"] {
+    forced-color-adjust: none;
+    border-color: GrayText;
+    background: Canvas;
+  }
+
+  .list-end .select-all input[aria-disabled="true"]:indeterminate {
+    background:
+      linear-gradient(GrayText, GrayText) center / 0.625rem 2px no-repeat,
+      Canvas;
+  }
+}
+
+.list-end .select-all:has(input[aria-disabled="true"]) {
+  cursor: not-allowed;
+}
+
+/* How many threads are shown, beside how many the filters keep, while fewer
+   show. */
+.list-shown::before {
+  content: "\00b7";
+  content: "\00b7" / "";
+  margin-right: var(--space-2);
 }
 
 .list-end .select-all span.holding {
@@ -1710,16 +1751,6 @@ button.picker[aria-expanded="true"] .icon {
     -webkit-touch-callout: none;
     user-select: none;
   }
-}
-
-.select-banner p {
-  margin: 0;
-}
-
-/* The offer stands alone above the list's first thread, taking no room while
-   it says nothing. */
-.select-banner:not(:empty) {
-  margin-bottom: var(--space-2);
 }
 
 /* The bars at the foot of a pane (action-bar.tsx): the thread list's, the
@@ -2300,6 +2331,13 @@ button.fold-toggle[aria-expanded="false"] > .icon {
 
 .roll-up-count {
   color: var(--color-muted);
+}
+
+/* How many of a folded header's threads are selected, in the accent the
+   selected rows carry, so a selection out of sight still stands out. */
+.roll-up-selected {
+  color: var(--color-accent);
+  font-weight: 600;
 }
 
 /* When a quiet session or agent was last seen, in the warning's tone,

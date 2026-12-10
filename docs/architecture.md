@@ -2889,18 +2889,45 @@ which the files of `src/views/list/` implement.
   beside a thread, and otherwise goes to the list first, the one a thread page returns to, which
   opens it as it shows.
 - **Selection and the bar.** The list selects threads to act on together (`selection.tsx`, whose
-  header comment says what the selection holds and how long it lasts), and its body ends, while it
-  has rows, in one bar (`ListBar.tsx`), whose element stays as its two states give way to each
-  other: the actions on every thread shown, and the selection's (`SelectionControls.tsx`). Both
-  states run one action, which `ListBar` holds, so neither starts another while one is under way,
-  and `ListBar` sends focus on once it is done.
+  header comment says what the selection holds and how long it lasts): threads picked one by one, or
+  the whole list, which the header checkbox selects (`SelectHead`): every thread the filters keep,
+  loaded or not, pinned to the list's `as_of` and total as it was selected, but those excepted,
+  which it holds until the server says the filters no longer keep them. While it is pinned, every
+  load of the list and its sessions names the pin as `started_since`, and the list loads again as it
+  is pinned, the sessions near the screen with it and every other marked stale, so a thread started
+  since is drawn unselected, its checkbox disabled; a folded session loads nothing for it. A
+  session's answer read under another pin is set aside, and loads again under this one while the
+  session is near. The header is checked only while nothing is excepted and the list's own
+  `started_since_count` is zero, so a thread leaving as another starts leaves it mixed, and only a
+  thread leaving keeps it checked. After a thread leaves, the pin stays as it was: the bar keeps the
+  count selected, and the first confirm is refused as stale, so the operator looks again. Following
+  a departure quietly would move `as_of` past messages the operator never saw, or take in an old
+  thread that came to match without a new message. A folded header counts the threads selected among
+  its own from its roll-up (`Groups.tsx`): with the whole list selected, its threads less those
+  started since the pin, which the roll-up counts as `started_since_count`, and less the exceptions
+  under it. Its body ends, while it has rows, in one bar (`ListBar.tsx`), whose element stays as its
+  two states give way to each other: the actions on every thread shown, and the selection's
+  (`SelectionControls.tsx`). Both states run one action, which `ListBar` holds, so neither starts
+  another while one is under way, and `ListBar` sends focus on once it is done.
 
 The list's actions act through the [actions on many threads](#actions-on-many-threads), in one
-request (`actions.ts`): on the threads loaded, at most `maxActionThreads`, each through the latest
-message the list showed; or, once every thread that matches is selected, through the matching action
-with the list's filters, its `as_of` and its total as `expected`. What a confirmed action sends is
-taken as it asks, so it is what was on screen; refused as stale, the list loads again and asks again
-with what it then shows.
+request (`actions.ts`): on the threads picked, at most `maxActionThreads`, each through the latest
+message the list showed; or, with the whole list selected, always asking first, through the matching
+action with the list's filters, the pinned `as_of`, the pinned total as `expected`, and the threads
+excepted as `except`. A whole-list question always asks at once; its Confirm, marked `aria-disabled`
+so focus can rest on it, acts only while the list's own answer, and each session near the screen
+whose rows show, were last loaded under the current pin (`pinReady`: the list's answer carries the
+`started_since` it was read with, and each session records its own), and the question says it waits
+meanwhile. That one check, in `perform`, is the gate, and a press of the waiting Confirm says why
+through the list's status region. Folded sessions and those far from the screen load nothing for it,
+and count only as they come near expanded, when they load again; a load that failed shows its own
+Try again, or the list's error. What a confirmed action sends is taken as it asks, so it is what was
+on screen: the question closes as the selection's revision moves, as the operator unselects a thread
+or selects the whole list afresh. Refused as stale, the selection drops the exceptions the error's
+`unmatched` names, the list loads again, the whole list is pinned to it, and the action asks again
+at once, its Confirm waiting for the load under that pin, unless the list then holds more than
+`maxActionThreads`, or the selection's revision moved, or that load failed, which the list's error
+shows.
 
 ### The list and a thread side by side
 

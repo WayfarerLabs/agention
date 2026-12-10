@@ -692,7 +692,7 @@ describe("the thread list", () => {
     serve([threadSummary({ id: 1, title: "One" }), threadSummary({ id: 2, title: "Two" })]);
     const rowOf = () => document.querySelector(".list-end")?.parentElement?.className;
     const selectAll = () =>
-      screen.getByRole<HTMLInputElement>("checkbox", { name: /^\d+ threads?, select all shown$/ });
+      screen.getByRole<HTMLInputElement>("checkbox", { name: /^\d+ threads?, select all$/ });
     const touchScreen = (query: string) => ({
       media: query,
       matches: query === "(pointer: coarse)",
@@ -2196,7 +2196,7 @@ describe("bulk marks", () => {
     renderAt("/");
     await screen.findByText("Notes");
     const selectAll = () =>
-      screen.getByRole<HTMLInputElement>("checkbox", { name: /^\d+ threads?, select all shown$/ });
+      screen.getByRole<HTMLInputElement>("checkbox", { name: /^\d+ threads?, select all$/ });
     bulk("Mark all read").focus();
     fireEvent.click(bulk("Mark all read"));
     // Nothing is left unread, so Mark all read cannot act, and focus goes

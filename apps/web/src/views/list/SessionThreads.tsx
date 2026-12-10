@@ -64,28 +64,37 @@ export interface SessionPages {
 }
 
 // What the list holds of a session: its rows and status; how many pages it
-// shows; whether it missed a reload, folded away or far from the screen; and
-// what aborts its latest load, as a newer one or the list going does.
+// shows; whether it missed a reload, folded away or far from the screen; what
+// aborts its latest load, as a newer one or the list going does; and the
+// started_since its rows were loaded with (since).
 interface Held extends SessionStatus {
   rows: ListedThread[] | undefined;
   pages: number;
   stale: boolean;
   controller: AbortController | undefined;
+  since: string | undefined;
 }
 
 // useSessionPages holds what every session of a grouped list has loaded. Its
 // pages are what the sessions drawn use; reloadNear reloads the sessions
 // unfolded and near the screen, marking every other one it holds stale, and
-// settles once each load has ended; rowsOf gives a session's
-// rows, and is made afresh as what the list holds of any session changes.
+// settles once each load has ended; pinReadyOf says whether the rows of the
+// sessions near the screen were loaded under the whole list's pin, which
+// reads what the list holds now, so a caller reads it as it renders; rowsOf
+// gives a session's rows, and is made afresh as what the list holds of any
+// session changes.
 // waiting says, as of the latest commit, whether any session placed is
 // waiting, which a session tells the list as it is placed, before the list's
 // own effects run; settled changes each time the last one waiting stops.
 // Loads, as useResource's do, stop once an ending of the session starts, and
 // an older answer, aborted by a newer load, never replaces its.
-export function useSessionPages(view: ThreadsView): {
+export function useSessionPages(
+  view: ThreadsView,
+  startedSince: { readonly current: string | undefined },
+): {
   pages: SessionPages;
   reloadNear: () => Promise<void>;
+  pinReadyOf: (asOf: string) => boolean;
   rowsOf: (path: string) => ListedThread[] | undefined;
   waiting: () => boolean;
   settled: number;
@@ -112,6 +121,7 @@ export function useSessionPages(view: ThreadsView): {
           pages: 1,
           stale: false,
           controller: undefined,
+          since: undefined,
         };
         held.current.set(path, session);
       }
@@ -123,7 +133,12 @@ export function useSessionPages(view: ThreadsView): {
       }
     };
     const changed = () => setVersion((count) => count + 1);
-    const loadPage = (path: string, cursor: string | undefined, signal: AbortSignal) => {
+    const loadPage = (
+      path: string,
+      cursor: string | undefined,
+      signal: AbortSignal,
+      since: string | undefined,
+    ) => {
       const shown = viewRef.current;
       return request<ThreadListAnswer>(
         "GET",
@@ -132,6 +147,7 @@ export function useSessionPages(view: ThreadsView): {
           ...(shown.group === "topic" ? {} : { group: undefined }),
           session: [path],
           cursor,
+          started_since: since,
         })}`,
         { signal },
       ).then(({ threads, next }) => ({ rows: threads, next }));
@@ -148,18 +164,35 @@ export function useSessionPages(view: ThreadsView): {
       const signal = AbortSignal.any([ask, own.signal]);
       session.loading = true;
       session.stale = false;
+      const since = startedSince.current;
       changed();
       const settle = () => {
         session.loading = false;
         changed();
         stopWaiting(path);
       };
-      return loadPages((cursor, each) => loadPage(path, cursor, each), session.pages, signal).then(
+      return loadPages(
+        (cursor, each) => loadPage(path, cursor, each, since),
+        session.pages,
+        signal,
+      ).then(
         (page) => {
           if (own.signal.aborted) {
             return;
           }
+          // An answer read under a pin no longer current, or before one was
+          // taken, is set aside, so it marks no thread by an old pin; near the
+          // screen, the session loads again under the current one.
+          if (since !== startedSince.current) {
+            session.stale = true;
+            settle();
+            if (nearScreen.current.has(path)) {
+              void load(path);
+            }
+            return;
+          }
           session.rows = distinct(page.rows);
+          session.since = since;
           session.next = page.next;
           session.failure = undefined;
           settle();
@@ -183,12 +216,22 @@ export function useSessionPages(view: ThreadsView): {
         waiting.current.add(path);
       },
       near: (path, on) => {
+        // Which sessions are near matters to the list only while the whole
+        // list is pinned (pinReadyOf).
+        const pinned = startedSince.current !== undefined;
         if (!on) {
-          nearScreen.current.delete(path);
+          if (nearScreen.current.delete(path) && pinned) {
+            changed();
+          }
           stopWaiting(path);
           return;
         }
-        nearScreen.current.add(path);
+        if (!nearScreen.current.has(path)) {
+          nearScreen.current.add(path);
+          if (pinned) {
+            changed();
+          }
+        }
         const session = held.current.get(path);
         if (
           session === undefined ||
@@ -215,7 +258,17 @@ export function useSessionPages(view: ThreadsView): {
       }
       return Promise.all([...nearScreen.current].map(load)).then(() => undefined);
     };
-    return { pages, reloadNear };
+    // pinReadyOf says whether the rows of the sessions near the screen, the
+    // only ones it counts, were loaded under a pin: a session folded away or
+    // far from the screen loads nothing, and was marked stale as the pin was
+    // taken, so it reloads under it once it comes near. One whose load failed
+    // shows its Try again meanwhile.
+    const pinReadyOf = (asOf: string) =>
+      [...nearScreen.current].every((path) => {
+        const session = held.current.get(path);
+        return session?.rows === undefined || session.since === asOf;
+      });
+    return { pages, reloadNear, pinReadyOf };
   }, [askSignal, onFailure]);
 
   // The list going aborts every load, which leaves nothing under way.

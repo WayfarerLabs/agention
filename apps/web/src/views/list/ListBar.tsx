@@ -240,11 +240,12 @@ const remaining = (more: boolean, rest: RestShown, verb: string) =>
   more ? ` More threads remain: ${remainingHow[rest]} to ${verb} them too.` : "";
 
 // ShownActions is what the bar holds while no thread is selected, acting on
-// every thread shown, as Select all takes them, those under a folded header
-// left out: Mark all read, marking read those holding anything unread; and
-// Archive all read, while archived threads are not included and no filter keeps
-// only threads with open asks, marking read and archiving those holding nothing
-// unread, which keeps those holding an ask open to the operator and says so.
+// every thread shown, those under a folded header and those not loaded left
+// out, as Select all, which selects the whole list, does not: Mark all read,
+// marking read those holding anything unread; and Archive all read, while
+// archived threads are not included and no filter keeps only threads with
+// open asks, marking read and archiving those holding nothing unread, which
+// keeps those holding an ask open to the operator and says so.
 // Each is disabled while it would act on no thread, Archive all read while
 // every thread it takes holds an ask open, and both while an action of the
 // bar's is under way, which lasts until the list has tried to load afresh, so

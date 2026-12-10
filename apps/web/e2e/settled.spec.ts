@@ -228,9 +228,14 @@ test("beside a thread, the operator filters to Settled threads, selects them all
   // The thread the phone test settled is among them.
   await expect(rows).toHaveCount(3);
 
-  await list.getByRole("checkbox", { name: /^\d+ threads?, select all shown$/ }).check();
+  await list.getByRole("checkbox", { name: /^\d+ threads?, select all$/ }).check();
   const selected = page.getByRole("group", { name: / selected$/ });
+  // Acting on the whole list asks first.
   await selected.getByRole("button", { name: "Mark read and archive", exact: true }).click();
+  await list
+    .locator(".bar-confirm")
+    .getByRole("button", { name: "Mark read and archive", exact: true })
+    .click();
   await expect(rows).toHaveCount(0);
 
   // Without the filter the list holds the thread the agent never settled,
