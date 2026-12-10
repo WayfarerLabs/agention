@@ -16,6 +16,7 @@ import { queryOf } from "../../router.tsx";
 import { ListPlace } from "../side-by-side.tsx";
 import { useSession } from "../../session.tsx";
 import { distinct, type ListedThread } from "./listing.ts";
+import { scrollerOf } from "./PlaceKept.tsx";
 
 // A grouped list's threads, a session at a time. The list's own request
 // brings the roll-ups that head every session (Groups.tsx), and each session
@@ -239,19 +240,6 @@ export function useSessionPages(view: ThreadsView): {
 // a screen above or below what shows, so it has usually loaded by the time
 // it scrolls into view.
 const nearMargin = "50% 0px";
-
-// scrollerOf finds what scrolls an element into view: the nearest element
-// holding it that scrolls, as the list's pane does beside a thread, or the
-// page itself (null) as when the list stands alone.
-function scrollerOf(element: Element): Element | null {
-  for (let holder = element.parentElement; holder !== null; holder = holder.parentElement) {
-    const { overflowY } = getComputedStyle(holder);
-    if (overflowY === "auto" || overflowY === "scroll") {
-      return holder;
-    }
-  }
-  return null;
-}
 
 // SessionThreads is a session's threads, as children lay them out, under its
 // header: what the list holds of them, or Loading until they load, with Show

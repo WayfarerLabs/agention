@@ -53,6 +53,7 @@ import { groupFoldKey, GroupedRows, treeHeaders } from "./list/Groups.tsx";
 import { ListBar, type MarkKey, ShownActions } from "./list/ListBar.tsx";
 import { distinct, type ListedThread } from "./list/listing.ts";
 import { ListHead, useHeadSearch } from "./list/ListHead.tsx";
+import { PlaceKept } from "./list/PlaceKept.tsx";
 import { useSearchText } from "./list/search.tsx";
 import { SavedViewsSheet, savedViewsName } from "./list/SavedViews.tsx";
 import { ListSelection, threadKey, useSelection } from "./list/selection.tsx";
@@ -316,7 +317,8 @@ const noHeaders: readonly string[] = [];
 // be. Side by side it also loads again as each change the page makes lands,
 // such as the thread beside it being read, besides its refresh; one at a time,
 // hidden behind the thread, it neither refreshes nor loads, and its sessions,
-// out of sight, are far from the screen. It holds the list's
+// out of sight, are far from the screen. As its threads change, it holds its
+// place, but at its top (PlaceKept). It holds the list's
 // selection (useSelection) and its keyboard shortcuts, among them the one that
 // selects a row and those that mark threads, which act through the bar; head is
 // what the shortcuts acting on the list's head, and on all of its headers, do.
@@ -555,6 +557,7 @@ function ListBody({
         at={selectAt}
         leaveTo={fallback}
       />
+      <PlaceKept by={shown} within={body} />
       <Loadable data={shown} failure={pages.failure} retry={refresh}>
         {({ rows, next, groups, total, as_of: asOf }) =>
           !holds ? (
