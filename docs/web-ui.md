@@ -962,11 +962,14 @@ on choosing a session.
 **Settings** is in sections, each at its own address under `/settings/`: under **Access**, your
 **Passkeys** (`/settings/passkeys`), as [Signing in](operator-guide.md#signing-in) describes, **API
 keys** (`/settings/api-keys`), as [API keys](operator-guide.md#api-keys) describes, each key with
-its **Recent activity**, and the **Audit log** (`/settings/audit-log`), which says first that it
-shows only the recent events the database keeps and to consult the copies its sinks deliver for
-anything older, then how each sink delivers it, failing or paused, and its events in a table, a row
-to each, which opens onto the event and narrows from it to its credential or action, or to failures,
-as [Reading it in Agention](operator-guide.md#reading-it-in-agention) describes; under **Features**,
+its **Recent activity**, and the **Audit log** (`/settings/audit-log`), which says first how many
+days of events the database keeps and to consult the copies its sinks deliver for anything older,
+with the warning below while it stands, then **Retention**, the database's window, with where it
+comes from, and how many renamed audit files are kept, which only `--audit-keep-days` changes, then
+**Delivery**, how each sink delivers it, failing or paused, or, for a kind not set up, what it suits
+and how to set it up, and its events in a table, a row to each, which opens onto the event and
+narrows from it to its credential or action, or to failures, as
+[Reading it in Agention](operator-guide.md#reading-it-in-agention) describes; under **Features**,
 **Threads** (`/settings/threads`), whose **Auto-advance** chooses where **Archive all** takes you,
 as [A thread](#a-thread) describes, **Groups and tags** (`/settings/groups-and-tags`), as
 [Groups and tags](#groups-and-tags) describes, **Saved views** (`/settings/saved-views`), as
@@ -979,16 +982,26 @@ receive notifications, as [Notifications](operator-guide.md#notifications) descr
 (`/settings/sign-out`), which signs this browser out, forgetting the copies of drafts it had yet to
 save, and leaves your others signed in. On a wide screen the sections are listed beside the one
 open; on a phone Settings opens on the list, and each section has a link back to it. `/passkeys`
-leads to Passkeys. While your sign-in is too old for a change to passkeys, API keys, or voice, or to
-turn this device's notifications on or remove another device, each control for that change is
-unavailable, with a **Sign in again** button right under it that names what it unlocks, as **Sign in
-again to turn on notifications**, and says why. Signing in there unlocks every such change for the
-next 10 minutes and moves focus to the control under which you signed in, so the next tap makes the
-change. Signing out also ends this browser's notifications. Turning this device on, and each start
-of Agention while it is on, tells the server whether this browser's Agention can close notifications
-when a thread stops needing you, so it is sent closes only once it can. While you are signed in, the
-page also closes this device's notifications of threads you have read or archived, or that an agent
-settled, as [When a notification closes](operator-guide.md#when-a-notification-closes) describes.
+leads to Passkeys. While your sign-in is too old for a change to passkeys, API keys, voice, or the
+audit log's retention, or to turn this device's notifications on or remove another device, each
+control for that change is unavailable, with a **Sign in again** button right under it that names
+what it unlocks, as **Sign in again to turn on notifications**, and says why. Signing in there
+unlocks every such change for the next 10 minutes and moves focus to the control under which you
+signed in, so the next tap makes the change. Signing out also ends this browser's notifications.
+Turning this device on, and each start of Agention while it is on, tells the server whether this
+browser's Agention can close notifications when a thread stops needing you, so it is sent closes
+only once it can. While you are signed in, the page also closes this device's notifications of
+threads you have read or archived, or that an agent settled, as
+[When a notification closes](operator-guide.md#when-a-notification-closes) describes.
+
+While no audit sink keeps a copy of the audit log and the server is within 5 days of removing its
+oldest events, or already is, a warning stands at the top of every view, beneath the top bar, saying
+from when, with **Set up a sink**, which goes to the Audit log, and **Dismiss**. It sits in the
+page's flow, so it scrolls away with the page and never covers what is under it. Dismissing it hides
+it in this browser until the database's window changes, as saving another in Settings or restarting
+the server with another `--audit-retention-days` does; another browser, or this one with its storage
+cleared or refused, still shows it until dismissed there. The Audit log says it whether or not you
+dismissed it.
 
 At the foot of the list of sections is the version of Agention the server runs, as
 `agention version` prints it, which this tab learned when it loaded or you signed in, so a tab left

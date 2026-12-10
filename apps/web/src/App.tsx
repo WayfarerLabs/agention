@@ -1,6 +1,7 @@
 import { type ReactNode, useEffect, useLayoutEffect, useRef } from "react";
 import { stopStrayFileDrops } from "./attach/drop.tsx";
 import { AttentionProvider, useAttention } from "./attention.tsx";
+import { AuditWarning } from "./audit-warning.tsx";
 import { ErrorBoundary, PageFailed } from "./boundary.tsx";
 import { Failure, focusLanding, PageHeading, useScrollClearOf } from "./components.tsx";
 import { DraftMarksProvider } from "./drafts/marks.tsx";
@@ -159,7 +160,7 @@ function Shell() {
     route.name === "sessions" || route.name === "session" || route.name === "registration";
   const view = threadsTab ? "threads" : sessionsTab ? "sessions" : location.pathname;
   const frame = (
-    <Frame nav={nav} view={view}>
+    <Frame nav={nav} notice={state.signed_in ? <AuditWarning /> : undefined} view={view}>
       {route.name === "sign-in" ? (
         <SignIn operatorExists={operatorExists} />
       ) : route.name === "link" ? (
@@ -278,8 +279,19 @@ const bannerHeight = "--banner-height";
 // root its height (bannerHeight). After a navigation, focus moves to where it
 // lands (focusLanding), so keyboard and screen reader users start there. view
 // names the view on screen, which a page that failed to render gives way to
-// when it changes.
-function Frame({ nav, view, children }: { nav?: ReactNode; view?: string; children: ReactNode }) {
+// when it changes. notice stands above every view, at the top of the page's
+// content, in its flow, so it scrolls away with it.
+function Frame({
+  nav,
+  notice,
+  view,
+  children,
+}: {
+  nav?: ReactNode;
+  notice?: ReactNode;
+  view?: string;
+  children: ReactNode;
+}) {
   const banner = useRef<HTMLElement>(null);
   useScrollClearOf(banner, bannerHeight);
   const main = useRef<HTMLElement>(null);
@@ -306,6 +318,9 @@ function Frame({ nav, view, children }: { nav?: ReactNode; view?: string; childr
         {nav}
       </header>
       <main id="main" ref={main} tabIndex={-1}>
+        {/* Always there while signed in, so what measures the content
+            beneath it sees a notice come and go. */}
+        {notice !== undefined && <div className="notices">{notice}</div>}
         {/* A page that fails to render leaves the navigation standing, and
             going elsewhere starts afresh. */}
         <ErrorBoundary key={view ?? pathname} fallback={<PageFailed />}>

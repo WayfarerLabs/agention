@@ -2,29 +2,37 @@ import {
   type AuditEvent,
   type AuditEventList,
   type AuditEventsQuery,
+  type AuditSettings,
   type AuditSink,
   type AuditSinkList,
   aboutTheEvents,
   auditEventsQuery,
+  auditSinkKind,
   refusedSinkFix,
 } from "@wayfarerlabs/agention-api";
-import { type ReactNode, useId } from "react";
+import { type ReactNode, useCallback, useId } from "react";
 import { request } from "../../api.ts";
+import { loadAuditSettings, WarningWords } from "../../audit-warning.tsx";
 import { Loadable, MoreButton, Tags } from "../../components.tsx";
 import { type Page, usePages, useResource } from "../../data.ts";
-import { Time } from "../../format.tsx";
+import { plural, Time } from "../../format.tsx";
 import { ExternalLink } from "../../markdown/Markdown.tsx";
 import { Link, navigate, useLocation } from "../../router.tsx";
 import { AuditEventTable } from "./AuditEvents.tsx";
+import { AuditRetention } from "./AuditRetention.tsx";
+import { guideAt, SinkSetup } from "./AuditSinkSetup.tsx";
+import { useRecentSignIn } from "./RecentSignIn.tsx";
 import type { SectionProps } from "./sections.ts";
 
 // Settings' audit log: a convenience over the recent events the database
-// keeps, which says first where to look for anything older, then how each
-// sink is delivering, then the events, newest first, a page at a time. The
-// operator narrows the events to one credential or one action from an event
-// that has it, and to failures alone; the filters live in the address, under
-// the API's own names, so a narrowed log can be linked to, as an API key's
-// entry does for its own events.
+// keeps, which says first where to look for anything older, and warns while
+// events no sink holds are about to be removed, then the retention windows,
+// then how each kind of sink is delivering or how to set it up, then the
+// events, newest first, a page at a time. The operator narrows the events to
+// one credential or one action from an event that has it, and to failures
+// alone; the filters live in the address, under the API's own names, so a
+// narrowed log can be linked to, as an API key's entry does for its own
+// events.
 
 const pageSize = 50;
 
@@ -93,6 +101,8 @@ function loadAuditEvents(
 const loadSinks = (signal: AbortSignal) =>
   request<AuditSinkList>("GET", "/audit/sinks", { signal });
 
+type Loaded = { sinks: AuditSink[]; settings: AuditSettings | undefined };
+
 // AuditLogSection is Settings' audit log section.
 export function AuditLogSection(_: SectionProps) {
   const location = useLocation();
@@ -110,7 +120,7 @@ export function AuditLogSection(_: SectionProps) {
   );
 }
 
-const sinkNames: Record<AuditSink["kind"], string> = {
+export const sinkNames: Record<AuditSink["kind"], string> = {
   stdout: "Standard output",
   file: "Files",
   otlp: "OpenTelemetry (OTLP)",
@@ -123,33 +133,53 @@ export const sinkPlaces: Record<AuditSink["kind"], string> = {
   otlp: "your OTLP destination",
 };
 
-const operatorGuide = new URL(
-  "https://github.com/WayfarerLabs/agention/blob/main/docs/operator-guide.md#audit-log",
-);
+const operatorGuide = guideAt("#audit-log");
 
 const allOf = new Intl.ListFormat("en", { type: "conjunction" });
 
-// AuditLog shows where to look for older events, the sinks' delivery, and the
-// events under the filters, all loaded, and refreshed, together: each load of
-// the list's first page reads the sinks beside it.
+// AuditLog shows where to look for older events, the retention windows, the
+// sinks' delivery, and the events under the filters, all loaded, and
+// refreshed, together: each load of the list's first page reads the sinks and
+// the settings beside it.
 function AuditLog({ filters }: { filters: AuditFilters }) {
-  const log = usePages<AuditEvent, { sinks: AuditSink[] }>(async (before, signal) => {
-    const [page, sinks] = await Promise.all([
+  const log = usePages<AuditEvent, Loaded>(async (before, signal) => {
+    const [page, sinks, settings] = await Promise.all([
       loadAuditEvents(filters, pageSize, before, signal),
       before === undefined ? loadSinks(signal) : undefined,
+      before === undefined ? loadAuditSettings(signal) : undefined,
     ]);
     const last = page.events.at(-1);
     return {
       rows: page.events,
       next: page.events.length === pageSize && last !== undefined ? String(last.seq) : undefined,
       sinks: sinks?.sinks ?? [],
-    } satisfies Page<AuditEvent> & { sinks: AuditSink[] };
+      settings,
+    } satisfies Page<AuditEvent> & Loaded;
   });
+  const recent = useRecentSignIn();
+  const { refresh: refreshLog } = log;
+  const { refresh: refreshRecent } = recent;
+  const refresh = useCallback(
+    () => Promise.all([refreshLog(), refreshRecent()]),
+    [refreshLog, refreshRecent],
+  );
   return (
     <Loadable data={log.data} failure={log.failure} retry={log.refresh}>
-      {(data) => (
+      {({ settings, ...data }) => (
         <>
-          <RecordNote sinks={data.sinks} />
+          <RecordNote sinks={data.sinks} settings={settings} />
+          {settings !== undefined && (
+            <Loadable data={recent.data} failure={recent.failure} retry={refreshRecent}>
+              {(held) => (
+                <AuditRetention
+                  settings={settings}
+                  sinks={data.sinks}
+                  recent={held}
+                  refresh={refresh}
+                />
+              )}
+            </Loadable>
+          )}
           <AuditSinks sinks={data.sinks} />
           <AuditEvents
             filters={filters}
@@ -163,23 +193,44 @@ function AuditLog({ filters }: { filters: AuditFilters }) {
 }
 
 // RecordNote says what this page shows, only the recent events the database
-// keeps, and where to look for anything older: the copies delivered to each
-// sink this server delivers to, or, with none, nowhere else. A copy holds only
-// what its destination accepted, an OTLP partial success rejecting events for
-// good, and only for as long as the destination keeps it, so it promises
-// neither completeness nor retention and leaves the details to the guide.
-function RecordNote({ sinks }: { sinks: AuditSink[] }) {
+// keeps, as its window in effect names them, and where to look for anything
+// older: the copies delivered to each sink this server delivers to, or, with
+// none, nowhere else, and while it stands, the warning of events no sink holds
+// about to be removed, which the notice above every view may have been
+// dismissed from. A copy holds only what its destination accepted, an OTLP
+// partial success rejecting events for good, and only for as long as the
+// destination keeps it, so it promises neither completeness nor retention and
+// leaves the details to the guide.
+function RecordNote({
+  sinks,
+  settings,
+}: {
+  sinks: AuditSink[];
+  settings: AuditSettings | undefined;
+}) {
   const places = sinks.filter((sink) => sink.configured).map((sink) => sinkPlaces[sink.kind]);
   const guide = (
     <ExternalLink url={operatorGuide} text="the operator guide">
       the operator guide
     </ExternalLink>
   );
+  const days = settings?.retention_days.value;
+  const warning = settings?.warning ?? null;
+  const kept =
+    days === undefined
+      ? "as many as the database keeps"
+      : days === 0
+        ? "every event, kept forever"
+        : `the events of the last ${plural(days, "day")}`;
   return (
-    <div className="notice">
+    <div className={warning === null ? "notice" : "notice warning"}>
+      {settings !== undefined && warning !== null && (
+        <p>
+          <WarningWords settings={settings} warning={warning} />
+        </p>
+      )}
       <p>
-        This page shows only recent events, as many as the database keeps (
-        <code>--audit-retention-days</code>).{" "}
+        This page shows only what the database keeps: {kept}.{" "}
         {places.length === 0 ? (
           <>
             No sink delivers the log anywhere else; the Audit log section of {guide} says how to set
@@ -197,24 +248,24 @@ function RecordNote({ sinks }: { sinks: AuditSink[] }) {
   );
 }
 
-// AuditSinks shows how each sink delivers the log, or that none does.
+// AuditSinks shows each kind of sink: how one configured, or whose cursor the
+// database keeps, delivers the log, and how to set up one that is not.
 function AuditSinks({ sinks }: { sinks: AuditSink[] }) {
   const id = useId();
   return (
     <section aria-labelledby={`${id}-heading`}>
       <h3 id={`${id}-heading`}>Delivery</h3>
-      {sinks.length === 0 ? (
-        <p className="muted">No sink is configured.</p>
-      ) : (
-        <ul className="audit-sinks">
-          {sinks.map((sink) => (
-            <li key={sink.kind} className="audit-sink">
-              <h4>{sinkNames[sink.kind]}</h4>
-              <SinkState sink={sink} />
+      <ul className="audit-sinks">
+        {auditSinkKind.options.map((kind) => {
+          const sink = sinks.find((each) => each.kind === kind);
+          return (
+            <li key={kind} className="audit-sink">
+              <h4>{sinkNames[kind]}</h4>
+              {sink === undefined ? <SinkSetup kind={kind} /> : <SinkState sink={sink} />}
             </li>
-          ))}
-        </ul>
-      )}
+          );
+        })}
+      </ul>
     </section>
   );
 }

@@ -436,14 +436,22 @@ halves a batch on a 413, and pauses on every other refusal, keeping its cursor a
 next start (`apps/server/src/audit/sinks/otlp.ts`, `sortAnswer`); the one exception is the
 operator's choice, `agention audit skip-event`, which skips the single event a refusal of it alone
 named, recording the skip as an event of its own. Reads record nothing, the log's own included
-(A18): reading it is two general operations under `audit:read`, which the policy admits to the
-operator through a passkey or a key and never to an agent, and each read of the events walks the
-index its leading filter names, never the whole log. Look for a write without its `recordAudit`, an
-event recorded outside its change's transaction, an input field that could carry text a client chose
-or a secret, a failure recorded before its budget is spent or twice, a sink that can block a write,
-a delivery that can skip or reorder events, a refused delivery sent again in a loop or skipped but
-by that command, a sink's message, destination, or headers reaching `audit_sinks`, a stderr line, or
-an answer, and a read of the log a session can reach or that writes.
+(A18): reading it is three general operations under `audit:read`, its events, its sinks' delivery,
+and its settings, which the policy admits to the operator through a passkey or a key and never to an
+agent, and each read of the events walks the index its leading filter names, never the whole log.
+The database's retention window is read through `auditSettingsInEffect`, at use, by the prune and
+the operations alike, so no reader holds it on its own; the exceptions are the save, which reads the
+value saved inside its transaction to tell whether it shortens the window, and
+`agention audit forget-sink`, which reads it to say what applies once the last cursor goes. Saving
+the window takes a recent passkey sign-in, and the save's transaction refuses shortening it unless a
+configured sink has its cursor. The files' keep is `--audit-keep-days` alone. Look for a write
+without its `recordAudit`, an event recorded outside its change's transaction, an input field that
+could carry text a client chose or a secret, a failure recorded before its budget is spent or twice,
+a sink that can block a write, a delivery that can skip or reorder events, a refused delivery sent
+again in a loop or skipped but by that command, a sink's message, destination, or headers reaching
+`audit_sinks`, a stderr line, or an answer, the database's window cached or read other than through
+`auditSettingsInEffect`, a shortening the save admits that removes an event no sink received, and a
+read of the log a session can reach or that writes.
 
 ## A21. Web Push to the operator
 

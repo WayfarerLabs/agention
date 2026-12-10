@@ -367,10 +367,12 @@ guide's "Audit log" lists what it records.
   credential's names, the addresses and user agents of every sign-in and request, the operator's own
   included; each API key's name, scopes and expiry as it was created, and its revocation; each
   passkey's name as it was added, renamed or removed; which of the voice settings changed, never
-  their values; each push device's id and label; which saved views were turned to notify or not; and
-  each sink's delivery, by kind, a failure's class, and an error code or an HTTP status, never where
-  it delivers, its headers, or a failure's message. It changes none of it, and no key holds the
-  scope unless the operator gives it.
+  their values; each push device's id and label; which saved views were turned to notify or not; the
+  database's retention window saved in Settings, with its value before and after; each sink's
+  delivery, by kind, a failure's class, and an error code or an HTTP status, never where it
+  delivers, its headers, or a failure's message; and both retention windows in effect and where each
+  comes from, the oldest event's time, and whether, and when, events no sink holds fall due for
+  removal. It changes none of it, and no key holds the scope unless the operator gives it.
 - **Reads are not recorded**, the audit log's own included, and neither is reading a thread. OWASP
   advises recording access to logs; Agention does not, so that every read stays free of writes.
 - **Drafts are not recorded.** Saving or discarding a draft changes nothing anyone else sees, and
@@ -392,6 +394,19 @@ guide's "Audit log" lists what it records.
 - **Retention and restores.** Events older than the retention, 365 days by default, are removed,
   oldest first, and only once every sink has received them. Restoring a backup rolls the log back
   with the data, which a destination can see ([ADR 0006](docs/adrs/0006-audit-log.md)).
+- **Shortening retention.** A save in Settings, behind a sign-in within the last 10 minutes, may
+  lengthen how long the database keeps events, but the server refuses one that shortens it unless a
+  configured sink has its place in the log, so the database then removes only events that sink
+  received. The rule is enforced in the save's transaction, so no browser session removes an event
+  that has not left for a sink, and no API key or agent can save. Each save is itself recorded, with
+  its value. `--audit-retention-days` wins, and Settings cannot save under it, so an operator who
+  wants the window out of the browser's reach gives the option. How many files `--audit-dir` keeps
+  is `--audit-keep-days` alone, which Settings never changes, since a sink set up later never
+  received the events pruned before it. The rule holds at the save: a window saved shorter while a
+  sink was set up stays in effect once that sink's place is forgotten
+  (`agention audit forget-sink`), and events recorded after go once they pass it, delivered nowhere.
+  A warning in the web UI stands for them from 5 days before, which under a window of 5 days or less
+  gives no real lead.
 - **Configuration.** Sinks are configured only where the server starts, by `serve` options, which
   take no secret. No API key, agent or browser can add, change or remove one.
 - **Sending over OTLP.** `--audit-otlp` is the audit log's one channel off the machine, and it sends

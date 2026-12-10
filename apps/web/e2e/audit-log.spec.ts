@@ -1,8 +1,9 @@
 // The audit log in Chromium against the real server, on a server of these
 // tests' own that delivers the log to standard output: the sink shown as
 // configured, a key's writes found in Settings' Audit log's table by
-// narrowing to the key, and in the key's Recent activity; and the section
-// fitting a phone's width, the credential's column giving way.
+// narrowing to the key, and in the key's Recent activity; a retention window
+// saved there and found in the log; and the section fitting a phone's width,
+// the credential's column giving way.
 import type { BrowserContext, Locator, Page } from "@playwright/test";
 import { callWithKey } from "./agent.ts";
 import { type Agention, expect, reportPolicyRefusals, resize, test } from "./fixtures.ts";
@@ -120,6 +121,18 @@ test("a key's writes are found in the audit log, narrowed to the key, and in its
   await expect(eventRows()).toHaveCount(2);
 });
 
+test("a window saved in Settings is recorded, a sink holding what it removes", async () => {
+  await page.goto("/settings/audit-log");
+  const retention = log().getByRole("region", { name: "Retention" });
+  const days = retention.getByLabel("Days the database keeps events");
+  await expect(days).toHaveValue("365");
+  // Standard output holds its place in the log, so the window may shorten.
+  await days.fill("30");
+  await retention.getByRole("button", { name: "Save" }).click();
+  await expect(eventRows().first().getByRole("rowheader")).toHaveText("setAuditSettings");
+  await expect(days).toHaveValue("30");
+});
+
 test("the audit log fits a phone's width, an event opened", async () => {
   await resize(page, phone);
   try {
@@ -142,6 +155,13 @@ test("the audit log fits a phone's width, an event opened", async () => {
     await expectNoOverflow();
     await events().getByRole("checkbox", { name: "Failures only" }).check();
     await expect(page).toHaveURL(/outcome=failure/);
+    await expectNoOverflow();
+    // Each sink not set up opens onto how to set it up, within the width.
+    const setups = log().getByText("How to set it up");
+    for (let index = 0; index < (await setups.count()); index++) {
+      await setups.nth(index).click();
+    }
+    await expect(log().locator("details[open] pre")).toHaveCount(2);
     await expectNoOverflow();
   } finally {
     await resize(page, wide);

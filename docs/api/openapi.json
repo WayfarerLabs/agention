@@ -10926,6 +10926,287 @@
           }
         }
       }
+    },
+    "/api/audit/settings": {
+      "get": {
+        "operationId": "apiReadAuditSettings",
+        "summary": "Read the audit log's retention windows, where each comes from, the oldest event's time, and whether events no sink holds are about to be removed",
+        "description": "Each window in effect is agention serve's option when it was given, else the value saved in Settings, else the default. The warning stands while no sink holds a copy of the log and the oldest event falls due for removal within 5 days.",
+        "tags": [
+          "api"
+        ],
+        "security": [
+          {
+            "apiKey": [
+              "audit:read"
+            ]
+          },
+          {
+            "signedRequest": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/generalApiVersion"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done",
+            "headers": {
+              "Agention-API": {
+                "$ref": "#/components/headers/generalApiVersion"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "retention_days": {
+                      "type": "object",
+                      "properties": {
+                        "value": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991,
+                          "description": "the window in effect, in days; 0 keeps everything"
+                        },
+                        "source": {
+                          "type": "string",
+                          "enum": [
+                            "option",
+                            "settings",
+                            "default"
+                          ],
+                          "description": "where it comes from: agention serve's option, the value saved in Settings, or the default"
+                        }
+                      },
+                      "required": [
+                        "value",
+                        "source"
+                      ],
+                      "description": "how long the database keeps events, which it removes once every sink has them"
+                    },
+                    "keep_days": {
+                      "type": "object",
+                      "properties": {
+                        "value": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991,
+                          "description": "the window in effect, in files; 0 keeps everything"
+                        },
+                        "source": {
+                          "type": "string",
+                          "enum": [
+                            "option",
+                            "default"
+                          ],
+                          "description": "where it comes from: agention serve's option, or the default"
+                        }
+                      },
+                      "required": [
+                        "value",
+                        "source"
+                      ],
+                      "description": "how many renamed daily files the file sink keeps, while it is configured; only agention serve's --audit-keep-days sets it"
+                    },
+                    "oldest_event_at": {
+                      "description": "when the oldest event the database keeps was recorded; null while it keeps none",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "warning": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "deletes_at": {
+                              "type": "string",
+                              "description": "when the oldest event falls due for removal; once past, the server is removing events"
+                            }
+                          },
+                          "required": [
+                            "deletes_at"
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "while no sink holds a copy of the log and the oldest event falls due within 5 days, when it does; else null"
+                    }
+                  },
+                  "required": [
+                    "retention_days",
+                    "keep_days",
+                    "oldest_event_at",
+                    "warning"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/error"
+          }
+        }
+      },
+      "post": {
+        "operationId": "apiSaveAuditSettings",
+        "summary": "Save how long the database keeps the audit log, and answer the settings as they then stand",
+        "description": "Lengthening the window is always saved; shortening it is refused unless a configured sink holds what it would remove, and the window is refused while agention serve's --audit-retention-days sets it. A shorter window removes what falls past it at the server's next sweep, within 10 minutes. The files' keep is not saved: only --audit-keep-days sets it.",
+        "tags": [
+          "api"
+        ],
+        "security": [
+          {
+            "apiKey": [
+              "settings:write"
+            ]
+          },
+          {
+            "signedRequest": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/generalApiVersion"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "retention_days": {
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 36500
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "how long the database keeps events, 0 to 36500 days, 0 keeping them forever, saved; null clears what is saved, leaving the default in effect; left out keeps what is saved. Refused while agention serve's --audit-retention-days sets it, and when shorter unless a configured sink holds what it would remove"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done",
+            "headers": {
+              "Agention-API": {
+                "$ref": "#/components/headers/generalApiVersion"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "retention_days": {
+                      "type": "object",
+                      "properties": {
+                        "value": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991,
+                          "description": "the window in effect, in days; 0 keeps everything"
+                        },
+                        "source": {
+                          "type": "string",
+                          "enum": [
+                            "option",
+                            "settings",
+                            "default"
+                          ],
+                          "description": "where it comes from: agention serve's option, the value saved in Settings, or the default"
+                        }
+                      },
+                      "required": [
+                        "value",
+                        "source"
+                      ],
+                      "description": "how long the database keeps events, which it removes once every sink has them"
+                    },
+                    "keep_days": {
+                      "type": "object",
+                      "properties": {
+                        "value": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991,
+                          "description": "the window in effect, in files; 0 keeps everything"
+                        },
+                        "source": {
+                          "type": "string",
+                          "enum": [
+                            "option",
+                            "default"
+                          ],
+                          "description": "where it comes from: agention serve's option, or the default"
+                        }
+                      },
+                      "required": [
+                        "value",
+                        "source"
+                      ],
+                      "description": "how many renamed daily files the file sink keeps, while it is configured; only agention serve's --audit-keep-days sets it"
+                    },
+                    "oldest_event_at": {
+                      "description": "when the oldest event the database keeps was recorded; null while it keeps none",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "warning": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "deletes_at": {
+                              "type": "string",
+                              "description": "when the oldest event falls due for removal; once past, the server is removing events"
+                            }
+                          },
+                          "required": [
+                            "deletes_at"
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "while no sink holds a copy of the log and the oldest event falls due within 5 days, when it does; else null"
+                    }
+                  },
+                  "required": [
+                    "retention_days",
+                    "keep_days",
+                    "oldest_event_at",
+                    "warning"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/error"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -10933,7 +11214,7 @@
       "apiKey": {
         "type": "http",
         "scheme": "bearer",
-        "description": "An API key the operator created in Agention's Settings, as Authorization: Bearer with the secret Settings showed once. A request carrying a cookie is refused. The scope an operation lists is the one it requires. What each scope grants: threads:read: Read the thread list and its counts, what waits on the operator, any thread with its messages and files, and wait for new messages. threads:write: Also start threads, write in them, answer asks, upload files to attach and remove those not yet sent, and mark threads read, unread, or archived; reading, archiving, or writing in a thread closes its notifications. Includes threads:read. sessions:read: Read the sessions view with its agents, groups, and tags, any session, found by name or not, each session's log, and agents' registrations. sessions:write: Also mark a session's log read, and manage groups and tags, a tag's rename reaching the saved views that name it. Includes sessions:read. sessions:approve: Also approve, reject, and revoke agents' registrations, and, with sessions:write too, set the group and tags of a session it approves: whoever holds the key can let any agent it chooses in. Includes sessions:read. saved-views:read: Read the saved views, each with its thread list. saved-views:write: Also save, rename, replace, and remove saved views, which changes what notifies when a view notifies. Includes saved-views:read. keys:read: Read the API keys. keys:write: Also create and revoke API keys. Includes keys:read. passkeys:read: Read the passkeys. passkeys:write: Also rename and remove passkeys. Includes passkeys:read. settings:read: Read the settings, with the space attachments take. settings:write: Also save and clear the voice settings. Includes settings:read. transcriptions:create: Transcribe a recording with the voice settings in effect. notifications:read: Read the devices that receive notifications, and which views notify. notifications:write: Also remove a device, and turn a saved view's notifying on and off. Includes notifications:read. drafts:read: Read the operator's drafts, what they wrote in the web UI and have not sent. drafts:write: Also save and discard the operator's drafts. Includes drafts:read. audit:read: Read the audit log, which records every write but the operator's drafts, every sign-in, and every credential change with the credential that made it and the address and user agent it came from, the history of what only a passkey may do included: API keys' names, scopes, and expiries, passkeys' names, which voice settings changed, notification devices' ids and labels, and which views notify; and each sink's delivery."
+        "description": "An API key the operator created in Agention's Settings, as Authorization: Bearer with the secret Settings showed once. A request carrying a cookie is refused. The scope an operation lists is the one it requires. What each scope grants: threads:read: Read the thread list and its counts, what waits on the operator, any thread with its messages and files, and wait for new messages. threads:write: Also start threads, write in them, answer asks, upload files to attach and remove those not yet sent, and mark threads read, unread, or archived; reading, archiving, or writing in a thread closes its notifications. Includes threads:read. sessions:read: Read the sessions view with its agents, groups, and tags, any session, found by name or not, each session's log, and agents' registrations. sessions:write: Also mark a session's log read, and manage groups and tags, a tag's rename reaching the saved views that name it. Includes sessions:read. sessions:approve: Also approve, reject, and revoke agents' registrations, and, with sessions:write too, set the group and tags of a session it approves: whoever holds the key can let any agent it chooses in. Includes sessions:read. saved-views:read: Read the saved views, each with its thread list. saved-views:write: Also save, rename, replace, and remove saved views, which changes what notifies when a view notifies. Includes saved-views:read. keys:read: Read the API keys. keys:write: Also create and revoke API keys. Includes keys:read. passkeys:read: Read the passkeys. passkeys:write: Also rename and remove passkeys. Includes passkeys:read. settings:read: Read the settings, with the space attachments take. settings:write: Also save and clear the voice settings, and save how long the database keeps the audit log, shortening it only where an audit sink holds what it removes. Includes settings:read. transcriptions:create: Transcribe a recording with the voice settings in effect. notifications:read: Read the devices that receive notifications, and which views notify. notifications:write: Also remove a device, and turn a saved view's notifying on and off. Includes notifications:read. drafts:read: Read the operator's drafts, what they wrote in the web UI and have not sent. drafts:write: Also save and discard the operator's drafts. Includes drafts:read. audit:read: Read the audit log, which records every write but the operator's drafts, every sign-in, and every credential change with the credential that made it and the address and user agent it came from, the history of what only a passkey may do included: API keys' names, scopes, and expiries, passkeys' names, which voice settings changed, notification devices' ids and labels, and which views notify, and the audit log's retention saved; each sink's delivery; and the retention windows in effect, the oldest event's time, and whether events no sink holds are about to be removed."
       },
       "signedRequest": {
         "type": "http",

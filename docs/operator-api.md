@@ -42,8 +42,9 @@ The general API is at your origin under `/api/`.
   status of each sink's failure; `except` to acting on every thread that matches, the threads to
   leave out, and `unmatched` to its `stale` error, naming each thread excepted that the filters no
   longer keep; and `started_since` to the thread list, which marks the threads started since an
-  `as_of` it answered and counts them in each roll-up and in the whole list. A request stating an
-  older version that carries a field added since is refused as `invalid_input` rather than having it
+  `as_of` it answered and counts them in each roll-up and in the whole list; and reading the audit
+  log's settings, its retention windows, and saving the database's. A request stating an older
+  version that carries a field added since is refused as `invalid_input` rather than having it
   ignored.
 - **A message says how it was written.** Each message answers its `method`, `passkey` for one you
   typed in the web UI, `api_key` for one a program wrote with a key, and `signed_request` for an
@@ -164,6 +165,7 @@ Continuing the example:
 curl -sS -H @<(auth) "$origin/api/audit/sinks"
 curl -sS -H @<(auth) "$origin/api/audit/events?credential_kind=api_key&credential_id=7"
 curl -sS -H @<(auth) "$origin/api/audit/events?outcome=failure&before=1200"
+curl -sS -H @<(auth) "$origin/api/audit/settings"
 ```
 
 The first answers how each sink is delivering the log: how many events it is behind, when it last
@@ -173,7 +175,13 @@ last failure is `refused` is paused: its destination refused a delivery for good
 nothing more until the server starts again. The second answers the newest 50 events made with API
 key 7, and the third the failures before the event whose `seq` is 1200. Each event carries its
 `seq`, `time`, `action`, `outcome` and `credential`, beside `event`, the OCSF object the sinks
-deliver.
+deliver. The fourth answers the log's two retention windows in effect, `retention_days` for the
+database and `keep_days` for the files, each with its `value`, 0 keeping everything, and its
+`source`: `option` when `agention serve` was given it, `settings` when saved in Settings, or
+`default`, the files' never `settings`, since only `--audit-keep-days` sets them; beside
+`oldest_event_at`, and `warning`, which while no sink holds a copy of the log and the oldest event
+falls due within 5 days gives its `deletes_at`, and is otherwise null. Saving the database's window
+takes a recent passkey sign-in, so only Settings does it, never a key.
 
 - **Pages go newest first.** Ask for the next one with `before` set to the last event's `seq`; a
   page shorter than its `limit`, 50 unless you give one up to 100, is the last.

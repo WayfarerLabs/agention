@@ -120,6 +120,35 @@ describe("the file sink", () => {
     expect(mode(path.join(root, "audit", "audit-2026-11-27.jsonl"))).toBe(0o600);
   });
 
+  // renamed makes renamed files for the days given, as earlier runs left
+  // them.
+  const renamed = (...days: string[]) => {
+    mkdirSync(path.join(root, "audit"), { recursive: true, mode: 0o700 });
+    for (const each of days) {
+      writeFileSync(path.join(root, "audit", `audit-${each}.jsonl`), "{}\n", { mode: 0o600 });
+    }
+  };
+  const listed = () => readdirSync(path.join(root, "audit")).sort();
+
+  it("keeps every renamed file for 0", async () => {
+    renamed("2026-11-20", "2026-11-21", "2026-11-22");
+    const sink = open({ keepDays: 0 });
+    await sink.deliver([record(1)]);
+    for (const seq of [2, 3]) {
+      now += day;
+      await sink.deliver([record(seq)]);
+    }
+    await sink.close();
+    expect(listed()).toEqual([
+      "audit-2026-11-20.jsonl",
+      "audit-2026-11-21.jsonl",
+      "audit-2026-11-22.jsonl",
+      "audit-2026-11-26.jsonl",
+      "audit-2026-11-27.jsonl",
+      "audit.jsonl",
+    ]);
+  });
+
   it("never replaces a renamed file, as when a clock stepped back", async () => {
     const sink = open();
     await sink.deliver([record(1)]);

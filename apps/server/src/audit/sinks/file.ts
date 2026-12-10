@@ -27,10 +27,11 @@ import { lines } from "./stdout.ts";
 // directory, for a collector on the same machine to tail. At the first write
 // on a later UTC day, the file is renamed for the UTC day it was written on,
 // audit-YYYY-MM-DD.jsonl, and a new one started; the newest keepDays renamed
-// files are kept. The directory and its files follow the private-file rule,
-// or are shared with a reading group, for a collector running as its own
-// user. A batch is delivered once it is written and synced to the disk, and
-// the directory is synced too whenever a file in it is made or renamed.
+// files are kept, or every one for 0. The directory and its files follow the
+// private-file rule, or are shared with a reading group, for a collector
+// running as its own user. A batch is delivered once it is written and
+// synced to the disk, and the directory is synced too whenever a file in it
+// is made or renamed.
 //
 // Every line the file holds is whole: a file that ends partway through a
 // line, as a crash mid-write leaves it, is ended before the next write, and a
@@ -39,10 +40,6 @@ import { lines } from "./stdout.ts";
 // new one.
 
 export const currentName = "audit.jsonl";
-
-// The default number of renamed files kept, and its bounds.
-export const defaultKeepDays = 30;
-export const maxKeepDays = 3650;
 
 const writeAsync = promisify(write);
 const fsyncAsync = promisify(fsync);
@@ -248,8 +245,12 @@ export class FileSink implements Sink {
     }
   }
 
-  // prune removes the renamed files beyond the newest keepDays.
+  // prune removes the renamed files beyond the newest keepDays, and none for
+  // 0, which keeps every one.
   #prune(): void {
+    if (this.#keepDays === 0) {
+      return;
+    }
     const rotated = readdirSync(this.#directory)
       .map((name) => ({ name, match: rotatedName.exec(name) }))
       .filter(({ match }) => match !== null)

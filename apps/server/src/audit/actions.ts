@@ -421,6 +421,16 @@ export const auditActions = {
     voiceResource({ changed: input.changed }),
   ]),
   clearVoiceSettings: write(4, (_input: Record<string, never>) => [voiceResource()]),
+  // The value, unlike voice's, is recorded: it is not secret, and a window
+  // cut short is what a destination watching the log needs to see. Null is
+  // none saved.
+  setAuditSettings: write(3, (input: { saved: number | null; previous: number | null }) => [
+    {
+      type: "audit_settings",
+      uid: "audit_settings",
+      data: { retention_days: input.saved, previous: { retention_days: input.previous } },
+    },
+  ]),
   forgetSink: write(4, (input: { sink: SinkKind; deliveredSeq: number }) => [
     {
       type: "audit_sink",

@@ -170,10 +170,11 @@ state for `listAuditSinks` and Settings: when it last delivered, since when it h
 its last error's code, never a message, a response body or a credential, written by the dispatcher
 alone. Until then the dispatcher keeps that state in memory for the stderr lines.
 
-**Retention** (FRD R8): `--audit-retention-days`, 365 by default, 0 for forever. Pruning runs at
-start and with the upload sweep every 10 minutes (`S/store/file-sweep.ts`), in bounded batches,
-deleting events older than the period that every sink has delivered. While a sink is failing, the
-table grows; its lag shows why.
+**Retention** (FRD R8): `--audit-retention-days`, 365 by default, 0 for forever; from P4, it may
+instead be saved in Settings, the option still winning ([retention design](retention-lld.md)).
+Pruning runs at start and with the upload sweep every 10 minutes (`apps/server/src/store/sweep.ts`),
+in bounded batches, deleting events older than the period that every sink has delivered. While a
+sink is failing, the table grows; its lag shows why.
 
 **Backups and restore.** The table is in `agention.db`, so `agention backup` carries it and a
 restore rolls it back, cursors included: sinks then receive again what they had after the backup's
@@ -363,13 +364,14 @@ not collected: the event has left the box (FRD R9) only once the platform's log 
 it off.
 
 **file.** `--audit-dir DIR` writes `DIR/audit.jsonl`, rotated daily at UTC midnight, the rotated
-file named for its UTC date, keeping the newest `--audit-keep-days` rotated files (30 by default).
-The directory is created 0700, or refused if any other user has any access to it, and files are
-0600, through `packages/private-files` as the data directory is. `--audit-group NAME` is for a
-collector that runs as its own user, as packaged Vector and Grafana Alloy do (LLD): the directory is
-0750 and files 0640, in that group, which the server's user must belong to; other users still have
-no access. A batch is written and `fsync`ed before it is acknowledged. The file is on the same box,
-so it is evidence against the box (FRD R9) only once a collector has shipped it elsewhere.
+file named for its UTC date, keeping the newest `--audit-keep-days` rotated files (30 by default;
+from P4, every file by default, the [retention design](retention-lld.md)). The directory is created
+0700, or refused if any other user has any access to it, and files are 0600, through
+`packages/private-files` as the data directory is. `--audit-group NAME` is for a collector that runs
+as its own user, as packaged Vector and Grafana Alloy do (LLD): the directory is 0750 and files
+0640, in that group, which the server's user must belong to; other users still have no access. A
+batch is written and `fsync`ed before it is acknowledged. The file is on the same box, so it is
+evidence against the box (FRD R9) only once a collector has shipped it elsewhere.
 
 **otlp** (P3). `--audit-otlp URL` POSTs OTLP/HTTP JSON to the full logs URL (a collector's
 `/v1/logs`, Loki's `/otlp/v1/logs`). Resource attributes `service.name` `agention` and
@@ -388,7 +390,7 @@ until then the two local sinks retry at a short fixed interval and never pause.
 
 ```text
 --audit-stdout
---audit-dir /var/lib/agention-audit  [--audit-group agention-audit]  [--audit-keep-days 30]
+--audit-dir /var/lib/agention-audit  [--audit-group agention-audit]  [--audit-keep-days N]
 --audit-otlp https://otel.lan:4318/v1/logs            (P3)
 AGENTION_AUDIT_OTLP_HEADERS=api-key=...               (P3)
 --audit-retention-days 365
@@ -397,9 +399,11 @@ AGENTION_AUDIT_OTLP_HEADERS=api-key=...               (P3)
 Each kind is configured at most once, by options like every other `serve` setting
 (`S/cli.ts:38-65`). Options take no secrets, and the URL rule keeps a credential out of the usual
 places in a URL; a token embedded in a URL's path cannot be told apart, so no stderr line or
-Settings page shows a sink's URL, only its kind. Sinks change only on restart. The usage text in
-`S/cli.ts` and the operator guide's options table (`docs/operator-guide.md:110-120`) list the
-options.
+Settings page shows a sink's URL, only its kind. Sinks change only on restart. From P4, the
+database's retention window may instead be saved in Settings, an option given to `serve` still
+winning ([retention design](retention-lld.md)); the sinks, and the files' keep, stay options. The
+usage text in `S/cli.ts` and the operator guide's options table (`docs/operator-guide.md:110-120`)
+list the options.
 
 ### Forgetting a sink
 
@@ -603,6 +607,15 @@ FRD R5 and R16 state the rules; the design adds:
     `browser` entry of the Settings reads, which refuses every key against R14; one operation
     answering the sinks' state with every page of events ([`audit-read-lld.md`](audit-read-lld.md)
     decision Q2).
+22. **The database's retention window comes from a `serve` option, else Settings, else the default**
+    (P4, the operator's ruling of 2026-12-09, pending the amended FRD R8), behind a fresh sign-in,
+    the server refusing a shorter window unless a configured sink holds what it removes; the files'
+    keep stays an option alone, keeping every file by default; and the warning before a deletion no
+    sink received is dismissed per browser. _Alternatives:_ options only, as before P4; the files'
+    keep in Settings too, which could only ever lengthen a default that already keeps everything,
+    since a sink added later never holds what the database pruned before it; Settings setting the
+    sinks, which moves a credential into the database against R16; a shortening only the web UI
+    confirms, which a stolen session passes ([`retention-lld.md`](retention-lld.md)).
 
 ## Delivery
 
@@ -613,5 +626,10 @@ One pull request per phase, each merged and released before the next starts; eac
 2. **P2:** reading the log: Settings, an API key's recent activity, and the general API's operations
    under `audit:read`.
 3. **P3:** the OTLP sink, with backoff, `Retry-After`, and the pause.
+4. **P4:** retention under Settings (operator ruling, 2026-12-09): the database's window edited in
+   Settings behind a fresh sign-in, a `serve` option still winning; the files keeping everything by
+   default; each sink's setup shown with the options that set it up; and a one-time warning, before
+   the database removes an event no sink received, that points to setting one up. The
+   [retention design](retention-lld.md) carries it.
 
 Each carries its collateral; see the [plan](plan.md).

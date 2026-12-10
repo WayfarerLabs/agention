@@ -1,6 +1,7 @@
 import { pendingLifetime } from "@wayfarerlabs/agention-api";
 import { setImmediate as nextTurn } from "node:timers/promises";
 import { pruneAuditEvents } from "../audit/retention.ts";
+import type { GivenWindows } from "../audit/settings.ts";
 import { removePending } from "./files.ts";
 import type { Store } from "./store.ts";
 
@@ -53,20 +54,22 @@ export async function sweepFiles(store: Store): Promise<number> {
 // sweepRegularly runs the sweep now, resolving first once that pass is done,
 // and then every sweepInterval on a timer that never holds the process open,
 // until stop, which resolves once a pass under way is done. Each pass prunes
-// the audit log, keeping events for auditRetentionDays, or forever for 0,
-// then sweeps the uploads, whose vacuum returns the pages both freed, and
-// last empties the database's log, which finishes erasing a removed secret
-// when another process held that up or the server stopped first
-// (Database.finishErasing). A pass that fails is logged, and the next tries
-// again; a pass still running when the timer fires is not run twice.
+// the audit log under the retention in effect then, which the options given
+// to agention serve, Settings, or the default set (auditSettingsInEffect),
+// keeping events forever for 0, then sweeps the uploads, whose vacuum
+// returns the pages both freed, and last empties the database's log, which
+// finishes erasing a removed secret when another process held that up or the
+// server stopped first (Database.finishErasing). A pass that fails is
+// logged, and the next tries again; a pass still running when the timer
+// fires is not run twice.
 export function sweepRegularly(
   store: Store,
   log: (message: string) => void,
-  options: { auditRetentionDays: number },
+  options: { auditWindows: GivenWindows },
 ): { first: Promise<void>; stop: () => Promise<void> } {
   let running: Promise<void> | undefined;
   const pass = (): Promise<void> => {
-    running ??= pruneAuditEvents(store, options.auditRetentionDays)
+    running ??= pruneAuditEvents(store, options.auditWindows)
       .then(
         () => undefined,
         (error: unknown) => {

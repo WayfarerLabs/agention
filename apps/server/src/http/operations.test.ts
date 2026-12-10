@@ -222,6 +222,7 @@ const bodies: Record<string, unknown> = {
   createApiKey: { name: "ci", scopes: ["threads:read"], expiry: { kind: "none" } },
   renamePasskey: { name: "Laptop" },
   saveVoiceSettings: { base_url: "http://127.0.0.1:8000/v1", model: "whisper" },
+  saveAuditSettings: { retention_days: 400 },
   notifyView: { view: 1 },
   saveThreadDraft: {
     revision: 0,

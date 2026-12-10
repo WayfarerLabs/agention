@@ -8,6 +8,7 @@ import { TestAuthenticator } from "../auth/test-authenticator.ts";
 import { ApiError } from "../errors.ts";
 import type { Identity } from "../identity.ts";
 import { type Call, decideCall, recentSignInWindow, rules, type WebRouteName } from "../policy.ts";
+import { saveAuditSettings } from "../audit/settings.ts";
 import { clearVoiceSettings, findOperator, saveVoiceSettings } from "./index.ts";
 import { removeDevice, turnOnDevice } from "./notifications.ts";
 import { Fixture, insertTestPasskey } from "./test-fixture.ts";
@@ -85,6 +86,13 @@ const work: Record<string, (identity: Identity) => Promise<() => unknown>> = {
       },
     ),
   clearVoiceSettings: async (identity) => () => clearVoiceSettings(fixture.store, identity, {}),
+  saveAuditSettings: async (identity) => () =>
+    saveAuditSettings(
+      fixture.store,
+      identity,
+      { given: {}, configured: [] },
+      { retention_days: 400 },
+    ),
   turnOnDevice: async (identity) => () => turnOnDevice(fixture.store, identity, device()),
   removeDevice: async (identity) => {
     const { device: added } = turnOnDevice(fixture.store, identity, device());
