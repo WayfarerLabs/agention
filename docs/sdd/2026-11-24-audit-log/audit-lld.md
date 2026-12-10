@@ -246,6 +246,7 @@ used: older consumers know `entity` and `data`.
 | saved view     | `saved_view:<id>`           | the view's name                               |
 | push device    | `push_device:<id>`          | the label its browser reported                |
 | voice settings | `voice_settings`            | none                                          |
+| audit settings | `audit_settings`            | none                                          |
 | audit sink     | `audit_sink:<kind>`         | the kind                                      |
 | API key        | `api_key:<id>`              | the key's name                                |
 | passkey        | `passkey:<id>`              | the passkey's name                            |
