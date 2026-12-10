@@ -25,6 +25,8 @@ const links = (root: HTMLElement) =>
 // code and the page's own copy button and live region, with attributes none
 // of which the text gives; the button's icon is the one SVG allowed, and the
 // block, the button and the region bring the only classes not listed below.
+// The one style is a numbered list's count of its last number's digits,
+// which the renderer counts, for the list's indent.
 function expectInert(root: HTMLElement): void {
   const icon = "button.copy-button > svg.icon";
   const attributes = (element: Element | undefined) => element?.getAttributeNames().sort();
@@ -47,7 +49,10 @@ function expectInert(root: HTMLElement): void {
     ].filter((element) => !element.matches(icon)),
   ).toEqual([]);
   for (const element of root.querySelectorAll("*")) {
-    expect(element.hasAttribute("style")).toBe(false);
+    if (element.hasAttribute("style")) {
+      expect(element.tagName).toBe("OL");
+      expect(element.getAttribute("style")).toMatch(/^--marker-digits: \d{1,2};$/);
+    }
     for (const attribute of element.getAttributeNames()) {
       expect(attribute.startsWith("on")).toBe(false);
     }
@@ -87,6 +92,9 @@ describe("the hand check's body", () => {
     "",
     "- [x] built",
     "- [ ] shipped",
+    "",
+    "9. ninth",
+    "10. tenth",
     "",
     "~~withdrawn~~",
     "",
@@ -298,6 +306,28 @@ describe("text", () => {
     expect(tight.querySelectorAll("li > p")).toHaveLength(0);
     const loose = renderMarkdown("- a\n\n- b");
     expect(loose.querySelectorAll("li > p")).toHaveLength(2);
+  });
+});
+
+describe("numbered lists", () => {
+  // Each list's count of the digits its last number has, outermost first.
+  const digits = (text: string) => {
+    const root = renderMarkdown(text);
+    expectInert(root);
+    return [...root.querySelectorAll("ol")].map((list) =>
+      list.style.getPropertyValue("--marker-digits"),
+    );
+  };
+
+  it("carry how many digits their last number has", () => {
+    expect(digits("0. zero")).toEqual(["1"]);
+    expect(digits("8. eight\n9. nine\n10. ten")).toEqual(["2"]);
+    expect(digits("11752. one\n11753. two")).toEqual(["5"]);
+    expect(digits("999999999. last\n999999999. past")).toEqual(["10"]);
+  });
+
+  it("each carry their own, nested", () => {
+    expect(digits("100. outer\n     1. inner")).toEqual(["3", "1"]);
   });
 });
 

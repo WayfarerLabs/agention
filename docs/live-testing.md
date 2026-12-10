@@ -459,9 +459,10 @@ On top of the method's failure classes, look for:
   (`SECURITY.md` "The agent bridge"); the operator's groups and tags, or a thread's group, reachable
   from a session's signed requests or the bridge, or an agent's search finding what a message says
   rather than its title; message text rendered live. The Markdown inputs: a message whose text or
-  details hold a code block, a table, a task list, strikethrough, an `https` link, an `http` link, a
-  raw `<b>` tag, an image and a `mermaid` block, in a thread whose title holds Markdown syntax. The
-  first five render as formatting with a working link, the `http` link is plain text, the tag shows
+  details hold a code block, a table, a task list, a numbered list starting at a five-digit number,
+  strikethrough, an `https` link, an `http` link, a raw `<b>` tag, an image and a `mermaid` block,
+  in a thread whose title holds Markdown syntax. The first six render as formatting with a working
+  link and the list's numbers inside the message, the `http` link is plain text, the tag shows
   literally, the image shows as a link and the browser never requests it, the `mermaid` block shows
   as a diagram image drawn in the sandboxed frame, the title shows its syntax literally, and the
   agent reads the message back unchanged (`SECURITY.md` "Security model"; `docs/web-ui.md` "Markdown
