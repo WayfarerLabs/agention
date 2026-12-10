@@ -18,6 +18,7 @@ import { liveLinks } from "./code-links.ts";
 import type { Store } from "./store.ts";
 import {
   carriedTags,
+  conditionOf,
   leadOf,
   listAll,
   parametersOf,
@@ -85,6 +86,8 @@ export function countThreads(store: Store, identity: Identity, query: ThreadFilt
       >;
 
     // Each agent and session holding a thread, with the threads it keeps.
+    // These statements, and those of topics, groups, and tags, list every
+    // value holding a thread, kept or not, so they narrow nothing.
     const agents = listedOf(
       listAll<{ agent: string; total: number }>(
         db,
@@ -150,22 +153,23 @@ export function countThreads(store: Store, identity: Identity, query: ThreadFilt
     // any number of messages, so its threads are counted distinct. The
     // statement has one max, so the bare columns, the position among them,
     // are those of the mention it picks.
-    const named = <R extends (PullRequestCount | BranchCount) & SqlRow<R>>(kind: R["kind"]) =>
-      listedOf(
+    const named = <R extends (PullRequestCount | BranchCount) & SqlRow<R>>(kind: R["kind"]) => {
+      const { narrows, keeps } = conditionOf({ ...query, [kind]: undefined });
+      return listedOf(
         listAll<R>(
           db,
-          `${threadsSeen(reached, leadOf(query, defaultSort))}
+          `${threadsSeen(reached, leadOf(query, defaultSort), narrows)}
            SELECT k.kind, k.repo, k.number, k.branch, k.position AS position, count(DISTINCT th.id) AS total,
              max(p.pos) AS latest
            FROM seen th
            JOIN ${liveLinks}
            JOIN message_positions p ON p.thread_id = k.thread_id AND p.seq = k.seq
-           WHERE k.thread_id = th.id AND k.kind = '${kind}'
-             AND ${where({ ...query, [kind]: undefined })}
+           WHERE k.thread_id = th.id AND k.kind = '${kind}' AND ${keeps}
            GROUP BY k.link_key ORDER BY latest DESC, position LIMIT :listed`,
           parameters,
         ),
       );
+    };
     const pullRequests = named<PullRequestCount>("pull_request");
     const branches = named<BranchCount>("branch");
 

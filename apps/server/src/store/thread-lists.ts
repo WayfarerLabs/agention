@@ -25,6 +25,7 @@ import { summaryLinksFor } from "./code-links.ts";
 import { decodeCursor, encodeCursor } from "./opaque-cursors.ts";
 import type { Store } from "./store.ts";
 import {
+  conditionOf,
   inSession,
   leadOf,
   listAll,
@@ -35,7 +36,6 @@ import {
   reachOf,
   totalOf,
   unfiltered,
-  where,
 } from "./thread-filters.ts";
 import {
   latestPosition,
@@ -184,19 +184,13 @@ const keysOf = (grouping: ThreadGrouping | undefined): readonly OrderKey[] =>
     ? keys
     : [...levelsOf[grouping].flatMap(({ level }) => levelKeys(level)), ...keys];
 
-// placing selects the threads a query keeps, over ranked as th, with the
+// placing selects the threads, over ranked as th, that kept keeps, with the
 // places of their groups when grouped. Given a thread also kept, by its
-// condition, whatever the query keeps, it keeps that thread too, at its own
-// place within its groups, but leaves each group placed by the threads the
-// query keeps, as the list shows it: only a group holding no other thread
-// takes its place from the kept one.
-function placing(
-  query: ThreadFilters,
-  filterScope: "operator" | "session",
-  grouping: ThreadGrouping | undefined,
-  alsoKept?: string,
-): string {
-  const kept = where(query, filterScope);
+// condition, whatever kept keeps, it keeps that thread too, at its own place
+// within its groups, but leaves each group placed by the threads kept keeps,
+// as the list shows it: only a group holding no other thread takes its place
+// from the kept one.
+function placing(kept: string, grouping: ThreadGrouping | undefined, alsoKept?: string): string {
   const keeps = alsoKept === undefined ? kept : `(${kept}) OR ${alsoKept}`;
   if (grouping === undefined) {
     return `SELECT th.* FROM ranked th WHERE ${keeps}`;
@@ -215,19 +209,37 @@ function placing(
     WINDOW ${windows.join(", ")}`;
 }
 
-type RankedRow = ThreadRow & Record<OrderKey, number>;
-
-interface PageQuery<T> {
+// A list as its statements read it.
+interface ListView {
   // Which threads, over threads as t, and whether they span sessions.
   scope: string;
   bySession: boolean;
-  parameters: Parameters;
   query: ThreadFilters;
   // Which filter rules keep threads: operator list or a session's own list.
   filterScope: "operator" | "session";
   sort: ThreadSort;
   reverse: boolean;
   grouping?: ThreadGrouping | undefined;
+}
+
+// keptThreads starts a query over a list: a WITH clause defining kept, the
+// threads it keeps, ranked and placed (placing). Base is narrowed first, so
+// only the threads the list may keep are built, ranked, and placed; a thread
+// also kept is let through the narrowing too, and then kept by the list's
+// whole condition, as placing keeps it.
+function keptThreads(view: ListView, alsoKept?: string): string {
+  const { narrows, keeps } = conditionOf(view.query, view.filterScope);
+  const narrowing = alsoKept === undefined ? narrows : `(${narrows}) OR ${alsoKept}`;
+  const kept = alsoKept === undefined ? keeps : `(${narrows}) AND (${keeps})`;
+  return `${threadsSeen(view.scope, leadOf(view.query, view.sort), narrowing)},
+    ${ranked(view.sort, view.reverse, view.bySession)},
+    kept AS (${placing(kept, view.grouping, alsoKept)})`;
+}
+
+type RankedRow = ThreadRow & Record<OrderKey, number>;
+
+interface PageQuery<T> extends ListView {
+  parameters: Parameters;
   cursor: string | undefined;
   limit: number;
   // What the list shows of each thread, with its summary's links.
@@ -251,8 +263,7 @@ function pageThreads<T>(
       : decodeCursor(tag, page.cursor, Array(order.length).fill("number"), "cursor");
   const rows = listAll<RankedRow>(
     db,
-    `${threadsSeen(page.scope, leadOf(page.query, page.sort))}, ${ranked(page.sort, page.reverse, page.bySession)},
-     kept AS (${placing(page.query, page.filterScope, page.grouping)})
+    `${keptThreads(page)}
      SELECT * FROM kept
      WHERE :after = 0 OR (${order.join(", ")}) > (${order.map((key) => `:${key}`).join(", ")})
      ORDER BY ${order.join(", ")}
@@ -393,11 +404,21 @@ export function findThreadNeighbors(
     const { id } = authorizeThread(db, identity, "threads:read", target.id, now);
     const reach = reachOf(store, identity, now);
     const order = keysOf(view.group).join(", ");
-    const kept = placing(view, "operator", view.group, "th.id = :thread_id");
+    const kept = keptThreads(
+      {
+        scope: reached,
+        bySession: true,
+        query: view,
+        filterScope: "operator",
+        sort: view.sort,
+        reverse: view.reverse,
+        grouping: view.group,
+      },
+      "th.id = :thread_id",
+    );
     const rows = listAll<ThreadRow & { step: number }>(
       db,
-      `${threadsSeen(reached, leadOf(view, view.sort))}, ${ranked(view.sort, view.reverse, true)},
-       kept AS (${kept}),
+      `${kept},
        listed AS (SELECT kept.*, row_number() OVER (ORDER BY ${order}) AS place FROM kept),
        here AS (SELECT place FROM listed WHERE id = :thread_id)
        SELECT listed.*, listed.place - here.place AS step
@@ -464,9 +485,14 @@ interface GroupRow {
 // many topics in all, and says when it leaves any out.
 function rollUpGroups(reach: Reach, query: ThreadsQuery, grouping: ThreadGrouping): ThreadGroups {
   const byTopic = grouping === "topic";
+  const { narrows, keeps } = conditionOf(query);
+  // Each thread's place is numbered among the threads the list keeps alone:
+  // the list's order is total, so that puts them as numbering every thread
+  // would.
   const rows = listAll<GroupRow>(
     reach.db,
-    `${threadsSeen(reached, leadOf(query, query.sort))}, ${ranked(query.sort, query.reverse, true)}
+    `${threadsSeen(reached, leadOf(query, query.sort), narrows)},
+     ${ranked(query.sort, query.reverse, true)}
      SELECT th.agent_name AS agent, th.session_name AS session,
        th.group_id, th.group_name,
        ${byTopic ? "th.topic" : "NULL"} AS topic,
@@ -478,9 +504,11 @@ function rollUpGroups(reach: Reach, query: ThreadsQuery, grouping: ThreadGroupin
        max(th.last_seen_at) AS last_seen_at,
        max(th.quiet) AS quiet,
        min(th.place) AS place
-     FROM (SELECT ranked.*, row_number() OVER (ORDER BY ${listOrder}) AS place FROM ranked) th
+     FROM (
+       SELECT th.*, row_number() OVER (ORDER BY ${listOrder}) AS place
+       FROM ranked th WHERE ${keeps}
+     ) th
      JOIN threads t ON t.id = th.id
-     WHERE ${where(query)}
      GROUP BY th.agent_name, th.session_name${byTopic ? ", th.topic" : ""}`,
     {
       ...reach.scope,
