@@ -6,12 +6,15 @@ import type { Call, Reply } from "./test-support.tsx";
 // tests: from the threads given, in the list's order.
 
 // What a test may set beyond the threads: the roll-ups a grouped list
-// carries, by default those listReply works out from the threads; and how
+// carries, by default those listReply works out from the threads; how
 // many threads a page holds when the request does not say, 50 as on the
-// server.
+// server; the list's as_of; and the threads, by id, that a request naming
+// started_since finds started since it.
 export interface ListServed {
   groups?: ThreadGroups;
   pageSize?: number;
+  asOf?: string;
+  startedSince?: readonly number[];
 }
 
 // listReply answers GET /threads as the server does from the threads given:
@@ -21,7 +24,7 @@ export interface ListServed {
 // which gives the threads and roll-ups they keep.
 export function listReply(
   threads: (ThreadSummary | ListedThread)[],
-  { groups, pageSize = 50 }: ListServed = {},
+  { groups, pageSize = 50, asOf = "as-of-0", startedSince = [] }: ListServed = {},
 ): (call: Call) => Reply {
   return (call) => {
     const params = call.url.searchParams;
@@ -33,11 +36,23 @@ export function listReply(
     const from = Number(params.get("cursor") ?? "0");
     const limit = Number(params.get("limit") ?? pageSize);
     const grouping = params.get("group");
+    const marking = params.has("started_since");
     const body: ThreadList = {
-      threads: kept.slice(from, from + limit),
+      threads: kept
+        .slice(from, from + limit)
+        .map((thread) =>
+          marking && startedSince.includes(thread.id)
+            ? { ...thread, started_since: true as const }
+            : thread,
+        ),
       ...(from + limit < kept.length ? { next: String(from + limit) } : {}),
       total: kept.length,
-      as_of: "as-of-0",
+      ...(marking
+        ? {
+            started_since_count: kept.filter((thread) => startedSince.includes(thread.id)).length,
+          }
+        : {}),
+      as_of: asOf,
       ...(grouping === null
         ? {}
         : { groups: { ...rolled, sessions: rolled.sessions.filter(named) } }),

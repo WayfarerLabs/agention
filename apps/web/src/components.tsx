@@ -304,16 +304,21 @@ export function Status({ children }: { children: ReactNode }) {
 // Confirmation asks once more before an action that cannot be undone: the
 // question, a button that confirms and Cancel. Focus moves to the confirming
 // button as it appears; where it goes once answered is the caller's to say.
+// While waiting, the confirming button shows as unavailable but stays
+// focusable, marked aria-disabled, so focus can rest on it as it waits, and
+// onConfirm, still called, is the caller's to refuse.
 export function Confirmation({
   question,
   confirmLabel,
   disabled,
+  waiting,
   onConfirm,
   onCancel,
 }: {
   question: string;
   confirmLabel: string;
   disabled?: boolean | undefined;
+  waiting?: boolean | undefined;
   onConfirm: () => void;
   onCancel: () => void;
 }) {
@@ -328,6 +333,7 @@ export function Confirmation({
           type="button"
           className="danger"
           disabled={disabled}
+          aria-disabled={waiting || undefined}
           onClick={onConfirm}
         >
           {confirmLabel}

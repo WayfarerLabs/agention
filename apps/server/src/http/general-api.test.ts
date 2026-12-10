@@ -3,7 +3,9 @@ import {
   type ErrorBody,
   formatTimestamp,
   generalApi,
+  generalApiAddedIn,
   generalApiHeader,
+  maxActionThreads,
   type Scope,
   scopes,
   threadsQuery,
@@ -783,6 +785,112 @@ describe("searching by a thread's number", () => {
       `/threads/counts?search=${encodeURIComponent(`#${first}`)}`,
     );
     expect(counts.body).toMatchObject({ unread: { any: 2 } });
+  });
+});
+
+describe("acting on every thread that matches but those excepted", () => {
+  it("leaves the excepted out, and refuses except in a request stating a version from before it", async () => {
+    const { secret } = await harness.createKey(["threads:read", "threads:write"]);
+    await harness.signed(agent, "POST", "/s/builder/main/threads", newThread("r-2"));
+    const [first, second] = [1, 2].map((number) => harness.threadId("builder", "main", number));
+    const unread = async () =>
+      (
+        (await harness.operator(secret, "GET", "/threads?unread=true")).body as {
+          threads: { id: number }[];
+        }
+      ).threads.map(({ id }) => id);
+    const body = {
+      action: "read",
+      filters: {},
+      as_of: asOf(harness.fixture.db),
+      expected: 2,
+      except: [{ thread_id: second }],
+    };
+    const before = generalApiAddedIn.matchingExcept - 1;
+    expect(before).toBeGreaterThanOrEqual(generalApi.oldest);
+    const refused = await harness.operator(secret, "POST", "/threads/actions/matching", body, {
+      [generalApiHeader]: String(before),
+    });
+    expect([codeOf(refused), (refused.body as ErrorBody).error.field]).toEqual([
+      "invalid_input",
+      "except",
+    ]);
+    expect((await unread()).sort()).toEqual([first, second].sort());
+    // Excepting a thread the filters do not keep is refused, naming it.
+    const unmatched = await harness.operator(secret, "POST", "/threads/actions/matching", {
+      ...body,
+      except: [{ thread_id: second }, { thread_id: 999_999 }],
+    });
+    expect((unmatched.body as ErrorBody).error).toMatchObject({
+      code: "stale",
+      field: "except",
+      unmatched: [999_999],
+    });
+    const acted = await harness.operator(secret, "POST", "/threads/actions/matching", body);
+    expect(acted.body).toEqual({ acted: [{ thread_id: first }], declined: [], kept: [] });
+    expect(await unread()).toEqual([second]);
+  });
+});
+
+describe("the thread list read with started_since", () => {
+  it("marks the threads started since at version 12 and refuses started_since stated as version 11", async () => {
+    const { secret } = await harness.createKey(["threads:read"]);
+    const pinned = ((await harness.operator(secret, "GET", "/threads")).body as { as_of: string })
+      .as_of;
+    await harness.signed(agent, "POST", "/s/builder/main/threads", newThread("r-2"));
+    const path = `/threads?started_since=${encodeURIComponent(pinned)}`;
+    const current = await harness.operator(secret, "GET", path);
+    expect(
+      (current.body as { threads: { id: number; started_since?: true }[] }).threads.map(
+        (thread) => [thread.id, thread.started_since ?? false],
+      ),
+    ).toEqual([
+      [harness.threadId("builder", "main", 2), true],
+      [harness.threadId("builder", "main", 1), false],
+    ]);
+    const older = await harness.operator(secret, "GET", path, undefined, {
+      [generalApiHeader]: String(generalApiAddedIn.startedSince - 1),
+    });
+    expect([codeOf(older), (older.body as ErrorBody).error.field]).toEqual([
+      "invalid_input",
+      "started_since",
+    ]);
+  });
+});
+
+describe("except on acting on every thread that matches", () => {
+  it("refuses a thread named twice, and more threads than one action takes, before acting", async () => {
+    const { secret } = await harness.createKey(["threads:read", "threads:write"]);
+    const first = harness.threadId("builder", "main", 1);
+    const body = (except: { thread_id: number }[]) => ({
+      action: "read",
+      filters: {},
+      as_of: asOf(harness.fixture.db),
+      expected: 1,
+      except,
+    });
+    const twice = await harness.operator(
+      secret,
+      "POST",
+      "/threads/actions/matching",
+      body([{ thread_id: first }, { thread_id: first }]),
+    );
+    expect([codeOf(twice), (twice.body as ErrorBody).error.field]).toEqual([
+      "invalid_input",
+      "except",
+    ]);
+    const many = Array.from({ length: maxActionThreads + 1 }, (_, index) => ({
+      thread_id: index + 1,
+    }));
+    const tooMany = await harness.operator(secret, "POST", "/threads/actions/matching", body(many));
+    expect([codeOf(tooMany), (tooMany.body as ErrorBody).error.field]).toEqual([
+      "invalid_input",
+      "except",
+    ]);
+    const unread = await harness.operator(secret, "GET", "/threads?unread=true");
+    expect((unread.body as { threads: { id: number }[] }).threads.map(({ id }) => id)).toContain(
+      first,
+    );
   });
 });
 

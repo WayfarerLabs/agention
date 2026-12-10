@@ -7,6 +7,7 @@ import {
   failure,
   message,
   renderAt,
+  settle,
   threadAnswer,
   threadSummary,
   titled,
@@ -81,7 +82,7 @@ const rowCheckboxes = () =>
     .queryAllByRole<HTMLInputElement>("checkbox")
     .filter((box) => box.classList.contains("row-select"));
 const selectAll = () =>
-  screen.getByRole<HTMLInputElement>("checkbox", { name: /^\d+ threads?, select all shown$/ });
+  screen.getByRole<HTMLInputElement>("checkbox", { name: /^\d+ threads?, select all$/ });
 // The selection's actions in the bar at the list's foot, a group named by
 // how many are selected.
 const selected = () => screen.queryByRole("group", { name: / selected$/ });
@@ -90,6 +91,11 @@ const action = (name: string) =>
     name,
   });
 const actionCalls = () => api.callsTo("POST", "/threads/actions");
+// The button confirming an open question.
+const confirmation = () =>
+  within(document.querySelector(".bar-confirm") as HTMLElement).getAllByRole<HTMLButtonElement>(
+    "button",
+  )[0] as HTMLButtonElement;
 const said = () => waitFor(() => expect(screen.getByRole("status").textContent).not.toBe(""));
 const through = (thread: ThreadSummary) => ({ thread_id: thread.id, through: thread.last_seq });
 
@@ -166,19 +172,39 @@ describe("the bar at the list's foot", () => {
     expect(within(shownBar).getByRole("group", { name: "Threads shown" })).toBeTruthy();
   });
 
-  it("disables every action but Clear while more are selected than one action takes", async () => {
-    threads = Array.from({ length: 501 }, (_, index) =>
-      threadSummary({ id: index + 1, title: `Thread ${index + 1}` }),
-    );
-    total = 501;
+  it("asks again, rather than acting, once a stale action is pinned afresh, and not past what one action takes", async () => {
+    total = 500;
+    let refusals = 0;
+    api.on("POST", "/threads/actions/matching", () => {
+      refusals += 1;
+      // A thread came to match since the list was read, and then another.
+      total += 1;
+      asOf = `as-of-${refusals + 1}`;
+      return failure("stale", "the filters keep more threads than expected", {
+        field: "expected",
+      });
+    });
     renderAt("/");
-    fireEvent.click(
-      await screen.findByRole("checkbox", { name: /^\d+ threads?, select all shown$/ }),
-    );
+    fireEvent.click(await screen.findByRole("checkbox", { name: /^\d+ threads?, select all$/ }));
+    // The list loads again as the whole list is selected; that load is done.
+    await settle();
+    fireEvent.click(action("Mark read"));
+    fireEvent.click(screen.getByRole("button", { name: "Mark read" }));
+    // Pinned afresh to 501, more than one action takes: it neither acts nor
+    // asks, and the bar leaves only Clear.
+    await screen.findByRole("group", { name: "501 selected" });
+    expect(screen.queryByRole("button", { name: "Cancel" })).toBeNull();
+    expect(refusals).toBe(1);
     const disabled = within(selected() as HTMLElement)
       .getAllByRole<HTMLButtonElement>("button")
       .map((each) => each.disabled);
     expect(disabled).toEqual([false, true, true, true, true]);
+    // The header checkbox, checked, still clears it.
+    expect(selectAll().checked).toBe(true);
+    expect(selectAll().getAttribute("aria-disabled")).toBeNull();
+    fireEvent.click(selectAll());
+    expect(selected()).toBeNull();
+    expect(selectAll().getAttribute("aria-disabled")).toBe("true");
   });
 });
 
@@ -235,7 +261,7 @@ describe("focus and the bar's one action", () => {
     bulk("Mark all read").focus();
     fireEvent.click(bulk("Mark all read"));
     await waitFor(() => expect(bulk("Mark all read").disabled).toBe(true));
-    const selectAll = screen.getByRole("checkbox", { name: /^\d+ threads?, select all shown$/ });
+    const selectAll = screen.getByRole("checkbox", { name: /^\d+ threads?, select all$/ });
     await waitFor(() => expect(document.activeElement).toBe(selectAll));
     const onSelectAll = focus.mock.contexts.flatMap((context, index) =>
       context === selectAll ? [focus.mock.calls[index]] : [],
@@ -529,44 +555,190 @@ describe("selecting with a mouse", () => {
     });
   });
 
-  it("selects every thread loaded from the header checkbox, then every one that matches", async () => {
+  it("selects the whole list from the header checkbox, and acts on every thread that matches while it holds threads not loaded", async () => {
     total = 40;
     renderAt("/?agent=builder&unread=true");
-    fireEvent.click(
-      await screen.findByRole("checkbox", { name: /^\d+ threads?, select all shown$/ }),
-    );
+    fireEvent.click(await screen.findByRole("checkbox", { name: /^\d+ threads?, select all$/ }));
+    // The list loads again as the whole list is selected; that load is done.
+    await settle();
+    expect(selectAll().checked).toBe(true);
     expect(rowCheckboxes().every((box) => box.checked)).toBe(true);
-    fireEvent.click(
-      await screen.findByRole("button", { name: "Select all 40 threads that match" }),
-    );
+    expect(screen.getByRole("group", { name: "40 selected" })).toBeTruthy();
     // Acting on all of them asks first, then sends the list's filters.
     fireEvent.click(action("Mark read"));
     expect(api.callsTo("POST", "/threads/actions/matching")).toHaveLength(0);
     fireEvent.click(screen.getByRole("button", { name: "Mark read" }));
     await said();
-    expect(api.callsTo("POST", "/threads/actions/matching")[0]?.body).toMatchObject({
+    expect(api.callsTo("POST", "/threads/actions/matching")[0]?.body).toEqual({
       action: "read",
-      filters: { agent: ["builder"], unread: true, include_archived: false },
+      filters: expect.objectContaining({ agent: ["builder"], unread: true }),
       as_of: "as-of-1",
       expected: 40,
     });
     expect(actionCalls()).toHaveLength(0);
   });
 
+  it("keeps the header checkbox to the selection: mixed while some are selected, selecting all from mixed or empty, and clearing from checked", async () => {
+    renderAt("/");
+    await screen.findByText("Choose a database");
+    expect([selectAll().checked, selectAll().indeterminate]).toEqual([false, false]);
+    fireEvent.click(checkbox("Ship it"));
+    expect([selectAll().checked, selectAll().indeterminate]).toEqual([false, true]);
+    fireEvent.click(selectAll());
+    expect([selectAll().checked, selectAll().indeterminate]).toEqual([true, false]);
+    expect(rowCheckboxes().every((box) => box.checked)).toBe(true);
+    fireEvent.click(selectAll());
+    expect([selectAll().checked, selectAll().indeterminate]).toEqual([false, false]);
+    expect(selected()).toBeNull();
+    // Every thread picked one by one checks it too.
+    for (const title of ["Choose a database", "Pick a port", "Ship it"]) {
+      fireEvent.click(checkbox(title));
+    }
+    expect([selectAll().checked, selectAll().indeterminate]).toEqual([true, false]);
+    // Unselecting every thread of the whole list leaves nothing selected.
+    fireEvent.click(selectAll());
+    fireEvent.click(selectAll());
+    for (const title of ["Choose a database", "Pick a port", "Ship it"]) {
+      fireEvent.click(checkbox(title));
+    }
+    expect(selected()).toBeNull();
+    expect([selectAll().checked, selectAll().indeterminate]).toEqual([false, false]);
+  });
+
+  it("acts on the whole list through every thread that matches, asking first, though every thread is loaded", async () => {
+    renderAt("/");
+    await screen.findByText("Choose a database");
+    fireEvent.click(selectAll());
+    // The list loads again as the whole list is selected; that load is done.
+    await settle();
+    fireEvent.click(checkbox("Pick a port"));
+    fireEvent.click(action("Mark read"));
+    expect(api.callsTo("POST", "/threads/actions/matching")).toEqual([]);
+    fireEvent.click(screen.getByRole("button", { name: "Mark read" }));
+    await said();
+    expect(api.callsTo("POST", "/threads/actions/matching")[0]?.body).toMatchObject({
+      as_of: "as-of-1",
+      expected: 3,
+      except: [{ thread_id: second.id }],
+    });
+    expect(actionCalls()).toEqual([]);
+  });
+
+  it("keeps a thread unselected from the whole list as the list loads it no more, and sends it as excepted", async () => {
+    total = 40;
+    renderAt("/");
+    fireEvent.click(await screen.findByRole("checkbox", { name: /^\d+ threads?, select all$/ }));
+    fireEvent.click(checkbox("Ship it"));
+    // Loaded afresh, the page no longer reaches it.
+    threads = [first, second];
+    // The list loads again as the whole list is selected; that load is done.
+    await settle();
+    fireEvent.focus(window);
+    await waitFor(() => expect(screen.queryByText("Ship it")).toBeNull());
+    expect(screen.getByRole("group", { name: "39 selected" })).toBeTruthy();
+    expect(selectAll().indeterminate).toBe(true);
+    fireEvent.click(action("Mark read"));
+    fireEvent.click(screen.getByRole("button", { name: "Mark read" }));
+    await said();
+    expect(api.callsTo("POST", "/threads/actions/matching")[0]?.body).toMatchObject({
+      expected: 40,
+      except: [{ thread_id: third.id }],
+    });
+  });
+
+  it("neither draws checked nor counts a thread arriving after the whole list was selected, and acts as of the list selected", async () => {
+    total = 40;
+    // The list marks the thread started since the as_of a load names, and
+    // counts it.
+    api.on("GET", "/threads", (call) => {
+      const marking = call.url.searchParams.has("started_since");
+      return {
+        body: {
+          threads: threads.map((thread) =>
+            marking && thread.id === 44 ? { ...thread, started_since: true } : thread,
+          ),
+          total,
+          as_of: asOf,
+          ...(marking
+            ? { started_since_count: threads.filter((thread) => thread.id === 44).length }
+            : {}),
+        },
+      };
+    });
+    renderAt("/");
+    fireEvent.click(await screen.findByRole("checkbox", { name: /^\d+ threads?, select all$/ }));
+    const arrived = threadSummary({ id: 44, title: "Arrived since", last_seq: 1 });
+    threads = [arrived, first, second, third];
+    total = 41;
+    asOf = "as-of-2";
+    // The list loads again as the whole list is selected; that load is done.
+    await settle();
+    fireEvent.focus(window);
+    await screen.findByText("Arrived since");
+    expect(api.callsTo("GET", "/threads").at(-1)?.url.searchParams.get("started_since")).toBe(
+      "as-of-1",
+    );
+    expect(checkbox("Arrived since").checked).toBe(false);
+    expect(checkbox("Arrived since").disabled).toBe(true);
+    expect(checkbox("Choose a database").checked).toBe(true);
+    // Its row cannot be selected into the whole list as it stood.
+    fireEvent.click(checkbox("Arrived since"));
+    expect(screen.getByRole("group", { name: "40 selected" })).toBeTruthy();
+    // The list holds more than the selection now.
+    expect(selectAll().indeterminate).toBe(true);
+    fireEvent.click(action("Mark read"));
+    fireEvent.click(screen.getByRole("button", { name: "Mark read" }));
+    await said();
+    expect(api.callsTo("POST", "/threads/actions/matching")[0]?.body).toMatchObject({
+      as_of: "as-of-1",
+      expected: 40,
+    });
+  });
+
+  it("drops just the exceptions a stale answer names, and asks again before it acts", async () => {
+    total = 40;
+    let refused = false;
+    api.on("POST", "/threads/actions/matching", () => {
+      if (refused) {
+        return { body: done };
+      }
+      refused = true;
+      return failure("stale", "the filters do not keep every thread excepted", {
+        field: "except",
+        unmatched: [third.id],
+      });
+    });
+    renderAt("/");
+    fireEvent.click(await screen.findByRole("checkbox", { name: /^\d+ threads?, select all$/ }));
+    // The list loads again as the whole list is selected; that load is done.
+    await settle();
+    fireEvent.click(checkbox("Pick a port"));
+    fireEvent.click(checkbox("Ship it"));
+    fireEvent.click(action("Mark read"));
+    fireEvent.click(screen.getByRole("button", { name: "Mark read" }));
+    // Asked again, with the one dropped, and nothing sent until confirmed.
+    await screen.findByRole("button", { name: "Cancel" });
+    expect(api.callsTo("POST", "/threads/actions/matching")).toHaveLength(1);
+    expect(checkbox("Ship it").checked).toBe(true);
+    expect(checkbox("Pick a port").checked).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "Mark read" }));
+    await waitFor(() => expect(api.callsTo("POST", "/threads/actions/matching")).toHaveLength(2));
+    expect(api.callsTo("POST", "/threads/actions/matching")[1]?.body).toMatchObject({
+      except: [{ thread_id: second.id }],
+    });
+  });
+
   it("sends every thread that matches as the list stood when chosen, though it refreshed before the confirmation", async () => {
     total = 40;
     renderAt("/");
-    fireEvent.click(
-      await screen.findByRole("checkbox", { name: /^\d+ threads?, select all shown$/ }),
-    );
-    fireEvent.click(
-      await screen.findByRole("button", { name: "Select all 40 threads that match" }),
-    );
+    fireEvent.click(await screen.findByRole("checkbox", { name: /^\d+ threads?, select all$/ }));
+    // The list loads again as the whole list is selected; that load is done.
+    await settle();
     fireEvent.click(action("Mark read"));
     total = 41;
     asOf = "as-of-2";
     fireEvent.focus(window);
-    await screen.findByText(/All 41 threads that match/);
+    await screen.findByRole("checkbox", { name: "41 threads, select all" });
     fireEvent.click(screen.getByRole("button", { name: "Mark read" }));
     await said();
     expect(api.callsTo("POST", "/threads/actions/matching")[0]?.body).toMatchObject({
@@ -591,12 +763,9 @@ describe("selecting with a mouse", () => {
       });
     });
     renderAt("/");
-    fireEvent.click(
-      await screen.findByRole("checkbox", { name: /^\d+ threads?, select all shown$/ }),
-    );
-    fireEvent.click(
-      await screen.findByRole("button", { name: "Select all 40 threads that match" }),
-    );
+    fireEvent.click(await screen.findByRole("checkbox", { name: /^\d+ threads?, select all$/ }));
+    // The list loads again as the whole list is selected; that load is done.
+    await settle();
     fireEvent.click(action("Mark read"));
     const loads = api.callsTo("GET", "/threads").length;
     fireEvent.click(screen.getByRole("button", { name: "Mark read" }));
@@ -612,39 +781,417 @@ describe("selecting with a mouse", () => {
     });
   });
 
-  it("goes back to the threads shown, and from every one that matches to all shown but one unchecked", async () => {
+  it("leaves the whole list but a thread unselected, and sends that thread as excepted", async () => {
     total = 40;
     renderAt("/");
-    fireEvent.click(
-      await screen.findByRole("checkbox", { name: /^\d+ threads?, select all shown$/ }),
-    );
-    fireEvent.click(
-      await screen.findByRole("button", { name: "Select all 40 threads that match" }),
-    );
-    fireEvent.click(screen.getByRole("button", { name: "Select only the 3 shown" }));
-    expect(
-      await screen.findByRole("button", { name: "Select all 40 threads that match" }),
-    ).toBeTruthy();
-    fireEvent.click(
-      await screen.findByRole("button", { name: "Select all 40 threads that match" }),
-    );
+    fireEvent.click(await screen.findByRole("checkbox", { name: /^\d+ threads?, select all$/ }));
+    // The list loads again as the whole list is selected; that load is done.
+    await settle();
     fireEvent.click(checkbox("Ship it"));
-    expect(selectAll().indeterminate).toBe(true);
+    expect([selectAll().checked, selectAll().indeterminate]).toEqual([false, true]);
+    expect(screen.getByRole("group", { name: "39 selected" })).toBeTruthy();
+    expect([checkbox("Choose a database").checked, checkbox("Ship it").checked]).toEqual([
+      true,
+      false,
+    ]);
     fireEvent.click(action("Mark read"));
+    fireEvent.click(screen.getByRole("button", { name: "Mark read" }));
     await said();
-    expect(actionCalls()[0]?.body).toEqual({
+    expect(api.callsTo("POST", "/threads/actions/matching")[0]?.body).toMatchObject({
       action: "read",
-      threads: [through(first), through(second)],
+      expected: 40,
+      except: [{ thread_id: third.id }],
+    });
+    expect(actionCalls()).toEqual([]);
+  });
+
+  it("selects again from mixed, the excepted thread among them", async () => {
+    total = 40;
+    renderAt("/");
+    fireEvent.click(await screen.findByRole("checkbox", { name: /^\d+ threads?, select all$/ }));
+    // The list loads again as the whole list is selected; that load is done.
+    await settle();
+    fireEvent.click(checkbox("Ship it"));
+    fireEvent.click(selectAll());
+    expect([selectAll().checked, checkbox("Ship it").checked]).toEqual([true, true]);
+    fireEvent.click(action("Mark read"));
+    fireEvent.click(screen.getByRole("button", { name: "Mark read" }));
+    await said();
+    expect(api.callsTo("POST", "/threads/actions/matching")[0]?.body).not.toHaveProperty("except");
+  });
+
+  it("makes the header checkbox unavailable while the list holds more than one action takes, rows still selecting", async () => {
+    total = 501;
+    renderAt("/");
+    const box = await screen.findByRole<HTMLInputElement>("checkbox", {
+      name: /^\d+ threads?, select all$/,
+    });
+    expect(box.getAttribute("aria-disabled")).toBe("true");
+    fireEvent.click(box);
+    expect(box.checked).toBe(false);
+    expect(selected()).toBeNull();
+    // Pressed, it says why in the status line.
+    await said();
+    fireEvent.click(checkbox("Ship it"));
+    expect(screen.getByRole("group", { name: "1 selected" })).toBeTruthy();
+    expect(box.indeterminate).toBe(true);
+    // Pressed again while some are selected, it keeps its mixed mark.
+    fireEvent.click(box);
+    expect([box.checked, box.indeterminate]).toEqual([false, true]);
+    expect(screen.getByRole("group", { name: "1 selected" })).toBeTruthy();
+  });
+
+  it("asks again after a stale refusal, its Confirm ready once the list has loaded under the new pin, a thread started before it among those selected", async () => {
+    total = 40;
+    const arrived = threadSummary({ id: 44, title: "Arrived since", last_seq: 1 });
+    // Thread 44 started after the first pin, and before the second.
+    const marked = (call: { url: URL }) => call.url.searchParams.get("started_since") === "as-of-1";
+    api.on("GET", "/threads", (call) => ({
+      body: {
+        threads: (asOf === "as-of-2" ? [arrived, ...threads] : threads).map((thread) =>
+          marked(call) && thread.id === arrived.id ? { ...thread, started_since: true } : thread,
+        ),
+        total,
+        as_of: asOf,
+      },
+    }));
+    let refused = false;
+    api.on("POST", "/threads/actions/matching", () => {
+      if (refused) {
+        return { body: done };
+      }
+      refused = true;
+      total = 41;
+      asOf = "as-of-2";
+      return failure("stale", "the filters keep 41 threads, not the 40 expected", {
+        field: "expected",
+      });
+    });
+    renderAt("/");
+    fireEvent.click(await screen.findByRole("checkbox", { name: /^\d+ threads?, select all$/ }));
+    await settle();
+    fireEvent.click(action("Mark read"));
+    fireEvent.click(screen.getByRole("button", { name: "Mark read" }));
+    await screen.findByRole("button", { name: "Cancel" });
+    // Once the list has loaded under the new pin, the Confirm is ready, and
+    // the thread started before it is among those selected, as drawn.
+    await waitFor(() => expect(confirmation().getAttribute("aria-disabled")).toBeNull());
+    expect(
+      api
+        .callsTo("GET", "/threads")
+        .some((call) => call.url.searchParams.get("started_since") === "as-of-2"),
+    ).toBe(true);
+    expect([checkbox("Arrived since").checked, checkbox("Arrived since").disabled]).toEqual([
+      true,
+      false,
+    ]);
+  });
+
+  it("stays mixed while a thread unselected from the whole list is still unselected, though the list shrank to the count", async () => {
+    total = 10;
+    renderAt("/");
+    fireEvent.click(await screen.findByRole("checkbox", { name: /^\d+ threads?, select all$/ }));
+    fireEvent.click(checkbox("Ship it"));
+    expect(screen.getByRole("group", { name: "9 selected" })).toBeTruthy();
+    // The list loads again as the whole list is selected; that load is done.
+    await settle();
+    // Another tab archives a thread, so the list holds as many as are selected.
+    total = 9;
+    fireEvent.focus(window);
+    await screen.findByRole("checkbox", { name: "9 threads, select all" });
+    expect([selectAll().checked, selectAll().indeterminate]).toEqual([false, true]);
+    expect(checkbox("Ship it").checked).toBe(false);
+    // Pressed, it selects the whole list rather than clearing it.
+    fireEvent.click(selectAll());
+    expect(checkbox("Ship it").checked).toBe(true);
+    expect(selected()).not.toBeNull();
+  });
+
+  it("asks again at once after a stale refusal, its Confirm waiting while the list fails to load under the new pin", async () => {
+    total = 40;
+    api.on("GET", "/threads", (call) =>
+      call.url.searchParams.get("started_since") === "as-of-2"
+        ? failure("internal", "the list could not be read")
+        : { body: { threads, total, as_of: asOf } },
+    );
+    api.on("POST", "/threads/actions/matching", () => {
+      total = 41;
+      asOf = "as-of-2";
+      return failure("stale", "the filters keep 41 threads, not the 40 expected", {
+        field: "expected",
+      });
+    });
+    renderAt("/");
+    fireEvent.click(await screen.findByRole("checkbox", { name: /^\d+ threads?, select all$/ }));
+    await settle();
+    fireEvent.click(action("Mark read"));
+    fireEvent.click(screen.getByRole("button", { name: "Mark read" }));
+    await waitFor(() =>
+      expect(
+        api
+          .callsTo("GET", "/threads")
+          .some((call) => call.url.searchParams.get("started_since") === "as-of-2"),
+      ).toBe(true),
+    );
+    await settle();
+    // Asked again, its Confirm waits, and pressed, it sends nothing.
+    expect(screen.getByRole("button", { name: "Cancel" })).toBeTruthy();
+    expect(confirmation().getAttribute("aria-disabled")).toBe("true");
+    fireEvent.click(confirmation());
+    await settle();
+    expect(api.callsTo("POST", "/threads/actions/matching")).toHaveLength(1);
+  });
+
+  it("closes the question asked again as the selection changes while the list loads under the new pin", async () => {
+    total = 40;
+    let release = () => {};
+    api.on("GET", "/threads", (call) => {
+      const body = { body: { threads, total, as_of: asOf } };
+      return call.url.searchParams.get("started_since") === "as-of-2"
+        ? new Promise((resolve) => (release = () => resolve(body)))
+        : body;
+    });
+    api.on("POST", "/threads/actions/matching", () => {
+      total = 41;
+      asOf = "as-of-2";
+      return failure("stale", "the filters keep 41 threads, not the 40 expected", {
+        field: "expected",
+      });
+    });
+    renderAt("/");
+    fireEvent.click(await screen.findByRole("checkbox", { name: /^\d+ threads?, select all$/ }));
+    await settle();
+    fireEvent.click(action("Mark read"));
+    fireEvent.click(screen.getByRole("button", { name: "Mark read" }));
+    await screen.findByRole("button", { name: "Cancel" });
+    // While it loads, the operator unselects a thread.
+    fireEvent.click(checkbox("Ship it"));
+    expect(screen.queryByRole("button", { name: "Cancel" })).toBeNull();
+    release();
+    await settle();
+    expect(screen.queryByRole("button", { name: "Cancel" })).toBeNull();
+    expect(api.callsTo("POST", "/threads/actions/matching")).toHaveLength(1);
+  });
+
+  it("lets go of the whole list once the list holds nothing, so a thread arriving later is not taken for selected", async () => {
+    renderAt("/");
+    await screen.findByText("Choose a database");
+    fireEvent.click(selectAll());
+    fireEvent.click(checkbox("Ship it"));
+    await settle();
+    threads = [];
+    total = 0;
+    fireEvent.focus(window);
+    await screen.findByText("No threads to show.");
+    const arrived = threadSummary({ id: 44, title: "Arrived since", last_seq: 1 });
+    threads = [arrived];
+    total = 1;
+    fireEvent.focus(window);
+    await screen.findByText("Arrived since");
+    expect(selected()).toBeNull();
+    expect([selectAll().checked, selectAll().indeterminate]).toEqual([false, false]);
+  });
+
+  it("shows how many are shown only while fewer show than the list holds", async () => {
+    // More rows than the list says it holds, as while a thread that left
+    // still shows.
+    total = 2;
+    renderAt("/");
+    await screen.findByText("Choose a database");
+    expect(document.querySelector(".list-shown")).toBeNull();
+  });
+
+  it("counts no more threads holding an ask in the declining question than it acts on", async () => {
+    total = 40;
+    renderAt("/?status=open");
+    fireEvent.click(await screen.findByRole("checkbox", { name: /^\d+ threads?, select all$/ }));
+    // The list loads again as the whole list is selected; that load is done.
+    await settle();
+    // Ship it holds no ask, so all 39 left hold one.
+    fireEvent.click(checkbox("Ship it"));
+    fireEvent.click(action("Decline, mark read and archive"));
+    expect(screen.getByText(/\b39 threads of them\b/)).toBeTruthy();
+  });
+
+  it("asks again at once after a stale refusal, its Confirm waiting until the list has loaded under the new pin", async () => {
+    total = 40;
+    let release = () => {};
+    api.on("GET", "/threads", (call) => {
+      const body = { body: { threads, total, as_of: asOf } };
+      return call.url.searchParams.get("started_since") === "as-of-2"
+        ? new Promise((resolve) => (release = () => resolve(body)))
+        : body;
+    });
+    let refused = false;
+    api.on("POST", "/threads/actions/matching", () => {
+      if (refused) {
+        return { body: done };
+      }
+      refused = true;
+      total = 41;
+      asOf = "as-of-2";
+      return failure("stale", "the filters keep 41 threads, not the 40 expected", {
+        field: "expected",
+      });
+    });
+    renderAt("/");
+    fireEvent.click(await screen.findByRole("checkbox", { name: /^\d+ threads?, select all$/ }));
+    await settle();
+    fireEvent.click(action("Mark read"));
+    fireEvent.click(screen.getByRole("button", { name: "Mark read" }));
+    await waitFor(() =>
+      expect(
+        api
+          .callsTo("GET", "/threads")
+          .some((call) => call.url.searchParams.get("started_since") === "as-of-2"),
+      ).toBe(true),
+    );
+    // Asked again while the list loads under the new pin, its Confirm waits.
+    await screen.findByRole("button", { name: "Cancel" });
+    await waitFor(() => expect(confirmation().disabled).toBe(false));
+    expect(confirmation().getAttribute("aria-disabled")).toBe("true");
+    fireEvent.click(confirmation());
+    expect(api.callsTo("POST", "/threads/actions/matching")).toHaveLength(1);
+    release();
+    await waitFor(() => expect(confirmation().getAttribute("aria-disabled")).toBeNull());
+    fireEvent.click(confirmation());
+    await waitFor(() => expect(api.callsTo("POST", "/threads/actions/matching")).toHaveLength(2));
+    expect(api.callsTo("POST", "/threads/actions/matching")[1]?.body).toMatchObject({
+      as_of: "as-of-2",
+      expected: 41,
     });
   });
 
-  it("offers no selecting of every thread that matches beyond the most one action takes", async () => {
-    total = 501;
+  it("closes the question on the whole list as a thread is unselected, sending nothing for it", async () => {
     renderAt("/");
-    fireEvent.click(
-      await screen.findByRole("checkbox", { name: /^\d+ threads?, select all shown$/ }),
+    await screen.findByText("Choose a database");
+    fireEvent.click(selectAll());
+    await settle();
+    fireEvent.click(action("Mark read"));
+    expect(screen.getByRole("button", { name: "Cancel" })).toBeTruthy();
+    fireEvent.click(checkbox("Ship it"));
+    expect(screen.queryByRole("button", { name: "Cancel" })).toBeNull();
+    expect(api.callsTo("POST", "/threads/actions/matching")).toEqual([]);
+    // Asked again, it leaves the thread out.
+    fireEvent.click(action("Mark read"));
+    fireEvent.click(confirmation());
+    await said();
+    expect(api.callsTo("POST", "/threads/actions/matching")).toHaveLength(1);
+    expect(api.callsTo("POST", "/threads/actions/matching")[0]?.body).toMatchObject({
+      except: [{ thread_id: third.id }],
+    });
+  });
+
+  it("keeps the count selected as a thread leaves the whole list, so the first confirm is refused and asks again with the new count", async () => {
+    // The list counts no thread started since the as_of a load names.
+    api.on("GET", "/threads", (call) => ({
+      body: {
+        threads,
+        total,
+        as_of: asOf,
+        ...(call.url.searchParams.has("started_since") ? { started_since_count: 0 } : {}),
+      },
+    }));
+    api.on("POST", "/threads/actions/matching", (call) =>
+      (call.body as { expected: number }).expected === total
+        ? { body: done }
+        : failure("stale", `the filters keep ${total} threads, not the 3 expected`, {
+            field: "expected",
+          }),
     );
-    expect(screen.queryByRole("button", { name: /that match$/ })).toBeNull();
+    renderAt("/");
+    await screen.findByText("Choose a database");
+    fireEvent.click(selectAll());
+    await settle();
+    // Another client reads Pick a port, which leaves a list of the unread.
+    threads = [first, third];
+    total = 2;
+    asOf = "as-of-2";
+    fireEvent.focus(window);
+    await waitFor(() => expect(screen.queryByText("Pick a port")).toBeNull());
+    await settle();
+    expect(selected()?.getAttribute("aria-label")).toBe("3 selected");
+    fireEvent.click(action("Mark read"));
+    fireEvent.click(confirmation());
+    // Refused, it asks again with the list as it now stands.
+    await waitFor(() =>
+      expect(screen.getByRole("group", { name: /\ball 2 threads\b/ })).toBeTruthy(),
+    );
+    expect(api.callsTo("POST", "/threads/actions/matching")[0]?.body).toMatchObject({
+      as_of: "as-of-1",
+      expected: 3,
+    });
+    await waitFor(() => expect(confirmation().getAttribute("aria-disabled")).toBeNull());
+    fireEvent.click(confirmation());
+    await waitFor(() => expect(api.callsTo("POST", "/threads/actions/matching")).toHaveLength(2));
+    expect(api.callsTo("POST", "/threads/actions/matching")[1]?.body).toMatchObject({
+      as_of: "as-of-2",
+      expected: 2,
+    });
+  });
+
+  it("stays mixed while a thread is unselected though another selected leaves the list", async () => {
+    renderAt("/");
+    await screen.findByText("Choose a database");
+    fireEvent.click(selectAll());
+    fireEvent.click(checkbox("Choose a database"));
+    await settle();
+    // Another client reads Pick a port, which leaves a list of the unread.
+    threads = [first, third];
+    total = 2;
+    fireEvent.focus(window);
+    await waitFor(() => expect(screen.queryByText("Pick a port")).toBeNull());
+    expect([selectAll().checked, selectAll().indeterminate]).toEqual([false, true]);
+    fireEvent.click(selectAll());
+    expect(checkbox("Choose a database").checked).toBe(true);
+  });
+
+  it("turns mixed as one thread leaves and another arrives, though the list holds as many", async () => {
+    const fourth = threadSummary({ id: 44, title: "Arrived since", last_seq: 1 });
+    api.on("GET", "/threads", (call) => {
+      // Arrived after the first list, as-of-1, and before the next.
+      const marking = call.url.searchParams.get("started_since") === "as-of-1";
+      return {
+        body: {
+          threads: threads.map((thread) =>
+            marking && thread.id === fourth.id ? { ...thread, started_since: true } : thread,
+          ),
+          total,
+          as_of: asOf,
+          ...(marking
+            ? { started_since_count: threads.filter((thread) => thread.id === fourth.id).length }
+            : {}),
+        },
+      };
+    });
+    renderAt("/");
+    await screen.findByText("Choose a database");
+    fireEvent.click(selectAll());
+    await settle();
+    expect(selectAll().checked).toBe(true);
+    // Pick a port leaves, as another client reads it, and a thread arrives.
+    threads = [fourth, first, third];
+    asOf = "as-of-2";
+    fireEvent.focus(window);
+    await screen.findByText("Arrived since");
+    expect([selectAll().checked, selectAll().indeterminate]).toEqual([false, true]);
+    // Pressed, it selects the whole list afresh, the arrival among it.
+    fireEvent.click(selectAll());
+    await settle();
+    expect(selectAll().checked).toBe(true);
+    expect(checkbox("Arrived since").checked).toBe(true);
+  });
+
+  it("keeps every thread left selected as one leaves", async () => {
+    renderAt("/");
+    await screen.findByText("Choose a database");
+    fireEvent.click(selectAll());
+    await settle();
+    threads = [first, third];
+    total = 2;
+    fireEvent.focus(window);
+    await waitFor(() => expect(screen.queryByText("Pick a port")).toBeNull());
+    expect(selectAll().checked).toBe(true);
   });
 
   // holdActions holds the answers to actions on named threads until released.
@@ -861,12 +1408,9 @@ describe("selecting with a mouse", () => {
   it("returns focus to the row a key was pressed on once its question is answered and the action done", async () => {
     total = 40;
     renderAt("/");
-    fireEvent.click(
-      await screen.findByRole("checkbox", { name: /^\d+ threads?, select all shown$/ }),
-    );
-    fireEvent.click(
-      await screen.findByRole("button", { name: "Select all 40 threads that match" }),
-    );
+    fireEvent.click(await screen.findByRole("checkbox", { name: /^\d+ threads?, select all$/ }));
+    // The list loads again as the whole list is selected; that load is done.
+    await settle();
     shown("Pick a port").focus();
     fireEvent.keyDown(shown("Pick a port"), { key: "U", shiftKey: true });
     fireEvent.click(await screen.findByRole("button", { name: "Mark unread" }));
@@ -879,12 +1423,9 @@ describe("selecting with a mouse", () => {
   it("returns focus to the row a key was pressed on once its question is answered with Cancel", async () => {
     total = 40;
     renderAt("/");
-    fireEvent.click(
-      await screen.findByRole("checkbox", { name: /^\d+ threads?, select all shown$/ }),
-    );
-    fireEvent.click(
-      await screen.findByRole("button", { name: "Select all 40 threads that match" }),
-    );
+    fireEvent.click(await screen.findByRole("checkbox", { name: /^\d+ threads?, select all$/ }));
+    // The list loads again as the whole list is selected; that load is done.
+    await settle();
     shown("Pick a port").focus();
     fireEvent.keyDown(shown("Pick a port"), { key: "U", shiftKey: true });
     const cancel = await screen.findByRole("button", { name: "Cancel" });
@@ -895,6 +1436,53 @@ describe("selecting with a mouse", () => {
 });
 
 describe("selecting on a touch screen", () => {
+  it("leaves a thread started since the whole list was selected to open after a finger is held on it", async () => {
+    onTouch();
+    total = 40;
+    const arrived = threadSummary({ id: 44, title: "Arrived since", last_seq: 1 });
+    api.on("GET", `/t/${arrived.id}`, { body: threadAnswer(arrived, [message(1)]) });
+    api.on("GET", "/threads", (call) => ({
+      body: {
+        threads: [arrived, ...threads].map((thread) =>
+          call.url.searchParams.has("started_since") && thread.id === arrived.id
+            ? { ...thread, started_since: true }
+            : thread,
+        ),
+        total,
+        as_of: asOf,
+      },
+    }));
+    renderAt("/");
+    fireEvent.click(await screen.findByRole("checkbox", { name: /^\d+ threads?, select all$/ }));
+    await waitFor(() => expect(checkbox("Arrived since").disabled).toBe(true));
+    await press(shown("Arrived since"));
+    fireEvent.click(shown("Arrived since"));
+    expect(window.location.pathname).toBe(`/t/${arrived.id}`);
+  });
+
+  it("opens a thread started since the whole list was selected on a tap, rather than selecting it", async () => {
+    onTouch();
+    total = 40;
+    const arrived = threadSummary({ id: 44, title: "Arrived since", last_seq: 1 });
+    api.on("GET", `/t/${arrived.id}`, { body: threadAnswer(arrived, [message(1)]) });
+    api.on("GET", "/threads", (call) => ({
+      body: {
+        threads: [arrived, ...threads].map((thread) =>
+          call.url.searchParams.has("started_since") && thread.id === arrived.id
+            ? { ...thread, started_since: true }
+            : thread,
+        ),
+        total,
+        as_of: asOf,
+      },
+    }));
+    renderAt("/");
+    fireEvent.click(await screen.findByRole("checkbox", { name: /^\d+ threads?, select all$/ }));
+    await waitFor(() => expect(checkbox("Arrived since").disabled).toBe(true));
+    fireEvent.click(shown("Arrived since"));
+    expect(window.location.pathname).toBe(`/t/${arrived.id}`);
+  });
+
   it("selects a row held down, then a tap selects or unselects in place of opening", async () => {
     onTouch();
     renderAt("/");

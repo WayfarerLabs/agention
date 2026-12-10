@@ -1,19 +1,28 @@
-// Selecting threads in the list and acting on them together, in Chromium
-// against the real server, on a server of these tests' own: with a mouse, a
-// checkbox beside each row and the header's, the bar marking the threads
-// read, beside a thread too, and declining their asks before archiving them,
-// which the agent reads; on a phone, holding a row down to select it, a tap
-// selecting another in place of opening it, and the bar fitting the
-// screen as it archives them; and the focus ring around a whole row, beside
-// its checkbox and its pull request, which j and k bring into view whole,
-// below the header a grouped list keeps at its top; the bars at the foot of
-// the list and of a thread's page; and, while typing, a press in the Send row
-// landing on the first try.
+// Selecting threads in the list and acting on them together, in Chromium against the real server,
+// on a server of these tests' own: with a mouse, a checkbox beside each row and the header's, the
+// bar marking the threads read, beside a thread too, and declining their asks before archiving
+// them, which the agent reads; the header checkbox unavailable while the list holds more than one
+// action takes; the whole list selected with a session folded before it loads, one thread
+// unselected, and every other marked read; on a phone, holding a row down to select it, a tap
+// selecting another in place of opening it, and the bar fitting the screen as it archives them;
+// and the focus ring around a whole row, beside its checkbox and its pull request, which j and k
+// bring into view whole, below the header a grouped list keeps at its top; the bars at the foot of
+// the list and of a thread's page; and, while typing, a press in the Send row landing on the first
+// try.
 import type { BrowserContext, CDPSession, Locator, Page } from "@playwright/test";
-import type { ThreadGetResult, WriteResult } from "@wayfarerlabs/agention-api";
-import type { Agent } from "./agent.ts";
+import type { PublicKey, ThreadGetResult, WriteResult } from "@wayfarerlabs/agention-api";
+import { registrationCode } from "@wayfarerlabs/agention-api/registration-code";
+import { Agent } from "./agent.ts";
 import { signIn, threads } from "./files.ts";
-import { expect, resize, rowHoldsStill, test, totalAtRight } from "./fixtures.ts";
+import {
+  type Agention,
+  approve,
+  expect,
+  resize,
+  rowHoldsStill,
+  test,
+  totalAtRight,
+} from "./fixtures.ts";
 
 test.describe.configure({ mode: "serial" });
 
@@ -21,6 +30,7 @@ let context: BrowserContext;
 let page: Page;
 let agent: Agent;
 let cdp: CDPSession;
+let server: Agention;
 const problems: string[] = [];
 
 // startThread starts a thread as the agent, with asks if given.
@@ -35,6 +45,7 @@ async function startThread(request: string, title: string, asks: string[] = []) 
 }
 
 test.beforeAll(async ({ browser, selectionServer }) => {
+  server = selectionServer;
   ({ context, page, agent } = await signIn(browser, selectionServer));
   page.on("console", (message) => {
     if (message.type() === "error") {
@@ -118,10 +129,10 @@ test("with a mouse, checkboxes select threads, beside a thread too, and the bar 
   await expect(selected()).toBeHidden();
   await expect(checkboxOf(2, "Ports")).not.toBeChecked();
 
-  // With every thread shown selected while more match, as the list's
-  // answers are made to say until the page next loads, the offer to select
-  // them all takes the line beneath, and the count stays level with Select
-  // all.
+  // With more threads than one action takes, as the list's answers are made
+  // to say until the page next loads, the header checkbox selects nothing
+  // and says why, while rows still select, and the count, with how many are
+  // shown beside it, stays at the right end of the chips' row.
   await page.goto("/");
   await page.evaluate(() => {
     const original = window.fetch.bind(window);
@@ -132,7 +143,7 @@ test("with a mouse, checkboxes select threads, beside a thread too, and the bar 
         return response;
       }
       const answer = (await response.json()) as { total: number };
-      return new Response(JSON.stringify({ ...answer, total: answer.total + 40 }), {
+      return new Response(JSON.stringify({ ...answer, total: answer.total + 600 }), {
         status: response.status,
         headers: response.headers,
       });
@@ -140,21 +151,30 @@ test("with a mouse, checkboxes select threads, beside a thread too, and the bar 
   });
   await page.getByRole("combobox", { name: "Sort" }).selectOption("Created");
   await expect(page).toHaveURL(/sort=created/);
-  await page.getByRole("checkbox", { name: /^\d+ threads?, select all shown$/ }).check();
-  const offer = page.locator(".select-banner p");
-  await expect(offer).toBeVisible();
+  const tooMany = page.getByRole("checkbox", { name: /^\d+ threads?, select all$/ });
+  await expect(tooMany).toHaveAttribute("aria-disabled", "true");
+  await expect(page.locator("label.select-all")).toHaveAttribute("title", /.+/);
+  // Described by why, and by how many are shown.
+  await expect(tooMany).toHaveAccessibleDescription(/shown/);
+  // Playwright waits for an aria-disabled control to be enabled, so the
+  // press is forced, as a person's goes through.
+  await tooMany.click({ force: true });
+  await expect(tooMany).not.toBeChecked();
+  await expect(selected()).toBeHidden();
+  await expect(page.locator(".select-all .list-shown")).toBeVisible();
   await totalAtRight(page.locator(".filter-row"), page.locator(".select-all"));
-  const [all, below] = await Promise.all([
-    page.locator(".select-all").boundingBox(),
-    offer.boundingBox(),
-  ]);
-  expect(below?.y ?? 0).toBeGreaterThanOrEqual((all?.y ?? 0) + (all?.height ?? 0));
+  await checkboxOf(1, "Notes").check();
+  await expect(page.getByRole("group", { name: "1 selected" })).toBeVisible();
 
   // The header checkbox selects every thread; declining asks first.
   await page.goto("/");
-  await page.getByRole("checkbox", { name: /^\d+ threads?, select all shown$/ }).check();
+  await page.getByRole("checkbox", { name: /^\d+ threads?, select all$/ }).check();
   await selected().getByRole("button", { name: "Decline, mark read and archive" }).click();
-  await page.getByRole("button", { name: "Decline, mark read and archive" }).click();
+  // Its Confirm waits until the list has loaded under the selection.
+  await page
+    .locator(".bar-confirm")
+    .getByRole("button", { name: "Decline, mark read and archive" })
+    .click();
   await expect(page.getByText("No threads to show.")).toBeVisible();
   const read = await agent.send<ThreadGetResult>("GET", "/t/2");
   expect(read.body.messages.at(-1)).toMatchObject({
@@ -166,7 +186,7 @@ test("with a mouse, checkboxes select threads, beside a thread too, and the bar 
   });
 });
 
-test("on a phone, the header checkbox shows with nothing selected, labelled with the count, and selects every thread shown; holding a row selects it, a tap selects another, and the bar's actions fit as they archive them", async () => {
+test("on a phone, the header checkbox shows with nothing selected, labelled with the count, and selects the whole list; holding a row selects it, a tap selects another, and the bar's actions fit as they archive them", async () => {
   await startThread("select-4", "Phone one");
   await startThread("select-5", "Phone two");
   const wide = page.viewportSize() ?? { width: 1280, height: 800 };
@@ -179,7 +199,7 @@ test("on a phone, the header checkbox shows with nothing selected, labelled with
     // The header checkbox, labelled with the count, ends the row above the
     // list's first thread, taking no row of its own, and selects every
     // thread shown, each row then showing its checkbox, until it is cleared.
-    const selectAll = page.getByRole("checkbox", { name: /^\d+ threads?, select all shown$/ });
+    const selectAll = page.getByRole("checkbox", { name: /^\d+ threads?, select all$/ });
     const row = page.locator(".filter-row");
     await totalAtRight(row, row.locator(".select-all"));
     await selectAll.check();
@@ -287,9 +307,7 @@ test("on a phone, down to the narrowest, the list's bar holds its buttons on one
     const markAll = listBar().getByRole("button", { name: "Mark all read" });
     await markAll.click();
     await expect(markAll).toBeDisabled();
-    await expect(
-      page.getByRole("checkbox", { name: /^\d+ threads?, select all shown$/ }),
-    ).toBeFocused();
+    await expect(page.getByRole("checkbox", { name: /^\d+ threads?, select all$/ })).toBeFocused();
     expect(Math.abs((await topOf()) - stood)).toBeLessThan(2);
 
     for (const width of [390, 320]) {
@@ -726,6 +744,69 @@ test("pressing Send while typing in an ask's box sends the answer at the first p
   } finally {
     await resize(page, wide);
   }
+});
+
+test("the header checkbox selects the whole list, a folded session's threads not yet loaded among them, and unselecting one acts on all but that one", async () => {
+  // Two sessions of an agent of this test's own, which the list is
+  // filtered to: sorter/folded, folded before it ever loads its threads, and
+  // sorter/open.
+  const register = async (session: string) => {
+    const key = new Agent(server);
+    await key.send("POST", "/registrations", { agent: "sorter", session });
+    await approve(page, registrationCode(key.publicKey as PublicKey));
+    return key;
+  };
+  const folded = await register("folded");
+  const open = await register("open");
+  const start = async (as: Agent, session: string, title: string) => {
+    const answer = await as.send("POST", `/s/sorter/${session}/threads`, {
+      request_id: `sorter-${title.replaceAll(" ", "-")}`,
+      title,
+      text: "Have a look.",
+    });
+    expect(answer.status, JSON.stringify(answer.body)).toBe(200);
+  };
+  for (const title of ["Folded one", "Folded two", "Folded three"]) {
+    await start(folded, "folded", title);
+  }
+  await start(open, "open", "Open one");
+  await start(open, "open", "Open two");
+  await page.evaluate(() =>
+    window.localStorage.setItem(
+      "agention.collapsed-groups.session",
+      JSON.stringify({ all: "folded", except: ["session:sorter/open"] }),
+    ),
+  );
+  await page.goto("/?agent=sorter&group=session");
+  await expect(rowOf("Open two")).toBeVisible();
+  const foldedButton = page.getByRole("button", { name: "Agent sorter Session folded" });
+  const foldedHead = page.locator(".group-head").filter({ has: foldedButton });
+  await expect(foldedButton).toHaveAttribute("aria-expanded", "false");
+  const selectAll = page.getByRole("checkbox", { name: "5 threads, select all" });
+  await expect(page.locator(".select-all .list-shown")).toHaveText("2 shown");
+  await selectAll.check();
+  await expect(page.getByRole("group", { name: "5 selected" })).toBeVisible();
+  await expect(foldedHead.locator(".roll-up-selected")).toHaveText("3 selected");
+  // Unselecting one leaves all but that one, the folded session's threads
+  // among them.
+  await rowOf("Open one").locator("input.row-select").uncheck();
+  await expect(page.getByRole("group", { name: "4 selected" })).toBeVisible();
+  expect(await selectAll.evaluate((box) => (box as HTMLInputElement).indeterminate)).toBe(true);
+  const acted = page.waitForRequest(
+    (request) =>
+      request.url().endsWith("/api/web/threads/actions/matching") && request.method() === "POST",
+  );
+  await selected().getByRole("button", { name: "Mark read", exact: true }).click();
+  await page
+    .locator(".bar-confirm")
+    .getByRole("button", { name: "Mark read", exact: true })
+    .click();
+  expect((await acted).postDataJSON()).toMatchObject({ expected: 5, except: [{}] });
+  await expect(page.getByRole("group", { name: / selected$/ })).toBeHidden();
+  // Exactly the thread unselected is still unread.
+  await page.goto("/?agent=sorter&unread=true");
+  await expect(page.locator("ul.threads > li")).toHaveCount(1);
+  await expect(rowOf("Open one")).toBeVisible();
 });
 
 test("the pages ran without a console error or a page error", () => {

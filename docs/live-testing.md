@@ -213,73 +213,74 @@ disagreement is the finding.
   grouping with roll-ups, by session group, by session, by topic and by agent, each header's label
   and marks adding their filters to the list and its bar folding but on a link; selecting threads in
   the list: a row's checkbox with a mouse and a row held down then tapped by touch, `x`, `I` and `U`
-  on the current row and on what is selected, the header checkbox leaving out the rows under a
-  folded header, the banner selecting every thread that matches and going back, the selection's
-  actions on both, the bar at the list's foot, one bar in both states: with nothing selected its
-  caption of how many are shown and of what the last action did, Archive all read and Mark all read
-  in fixed places, each dimmed in place while it cannot act, and focus going to Select all once the
-  button pressed has nothing more to do; with a selection Clear, Read, Unread, Archive, and Decline
-  on one row at 320 pixels across, Decline dimmed with no open ask selected; clearing the last row
-  and a row focused with `j`, on a phone and beside a thread, and resting at the end of the list
-  while its search field has focus; the decline question with its counts and Cancel, Escape, and
-  Clear, the selection kept through a refresh, and threads arriving since the list loaded left as
-  they were, beside a thread and on a phone; beside a thread, the list's pane and its bar within the
-  screen before the page scrolls; the thread page's bar, Threads, Above, Below, and Archive all on
-  one row at 320 pixels across, as the only such controls on the page, Archive all dimmed while an
-  ask is open to you and saying why when pressed or on `e`, the Send row above the bar while the
-  composer is on screen, the bar resting under the composer while a box on the page has focus and on
-  a screen under 30rem tall, and a message focused from the keyboard clear of both; the thread
-  page's numbered asks answered several at once, a message's details, replacements, mark unread from
-  a message, by its option and with `U`, archive through a message, with the divider after what it
-  archived once unfolded, and archive all, going where Auto-advance says, the thread that was above
-  it, the one below or the list, and Thread above and Thread below, with `[` and `]`, through the
-  list the thread returns to, alike beside the list and on a phone, from the list, by its address
-  and after a reload, following the thread when its own answers and replies move it in the list, a
-  thread read out of a list kept to the unread, grouped or not, keeping its place there, a held key
-  acting once, Send held while the page moves, and back to the list, which says so, at its end; Send
-  and what answers it kept on a short screen while writing, After sending's pick list, back to the
-  list, staying, and the threads above and below, each alone and with its checkbox on, archiving
-  first, refused while an ask stays open, the two on one line with Send, Attach, and Dictate on a
-  phone, whose own picker says what each choice does, and a pick list's caret and a checkbox's box
-  telling them from buttons, in the lists' heads too; the compact sizes with a mouse and the full
-  ones by touch, a touchscreen laptop among them; the Threads tab side by side at a desktop's width,
-  filling it, the list kept as chosen beside each thread opened, the open thread's row marked, Back
-  from thread to thread, focus back on the row left, and one at a time below that width; stranded's
-  reasons, in the warning's color in both tabs; the sessions view, its group and agent folds and
-  session rows with what each session reports, when it was last seen and whether it is quiet, how
-  old its status is, its open asks in the thread list's words and its threads' roll-up, the links
-  from a row, an agent and a group, their names and every chip standing for threads among them, to
-  the thread list filtered to them, folding nothing, and from a row's and an agent's stranded flag
-  to their stranded threads, a row opening its session and reading its log, a session whose bridge
-  speaks an older general API version than the server's marked with a warning on its row and its
-  agent's header, and one whose bridge the server refuses, too old (a plugin from before the general
-  API among them) or too new, marked with an error there and counted on the Sessions tab, each said
-  in full only once the session is open, while it runs and holds a credential, and none of it once
-  it has stopped, is revoked or registers with a bridge the server speaks, the general API's
-  sessions read saying the same in `bridge_version` and `problems` and its attention counts in
-  `refused_bridges` and `failing_sessions`, a refused call's answer unchanged and its last seen
-  unmoved, the Sessions tab's count of registrations waiting falling as they are approved or
-  rejected, their rows atop the agents while any do, the Threads tab's count of unread threads
-  falling as they are read or archived, and the folds kept, on a phone's width too; the operator's
-  session groups and tags: a session's group and an agent's and a session's tags picked from their
-  options, each pick applied at once, by pointer and by the keys, the pickers beside the menu on a
-  wide screen and as a sheet on a phone, the chips that show them in their colors in both color
-  schemes, and Settings' groups and tags, with create, rename, its refusal of a name another group
-  or tag has, recolor, removal, asked first, and the groups' order by their buttons and by dragging,
-  followed by the sessions view; saved views: the list's **Saved views** first in its head, named
-  with the views current, its sheet from the bottom on a phone and as a panel side by side, a view
-  saved, opened in another browser to the same list, its link, Back and a reload behaving as the
-  address's, current with its filters chosen in another order, replaced only once asked, and `g v`
-  opening the sheet from a thread, from Sessions and from Settings, on a phone and side by side;
-  Settings' saved views, with rename, its refusal of a name another view has, and removal, asked
-  first; and a view naming a renamed tag still keeping its threads, and one naming a removed group
-  or tag showing the chip as removed with the list kept narrow; the sessions view's arrangement,
-  grouped by group, by agent and by session, sorted alphabetically, by registration time and
-  manually, each way, no group last, its groups moved in the manual order by their buttons and by
-  dragging, and the arrangement kept in the address through a reload, Back and a shared link; a
-  thread the operator starts there, with the warning for a session not there to see it, and the
-  agent's reply in it; registration approval, with a group and tags picked, rejection, and
-  revocation of its credential from a session's options; diagrams, drawn in light and dark, with
+  on the current row and on what is selected, the header checkbox selecting the whole list, rows
+  under a folded header and not yet loaded among them, its mixed state, a folded header's count of
+  the threads selected under it, unselecting one thread of the whole list, and the checkbox
+  unavailable past 500, the selection's actions on both, the bar at the list's foot, one bar in both
+  states: with nothing selected its caption of how many are shown and of what the last action did,
+  Archive all read and Mark all read in fixed places, each dimmed in place while it cannot act, and
+  focus going to Select all once the button pressed has nothing more to do; with a selection Clear,
+  Read, Unread, Archive, and Decline on one row at 320 pixels across, Decline dimmed with no open
+  ask selected; clearing the last row and a row focused with `j`, on a phone and beside a thread,
+  and resting at the end of the list while its search field has focus; the decline question with its
+  counts and Cancel, Escape, and Clear, the selection kept through a refresh, and threads arriving
+  since the list loaded left as they were, beside a thread and on a phone; beside a thread, the
+  list's pane and its bar within the screen before the page scrolls; the thread page's bar, Threads,
+  Above, Below, and Archive all on one row at 320 pixels across, as the only such controls on the
+  page, Archive all dimmed while an ask is open to you and saying why when pressed or on `e`, the
+  Send row above the bar while the composer is on screen, the bar resting under the composer while a
+  box on the page has focus and on a screen under 30rem tall, and a message focused from the
+  keyboard clear of both; the thread page's numbered asks answered several at once, a message's
+  details, replacements, mark unread from a message, by its option and with `U`, archive through a
+  message, with the divider after what it archived once unfolded, and archive all, going where
+  Auto-advance says, the thread that was above it, the one below or the list, and Thread above and
+  Thread below, with `[` and `]`, through the list the thread returns to, alike beside the list and
+  on a phone, from the list, by its address and after a reload, following the thread when its own
+  answers and replies move it in the list, a thread read out of a list kept to the unread, grouped
+  or not, keeping its place there, a held key acting once, Send held while the page moves, and back
+  to the list, which says so, at its end; Send and what answers it kept on a short screen while
+  writing, After sending's pick list, back to the list, staying, and the threads above and below,
+  each alone and with its checkbox on, archiving first, refused while an ask stays open, the two on
+  one line with Send, Attach, and Dictate on a phone, whose own picker says what each choice does,
+  and a pick list's caret and a checkbox's box telling them from buttons, in the lists' heads too;
+  the compact sizes with a mouse and the full ones by touch, a touchscreen laptop among them; the
+  Threads tab side by side at a desktop's width, filling it, the list kept as chosen beside each
+  thread opened, the open thread's row marked, Back from thread to thread, focus back on the row
+  left, and one at a time below that width; stranded's reasons, in the warning's color in both tabs;
+  the sessions view, its group and agent folds and session rows with what each session reports, when
+  it was last seen and whether it is quiet, how old its status is, its open asks in the thread
+  list's words and its threads' roll-up, the links from a row, an agent and a group, their names and
+  every chip standing for threads among them, to the thread list filtered to them, folding nothing,
+  and from a row's and an agent's stranded flag to their stranded threads, a row opening its session
+  and reading its log, a session whose bridge speaks an older general API version than the server's
+  marked with a warning on its row and its agent's header, and one whose bridge the server refuses,
+  too old (a plugin from before the general API among them) or too new, marked with an error there
+  and counted on the Sessions tab, each said in full only once the session is open, while it runs
+  and holds a credential, and none of it once it has stopped, is revoked or registers with a bridge
+  the server speaks, the general API's sessions read saying the same in `bridge_version` and
+  `problems` and its attention counts in `refused_bridges` and `failing_sessions`, a refused call's
+  answer unchanged and its last seen unmoved, the Sessions tab's count of registrations waiting
+  falling as they are approved or rejected, their rows atop the agents while any do, the Threads
+  tab's count of unread threads falling as they are read or archived, and the folds kept, on a
+  phone's width too; the operator's session groups and tags: a session's group and an agent's and a
+  session's tags picked from their options, each pick applied at once, by pointer and by the keys,
+  the pickers beside the menu on a wide screen and as a sheet on a phone, the chips that show them
+  in their colors in both color schemes, and Settings' groups and tags, with create, rename, its
+  refusal of a name another group or tag has, recolor, removal, asked first, and the groups' order
+  by their buttons and by dragging, followed by the sessions view; saved views: the list's **Saved
+  views** first in its head, named with the views current, its sheet from the bottom on a phone and
+  as a panel side by side, a view saved, opened in another browser to the same list, its link, Back
+  and a reload behaving as the address's, current with its filters chosen in another order, replaced
+  only once asked, and `g v` opening the sheet from a thread, from Sessions and from Settings, on a
+  phone and side by side; Settings' saved views, with rename, its refusal of a name another view
+  has, and removal, asked first; and a view naming a renamed tag still keeping its threads, and one
+  naming a removed group or tag showing the chip as removed with the list kept narrow; the sessions
+  view's arrangement, grouped by group, by agent and by session, sorted alphabetically, by
+  registration time and manually, each way, no group last, its groups moved in the manual order by
+  their buttons and by dragging, and the arrangement kept in the address through a reload, Back and
+  a shared link; a thread the operator starts there, with the warning for a session not there to see
+  it, and the agent's reply in it; registration approval, with a group and tags picked, rejection,
+  and revocation of its credential from a session's options; diagrams, drawn in light and dark, with
   their Source toggle, their fallback, and the viewer's gestures, buttons and keys, on a phone's
   width too; Settings in sections, listed beside the open one on a wide screen and listed first on a
   phone with each section's way back, with `/passkeys` leading to Passkeys; API keys: one created

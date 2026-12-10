@@ -1,5 +1,6 @@
 import {
   maxActionThreads,
+  scheduleTestInput,
   type ThreadAction,
   threadFilters,
   threadsQuery,
@@ -7,6 +8,7 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "../errors.ts";
 import { type Agent, Fixture, unusedThreadId } from "./test-fixture.ts";
+import { deliverDueTests, scheduleTest } from "./test-messages.ts";
 import { actOnMatchingThreads, actOnThreads } from "./thread-actions.ts";
 import { asOf, listThreads } from "./thread-lists.ts";
 
@@ -39,7 +41,7 @@ const act = (action: ThreadAction, threads: ReturnType<typeof shown>[]) =>
 const actMatching = (
   action: ThreadAction,
   filters: Record<string, unknown> = {},
-  read: { as_of?: string; expected?: number } = {},
+  read: { as_of?: string; expected?: number; except?: { thread_id: number }[] } = {},
 ) =>
   actOnMatchingThreads(fixture.store, fixture.operator, {
     action,
@@ -48,6 +50,7 @@ const actMatching = (
     expected:
       read.expected ??
       listThreads(fixture.store, fixture.operator, threadsQuery.parse(filters)).total,
+    ...(read.except === undefined ? {} : { except: read.except }),
   });
 
 // The operator's list, by agent and thread number, given its query as its
@@ -70,12 +73,20 @@ function declinedAsks(number: number, of: Agent = agent): number[] {
     );
 }
 
-function failure(fn: () => unknown): { code: string; field: string | undefined } {
+function failure(fn: () => unknown): {
+  code: string;
+  field: string | undefined;
+  unmatched?: number[];
+} {
   try {
     fn();
   } catch (error) {
     if (error instanceof ApiError) {
-      return { code: error.code, field: error.field };
+      return {
+        code: error.code,
+        field: error.field,
+        ...(error.unmatched === undefined ? {} : { unmatched: error.unmatched }),
+      };
     }
     throw error;
   }
@@ -323,11 +334,97 @@ describe("acting on the threads the filters keep", () => {
     expect(listed()).toEqual([]);
   });
 
+  it("leaves out the threads excepted, expecting every thread the filters keep", () => {
+    fixture.createThread(agent);
+    fixture.createThread(agent);
+    fixture.createThread(other);
+    // Three threads match; the one excepted is counted in expected and left
+    // as it was.
+    expect(actMatching("read_and_archive", {}, { except: [named(2)] })).toEqual({
+      acted: [named(1), named(1, other)],
+      declined: [],
+      kept: [],
+    });
+    expect(listed()).toEqual(["builder/2"]);
+    expect(unreadOf(2)).toBe(1);
+    // Expecting only those acted on, as if the excepted were not counted, is
+    // refused.
+    fixture.createThread(agent);
+    expect(failure(() => actMatching("read", {}, { expected: 1, except: [named(2)] }))).toEqual({
+      code: "stale",
+      field: "expected",
+    });
+    // Excepting every thread that matches acts on none.
+    expect(actMatching("read", {}, { except: [named(2), named(3)] }).acted).toEqual([]);
+    expect([unreadOf(2), unreadOf(3)]).toEqual([1, 1]);
+  });
+
+  it("is refused as stale, acting on none, naming each thread excepted the filters no longer keep", () => {
+    fixture.createThread(agent);
+    fixture.createThread(agent);
+    fixture.createThread(agent);
+    act("read", [shown(3, 1)]);
+    // The list kept to the unread holds threads 1 and 2, and both are
+    // excepted.
+    const unread = { unread: true };
+    const asRead = { as_of: asOf(fixture.db), expected: 2, except: [named(1), named(2)] };
+    expect(listed({ unread: "true" })).toEqual(["builder/2", "builder/1"]);
+    // Elsewhere, thread 2 is read and thread 3 marked unread, so as many
+    // match as expected, but not one of those excepted.
+    act("read", [shown(2, 1)]);
+    act("unread", [shown(3, 1)]);
+    expect(failure(() => actMatching("read", unread, asRead))).toEqual({
+      code: "stale",
+      field: "except",
+      unmatched: [target(2).id],
+    });
+    expect([unreadOf(1), unreadOf(3)]).toEqual([1, 1]);
+    // Named first, ahead of a count that no longer holds either.
+    act("read", [shown(3, 1)]);
+    expect(failure(() => actMatching("read", unread, asRead))).toMatchObject({
+      field: "except",
+      unmatched: [target(2).id],
+    });
+    // Leaving it out, as of a list read again, acts.
+    expect(actMatching("read", unread, { except: [named(1)] }).acted).toEqual([]);
+  });
+
+  it("answers an excepted thread out of the caller's reach as it answers one that does not exist", () => {
+    fixture.createThread(agent);
+    // A test thread, which only its own session ever sees.
+    const scheduled = scheduleTest(
+      fixture.store,
+      agent.identity,
+      agent.target,
+      scheduleTestInput.parse({ delay_seconds: 0 }),
+    );
+    deliverDueTests(fixture.store, () => undefined);
+    const refusal = (id: number) =>
+      failure(() => actMatching("read", {}, { except: [{ thread_id: id }] }));
+    expect(refusal(scheduled.thread_id)).toEqual({
+      code: "stale",
+      field: "except",
+      unmatched: [scheduled.thread_id],
+    });
+    expect(refusal(unusedThreadId)).toEqual({
+      code: "stale",
+      field: "except",
+      unmatched: [unusedThreadId],
+    });
+    expect(unreadOf(1)).toBe(1);
+  });
+
   it(`is refused, acting on none, when the filters keep more than ${maxActionThreads} threads`, () => {
     for (let count = 0; count <= maxActionThreads; count++) {
       fixture.createThread(agent);
     }
     expect(failure(() => actMatching("read"))).toEqual({
+      code: "invalid_input",
+      field: "filters",
+    });
+    expect(listed({ unread: "true", limit: "1" })).toHaveLength(1);
+    // Excepting some leaves the filters keeping as many, so it is refused too.
+    expect(failure(() => actMatching("read", {}, { except: [named(1), named(2)] }))).toEqual({
       code: "invalid_input",
       field: "filters",
     });
