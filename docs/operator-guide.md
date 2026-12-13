@@ -124,7 +124,7 @@ agention serve --data ~/.local/share/agention --origin https://agention.example.
 | `--audit-group NAME`       | Share `--audit-dir` with a group, for a collector that runs as its own user                                              |
 | `--audit-keep-days N`      | The renamed audit files to keep, 1 to 3,650, or 0 to keep every one, as by default                                       |
 | `--audit-otlp URL`         | Deliver the audit log over OTLP to `URL`, a collector's or a vendor's logs URL                                           |
-| `--audit-retention-days N` | Days, 1 to 36,500, to keep audit events, or 0 to keep them forever; 365 by default; wins over Settings                   |
+| `--audit-retention-days N` | Days, 1 to 36,500, to keep audit events, or 0 to keep them forever; 30 by default; wins over Settings                    |
 
 [Giving it an HTTPS origin](#giving-it-an-https-origin) says when to set `--listen` and the TLS
 options. Three optional environment variables
@@ -1043,7 +1043,7 @@ when the server starts again:
 | `--audit-group NAME`       | Shares `--audit-dir`'s directory and files with group `NAME`, for a collector that runs as its own user ([below](#a-collector-that-runs-as-its-own-user))                                                                                         |
 | `--audit-keep-days N`      | How many renamed files `--audit-dir` keeps, 1 to 3,650, the oldest beyond that removed; or 0 to keep every one, as by default ([Retention](#retention))                                                                                           |
 | `--audit-otlp URL`         | Sends each event as an OpenTelemetry log record to `URL`, over OTLP/HTTP with JSON, such as an OpenTelemetry Collector's `http://127.0.0.1:4318/v1/logs` ([Sending over OTLP](#sending-over-otlp))                                                |
-| `--audit-retention-days N` | How long the database keeps events, 1 to 36,500 days, or 0 to keep them forever. Left out, the number saved in Settings, else 365 ([Retention](#retention))                                                                                       |
+| `--audit-retention-days N` | How long the database keeps events, 1 to 36,500 days, or 0 to keep them forever. Left out, the number saved in Settings, else 30 ([Retention](#retention))                                                                                        |
 
 `--audit-dir` makes the directory, and any missing directory above it, readable only by you, mode
 0700, with files of mode 0600, as the data directory is
@@ -1312,7 +1312,7 @@ and when, never what was written.
 
 ### Retention
 
-Two windows set what the log keeps. How many days the database keeps events, 365 by default, is
+Two windows set what the log keeps. How many days the database keeps events, 30 by default, is
 `--audit-retention-days` when you give it, else what you saved in Settings, else the default; the
 option wins, and Settings shows the window as set there and cannot change it, so give the option to
 keep the window out of the browser's reach. How many renamed daily files `--audit-dir` keeps, every
@@ -1320,9 +1320,16 @@ one by default, is `--audit-keep-days` alone, which Settings shows but never cha
 everything.
 
 The database removes events older than its window, oldest first, and only once every sink has
-received them; with no sink, by age alone. It checks as the server starts and every 10 minutes
-after, reading the window then, so a change saved in Settings applies within 10 minutes, with no
-restart.
+received them. It checks as the server starts and every 10 minutes after, reading the window then,
+so a change saved in Settings applies within 10 minutes, with no restart.
+
+With no sink, nothing else holds a copy of what it removes, so it removes nothing until the web UI's
+warning has shown for 5 days, and then removes by age as usual. The warning stands at the top of
+every view while no sink is set up and the oldest event is within 5 days of passing the window, or
+already past it. A shorter window, or a sink forgotten, starts the 5 days again, and dismissing the
+warning changes nothing. So history past a new or shorter window is warned of at once and removed
+about 5 days later; set up a sink before then and it receives it all first, or save a longer window
+in Settings.
 
 Every renamed file is kept unless you give `--audit-keep-days`, and they grow on the audit
 directory's disk by about as much as the log records each day; have a collector carry them off and
@@ -1335,9 +1342,9 @@ but shortens it only while a sink is set up and holds its place in the log, so t
 only events that sink received. To shorten it with no sink, give the option.
 
 A window saved shorter while a sink was set up stays in effect if that sink is later forgotten
-(below). Events recorded from then on are removed once they pass that window, delivered nowhere. The
-web UI warns of that from 5 days before, which under a window of 5 days or less is no real lead, so
-lengthen the window in Settings before forgetting your last sink.
+(below). Events recorded from then on are removed once they pass that window, delivered nowhere,
+after the web UI has warned of them for 5 days, so lengthen the window in Settings before forgetting
+your last sink.
 
 A sink you stop giving `serve` keeps its place in the database, so that one start without its option
 cannot let retention remove what it never received. The server names it on standard error as it
@@ -1349,13 +1356,13 @@ agention audit forget-sink --data ~/.local/share/agention file
 ```
 
 Its `KIND` is `stdout`, `file`, or `otlp`. Forgetting a sink records an event of its own. Forgetting
-the last one, with a window saved in Settings, says on standard error that the database now removes
-events past that window that no sink received. Forgetting one that a running server still delivers
-to stops that sink at its next delivery, which goes out first, saying so on standard error, until
-the server starts again and gives it a new place. A sink's place is kept by its kind, so giving
-`--audit-dir` another directory, or `--audit-otlp` another URL, carries on where the old one
-stopped. To give a sink every event the database still holds instead, stop the server, forget the
-sink, and start the server again.
+the last one says on standard error that the database now removes events past the window saved in
+Settings, or else the default, that no sink received, unless that window is 0. Forgetting one that a
+running server still delivers to stops that sink at its next delivery, which goes out first, saying
+so on standard error, until the server starts again and gives it a new place. A sink's place is kept
+by its kind, so giving `--audit-dir` another directory, or `--audit-otlp` another URL, carries on
+where the old one stopped. To give a sink every event the database still holds instead, stop the
+server, forget the sink, and start the server again.
 
 ### What the log proves
 
@@ -1455,6 +1462,12 @@ disk, and logs that it did.
 The audit log's files are kept: `--audit-dir` without `--audit-keep-days` now keeps every renamed
 file, where earlier releases kept the newest 30 and removed the rest. To go on removing them, give
 `--audit-keep-days 30` ([Retention](#retention)).
+
+The database keeps audit events for 30 days by default, where earlier releases kept 365. A server
+with a sink set up removes older events it has delivered at its first start. One with no sink warns
+at the top of every view at once, and removes them 5 days later, so set up a sink in those 5 days to
+keep a copy, or give `--audit-retention-days 365`, or save 365 in Settings, to keep them in the
+database ([Retention](#retention)).
 
 Agents keep working while their plugins catch up. The bridge and the server state on every call the
 version of the general API they speak, which a release changes whenever it changes the general API,

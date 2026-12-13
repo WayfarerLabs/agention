@@ -241,22 +241,28 @@ lost; gates and CI pass, and P3 ships in a release.
 
 ## P4: retention under Settings
 
-From the operator's ruling of 2026-12-09 on which defaults change (FRD rulings, "Retention only"),
-with asks 7, 16, and 17 of Agention thread 512 assumed as recommended, ask 8 open, and ask 19
-blocking the merge.
+From the operator's ruling of 2026-12-09 on which defaults change (FRD rulings, "Retention only").
+P4 assumed asks 7, 16, and 17 of Agention thread 512 as recommended, ask 7 as "Edit retention, show
+sink setup". The operator's answers of 2026-12-12 (FRD rulings) add sink setup in Settings as phase
+P5 (`sinks-settings-lld.md`, on a later branch), take ask 8's 5 days' warning, built below, and
+leave ask 16 in conflict with the R8 wording accepted in ask 19. Ask 29 settles R8 as a whole and
+blocks the merge. The conflict is set out in [`retention-lld.md`](retention-lld.md) "The
+requirements this changes".
 
 Design:
 
 - [ ] [`retention-lld.md`](retention-lld.md): the two windows and where each comes from, the files
       keeping every file by default and their keep staying an option, the two operations and when a
       save may shorten the database's window, applying a change while the server runs, sink setup in
-      Settings, the warning and its dismissal in each browser, and what ask 8 plugs into; reviewed,
-      its decisions other than the operator's asks ruled by the lead, and the design revised if ask
-      7, 16, or 17 is answered otherwise.
+      Settings, the warning and its dismissal in each browser, and the 5 days' wait (ask 8);
+      reviewed, its decisions other than the operator's asks ruled by the lead, and the design
+      revised if ask 7, 16, or 17 is answered otherwise.
 - [ ] The operator accepts amended wording of FRD R8 (the database's retention set by a `serve`
-      option or saved in Settings, the option winning), ask 19 of thread 512, which the lead records
-      in the FRD. R16 needs no amendment: the file sink's keep stays an option, so no browser
-      changes a sink. P4 does not merge until then. Done when the FRD carries the amended wording.
+      option or saved in Settings, the option winning; 30 days by default; nothing removed with no
+      destination until the warning has shown for 5 days; and the sentence on shortening with no
+      destination), ask 29 of thread 512, which the lead records in the FRD. R16 needs no amendment:
+      the file sink's keep stays an option, so no browser changes a sink. P4 does not merge until
+      then. Done when the FRD carries the amended wording.
 
 Server:
 
@@ -336,27 +342,43 @@ Collateral:
       `docs/architecture.md` "Audit tables"; `docs/live-testing.md` (the warning on a disposable
       local instance, and saving a window). Done when each states P4's behavior and nothing points
       into this directory.
-- [ ] A new ADR, written only once the operator has accepted the amended R8 (ask 19): the window's
-      rule (the option wins over Settings, which wins over the default), shortening only where a
-      sink holds what goes, and the files' keep staying an option, as ADR 0006 has it; with
-      SECURITY.md saying where the database's window comes from. Done when it is accepted with the
-      amended FRD.
+- [ ] A new ADR, written only once the operator has accepted the amended R8 (ask 29): the window's
+      rule (the option wins over Settings, which wins over the default), shortening with no sink as
+      ask 29 settles it, the files' keep staying an option, as ADR 0006 has it, and the default of
+      30 days with no event removed with no sink until the warning has stood for 5 days, which
+      supersede ADR 0006's 365 days by age alone; with SECURITY.md saying where the database's
+      window comes from. Done when it is accepted with the amended FRD.
 
-Pending:
+The 30-day default (ask 8, "Never delete without 5 days' warning"):
 
-- [ ] The database's default of 30 days, from the same ruling, gated on ask 8 of Agention thread 512
-      (an upgraded server relying on today's 365): one of the three changes in
-      [`retention-lld.md`](retention-lld.md) "What ask 8 plugs into", with its tests and the options
-      tables. Not started until the operator answers.
+- [ ] The database's default of 30 days and the 5 days' wait: `auditRetentionDays.default` 30;
+      `audit_settings.warning_since` and `warning_retention_days` in P4's migration, with their
+      `CHECK`s and its frozen hash, written only by the prune's `noteWarning`, which records the
+      warning when it first finds it standing under the window in effect and clears it once it
+      stops; with no cursor, the prune removing nothing until the later of the oldest event's due
+      time and 5 days after the record, which `deletes_at` answers. Tests: history past the default
+      warned of at once and removed 5 days after the first pass, not before; a window of 1 day
+      waiting 5 days; a shorter window waiting 5 days again; a warning stopped by a cursor and
+      standing again once it is forgotten waiting 5 days again; a pass removing the last event due,
+      then a restart once the next one's warning stands, waiting 5 days from the restart; the read
+      answering the wait without writing the record; the record's `CHECK`s; `forget-sink` of the
+      last cursor naming the window that applies, the default included, unless it is 0. Done when
+      those tests pass and each fails without the code it covers.
+- [ ] Its collateral: the operator guide's options tables, Retention, and Upgrading (the default and
+      what an upgraded server with and without a sink does); `serve --help`, `forget-sink`'s help
+      and its message; SECURITY.md "Audit log"; `docs/architecture.md`; `docs/operator-api.md` and
+      the regenerated `docs/api/openapi.json`; `docs/web-ui.md`; `docs/live-testing.md`; and review
+      check A20. Done when each states the 30-day default and the wait, and none states 365 as the
+      default.
 
 **Done when:** on a disposable local instance (the development contract's test bed of a loopback run
 with temporary state, never one where the operator has enrolled a passkey), started with no sink and
-`--audit-retention-days 3`, the warning shows above every view at once and Settings shows the window
-as set by the option; Dismiss hides it in that browser while another browser still shows it; started
-again without the option, Settings refuses to shorten the database's window and saves a longer one,
-after a recent sign-in, recording `setAuditSettings`; started again with `--audit-stdout`, Settings
-saves a shorter one and the warning is gone; gates and CI pass, the FRD carries the amended R8, and
-P4 ships in a release.
+`--audit-retention-days 3`, the warning shows above every view at once, naming a date about 5 days
+after the start, and Settings shows the window as set by the option; Dismiss hides it in that
+browser while another browser still shows it; started again without the option, Settings refuses to
+shorten the database's window and saves a longer one, after a recent sign-in, recording
+`setAuditSettings`; started again with `--audit-stdout`, Settings saves a shorter one and the
+warning is gone; gates and CI pass, the FRD carries the amended R8, and P4 ships in a release.
 
 ## Closeout
 

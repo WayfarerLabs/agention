@@ -125,12 +125,12 @@ test("a window saved in Settings is recorded, a sink holding what it removes", a
   await page.goto("/settings/audit-log");
   const retention = log().getByRole("region", { name: "Retention" });
   const days = retention.getByLabel("Days the database keeps events");
-  await expect(days).toHaveValue("365");
+  await expect(days).toHaveValue("30");
   // Standard output holds its place in the log, so the window may shorten.
-  await days.fill("30");
+  await days.fill("10");
   await retention.getByRole("button", { name: "Save" }).click();
   await expect(eventRows().first().getByRole("rowheader")).toHaveText("setAuditSettings");
-  await expect(days).toHaveValue("30");
+  await expect(days).toHaveValue("10");
 });
 
 test("the audit log fits a phone's width, an event opened", async () => {

@@ -1,7 +1,13 @@
 // esbuild copies this import into the bundle, so a built server carries the
 // version it was built at.
 import packageJson from "../package.json" with { type: "json" };
-import { canonicalOrigin, name, quoted, refusedSinkFix } from "@wayfarerlabs/agention-api";
+import {
+  auditRetentionDays,
+  canonicalOrigin,
+  name,
+  quoted,
+  refusedSinkFix,
+} from "@wayfarerlabs/agention-api";
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -90,8 +96,9 @@ Options:
                             network; secrets go in the headers, never the URL
   --audit-retention-days N  Days, 1 to 36500, after which an audit event every
                             sink has received is removed, or 0 to keep events
-                            forever. Left out, the value saved in Settings,
-                            else 365
+                            forever; with no sink, only once the web UI has
+                            warned of it for 5 days. Left out, the value saved
+                            in Settings, else 30
   -h, --help                Print this help
 
 Environment, read once at start, each optional; each supplies one field of
@@ -160,11 +167,12 @@ delivered from retention, so run this for a sink that is gone for good. A
 sink still configured starts again from the oldest event kept at the next
 start of agention serve. It works whether or not the server is running.
 
-A retention window saved shorter in Settings while a sink was set up stays
-in effect once the last cursor is forgotten: the database then removes
-events past it that no sink received, which a window of 5 days or less
-warns of too late to act on. Lengthen it in Settings, or give agention
-serve --audit-retention-days, before forgetting the last sink.
+Once the last cursor is forgotten, the retention window saved in Settings,
+or else the default of 30 days, removes events past it that no sink
+received, once the web UI has warned of them for 5 days, unless agention
+serve is given --audit-retention-days; forget-sink then says so on standard
+error, unless the window is 0. To keep them longer, lengthen the window in
+Settings or set up a sink before forgetting the last one.
 
 Options:
   --data DIR  The server's data directory
@@ -691,15 +699,20 @@ async function forgetSinkCommand(args: string[], io: Io): Promise<number> {
     io.stdout.write(
       `Forgot the ${sink} sink's cursor, which had delivered through sequence ${delivered}.\n`,
     );
-    // With no cursor left, a window saved shorter under a sink now removes
-    // events delivered nowhere, unless serve's option sets another.
+    // With no cursor left, the window saved in Settings, else the default,
+    // now removes events delivered nowhere, unless serve's option sets
+    // another.
     const saved = savedRetentionDays(db);
-    if (saved !== null && saved !== 0 && !holdsAnyCursor(db)) {
+    if (saved !== 0 && !holdsAnyCursor(db)) {
+      const applies =
+        saved === null
+          ? `default of ${auditRetentionDays.default} days now applies`
+          : `${saved} days saved in Settings now apply`;
       io.stderr.write(
         `No sink keeps a cursor now. Unless agention serve is given --audit-retention-days, the ` +
-          `${saved} days saved in Settings now apply to events no sink receives: the database ` +
-          "removes each once it is older. To keep them longer, lengthen the window in Settings, " +
-          "Audit log, or set up a sink.\n",
+          `${applies} to events no sink receives: the database removes each once it is older ` +
+          "and the web UI has warned of it for 5 days. To keep them longer, lengthen the window " +
+          "in Settings, Audit log, or set up a sink.\n",
       );
     }
     return exitOK;

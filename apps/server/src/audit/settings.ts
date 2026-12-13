@@ -29,6 +29,12 @@ import { recordAudit } from "./record.ts";
 // cursor has passed and Settings never removes the last copy of an event. A
 // shortening otherwise takes agention serve's option. A window saved shorter
 // stays in effect if the sink it was saved under is later forgotten.
+//
+// The warning stands while the prune is within warningDays of removing
+// events no sink holds. With no cursor, the prune removes nothing until the
+// warning has stood for warningDays under the window in effect, whatever
+// lowered the window: an upgrade to a shorter default, agention serve's
+// option, or a sink forgotten.
 
 // The windows agention serve's options give, each undefined when its option
 // was not given; tests and the app's own requests give none.
@@ -87,25 +93,87 @@ export function oldestEventTime(db: Database): number | undefined {
   return db.one<{ time: number }>("SELECT time FROM audit_events ORDER BY seq LIMIT 1")?.time;
 }
 
-// auditWarning answers when the oldest event, recorded at oldest, falls due,
-// while the prune is within warningDays of removing an event no sink holds,
-// or already is: the retention is not 0, the database holds no sink's cursor
-// at all, since any cursor holds back every event after it, and the oldest
-// event, the first the prune removes, falls due within warningDays at now.
-// It reads what the prune reads by the prune's own rule
-// (pruneAuditEvents): the prune removes the oldest event exactly once now is
-// past deletesAt.
+// warningStands says whether the prune is within warningDays of removing an
+// event no sink holds, or already is: the retention is not 0, the database
+// holds no sink's cursor at all, since any cursor holds back every event
+// after it, and the oldest event, recorded at oldest and the first the prune
+// removes, falls due within warningDays at now.
+function warningStands(
+  db: Database,
+  retentionDays: number,
+  oldest: number | undefined,
+  now: number,
+): oldest is number {
+  return (
+    retentionDays !== 0 &&
+    oldest !== undefined &&
+    !holdsAnyCursor(db) &&
+    now >= oldest + (retentionDays - warningDays) * day
+  );
+}
+
+// The warning's record, which only the prune writes (noteWarning): since
+// when it has stood, under the window it stood under.
+function warningRecord(db: Database): { since: number; retentionDays: number } | undefined {
+  const row = db.one<{ since: number | null; retention_days: number | null }>(
+    `SELECT warning_since AS since, warning_retention_days AS retention_days
+     FROM audit_settings WHERE id = 1`,
+  );
+  // The row's check holds the two null together.
+  return row === undefined || row.since === null || row.retention_days === null
+    ? undefined
+    : { since: row.since, retentionDays: row.retention_days };
+}
+
+// auditWarning answers, while the warning stands, when the server starts
+// removing events no sink holds: once the oldest event falls due, and never
+// before the warning has stood for warningDays under the window in effect,
+// counted from when the prune recorded it standing, or from now where it has
+// not yet. So on an upgrade to a shorter default, or a window shortened by
+// agention serve's option, the history past it waits warningDays. It reads
+// what the prune reads by the prune's own rule (pruneAuditEvents), which
+// removes the oldest event exactly once now is past deletesAt.
 export function auditWarning(
   db: Database,
   retentionDays: number,
   oldest: number | undefined,
   now: number,
 ): { deletesAt: number } | undefined {
-  if (retentionDays === 0 || oldest === undefined || holdsAnyCursor(db)) {
+  if (!warningStands(db, retentionDays, oldest, now)) {
     return undefined;
   }
-  const deletesAt = oldest + retentionDays * day;
-  return now >= deletesAt - warningDays * day ? { deletesAt } : undefined;
+  const record = warningRecord(db);
+  const since = record?.retentionDays === retentionDays ? record.since : now;
+  return { deletesAt: Math.max(oldest + retentionDays * day, since + warningDays * day) };
+}
+
+// noteWarning keeps the warning's record for the prune, inside its
+// transaction, and answers the warning: it records now, with the window,
+// when it first finds the warning standing under the window in effect, and
+// clears the record once the warning stops, so a warning that stops and
+// stands again, or stands under another window, waits its warningDays anew.
+// The record is the server's own housekeeping, recorded in no event; the
+// reads never write it, and the browser's dismissal never touches it.
+export function noteWarning(
+  db: Database,
+  retentionDays: number,
+  now: number,
+): { deletesAt: number } | undefined {
+  const oldest = oldestEventTime(db);
+  const stands = warningStands(db, retentionDays, oldest, now);
+  const record = warningRecord(db);
+  if (stands && record?.retentionDays !== retentionDays) {
+    db.prepare(
+      `INSERT INTO audit_settings (id, warning_since, warning_retention_days) VALUES (1, ?, ?)
+       ON CONFLICT (id) DO UPDATE SET warning_since = excluded.warning_since,
+         warning_retention_days = excluded.warning_retention_days`,
+    ).run(now, retentionDays);
+  } else if (!stands && record !== undefined) {
+    db.prepare(
+      "UPDATE audit_settings SET warning_since = NULL, warning_retention_days = NULL WHERE id = 1",
+    ).run();
+  }
+  return auditWarning(db, retentionDays, oldest, now);
 }
 
 function answerOf(db: Database, given: GivenWindows, now: number): AuditSettings {

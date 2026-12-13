@@ -126,6 +126,10 @@ describe("the dispatcher", () => {
     record();
     record();
     fixture.advance(400 * 24 * 60 * 60_000);
+    // With no sink, the first pass only records the warning, and the next
+    // after its 5 days removes them.
+    expect(await pruneAuditEvents(fixture.store, { retentionDays: 365 })).toBe(0);
+    fixture.advance(6 * 24 * 60 * 60_000);
     expect(await pruneAuditEvents(fixture.store, { retentionDays: 365 })).toBe(2);
     expect(openCursor(fixture.store, "stdout")).toBe(2);
     // The browser session has long expired; the command line records still.

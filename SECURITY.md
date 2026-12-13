@@ -391,9 +391,12 @@ guide's "Audit log" lists what it records.
   they are evidence only once whatever collects them has carried them off, as is an OTLP destination
   on the same machine, such as a local collector. A destination holds metadata about the operator's
   activity, under its own access controls.
-- **Retention and restores.** Events older than the retention, 365 days by default, are removed,
-  oldest first, and only once every sink has received them. Restoring a backup rolls the log back
-  with the data, which a destination can see ([ADR 0006](docs/adrs/0006-audit-log.md)).
+- **Retention and restores.** Events older than the retention, 30 days by default, are removed,
+  oldest first, and only once every sink has received them. With no sink, nothing is removed until
+  the web UI's warning has shown for 5 days; a shorter window, or a sink forgotten, starts the 5
+  days again, and dismissing the warning changes nothing. So no window, default, or upgrade removes
+  an event held nowhere else without that warning. Restoring a backup rolls the log back with the
+  data, which a destination can see ([ADR 0006](docs/adrs/0006-audit-log.md)).
 - **Shortening retention.** A save in Settings, behind a sign-in within the last 10 minutes, may
   lengthen how long the database keeps events, but the server refuses one that shortens it unless a
   configured sink has its place in the log, so the database then removes only events that sink
@@ -404,9 +407,8 @@ guide's "Audit log" lists what it records.
   is `--audit-keep-days` alone, which Settings never changes, since a sink set up later never
   received the events pruned before it. The rule holds at the save: a window saved shorter while a
   sink was set up stays in effect once that sink's place is forgotten
-  (`agention audit forget-sink`), and events recorded after go once they pass it, delivered nowhere.
-  A warning in the web UI stands for them from 5 days before, which under a window of 5 days or less
-  gives no real lead.
+  (`agention audit forget-sink`), and events recorded after go once they pass it, delivered nowhere,
+  after the warning has stood for 5 days.
 - **Configuration.** Sinks are configured only where the server starts, by `serve` options, which
   take no secret. No API key, agent or browser can add, change or remove one.
 - **Sending over OTLP.** `--audit-otlp` is the audit log's one channel off the machine, and it sends

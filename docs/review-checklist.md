@@ -446,14 +446,18 @@ use, by the prune and the operations alike, so no reader holds it on its own; th
 save, which reads the value saved inside its transaction to tell whether it shortens the window, and
 `agention audit forget-sink`, which reads it to say what applies once the last cursor goes. Saving
 the window takes a recent passkey sign-in, and the save's transaction refuses shortening it unless a
-configured sink has its cursor. The files' keep is `--audit-keep-days` alone. Look for a write
-without its `recordAudit`, an event recorded outside its change's transaction, an input field that
-could carry text a client chose or a secret, a failure recorded before its budget is spent or twice,
-a sink that can block a write, a delivery that can skip or reorder events, a refused delivery sent
-again in a loop or skipped but by that command, a sink's message, destination, or headers reaching
-`audit_sinks`, a stderr line, or an answer, the database's window cached or read other than through
-`auditSettingsInEffect`, a shortening the save admits that removes an event no sink received, and a
-read of the log a session can reach or that writes.
+configured sink has its cursor. With no cursor, the prune removes nothing until the warning has
+stood for 5 days under the window in effect, by the time only the prune records, in its own
+transaction, and clears once the warning stops; the reads answer from it and write nothing. The
+files' keep is `--audit-keep-days` alone. Look for a write without its `recordAudit`, an event
+recorded outside its change's transaction, an input field that could carry text a client chose or a
+secret, a failure recorded before its budget is spent or twice, a sink that can block a write, a
+delivery that can skip or reorder events, a refused delivery sent again in a loop or skipped but by
+that command, a sink's message, destination, or headers reaching `audit_sinks`, a stderr line, or an
+answer, the database's window cached or read other than through `auditSettingsInEffect`, a
+shortening the save admits that removes an event no sink received, a removal with no cursor before
+the warning has stood its 5 days, the warning's record kept across another window or a stop, or
+written by anything but the prune, and a read of the log a session can reach or that writes.
 
 ## A21. Web Push to the operator
 

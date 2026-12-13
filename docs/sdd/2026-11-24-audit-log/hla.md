@@ -170,7 +170,7 @@ state for `listAuditSinks` and Settings: when it last delivered, since when it h
 its last error's code, never a message, a response body or a credential, written by the dispatcher
 alone. Until then the dispatcher keeps that state in memory for the stderr lines.
 
-**Retention** (FRD R8): `--audit-retention-days`, 365 by default, 0 for forever; from P4, it may
+**Retention** (FRD R8): `--audit-retention-days`, 30 by default, 0 for forever; from P4, it may
 instead be saved in Settings, the option still winning ([retention design](retention-lld.md)).
 Pruning runs at start and with the upload sweep every 10 minutes (`apps/server/src/store/sweep.ts`),
 in bounded batches, deleting events older than the period that every sink has delivered. While a
@@ -569,8 +569,9 @@ FRD R5 and R16 state the rules; the design adds:
    repeatable sink spec with names, for several sinks of one kind, which no setting needs; a
    configuration file, the server's first.
 8. **Metadata only; titles and file names out** (FRD R5).
-9. **Retention by age, after every sink has delivered** (FRD R8; 365 days, the operator's choice).
-   _Alternative:_ prune regardless, recording a gap event.
+9. **Retention by age, after every sink has delivered** (FRD R8; 30 days by default, the operator's
+   choice, and with no sink never before a warning has shown for 5 days). _Alternative:_ prune
+   regardless, recording a gap event.
 10. **The viewer before network shipping** (FRD R13): it answers which credential did what, the
     question the log exists for.
 11. **A random uid per event; order by sequence.** Deduplication survives a restore, and reused

@@ -746,7 +746,7 @@ describe("agention serve and passkey-link", () => {
     }
   });
 
-  it("names no window on forgetting a cursor while another remains, or with none saved", async () => {
+  it("names the window on forgetting the last cursor, the default included, but none of 0 or while another remains", async () => {
     createDatabase();
     const run = (sql: string) => {
       const db = new DatabaseSync(path.join(data, "agention.db"));
@@ -761,9 +761,15 @@ describe("agention serve and passkey-link", () => {
     const forget = (kind: string) => runCaptured(["audit", "forget-sink", "--data", data, kind]);
     // Another cursor remains, which holds back every event after it.
     expect(await forget("stdout")).toMatchObject({ code: 0, stderr: "" });
-    // The last cursor goes, but no window is saved.
-    run("UPDATE audit_settings SET retention_days = NULL");
+    // The last cursor goes under a window of 0, which removes nothing.
+    run("UPDATE audit_settings SET retention_days = 0");
     expect(await forget("file")).toMatchObject({ code: 0, stderr: "" });
+    // The last cursor goes with nothing saved, so the default applies.
+    run(`INSERT INTO audit_sinks (name, delivered_seq, created_at) VALUES ('file', 0, 0);
+      UPDATE audit_settings SET retention_days = NULL`);
+    const forgotten = await forget("file");
+    expect(forgotten.code).toBe(0);
+    expect(forgotten.stderr).not.toBe("");
   });
 
   it("moves an OTLP sink past the one event its destination refused, while the server runs", async () => {

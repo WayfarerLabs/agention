@@ -10962,7 +10962,7 @@
       "get": {
         "operationId": "apiReadAuditSettings",
         "summary": "Read the audit log's retention windows, where each comes from, the oldest event's time, and whether events no sink holds are about to be removed",
-        "description": "Each window in effect is agention serve's option when it was given, else the value saved in Settings, else the default. The warning stands while no sink holds a copy of the log and the oldest event falls due for removal within 5 days.",
+        "description": "Each window in effect is agention serve's option when it was given, else the value saved in Settings, else the default. The warning stands while no sink holds a copy of the log and the oldest event falls due for removal within 5 days, or already has; with no sink, the server removes nothing until it has stood for 5 days.",
         "tags": [
           "api"
         ],
@@ -11057,7 +11057,7 @@
                           "properties": {
                             "deletes_at": {
                               "type": "string",
-                              "description": "when the oldest event falls due for removal; once past, the server is removing events"
+                              "description": "when the server starts removing events: when the oldest falls due, but never before the warning has stood for 5 days; once past, the server is removing events"
                             }
                           },
                           "required": [
@@ -11068,7 +11068,7 @@
                           "type": "null"
                         }
                       ],
-                      "description": "while no sink holds a copy of the log and the oldest event falls due within 5 days, when it does; else null"
+                      "description": "while no sink holds a copy of the log and the oldest event falls due within 5 days, or already has, when the server starts removing events; else null"
                     }
                   },
                   "required": [
@@ -11209,7 +11209,7 @@
                           "properties": {
                             "deletes_at": {
                               "type": "string",
-                              "description": "when the oldest event falls due for removal; once past, the server is removing events"
+                              "description": "when the server starts removing events: when the oldest falls due, but never before the warning has stood for 5 days; once past, the server is removing events"
                             }
                           },
                           "required": [
@@ -11220,7 +11220,7 @@
                           "type": "null"
                         }
                       ],
-                      "description": "while no sink holds a copy of the log and the oldest event falls due within 5 days, when it does; else null"
+                      "description": "while no sink holds a copy of the log and the oldest event falls due within 5 days, or already has, when the server starts removing events; else null"
                     }
                   },
                   "required": [

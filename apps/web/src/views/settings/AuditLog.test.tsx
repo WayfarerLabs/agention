@@ -473,11 +473,11 @@ describe("the audit log's retention in Settings", () => {
         field: "retention_days",
       }),
     );
-    fireEvent.change(field(days) as HTMLElement, { target: { value: "30" } });
+    fireEvent.change(field(days) as HTMLElement, { target: { value: "10" } });
     fireEvent.click(within(retention()).getByRole("button", { name: "Save" }));
     await waitFor(() => expect(field(days)?.getAttribute("aria-invalid")).toBe("true"));
     expect(api.callsTo("POST", "/audit/settings").map((call) => call.body)).toEqual([
-      { retention_days: 30 },
+      { retention_days: 10 },
     ]);
     expect(describedBy(field(days) as HTMLElement)).toMatch(/would remove events/i);
   });
@@ -499,7 +499,7 @@ describe("the audit log's retention in Settings", () => {
     api.on("GET", "/audit/settings", () => ({ body: settings }));
     await open();
     await within(section()).findByRole("region", { name: "Retention" });
-    expect((field(days) as HTMLInputElement).value).toBe("365");
+    expect((field(days) as HTMLInputElement).value).toBe("30");
     settings = { ...noAuditWarning, retention_days: { value: 400, source: "settings" } };
     fireEvent.focus(window);
     await waitFor(() => expect((field(days) as HTMLInputElement).value).toBe("400"));
@@ -531,7 +531,7 @@ describe("the audit log's retention in Settings", () => {
     answer = failure("internal", "the server is busy");
     fireEvent.click(within(retention()).getByRole("button", { name: "Use the default" }));
     await waitFor(() => expect(api.callsTo("GET", "/audit/settings").length).toBeGreaterThan(1));
-    expect((field(days) as HTMLInputElement).value).toBe("365");
+    expect((field(days) as HTMLInputElement).value).toBe("30");
     expect(field(days)?.getAttribute("aria-invalid")).not.toBe("true");
     // Once newer settings land, the field follows them again.
     answer = { body: { ...noAuditWarning, retention_days: { value: 500, source: "settings" } } };

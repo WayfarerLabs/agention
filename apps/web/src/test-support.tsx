@@ -133,7 +133,7 @@ export const noAttention: AttentionCounts = {
 
 // The audit log's settings at their defaults, with no warning standing.
 export const noAuditWarning: AuditSettings = {
-  retention_days: { value: 365, source: "default" },
+  retention_days: { value: 30, source: "default" },
   keep_days: { value: 0, source: "default" },
   oldest_event_at: null,
   warning: null,

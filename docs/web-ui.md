@@ -1014,7 +1014,8 @@ page's flow, so it scrolls away with the page and never covers what is under it.
 it in this browser until the database's window changes, as saving another in Settings or restarting
 the server with another `--audit-retention-days` does; another browser, or this one with its storage
 cleared or refused, still shows it until dismissed there. The Audit log says it whether or not you
-dismissed it.
+dismissed it. Dismissing it changes nothing on the server, which removes no event a sink lacks until
+the warning has stood for 5 days ([Retention](operator-guide.md#retention)).
 
 At the foot of the list of sections is the version of Agention the server runs, as
 `agention version` prints it, which this tab learned when it loaded or you signed in, so a tab left

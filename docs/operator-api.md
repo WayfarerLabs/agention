@@ -183,8 +183,9 @@ database and `keep_days` for the files, each with its `value`, 0 keeping everyth
 `source`: `option` when `agention serve` was given it, `settings` when saved in Settings, or
 `default`, the files' never `settings`, since only `--audit-keep-days` sets them; beside
 `oldest_event_at`, and `warning`, which while no sink holds a copy of the log and the oldest event
-falls due within 5 days gives its `deletes_at`, and is otherwise null. Saving the database's window
-takes a recent passkey sign-in, so only Settings does it, never a key.
+falls due within 5 days, or already has, gives its `deletes_at`, when the server starts removing
+events, never before the warning has stood for 5 days, and is otherwise null. Saving the database's
+window takes a recent passkey sign-in, so only Settings does it, never a key.
 
 - **Pages go newest first.** Ask for the next one with `before` set to the last event's `seq`; a
   page shorter than its `limit`, 50 unless you give one up to 100, is the last.

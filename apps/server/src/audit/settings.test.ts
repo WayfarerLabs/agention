@@ -53,7 +53,7 @@ const saved = async (body: unknown): Promise<AuditSettings> => {
 
 const fieldOf = (response: Response) => (response.body as ErrorBody).error.field;
 
-const row = () => harness.fixture.db.prepare("SELECT * FROM audit_settings").all();
+const row = () => harness.fixture.db.prepare("SELECT id, retention_days FROM audit_settings").all();
 
 const recorded = (before: number) =>
   eventsAfter(harness.fixture.db, before).filter((each) => each.action === "setAuditSettings");
@@ -90,6 +90,18 @@ describe("what is in effect", () => {
       oldest_event_at: new Date(first).toISOString(),
       warning: null,
     });
+  });
+
+  it("answers the warning without recording it, which only the prune does", async () => {
+    start({ given: { retentionDays: 1 } });
+    await harness.web("POST", "/groups", { name: "Infra" });
+    harness.fixture.advance(2 * 24 * 60 * 60_000);
+    // Under a window of 1 day, the removal waits for the warning's 5 days,
+    // counted from now while no pass has recorded it.
+    expect((await read()).warning).toEqual({
+      deletes_at: new Date(harness.fixture.now + 5 * 24 * 60 * 60_000).toISOString(),
+    });
+    expect(harness.fixture.db.prepare("SELECT * FROM audit_settings").all()).toEqual([]);
   });
 });
 
@@ -203,7 +215,7 @@ describe("shortening the window", () => {
       forgetSink(store, "stdout");
     }
     const before = lastSeq(harness.fixture.db);
-    const refused = await save({ retention_days: 30 });
+    const refused = await save({ retention_days: auditRetentionDays.default - 1 });
     expect([codeOf(refused), fieldOf(refused)]).toEqual(["invalid_input", "retention_days"]);
     expect(row()).toEqual([]);
     expect(lastSeq(harness.fixture.db)).toBe(before);

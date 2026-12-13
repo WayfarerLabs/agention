@@ -201,7 +201,7 @@ export type AuditSinkList = z.infer<typeof auditSinkList>;
 // daily files the file sink keeps. Each is 0, keeping everything, to its max.
 // agention serve's options accept exactly these values, as Settings' save of
 // the database's window does, which the database's check holds it to.
-export const auditRetentionDays = { max: 36_500, default: 365 } as const;
+export const auditRetentionDays = { max: 36_500, default: 30 } as const;
 export const auditKeepDays = { max: 3650, default: 0 } as const;
 
 // Where a window in effect comes from: agention serve's option, which wins;
@@ -244,13 +244,14 @@ export const auditSettings = z.object({
       deletes_at: z
         .string()
         .describe(
-          "when the oldest event falls due for removal; once past, the server is removing events",
+          "when the server starts removing events: when the oldest falls due, but never before " +
+            "the warning has stood for 5 days; once past, the server is removing events",
         ),
     })
     .nullable()
     .describe(
-      "while no sink holds a copy of the log and the oldest event falls due within 5 days, when " +
-        "it does; else null",
+      "while no sink holds a copy of the log and the oldest event falls due within 5 days, or " +
+        "already has, when the server starts removing events; else null",
     ),
 });
 export type AuditSettings = z.infer<typeof auditSettings>;

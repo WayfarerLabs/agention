@@ -458,12 +458,15 @@ the refusal can be about it, which `agention audit skip-event` moves the sink pa
 holds it to a refusal, never behind the cursor. Its `CHECK`s hold a class to every failure, a status
 to every refusal, and none of the four once the failure ends. `instance.uid` is the instance's
 random id, made once by the migration and never changed, which every event carries. `audit_settings`
-holds the database's retention window saved in Settings, in one row of `id` 1 made by the first save
-that changes it and kept from then on: `retention_days`, 0 to 36,500, null until saved or once
-cleared, its `CHECK` holding it to the bounds both the option and the save accept, so a reader
-trusts it ([Retention](#retention)). `browser_sessions.id` is each browser session's random id,
-which names it where its cookie must not; the migration rebuilt the table to add it as a unique,
-constrained column, giving every open session one.
+holds the database's retention window saved in Settings, and the warning's record, in one row of
+`id` 1 made by the first save that changes the window, or the prune's first record of the warning,
+and kept from then on: `retention_days`, 0 to 36,500, null until saved or once cleared, its `CHECK`
+holding it to the bounds both the option and the save accept, so a reader trusts it; and
+`warning_since` and `warning_retention_days`, when the prune first found the warning standing and
+under which window, both null while it does not stand, which its `CHECK` holds together
+([Retention](#retention)). `browser_sessions.id` is each browser session's random id, which names it
+where its cookie must not; the migration rebuilt the table to add it as a unique, constrained
+column, giving every open session one.
 
 ### Incremental vacuuming
 
@@ -2436,7 +2439,7 @@ The three sinks (`audit/sinks/`):
 
 Two windows govern what the log keeps: how many days the database keeps events, and how many renamed
 daily files the file sink keeps; 0 keeps everything. The database's in effect is
-`--audit-retention-days` when given, else the value `audit_settings` saved, else 365;
+`--audit-retention-days` when given, else the value `audit_settings` saved, else 30;
 `auditSettingsInEffect` (`audit/settings.ts`) answers it, and every reader asks it when it acts, the
 prune in each batch's transaction and the operations, so a save reaches each without a restart and
 none holds a window of its own. The files' keep is `--audit-keep-days` when given, else every file
@@ -2449,7 +2452,8 @@ The sweep removes events older than the retention in effect ([The sweep](#the-sw
 once every cursor has passed them, in transactions of at most 1,000 deletions, yielding between
 them. Each deletion removes the oldest row alone, as the delete trigger checks every row a statement
 deletes, and pruning stops at the first row too new to remove, so removal follows the sequence even
-where a clock stepped back. A retention of 0 removes nothing.
+where a clock stepped back. A retention of 0 removes nothing. With no cursor, it removes nothing
+until the warning below has stood for 5 days, so no event held nowhere else goes without it.
 
 `saveAuditSettings` (`POST /audit/settings`, under `settings:write`, which the policy's
 `recentBrowser` entry keeps to a passkey sign-in within the last 10 minutes) saves the database's
@@ -2461,12 +2465,20 @@ after. A window saved shorter outlives the sink it was saved under: once that si
 forgotten, events recorded later go once they pass it, delivered nowhere, which the warning below
 names.
 
-`auditWarning` (`audit/settings.ts`) answers when the oldest event falls due while the prune is
-within 5 days of removing an event no sink holds: the retention in effect is not 0, `audit_sinks`
-holds no cursor at all, since any cursor holds back every event after it, and the oldest event falls
-due within 5 days. It reads what the prune reads by the prune's rule, so the prune removes the
-oldest event exactly once its due time has passed, and nothing while no warning stands. It warns
-only of the database's removals: the files keep every file by default, and only an option shortens
+The warning stands while the prune is within 5 days of removing an event no sink holds: the
+retention in effect is not 0, `audit_sinks` holds no cursor at all, since any cursor holds back
+every event after it, and the oldest event falls due within 5 days, or already has. Each batch of
+the prune, in its transaction, keeps its record (`noteWarning`), before its deletions and again
+after any: when it first finds the warning standing under the window in effect, it saves the time
+and that window in `audit_settings`, and once the warning stops it clears them, so a warning
+standing again, or under another window, starts anew, even after the server stops between passes.
+`auditWarning` (`audit/settings.ts`) answers when the server starts removing events: the later of
+the oldest event's due time and 5 days after the warning's record, or after now while there is none
+for the window in effect, which the operations read without writing. The prune removes nothing with
+no cursor until that time has passed, so on an upgrade to a shorter default, or a window shortened
+by the option, history past it waits 5 days, warned of from the start. The record is the server's
+own housekeeping, recorded in no event, and no browser's dismissal reaches it. The warning covers
+only the database's removals: the files keep every file by default, and only an option shortens
 their keep.
 
 ### Reading the log

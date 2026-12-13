@@ -62,7 +62,8 @@ export const auditOperations = [
     description:
       "Each window in effect is agention serve's option when it was given, else the value saved " +
       "in Settings, else the default. The warning stands while no sink holds a copy of the log " +
-      "and the oldest event falls due for removal within 5 days.",
+      "and the oldest event falls due for removal within 5 days, or already has; with no sink, " +
+      "the server removes nothing until it has stood for 5 days.",
     scope: "audit:read",
     response: auditSettings,
     handler: ({ store, services, identity }) =>

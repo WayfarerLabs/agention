@@ -57,8 +57,8 @@ const frozen = [
   // 22, the one event a destination refused, which agention audit skip-event
   // moves a paused sink past.
   "39da7041ec5ce980a789c792315147392c32602f13ac8f6f01c4f30ae65ed6e5",
-  // 23, the audit log's retention saved in Settings.
-  "2bf30bb909328cba7239acfb3561085bca62bf223b578f6953afaca1fff87d65",
+  // 23, the audit log's retention saved in Settings, and its warning's record.
+  "080ff1f451431a0aefd88886d4404ed2677d0e57d6ecfdc9941f9c7c28ab10b3",
 ];
 
 const sha256 = (text: string) => createHash("sha256").update(text).digest("hex");
