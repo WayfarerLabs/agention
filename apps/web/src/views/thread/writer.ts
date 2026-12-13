@@ -520,8 +520,14 @@ export interface Writer {
   // page shows, which the draft was written against, from the draft at the
   // revision forDraft gives for the write's request id, which the write ends.
   // Refused as stale, the draft is the page's to keep, which it is, never
-  // lost.
-  write(content: WriteContent, seenThrough: number, forDraft: ForDraft): Promise<Outcome>;
+  // lost. Before it sends, it waits for before, if given, while it is
+  // pending, as for what a way on after it must ask before the message lands.
+  write(
+    content: WriteContent,
+    seenThrough: number,
+    forDraft: ForDraft,
+    before?: () => Promise<void>,
+  ): Promise<Outcome>;
 }
 
 // useWriter writes messages to one thread, and calls onWritten whenever the
@@ -543,7 +549,12 @@ export function useWriter(target: ThreadTarget, onWritten: (reached?: number) =>
   const { id } = target;
 
   const write = useCallback(
-    async (content: WriteContent, seenThrough: number, forDraft: ForDraft): Promise<Outcome> => {
+    async (
+      content: WriteContent,
+      seenThrough: number,
+      forDraft: ForDraft,
+      before?: () => Promise<void>,
+    ): Promise<Outcome> => {
       const text = JSON.stringify(content);
       const keepId = attempt.current !== undefined && seenThrough <= attempt.current.seenThrough;
       if (!keepId || attempt.current?.content !== text) {
@@ -557,6 +568,7 @@ export function useWriter(target: ThreadTarget, onWritten: (reached?: number) =>
       setPending(true);
       setFailure(undefined);
       try {
+        await before?.();
         // A draft whose revision is in doubt and cannot be read refuses the
         // write, which fails as any other would.
         const draftRevision = await forDraft(requestId);

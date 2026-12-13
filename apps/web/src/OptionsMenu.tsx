@@ -131,12 +131,18 @@ export function MenuItem({
   disabled,
   describedBy,
   className,
+  name,
+  icon,
   children,
 }: {
   onChoose: () => void;
   disabled?: boolean | undefined;
   describedBy?: string | undefined;
   className?: string | undefined;
+  // Its full name, where that says more than what it shows, which its tooltip
+  // says too, and an icon after its words.
+  name?: string | undefined;
+  icon?: IconName | undefined;
   children: ReactNode;
 }) {
   const close = useContext(MenuChoice);
@@ -147,12 +153,19 @@ export function MenuItem({
         className={className}
         disabled={disabled}
         aria-describedby={describedBy}
+        aria-label={name}
+        title={name}
         onClick={() => {
           close();
           onChoose();
         }}
       >
         {children}
+        {icon !== undefined && (
+          <span className="menu-then">
+            <Icon name={icon} />
+          </span>
+        )}
       </button>
     </li>
   );

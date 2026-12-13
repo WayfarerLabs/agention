@@ -331,8 +331,9 @@ test("the operator answers two asks in one message, and the agent reads the answ
   // The Details box folds under the message box until opened.
   await reply.getByRole("button", { name: "Details", exact: true }).click();
   await reply.getByRole("textbox", { name: "Details" }).fill("The changelog is in **review**.");
-  // Sending goes back to the list unless the operator chooses otherwise.
-  await expect(reply.getByRole("combobox", { name: "After sending" })).toHaveValue("list");
+  // Sending moves on, back to the list, unless the operator chooses
+  // otherwise.
+  await expect(reply.getByRole("checkbox", { name: "Move on" })).toBeChecked();
   await send.click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Threads");
   // The list says what was sent.
@@ -364,10 +365,10 @@ test("a write the agent overtakes keeps the draft, offers what arrived, and send
   // Staying on the page after sending is a choice this browser keeps.
   const after = page
     .getByRole("region", { name: "Reply" })
-    .getByRole("combobox", { name: "After sending" });
-  await after.selectOption("stay");
+    .getByRole("checkbox", { name: "Move on" });
+  await after.uncheck();
   await page.reload();
-  await expect(after).toHaveValue("stay");
+  await expect(after).not.toBeChecked();
   const draft = "Thanks; holding until Monday.";
   await page.getByLabel("Message", { exact: true }).fill(draft);
 
@@ -621,7 +622,7 @@ test("a thread reads once the operator acts on it with its message on screen, an
 
 test("archiving a thread takes it off the list until archived threads are included", async () => {
   await page.getByRole("heading", { name: "Release notes are up" }).click();
-  await page.getByRole("button", { name: "Archive all", exact: true }).click();
+  await page.getByRole("button", { name: /^Archive all, then / }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Threads");
   await expect(page.getByRole("heading", { name: "Deep text" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Release notes are up" })).toHaveCount(0);
@@ -2070,6 +2071,12 @@ test("the threads above and below, and archiving, move the same way beside the l
   }
   const wide = page.viewportSize() ?? { width: 1280, height: 720 };
   const search = "/?search=Hopscotch&sort=created";
+  // Finishing a thread goes to the thread that was above it, as Settings
+  // has it chosen.
+  await page.goto("/settings/threads");
+  await page
+    .getByRole("combobox", { name: "When you finish a thread, go to" })
+    .selectOption("above");
   // A short window, so the list beside the thread scrolls.
   await resize(page, { width: wide.width, height: 320 });
   await page.goto(search);
@@ -2084,13 +2091,14 @@ test("the threads above and below, and archiving, move the same way beside the l
     ),
   );
   const head = page.getByRole("region", { name: "Thread actions" });
-  const above = head.getByRole("button", { name: "Thread above" });
-  const below = head.getByRole("button", { name: "Thread below" });
-  const archiveAll = head.getByRole("button", { name: "Archive all", exact: true });
+  const above = head.getByRole("button", { name: "Thread above", exact: true });
+  const below = head.getByRole("button", { name: "Thread below", exact: true });
+  const archiveAll = head.getByRole("button", { name: /^Archive all, then / });
   const entries = () => page.evaluate(() => window.history.length);
 
   // Beside the list, ] and [ and the bar's buttons open the threads below
-  // and above, and the list keeps its scroll, the open thread's row marked.
+  // and above, and the list follows, scrolling the open thread's row into
+  // view, marked, while focus stays on the thread.
   await rows.nth(1).click();
   await expect(pane.getByRole("heading", { level: 1 })).toHaveText(titles[1] ?? "");
   // Reading the thread, here with I, refreshes the list beside it. Scroll once
@@ -2098,25 +2106,31 @@ test("the threads above and below, and archiving, move the same way beside the l
   await page.keyboard.press("I");
   await expect(list.locator("li.thread-row").nth(1)).not.toHaveClass(/\bunread\b/);
   const shown = await list.locator("ul.threads").elementHandle();
-  const scrolled = await list.evaluate((element) => {
-    element.scrollTop = element.scrollHeight;
-    return element.scrollTop;
-  });
-  expect(scrolled).toBeGreaterThan(0);
-  await page.keyboard.press("]");
-  await expect(pane.getByRole("heading", { level: 1 })).toHaveText(titles[2] ?? "");
-  // Focus lands on the heading of the thread opened, once it has loaded.
-  await expect(pane.getByRole("heading", { level: 1 })).toBeFocused();
-  await expect(rows.nth(2)).toHaveAttribute("aria-current", "page");
+  expect(
+    await list.evaluate((element) => {
+      element.scrollTop = 0;
+      return element.scrollHeight > element.clientHeight;
+    }),
+  ).toBe(true);
+  for (const index of [2, 3]) {
+    await page.keyboard.press("]");
+    await expect(pane.getByRole("heading", { level: 1 })).toHaveText(titles[index] ?? "");
+    // Focus lands on the heading of the thread opened, once it has loaded.
+    await expect(pane.getByRole("heading", { level: 1 })).toBeFocused();
+    await expect(rows.nth(index)).toHaveAttribute("aria-current", "page");
+  }
+  await expect(rows.nth(3)).toBeInViewport({ ratio: 1 });
+  expect(await list.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
   expect(await shown?.evaluate((element) => element.isConnected)).toBe(true);
-  expect(await list.evaluate((element) => element.scrollTop)).toBe(scrolled);
-  await page.keyboard.press("[");
-  await expect(pane.getByRole("heading", { level: 1 })).toHaveText(titles[1] ?? "");
+  for (const index of [2, 1]) {
+    await page.keyboard.press("[");
+    await expect(pane.getByRole("heading", { level: 1 })).toHaveText(titles[index] ?? "");
+  }
   await below.click();
   await expect(pane.getByRole("heading", { level: 1 })).toHaveText(titles[2] ?? "");
 
-  // Archive all archives the thread and, as Auto-advance says unless chosen
-  // otherwise, opens the thread above in its place.
+  // Archive all archives the thread and, as finishing goes, opens the thread
+  // above in its place.
   const before = await entries();
   await archiveAll.click();
   await expect(pane.getByRole("heading", { level: 1 })).toHaveText(titles[1] ?? "");
@@ -2150,13 +2164,13 @@ test("the threads above and below, and archiving, move the same way beside the l
   await expect(heading).toHaveText(titles[1] ?? "");
 
   const reply = page.getByRole("region", { name: "Reply" });
-  const after = reply.getByRole("combobox", { name: "After sending" });
+  const moveOn = reply.getByRole("checkbox", { name: "Move on" });
   const archives = reply.getByRole("checkbox", { name: "Archive after sending" });
 
-  // A reply sent with After sending set to archive archives the thread once
-  // it lands, then goes where After sending says, in its place.
-  const chosenBefore = await after.inputValue();
-  await after.selectOption("above");
+  // A reply sent with Move on and Archive after sending archives the thread
+  // once it lands, then goes where finishing goes, in its place.
+  const movedOnBefore = await moveOn.isChecked();
+  await moveOn.check();
   await archives.check();
   const sending = await entries();
   await reply.getByRole("textbox", { name: "Message" }).fill("Hopped.");
@@ -2166,8 +2180,9 @@ test("the threads above and below, and archiving, move the same way beside the l
   expect(await entries()).toBe(sending);
   // This browser keeps both choices, for the thread it opened too.
   await expect(archives).toBeChecked();
+  await expect(moveOn).toBeChecked();
   await archives.uncheck();
-  await after.selectOption(chosenBefore);
+  await moveOn.setChecked(movedOnBefore);
 
   // At the top of the list, Thread above goes back to it, which says so.
   await above.click();

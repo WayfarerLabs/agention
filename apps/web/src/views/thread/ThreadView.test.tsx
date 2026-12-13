@@ -25,12 +25,15 @@ import {
   titleOf,
 } from "../../test-support.tsx";
 import {
+  actionsPath,
+  archiveAllName,
+  archiveThroughName,
   detailOf,
+  markUnreadName,
   option,
   optionNames,
   optionsButton,
   optionsMenu,
-  actionsPath,
   path,
   range,
   shownMessages,
@@ -748,7 +751,7 @@ describe("the head", () => {
     expect(
       composer.compareDocumentPosition(threadBar()) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
-    for (const name of ["Thread above", "Thread below", "Archive all"]) {
+    for (const name of ["Thread above", "Thread below", archiveAllName]) {
       expect(within(threadBar()).getAllByRole("button", { name })).toHaveLength(1);
       expect(within(threadHeader()).queryByRole("button", { name })).toBeNull();
     }
@@ -952,7 +955,7 @@ describe("the head", () => {
       expect(shownMessages().at(-1)).toBe(120);
       return { body: { acted: [{ thread_id: 41 }], declined: [], kept: [] } };
     });
-    fireEvent.click(screen.getByRole("button", { name: "Archive all" }));
+    fireEvent.click(screen.getByRole("button", { name: archiveAllName }));
     await screen.findByRole("heading", { level: 1, name: "Threads" });
     const [call] = page.archives();
     expect(call?.headers["x-csrf-token"]).toBe(csrf);
@@ -968,7 +971,8 @@ describe("the head", () => {
     see(...range(21, 70));
     await waitFor(() => expect(page.reads()).toEqual([70]));
     page.api.on("GET", path, { status: 502, text: "<h1>Bad gateway</h1>" });
-    const archiveAll = () => screen.getByRole<HTMLButtonElement>("button", { name: "Archive all" });
+    const archiveAll = () =>
+      screen.getByRole<HTMLButtonElement>("button", { name: archiveAllName });
     fireEvent.click(archiveAll());
     await within(threadHeader()).findByRole("alert");
     await waitFor(() => expect(archiveAll().disabled).toBe(false));
@@ -988,7 +992,7 @@ describe("the head", () => {
     see(1, 2);
     await waitFor(() => expect(page.reads()).toEqual([2]));
     page.api.on("POST", actionsPath, { status: 502, text: "<h1>Bad gateway</h1>" });
-    fireEvent.click(screen.getByRole("button", { name: "Archive all" }));
+    fireEvent.click(screen.getByRole("button", { name: archiveAllName }));
     await within(threadHeader()).findByRole("alert");
     expect(page.reads()).toEqual([2]);
     state.thread = { ...state.thread, last_seq: 3, unread: 1 };
@@ -1003,7 +1007,7 @@ describe("the head", () => {
     await page.openWith([message(1, { asks: [ask()] })], {
       open_asks: { asks: [{ number: 1, seq: 1 }], count: 1, blocking: true, overdue: false },
     });
-    const archive = screen.getByRole<HTMLButtonElement>("button", { name: "Archive all" });
+    const archive = screen.getByRole<HTMLButtonElement>("button", { name: archiveAllName });
     // It waits in its place, focusable, described by why, which shows in the
     // bar's caption and its status region once pressed; pressing it archives
     // nothing.
@@ -1033,7 +1037,7 @@ describe("the head", () => {
       open_asks: { asks: [{ number: 1, seq: 1 }], count: 1, blocking: true, overdue: false },
     };
     const state = await page.openWith([message(1, { asks: [ask()] })], asking);
-    const archive = () => within(threadBar()).getByRole("button", { name: "Archive all" });
+    const archive = () => within(threadBar()).getByRole("button", { name: archiveAllName });
     const why = () => document.getElementById(archive().getAttribute("aria-describedby") ?? "");
     fireEvent.click(archive());
     expect(why()?.hidden).toBe(false);
@@ -1164,7 +1168,7 @@ describe("the jump to unread", () => {
   it("leaves out the messages archived on the page, which are never unread", async () => {
     await page.openWith([message(1), message(2), message(3), message(4)], { unread: 4 });
     expect(jumpButton()?.textContent).toMatch(/\b4\b/);
-    fireEvent.click(option(2, "Archive through here"));
+    fireEvent.click(option(2, archiveThroughName));
     await waitFor(() =>
       expect(document.activeElement).toBe(screen.getByRole("button", { name: /archived message/ })),
     );
@@ -1320,7 +1324,7 @@ describe("a message's options", () => {
     for (const control of [
       screen.getByRole("textbox"),
       optionsButton(2),
-      screen.getByRole("combobox", { name: "After sending" }),
+      screen.getByRole("checkbox", { name: /^Move on/ }),
     ]) {
       optionsMenu(4);
       focus.mockClear();
@@ -1338,7 +1342,7 @@ describe("a message's options", () => {
     fireEvent.blur(item, { relatedTarget: box });
     expect(optionsButton(4).getAttribute("aria-expanded")).toBe("false");
     // Focus moving within the menu leaves it open.
-    const first = option(4, "Mark unread from here");
+    const first = option(4, markUnreadName);
     fireEvent.blur(first, { relatedTarget: option(4, "Edit") });
     expect(optionsButton(4).getAttribute("aria-expanded")).toBe("true");
   });
@@ -1347,7 +1351,7 @@ describe("a message's options", () => {
     page.api.on("POST", `${path}/unread`, { body: { participants: participants(4, 1) } });
     await thread();
     const length = window.history.length;
-    fireEvent.click(option(2, "Mark unread from here"));
+    fireEvent.click(option(2, markUnreadName));
     await screen.findByRole("heading", { level: 1, name: "Threads" });
     const [call] = page.api.callsTo("POST", `${path}/unread`);
     expect(call?.headers["x-csrf-token"]).toBe(csrf);
@@ -1359,7 +1363,7 @@ describe("a message's options", () => {
   it("say why marking unread failed by the message it started from, staying on the page", async () => {
     page.api.on("POST", `${path}/unread`, { status: 502, text: "<h1>Bad gateway</h1>" });
     await thread();
-    fireEvent.click(option(3, "Mark unread from here"));
+    fireEvent.click(option(3, markUnreadName));
     const said = await within(messageArticle(3)).findByRole("alert");
     expect(screen.getAllByRole("alert")).toEqual([said]);
     expect(titleOf(screen.getByRole("heading", { level: 1 }))).toBe("Choose a database");
@@ -1373,10 +1377,10 @@ describe("a message's options", () => {
       () => new Promise<Reply>((resolve) => (release = resolve)),
     );
     const state = await page.openWith([message(1), message(2)]);
-    fireEvent.click(option(2, "Mark unread from here"));
+    fireEvent.click(option(2, markUnreadName));
     // While it is under way, neither it nor archiving can start again.
-    expect(option(2, "Mark unread from here").disabled).toBe(true);
-    expect(screen.getByRole<HTMLButtonElement>("button", { name: "Archive all" }).disabled).toBe(
+    expect(option(2, markUnreadName).disabled).toBe(true);
+    expect(screen.getByRole<HTMLButtonElement>("button", { name: archiveAllName }).disabled).toBe(
       true,
     );
     state.thread = { ...state.thread, last_seq: 3, unread: 1 };
@@ -1394,13 +1398,13 @@ describe("a message's options", () => {
       "marking unread",
       `${path}/unread`,
       { body: { participants: participants(1, 0) } },
-      () => fireEvent.click(option(1, "Mark unread from here")),
+      () => fireEvent.click(option(1, markUnreadName)),
     ],
     [
       "archiving",
       actionsPath,
       { body: { acted: [{ thread_id: 41 }], declined: [], kept: [] } },
-      () => fireEvent.click(screen.getByRole("button", { name: "Archive all" })),
+      () => fireEvent.click(screen.getByRole("button", { name: archiveAllName })),
     ],
   ])(
     "leave the operator where they went when %s lands after they moved on",
@@ -1438,9 +1442,9 @@ describe("a message's options", () => {
     await screen.findByRole("heading", { level: 1 });
     see(1, 2);
     await waitFor(() => expect(page.reads()).toEqual([2]));
-    expect(option(2, "Mark unread from here").disabled).toBe(true);
+    expect(option(2, markUnreadName).disabled).toBe(true);
     release({ body: { participants: participants(2, 2) } });
-    await waitFor(() => expect(option(2, "Mark unread from here").disabled).toBe(false));
+    await waitFor(() => expect(option(2, markUnreadName).disabled).toBe(false));
   });
 });
 
@@ -1450,7 +1454,7 @@ describe("archiving through a message", () => {
 
   it("archives that message and every earlier one, staying on the page with them folded", async () => {
     await page.openWith([message(1), message(2), message(3), message(4)]);
-    fireEvent.click(option(2, "Archive through here"));
+    fireEvent.click(option(2, archiveThroughName));
     await waitFor(() => expect(document.activeElement).toBe(fold()));
     expect(archives()).toEqual([{ through: 2 }]);
     expect(page.archives()[0]?.headers["x-csrf-token"]).toBe(csrf);
@@ -1482,8 +1486,8 @@ describe("archiving through a message", () => {
 
   it("marks a message it archives read, though it was unread when the page opened", async () => {
     await page.openWith([message(1), message(2), message(3)], { unread: 3 });
-    await waitFor(() => expect(option(2, "Archive through here").disabled).toBe(false));
-    fireEvent.click(option(2, "Archive through here"));
+    await waitFor(() => expect(option(2, archiveThroughName).disabled).toBe(false));
+    fireEvent.click(option(2, archiveThroughName));
     await waitFor(() => expect(document.activeElement).toBe(fold()));
     fireEvent.click(fold());
     for (const seq of [1, 2]) {
@@ -1498,7 +1502,7 @@ describe("archiving through a message", () => {
     await page.openWith([message(1), operatorMessage(2, { text: "Thanks." })]);
     const head = screen.getByRole("heading", { level: 1 }).closest("header") as HTMLElement;
     expect(within(head).queryByTitle("Archived")).toBeNull();
-    fireEvent.click(option(1, "Archive through here"));
+    fireEvent.click(option(1, archiveThroughName));
     await waitFor(() => expect(within(head).getByTitle("Archived")).toBeTruthy());
     expect(archives()).toEqual([{ through: 1 }]);
     fireEvent.click(fold());
@@ -1507,13 +1511,13 @@ describe("archiving through a message", () => {
     }
   });
 
-  it("archives through the latest message too, staying on the page with every message folded", async () => {
+  it("archives through the latest message as Archive all does, finishing the thread in place of the page", async () => {
     await page.openWith([message(1), message(2)]);
-    fireEvent.click(option(2, "Archive through here"));
-    await waitFor(() => expect(document.activeElement).toBe(fold()));
+    const length = window.history.length;
+    fireEvent.click(option(2, archiveThroughName));
+    await screen.findByRole("heading", { level: 1, name: "Threads" });
     expect(archives()).toEqual([{ through: 2 }]);
-    expect(titleOf(screen.getByRole("heading", { level: 1 }))).toBe("Choose a database");
-    expect(screen.queryAllByRole("article", { name: /^Message/ })).toEqual([]);
+    expect(window.history.length).toBe(length);
   });
 
   it("offers on an archived message of the operator's only what any of theirs offers", async () => {
@@ -1557,10 +1561,10 @@ describe("archiving through a message", () => {
       },
     );
     for (const seq of [1, 2]) {
-      expect(option(seq, "Archive through here").disabled).toBe(false);
+      expect(option(seq, archiveThroughName).disabled).toBe(false);
     }
     for (const seq of [3, 4, 5, 6]) {
-      const archive = option(seq, "Archive through here");
+      const archive = option(seq, archiveThroughName);
       expect(archive.disabled).toBe(true);
       const hint = document.getElementById(archive.getAttribute("aria-describedby") ?? "");
       expect(hint?.textContent).toMatch(/\b1\b/);
@@ -1582,7 +1586,7 @@ describe("archiving through a message", () => {
       },
     );
     for (const seq of [1, 2, 3]) {
-      const archive = option(seq, "Archive through here");
+      const archive = option(seq, archiveThroughName);
       expect(archive.disabled).toBe(true);
       const hint = document.getElementById(archive.getAttribute("aria-describedby") ?? "");
       expect(hint?.textContent).toMatch(/\b1\b/);
@@ -1592,7 +1596,7 @@ describe("archiving through a message", () => {
   it("says why archiving failed by the message it started from", async () => {
     await page.openWith([message(1), message(2), message(3)]);
     page.api.on("POST", actionsPath, { status: 502, text: "<h1>Bad gateway</h1>" });
-    fireEvent.click(option(2, "Archive through here"));
+    fireEvent.click(option(2, archiveThroughName));
     const said = await within(messageArticle(2)).findByRole("alert");
     expect(screen.getAllByRole("alert")).toEqual([said]);
     // An archive that fails reads nothing, nor tries again on its own.
@@ -1605,7 +1609,7 @@ describe("archiving through a message", () => {
     page.api.on("POST", actionsPath, {
       body: { acted: [], declined: [], kept: [{ thread_id: 41, open_asks: [1] }] },
     });
-    fireEvent.click(option(2, "Archive through here"));
+    fireEvent.click(option(2, archiveThroughName));
     const said = await within(messageArticle(2)).findByRole("alert");
     expect(said.textContent).not.toBe("");
     expect(screen.queryByRole("button", { name: /archived message/ })).toBeNull();

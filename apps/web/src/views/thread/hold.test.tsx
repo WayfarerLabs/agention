@@ -24,6 +24,7 @@ import type { DraftHolder } from "../../drafts/holder.ts";
 import { useHold } from "./hold.ts";
 import { rereadLimit } from "./loading.ts";
 import {
+  archiveAllName,
   path,
   range,
   shownMessages,
@@ -630,7 +631,7 @@ describe("a thread with a draft", () => {
     await page.open(state);
     await offer(1);
     const bar = screen.getByRole("region", { name: "Thread actions" });
-    fireEvent.click(within(bar).getByRole("button", { name: "Archive all" }));
+    fireEvent.click(within(bar).getByRole("button", { name: archiveAllName }));
     await waitFor(() => expect(page.archives().map((call) => call.body)).toEqual([{ through: 1 }]));
   });
 });

@@ -237,7 +237,7 @@ test("dictation puts its text at the caret, and sends nothing, at a desktop's wi
     for (const width of size === phone ? [320, 360, phone.width] : [size.width]) {
       await resize(page, { ...size, width });
       await expect(reply.getByRole("button", { name: "Dictate" })).toBeVisible();
-      await expect(row.getByRole("combobox", { name: "After sending" })).toBeVisible();
+      await expect(row.getByRole("checkbox", { name: "Move on" })).toBeVisible();
       await expect(row.getByRole("checkbox", { name: "Archive after sending" })).toBeVisible();
       expect(await linesOf(row)).toBe(width < 360 ? 2 : 1);
       await expectNoOverflow();
@@ -250,7 +250,7 @@ test("dictation puts its text at the caret, and sends nothing, at a desktop's wi
     // below it while dictation is there.
     await expect(reply.getByRole("button", { name: "Send" })).toBeInViewport();
     await expect(reply.getByRole("button", { name: "Stop" })).toBeInViewport();
-    await expect(row.getByRole("combobox", { name: "After sending" })).toHaveCount(0);
+    await expect(row.getByRole("checkbox", { name: "Move on" })).toHaveCount(0);
     expect(await linesOf(row)).toBeLessThanOrEqual(2);
     await page.waitForTimeout(1500);
     await reply.getByRole("button", { name: "Stop" }).click();

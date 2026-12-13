@@ -1,43 +1,43 @@
 import { useId } from "react";
-import { type AutoAdvance, autoAdvanceOptions, useAutoAdvance } from "../thread/neighbor-thread.ts";
+import { type FinishDestination, finishDestinations, useFinishing } from "../thread/finishing.ts";
 
-const autoAdvanceLabels: Record<AutoAdvance, string> = {
-  above: "The thread above",
-  below: "The thread below",
-  list: "Back to the list",
+const finishLabels: Record<FinishDestination, string> = {
+  list: "List",
+  above: "Thread above",
+  below: "Thread below",
 };
 
-// Settings' threads section: where Archive all takes the operator. A send
-// goes where the composer's After sending says, whether or not it archives
-// the thread. This browser keeps the choice.
+// Settings' threads section: where finishing a thread takes the operator.
+// This browser keeps the choice.
 export function ThreadsSection() {
-  const [autoAdvance, setAutoAdvance] = useAutoAdvance();
+  const [finishTo, setFinishTo] = useFinishing();
   const id = useId();
   return (
     <>
-      <label htmlFor={`${id}-auto-advance`}>Auto-advance</label>
+      <label htmlFor={`${id}-finish`}>When you finish a thread, go to</label>
       <select
-        id={`${id}-auto-advance`}
-        value={autoAdvance}
-        aria-describedby={`${id}-auto-advance-hint`}
+        id={`${id}-finish`}
+        value={finishTo}
+        aria-describedby={`${id}-finish-hint`}
         onChange={(event) => {
-          const chosen = autoAdvanceOptions.find((option) => option === event.target.value);
+          const chosen = finishDestinations.find((option) => option === event.target.value);
           if (chosen !== undefined) {
-            setAutoAdvance(chosen);
+            setFinishTo(chosen);
           }
         }}
       >
-        {autoAdvanceOptions.map((option) => (
+        {finishDestinations.map((option) => (
           <option key={option} value={option}>
-            {autoAdvanceLabels[option]}
+            {finishLabels[option]}
           </option>
         ))}
       </select>
-      <p className="hint" id={`${id}-auto-advance-hint`}>
-        Where you go once you archive a thread with Archive all: the thread that was just above it
-        or just below it in the list you return to, or back to that list. At the end of the list
-        that way, you go back to the list. A message you send goes where After sending says, beside
-        Send, whether or not it archives the thread. This browser keeps the choice.
+      <p className="hint" id={`${id}-finish-hint`}>
+        Where you go once you finish a thread with Archive all, Mark unread from here, Archive
+        through here on its latest message, or a message you send with Move on checked: back to the
+        list you came from, or the thread that was just above it or just below it there. At the end
+        of the list that way, you go back to the list. Back to threads, Thread above, and Thread
+        below always go where they say. This browser keeps the choice.
       </p>
     </>
   );

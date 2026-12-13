@@ -111,9 +111,9 @@ describe("dictation in the composer", () => {
   });
 
   it.each([
-    ["combobox", "After sending"],
-    ["checkbox", "Archive after sending"],
-  ])("keeps focus on After sending's %s as it moves back beside Send", async (role, name) => {
+    ["checkbox", /^Move on/],
+    ["checkbox", /^Archive after sending/],
+  ])("keeps focus on After sending's %s %s as it moves back beside Send", async (role, name) => {
     const recorder = installRecorder();
     await openThread();
     fireEvent.change(textBox(), { target: { value: "Use it." } });

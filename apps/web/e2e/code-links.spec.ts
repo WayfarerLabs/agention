@@ -248,7 +248,7 @@ test("an edit in the web UI keeps the references, pull requests and branches a p
   const box = composer.getByRole("textbox", { name: "Message" });
   await expect(box).toHaveValue("Watch this one.");
   await box.fill("Watch this one, please.");
-  await composer.getByRole("combobox", { name: "After sending" }).selectOption("stay");
+  await composer.getByRole("checkbox", { name: "Move on" }).uncheck();
   await composer.getByRole("button", { name: "Send" }).click();
   await expect(message(3).getByRole("link", { name: "CI run" })).toBeVisible();
   await expect(message(3).getByRole("button", { name: "1 pull request, 1 branch" })).toBeVisible();
@@ -273,7 +273,7 @@ test("an edit in the web UI keeps the references, pull requests and branches a p
 });
 
 // sendRowOnOneLine says the composer's Send row stands on one line: Send,
-// Attach, the git control, and After sending, centered alike.
+// Attach, the git control, and After sending's Move on, centered alike.
 async function sendRowOnOneLine(): Promise<boolean> {
   const composer = page.getByRole("region", { name: "Reply" });
   const boxes = await Promise.all(
@@ -281,7 +281,7 @@ async function sendRowOnOneLine(): Promise<boolean> {
       composer.getByRole("button", { name: "Send" }),
       composer.getByRole("button", { name: "Attach files" }),
       composer.getByRole("button", { name: "Add pull requests and branches" }),
-      composer.getByRole("combobox", { name: "After sending" }),
+      composer.getByRole("checkbox", { name: "Move on" }),
     ].map((control) => control.boundingBox()),
   );
   const middles = boxes.map((box) => box!.y + box!.height / 2);
@@ -313,7 +313,7 @@ test("the operator pastes a pull request's URL into the composer's form, and the
   const listed = composer.getByRole("list", { name: "Pull requests and branches to send" });
   await expect(listed.getByRole("listitem")).toHaveText(["acme/agention#140Remove"]);
   expect(await fitsTheWidth()).toBe(true);
-  await composer.getByRole("combobox", { name: "After sending" }).selectOption("stay");
+  await composer.getByRole("checkbox", { name: "Move on" }).uncheck();
   await composer.getByRole("button", { name: "Send" }).click();
 
   const entry = message(2).locator(".code-links").getByRole("link");

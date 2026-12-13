@@ -335,7 +335,7 @@ test("the list's Draft filter finds a draft on an archived thread", async () => 
   await page.goto(`/t/${id}`);
   await messageBox().fill("Kept while archived");
   await expect(saved()).toBeVisible({ timeout: 10_000 });
-  await page.getByRole("button", { name: "Archive all", exact: true }).click();
+  await page.getByRole("button", { name: /^Archive all, then / }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Threads");
   await expect(page.getByRole("heading", { name: "Archived with a draft" })).toHaveCount(0);
   await page.goto("/?draft=only");

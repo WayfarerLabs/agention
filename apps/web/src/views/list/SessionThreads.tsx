@@ -42,11 +42,13 @@ import { scrollerOf } from "./PlaceKept.tsx";
 // show (ListBody).
 
 // What the list holds of a session beside its rows: the cursor past its last
-// page, whether a load is under way, and why the latest failed.
+// page, whether a load is under way, why the latest failed, and whether it
+// missed a reload, folded away or far from the screen.
 export interface SessionStatus {
   next: string | undefined;
   loading: boolean;
   failure: unknown;
+  stale: boolean;
 }
 
 // What the list gives its sessions: what one has loaded (rowsOf, statusOf);
@@ -64,13 +66,11 @@ export interface SessionPages {
 }
 
 // What the list holds of a session: its rows and status; how many pages it
-// shows; whether it missed a reload, folded away or far from the screen; what
-// aborts its latest load, as a newer one or the list going does; and the
-// started_since its rows were loaded with (since).
+// shows; what aborts its latest load, as a newer one or the list going does;
+// and the started_since its rows were loaded with (since).
 interface Held extends SessionStatus {
   rows: ListedThread[] | undefined;
   pages: number;
-  stale: boolean;
   controller: AbortController | undefined;
   since: string | undefined;
 }
@@ -342,7 +342,7 @@ export function SessionThreads({
   const rows = pages.rowsOf(path);
   const status = pages.statusOf(path);
   return (
-    <div ref={place} className="session-threads">
+    <div ref={place} className="session-threads" data-session={path}>
       <Loadable data={rows} failure={status?.failure} retry={() => pages.load(path)}>
         {(shown) => (
           <>

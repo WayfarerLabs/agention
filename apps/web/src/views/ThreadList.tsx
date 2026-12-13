@@ -48,8 +48,10 @@ import { beforeFoldingAll, foldTree, threadRows } from "./row-keys.ts";
 import { ListPlace } from "./side-by-side.tsx";
 import { Chips, chipsOf } from "./list/Chips.tsx";
 import { FilterSheet } from "./list/FilterSheet.tsx";
+import { useFollowOpen } from "./list/follow-open.ts";
 import { RowFocusLeft, RowFocusOwed } from "./list/focus-owed.ts";
-import { groupFoldKey, GroupedRows, treeHeaders } from "./list/Groups.tsx";
+import { groupFoldKey } from "./list/group-headers.ts";
+import { GroupedRows, treeHeaders } from "./list/Groups.tsx";
 import { ListBar, type MarkKey, ShownActions } from "./list/ListBar.tsx";
 import { distinct, type ListedThread } from "./list/listing.ts";
 import { ListHead, useHeadSearch } from "./list/ListHead.tsx";
@@ -362,7 +364,7 @@ function ListBody({
   // list's own load, on its timer and on each refresh, reloads those
   // unfolded and near the screen beside it.
   const grouped = view.group !== undefined;
-  const { sideBySide, hidden } = useContext(ListPlace);
+  const { sideBySide, hidden, open } = useContext(ListPlace);
   // While the whole list is selected, every load marks the threads started
   // since it was (useSelection), which the selection then leaves out.
   const startedSince = useRef<string>(undefined);
@@ -488,6 +490,16 @@ function ListBody({
     observer.observe(shownNow, { childList: true, subtree: true });
     return () => observer.disconnect();
   }, [readRendered]);
+  useFollowOpen({
+    body,
+    sideBySide,
+    open,
+    address: listHref(view),
+    rows: shown?.rows,
+    grouped,
+    flat: { next: data?.next, loading: pages.loading, failure: pages.failure, more: pages.more },
+    sessions: sessions.pages,
+  });
   const listed = useMemo(
     () =>
       shown === undefined

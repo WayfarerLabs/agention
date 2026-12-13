@@ -31,6 +31,7 @@ import {
 } from "../../voice/speech.ts";
 import { AnswerWords, AskCard } from "./AskCard.tsx";
 import { MessageCodeLinks } from "./CodeLinks.tsx";
+import { type FinishDestination, finishArrow, finishPlace } from "./finishing.ts";
 import { markdownOf } from "./message-markdown.ts";
 import { useMessageFiles } from "./files/FileList.tsx";
 import type { Staged, ThreadTarget } from "./writer.ts";
@@ -74,11 +75,16 @@ interface MessageActions {
   // into choices, as a replacement of that message.
   changeAnswers(message: Message): void;
   edit(message: Message): void;
-  // markUnread marks the thread unread from a message, and leaves the page.
+  // markUnread marks the thread unread from a message, and finishes the
+  // thread, going where finishing goes.
   markUnread(message: Message): void;
   // archiveThrough archives a message and every earlier one, staying on the
-  // page.
+  // page, but through the latest, finishing the thread as Archive all does.
   archiveThrough(message: Message): void;
+  // Where finishing the thread goes, and the message from which archiving
+  // through finishes it.
+  finishTo: FinishDestination;
+  finishesThrough: number;
   // Why archiving through a message must wait, while it must: an ask open to
   // the operator in it or before it.
   archiveHint(message: Message): string | undefined;
@@ -276,6 +282,8 @@ interface OpenMenu {
 
 interface Option {
   label: string;
+  // Where it finishes the thread for, as its arrow and its name say.
+  finishes?: FinishDestination | undefined;
   disabled: boolean;
   // Whether it replaces the message, and so waits for an empty composer.
   replaces: boolean;
@@ -307,12 +315,14 @@ function optionsOf(message: Message, actions: MessageActions): Option[] {
       : [
           {
             label: "Mark unread from here",
+            finishes: actions.finishTo,
             disabled: actions.markingHeld,
             replaces: false,
             choose: () => actions.markUnread(message),
           },
           {
             label: "Archive through here",
+            finishes: message.seq >= actions.finishesThrough ? actions.finishTo : undefined,
             disabled: actions.markingHeld || archiveHint !== undefined,
             replaces: false,
             hint: archiveHint,
@@ -415,6 +425,12 @@ function MessageOptions({
                 : undefined
           }
           onChoose={option.choose}
+          {...(option.finishes === undefined
+            ? {}
+            : {
+                name: `${option.label}, then ${finishPlace[option.finishes]}`,
+                icon: finishArrow[option.finishes],
+              })}
         >
           {option.label}
         </MenuItem>

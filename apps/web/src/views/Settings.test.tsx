@@ -7,7 +7,7 @@ import {
   settingsNavigation,
   settingsSections,
 } from "./settings/sections.ts";
-import { autoAdvanceChoice } from "./thread/neighbor-thread.ts";
+import { finishedChoice } from "./thread/finishing.ts";
 
 let api: FakeApi;
 
@@ -150,18 +150,18 @@ describe("Settings' navigation", () => {
 });
 
 describe("Settings' threads", () => {
-  const autoAdvance = () =>
-    screen.getByRole<HTMLSelectElement>("combobox", { name: "Auto-advance" });
+  const finishing = () =>
+    screen.getByRole<HTMLSelectElement>("combobox", { name: "When you finish a thread, go to" });
 
-  it("advances to the thread above unless this browser keeps another choice, which it keeps", async () => {
+  it("goes back to the list unless this browser keeps another choice, which it keeps", async () => {
     await open("/settings/threads", "Threads");
-    expect(autoAdvance().value).toBe("above");
-    for (const choice of ["below", "list"]) {
-      fireEvent.change(autoAdvance(), { target: { value: choice } });
-      expect(window.localStorage.getItem(autoAdvanceChoice)).toBe(choice);
+    expect(finishing().value).toBe("list");
+    for (const choice of ["below", "above", "list"]) {
+      fireEvent.change(finishing(), { target: { value: choice } });
+      expect(window.localStorage.getItem(finishedChoice)).toBe(choice);
       cleanup();
       await open("/settings/threads", "Threads");
-      expect(autoAdvance().value).toBe(choice);
+      expect(finishing().value).toBe(choice);
     }
   });
 });

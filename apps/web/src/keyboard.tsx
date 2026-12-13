@@ -240,7 +240,7 @@ export const shortcuts = {
   archive: {
     place: "Thread",
     keys: ["e"],
-    description: "Archive all of the thread, then go where Auto-advance says",
+    description: "Archive all of the thread, then go where finishing a thread goes",
     once: true,
   },
   openAbove: {
@@ -259,7 +259,7 @@ export const shortcuts = {
     place: "Thread",
     keys: ["U"],
     description:
-      "Mark the thread unread from the message that has focus, or else from the first unread or the agent's latest loaded, then go back to the list",
+      "Mark the thread unread from the message that has focus, or else from the first unread or the agent's latest loaded, then go where finishing a thread goes",
     once: true,
   },
   markThreadRead: {
