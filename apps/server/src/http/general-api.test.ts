@@ -858,6 +858,62 @@ describe("the thread list read with started_since", () => {
   });
 });
 
+describe("the threads above and below one, as the operator saw them", () => {
+  it("skips folded groups and places a kept thread's groups with it at version 12, and refuses folds stated as version 11", async () => {
+    const { secret } = await harness.createKey(["threads:read", "threads:write"]);
+    const side = await harness.approvedAgent("builder", "side");
+    await harness.signed(side, "POST", "/s/builder/side/threads", newThread("r-s1"));
+    await harness.signed(agent, "POST", "/s/builder/main/threads", newThread("r-2"));
+    // By creation, newest first, grouped by session: main's 2 and 1, then
+    // side's 1.
+    const main1 = harness.threadId("builder", "main", 1);
+    const main2 = harness.threadId("builder", "main", 2);
+    const side1 = harness.threadId("builder", "side", 1);
+    const around = async (id: number, query: string, version?: number) => {
+      const found = await harness.operator(
+        secret,
+        "GET",
+        `/t/${id}/neighbors?group=session&sort=created${query}`,
+        undefined,
+        version === undefined ? {} : { [generalApiHeader]: String(version) },
+      );
+      const body = found.body as { above?: { id: number }; below?: { id: number } };
+      return [found.status, body.above?.id, body.below?.id];
+    };
+    expect(await around(main1, "")).toEqual([200, main2, side1]);
+    expect(await around(main1, "&folds_except=session:builder/side")).toEqual([
+      200,
+      main2,
+      undefined,
+    ]);
+    expect(
+      await around(main1, "&folds_except=agent:nobody&folds_except=session:builder/side"),
+    ).toEqual([200, main2, undefined]);
+    const before = generalApiAddedIn.neighborsAsSeen - 1;
+    expect(before).toBeGreaterThanOrEqual(generalApi.oldest);
+    const refused = await harness.operator(
+      secret,
+      "GET",
+      `/t/${main1}/neighbors?group=session&folds_except=session:builder/side`,
+      undefined,
+      { [generalApiHeader]: String(before) },
+    );
+    expect([codeOf(refused), (refused.body as ErrorBody).error.field]).toEqual([
+      "invalid_input",
+      "folds_except",
+    ]);
+    // Archived from the top row, main's 2 keeps its group at the top at
+    // version 12; version 11 places main's group by its 1, below side's.
+    await harness.operator(secret, "POST", `/t/${main2}/archive`, { through: 1 });
+    expect(await around(main2, "", generalApiAddedIn.neighborsAsSeen)).toEqual([
+      200,
+      undefined,
+      main1,
+    ]);
+    expect(await around(main2, "", before)).toEqual([200, side1, main1]);
+  });
+});
+
 describe("except on acting on every thread that matches", () => {
   it("refuses a thread named twice, and more threads than one action takes, before acting", async () => {
     const { secret } = await harness.createKey(["threads:read", "threads:write"]);

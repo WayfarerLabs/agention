@@ -38,7 +38,7 @@ import {
   threadNeighbors,
   threadPage,
   threadsQuery,
-  threadsView,
+  threadNeighborsQuery,
   waitQuery,
   waitResult,
   writeResult,
@@ -207,10 +207,11 @@ export const generalOperationsFor = <SB, SR, TB, TR>(
     path: "/t/:id/neighbors",
     summary:
       "Find the threads just above and below a thread in the thread list, filtered, sorted " +
-      "and grouped, with the thread at its own place though the filters would leave it out",
+      "and grouped, with the thread at its own place though the filters would leave it out, " +
+      "skipping the groups a device folds",
     scope: "threads:read",
     params: threadIdParams,
-    query: threadsView,
+    query: threadNeighborsQuery,
     response: threadNeighbors,
     handler: ({ store, identity, params, query }) =>
       findThreadNeighbors(store, identity, params, query),

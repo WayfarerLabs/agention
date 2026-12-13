@@ -1,4 +1,5 @@
 import {
+  generalApiAddedIn,
   type ThreadGrouping,
   threadGrouping,
   type ThreadNeighbors,
@@ -145,8 +146,8 @@ describe("the threads above and below", () => {
 
   describe("of a thread the list leaves out, in a grouped list", () => {
     // Two sessions, main holding m2 and m1 and side s2 and s1, with s2 the
-    // newest, so it would lead side's group, and that group the list, were
-    // it in the list.
+    // newest, so it leads side's group, and that group the list, while the
+    // list keeps it.
     let side: Agent;
     beforeEach(() => {
       side = fixture.registerAgent("builder", "side");
@@ -156,22 +157,44 @@ describe("the threads above and below", () => {
     });
     const grouped = { sort: "latest", group: "session" };
 
-    it("leave its group where the list shows it, once the unread filter leaves it out", () => {
+    it("keep its group where it stood, once the unread filter leaves it out", () => {
       start("s2", side);
+      expect(titles({ ...grouped, unread: "true" })).toEqual(["s2", "s1", "m2", "m1"]);
       markRead(fixture.store, fixture.operator, fixture.threadTarget(side, 2), { through: 1 });
       const unread = { ...grouped, unread: "true" };
       expect(titles(unread)).toEqual(["m2", "m1", "s1"]);
-      expect(around(2, unread, side)).toEqual(["m1", "s1"]);
+      expect(around(2, unread, side)).toEqual([undefined, "s1"]);
     });
 
-    it("leave its group where the list shows it, once archived", () => {
+    it("keep its group where it stood, once archived from the top row", () => {
       start("s2", side);
+      expect(titles(grouped)).toEqual(["s2", "s1", "m2", "m1"]);
       archiveThread(fixture.store, fixture.operator, fixture.threadTarget(side, 2), { through: 1 });
       expect(titles(grouped)).toEqual(["m2", "m1", "s1"]);
-      expect(around(2, grouped, side)).toEqual(["m1", "s1"]);
+      expect(around(2, grouped, side)).toEqual([undefined, "s1"]);
+      expect(around(1, grouped, side)).toEqual(["m1", undefined]);
     });
 
-    it("leave its group where the list shows it, once a filter on what it names leaves it out", () => {
+    it("leave its group where the list shows it, for a request stating a version before 12", () => {
+      start("s2", side);
+      archiveThread(fixture.store, fixture.operator, fixture.threadTarget(side, 2), { through: 1 });
+      const older = {
+        ...fixture.operator,
+        origin: {
+          ...fixture.operator.origin,
+          generalApiVersion: generalApiAddedIn.neighborsAsSeen - 1,
+        },
+      };
+      const found = findThreadNeighbors(
+        fixture.store,
+        older,
+        fixture.threadTarget(side, 2),
+        threadsView.parse(grouped),
+      );
+      expect([found.above?.title, found.below?.title]).toEqual(["m1", "s1"]);
+    });
+
+    it("place its group with it, once a filter on what it names leaves it out", () => {
       const named = { text: "See the fix.", pull_requests: [{ repo: "acme/app", number: 1 }] };
       fixture.write(side.identity, fixture.threadTarget(side, 1), named);
       fixture.advance(1);
@@ -179,7 +202,7 @@ describe("the threads above and below", () => {
       start("s2", side);
       const naming = { ...grouped, pull_request: "acme/app#1" };
       expect(titles(naming)).toEqual(["m1", "s1"]);
-      expect(around(2, naming, side)).toEqual(["m1", "s1"]);
+      expect(around(2, naming, side)).toEqual([undefined, "s1"]);
     });
 
     it("place a group holding no other thread of the list by that thread", () => {

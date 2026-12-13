@@ -42,9 +42,12 @@ The general API is at your origin under `/api/`.
   status of each sink's failure; `except` to acting on every thread that matches, the threads to
   leave out, and `unmatched` to its `stale` error, naming each thread excepted that the filters no
   longer keep; and `started_since` to the thread list, which marks the threads started since an
-  `as_of` it answered and counts them in each roll-up and in the whole list. A request stating an
-  older version that carries a field added since is refused as `invalid_input` rather than having it
-  ignored.
+  `as_of` it answered and counts them in each roll-up and in the whole list; and `folds` and
+  `folds_except` to finding the threads above and below one, the folds of a grouped list to skip,
+  whose answer also places the groups of a thread the filters would leave out as the list placed
+  them while it kept the thread, where an older version places them by the threads the list keeps. A
+  request stating an older version that carries a field added since is refused as `invalid_input`
+  rather than having it ignored.
 - **A message says how it was written.** Each message answers its `method`, `passkey` for one you
   typed in the web UI, `api_key` for one a program wrote with a key, and `signed_request` for an
   agent's, and leaves it out for one written before Agention recorded it. Its `authority`, for now,

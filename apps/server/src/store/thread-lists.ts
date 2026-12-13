@@ -15,6 +15,7 @@ import {
   type ThreadGroups,
   type ThreadList,
   type ThreadNeighbors,
+  type ThreadFolds,
   type ThreadPage,
   type ThreadSort,
   type ThreadSummary,
@@ -27,6 +28,7 @@ import { authorizeScope, type Identity } from "../identity.ts";
 import { summaryLinksFor } from "./code-links.ts";
 import { decodeCursor, encodeCursor } from "./opaque-cursors.ts";
 import type { Store } from "./store.ts";
+import { foldedAway, foldsGiven } from "./thread-folds.ts";
 import {
   conditionOf,
   inSession,
@@ -187,19 +189,32 @@ const keysOf = (grouping: ThreadGrouping | undefined): readonly OrderKey[] =>
     ? keys
     : [...levelsOf[grouping].flatMap(({ level }) => levelKeys(level)), ...keys];
 
+// A thread a query keeps whatever the list's filters keep, by its condition,
+// and whether it places its groups with it (placing).
+interface AlsoKept {
+  condition: string;
+  placesGroups: boolean;
+}
+
 // placing selects the threads, over ranked as th, that kept keeps, with the
-// places of their groups when grouped. Given a thread also kept, by its
-// condition, whatever kept keeps, it keeps that thread too, at its own place
-// within its groups, but leaves each group placed by the threads kept keeps,
-// as the list shows it: only a group holding no other thread takes its place
-// from the kept one.
-function placing(kept: string, grouping: ThreadGrouping | undefined, alsoKept?: string): string {
-  const keeps = alsoKept === undefined ? kept : `(${kept}) OR ${alsoKept}`;
+// places of their groups when grouped, each group placed by its first thread.
+// Given a thread also kept, it keeps that thread too, at its own place within
+// its groups. Placing its groups with it, it places them as they stood while
+// the list kept it, so a thread just archived, or read out of a list kept to
+// the unread, leaves the list around it as the operator saw it; otherwise it
+// leaves each group placed by the threads kept keeps, as the list shows it
+// now, only a group holding no other thread taking its place from that one,
+// as general API versions before 12 answer (generalApiAddedIn.neighborsAsSeen).
+function placing(kept: string, grouping: ThreadGrouping | undefined, alsoKept?: AlsoKept): string {
+  const keeps = alsoKept === undefined ? kept : `(${kept}) OR ${alsoKept.condition}`;
   if (grouping === undefined) {
     return `SELECT th.* FROM ranked th WHERE ${keeps}`;
   }
   // A group's first thread comes first among those the query keeps.
-  const leading = alsoKept === undefined ? listOrder : `IIF(${kept}, 0, 1), ${listOrder}`;
+  const leading =
+    alsoKept === undefined || alsoKept.placesGroups
+      ? listOrder
+      : `IIF(${kept}, 0, 1), ${listOrder}`;
   const levels = levelsOf[grouping];
   const firsts = levels.flatMap(({ level }) =>
     keys.map((key) => `first_value(th.${key}) OVER level${level} AS level${level}_${key}`),
@@ -230,9 +245,9 @@ interface ListView {
 // only the threads the list may keep are built, ranked, and placed; a thread
 // also kept is let through the narrowing too, and then kept by the list's
 // whole condition, as placing keeps it.
-function keptThreads(view: ListView, alsoKept?: string): string {
+function keptThreads(view: ListView, alsoKept?: AlsoKept): string {
   const { narrows, keeps } = conditionOf(view.query, view.filterScope);
-  const narrowing = alsoKept === undefined ? narrows : `(${narrows}) OR ${alsoKept}`;
+  const narrowing = alsoKept === undefined ? narrows : `(${narrows}) OR ${alsoKept.condition}`;
   const kept = alsoKept === undefined ? keeps : `(${narrows}) AND (${keeps})`;
   return `${threadsSeen(view.scope, leadOf(view.query, view.sort), narrowing)},
     ${ranked(view.sort, view.reverse, view.bySession)},
@@ -462,16 +477,32 @@ function markStartedSince<T extends ThreadSummary>(
 // the list as listThreads pages it, ranked once and with no paging, the
 // thread kept in it though the filters would leave it out, as a thread read
 // out of a list kept to the unread, or archived, is. Kept, it stands at its
-// own place within its groups, which stay where the list shows them, so the
-// rows around it are those the operator sees around where it was. An unknown
-// thread, or one in a session the identity does not reach, is not_found.
+// own place, its groups placed with it as they stood while the list kept it,
+// so the rows around it are those the operator saw around it. With the folds
+// of the device asking, the rows are the nearest that device's list draws,
+// those under a folded header skipped, the thread kept though it is among
+// them. An unknown thread, or one in a session the identity does not reach,
+// is not_found. Both are new in version 12 of the general API: a request
+// stating an older one is answered with the groups placed by the threads the
+// list keeps, as its version answered, and refused when it names folds,
+// which a server of its version would ignore.
 export function findThreadNeighbors(
   store: Store,
   identity: Identity,
   target: ThreadTarget,
-  view: ThreadsView,
+  view: ThreadsView & Partial<ThreadFolds>,
 ): ThreadNeighbors {
   const { db } = store;
+  const asSeen =
+    (identity.origin.generalApiVersion ?? generalApi.version) >= generalApiAddedIn.neighborsAsSeen;
+  const folded = foldsGiven(view);
+  if (folded !== undefined && !asSeen) {
+    throw invalidInput(
+      folded,
+      `is new in version ${generalApiAddedIn.neighborsAsSeen} of the general API; ` +
+        "state that version to skip folded groups",
+    );
+  }
   return db.readTransaction(() => {
     const now = store.clock();
     const { id } = authorizeThread(db, identity, "threads:read", target.id, now);
@@ -487,18 +518,24 @@ export function findThreadNeighbors(
         reverse: view.reverse,
         grouping: view.group,
       },
-      "th.id = :thread_id",
+      { condition: "th.id = :thread_id", placesGroups: asSeen },
     );
+    const folding = foldedAway(view.group, view);
+    const shown =
+      folding === undefined
+        ? "kept"
+        : `(${folding.select}) folding WHERE NOT folded_away OR id = :thread_id`;
     const rows = listAll<ThreadRow & { step: number }>(
       db,
       `${kept},
-       listed AS (SELECT kept.*, row_number() OVER (ORDER BY ${order}) AS place FROM kept),
+       listed AS (SELECT *, row_number() OVER (ORDER BY ${order}) AS place FROM ${shown}),
        here AS (SELECT place FROM listed WHERE id = :thread_id)
        SELECT listed.*, listed.place - here.place AS step
        FROM listed, here WHERE listed.place IN (here.place - 1, here.place + 1)`,
       {
         ...reach.scope,
         ...parametersOf(view, reach.viewing, now),
+        ...folding?.parameters,
         thread_id: id,
       },
     );
