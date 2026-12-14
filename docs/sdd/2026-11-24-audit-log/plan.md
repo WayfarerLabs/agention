@@ -261,7 +261,7 @@ Design:
       destination until the warning has shown for 5 days; and Settings asking before shortening it
       with no destination, naming what it would delete), ask 29 of thread 512, which the lead
       records in the FRD. R16 needs no amendment: the file sink's keep stays an option, so no
-      browser changes a sink. Done when the FRD carries the amended wording.
+      browser changes a sink. Done when the FRD carries the amended wording. (#335)
 
 Server:
 

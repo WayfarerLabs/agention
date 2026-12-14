@@ -40,22 +40,25 @@ browser session with a recent sign-in could still confirm.
   with no cursor until the warning has stood 5 days. Another window, a sink's cursor, or a gap in
   the log resets the record, so a shorter window, or the last sink forgotten, waits 5 days again,
   and an upgrade to the shorter default warns at once and removes nothing for 5 days. Only the sweep
-  writes the record; no browser's dismissal, and nothing the API can do, reaches it.
+  writes the record, and a save that changes the window clears it; no browser's dismissal reaches
+  it.
 - **Shortening with no sink takes a confirmation.** A save that shortens the window is saved at once
   while a configured sink has its cursor, since the sweep then removes only what every cursor has
   passed. Otherwise the server refuses it unless the save confirms it, and the refusal counts the
-  events the shorter window would remove, which Settings names as it asks. The server holds the
-  rule, so a client confirms as the browser does, and a confirmed shortening still waits its 5 days'
-  warning. Each save is recorded with its values before and after.
+  events the shorter window would remove, counted at the first removal, which Settings names as it
+  asks. The server holds the rule, so a client confirms as the browser does, and a confirmed
+  shortening with no sink's cursor kept still waits its 5 days' warning. Each save is recorded with
+  its values before and after.
 
 ## Consequences
 
 - The database stays small by default, and Settings' viewer shows a month; the sinks hold the full
   record, and with none, history older than 30 days goes after its warning.
-- A stolen browser session with a recent sign-in can confirm a shorter window with no sink, but
-  removes nothing before the warning has stood 5 days under it, shown again in any browser that
-  dismissed it under the longer window; an operator who wants the window out of the browser's reach
-  gives `--audit-retention-days`.
+- A stolen browser session with a recent sign-in can confirm a shorter window with no sink. With no
+  sink's place kept, it removes nothing before the warning has stood 5 days under it, shown again in
+  any browser that dismissed it under the longer window; an operator who wants the window out of the
+  browser's reach gives `--audit-retention-days`. With only the place of a sink no longer configured
+  kept, it removes at once what that sink received.
 - A window saved shorter outlives the sink it was saved under: once that sink's cursor is forgotten,
   events recorded after it go once they pass that window, delivered nowhere, after the warning.
 - The wait is counted on the wall clock, so a clock that jumps forward more than 5 days ends it at

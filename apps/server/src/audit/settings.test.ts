@@ -18,8 +18,8 @@ import { eventsAfter, lastSeq, parsed, problemsOf } from "./test-events.ts";
 // The audit log's settings: the database's window from agention serve's
 // option, else Settings, else the default, saved behind a recent sign-in,
 // lengthening freely, shortening freely while a configured sink has its
-// cursor and otherwise only once confirmed, and recorded when it changes; and the files' keep from the option,
-// else the default, which Settings never saves.
+// cursor and otherwise only once confirmed, and recorded when it changes; and the
+// files' keep from the option, else the default, which Settings never saves.
 
 let harness: Harness;
 
@@ -284,6 +284,23 @@ describe("shortening the window", () => {
     harness.fixture.now = shortened + wait;
     expect(await pruneAuditEvents(store, {})).toBe(0);
     harness.fixture.now = shortened + wait + 1;
+    expect(await pruneAuditEvents(store, {})).toBe(count);
+  });
+
+  it("counts with no cursor what the first pass after the wait removes, events that pass the window meanwhile included", async () => {
+    start();
+    const { store } = harness.fixture;
+    // Events 7 days old: inside a window of 10 days now, past it by the
+    // time the warning has stood 5 days.
+    aged(7);
+    const refused = await save({ retention_days: 10 });
+    expect(codeOf(refused)).toBe("invalid_input");
+    const count = wouldRemove(refused);
+    expect(count).toBeGreaterThan(0);
+    const shortened = harness.fixture.now;
+    await saved({ retention_days: 10, confirm_removal: true });
+    expect(await pruneAuditEvents(store, {})).toBe(0);
+    harness.fixture.now = shortened + warningDays * day + 1;
     expect(await pruneAuditEvents(store, {})).toBe(count);
   });
 

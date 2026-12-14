@@ -62,7 +62,7 @@ const scopeGrants: Record<Scope, string> = {
   "settings:read": "Read the settings, with the space attachments take.",
   "settings:write":
     "Also save and clear the voice settings, and save how long the database keeps the audit " +
-    "log, a shorter window that removes events no audit sink holds needing confirmation.",
+    "log, confirming a shorter one that removes events no audit sink holds.",
   "transcriptions:create": "Transcribe a recording with the voice settings in effect.",
   "notifications:read": "Read the devices that receive notifications, and which views notify.",
   "notifications:write": "Also remove a device, and turn a saved view's notifying on and off.",

@@ -186,13 +186,14 @@ and `authorizeScope` first, as `saveVoiceSettings` (`S/store/voice-settings.ts:1
   `confirm_removal: true`, and without it is refused as `invalid_input` on `confirm_removal`, the
   error carrying `would_remove`, how many events the shorter window would remove, so the web UI can
   name the number when it asks. The message says what to do: confirm it, or set up a sink first.
-- **The count** is `removableEvents(db, retentionDays, now)` in `S/audit/settings.ts`: the events a
-  prune pass under the shorter window would remove now, by the prune's own rule, from the oldest by
-  sequence, each older than the cutoff and passed by every cursor, up to the first that is not,
-  leaving out the 5 days' wait, which the pass still keeps. With no cursor at all, that is every
-  event the prune will remove under it once the warning has stood; with only a cursor kept for a
-  sink no longer configured, only what that cursor has passed. A test holds the count to what a pass
-  removes.
+- **The count** is `removableEvents(db, retentionDays, at)` in `S/audit/settings.ts`: the events a
+  prune pass under the shorter window would remove at a time, by the prune's own rule, from the
+  oldest by sequence, each older than the cutoff and passed by every cursor, up to the first that is
+  not. The save counts at the first removal: with no cursor at all, 5 days from now, so the count
+  takes in what ages past the window while the warning stands (an oldest event due later leaves
+  nothing to count then); with only a cursor kept for a sink no longer configured, now, counting
+  what that cursor has passed. Tests hold the count to what a pass removes, and to the first pass
+  after the wait.
 - **The refusal's shape** follows the general API's existing errors: `invalid_input` names the input
   at fault, here the confirmation missing, and the refusal carries its data in a field of the one
   error shape, as `stale` carries `missed` and `unmatched` (`A/errors.ts`), with `would_remove`
@@ -454,10 +455,10 @@ SECURITY.md says where the database's window comes from.
   operator guide and `forget-sink`'s help say so, and forgetting the last cursor prints the window
   that then applies, saved in Settings or else the default, unless it is 0, with how to lengthen it.
 - **No removal of the last copy without 5 days' warning.** With no cursor, the prune waits on the
-  warning's record, which only the prune writes, in the database, and which another window or a stop
-  resets ([The 5 days' wait](#the-5-days-wait)). Whoever can write the database can change the
-  record, as they can remove events directly (FRD R9); nothing the API, a key, an agent, or a
-  browser can do reaches it.
+  warning's record in the database, which the prune writes and which another window, a save that
+  changes the window, or a stop resets ([The 5 days' wait](#the-5-days-wait)). Whoever can write the
+  database can change the record, as they can remove events directly (FRD R9); nothing the API, a
+  key, an agent, or a browser can do moves it earlier, since a save only clears it.
 - **What remains, behind a recent sign-in:**
   - **lengthening** the database's window, which removes nothing but grows the database on the
     server's disk, as far as 0, keeping everything;

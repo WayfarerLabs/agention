@@ -87,8 +87,9 @@ export const errorBody = z.object({
       .describe(
         "New in version 12 of the general API. On an invalid_input refusal of saving the audit " +
           "log's settings on confirm_removal: how many events the shorter window would remove " +
-          "that no configured audit sink holds, as if the 5 days' warning the server waits on " +
-          "first had passed; send the save again with confirm_removal true to save it.",
+          "that no configured audit sink holds, counted 5 days from now while no sink's place is " +
+          "kept, when the 5 days' warning has stood, else now; send the save again with " +
+          "confirm_removal true to save it.",
       ),
   }),
 });

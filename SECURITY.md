@@ -419,8 +419,8 @@ guide's "Audit log" lists what it records.
   take no secret. No API key, agent or browser can add, change or remove one. The database's
   retention window is `--audit-retention-days` when given, else the window saved in Settings, else
   30 days; a stolen browser session with a recent sign-in can shorten it with no sink, once it
-  confirms, but nothing it would remove goes before the warning has shown for 5 days (Shortening
-  retention, above).
+  confirms, but with no sink's place kept nothing it would remove goes before the warning has shown
+  for 5 days (Shortening retention, above).
 - **Sending over OTLP.** `--audit-otlp` is the audit log's one channel off the machine, and it sends
   only the events, to the one URL the operator gives, which follows voice's base URL rule
   ([Voice](#voice)): `https` to any host but link-local and metadata addresses, plain `http` only to

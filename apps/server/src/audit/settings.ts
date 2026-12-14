@@ -115,8 +115,9 @@ function warningStands(
   );
 }
 
-// The warning's record, which only the prune writes (noteWarning): since
-// when it has stood, under the window it stood under.
+// The warning's record, which the prune writes (noteWarning) and a save
+// that changes the window clears, so nothing moves it earlier: since when
+// it has stood, under the window it stood under.
 function warningRecord(db: Database): { since: number; retentionDays: number } | undefined {
   const row = db.one<{ since: number | null; retention_days: number | null }>(
     `SELECT warning_since AS since, warning_retention_days AS retention_days
@@ -151,15 +152,15 @@ export function auditWarning(
   return { deletesAt: Math.max(oldest + retentionDays * day, since + warningDays * day) };
 }
 
-// removableEvents counts the events a prune pass would remove under
-// retentionDays at now, as though no warning held them back, by the prune's
+// removableEvents counts the events a prune pass at a time would remove
+// under retentionDays, as though no warning held them back, by the prune's
 // own rule (pruneAuditEvents): from the oldest, by sequence, each recorded
 // before the cutoff and passed by every cursor, up to the first that is not.
-export function removableEvents(db: Database, retentionDays: number, now: number): number {
+export function removableEvents(db: Database, retentionDays: number, at: number): number {
   if (retentionDays === 0) {
     return 0;
   }
-  const cutoff = now - retentionDays * day;
+  const cutoff = at - retentionDays * day;
   return (
     db.one<{ count: number }>(
       `SELECT count(*) AS count FROM audit_events
@@ -272,7 +273,10 @@ export function saveAuditSettings(
       !services.configured.some((kind) => held.has(kind)) &&
       input.confirm_removal !== true
     ) {
-      const count = removableEvents(db, next, now);
+      // With no cursor at all, nothing goes until the warning has stood its
+      // days under the shorter window, so count what has passed it by then;
+      // a kept cursor's events go at once.
+      const count = removableEvents(db, next, held.size > 0 ? now : now + warningDays * day);
       throw new ApiError(
         "invalid_input",
         `would remove ${count} ${count === 1 ? "event" : "events"} no configured audit sink ` +

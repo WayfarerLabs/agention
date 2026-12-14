@@ -445,8 +445,8 @@ never the whole log. The database's retention window is read through `auditSetti
 use, by the prune and the operations alike, so no reader holds it on its own; the exceptions are the
 save, which reads the value saved inside its transaction to tell whether it shortens the window, and
 `agention audit forget-sink`, which reads it to say what applies once the last cursor goes. Saving
-the window takes a recent passkey sign-in, and the save's transaction refuses shortening it, unless
-a configured sink has its cursor, without `confirm_removal`, its refusal counting in `would_remove`
+the window takes a recent passkey sign-in, and the save's transaction refuses shortening it without
+`confirm_removal` unless a configured sink has its cursor, its refusal counting in `would_remove`
 what the prune would remove under the shorter window by the prune's own rule (`removableEvents`).
 With no cursor, the prune removes nothing until the warning has stood for 5 days under the window in
 effect, by the time the prune records, in its own transaction, and clears once the warning stops or

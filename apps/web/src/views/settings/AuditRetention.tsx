@@ -255,8 +255,8 @@ export function AuditRetention({
             control={saveButton}
           />
           <p className="hint" id={`${id}-applies`}>
-            A shorter window removes what falls past it within 10 minutes, or, while no sink keeps a
-            copy, once a warning has shown for 5 days.
+            A shorter window removes what falls past it within 10 minutes, or, while no sink has its
+            place kept, once a warning has shown for 5 days.
           </p>
           {status !== "" && <Status>{status}</Status>}
         </form>
