@@ -1,6 +1,6 @@
 # Test messages: High-Level Architecture
 
-- Status: Draft
+- Status: Built in #263, 2026-12-04.
 - Date: 2026-12-02
 - Requirements: [frd.md](frd.md); plan: [plan.md](plan.md)
 - Ownership: the effort lead
@@ -82,7 +82,8 @@ Every read of threads goes through one query, so the filter sits there rather th
   old addresses (`store/old-format.ts`); and references (below).
 - **Positions.** The operator's list answers `as_of` and an empty wait answers a `since` from the
   latest message position; both count only messages outside test threads (`latestPosition`), so a
-  delivery never moves them and comparing two tells the operator nothing.
+  delivery alone never moves them; a later message's position can still stand past a test message's,
+  leaving a gap there.
 - **Notifications** fire only on an agent credential's write, which delivery is not; `threadKept`
   leaving test threads out holds T8 even if that changes.
 - **References.** No message may reference a test thread, since the operator reads every message of

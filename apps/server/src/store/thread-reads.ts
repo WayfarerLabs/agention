@@ -101,10 +101,11 @@ export function testThread(thread: string): string {
 // latestPosition answers the position, in message_positions, of the latest
 // message of any thread but a test thread, 0 with none: where the operator's
 // list and wait across sessions stand. A test message's delivery never moves
-// it, so comparing two of them tells the operator nothing of one. It reads
-// positions from the latest down, stopping at the first outside a test
-// thread; the CROSS JOIN holds that order, which the planner would otherwise
-// trade for a scan of every thread once statistics exist.
+// it, though a later message's position can still stand past a test
+// message's, leaving a gap there. It reads positions from the latest down,
+// stopping at the first outside a test thread; the CROSS JOIN holds that
+// order, which the planner would otherwise trade for a scan of every thread
+// once statistics exist.
 export function latestPosition(db: Database): number {
   const row = db.one<{ pos: number }>(
     `SELECT p.pos FROM message_positions p CROSS JOIN threads t ON t.id = p.thread_id

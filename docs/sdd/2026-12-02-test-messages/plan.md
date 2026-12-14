@@ -72,5 +72,5 @@ Done when: the definition of done in the FRD holds.
 
 ## Closeout
 
-- [ ] Permanent docs describe test messages with no reference to this SDD; `locked.md` written; the
-      development contract no longer lists this effort as active.
+- [x] Permanent docs describe test messages with no reference to this SDD; `locked.md` written; the
+      development contract no longer lists this effort as active. (#319)
