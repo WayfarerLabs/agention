@@ -417,7 +417,22 @@ describe("the API keys in Settings", () => {
     await open(two);
     expect(api.callsTo("GET", "/audit/events")).toEqual([]);
     fireEvent.click(within(article("dashboard")).getByText("Recent activity"));
-    await within(article("dashboard")).findByRole("article", { name: "createGroup, event 4" });
+    // The key's own events, named by Recent activity, leave its credential to
+    // the key's entry.
+    const table = await within(article("dashboard")).findByRole("table", {
+      name: "Recent activity",
+    });
+    expect(
+      within(table)
+        .getAllByRole("rowheader")
+        .map((cell) => cell.textContent),
+    ).toEqual(["createGroup"]);
+    expect(within(table).getAllByRole("columnheader")).toHaveLength(3);
+    // Opened, its row leaves the credential out too.
+    fireEvent.click(within(table).getByRole("button", { name: "createGroup" }));
+    expect(within(table).getAllByRole("row")).toHaveLength(3);
+    expect(table.querySelector(".audit-detail pre")).not.toBeNull();
+    expect(table.querySelector(".audit-credential-fact")).toBeNull();
     const [call] = api.callsTo("GET", "/audit/events");
     expect(Object.fromEntries(call?.url.searchParams ?? [])).toEqual({
       limit: "10",

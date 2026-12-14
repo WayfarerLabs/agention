@@ -16,7 +16,7 @@ import {
   Tags,
 } from "../../components.tsx";
 import { useAction, useResource } from "../../data.ts";
-import { DueTime, Time } from "../../format.tsx";
+import { BriefTime, Time } from "../../format.tsx";
 import { useFieldShortcuts } from "../../keyboard.tsx";
 import { ApiKeyForm } from "./ApiKeyForm.tsx";
 import { RecentActivity } from "./AuditLog.tsx";
@@ -218,7 +218,7 @@ function ApiKeyItem({
                 </>
               ) : (
                 <>
-                  expires <DueTime value={apiKey.expires_at} />
+                  expires <BriefTime value={apiKey.expires_at} />
                 </>
               )}
             </>
@@ -265,8 +265,8 @@ function ApiKeyItem({
           className="recent-activity"
           onToggle={(event) => setShowingActivity(event.currentTarget.open)}
         >
-          <summary>Recent activity</summary>
-          {showingActivity && <RecentActivity keyId={apiKey.id} />}
+          <summary id={`${id}-activity`}>Recent activity</summary>
+          {showingActivity && <RecentActivity keyId={apiKey.id} labelledBy={`${id}-activity`} />}
         </details>
         {state === "active" && (
           <>

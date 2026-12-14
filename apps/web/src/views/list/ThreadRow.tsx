@@ -15,7 +15,7 @@ import type { FoldLevel } from "../../Fold.tsx";
 import {
   absenceOf,
   absenceWords,
-  DueTime,
+  BriefTime,
   effortLabel,
   plural,
   priorityLabel,
@@ -45,7 +45,7 @@ import { ListSelection, longPress, threadKey } from "./selection.tsx";
 function askTags(ask: AskSummary, asks: OpenAsks): { label: ReactNode; tone?: string }[] {
   const tone = priorityTone[ask.priority];
   const more = asks.count - 1;
-  const due = asks.answer_by === undefined ? undefined : <DueTime value={asks.answer_by} />;
+  const due = asks.answer_by === undefined ? undefined : <BriefTime value={asks.answer_by} />;
   return [
     { label: priorityLabel[ask.priority], ...(tone === undefined ? {} : { tone }) },
     ...(ask.impact === "blocking"

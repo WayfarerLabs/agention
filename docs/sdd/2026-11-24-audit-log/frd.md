@@ -286,3 +286,10 @@ these requirements with the defaults above, and thread 28's ask was withdrawn as
 passkey-only management (notify settings, push devices, key names, and permissions). Which way
 should it go?" The operator picked "audit:read sees it all (Recommended)", whose description read:
 "Reword the no-key statements to except audit:read, and disclose fully what the permission reveals."
+
+**2026-12-09, on Settings' audit log.** The operator, at the terminal, on 2026-12-09, verbatim:
+
+- "the density of that audit log view really sucks. Maybe consider a table?"
+- "the audit viewer in settings is an afterthought. It should only work against events in that
+  window and should readily tell people to consult hte [sic] files for the full record."
+- "Or OTLP once we get there."

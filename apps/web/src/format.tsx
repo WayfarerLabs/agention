@@ -79,9 +79,10 @@ const dayAndClock = new Intl.DateTimeFormat(undefined, {
   minute: "2-digit",
 });
 
-// dueTime says briefly when something is due: the time of day when that is
-// today; otherwise the date too, with its year when it is not this year's.
-function dueTime(iso: string, now = Date.now()): string {
+// briefTime says briefly when something happens or is due: the time of day
+// when that is today; otherwise the date too, with its year when it is not
+// this year's.
+function briefTime(iso: string, now = Date.now()): string {
   const at = new Date(iso);
   if (today(iso, now)) {
     return clock.format(at);
@@ -91,12 +92,13 @@ function dueTime(iso: string, now = Date.now()): string {
     : absolute.format(at);
 }
 
-// DueTime shows when something is due, briefly, with the exact time in the
-// element's machine-readable value and its tooltip.
-export function DueTime({ value }: { value: string }) {
+// BriefTime shows when something happens or is due, briefly, with the exact
+// time in the element's machine-readable value and its tooltip, as a key's
+// expiry, an ask's answer-by time, and an audit event's time.
+export function BriefTime({ value }: { value: string }) {
   return (
     <time dateTime={value} title={absolute.format(Date.parse(value))}>
-      {dueTime(value)}
+      {briefTime(value)}
     </time>
   );
 }

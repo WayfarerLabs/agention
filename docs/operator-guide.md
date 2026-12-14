@@ -1318,21 +1318,34 @@ Restoring a backup rolls the log back with everything else ([Backing up](#backin
 
 ### Reading it in Agention
 
-**Settings**, under **Audit log**, shows first, under **Delivery**, how each sink is delivering the
-log: how many events it is behind and since when, when it last delivered, and, while it fails, since
-when and the error's code, such as `ENOSPC` for a full disk, or the HTTP status its destination
-answered. A sink whose destination refused a delivery for good shows as **Paused**, with the status
-and what to correct ([Sending over OTLP](#sending-over-otlp)). A sink no longer configured that
-still keeps its place in the log says so, with the last failure it had, if any, and the
-`agention audit forget-sink` command that lets it go. Under **Events** follows the log itself,
-newest first, 50 events at a time.
+Settings' **Audit log** is a convenience for a look at recent events: it reads only the events the
+database keeps ([Retention](#retention)). For anything older, and for evidence
+([What the log proves](#what-the-log-proves)), consult the copies the sinks configured deliver, to
+the files in `--audit-dir`, standard output, or an OTLP destination; the section says so first,
+naming the sinks configured. Each copy holds only what was accepted and is still kept there: an OTLP
+destination can reject events for good in a partial success
+([Sending over OTLP](#sending-over-otlp)), so a sink shown up to date can still have gaps; and each
+copy lasts only as long as its destination keeps it, the files only for `--audit-keep-days`, so
+raise that, or have a collector carry them off, for as long as you need the record. The files are
+JSON lines, which most tools read as they are, such as DuckDB's
+`SELECT * FROM read_json_auto('audit*.jsonl')`.
 
-Each event names its action, whether it failed, the credential that made it, and when. **Details**
-opens where it came from and the event itself, as the sinks deliver it, with **Only this
-credential** and **Only this action** to narrow the log to the events sharing either; **Failures
-only** narrows it to failures. The filters are in the page's address, so a narrowed log can be
-bookmarked or shared. Under **API keys**, each key's **Recent activity** shows its own 10 newest
-events, with a link to all of them in the log.
+Under **Delivery** it shows how each sink is delivering the log: how many events it is behind and
+since when, when it last delivered, and, while it fails, since when and the error's code, such as
+`ENOSPC` for a full disk, or the HTTP status its destination answered. A sink whose destination
+refused a delivery for good shows as **Paused**, with the status and what to correct
+([Sending over OTLP](#sending-over-otlp)). A sink no longer configured that still keeps its place in
+the log says so, with the last failure it had, if any, and the `agention audit forget-sink` command
+that lets it go. Under **Events** follows the log itself, a table of one row to an event, newest
+first, 50 events at a time.
+
+Each row gives the event's time, its action, whether it succeeded or failed, and the credential that
+made it; on a phone the credential moves into the opened row. Its action opens the row onto when
+exactly it happened, where it came from, and the event itself, as the sinks deliver it, with **Only
+this credential** and **Only this action** to narrow the log to the events sharing either;
+**Failures only** narrows it to failures. The filters are in the page's address, so a narrowed log
+can be bookmarked or shared. Under **API keys**, each key's **Recent activity** shows its own 10
+newest events, with a link to all of them in the log.
 
 A program reads the same log with a key holding `audit:read`, through the general API
 ([The audit log](operator-api.md#the-audit-log)). Reading the log, in Settings or with a key, is not

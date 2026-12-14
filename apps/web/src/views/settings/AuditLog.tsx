@@ -7,19 +7,23 @@ import {
   auditEventsQuery,
   refusedSinkFix,
 } from "@wayfarerlabs/agention-api";
-import { type ReactNode, useId, useState } from "react";
+import { type ReactNode, useId } from "react";
 import { request } from "../../api.ts";
 import { Loadable, MoreButton, Tags } from "../../components.tsx";
 import { type Page, usePages, useResource } from "../../data.ts";
 import { Time } from "../../format.tsx";
+import { ExternalLink } from "../../markdown/Markdown.tsx";
 import { Link, navigate, useLocation } from "../../router.tsx";
+import { AuditEventTable } from "./AuditEvents.tsx";
 import type { SectionProps } from "./sections.ts";
 
-// Settings' audit log: how each sink is delivering, then the events, newest
-// first, a page at a time. The operator narrows the events to one credential
-// or one action from an event that has it, and to failures alone; the
-// filters live in the address, under the API's own names, so a narrowed log
-// can be linked to, as an API key's entry does for its own events.
+// Settings' audit log: a convenience over the recent events the database
+// keeps, which says first where to look for anything older, then how each
+// sink is delivering, then the events, newest first, a page at a time. The
+// operator narrows the events to one credential or one action from an event
+// that has it, and to failures alone; the filters live in the address, under
+// the API's own names, so a narrowed log can be linked to, as an API key's
+// entry does for its own events.
 
 const pageSize = 50;
 
@@ -111,9 +115,22 @@ const sinkNames: Record<AuditSink["kind"], string> = {
   otlp: "OpenTelemetry (OTLP)",
 };
 
-// AuditLog shows the sinks' delivery and the events under the filters, both
-// loaded, and refreshed, together: each load of the list's first page reads
-// the sinks beside it.
+// Where each sink delivers the log, as the record's note names it.
+export const sinkPlaces: Record<AuditSink["kind"], string> = {
+  stdout: "the server's standard output",
+  file: "the daily files in the audit directory",
+  otlp: "your OTLP destination",
+};
+
+const operatorGuide = new URL(
+  "https://github.com/WayfarerLabs/agention/blob/main/docs/operator-guide.md#audit-log",
+);
+
+const allOf = new Intl.ListFormat("en", { type: "conjunction" });
+
+// AuditLog shows where to look for older events, the sinks' delivery, and the
+// events under the filters, all loaded, and refreshed, together: each load of
+// the list's first page reads the sinks beside it.
 function AuditLog({ filters }: { filters: AuditFilters }) {
   const log = usePages<AuditEvent, { sinks: AuditSink[] }>(async (before, signal) => {
     const [page, sinks] = await Promise.all([
@@ -131,6 +148,7 @@ function AuditLog({ filters }: { filters: AuditFilters }) {
     <Loadable data={log.data} failure={log.failure} retry={log.refresh}>
       {(data) => (
         <>
+          <RecordNote sinks={data.sinks} />
           <AuditSinks sinks={data.sinks} />
           <AuditEvents
             filters={filters}
@@ -143,6 +161,41 @@ function AuditLog({ filters }: { filters: AuditFilters }) {
   );
 }
 
+// RecordNote says what this page shows, only the recent events the database
+// keeps, and where to look for anything older: the copies delivered to each
+// sink this server delivers to, or, with none, nowhere else. A copy holds only
+// what its destination accepted, an OTLP partial success rejecting events for
+// good, and only for as long as the destination keeps it, so it promises
+// neither completeness nor retention and leaves the details to the guide.
+function RecordNote({ sinks }: { sinks: AuditSink[] }) {
+  const places = sinks.filter((sink) => sink.configured).map((sink) => sinkPlaces[sink.kind]);
+  const guide = (
+    <ExternalLink url={operatorGuide} text="the operator guide">
+      the operator guide
+    </ExternalLink>
+  );
+  return (
+    <div className="notice">
+      <p>
+        This page shows only recent events, as many as the database keeps (
+        <code>--audit-retention-days</code>).{" "}
+        {places.length === 0 ? (
+          <>
+            No sink delivers the log anywhere else; the Audit log section of {guide} says how to set
+            one up.
+          </>
+        ) : (
+          <>
+            For anything older, and for evidence, consult what was delivered to{" "}
+            {allOf.format(places)}, which holds only what was accepted and is still kept there; the
+            Audit log section of {guide} says what can leave gaps.
+          </>
+        )}
+      </p>
+    </div>
+  );
+}
+
 // AuditSinks shows how each sink delivers the log, or that none does.
 function AuditSinks({ sinks }: { sinks: AuditSink[] }) {
   const id = useId();
@@ -150,9 +203,7 @@ function AuditSinks({ sinks }: { sinks: AuditSink[] }) {
     <section aria-labelledby={`${id}-heading`}>
       <h3 id={`${id}-heading`}>Delivery</h3>
       {sinks.length === 0 ? (
-        <p className="muted">
-          No sink is configured, so the log is kept in Agention&apos;s database alone.
-        </p>
+        <p className="muted">No sink is configured.</p>
       ) : (
         <ul className="audit-sinks">
           {sinks.map((sink) => (
@@ -305,71 +356,28 @@ function AuditEvents({
       {events.length === 0 ? (
         <p className="muted">No events.</p>
       ) : (
-        <ul className="audit-events">
-          {events.map((event) => (
-            <li key={event.seq}>
-              <AuditEventItem
-                event={event}
-                onCredential={
-                  credential === undefined
-                    ? () =>
-                        narrow({
-                          credential_kind: event.credential.kind,
-                          credential_id: event.credential.id,
-                        })
-                    : undefined
-                }
-                onAction={
-                  filters.action === undefined ? () => narrow({ action: event.action }) : undefined
-                }
-              />
-            </li>
-          ))}
-        </ul>
+        <AuditEventTable
+          events={events}
+          labelledBy={`${id}-heading`}
+          narrowing={{
+            onCredential:
+              credential === undefined
+                ? (event) =>
+                    narrow({
+                      credential_kind: event.credential.kind,
+                      credential_id: event.credential.id,
+                    })
+                : undefined,
+            onAction:
+              filters.action === undefined
+                ? (event) => narrow({ action: event.action })
+                : undefined,
+          }}
+        />
       )}
       {more}
     </section>
   );
-}
-
-// What an OCSF event says that the log shows, read defensively, since the
-// event is a document of the server's, not a schema of the API's.
-const field = (value: unknown, ...path: string[]): unknown =>
-  path.reduce<unknown>(
-    (at, key) =>
-      at !== null && typeof at === "object" ? (at as Record<string, unknown>)[key] : undefined,
-    value,
-  );
-const text = (value: unknown): string | undefined =>
-  typeof value === "string" && value !== "" ? value : undefined;
-
-// credentialLabel names the credential an event was made with, by the names
-// the event holds as they were when it was recorded.
-function credentialLabel(event: AuditEvent): string {
-  const credential = field(event.event, "unmapped", "credential");
-  switch (event.credential.kind) {
-    case "browser_session": {
-      const passkey = text(field(credential, "passkey", "name"));
-      return passkey === undefined ? "A browser" : `A browser, by passkey ${passkey}`;
-    }
-    case "api_key": {
-      const name = text(field(credential, "name"));
-      return name === undefined ? `API key ${event.credential.id ?? ""}` : `API key ${name}`;
-    }
-    case "registration": {
-      const agent = text(field(credential, "agent"));
-      const session = text(field(credential, "session"));
-      return agent === undefined || session === undefined
-        ? "An agent's new registration"
-        : `Agent ${agent}/${session}`;
-    }
-    case "cli": {
-      const user = text(field(credential, "os_user"));
-      return user === undefined ? "The command line" : `The command line, as ${user}`;
-    }
-    case "none":
-      return "No credential";
-  }
 }
 
 function credentialFilterLabel(
@@ -390,106 +398,12 @@ function credentialFilterLabel(
   }
 }
 
-// AuditEventItem is one event: its action, whether it failed, its credential
-// and when, and, opened, where it came from and the event itself, with the
-// ways to narrow the log to its credential or its action where offered.
-function AuditEventItem({
-  event,
-  showCredential = true,
-  onCredential,
-  onAction,
-}: {
-  event: AuditEvent;
-  // Whether the event names its credential, which a list of one credential's
-  // events leaves to its heading.
-  showCredential?: boolean;
-  onCredential?: (() => void) | undefined;
-  onAction?: (() => void) | undefined;
-}) {
-  const [open, setOpen] = useState(false);
-  const count = field(event.event, "count");
-  const address =
-    text(field(event.event, "src_endpoint", "ip")) ??
-    text(field(event.event, "src_endpoint", "hostname"));
-  const userAgent = text(field(event.event, "http_request", "user_agent"));
-  const path = text(field(event.event, "http_request", "url", "path"));
-  return (
-    <article className="audit-event" aria-label={`${event.action}, event ${event.seq}`}>
-      <p className="audit-event-head">
-        <code>{event.action}</code>
-        {event.outcome === "failure" && (
-          <Tags
-            tags={[
-              {
-                label:
-                  typeof count === "number" && count > 1
-                    ? `Failed ${count} times${event.open ? ", still counting" : ""}`
-                    : `Failed${event.open ? ", still counting" : ""}`,
-                tone: "danger",
-              },
-            ]}
-          />
-        )}
-      </p>
-      <p className="where">
-        {showCredential && <>{credentialLabel(event)} · </>}
-        <Time value={event.time} />
-      </p>
-      <details onToggle={(toggled) => setOpen(toggled.currentTarget.open)}>
-        <summary>Details</summary>
-        {open && (
-          <>
-            <dl className="audit-event-facts">
-              <dt>Sequence</dt>
-              <dd>{event.seq}</dd>
-              {address !== undefined && (
-                <>
-                  <dt>From</dt>
-                  <dd>{address}</dd>
-                </>
-              )}
-              {path !== undefined && (
-                <>
-                  <dt>Path</dt>
-                  <dd>
-                    <code>{path}</code>
-                  </dd>
-                </>
-              )}
-              {userAgent !== undefined && (
-                <>
-                  <dt>Browser or program</dt>
-                  <dd>{userAgent}</dd>
-                </>
-              )}
-            </dl>
-            {(onCredential !== undefined || onAction !== undefined) && (
-              <div className="actions">
-                {onCredential !== undefined && (
-                  <button type="button" className="secondary" onClick={onCredential}>
-                    Only this credential
-                  </button>
-                )}
-                {onAction !== undefined && (
-                  <button type="button" className="secondary" onClick={onAction}>
-                    Only this action
-                  </button>
-                )}
-              </div>
-            )}
-            <pre className="audit-event-json">{JSON.stringify(event.event, null, 2)}</pre>
-          </>
-        )}
-      </details>
-    </article>
-  );
-}
-
 const recentCount = 10;
 
 // RecentActivity is an API key's own newest events, loaded only once shown,
-// with a link to all of them in the audit log.
-export function RecentActivity({ keyId }: { keyId: number }) {
+// named by the heading labelledBy names, with a link to all of them in the
+// audit log.
+export function RecentActivity({ keyId, labelledBy }: { keyId: number; labelledBy: string }) {
   const filters: AuditFilters = { credential_kind: "api_key", credential_id: String(keyId) };
   const events = useResource((signal) => loadAuditEvents(filters, recentCount, undefined, signal));
   return (
@@ -499,13 +413,7 @@ export function RecentActivity({ keyId }: { keyId: number }) {
           {data.events.length === 0 ? (
             <p className="muted">No activity recorded.</p>
           ) : (
-            <ul className="audit-events">
-              {data.events.map((event) => (
-                <li key={event.seq}>
-                  <AuditEventItem event={event} showCredential={false} />
-                </li>
-              ))}
-            </ul>
+            <AuditEventTable events={data.events} labelledBy={labelledBy} showCredential={false} />
           )}
           <p>
             <Link to={auditLogHref(filters)}>All of its activity in the audit log</Link>
