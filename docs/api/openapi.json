@@ -12,7 +12,7 @@
   "tags": [
     {
       "name": "api",
-      "description": "The general API, which every client but the web UI calls: a program the operator runs, with an API key the operator created in Settings, and an agent's session, with requests its key signs. Each operation requires one scope, which the credential must hold, and the server decides which callers may call each; one a caller may not call, or whose scope it lacks, answers not_found. Every request states in Agention-API the version its client speaks, and every answer the version the server speaks; a released version's contract never changes, a later change being a new version, and an answer leaves out the fields added after the version the request states."
+      "description": "The general API, which every client but the web UI calls: a program the operator runs, with an API key the operator created in Settings, and an agent's session, with requests its key signs. Each operation requires one scope, which the credential must hold, and the server decides which callers may call each; one a caller may not call, or whose scope it lacks, answers insufficient_scope (403) in every version served, naming in error.scope and a WWW-Authenticate challenge the scope that would grant it, if one would. Every request states in Agention-API the version its client speaks, and every answer the version the server speaks; apart from that refusal, which changed in every version at once, a released version's contract never changes, a later change being a new version, and an answer leaves out the fields added after the version the request states."
     }
   ],
   "paths": {
@@ -11281,7 +11281,7 @@
     },
     "responses": {
       "error": {
-        "description": "Refused. The status follows error.code: invalid_input 400, unsupported_version 400, unauthenticated 401, not_allowed 403, not_found 404, stale 409, request_id_conflict 409, conflict 409, rate_limited 429, storage_full 507, provider_failed 502, internal 500; a body over the server's size limit is invalid_input with 413, and one sent without a Content-Length is invalid_input with 411.",
+        "description": "Refused. The status follows error.code: invalid_input 400, unsupported_version 400, unauthenticated 401, not_allowed 403, insufficient_scope 403, not_found 404, stale 409, request_id_conflict 409, conflict 409, rate_limited 429, storage_full 507, provider_failed 502, internal 500; a body over the server's size limit is invalid_input with 413, and one sent without a Content-Length is invalid_input with 411.",
         "content": {
           "application/json": {
             "schema": {
@@ -11684,6 +11684,7 @@
                   "unsupported_version",
                   "unauthenticated",
                   "not_allowed",
+                  "insufficient_scope",
                   "not_found",
                   "stale",
                   "request_id_conflict",
@@ -11720,6 +11721,31 @@
                 "minimum": 0,
                 "maximum": 9007199254740991,
                 "description": "New in version 12 of the general API. On an invalid_input refusal of saving the audit log's settings on confirm_removal: how many events the shorter window would remove that no configured audit sink holds, counted 5 days from now while no sink's place is kept, when the 5 days' warning has stood, else now; send the save again with confirm_removal true to save it."
+              },
+              "scope": {
+                "type": "string",
+                "enum": [
+                  "threads:read",
+                  "threads:write",
+                  "sessions:read",
+                  "sessions:write",
+                  "sessions:approve",
+                  "saved-views:read",
+                  "saved-views:write",
+                  "keys:read",
+                  "keys:write",
+                  "passkeys:read",
+                  "passkeys:write",
+                  "settings:read",
+                  "settings:write",
+                  "transcriptions:create",
+                  "notifications:read",
+                  "notifications:write",
+                  "drafts:read",
+                  "drafts:write",
+                  "audit:read"
+                ],
+                "description": "On an insufficient_scope refusal for a missing scope, the scope that would grant the call; absent when the authorization policy refuses the caller whatever its scopes."
               }
             },
             "required": [

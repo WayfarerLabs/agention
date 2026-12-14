@@ -244,8 +244,8 @@ export function webApi(options: WebApiOptions): Hono<IdentityEnv> {
   // decides which it may call. Those it keeps to a passkey's sign-in, as
   // managing keys and passkeys, Settings, notifications and the drafts are,
   // are served here alone in practice, since no key or signed request has
-  // one; a session's own, its status, thread list and wait, it refuses to the
-  // browser as not_found.
+  // one; a session's own, its status, thread list, wait, and test messages,
+  // it refuses to the browser as insufficient_scope.
   addOperations(api, webOperations, {
     store,
     services: options.services,

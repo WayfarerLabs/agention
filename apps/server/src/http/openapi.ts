@@ -55,13 +55,15 @@ const mounts: readonly Mount[] = [
     description:
       "The general API, which every client but the web UI calls: a program the operator runs, " +
       "with an API key the operator created in Settings, and an agent's session, with " +
-      "requests its key signs. Each operation requires one scope, which " +
-      "the credential must hold, and the server decides which callers may call each; one a " +
-      "caller may not call, or whose scope it lacks, answers not_found. Every request states in " +
+      "requests its key signs. Each operation requires one scope, which the credential must " +
+      "hold, and the server decides which callers may call each; one a caller may not call, " +
+      "or whose scope it lacks, answers insufficient_scope (403) in every version served, " +
+      "naming in error.scope and a WWW-Authenticate challenge the scope that would grant it, " +
+      "if one would. Every request states in " +
       `${generalApiHeader} the version its client speaks, and every answer the version the ` +
-      "server speaks; a released version's contract never changes, a later change being a new " +
-      "version, and an answer leaves out " +
-      "the fields added after the version the request states.",
+      "server speaks; apart from that refusal, which changed in every version at once, a " +
+      "released version's contract never changes, a later change being a new version, and an " +
+      "answer leaves out the fields added after the version the request states.",
     prefix: "/api",
     declarations: [registration, ...generalOperations],
   },

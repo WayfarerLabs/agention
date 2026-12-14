@@ -27,7 +27,7 @@ import type { SessionTarget } from "./threads.ts";
 
 // The operator's session groups and tags. Only the operator reaches them,
 // through the sessions scopes their identity holds: sessions:read to list
-// them, sessions:write to change them; to anyone else they do not exist. A
+// them, sessions:write to change them; anyone else is refused (scopeRefused). A
 // group is a row of its own, so it can be empty, renamed, recolored and
 // moved, and a session sits in at most one, which a table keyed on the
 // session holds. Groups keep the operator's order as unique positions, a new

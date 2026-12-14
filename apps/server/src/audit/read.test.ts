@@ -232,11 +232,11 @@ describe("who reads the audit log", () => {
     expect(lastSeq(harness.fixture.db)).toBe(before);
   });
 
-  it("refuses a key without audit:read as not_found, recording the refusal under the key", async () => {
+  it("refuses a key without audit:read, recording the refusal under the key", async () => {
     const { key, secret } = await harness.createKey(["threads:read"]);
     const before = lastSeq(harness.fixture.db);
     const refused = await harness.operator(secret, "GET", "/audit/events");
-    expect(codeOf(refused)).toBe("not_found");
+    expect(codeOf(refused)).toBe("insufficient_scope");
     const recorded = eventsAfter(harness.fixture.db, before).filter(
       (each) => each.outcome === "failure",
     );
@@ -245,11 +245,11 @@ describe("who reads the audit log", () => {
     ]);
   });
 
-  it("refuses an agent's signed request as not_found, recording nothing", async () => {
+  it("refuses an agent's signed request, recording nothing", async () => {
     const agent = await harness.approvedAgent("builder", "main");
     const before = lastSeq(harness.fixture.db);
     for (const path of ["/audit/events", "/audit/sinks"]) {
-      expect(codeOf(await harness.signed(agent, "GET", path))).toBe("not_found");
+      expect(codeOf(await harness.signed(agent, "GET", path))).toBe("insufficient_scope");
     }
     expect(lastSeq(harness.fixture.db)).toBe(before);
   });

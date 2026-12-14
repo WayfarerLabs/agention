@@ -10,7 +10,7 @@ import { bodyLimit } from "hono/body-limit";
 import type { SinkKind } from "../audit/actions.ts";
 import { failureRecorder } from "../audit/record.ts";
 import type { GivenWindows } from "../audit/settings.ts";
-import { ApiError } from "../errors.ts";
+import { ApiError, authenticateHeader } from "../errors.ts";
 import type { Store, VoiceEnvironment } from "../store/index.ts";
 import { openAiCompatible, type TranscriptionProvider } from "../transcription/provider.ts";
 import { agentApiRetired } from "./agent-api-retired.ts";
@@ -214,6 +214,10 @@ export function createApp(options: AppOptions): Hono {
     if (error instanceof ApiError) {
       if (error instanceof RateLimitedError) {
         c.header("Retry-After", String(error.retryAfter));
+      }
+      const challenge = authenticateHeader(error);
+      if (challenge !== undefined) {
+        c.header("WWW-Authenticate", challenge);
       }
       return c.json(error.toBody(), statusByErrorCode[error.code]);
     }

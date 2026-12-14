@@ -1,4 +1,4 @@
-import type { ErrorBody, ErrorCode, Message } from "@wayfarerlabs/agention-api";
+import type { ErrorBody, ErrorCode, Message, Scope } from "@wayfarerlabs/agention-api";
 
 // A refusal of an API key the server found, which the audit log records under
 // the key and a fixed code: revoked, expired, lacking a scope, or refused by
@@ -15,7 +15,8 @@ export interface KeyRefusal {
 // carries the messages its writer missed, as the general API answers them, or,
 // refusing except, the threads it names that the filters do not keep. The
 // refusal of an unconfirmed shortening of the audit log's retention carries
-// how many events it would remove.
+// how many events it would remove, and an insufficient_scope refusal for a
+// missing scope carries the scope.
 export class ApiError extends Error {
   override name = "ApiError";
   readonly code: ErrorCode;
@@ -23,6 +24,7 @@ export class ApiError extends Error {
   readonly missed: Message[] | undefined;
   readonly unmatched: number[] | undefined;
   readonly wouldRemove: number | undefined;
+  readonly scope: Scope | undefined;
   readonly refusal: KeyRefusal | undefined;
 
   constructor(
@@ -33,6 +35,7 @@ export class ApiError extends Error {
       missed?: Message[];
       unmatched?: number[];
       wouldRemove?: number;
+      scope?: Scope | undefined;
       refusal?: KeyRefusal | undefined;
     } = {},
   ) {
@@ -42,6 +45,7 @@ export class ApiError extends Error {
     this.missed = details.missed;
     this.unmatched = details.unmatched;
     this.wouldRemove = details.wouldRemove;
+    this.scope = details.scope;
     this.refusal = details.refusal;
   }
 
@@ -54,6 +58,7 @@ export class ApiError extends Error {
         ...(this.missed === undefined ? {} : { missed: this.missed }),
         ...(this.unmatched === undefined ? {} : { unmatched: this.unmatched }),
         ...(this.wouldRemove === undefined ? {} : { would_remove: this.wouldRemove }),
+        ...(this.scope === undefined ? {} : { scope: this.scope }),
       },
     };
   }
@@ -63,8 +68,29 @@ export function invalidInput(field: string | undefined, message: string): ApiErr
   return new ApiError("invalid_input", message, field === undefined ? {} : { field });
 }
 
-export function notFound(field?: string, refusal?: KeyRefusal): ApiError {
-  return new ApiError("not_found", "not found", { field, refusal });
+export function notFound(field?: string): ApiError {
+  return new ApiError("not_found", "not found", { field });
+}
+
+// insufficientScope refuses a call the caller's credential cannot make,
+// naming the scope that would grant it when a scope is what it lacks.
+export function insufficientScope(
+  message: string,
+  details: { field?: string | undefined; scope?: Scope; refusal?: KeyRefusal | undefined },
+): ApiError {
+  return new ApiError("insufficient_scope", message, details);
+}
+
+// authenticateHeader is the WWW-Authenticate challenge an error is answered
+// with, if any: an insufficient_scope refusal's, which names the scope when
+// the error does (RFC 6750, section 3).
+export function authenticateHeader(error: ApiError): string | undefined {
+  if (error.code !== "insufficient_scope") {
+    return undefined;
+  }
+  return error.scope === undefined
+    ? 'Bearer error="insufficient_scope"'
+    : `Bearer error="insufficient_scope", scope="${error.scope}"`;
 }
 
 export function notAllowed(field: string | undefined, message: string): ApiError {

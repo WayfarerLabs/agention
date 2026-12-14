@@ -244,14 +244,13 @@ export function notRecentlySignedIn(): ApiError {
   );
 }
 
-// admitCall admits the identity's call at now or throws: to an identity the
-// policy refuses, the operation does not exist, as to one without its scope,
-// and the refusal of an API key names the key, for the audit log
-// (policyRefused); a call needing a recent sign-in says so.
+// admitCall admits the identity's call at now or throws: a refusal says what
+// can call the operation, and the refusal of an API key names the key, for
+// the audit log (policyRefused); a call needing a recent sign-in says so.
 export function admitCall(identity: Identity, call: Call, now: number): void {
   const decision = decideCall(identity, call, now);
   if (decision === "refused") {
-    throw policyRefused(identity);
+    throw policyRefused(identity, ruleOf(call)?.methods ?? []);
   }
   if (decision === "not_recent") {
     throw notRecentlySignedIn();

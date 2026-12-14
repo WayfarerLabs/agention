@@ -99,8 +99,8 @@ describe("getSession", () => {
     expect(codeOf(() => read({ agent: "nobody", session: "main" }))).toBe("not_found");
   });
 
-  it("does not exist for an agent, which holds no sessions scope", () => {
-    expect(codeOf(() => read(agent.target, agent.identity))).toBe("not_found");
+  it("is refused to an agent, which holds no sessions scope", () => {
+    expect(codeOf(() => read(agent.target, agent.identity))).toBe("insufficient_scope");
   });
 });
 
@@ -185,7 +185,7 @@ describe("findSessionNames", () => {
     expect(found({ search: "builder/zz" })).toEqual(["builder/zz-past"]);
   });
 
-  it("does not exist for an agent, which holds no sessions scope", () => {
-    expect(codeOf(() => find({ search: "b" }, agent.identity))).toBe("not_found");
+  it("is refused to an agent, which holds no sessions scope", () => {
+    expect(codeOf(() => find({ search: "b" }, agent.identity))).toBe("insufficient_scope");
   });
 });

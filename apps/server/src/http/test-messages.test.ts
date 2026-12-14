@@ -78,10 +78,10 @@ describe("scheduling a test message", () => {
     const keyed = await harness.operator(secret, "POST", "/s/builder/main/tests", {
       delay_seconds: 0,
     });
-    expect(codeOf(keyed)).toBe("not_found");
+    expect(codeOf(keyed)).toBe("insufficient_scope");
     expect(failures()).toEqual([...before, "admitCall"]);
     const browsed = await harness.web("POST", "/s/builder/main/tests", { delay_seconds: 0 });
-    expect(codeOf(browsed)).toBe("not_found");
+    expect(codeOf(browsed)).toBe("insufficient_scope");
     expect(harness.fixture.db.prepare("SELECT count(*) AS n FROM test_messages").get()).toEqual({
       n: 0,
     });

@@ -7,7 +7,8 @@ import { z } from "zod";
 // was keeps working when the server is upgraded. A released version never
 // changes: the first change to the general API's contract after a release
 // bumps version by one, and later changes before the next release join it
-// (CONTRIBUTING.md "The general API"); oldest moves only by a maintainer's
+// (CONTRIBUTING.md "The general API", which names the one exception the
+// operator ruled, ADR 0018); oldest moves only by a maintainer's
 // decision. The general API continues the agent API's line, which ended at 9.
 export const generalApi: { readonly version: number; readonly oldest: number } = {
   version: 12,

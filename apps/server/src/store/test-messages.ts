@@ -78,7 +78,9 @@ function startTestThread(store: Store, writer: Writer, sessionId: number, now: n
 // new one. It refuses a thread that is not one of the session's test threads,
 // unknown or another session's alike, scheduling nothing. Only a session
 // schedules one, in itself, through a version of the general API that has
-// test messages; to anyone else the operation does not exist.
+// test messages. The authorization policy refuses anyone else first
+// (policyRefused); the store answers anyone else, and a session through an
+// earlier version, as if the operation did not exist.
 export function scheduleTest(
   store: Store,
   identity: Identity,

@@ -19,8 +19,12 @@ in a header. Scopes, keys, recovery and the store's scope checks stand as ADR 00
 does not serve, which stands, the server may read the request's headers to record that version on
 the session whose approved key signed it; and by
 [ADR 0013](0013-general-api-versions-change-only-between-releases.md): a change to a version no
-release has joins it in place, and only the first change after a release bumps it. The agent API
-transition completed in 0.9.0, so `/api/agent` now answers `unsupported_version`.
+release has joins it in place, and only the first change after a release bumps it. Its "One
+authorization policy" is superseded in part by
+[ADR 0018](0018-insufficient-scope-for-a-call-the-credential-cannot-make.md): in every version of
+the general API, a caller the policy refuses, and one without the operation's scope, is answered
+`insufficient_scope`, 403, rather than `not_found`. The agent API transition completed in 0.9.0, so
+`/api/agent` now answers `unsupported_version`.
 
 ## Context
 
@@ -52,9 +56,11 @@ with nothing to tell an agent which it was.
   recency, is decided in one module, apart from the operations, whose declarations, schemas and
   documentation carry no notion of it. An operation the policy does not name is refused to every
   caller, and a caller the policy refuses is answered `not_found`, as one without the operation's
-  scope is. The store still confirms the scope inside every transaction. The promise that no
-  credential works on another's surface becomes: a credential reaches only the operations the policy
-  allows its actor type and method.
+  scope is (superseded in part by
+  [ADR 0018](0018-insufficient-scope-for-a-call-the-credential-cannot-make.md): both are answered
+  `insufficient_scope`). The store still confirms the scope inside every transaction. The promise
+  that no credential works on another's surface becomes: a credential reaches only the operations
+  the policy allows its actor type and method.
 - **One general API, at `/api/`.** It serves one list of operations to API keys and signed requests
   alike, beside the reserved `web` and, while it is served, `agent`. Where two surfaces served two
   operations on one path, it serves one whose rules follow the caller: `startThread`, a session

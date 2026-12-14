@@ -10,6 +10,8 @@ import {
   agentUnauthenticated,
   type ApiError,
   apiKeyUnauthenticated,
+  insufficientScope,
+  type KeyRefusal,
   notFound,
   unapprovedKey,
   unauthenticated,
@@ -308,8 +310,7 @@ export function holds(identity: Identity, scope: Scope): boolean {
 // operation requires, and answers when the credential will expire, as
 // checkCredential does. Every store operation an API key or an agent can reach
 // calls it, or authorize, inside its transaction, so the store holds every adapter to the
-// same scopes; the mounts also refuse before reading any input. To an
-// identity without the scope the operation does not exist.
+// same scopes; the mounts also refuse before reading any input.
 export function authorizeScope(
   db: Database,
   identity: Identity,
@@ -318,32 +319,50 @@ export function authorizeScope(
 ): number | undefined {
   const expiresAt = checkCredential(db, identity, now);
   if (!holds(identity, scope)) {
-    throw scopeRefused(identity);
+    throw scopeRefused(identity, scope);
   }
   return expiresAt;
 }
 
-// scopeRefused refuses an identity a scope it lacks, as not_found, naming
-// field when given. A refusal of an API key names the key, for the audit log,
-// which no answer shows.
-export function scopeRefused(identity: Identity, field?: string): ApiError {
-  const { credential } = identity;
-  return notFound(
-    field,
-    credential.kind === "api_key" ? { key: credential.id, code: "scope" } : undefined,
+// scopeRefused refuses an identity a scope it lacks: one the operation needs,
+// or, naming field, one that input field needs. A refusal of an API key names
+// the key, for the audit log, which no answer shows.
+export function scopeRefused(identity: Identity, scope: Scope, field?: string): ApiError {
+  const refusal = keyRefusal(identity, "scope");
+  return insufficientScope(
+    field === undefined
+      ? `this credential lacks the scope ${scope}`
+      : `${field} needs the scope ${scope}, which this credential lacks`,
+    { field, scope, refusal },
   );
 }
 
 // policyRefused refuses an identity an operation the authorization policy
-// does not let it call, as not_found, as if the operation did not exist. A
-// refusal of an API key names the key, for the audit log, which no answer
-// shows.
-export function policyRefused(identity: Identity): ApiError {
-  const { credential } = identity;
-  return notFound(
-    undefined,
-    credential.kind === "api_key" ? { key: credential.id, code: "policy" } : undefined,
+// does not let it call, saying what can: callers, the methods the operation's
+// rule names, none when no rule does. A refusal of an API key names the key,
+// for the audit log, which no answer shows.
+export function policyRefused(identity: Identity, callers: readonly Method[]): ApiError {
+  const refusal = keyRefusal(identity, "policy");
+  const described = callers.map((each) => callerDescriptions[each]);
+  return insufficientScope(
+    described.length === 0
+      ? "no caller may call this operation"
+      : `this operation is called only through ${described.join(" or ")}`,
+    { refusal },
   );
+}
+
+// Each method as a policy refusal names it; enrollment pairs each with one
+// actor type, so the method says who calls too.
+const callerDescriptions: Record<Method, string> = {
+  passkey: "the operator's passkey sign-in in the web UI",
+  api_key: "an API key",
+  signed_request: "an agent session's signed requests",
+};
+
+function keyRefusal(identity: Identity, code: "scope" | "policy"): KeyRefusal | undefined {
+  const { credential } = identity;
+  return credential.kind === "api_key" ? { key: credential.id, code } : undefined;
 }
 
 // sessionScope binds the sessions an identity reaches into queries that read

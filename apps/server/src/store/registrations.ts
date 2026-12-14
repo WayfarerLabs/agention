@@ -280,8 +280,8 @@ function decide<A extends "approveRegistration" | "rejectRegistration" | "revoke
 // always deliberate. The names may differ from the proposed ones, and a session
 // may hold several approved credentials. The group and tags the request gives
 // the session apply in the same transaction, so a new session never shows
-// without them. They need sessions:write beside sessions:approve, and to an
-// identity without it they do not exist. A group is named by its id, so a
+// without them. They need sessions:write beside sessions:approve, and an
+// identity without it is refused naming the field (scopeRefused). A group is named by its id, so a
 // new one is created first; a tag by its name, which creates it, as setting a
 // session's tags does. Only a person approves a session's key, whichever
 // callers the authorization policy admits.
@@ -319,7 +319,7 @@ export function approveRegistration(
       ["session.tags", tags],
     ] as const) {
       if (given !== undefined && !holds(identity, "sessions:write")) {
-        throw scopeRefused(identity, field);
+        throw scopeRefused(identity, "sessions:write", field);
       }
     }
     const agentId = existingAgent ?? insertAgent(db, input.agent.name, now);

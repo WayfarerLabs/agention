@@ -16,7 +16,7 @@ import { operate, type Store } from "./store.ts";
 
 // The operator's saved views. Only the operator reaches them, through the
 // saved-views scopes their identity holds: saved-views:read to list them,
-// saved-views:write to change them; to anyone else they do not exist. A view
+// saved-views:write to change them; anyone else is refused (scopeRefused). A view
 // is a name and one thread list, stored whole as the list's view parsed it,
 // every part included, so a view keeps the list as it was saved, the
 // defaults then in force among it. It is the operator's configuration, not a

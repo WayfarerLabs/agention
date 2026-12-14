@@ -117,7 +117,11 @@ test("a key created in Settings shows its secret once, reads within its scope, a
   const sessions = await readWithKey(secret, "/sessions");
   expect(sessions.status).toBe(200);
   expect(sessions.body).toHaveProperty("agents");
-  expect((await readWithKey(secret, "/threads")).status).toBe(404);
+  const outside = await readWithKey(secret, "/threads");
+  expect([outside.status, outside.body]).toEqual([
+    403,
+    { error: expect.objectContaining({ code: "insufficient_scope", scope: "threads:read" }) },
+  ]);
   // The list shows when it was last used: a third time beside created and
   // expires.
   await page.reload();

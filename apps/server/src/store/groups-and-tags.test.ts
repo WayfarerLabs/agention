@@ -336,7 +336,7 @@ describe("an agent", () => {
       () => setSessionTags(store(), agent, builder.target, { tags: ["mine"] }),
       () => setAgentTags(store(), agent, "builder", { tags: ["mine"] }),
     ]) {
-      expect(failure(fn).code).toBe("not_found");
+      expect(failure(fn).code).toBe("insufficient_scope");
     }
     expect(listed()).toEqual({
       groups: [{ id: work.id, name: "Work", color: "gray", sessions: 0 }],

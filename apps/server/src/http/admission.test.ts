@@ -18,7 +18,7 @@ afterEach(() => {
 });
 
 describe("an operation the policy does not name", () => {
-  it("is refused as not found before its input is read", async () => {
+  it("is refused before its input is read", async () => {
     const declared = (name: string) =>
       operation({
         name,
@@ -51,7 +51,7 @@ describe("an operation the policy does not name", () => {
       });
       return ((await response.json()) as { code: string }).code;
     };
-    expect(await codeFor("/unnamed")).toBe("not_found");
+    expect(await codeFor("/unnamed")).toBe("insufficient_scope");
     // A named operation reads the same body, and refuses it.
     expect(await codeFor("/bulkRead")).toBe("invalid_input");
   });
