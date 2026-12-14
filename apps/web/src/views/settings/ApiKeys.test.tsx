@@ -387,6 +387,30 @@ describe("the API keys in Settings", () => {
     expect(document.activeElement).toBe(button("Create key"));
   });
 
+  it("focuses an open question's confirming button once signed in again, its sign-in having gone stale", async () => {
+    installPasskeys({ id: "laptop", rawId: "laptop", type: "public-key", response: {} });
+    await open(two);
+    fireEvent.click(within(article("dashboard")).getByRole("button", { name: "Revoke" }));
+    const confirm = () =>
+      within(article("dashboard")).getByRole<HTMLButtonElement>("button", {
+        name: "Revoke this key",
+      });
+    serve({ ...two, recent: false });
+    fireEvent.focus(window);
+    await waitFor(() => expect(confirm().disabled).toBe(true));
+    const offer = signInAgainFor(confirm());
+    // Pressing a button focuses it in a browser; jsdom's click does not.
+    offer?.focus();
+    api
+      .on("POST", "/auth/signin/begin", { body: { options: { challenge: "xyz" } } })
+      .on("POST", "/auth/signin/finish", { body: signedIn });
+    serve(two);
+    fireEvent.click(offer as HTMLElement);
+    await waitFor(() => expect(confirm().disabled).toBe(false));
+    expect(document.activeElement).toBe(confirm());
+    expect(api.callsTo("POST", "/keys/1/revoke")).toEqual([]);
+  });
+
   it("reads the list again when creating finds the sign-in too old", async () => {
     await open(two);
     startCreating();
