@@ -286,6 +286,22 @@ describe("shortening the window", () => {
     harness.fixture.now = shortened + wait + 1;
     expect(await pruneAuditEvents(store, {})).toBe(count);
   });
+
+  it("waits 5 days anew for a window lengthened and shortened again between passes", async () => {
+    start();
+    const { store } = harness.fixture;
+    const wait = warningDays * day;
+    aged(20);
+    await saved({ retention_days: 10, confirm_removal: true });
+    expect(await pruneAuditEvents(store, {})).toBe(0);
+    aged(4);
+    await saved({ retention_days: 400 });
+    const again = harness.fixture.now;
+    const confirmed = await saved({ retention_days: 10, confirm_removal: true });
+    expect(confirmed.warning).toEqual({ deletes_at: formatTimestamp(again + wait) });
+    harness.fixture.now = again + 2 * day;
+    expect(await pruneAuditEvents(store, {})).toBe(0);
+  });
 });
 
 describe("who reads and saves the settings", () => {

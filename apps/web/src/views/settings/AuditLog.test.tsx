@@ -544,6 +544,49 @@ describe("the audit log's retention in Settings", () => {
       expect(document.activeElement).toBe(button("Save"));
     });
 
+    it("returns focus to Use the default when restoring it is cancelled", async () => {
+      await openWith({ ...noAuditWarning, retention_days: { value: 400, source: "settings" } });
+      serveSave();
+      await ask("Use the default");
+      fireEvent.click(button("Cancel"));
+      await waitFor(() => expect(question()).toBeNull());
+      expect(document.activeElement).toBe(button("Use the default"));
+      expect(sent()).toEqual([{ retention_days: null }]);
+    });
+
+    it("holds Cancel, Escape, typing, and Enter while the confirmed save is in flight", async () => {
+      await openWith(noAuditWarning);
+      let release = () => {};
+      const held = new Promise<void>((resolve) => (release = resolve));
+      api.on("POST", "/audit/settings", async (call: Call) => {
+        if ((call.body as { confirm_removal?: boolean }).confirm_removal !== true) {
+          return failure("invalid_input", "would remove events", {
+            field: "confirm_removal",
+            would_remove: count,
+          });
+        }
+        await held;
+        return { body: shortened };
+      });
+      fireEvent.change(field(days) as HTMLElement, { target: { value: "10" } });
+      await ask();
+      fireEvent.submit(field(days) as HTMLElement);
+      fireEvent.click(button("Shorten retention"));
+      await waitFor(() => expect(sent()).toHaveLength(2));
+      fireEvent.click(button("Cancel"));
+      fireEvent.keyDown(button("Cancel"), { key: "Escape" });
+      expect((field(days) as HTMLInputElement).readOnly).toBe(true);
+      fireEvent.submit(field(days) as HTMLElement);
+      expect(question()).not.toBeNull();
+      release();
+      await waitFor(() => expect(question()).toBeNull());
+      expect(sent()).toEqual([
+        { retention_days: 10 },
+        { retention_days: 10, confirm_removal: true },
+      ]);
+      expect(document.activeElement).toBe(button("Save"));
+    });
+
     it("drops the question once the operator types another window", async () => {
       await openWith(noAuditWarning);
       serveSave();

@@ -4,11 +4,12 @@ import {
   auditKeepDays,
   auditRetentionDays,
 } from "@wayfarerlabs/agention-api";
-import { type FormEvent, type RefObject, useId, useLayoutEffect, useRef, useState } from "react";
+import { type FormEvent, useId, useLayoutEffect, useRef, useState } from "react";
 import { ApiFailure, describeFailure, request } from "../../api.ts";
 import { Confirmation, Failure, Status } from "../../components.tsx";
 import { useAction } from "../../data.ts";
 import { plural } from "../../format.tsx";
+import { cancelOnEscape } from "../../keyboard.tsx";
 import { needingRecent, RecentSignIn } from "./RecentSignIn.tsx";
 
 // Settings' audit log retention: how many days the database keeps events,
@@ -26,15 +27,16 @@ const days = (value: number) => (value === 0 ? "Every event, kept forever" : plu
 const files = (value: number) => (value === 0 ? "Every file" : plural(value, "file"));
 
 // A save the server refused until the operator confirms removing events no
-// sink holds: what it sent, what to say once saved, how many events the
-// server counted it would remove, and the control it was made from, where
-// focus returns once the question is answered.
+// sink holds: what it sent, and how many events the server counted it would
+// remove.
 interface Asking {
   body: AuditSettingsInput;
-  said: string;
   count: number;
-  opener: RefObject<HTMLButtonElement | null>;
 }
+
+// restoring says whether a save clears the window back to its default, which
+// "Use the default" sends, rather than saving the field's.
+const restoring = (body: AuditSettingsInput) => body.retention_days === null;
 
 // removalQuestion asks to confirm a shorter window, naming how many events it
 // removes that no sink keeps a copy of.
@@ -44,7 +46,7 @@ function removalQuestion({ body, count }: Asking): string {
     ? `Shorten retention to ${shorter}? It removes no event yet, but no sink set up keeps a ` +
         "copy of those it removes later."
     : `Shorten retention to ${shorter}? No sink set up keeps a copy of the ` +
-        `${plural(count, "event")} it removes.`;
+        `${plural(count, "event")} it removes, or of those it removes later.`;
 }
 
 export function AuditRetention({
@@ -73,25 +75,30 @@ export function AuditRetention({
   const [problem, setProblem] = useState<string>();
   const [status, setStatus] = useState("");
   const [asking, setAsking] = useState<Asking>();
-  // Where focus returns once the question is answered: its opener, or Save
-  // when a save took the opener away, as one restoring the default does.
-  const returnTo = useRef<RefObject<HTMLButtonElement | null>>(undefined);
+  // Once the question is answered, focus returns to the button it came
+  // from, or to Save when a save took that button away, as one restoring the
+  // default does.
+  const answered = useRef<AuditSettingsInput>(undefined);
   useLayoutEffect(() => {
-    if (asking === undefined && returnTo.current !== undefined) {
-      (returnTo.current.current ?? saveButton.current)?.focus();
-      returnTo.current = undefined;
+    if (asking === undefined && answered.current !== undefined) {
+      const opener = restoring(answered.current) ? defaultButton : saveButton;
+      (opener.current ?? saveButton.current)?.focus();
+      answered.current = undefined;
     }
   }, [asking]);
   const answer = () => {
-    returnTo.current = asking?.opener;
+    answered.current = asking?.body;
     setAsking(undefined);
   };
+  // Cancel and Escape wait for a confirmed save in flight, which they could
+  // no longer stop, and which answers the question once it lands.
+  const cancel = () => {
+    if (!save.pending) {
+      answer();
+    }
+  };
 
-  const send = async (
-    body: AuditSettingsInput,
-    said: string,
-    opener: RefObject<HTMLButtonElement | null>,
-  ) => {
+  const send = async (body: AuditSettingsInput) => {
     setStatus("");
     const result = await save.run(async (csrf) => {
       try {
@@ -103,11 +110,7 @@ export function AuditRetention({
       } catch (failure) {
         // A shortening that needs the operator's confirmation, which they
         // have not yet given.
-        if (
-          failure instanceof ApiFailure &&
-          failure.wouldRemove !== undefined &&
-          body.confirm_removal !== true
-        ) {
+        if (failure instanceof ApiFailure && failure.wouldRemove !== undefined) {
           return { count: failure.wouldRemove };
         }
         throw failure;
@@ -117,22 +120,27 @@ export function AuditRetention({
       return;
     }
     if ("count" in result) {
-      setAsking({ body, said, count: result.count, opener });
+      setAsking({ body, count: result.count });
       return;
     }
     setDraft({ text: String(result.saved.retention_days.value), over: settings });
     setProblem(undefined);
-    setStatus(said);
+    setStatus(restoring(body) ? "Default restored." : "Retention saved.");
     await refresh();
   };
 
   const confirm = async (asked: Asking) => {
-    await send({ ...asked.body, confirm_removal: true }, asked.said, asked.opener);
+    await send({ ...asked.body, confirm_removal: true });
     answer();
   };
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
+    // Enter in the field while a save is in flight or a question is open,
+    // when the form has no Save button to hold it back.
+    if (save.pending || asking !== undefined) {
+      return;
+    }
     const { max } = auditRetentionDays;
     const text = value.trim();
     const number = /^\d{1,6}$/.test(text) ? Number(text) : Number.NaN;
@@ -141,7 +149,7 @@ export function AuditRetention({
       return;
     }
     setProblem(undefined);
-    await send({ retention_days: number }, "Retention saved.", saveButton);
+    await send({ retention_days: number });
   };
 
   const refused =
@@ -181,6 +189,8 @@ export function AuditRetention({
               inputMode="numeric"
               autoComplete="off"
               value={value}
+              // Typing would drop the question under a confirmed save in flight.
+              readOnly={asking !== undefined && save.pending}
               aria-invalid={shownProblem === undefined ? undefined : true}
               aria-describedby={[
                 `${fieldId}-hint`,
@@ -200,15 +210,7 @@ export function AuditRetention({
           </div>
           <Failure failure={refused === undefined ? save.failure : undefined} />
           {asking !== undefined ? (
-            // Escape answers the question with Cancel.
-            <div
-              onKeyDown={(event) => {
-                if (event.key === "Escape") {
-                  event.preventDefault();
-                  answer();
-                }
-              }}
-            >
+            <div onKeyDown={cancelOnEscape(cancel)}>
               <Confirmation
                 question={removalQuestion(asking)}
                 confirmLabel="Shorten retention"
@@ -218,7 +220,7 @@ export function AuditRetention({
                     void confirm(asking);
                   }
                 }}
-                onCancel={answer}
+                onCancel={cancel}
               />
             </div>
           ) : (
@@ -238,9 +240,7 @@ export function AuditRetention({
                   className="secondary"
                   disabled={!recent || save.pending}
                   aria-describedby={signInReason}
-                  onClick={() =>
-                    void send({ retention_days: null }, "Default restored.", defaultButton)
-                  }
+                  onClick={() => void send({ retention_days: null })}
                 >
                   Use the default
                 </button>

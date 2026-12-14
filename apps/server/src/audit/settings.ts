@@ -132,8 +132,9 @@ function warningRecord(db: Database): { since: number; retentionDays: number } |
 // removing events no sink holds: once the oldest event falls due, and never
 // before the warning has stood for warningDays under the window in effect,
 // counted from when the prune recorded it standing, or from now where it has
-// not yet. So on an upgrade to a shorter default, or a window shortened by
-// agention serve's option, the history past it waits warningDays. It reads
+// not yet. So on an upgrade to a shorter default, a window shortened by
+// agention serve's option, or a shorter one confirmed in Settings, the
+// history past it waits warningDays. It reads
 // what the prune reads by the prune's own rule (pruneAuditEvents), which
 // removes the oldest event exactly once now is past deletesAt.
 export function auditWarning(
@@ -178,8 +179,9 @@ export function removableEvents(db: Database, retentionDays: number, now: number
 // when it first finds the warning standing under the window in effect, and
 // clears the record once the warning stops, so a warning that stops and
 // stands again, or stands under another window, waits its warningDays anew.
-// The record is the server's own housekeeping, recorded in no event; the
-// reads never write it, and the browser's dismissal never touches it.
+// The record is the server's own housekeeping, recorded in no event; a save
+// that changes the window clears it, the reads never write it, and the
+// browser's dismissal never touches it.
 export function noteWarning(
   db: Database,
   retentionDays: number,
@@ -259,13 +261,14 @@ export function saveAuditSettings(
     const previous = savedRetentionDays(db);
     const saved = input.retention_days === undefined ? previous : input.retention_days;
     const next = retentionOf(saved, given).value;
+    const current = retentionOf(previous, given).value;
     // The configured sinks that have their cursor, each holding every event
     // the prune would remove.
     const held = new Set(
       db.all<{ name: SinkKind }>("SELECT name FROM audit_sinks").map((row) => row.name),
     );
     if (
-      shortens(next, retentionOf(previous, given).value) &&
+      shortens(next, current) &&
       !services.configured.some((kind) => held.has(kind)) &&
       input.confirm_removal !== true
     ) {
@@ -287,6 +290,14 @@ export function saveAuditSettings(
         saved,
         previous,
       });
+    }
+    if (next !== current) {
+      // A warning recorded under an earlier window no longer counts, even one
+      // under the window saved now, so a window lengthened and shortened
+      // again between passes waits warningDays anew.
+      db.prepare(
+        "UPDATE audit_settings SET warning_since = NULL, warning_retention_days = NULL WHERE id = 1",
+      ).run();
     }
     return answerOf(db, given, now);
   });

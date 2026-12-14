@@ -304,13 +304,15 @@ for 5 days.
   first found the warning standing, and under which window. It is the server's own record, since the
   removal it gates happens there; the browser's dismissal, kept per browser (ask 17), never reaches
   it, so dismissing in one browser cannot hasten a removal.
-- **Who writes it.** Only the prune, as `noteWarning` in each batch's transaction, before its
-  deletions and again after them when it removed any, since removing the last event due can stop the
-  warning, and a record left standing would shorten the next warning's wait if the server stopped
-  before another pass: the warning standing with no record under the window in effect saves `now`
-  and that window, making the row if there is none; the warning not standing clears both. The reads
-  compute from it and write nothing (review check A18). The record is housekeeping, recorded in no
-  event, as the sweep's other work is (FRD R1).
+- **Who writes it.** The prune, as `noteWarning` in each batch's transaction, before its deletions
+  and again after them when it removed any, since removing the last event due can stop the warning,
+  and a record left standing would shorten the next warning's wait if the server stopped before
+  another pass: the warning standing with no record under the window in effect saves `now` and that
+  window, making the row if there is none; the warning not standing clears both. A save that changes
+  the window in effect clears both too, in its transaction, so a window lengthened and shortened
+  again between passes cannot reuse the record from before. The reads compute from it and write
+  nothing (review check A18). The record is housekeeping, recorded in no event, as the sweep's other
+  work is (FRD R1).
 - **What it gates.** With no cursor, a pass removes nothing until `now` is past `deletes_at`, the
   later of the oldest event's due time and `warning_since + 5 days`; it then removes by age as
   before. With a cursor, nothing changes: the prune removes only what every cursor has passed.
