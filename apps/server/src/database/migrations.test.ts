@@ -54,6 +54,9 @@ const frozen = [
   "c52b60799f6e205328923b6680b225d48a3491af910a7ec62fd57044e03bfaaf",
   // 21, the OTLP audit sink and each sink's failure class and status.
   "55f816ae012d8c1cd6f4d3624e69532f232fac89602d5342aa520d4058bdf584",
+  // 22, the one event a destination refused, which agention audit skip-event
+  // moves a paused sink past.
+  "39da7041ec5ce980a789c792315147392c32602f13ac8f6f01c4f30ae65ed6e5",
 ];
 
 const sha256 = (text: string) => createHash("sha256").update(text).digest("hex");

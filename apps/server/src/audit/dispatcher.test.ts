@@ -443,6 +443,37 @@ describe("the dispatcher", () => {
     expect(state("file")).toMatchObject({ failing_since: null, error_code: null });
   });
 
+  it("names agention audit skip-event only for a refusal its sink names an event for, keeping which", async () => {
+    record();
+    record();
+    record();
+    const sink = new FakeSink("otlp");
+    // A refusal that names no event; then, as the OTLP sink answers once it
+    // has narrowed a request down to the event refused, one that names it.
+    sink.answer = () => ({ outcome: "paused", status: 400 });
+    const first = start(fixture.store, [sink]);
+    await until(() => logged.length === 1);
+    const refused = () =>
+      fixture.db.prepare("SELECT refused_seq FROM audit_sinks WHERE name = 'otlp'").get();
+    expect([logged[0], refused()]).toEqual([
+      expect.not.stringContaining("skip-event"),
+      { refused_seq: null },
+    ]);
+    await first.stop();
+
+    sink.answer = () => ({ outcome: "paused", status: 400, refusedSeq: 1 });
+    start(fixture.store, [sink]);
+    await until(() => logged.length === 2);
+    expect([logged[1], refused()]).toEqual([
+      expect.stringContaining("agention audit skip-event --data DIR otlp"),
+      { refused_seq: 1 },
+    ]);
+    // It says so again every report interval while the sink stays paused.
+    fixture.advance(15 * 60_000);
+    await until(() => logged.length === 3);
+    expect(logged[2]).toContain("agention audit skip-event --data DIR otlp");
+  });
+
   it("stops a sink whose cursor is removed while it runs, giving it no new one", async () => {
     record();
     const sink = new FakeSink();

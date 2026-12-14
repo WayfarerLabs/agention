@@ -1,3 +1,4 @@
+import { aboutTheEvents } from "@wayfarerlabs/agention-api";
 // esbuild copies this import into the bundle, so a built server names the
 // version it was built at.
 import packageJson from "../../../package.json" with { type: "json" };
@@ -10,12 +11,14 @@ import { exportRequest } from "./otlp-records.ts";
 // The OTLP sink POSTs each batch as OTLP/HTTP JSON to a logs URL, such as a
 // collector's /v1/logs, with the headers the server's environment gives it,
 // such as a vendor's key. What becomes of a batch follows OTLP's rules
-// (sortAnswer): a busy or unreachable destination is tried again, a 413
-// halves the batch, and any other refusal pauses the sink, since OTLP forbids
-// sending it again. It follows no redirect: one pauses it too, since asking
-// again would only be redirected again. The URL has passed the transcription
-// provider's base URL rule (serve-options.ts), and neither it nor a header
-// reaches a reason the sink gives, which stderr and audit_sinks keep.
+// (sortAnswer): a busy or unreachable destination is tried again; a refusal
+// that can be about the events halves a request of several, until a request
+// is taken or holds a single event; and any other refusal, or such a refusal
+// of a single event, pauses the sink, since OTLP forbids sending it again. It
+// follows no redirect: one pauses it too, since asking again would only be
+// redirected again. The URL has passed the transcription provider's base URL
+// rule (serve-options.ts), and neither it nor a header reaches a reason the
+// sink gives, which stderr and audit_sinks keep.
 
 // How long a request may take, its answer included.
 const otlpTimeout = 10_000;
@@ -40,16 +43,21 @@ export type OtlpAnswer =
   | { status: number; retryAfter?: number | undefined; rejected?: number }
   | { failure: "timeout" | "network"; code?: string | undefined };
 
-// What becomes of a batch for an answer.
-export type AnswerSort = "accepted" | "retry" | "halve" | "paused";
+// What becomes of a batch for an answer. halve: the request was too large,
+// so the sink sends at most half as many for the rest of its run. narrow:
+// the request held an event refused for its content, so the sink halves
+// requests only until it has delivered the events that one held, or isolated
+// the event refused.
+export type AnswerSort = "accepted" | "retry" | "halve" | "narrow" | "paused";
 
 // The statuses OTLP says may pass, so a request is sent again.
 const retryable = new Set([408, 429, 502, 503, 504]);
 
 // sortAnswer sorts an answer to a request of events events: a 2xx accepted; a
-// 408, 429, 502, 503 or 504, a timeout or a network error sent again; a 413 halves
-// a request of several events and pauses for a single one; and every other
-// status, a 3xx, a 400 and a 500 included, pauses.
+// 408, 429, 502, 503, or 504, a timeout, or a network error sent again; for a
+// request of several events, a 413 halves it, and a 400 or 422 narrows it;
+// and every other status pauses, a 3xx, a 401, a 404, and a 500 included, as
+// does a 400, 413, or 422 for a single event.
 export function sortAnswer(answer: OtlpAnswer, events: number): AnswerSort {
   if ("failure" in answer) {
     return "retry";
@@ -61,8 +69,11 @@ export function sortAnswer(answer: OtlpAnswer, events: number): AnswerSort {
   if (retryable.has(status)) {
     return "retry";
   }
-  if (status === 413 && events > 1) {
+  if (events > 1 && status === 413) {
     return "halve";
+  }
+  if (events > 1 && aboutTheEvents(status)) {
+    return "narrow";
   }
   return "paused";
 }
@@ -166,6 +177,12 @@ export class OtlpSink implements Sink {
   // The most events a request carries, once a 413 has halved one; it stays
   // halved for the rest of the run, so later batches are not refused alike.
   #limit = Number.POSITIVE_INFINITY;
+  // While a 400 or 422 has refused a request of several events: the last
+  // sequence such a request held, and the most events a request carries until
+  // the sink has delivered through it. So a stray refusal shrinks no later
+  // batch, while an event refused for good is isolated and pauses the sink,
+  // which ends the run.
+  #narrowing: { through: number; size: number } | undefined;
 
   constructor(options: OtlpSinkOptions) {
     this.#url = options.url;
@@ -173,14 +190,22 @@ export class OtlpSink implements Sink {
     this.#timeout = options.timeout ?? otlpTimeout;
   }
 
-  // deliver sends the batch, as many of its first events as the limit
-  // allows, halving them on each 413 until one is taken or refused.
+  // deliver sends the batch, as many of its first events as the limit and
+  // any narrowing allow, halving them on each refusal that can be about them
+  // until one request is taken or a single event is refused.
   async deliver(batch: readonly AuditRecord[]): Promise<Delivery> {
-    let sending = batch.slice(0, this.#limit);
+    let sending = batch.slice(
+      0,
+      Math.min(this.#limit, this.#narrowing?.size ?? Number.POSITIVE_INFINITY),
+    );
     for (;;) {
       const answer = await this.#post(sending);
+      const last = sending.at(-1)?.seq ?? 0;
       switch (sortAnswer(answer, sending.length)) {
         case "accepted":
+          if (this.#narrowing !== undefined && last >= this.#narrowing.through) {
+            this.#narrowing = undefined;
+          }
           return {
             outcome: "accepted",
             count: sending.length,
@@ -190,6 +215,12 @@ export class OtlpSink implements Sink {
           this.#limit = Math.ceil(sending.length / 2);
           sending = sending.slice(0, this.#limit);
           continue;
+        case "narrow": {
+          const size = Math.ceil(sending.length / 2);
+          this.#narrowing = { through: Math.max(this.#narrowing?.through ?? 0, last), size };
+          sending = sending.slice(0, size);
+          continue;
+        }
         case "retry":
           return "status" in answer
             ? {
@@ -205,7 +236,13 @@ export class OtlpSink implements Sink {
               };
         case "paused":
           if ("status" in answer) {
-            return { outcome: "paused", status: answer.status };
+            // A refusal about the events pauses only a request of a single
+            // event (sortAnswer), which it names.
+            return {
+              outcome: "paused",
+              status: answer.status,
+              refusedSeq: aboutTheEvents(answer.status) ? sending[0]?.seq : undefined,
+            };
           }
           throw new Error("only an answered status pauses a sink");
       }

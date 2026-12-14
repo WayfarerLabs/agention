@@ -64,7 +64,7 @@ Agention is TypeScript on Node, in npm workspaces with one lockfile.
 | `packages/api`           | The API contract: zod schemas for every route's requests and responses, which are also their bounds, the error codes and the scopes, and their JSON Schema for the API's documentation.                                                             |
 | `packages/build`         | The bundle build the server and the bridge use, one esbuild file each, and the build of the web UI's diagram frame script, with the license notices of the npm packages each includes.                                                              |
 | `packages/private-files` | The private-file rule the server's database and the bridge's key files obey, which both bundle.                                                                                                                                                     |
-| `apps/server`            | The `agention` CLI: `serve` runs the HTTP API, with agent, passkey and API key authentication, over the database, identity and store, and delivers the audit log; `backup` copies the database; `audit forget-sink` removes an audit sink's cursor. |
+| `apps/server`            | The `agention` CLI: `serve` runs the HTTP API, with agent, passkey and API key authentication, over the database, identity and store, and delivers the audit log; `backup` copies the database; `audit` forgets a sink's cursor, or skips an event. |
 | `apps/bridge`            | The `agention-mcp` agent bridge: a stdio MCP server whose tools make requests on the general API, signed with the session's key.                                                                                                                    |
 | `apps/web`               | The React web UI, built with Vite, which the server package ships and serves: passkey sign-in and the operator's views.                                                                                                                             |
 | `apps/agent-plugin`      | The canonical plugin definition and usage skill, and the generator that renders the Claude Code, Codex and Antigravity plugins.                                                                                                                     |
@@ -447,16 +447,20 @@ id; `audit_events_actions`, by action; and `audit_events_failures`, partial, the
 `audit_sinks` holds each sink's cursor, keyed by its kind, `stdout`, `file`, or `otlp`, the last
 sequence it delivered, which a trigger lets move only forward, and its delivery, which the
 dispatcher alone writes: `delivered_at`, when it last delivered, and, while its deliveries fail,
-`failing_since` and the last failure's class, code, and status. `error_class` is `retryable`, sent
-again after a backoff, or `refused`, a destination that refused a delivery for good, which pauses
-the sink until the next start; `error_code` is an error's code, such as `ENOSPC` from the system or
-`ERR_STREAM_DESTROYED` from Node, which its `CHECK` holds to that form, so no message, which can
-name where a sink delivers, is kept; and `error_status` is the HTTP status a destination answered,
-three digits. Its `CHECK`s hold a class to every failure, a status to every refusal, and none of the
-three once the failure ends. `instance.uid` is the instance's random id, made once by the migration
-and never changed, which every event carries. `browser_sessions.id` is each browser session's random
-id, which names it where its cookie must not; the migration rebuilt the table to add it as a unique,
-constrained column, giving every open session one.
+`failing_since` and the last failure's class, code, and status, with `refused_seq` for a refusal of
+a single event. `error_class` is `retryable`, sent again after a backoff, or `refused`, a
+destination that refused a delivery for good, which pauses the sink until the next start;
+`error_code` is an error's code, such as `ENOSPC` from the system or `ERR_STREAM_DESTROYED` from
+Node, which its `CHECK` holds to that form, so no message, which can name where a sink delivers, is
+kept; and `error_status` is the HTTP status a destination answered, three digits. `refused_seq` is
+the sequence of the one event a refusal was of, when the refused request held that event alone and
+the refusal can be about it, which `agention audit skip-event` moves the sink past; its `CHECK`
+holds it to a refusal, never behind the cursor. Its `CHECK`s hold a class to every failure, a status
+to every refusal, and none of the four once the failure ends. `instance.uid` is the instance's
+random id, made once by the migration and never changed, which every event carries.
+`browser_sessions.id` is each browser session's random id, which names it where its cookie must not;
+the migration rebuilt the table to add it as a unique, constrained column, giving every open session
+one.
 
 ### Incremental vacuuming
 
@@ -2300,8 +2304,9 @@ The dispatcher (`audit/dispatcher.ts`) runs in `agention serve` only, one loop p
 A sink is the small `Sink` interface: it delivers a batch, in sequence order, answering a `Delivery`
 (`audit/delivery.ts`): `accepted`, with how many of the batch's first events the destination took
 and how many of those it rejected as invalid; `retry`, a failure that may pass; or `paused`, a
-destination that refused the delivery for good, with its HTTP status. A delivery that throws is a
-retry.
+destination that refused the delivery for good, with its HTTP status and, when the refused request
+held a single event and the refusal can be about it (`aboutTheEvents` in `packages/api`), that
+event's sequence. A delivery that throws is a retry.
 
 - **From its cursor.** Each sink's batch is the events after its cursor (`audit/cursors.ts`), at
   most 100 or 1 MiB, stopping before the first coalesced failure still open; the loop wakes when
@@ -2323,16 +2328,16 @@ retry.
   half so several servers failing together do not try again together, or after the time the
   destination asked for with `Retry-After`, if that is longer, up to 5 minutes (`retryDelay`). The
   dispatcher keeps each sink's state in memory, and says on stderr, naming the sink by its kind,
-  when it starts failing, every 15 minutes while it goes on failing, with how far behind it is and
-  its oldest undelivered event, and when it recovers. Every failure is also noted in `audit_sinks`,
-  which `listAuditSinks` answers ([Reading the log](#reading-the-log)), so Settings and stderr
-  agree: since when the sink's deliveries have been failing, which a failure before a restart keeps
-  until the sink next delivers, and the failure's class, its error code, if it had one, and the HTTP
-  status, if the destination answered one. The "still failing" line says since when from that stored
-  time. The statement that moves the cursor notes when it delivered and clears the failure. A
-  delivery still under way after 60 seconds is named on stderr as stalled, every 15 minutes while it
-  stays so, without being ended, and again once it completes. Nothing waits for a sink: a write only
-  inserts its row.
+  when it starts failing, at the first failure after each 15 minutes while it goes on failing, with
+  how far behind it is and its oldest undelivered event, and when it recovers. Every failure is also
+  noted in `audit_sinks`, which `listAuditSinks` answers ([Reading the log](#reading-the-log)), so
+  Settings and stderr agree: since when the sink's deliveries have been failing, which a failure
+  before a restart keeps until the sink next delivers, and the failure's class, its error code, if
+  it had one, and the HTTP status, if the destination answered one. The "still failing" line says
+  since when from that stored time. The statement that moves the cursor notes when it delivered and
+  clears the failure. A delivery still under way after 60 seconds is named on stderr as stalled,
+  every 15 minutes while it stays so, without being ended, and again once it completes. Nothing
+  waits for a sink: a write only inserts its row.
 - **Paused.** A destination that refused a delivery for good ends its sink's loop until the next
   start: the sink sends nothing more, and keeps its cursor and every event after it, which retention
   keeps too. `audit_sinks` notes the refusal as the sink's failure, of class `refused` with the
@@ -2340,7 +2345,14 @@ retry.
   sink is paused, and stderr says the sink is paused, what to correct (`refusedSinkFix` in
   `packages/api`, which Settings shows too), and how far behind it is, then again every 15 minutes,
   with its growing backlog. The next start sends the batch again, once, and its result overwrites
-  the refusal: a delivery clears it, and a refusal pauses the sink again, one request per start.
+  the refusal: a delivery clears it, and a refusal pauses the sink again: one delivery per start,
+  never a loop.
+- **Skipping a refused event.** When the sink's pause names the event it refused, which the OTLP
+  sink's halving reaches however many events are behind it, the dispatcher notes its sequence as
+  `refused_seq`, and stderr names it and `agention audit skip-event`. The command (`skipEvent` in
+  `audit/cursors.ts`) moves the cursor onto that event in one transaction with the event that
+  records the skip, and leaves the refusal in place until the next start, which resumes the sink
+  from the event after.
 - **A cursor no sink is configured for** stays, so retention waits for it, and is named on stderr at
   start and every 15 minutes. `agention audit forget-sink` removes it, in one transaction with the
   event that records it.
@@ -2373,11 +2385,14 @@ The three sinks (`audit/sinks/`):
   is accepted, and its partial success's `rejectedLogRecords` counted; a 408, 429, 502, 503, or 504,
   a timeout of 10 seconds, a network error, or a status outside 100 to 999, which no HTTP server
   sends, is a retry, with `Retry-After` read on a status; a 413 halves a request of several events,
-  sent again at once, and the sink keeps sending at most that many for the rest of its run; and
-  every other status, a 3xx, a 400, a 500, and a 413 for a single event included, pauses, as OTLP
-  forbids sending it again and the sink follows no redirect. A failure's reason is a status or an
-  error's code, never a message, the URL, or a header, and closing the sink ends the request under
-  way.
+  sent again at once, and the sink keeps sending at most that many for the rest of its run; a 400 or
+  422, a refusal that can be about the events' content, narrows a request of several events: it
+  halves it, sent again at once, and sends at most that many only until it has delivered every event
+  the refused request held, then full batches again, so a stray refusal shrinks no later batch and
+  an event refused for good is isolated; and every other status, a 3xx, a 401, a 404, a 500, and a
+  400, 413, or 422 for a single event included, pauses, as OTLP forbids sending it again and the
+  sink follows no redirect. A failure's reason is a status or an error's code, never a message, the
+  URL, or a header, and closing the sink ends the request under way.
 
 ### Retention
 

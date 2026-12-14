@@ -313,23 +313,32 @@ loop until the next start. The rest of this section describes the outcomes as P3
   400 Bad Data by name ([Bad Data](https://opentelemetry.io/docs/specs/otlp/#bad-data)), and a
   redirect. OTLP leaves a 3xx to HTTP; the sink pauses on one because it follows no redirect, so
   sending the request again would only get the same redirect. Sorting an answer into retry, pause,
-  or halve (below) is a pure function of the answer.
-- **A paused sink** keeps its cursor and every event after it, so nothing is skipped (FRD R11) and
-  retention keeps them (R8). It sends nothing more. `audit_sinks` records the pause as the sink's
-  last error, of class `refused` with the answer's status, which the next start's first result
-  overwrites as any result does; no column marks it. Its stderr line says it is paused and that the
-  destination or the sink's options need correcting, and repeats every 15 minutes while it stays
-  paused, with how far behind it is, since its backlog grows. A pause arrives with the OTLP sink in
-  P3, which is when Settings and the sinks' state in `listAuditSinks` start showing one: a sink
-  whose last error is `refused`, a class P3 adds, shows as paused, with its status and what to
-  correct. Sinks change only on restart (Configuration), so the next start of `agention serve`,
-  after the operator corrects the destination or the options, resumes it from its cursor. A start
-  with neither corrected sends that batch once more and pauses again: one request per start, never a
-  loop.
-- **413 and partial success are neither.** A 413 halves the batch, a smaller request rather than the
-  same one again; a single event refused with 413 pauses the sink. An OTLP partial success is a
-  success whose rejected records are final, per the protocol (R11): the sink advances past them,
-  counts them, and logs the count.
+  halve, or narrow (below) is a pure function of the answer.
+- **A paused sink** keeps its cursor and every event after it, so nothing is skipped (FRD R11)
+  unless the operator chooses to (below), and retention keeps them (R8). It sends nothing more.
+  `audit_sinks` records the pause as the sink's last error, of class `refused` with the answer's
+  status, which the next start's first result overwrites as any result does; no column marks it. Its
+  stderr line says it is paused and that the destination or the sink's options need correcting, and
+  repeats every 15 minutes while it stays paused, with how far behind it is, since its backlog
+  grows. A pause arrives with the OTLP sink in P3, which is when Settings and the sinks' state in
+  `listAuditSinks` start showing one: a sink whose last error is `refused`, a class P3 adds, shows
+  as paused, with its status and what to correct. Sinks change only on restart (Configuration), so
+  the next start of `agention serve`, after the operator corrects the destination or the options,
+  resumes it from its cursor. A start with neither corrected sends that batch once more and pauses
+  again: one delivery per start, never a loop. A destination that refuses one event itself, too
+  large alone or rejected for its content, would refuse it again; halving (below) narrows the
+  refused batch to that event, and when the refused request held that event alone and its status was
+  a 400, 413, or 422, `audit_sinks` also keeps the event's sequence and the stderr line names
+  `agention audit skip-event` ([Forgetting a sink](#forgetting-a-sink)).
+- **A refusal about the events, and partial success, are neither.** A 400, 413, or 422, which can be
+  about the events' content or size, halves a batch of several events, a smaller request rather than
+  the same one again, until a request is taken or holds a single event, so a refused batch narrows
+  to the one event refused however many are behind it (the operator's ruling, 2026-12-12); a single
+  event so refused pauses the sink. A 413's smaller size holds for the rest of the run; a 400's or
+  422's only until the events the refused request held are delivered, so a stray refusal shrinks no
+  later batch. A 401, 403, 404, or any other refusal, which no event can cure, pauses at once. An
+  OTLP partial success is a success whose rejected records are final, per the protocol (R11): the
+  sink advances past them, counts them, and logs the count.
 - **Lag.** For each sink: events behind the head, the age of the oldest undelivered, and the last
   error, `refused` for a paused sink. `agention serve` writes a stderr line when a sink starts
   failing, every 15 minutes while it fails or stays paused, and when it recovers
@@ -377,8 +386,8 @@ key, come from `AGENTION_AUDIT_OTLP_HEADERS` in the `OTEL_EXPORTER_OTLP_HEADERS`
 checked by the transcription provider's rule (`S/transcription/base-url.ts`): HTTPS anywhere but
 link-local and metadata addresses, plain HTTP only on the operator's own network, and no user
 information, query or fragment. It follows no redirect and times out after 10 seconds. The policy
-above (backoff, `Retry-After`, the pause on a refusal for good, and 413 halving) arrives with it;
-until then the two local sinks retry at a short fixed interval and never pause.
+above (backoff, `Retry-After`, the pause on a refusal for good, and halving) arrives with it; until
+then the two local sinks retry at a short fixed interval and never pause.
 
 ### Configuration
 
@@ -403,6 +412,13 @@ options.
 for it, and records an event naming the sink and the sequence it had delivered. It opens the
 database as `agention passkey-link` does, so it works whether or not the server runs; a sink still
 configured gets a new cursor at the next start.
+
+`agention audit skip-event --data DIR KIND`, from the operator's ruling of 2026-12-09, moves a sink
+paused on one event its destination refuses itself past that event, and records an event naming the
+sink and the event skipped, which the destination receives once the sink resumes. It opens the
+database as `forget-sink` does and acts only on the event the pause kept; every other state, a
+refusal of several events or any other status included, changes nothing. The sink stays paused until
+the next start, which resumes it from the event after. [`audit-lld.md`](audit-lld.md) designs it.
 
 ### Viewer (P2)
 
@@ -506,12 +522,12 @@ FRD R5 and R16 state the rules; the design adds:
   clock, and a paused sink sending nothing more, keeping its cursor and events, and resuming from
   that cursor at the next start.
 - **OTLP's answer sort** (P3): the pure function, as a table of cases: a 408, 429, 502, 503, or 504,
-  a timeout, and a network error retry; a 400, 401, 500, or 3xx pauses; a 413 halves the batch, and
-  pauses for a single event.
+  a timeout, and a network error retry; a 401, 403, 404, 500, or 3xx pauses; a 413 halves the batch
+  and a 400 or 422 narrows it, and each pauses for a single event.
 - **Sinks:** stdout backpressure with a slow stream; file rotation, permissions, the group option
   and `--audit-keep-days`; OTLP (P3) against a local receiver: shape, a pausing answer sending one
-  request and then nothing more, partial success, 413 halving, a redirect not followed, refused
-  URLs.
+  request and then nothing more, partial success, halving to the event refused, before and after a
+  restart, a 413's smaller size kept and a stray 400's not, a redirect not followed, refused URLs.
 - **Configuration:** the options refused when malformed, such as a group the server's user is not
   in.
 - **Live:** the operator's instance with a local Vector or OpenTelemetry Collector, per
@@ -574,12 +590,15 @@ FRD R5 and R16 state the rules; the design adds:
     sink's option cannot prune what it never received. _Alternative:_ a grace period, which still
     prunes after a long enough mistake.
 20. **A refusal for good pauses the sink until the next start** (FRD R11), keeping its events and
-    cursor. _Alternatives:_ retrying it at the longest backoff, which OTLP forbids; skipping the
-    rejected batch, which loses events R11 promises; a pause that survives restarts until the sink's
-    options change, which needs a stored fingerprint of a URL and headers that can carry secrets, to
-    spare one rejected request per start; a pause stored in `audit_sinks` until the operator clears
-    it with `agention audit resume-sink KIND`, modeled on `forget-sink`, which needs no fingerprint
-    and sends nothing while nothing is corrected, but costs a column, a command, and its event, and
+    cursor. The one exception is the operator's explicit choice: `agention audit skip-event` moves a
+    sink past a single event its destination refuses itself (the operator's ruling, 2026-12-09),
+    recording the skip. _Alternatives:_ retrying it at the longest backoff, which OTLP forbids;
+    skipping a rejected batch or event automatically, which loses events R11 promises without anyone
+    choosing to; a pause that survives restarts until the sink's options change, which needs a
+    stored fingerprint of a URL and headers that can carry secrets, to spare one rejected request
+    per start; a pause stored in `audit_sinks` until the operator clears it with
+    `agention audit resume-sink KIND`, modeled on `forget-sink`, which needs no fingerprint and
+    sends nothing while nothing is corrected, but costs a column, a command, and its event, and
     makes every fix two steps: a correction restarted without the command leaves the sink paused and
     its backlog growing, while a pause that ends at the next start ends with the restart every
     correction needs anyway.
