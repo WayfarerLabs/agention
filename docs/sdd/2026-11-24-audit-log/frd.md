@@ -147,8 +147,10 @@ already holds later events can tell a restore's rollback for what it is: new eve
 numbers it has received, under new identifiers.
 
 **R8. Retention.** Events older than the retention period are removed, oldest first, and only once
-every destination has received them; with no destination configured, by age alone. The period is 365
-days by default, set by a `serve` option, with a value that keeps events forever.
+every destination has received them; with no destination configured, by age alone, and never until a
+warning that they will be removed has shown for 5 days. The period is 30 days by default, set by a
+`serve` option or, where no option sets it, in Settings, with a value that keeps events forever.
+Settings asks before shortening it while no destination is configured, naming what it would delete.
 
 **R9. Tamper evidence.** The evidence that holds against someone who controls the server is the copy
 that has already left it: an event delivered to a destination cannot be edited or removed from the
@@ -397,4 +399,30 @@ Settings shows their state and the serve options to set one up, as #335 does?" T
 "Yes, drop P5", whose description read: "R12 and R16 stay as accepted; your answers to asks 21 to 23
 fall away." This replaces the answer to ask 7 above.
 
-R8's wording is open as ask 29 (thread 512, message 31).
+**2026-12-14, on R8 as a whole.** Answered in Agention on 2026-12-14 (thread 512, message 37,
+2026-12-14T13:20Z). The question, ask 29: "Ask 29. Accept R8 as proposed in the detail (30 days by
+default, 5 days' warning before deleting with no sink), ending with which sentence on shortening
+with no sink?" The operator picked "Confirm only", whose description read: "Settings asks before
+shortening with no sink, naming what it would delete. A stolen session could still shorten it." The
+detail (message 31), under "Ask 29: R8 as a whole":
+
+> R8 today: "Events older than the retention period are removed, oldest first, and only once every
+> destination has received them; with no destination configured, by age alone. The period is 365
+> days by default, set by a `serve` option, with a value that keeps events forever."
+>
+> Proposed, carrying ask 8 and ask 19's Settings clause:
+>
+> > Events older than the retention period are removed, oldest first, and only once every
+> > destination has received them; with no destination configured, by age alone, and never until a
+> > warning that they will be removed has shown for 5 days. The period is 30 days by default, set by
+> > a `serve` option or, where no option sets it, in Settings, with a value that keeps events
+> > forever. **[last sentence, by your pick]**
+>
+> - **Confirm only (ask 16's pick):** "Settings asks before shortening it while no destination is
+>   configured, naming what it would delete." The cost ask 16 named: a stolen session could still
+>   shorten it.
+> - **Refuse (ask 19's accepted wording, what #335 builds now):** "Settings never shortens it while
+>   no destination is configured." With no sink set up, only a `serve` option can shorten the
+>   window.
+
+R8 carries the wording accepted here. This replaces the wording accepted in ask 19 above.

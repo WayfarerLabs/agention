@@ -614,14 +614,17 @@ FRD R5 and R16 state the rules; the design adds:
     answering the sinks' state with every page of events ([`audit-read-lld.md`](audit-read-lld.md)
     decision Q2).
 22. **The database's retention window comes from a `serve` option, else Settings, else the default**
-    (P4, the operator's ruling of 2026-12-09, pending the amended FRD R8), behind a fresh sign-in,
-    the server refusing a shorter window unless a configured sink holds what it removes; the files'
-    keep stays an option alone, keeping every file by default; and the warning before a deletion no
-    sink received is dismissed per browser. _Alternatives:_ options only, as before P4; the files'
-    keep in Settings too, which could only ever lengthen a default that already keeps everything,
-    since a sink added later never holds what the database pruned before it; Settings setting the
-    sinks, which moves a credential into the database against R16; a shortening only the web UI
-    confirms, which a stolen session passes ([`retention-lld.md`](retention-lld.md)).
+    (P4, the operator's rulings of 2026-12-09 and FRD R8 as amended on 2026-12-14), behind a fresh
+    sign-in, 30 days by default; a shorter window while no configured sink holds what it removes is
+    saved only once the operator confirms it, the server refusing the save without that confirmation
+    and naming how many events it would remove, and nothing no sink holds is removed before the
+    warning has shown for 5 days; the files' keep stays an option alone, keeping every file by
+    default; and the warning is dismissed per browser. _Alternatives:_ options only, as before P4;
+    refusing any shortening with no sink, which the operator declined for the confirmation (ask 29);
+    the files' keep in Settings too, which could only ever lengthen a default that already keeps
+    everything, since a sink added later never holds what the database pruned before it; Settings
+    setting the sinks, which moves a credential into the database against R16 and which the operator
+    declined (ask 30) ([`retention-lld.md`](retention-lld.md)).
 
 ## Delivery
 

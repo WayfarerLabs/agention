@@ -1,18 +1,14 @@
 # Audit log: P4 Low-Level Design, retention under Settings
 
 - Status: Reviewed on 2026-12-09, with the lead's direction from that review applied. It follows the
-  operator's ruling of 2026-12-09 on which defaults change (FRD rulings, "Retention only"). P4 was
-  designed assuming the recommended answers to three of the operator's questions in Agention thread
-  512: ask 7, what "under settings" covers ("Edit retention, show sink setup"); ask 16, when
-  Settings may shorten a window ("Refuse where nothing else holds them"); and ask 17, where a
-  dismissal of the warning is kept ("This browser"). The operator answered on 2026-12-12 (FRD
-  rulings): ask 17 as assumed; ask 7 "Set up sinks in Settings too", which the operator replaced on
-  2026-12-14 with sinks kept where the server starts, as assumed ([Out of P4](#out-of-p4)); ask 8,
-  how an upgraded server meets a lower default, "Never delete without 5 days' warning", which P4
-  builds ([The 5 days' wait](#the-5-days-wait)); ask 16 "Confirm only", and ask 19 accepting amended
-  wording of R8, which disagree ([The requirements this changes](#the-requirements-this-changes)).
-  Ask 29, open, settles R8 as a whole and blocks P4's merge; until it is answered, P4 keeps the
-  shortening rule of [decision Q9](#q9-shortening-only-where-a-sink-holds-what-goes).
+  operator's ruling of 2026-12-09 on which defaults change (FRD rulings, "Retention only"), and the
+  operator's answers in Agention thread 512 (FRD rulings): ask 7, what "under settings" covers, as
+  replaced on 2026-12-14 by sinks kept where the server starts ([Out of P4](#out-of-p4)); ask 8, how
+  an upgraded server meets a lower default, "Never delete without 5 days' warning"
+  ([The 5 days' wait](#the-5-days-wait)); ask 16, when Settings may shorten a window, "Confirm only"
+  ([decision Q9](#q9-shortening-with-no-sink-once-confirmed)); ask 17, where a dismissal of the
+  warning is kept, "This browser"; and ask 29 of 2026-12-14, accepting R8 as a whole
+  ([The requirements this changes](#the-requirements-this-changes)).
 - Date: 2026-12-09
 - Requirements: [FRD](frd.md) R8, R9, R12, R13, and R16, and its rulings; architecture:
   [HLA](hla.md) "The table" (its Retention), "Configuration", and "Delivery"; plan item: P4 in
@@ -26,34 +22,36 @@
 P4 moves the audit log's retention under Settings, so the operator can let the sinks hold the full
 record while the database keeps what Settings' viewer needs: the database's window
 (`--audit-retention-days`) is saved in the database behind a recent sign-in, with the option given
-to `agention serve` still winning and Settings saying so. Settings may lengthen it, and shorten it
-only where a sink holds what it would remove. The file sink's keep (`--audit-keep-days`) stays an
-option alone, which Settings shows read-only with how to change it, and its default becomes every
-renamed file. Settings shows each sink's state and, for a sink not set up, exactly what to add to
-`agention serve`. A warning, dismissible in each browser, tells the operator when the server is
-within 5 days of removing events no sink holds, and sends them to Settings to set one up; the server
-removes no such event until the warning has stood for 5 days, so the database's default can drop to
-30 days without an upgrade removing history unwarned. Code and permanent docs written from this
-design state behavior in their own words, without requirement numbers or pointers here.
+to `agention serve` still winning and Settings saying so. Settings may lengthen it, and shorten it,
+asking first where no sink holds what it would remove and naming how many events that is. The file
+sink's keep (`--audit-keep-days`) stays an option alone, which Settings shows read-only with how to
+change it, and its default becomes every renamed file. Settings shows each sink's state and, for a
+sink not set up, exactly what to add to `agention serve`. A warning, dismissible in each browser,
+tells the operator when the server is within 5 days of removing events no sink holds, and sends them
+to Settings to set one up; the server removes no such event until the warning has stood for 5 days,
+so the database's default can drop to 30 days without an upgrade removing history unwarned. Code and
+permanent docs written from this design state behavior in their own words, without requirement
+numbers or pointers here.
 
 ## Where the code goes
 
-| Where                                       | Holds                                                                                                                               |
-| ------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| `A/audit.ts`                                | the two windows' bounds and defaults, the settings' answer and input schemas, and each sink kind's setup                            |
-| `S/audit/settings.ts` (new)                 | `auditSettingsInEffect`, `keepInEffect`, `auditWarning`, `noteWarning`, and the store's `readAuditSettings` and `saveAuditSettings` |
-| `S/audit/retention.ts`                      | the prune reading the window in effect, and with no cursor waiting on the warning                                                   |
-| `S/audit/serve-options.ts`                  | the two options read as given, without their defaults, and the bounds from `A/audit.ts`                                             |
-| `S/audit/sinks/file.ts`                     | a guard so that 0 removes none                                                                                                      |
-| `S/store/sweep.ts`                          | each pass pruning under the window in effect then                                                                                   |
-| `S/audit/actions.ts`                        | `setAuditSettings`                                                                                                                  |
-| `S/http/audit-operations.ts`                | the two operations                                                                                                                  |
-| `S/http/operations.ts`, `S/http/app.ts`     | `Services.auditWindows`, the windows given on the command line                                                                      |
-| `S/policy.ts`                               | their entries                                                                                                                       |
-| `S/cli.ts`                                  | the usage text; `agention serve` giving the options to the sweep, the file sink, and `createApp`                                    |
-| `S/database/migrations.ts`                  | P4's migration: `audit_settings`, with the warning's record                                                                         |
-| `W/views/settings/AuditLog.tsx`             | Retention, Delivery listing every kind with its setup, and the record note naming the window and the warning                        |
-| `W/App.tsx` and a new `W/audit-warning.tsx` | the warning above every signed-in view, and its dismissal in this browser                                                           |
+| Where                                       | Holds                                                                                                                                                  |
+| ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `A/audit.ts`                                | the two windows' bounds and defaults, the settings' answer and input schemas, and each sink kind's setup                                               |
+| `S/audit/settings.ts` (new)                 | `auditSettingsInEffect`, `keepInEffect`, `auditWarning`, `noteWarning`, `removableEvents`, and the store's `readAuditSettings` and `saveAuditSettings` |
+| `S/audit/retention.ts`                      | the prune reading the window in effect, and with no cursor waiting on the warning                                                                      |
+| `S/audit/serve-options.ts`                  | the two options read as given, without their defaults, and the bounds from `A/audit.ts`                                                                |
+| `S/audit/sinks/file.ts`                     | a guard so that 0 removes none                                                                                                                         |
+| `S/store/sweep.ts`                          | each pass pruning under the window in effect then                                                                                                      |
+| `S/audit/actions.ts`                        | `setAuditSettings`                                                                                                                                     |
+| `S/errors.ts`, `A/errors.ts`                | the refusal's `would_remove`                                                                                                                           |
+| `S/http/audit-operations.ts`                | the two operations                                                                                                                                     |
+| `S/http/operations.ts`, `S/http/app.ts`     | `Services.auditWindows`, the windows given on the command line                                                                                         |
+| `S/policy.ts`                               | their entries                                                                                                                                          |
+| `S/cli.ts`                                  | the usage text; `agention serve` giving the options to the sweep, the file sink, and `createApp`                                                       |
+| `S/database/migrations.ts`                  | P4's migration: `audit_settings`, with the warning's record                                                                                            |
+| `W/views/settings/AuditLog.tsx`             | Retention, Delivery listing every kind with its setup, and the record note naming the window and the warning                                           |
+| `W/App.tsx` and a new `W/audit-warning.tsx` | the warning above every signed-in view, and its dismissal in this browser                                                                              |
 
 ## The two windows
 
@@ -130,10 +128,10 @@ CREATE TABLE audit_settings (
 
 ## The operations
 
-| Operation           | Method and path        | Scope            | Policy entry    | Does                                                                      |
-| ------------------- | ---------------------- | ---------------- | --------------- | ------------------------------------------------------------------------- |
-| `readAuditSettings` | `GET /audit/settings`  | `audit:read`     | `operator`      | the windows, where each comes from, the oldest event, the warning         |
-| `saveAuditSettings` | `POST /audit/settings` | `settings:write` | `recentBrowser` | lengthens the database's window, shortens it where a sink holds what goes |
+| Operation           | Method and path        | Scope            | Policy entry    | Does                                                                   |
+| ------------------- | ---------------------- | ---------------- | --------------- | ---------------------------------------------------------------------- |
+| `readAuditSettings` | `GET /audit/settings`  | `audit:read`     | `operator`      | the windows, where each comes from, the oldest event, the warning      |
+| `saveAuditSettings` | `POST /audit/settings` | `settings:write` | `recentBrowser` | saves the database's window, a shortening no sink holds once confirmed |
 
 Declared in `S/http/audit-operations.ts` beside `listAuditEvents` and `listAuditSinks`, in the
 general list, so the web mount serves them to the browser session by the same handler (review check
@@ -166,26 +164,41 @@ warning's window is `retention_days`' own value.
 
 ### Saving
 
-The input is `{ retention_days?: number | null }`: left out keeps what is saved, a number in its
-bounds saves it, and `null` clears it, leaving the default in effect. It is not strict, so a field
-it does not name is ignored, as by every other input of the general API, which one convention keeps
-predictable for clients; there is no `keep_days` to send, since the files' keep is not saved. In one
-transaction, with `authorizeCall` and `authorizeScope` first, as `saveVoiceSettings`
-(`S/store/voice-settings.ts:160-219`):
+The input is `{ retention_days?: number | null; confirm_removal?: boolean }`. For `retention_days`,
+left out keeps what is saved, a number in its bounds saves it, and `null` clears it, leaving the
+default in effect. `confirm_removal: true` confirms a shortening that removes events no sink holds,
+and is ignored where none is needed. It is not strict, so a field it does not name is ignored, as by
+every other input of the general API, which one convention keeps predictable for clients; there is
+no `keep_days` to send, since the files' keep is not saved. In one transaction, with `authorizeCall`
+and `authorizeScope` first, as `saveVoiceSettings` (`S/store/voice-settings.ts:160-219`):
 
 - **A window the option sets** is refused as `invalid_input`, "is set by agention serve's
   `--audit-retention-days`, so leave it out", as voice refuses a field its environment supplies
   (`S/store/voice-settings.ts:171-175`); Settings shows such a window as set there, read-only, and
   says how to change it ([decision Q1](#q1-the-option-wins-and-settings-cannot-save-under-it)).
-- **Lengthening is always allowed; shortening only where a sink holds what it removes**
-  ([decision Q9](#q9-shortening-only-where-a-sink-holds-what-goes), the operator's ask 16, assumed).
-  A save shortens the window when the value it would put in effect, a number or, for `null`, the
-  default, is less than the value in effect now, 0 counting as longer than any number. It shortens
-  only while a sink is set up: a kind in `Services.auditSinks` with its row in `audit_sinks`. The
-  prune then removes only events every cursor has passed (`S/audit/retention.ts:31-34`), each
-  delivered to that sink. Otherwise the save is refused as `invalid_input` on the field, saying why
-  and what to do: set up a sink (Settings, Audit log's Delivery shows how), or give `agention serve`
-  `--audit-retention-days`, which sets it whatever the sinks.
+- **Lengthening is always allowed; shortening where no sink holds what it removes, once confirmed**
+  ([decision Q9](#q9-shortening-with-no-sink-once-confirmed), the operator's asks 16 and 29). A save
+  shortens the window when the value it would put in effect, a number or, for `null`, the default,
+  is less than the value in effect now, 0 counting as longer than any number. While a sink is set
+  up, a kind in `Services.auditSinks` with its row in `audit_sinks`, it shortens with no
+  confirmation: the prune then removes only events every cursor has passed
+  (`S/audit/retention.ts:31-34`), each delivered to that sink. Otherwise the save needs
+  `confirm_removal: true`, and without it is refused as `invalid_input` on `confirm_removal`, the
+  error carrying `would_remove`, how many events the shorter window would remove, so the web UI can
+  name the number when it asks. The message says what to do: confirm it, or set up a sink first.
+- **The count** is `removableEvents(db, retentionDays, now)` in `S/audit/settings.ts`: the events a
+  prune pass under the shorter window would remove now, by the prune's own rule, from the oldest by
+  sequence, each older than the cutoff and passed by every cursor, up to the first that is not,
+  leaving out the 5 days' wait, which the pass still keeps. With no cursor at all, that is every
+  event the prune will remove under it once the warning has stood; with only a cursor kept for a
+  sink no longer configured, only what that cursor has passed. A test holds the count to what a pass
+  removes.
+- **The refusal's shape** follows the general API's existing errors: `invalid_input` names the input
+  at fault, here the confirmation missing, and the refusal carries its data in a field of the one
+  error shape, as `stale` carries `missed` and `unmatched` (`A/errors.ts`), with `would_remove`
+  beside them, new in version 12 with the operations. `not_allowed` is the recent sign-in's refusal,
+  which the web UI answers by offering to sign in again, so a missing confirmation does not share
+  it.
 - **The row** takes the value given, made by the first save that changes it, and is kept, null and
   all.
 - **Recorded**, when what is saved changed, as `setAuditSettings`; a save that changes nothing
@@ -303,9 +316,10 @@ for 5 days.
   before. With a cursor, nothing changes: the prune removes only what every cursor has passed.
 - **Starting again.** Under another window, whether saved, given to `serve`, or a new default, the
   record no longer matches and the next pass records the warning anew, so a shorter window never
-  inherits an older warning's 5 days. Once the warning stops (a sink set up, a window of 0, or no
-  event due within 5 days), the record clears, so when it stands again, as when the last sink is
-  forgotten, it waits 5 days again.
+  inherits an older warning's 5 days: a shortening confirmed in Settings with no sink removes
+  nothing until the warning has stood 5 days under it. Once the warning stops (a sink set up, a
+  window of 0, or no event due within 5 days), the record clears, so when it stands again, as when
+  the last sink is forgotten, it waits 5 days again.
 - **Before the first record.** A read while the warning stands but no pass has recorded it, for up
   to one sweep interval, answers `deletes_at` from `now`; the pass then records a time no earlier,
   so the warning shown never promises less than the wait.
@@ -379,20 +393,29 @@ In order, beneath the section's description:
    and says the warning while it stands.
 2. **Retention**, new: the database's window, a whole number with its bounds, and its source beneath
    it: set by `--audit-retention-days` when the server started, read-only, with what to change
-   there; saved here, with Use the default; or the default. While no sink is set up for it to
-   shorten under, its field says so beside it, naming Delivery below, and the server's refusal is
-   shown if a save meets it. Save, under the recent sign-in offer every Settings change to a secret
-   uses (`W/views/settings/RecentSignIn.tsx`), says that a shorter window removes what falls past it
-   within 10 minutes. Beside it, the files' keep, read-only: its value, set by `--audit-keep-days`
-   or the default, that it applies while `--audit-dir` is given, and that `--audit-keep-days` at the
-   next start changes it.
+   there; saved here, with Use the default; or the default. Save, under the recent sign-in offer
+   every Settings change to a secret uses (`W/views/settings/RecentSignIn.tsx`), says that a shorter
+   window removes what falls past it within 10 minutes, or, while no sink keeps a copy, once a
+   warning has shown for 5 days. A save, or Use the default, that the server refuses for want of
+   `confirm_removal` asks first, in place of the buttons, naming the window and the refusal's
+   `would_remove`, with Shorten retention and Cancel, through the shared `Confirmation`
+   (`W/components.tsx`): focus moves to Shorten retention as it asks, and once it is answered, by
+   either button or Escape, back to the button it was asked from, or to Save where the save took
+   that button away. Shorten retention sends the same save with `confirm_removal: true`; typing in
+   the field drops the question. The server's other refusals show at the field. Beside it, the
+   files' keep, read-only: its value, set by `--audit-keep-days` or the default, that it applies
+   while `--audit-dir` is given, and that `--audit-keep-days` at the next start changes it.
 3. **Delivery**, every kind, with its setup ([above](#sink-setup-in-settings)).
 4. **Events**, as now.
 
 ## The requirements this changes
 
-As accepted, FRD R8 says the database's retention period is "set by a `serve` option". This design
-conflicts with it: Settings saves the database's window, which R8 gives to an option alone.
+FRD R8 as first accepted gave the database's retention period to "a `serve` option" alone, 365 days
+by default, removed by age alone with no destination. The operator accepted R8 as a whole in ask 29
+on 2026-12-14 (FRD rulings), and R8 now states what P4 builds: 30 days by default, nothing removed
+with no destination until a warning has shown for 5 days, the period set by a `serve` option or,
+where none sets it, in Settings, and Settings asking before shortening it while no destination is
+configured, naming what it would delete.
 
 FRD R16 says "Sinks are configured only where the server is started. No API key, agent or browser
 can add, change or remove one." This design keeps to it as it stands: the file sink's keep, a
@@ -401,31 +424,26 @@ neither do ADR 0006's "no API key, agent or browser can change a sink", SECURITY
 "Configuration"'s statement of it, or review check A20's "no API key, agent or browser can change
 one".
 
-The operator's ruling ("put this under settings") and ask 7's assumed option ask for it, but neither
-amends the requirements. So P4 does not merge until the operator accepts amended wording of R8 (ask
-19), which the lead records in the FRD; only then does a new ADR record the decision, and does
-SECURITY.md say where the database's window comes from.
-
-The wording accepted in ask 19 no longer matches the operator's other answers. Its last sentence,
-"Settings never shortens it while no destination is configured", is what P4 builds, but ask 16
-picked "Confirm only", which lets Settings shorten the window with no destination once the browser
-has asked. And with no destination, R8 removes "by age alone" with "365 days by default", where ask
-4's ruling and ask 8 make the default 30 and wait on the warning. Ask 29 proposes R8 as a whole,
-with the 30 days, the 5 days' warning, and the Settings clause, ending with the operator's choice of
-the sentence on shortening with no destination. R8's text changes only once it is answered, and the
-lead records it.
+With R8 settled, the new ADR records the decision, superseding ADR 0006's 365 days by age alone, and
+SECURITY.md says where the database's window comes from.
 
 ## Security
 
-- **Settings cannot remove the last copy.** The server refuses any save that shortens the database's
-  window unless a configured sink has its cursor, so the prune removes only events every cursor has
-  passed ([Saving](#saving)). With no sink, Settings can only lengthen it. The files' keep is not
-  saved at all: no sink proves it holds what older files do, since a sink set up later starts its
-  cursor at the oldest event the database still keeps (`S/audit/cursors.ts:39-43`), never before
-  events already pruned, so those files may be the only copy anywhere
-  ([decision Q10](#q10-the-files-keep-stays-an-option)). This is enforced in the save's transaction,
-  not by the web UI, so a browser session, however recent its sign-in, removes nothing that has not
-  left for a sink, and every shortening's `setAuditSettings` event is itself delivered to that sink.
+- **Settings removes the last copy only once confirmed, and never unwarned.** The server refuses a
+  save that shortens the database's window while no configured sink has its cursor unless it carries
+  `confirm_removal`, the refusal counting what it would remove ([Saving](#saving)), so neither the
+  web UI nor a client of the general API shortens it unasked. This is enforced in the save's
+  transaction, not by the web UI. It does not stop a stolen session: a browser session with a recent
+  sign-in can confirm, as the operator's ask 16 accepted. What bounds it is the 5 days' wait: with
+  no cursor, the prune removes nothing until the warning has stood 5 days under the shorter window,
+  which the save cannot shorten or skip, and the warning, whose dismissal each browser keeps under
+  the window it was dismissed under, shows again above every view in a browser that dismissed it
+  under the longer one. A cursor kept for a sink no longer configured holds back every event it has
+  not passed, so what goes at once then is only what that sink received. Each save is recorded in
+  `setAuditSettings`, its values with it. The files' keep is not saved at all: no sink proves it
+  holds what older files do, since a sink set up later starts its cursor at the oldest event the
+  database still keeps (`S/audit/cursors.ts:39-43`), never before events already pruned, so those
+  files may be the only copy anywhere ([decision Q10](#q10-the-files-keep-stays-an-option)).
 - **A shorter window outlives the sink it was saved under.** The rule holds at the save, not after:
   a window saved shorter while a sink was set up stays in effect when that sink's cursor is later
   removed with `agention audit forget-sink`, which works with the server stopped, or the sink is
@@ -444,7 +462,10 @@ lead records it.
   - **shortening while a sink holds copies**, which removes Agention's own copies early, so
     Settings' viewer shows less, while the delivered copies, the log's evidence (FRD R9), stay as
     each destination keeps them. A destination's own retention, and what an OTLP partial success
-    rejected for good, are outside Agention's sight, as the record note already says.
+    rejected for good, are outside Agention's sight, as the record note already says;
+  - **shortening with no sink, once confirmed**, which removes events held nowhere else, but only
+    after the warning has stood 5 days under the shorter window, time for the operator to see it,
+    set up a sink, which then receives the whole history first, or save a longer window.
 - **The option pins the window.** An operator who wants the database's window out of the browser's
   reach gives `--audit-retention-days`, which Settings cannot change or save under.
 - **No sink is set from the browser.** Settings shows only the options to add, all static, and the
@@ -472,10 +493,15 @@ session, so a signed request is refused both operations as `not_found`, recordin
   refused without a recent sign-in, by a key, and by a signed request; `setAuditSettings` with its
   values, and none for a save that changes nothing; a save clearing it leaving the row, read as
   nothing saved.
-- **Shortening:** lengthening always saved, 0 counting as longest; shortened with a configured sink
-  holding its cursor, and refused with none, with only a cursor kept for a sink no longer
-  configured, and with a configured sink whose cursor was forgotten; clearing to a shorter default
-  counting as shortening; each refusal on its field, changing nothing.
+- **Shortening:** lengthening always saved, 0 counting as longest, with no confirmation; shortened
+  with a configured sink holding its cursor, with no confirmation; and with none, with only a cursor
+  kept for a sink no longer configured, and with a configured sink whose cursor was forgotten,
+  refused unconfirmed, `confirm_removal` false included, as `invalid_input` on `confirm_removal`
+  with `would_remove` counting what it would remove, changing nothing, and saved once confirmed;
+  clearing to a shorter default counting as shortening; `removableEvents` counting what a pass
+  removes, a kept cursor's hold and a clock stepped back included; and a confirmed shortening with
+  no sink removing what it counted only once the warning has stood 5 days under it, though an older
+  window's warning had nearly run.
 - **The migration:** its frozen hash; the `CHECK` refusing a window beyond its bounds.
 - **Applying:** a save shortening the database's window, then a sweep pass, removing what falls past
   it with no restart; a keep of 0 removing no renamed file, which fails without the guard.
@@ -496,11 +522,14 @@ session, so a signed request is refused both operations as `not_found`, recordin
 - **Policy:** the two entries, the grantable scopes unchanged; the read writing nothing.
 - **Sink setup:** every option `auditSinkSetup`'s text names, and `auditGroupSetup`'s, is one of
   `agention serve`'s option declarations, by name, taking an argument exactly where it shows one.
-- **The web UI:** unit tests of Retention (each source, a field held from shortening with no sink,
-  the server's refusal shown, the recent sign-in offer, the files' keep read-only), Delivery's setup
-  for each kind not set up, and the warning (shown, dismissed in this browser, shown again under
-  another window, storage refused showing it, the link); browser tests saving a window and finding
-  the event, and the warning above the thread list at a phone's width, not covering the list.
+- **The web UI:** unit tests of Retention (each source, the server's refusal shown at the field, the
+  confirmation asked from Save and from Use the default, naming the count, confirmed with
+  `confirm_removal`, cancelled by its button and by Escape with nothing more sent, focus moving into
+  it and back, and dropped when the field changes; the recent sign-in offer, the files' keep
+  read-only), Delivery's setup for each kind not set up, and the warning (shown, dismissed in this
+  browser, shown again under another window, storage refused showing it, the link); browser tests
+  saving a window and finding the event, and the warning above the thread list at a phone's width,
+  not covering the list.
 - **The OpenAPI document:** regenerated, and its parity test.
 
 ## Permanent docs
@@ -511,25 +540,30 @@ session, so a signed request is refused both operations as `not_found`, recordin
   audit log's retention.
 - `docs/operator-guide.md`: the options tables (`--audit-keep-days` 0 to 3,650 with every file kept
   by default, `--audit-retention-days` winning over Settings), "Audit log" and its Retention
-  (setting the database's window in Settings, shortening it only where a sink holds what goes, the
-  files' keep an option alone, a shorter window outliving a sink forgotten later, the warning and
-  its dismissal in each browser, the files keeping every file and the disk that costs), the upgrade
-  note that files are no longer removed after 30, and its `forget-sink` text, which with
-  `agention audit forget-sink --help` says that a window saved shorter stays in effect.
+  (setting the database's window in Settings, shortening it with no sink once confirmed and after
+  the 5 days' warning, the files' keep an option alone, a shorter window outliving a sink forgotten
+  later, the warning and its dismissal in each browser, the files keeping every file and the disk
+  that costs), the upgrade note that files are no longer removed after 30, and its `forget-sink`
+  text, which with `agention audit forget-sink --help` says that a window saved shorter stays in
+  effect.
 - `docs/web-ui.md` "Settings": Retention, Delivery's setup, and the warning.
 - `docs/architecture.md` "Audit tables" (`audit_settings`), "Audit log" (the window read at use,
-  shortening refused where nothing else holds what goes, the warning), and the sweep.
+  shortening with no sink refused until confirmed, the warning), and the sweep.
 - `SECURITY.md` "Audit log": "Who reads it", what a key holding `audit:read` now reads (above); the
-  shortening rule, the files' keep an option alone, and the option pinning the window; and, once ask
-  19 is answered, where the database's window comes from. "Configuration"'s sink sentence stands.
-- A new ADR, written once the operator has accepted the amended R8 (ask 19): the window's rule (the
-  option wins over Settings, which wins over the default), shortening only where a sink holds what
-  goes, and the files' keep staying an option, as ADR 0006 already has it.
+  shortening rule, a stolen recent session able to shorten with no sink once confirmed but removing
+  nothing before the 5 days' warning, the files' keep an option alone, and the option pinning the
+  window; and where the database's window comes from. "Configuration" says the same of the window
+  beside its sink sentence, which stands.
+- A new ADR, now that the operator has accepted R8 (ask 29): the 30-day default and the 5 days'
+  wait, the window's rule (the option wins over Settings, which wins over the default), shortening
+  with no sink once confirmed, and the files' keep staying an option, as ADR 0006 already has it;
+  ADR 0006 marked as superseded in part, as `CONTRIBUTING.md` "Architecture decision records" asks.
 - `docs/review-checklist.md` A20: reading the log becomes three general operations under
   `audit:read`; the database's window read only through `auditSettingsInEffect`, and saved under the
-  shortening rule. Its "no API key, agent or browser can change one" stands.
-- `docs/live-testing.md`: the warning on a disposable local instance, naming the date 5 days on, and
-  saving a window.
+  shortening rule, a shortening with no sink needing its confirmation. Its "no API key, agent or
+  browser can change one" stands.
+- `docs/live-testing.md`: the warning on a disposable local instance, naming the date 5 days on,
+  saving a window, and confirming a shorter one with no sink.
 - The default of 30 days, and the 5 days' wait, in the operator guide's options tables, Retention,
   and Upgrading, `serve --help`, `forget-sink`'s help and its message, SECURITY.md "Audit log",
   `docs/architecture.md`, `docs/operator-api.md`, `docs/web-ui.md`, and review check A20.
@@ -546,6 +580,11 @@ session, so a signed request is refused both operations as `not_found`, recordin
    Retention, Delivery's setup, the warning, their tests, and `docs/web-ui.md`.
 4. `feat(server): keep audit events 30 days by default, never removing the last copy unwarned`: the
    default, the warning's record and the prune's wait, their tests, and the docs that state either.
+5. `feat: confirm a shorter audit retention with no sink, asked in Settings`: the confirmation and
+   the refusal's count, Settings asking first, their tests, the OpenAPI document, the ADR, and the
+   docs that state the shortening rule.
+6. `docs(sdd): settle audit retention's R8, a shortening with no sink confirmed`: R8 and its ruling
+   in the FRD, this document, and the plan.
 
 ## Out of P4
 
@@ -557,8 +596,9 @@ session, so a signed request is refused both operations as `not_found`, recordin
 
 ## Decisions
 
-Q6 and Q9 are the operator's questions, asks 17 and 16 of thread 512, assumed as recommended; the
-others are the lead's to rule. Each records the option taken and those considered.
+Q6 and Q9 are the operator's questions, asks 17 and 16 of thread 512, Q6 answered as recommended and
+Q9 answered "Confirm only", which R8 carries since ask 29; the others are the lead's to rule. Each
+records the option taken and those considered.
 
 ### Q1. The option wins, and Settings cannot save under it
 
@@ -616,14 +656,22 @@ would hold a phone's height for as long as the warning stands.
 Taken: `setAuditSettings` records the window's value before and after. Considered: only which fields
 changed, as voice records, which hides the number a SIEM needs.
 
-### Q9. Shortening only where a sink holds what goes
+### Q9. Shortening with no sink, once confirmed
 
-The operator's ask 16, assumed as "Refuse where nothing else holds them": the server always lets
-Settings lengthen the database's window, and shortens it only while a configured sink has its
-cursor, any other shortening taking `--audit-retention-days`. Considered: shortening allowed
-whenever, with a confirmation in the web UI, which no server rule holds and which lets a recent
-sign-in remove events delivered nowhere; and Settings only ever lengthening, which leaves every
-shortening to the command line even where a sink holds every copy.
+The operator's ask 16, "Confirm only", which R8 states since ask 29: the server always lets Settings
+lengthen the database's window, and shortens it with no confirmation while a configured sink has its
+cursor. Any other shortening removes events no sink holds, so the save needs `confirm_removal`, and
+without it is refused as `invalid_input` on `confirm_removal` with `would_remove`, the count of what
+it would remove, which Settings names as it asks. The server holds the rule, not the web UI alone,
+so a client of the general API confirms as the browser does; and the 5 days' wait still applies, so
+a confirmed shortening with no cursor removes nothing until the warning has stood 5 days under it.
+Accepted cost, as ask 16 named it: a stolen session with a recent sign-in can confirm. Considered:
+refusing any shortening with no sink, leaving it to `--audit-retention-days`, which the operator did
+not pick; a confirmation the web UI alone asks, which no server rule holds; binding the confirmation
+to the count shown, refused when the count has changed since, which only the passage of time moves
+between the refusal and the confirmation, and which would add a second refusal without changing what
+the operator decides; and Settings only ever lengthening, which leaves every shortening to the
+command line even where a sink holds every copy.
 
 ### Q10. The files' keep stays an option
 
