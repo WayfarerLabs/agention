@@ -90,6 +90,10 @@ export const auditServerName = "Audit";
 // The name of the server the folding tests start for themselves.
 export const foldingServerName = "Folding";
 
+// The name of the server the tests of a list's place on going back to it
+// start for themselves.
+export const listPlaceServerName = "List place";
+
 // The name of the server the README's screenshots are taken of.
 export const screenshotsServerName = "Agention";
 
@@ -265,6 +269,7 @@ export const test = base.extend<
     listWidthServer: Agention;
     auditServer: Agention;
     foldingServer: Agention;
+    listPlaceServer: Agention;
     screenshotsServer: Agention;
   }
 >({
@@ -294,6 +299,7 @@ export const test = base.extend<
 
   auditServer: [serving(auditServerName, ["--audit-stdout"]), { scope: "worker" }],
   foldingServer: [serving(foldingServerName), { scope: "worker" }],
+  listPlaceServer: [serving(listPlaceServerName), { scope: "worker" }],
   screenshotsServer: [serving(screenshotsServerName), { scope: "worker" }],
   launchOptions: [
     async ({ certificate }, use) => {

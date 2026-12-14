@@ -1,5 +1,5 @@
 import { messageSearchFilter, type ThreadsView } from "@wayfarerlabs/agention-api";
-import { type RefObject, useEffect, useRef, useState } from "react";
+import { type RefObject, useCallback, useEffect, useRef, useState } from "react";
 import { composing } from "../../keyboard.tsx";
 import { listHref } from "../../router.tsx";
 
@@ -54,17 +54,17 @@ export function useSearchText(
   const rest = listHref({ ...view, search: undefined });
   const typedOn = useRef(rest);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const reset = (search: string | undefined) => {
+  const reset = useCallback((search: string | undefined) => {
     clearTimeout(timer.current);
     applied.current = search;
     setText(search ?? "");
-  };
+  }, []);
   useEffect(() => {
     if (rest !== typedOn.current || view.search !== applied.current) {
       typedOn.current = rest;
       reset(view.search);
     }
-  }, [rest, view.search]);
+  }, [rest, view.search, reset]);
   useEffect(() => () => clearTimeout(timer.current), []);
   const settle = (value: string) => {
     const search = value.trim() || undefined;

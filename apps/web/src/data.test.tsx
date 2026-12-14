@@ -306,6 +306,66 @@ describe("useResource", () => {
     expect(secondOutcome).toBe(false);
   });
 
+  it("stops a load under way quietly as it pauses, asks nothing while paused, and loads once as it resumes", async () => {
+    setVisibility("visible");
+    const signals: AbortSignal[] = [];
+    const answers: ((value: string) => void)[] = [];
+    const load = vi.fn(
+      (signal: AbortSignal) =>
+        new Promise<string>((resolve, reject) => {
+          signals.push(signal);
+          answers.push(resolve);
+          signal.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError")));
+        }),
+    );
+    function Paused({ paused }: { paused: boolean }) {
+      const resource = useResource(load, { paused });
+      return (
+        <>
+          <p>{resource.data ?? "nothing"}</p>
+          <p>{resource.loading ? "loading" : "settled"}</p>
+          {resource.failure !== undefined && <p role="alert">failed</p>}
+        </>
+      );
+    }
+    const rendered = render(
+      <SessionProvider>
+        <Paused paused={false} />
+      </SessionProvider>,
+    );
+    await flush();
+    expect(load).toHaveBeenCalledTimes(1);
+    rendered.rerender(
+      <SessionProvider>
+        <Paused paused={true} />
+      </SessionProvider>,
+    );
+    await flush();
+    expect(signals[0]?.aborted).toBe(true);
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByText("settled")).toBeTruthy();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(3 * refreshInterval);
+    });
+    window.dispatchEvent(new Event("focus"));
+    await flush();
+    expect(load).toHaveBeenCalledTimes(1);
+    rendered.rerender(
+      <SessionProvider>
+        <Paused paused={false} />
+      </SessionProvider>,
+    );
+    await flush();
+    expect(load).toHaveBeenCalledTimes(2);
+    expect(screen.getByText("loading")).toBeTruthy();
+    await act(async () => {
+      answers[1]?.("resumed");
+    });
+    expect(screen.getByText("resumed")).toBeTruthy();
+    expect(screen.getByText("settled")).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
   it("polls again once a load that got no answer gives up", async () => {
     api.on("GET", "/slow", () => new Promise<Reply>(() => {}));
     const load = vi.fn(() => request<string>("GET", "/slow"));

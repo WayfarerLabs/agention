@@ -9,7 +9,7 @@ import { useDraftMark } from "../../drafts/marks.tsx";
 import { Icon, Mark } from "../../icons.tsx";
 import { Link, registrationHref, sessionHref } from "../../router.tsx";
 import { BlockedLink, FilterLink, UnreadLink } from "../filter-links.tsx";
-import { ListBeside, landFrom } from "../side-by-side.tsx";
+import { landFrom, ListPlace } from "../side-by-side.tsx";
 import { useArranged } from "./arrangement.ts";
 import { GroupChip, TagChip } from "./GroupsAndTags.tsx";
 import { type Credential, proposalOf, proposalWords, Revocation } from "./Registrations.tsx";
@@ -65,12 +65,13 @@ export const WaitingRegistrations = createContext<readonly Registration[]>([]);
 // stretched under the whole row, named by name. The arrangement the rows are
 // in goes with the address, as it goes with the rows' own; side by side,
 // the row of what is open beside the rows is current, and opening it again
-// lands in its pane.
+// lands in its pane; at either width, going back to the rows lands on the
+// row of what was last open.
 function RowLead({ id, href, name }: { id: string; href: string; name: string }) {
   const link = useRef<HTMLAnchorElement>(null);
-  const beside = useContext(ListBeside);
+  const place = useContext(ListPlace);
   const arranged = useArranged();
-  const current = beside?.open === href;
+  const current = place.sideBySide && place.open === href;
   return (
     <Link
       ref={link}
@@ -80,7 +81,7 @@ function RowLead({ id, href, name }: { id: string; href: string; name: string })
       {...(current ? { follow: () => landFrom(link.current) } : {})}
       aria-current={current ? "page" : undefined}
       aria-label={name}
-      data-landing={beside?.left === href ? "" : undefined}
+      data-landing={place.left === href ? "" : undefined}
     >
       <Icon name="expand" />
     </Link>

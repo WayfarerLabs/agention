@@ -6,11 +6,13 @@ import {
   createContext,
   useCallback,
   useContext,
+  useEffect,
   useId,
   useRef,
 } from "react";
 import { useTapOutside } from "./components.tsx";
 import { Icon, type IconName } from "./icons.tsx";
+import { followNavigation } from "./router.tsx";
 
 // An options menu's way to close as an item is chosen.
 const MenuChoice = createContext<() => void>(() => {});
@@ -18,7 +20,9 @@ const MenuChoice = createContext<() => void>(() => {});
 // OptionsMenu is a button of three dots, or of icon, and the short menu of
 // items it discloses over what is around it, below the button unless the
 // stylesheet places it elsewhere, as it does Attach's. Escape, choosing an
-// item, a tap elsewhere, or focus moving on to another control closes it.
+// item, a tap elsewhere, focus moving on to another control, or the page
+// following a navigation closes it, so none stays open over a page that
+// moved on, as over a list hidden behind a thread gone forward to.
 // Focus returns to the button, without scrolling to it, unless it went to
 // that control or the tap landed on one. Choosing an item returns focus
 // before the item acts, so an item that opens something, such as a sheet or a
@@ -55,6 +59,7 @@ export function OptionsMenu({
   setOpenRef.current = setOpen;
   const shut = useCallback(() => setOpenRef.current(false), []);
   useTapOutside(open, root, opener, shut);
+  useEffect(() => (open ? followNavigation(shut) : undefined), [open, shut]);
   const close = useCallback(() => {
     shut();
     opener.current?.focus({ preventScroll: true });
@@ -111,9 +116,13 @@ export function OptionsMenu({
   );
 }
 
-// anyMenuOpen says whether an options menu is open on the page, which keeps
-// the page's keyboard shortcuts from acting over it.
-export const anyMenuOpen = () => document.querySelector(".options.open") !== null;
+// anyMenuOpen says whether an options menu is open where it shows on the
+// page, which keeps the page's keyboard shortcuts from acting over it; one in
+// a hidden part of the page, until it closes, keeps nothing from acting.
+export const anyMenuOpen = () =>
+  Array.from(document.querySelectorAll(".options.open")).some(
+    (menu) => menu.closest("[hidden]") === null,
+  );
 
 // MenuItem is an item of an options menu: choosing it closes the menu, focus
 // returning to its button, and then does what the item does.

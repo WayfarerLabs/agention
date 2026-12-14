@@ -59,7 +59,8 @@ export function Threads({ open }: { open: Extract<Route, { name: "thread" }> | u
 // neither changes nor remounts it: before the page follows the entry gone to,
 // it is corrected to the list as set, a thread's as the list it returns to
 // and the list's own as its address, so the entry, a reload, u and the list
-// agree. One at a time, each entry's list shows as it was.
+// agree. One at a time, the list, hidden while a thread is open, follows the
+// list each entry names.
 function useKeptList(sideBySide: boolean): void {
   const here = listHref(useListView());
   useLayoutEffect(() => {
