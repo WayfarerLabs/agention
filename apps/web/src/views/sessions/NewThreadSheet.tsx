@@ -30,8 +30,7 @@ import { DraftStatusLine } from "../../drafts/DraftStatus.tsx";
 import { useDraft } from "../../drafts/use-draft.ts";
 import { type Absence, AbsenceReason, absenceOf } from "../../format.tsx";
 import { useFieldShortcuts } from "../../keyboard.tsx";
-import { navigate } from "../../router.tsx";
-import { threadHref } from "../../routes.ts";
+import { openThread } from "../../opening-threads.tsx";
 import { useDictationInto, useVoiceOn } from "../../voice/Dictation.tsx";
 import { CodeLinksButton, CodeLinksField, useCodeLinksControl } from "../thread/CodeLinksField.tsx";
 import { blank, draftProblems, failureAt } from "../thread/writer.ts";
@@ -247,7 +246,7 @@ export function NewThreadSheet({
     });
     if (threadId !== undefined) {
       if (stillOpen()) {
-        navigate(threadHref(threadId));
+        openThread(threadId);
       }
     } else if (sentBefore) {
       // That start's thread is the one these words started, so the sheet

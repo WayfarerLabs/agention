@@ -1,5 +1,13 @@
+import type { ThreadsView } from "@wayfarerlabs/agention-api";
 import { useSyncExternalStore } from "react";
-import { followNavigation, listHref, navigate, originOf } from "./router.tsx";
+import {
+  currentListView,
+  followNavigation,
+  listHref,
+  listViewAt,
+  navigate,
+  originOf,
+} from "./router.tsx";
 import { matchRoute, type Route } from "./routes.ts";
 import { sessionsQuery, sessionsViewOf } from "./views/sessions/arrangement.ts";
 
@@ -107,6 +115,17 @@ export function tabPlace(tab: Tab): Place {
   }
   const own = matchRoute(pathname).name === tab.route;
   return { to: own ? tab.to : (tab.fromWithin?.() ?? tab.to), state: null };
+}
+
+// lastThreadList gives the thread list the operator was last on: on the
+// Threads tab, the list on screen or the one the thread on screen returns
+// to; from another tab, the one the tab was left on, or else no filters.
+export function lastThreadList(): ThreadsView {
+  if (tabAt(window.location.pathname) === threadsTab) {
+    return currentListView();
+  }
+  const { to, state } = left.get(threadsTab) ?? { to: threadsTab.to, state: null };
+  return listViewAt(to, state);
 }
 
 // useTabHref gives where a tab goes, following each navigation, a change to

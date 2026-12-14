@@ -7,6 +7,7 @@ import { useEffect } from "react";
 import { request, sessionPath } from "../api.ts";
 import { Loadable, usePageTitle } from "../components.tsx";
 import { useResource } from "../data.ts";
+import { openedThreadState } from "../opening-threads.tsx";
 import { navigate } from "../router.tsx";
 import { threadHref } from "../routes.ts";
 import { sessionThreadHref } from "./session-thread.ts";
@@ -53,6 +54,6 @@ export function SessionThreadView({ thread }: { thread: SessionThread }) {
 export function openSessionThread(data: unknown): void {
   const message = sessionOpenThreadMessage.safeParse(data);
   if (message.success) {
-    navigate(sessionThreadHref(message.data));
+    navigate(sessionThreadHref(message.data), { state: openedThreadState() });
   }
 }

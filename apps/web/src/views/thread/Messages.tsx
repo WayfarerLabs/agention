@@ -19,7 +19,7 @@ import { CopyButton, useCopy } from "../../copy.tsx";
 import { Icon, Mark } from "../../icons.tsx";
 import { authorName, messageName, otherLabel, quoted, Time } from "../../format.tsx";
 import { ExternalLink, type FileLinks, liveUrl, Markdown } from "../../markdown/Markdown.tsx";
-import { ThreadLink } from "../../router.tsx";
+import { ThreadLink } from "../../opening-threads.tsx";
 import { threadHref } from "../../routes.ts";
 import {
   speak,
