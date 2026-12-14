@@ -55,8 +55,7 @@ const browsingKeys = new Set([
 // PickList is a pick list: its icon, the choice it holds in words where
 // there is room, and its name with those words as its tooltip. Its options
 // say in full what each choice is or does, since the picker has the room the
-// control lacks; one whose words are too long for the control gives shorter
-// ones to show there. It tells choose whether the choice came while a key
+// control lacks. It tells choose whether the choice came while a key
 // browsing the closed select was down on it (browsing), so a caller that
 // moves focus on after a pick leaves those keys to go on through the
 // options; a choice from the picker, by pointer, touch, or its own keys, is a
@@ -67,17 +66,15 @@ export function PickList<Value extends string>({
   value,
   options,
   marked = false,
-  disabled = false,
   select,
   choose,
 }: {
   icon: IconName;
   label: string;
   value: Value;
-  options: readonly { value: Value; label: string; shown?: string }[];
+  options: readonly { value: Value; label: string }[];
   // Whether the choice is any but the default, where the control marks that.
   marked?: boolean;
-  disabled?: boolean;
   // The caller's hold on its select, for a key that opens it (openPicker).
   select?: Ref<HTMLSelectElement>;
   // Told the value chosen, one of the options', and whether it came from a
@@ -97,7 +94,7 @@ export function PickList<Value extends string>({
   };
   useEffect(() => resetKeyed, []);
   const chosen = options.find((each) => each.value === value);
-  const shown = chosen?.shown ?? chosen?.label ?? "";
+  const shown = chosen?.label ?? "";
   return (
     <div className="icon-control pick-list" title={`${label}: ${shown}`}>
       <Icon name={icon} />
@@ -109,7 +106,6 @@ export function PickList<Value extends string>({
         ref={select}
         aria-label={label}
         value={value}
-        disabled={disabled}
         onKeyDown={(event) => {
           window.clearTimeout(clearKeyed.current);
           clearKeyed.current = undefined;

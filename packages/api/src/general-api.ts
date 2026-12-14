@@ -23,11 +23,14 @@ export const generalApi: { readonly version: number; readonly oldest: number } =
 // audit sink: its row in the sinks' delivery. Matching except: the threads an
 // action on every thread that matches leaves out. Started since: the thread
 // list's started_since, which marks the threads started since an as_of.
+// Neighbors as seen: the threads above and below one placing a kept thread's
+// groups with it, and the folds they skip.
 export const generalApiAddedIn = {
   testMessages: 11,
   otlpSink: 12,
   matchingExcept: 12,
   startedSince: 12,
+  neighborsAsSeen: 12,
 } as const;
 
 export const generalApiHeader = "Agention-API";

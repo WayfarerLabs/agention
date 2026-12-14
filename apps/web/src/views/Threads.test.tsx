@@ -15,11 +15,11 @@ import {
   threadSummary,
   titleOf,
 } from "../test-support.tsx";
-import { showAll } from "../test-screen.ts";
+import { hide, show, showAll } from "../test-screen.ts";
 import { listReply } from "../test-thread-list.ts";
 import { searchPause } from "./list/search.tsx";
-import { autoAdvanceChoice } from "./thread/neighbor-thread.ts";
-import { textBox, written } from "./thread/thread-test-support.tsx";
+import { finishedChoice } from "./thread/finishing.ts";
+import { archiveAllName, textBox, written } from "./thread/thread-test-support.tsx";
 
 // The Threads tab at a desktop's width, where the list and the thread open
 // stand side by side, and across the breakpoint.
@@ -137,6 +137,141 @@ describe("side by side", () => {
     expect(rowLink("First").getAttribute("aria-current")).toBeNull();
     // As on opening a thread from the list.
     expect(document.activeElement).toBe(threadHeading());
+  });
+
+  it("brings the row of the thread opened beside it into view, loading the list's next page for it, focus staying on the thread", async () => {
+    const scrolled: Element[] = [];
+    Element.prototype.scrollIntoView = function (this: Element) {
+      scrolled.push(this);
+    };
+    try {
+      serve();
+      api.on("GET", "/threads", (call) =>
+        call.url.searchParams.get("cursor") === "more"
+          ? { body: { threads: [rows[2]], total: 3 } }
+          : { body: { threads: [rows[0], rows[1]], total: 3, next: "more" } },
+      );
+      renderAt("/");
+      const list = await screen.findByRole("region", { name: "Thread list" });
+      await within(list).findByRole("heading", { level: 2, name: /Second/ });
+      await openFromList("Second");
+      expect(within(listPane()).queryByRole("link", { name: /Third/ })).toBeNull();
+      api.on("GET", `${threadPath(42)}/neighbors`, { body: { below: rows[2] } });
+      fireEvent.click(within(threadPane()).getByRole("button", { name: "Thread below" }));
+      await waitFor(() => expect(titleOf(threadHeading())).toBe("Third"));
+      await waitFor(() => expect(scrolled).toContain(rowLink("Third").closest("li")));
+      expect(document.activeElement).toBe(threadHeading());
+      // A thread opened from elsewhere, which the list was not found to
+      // hold, loads nothing more.
+      const elsewhere = threadSummary({ id: 99, title: "Elsewhere", unread: 0 });
+      api.on("GET", threadPath(99), { body: threadAnswer(elsewhere, [message(1)]) });
+      api.on("POST", `${threadPath(99)}/read`, { body: { participants: participants(1, 1) } });
+      const loads = listLoads().length;
+      scrolled.length = 0;
+      act(() => navigate(threadPath(99)));
+      await waitFor(() => expect(titleOf(threadHeading())).toBe("Elsewhere"));
+      expect(listLoads()).toHaveLength(loads);
+      expect(scrolled).toEqual([]);
+    } finally {
+      delete (Element.prototype as Partial<Element>).scrollIntoView;
+    }
+  });
+
+  it("loads the session of a thread opened beside a grouped list to bring its row into view", async () => {
+    const scrolled: Element[] = [];
+    Element.prototype.scrollIntoView = function (this: Element) {
+      scrolled.push(this);
+    };
+    try {
+      const side = threadSummary({ id: 44, title: "Aside", session: "side", unread: 0 });
+      const threads = [rows[0], rows[1], side];
+      serve(threads);
+      api.on("GET", "/threads", listReply(threads));
+      renderAt("/?group=session");
+      const list = await screen.findByRole("region", { name: "Thread list" });
+      // Only builder/main's place is near the screen, so only it loads.
+      await waitFor(() =>
+        expect(list.querySelector('.session-threads[data-session="builder/main"]')).not.toBeNull(),
+      );
+      show(list.querySelector('.session-threads[data-session="builder/main"]') as Element);
+      await within(list).findByRole("heading", { level: 3, name: /Second/ });
+      await openFromList("Second");
+      const sideLoads = () =>
+        listLoads().filter((call) => call.url.searchParams.get("session") === "builder/side");
+      expect(sideLoads()).toEqual([]);
+      api.on("GET", `${threadPath(42)}/neighbors`, { body: { below: side } });
+      fireEvent.click(within(threadPane()).getByRole("button", { name: "Thread below" }));
+      await waitFor(() => expect(titleOf(threadHeading())).toBe("Aside"));
+      await waitFor(() => expect(sideLoads()).toHaveLength(1));
+      await waitFor(() => expect(scrolled).toContain(rowLink("Aside").closest("li")));
+      expect(document.activeElement).toBe(threadHeading());
+    } finally {
+      delete (Element.prototype as Partial<Element>).scrollIntoView;
+    }
+  });
+
+  it("stops following once loading the list's next page fails, leaving its Try again to the operator", async () => {
+    serve();
+    let more = 0;
+    api.on("GET", "/threads", (call) => {
+      if (call.url.searchParams.get("cursor") === "more") {
+        more += 1;
+        return failure("internal", "the list broke");
+      }
+      return { body: { threads: [rows[0], rows[1]], total: 3, next: "more" } };
+    });
+    renderAt("/");
+    const list = await screen.findByRole("region", { name: "Thread list" });
+    await within(list).findByRole("heading", { level: 2, name: /Second/ });
+    await openFromList("Second");
+    api.on("GET", `${threadPath(42)}/neighbors`, { body: { below: rows[2] } });
+    fireEvent.click(within(threadPane()).getByRole("button", { name: "Thread below" }));
+    await waitFor(() => expect(titleOf(threadHeading())).toBe("Third"));
+    await waitFor(() => expect(more).toBe(1));
+    for (let tick = 0; tick < 5; tick += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    }
+    expect(more).toBe(1);
+  });
+
+  it("loads again a session that missed a reload far from the screen, to bring a thread new in it into view", async () => {
+    const scrolled: Element[] = [];
+    Element.prototype.scrollIntoView = function (this: Element) {
+      scrolled.push(this);
+    };
+    try {
+      const older = threadSummary({ id: 44, title: "Aside", session: "side", unread: 0 });
+      const newer = threadSummary({ id: 45, title: "Arrived", session: "side", unread: 0 });
+      const threads = [rows[0], rows[1], older];
+      serve([...threads, newer]);
+      api.on("GET", "/threads", listReply(threads));
+      renderAt("/?group=session");
+      const list = await screen.findByRole("region", { name: "Thread list" });
+      const place = (session: string) =>
+        list.querySelector(`.session-threads[data-session="builder/${session}"]`) as Element;
+      await waitFor(() => expect(place("side")).not.toBeNull());
+      show(place("main"), place("side"));
+      await within(list).findByRole("heading", { level: 3, name: /Aside/ });
+      await openFromList("Second");
+      // builder/side goes far from the screen, and a thread arrives in it,
+      // which the list's next load marks it as having missed.
+      hide(place("side"));
+      threads.push(newer);
+      const sideLoads = () =>
+        listLoads().filter((call) => call.url.searchParams.get("session") === "builder/side");
+      const before = sideLoads().length;
+      const loads = listLoads().length;
+      act(() => window.dispatchEvent(new Event(changeLanded)));
+      await waitFor(() => expect(listLoads().length).toBeGreaterThan(loads));
+      expect(sideLoads()).toHaveLength(before);
+      api.on("GET", `${threadPath(42)}/neighbors`, { body: { below: newer } });
+      fireEvent.click(within(threadPane()).getByRole("button", { name: "Thread below" }));
+      await waitFor(() => expect(titleOf(threadHeading())).toBe("Arrived"));
+      await waitFor(() => expect(sideLoads()).toHaveLength(before + 1));
+      await waitFor(() => expect(scrolled).toContain(rowLink("Arrived").closest("li")));
+    } finally {
+      delete (Element.prototype as Partial<Element>).scrollIntoView;
+    }
   });
 
   it("has one level-one heading, the list's while no thread is open and the thread's while one is", async () => {
@@ -266,7 +401,7 @@ describe("side by side", () => {
   it("opens with o only the row holding focus, and nothing from the thread, leaving focus where it is", async () => {
     await openList();
     await openFromList("Second");
-    const archiveAll = within(threadPane()).getByRole("button", { name: "Archive all" });
+    const archiveAll = within(threadPane()).getByRole("button", { name: archiveAllName });
     archiveAll.focus();
     press("o");
     expect(document.activeElement).toBe(archiveAll);
@@ -503,7 +638,7 @@ describe("side by side", () => {
   });
 
   it("returns to the list as it stands once a change that leaves the thread lands", async () => {
-    window.localStorage.setItem(autoAdvanceChoice, "list");
+    window.localStorage.setItem(finishedChoice, "list");
     await openList();
     await openFromList("First");
     let land = () => {};
@@ -515,7 +650,7 @@ describe("side by side", () => {
           land = () => resolve({ body: { acted: [{ thread_id: 41 }], declined: [], kept: [] } });
         }),
     );
-    fireEvent.click(within(threadPane()).getByRole("button", { name: "Archive all" }));
+    fireEvent.click(within(threadPane()).getByRole("button", { name: archiveAllName }));
     await waitFor(() => expect(api.callsTo("POST", "/threads/actions")).toHaveLength(1));
     // The list beside changes while the archive waits.
     fireEvent.change(within(listPane()).getByRole("combobox", { name: "Sort" }), {

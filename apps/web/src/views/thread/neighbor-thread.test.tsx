@@ -12,8 +12,18 @@ import {
 } from "../../test-support.tsx";
 import { listViewOf, showList } from "../../router.tsx";
 import { endOfList } from "./leaving.ts";
-import { autoAdvanceChoice, type Direction } from "./neighbor-thread.ts";
-import { actionsPath, path, shownMessages, ThreadPageTest } from "./thread-test-support.tsx";
+import { finishedChoice } from "./finishing.ts";
+import type { Direction } from "./neighbor-thread.ts";
+import {
+  actionsPath,
+  archiveAllName,
+  archiveThroughName,
+  markUnreadName,
+  option,
+  path,
+  shownMessages,
+  ThreadPageTest,
+} from "./thread-test-support.tsx";
 
 // Thread above and Thread below, and where Archive all goes, on a thread's
 // page: the thread open is builder/main #41, and the server answers which
@@ -92,7 +102,7 @@ const button = (direction: Direction) =>
   screen.getByRole<HTMLButtonElement>("button", {
     name: direction === "above" ? "Thread above" : "Thread below",
   });
-const archiveAll = () => screen.getByRole<HTMLButtonElement>("button", { name: "Archive all" });
+const archiveAll = () => screen.getByRole<HTMLButtonElement>("button", { name: archiveAllName });
 // canArchive waits for Archive all to be available, once the page's read on
 // opening has landed.
 const canArchive = () => waitFor(() => expect(archiveAll().disabled).toBe(false));
@@ -263,7 +273,7 @@ describe("Thread above and Thread below", () => {
   });
 
   it("archive nothing with Ctrl and Alt and e, which Windows reports as AltGr too", async () => {
-    window.localStorage.setItem(autoAdvanceChoice, "list");
+    window.localStorage.setItem(finishedChoice, "list");
     await openThread();
     await canArchive();
     press("e", { ctrlKey: true, altKey: true, modifierAltGraph: true } as KeyboardEventInit);
@@ -296,9 +306,9 @@ describe("Thread above and Thread below", () => {
   });
 });
 
-describe("Archive all and Auto-advance", () => {
-  it("archives all of the thread once it shows every message, then opens the thread that was above it in its place, unless chosen otherwise", async () => {
-    window.localStorage.removeItem(autoAdvanceChoice);
+describe("Archive all, and where finishing goes", () => {
+  it("archives all of the thread once it shows every message, then opens the thread that was above it in its place, as finishing says", async () => {
+    window.localStorage.setItem(finishedChoice, "above");
     serveNeighbors({ above: 2, below: 3 });
     const messages = Array.from({ length: 120 }, (_, index) =>
       message(index + 1, { text: `Message ${index + 1}` }),
@@ -319,8 +329,8 @@ describe("Archive all and Auto-advance", () => {
     expect(window.history.length).toBe(length);
   });
 
-  it("opens the thread that was below it in its place with e once Auto-advance says so", async () => {
-    window.localStorage.setItem(autoAdvanceChoice, "below");
+  it("opens the thread that was below it in its place with e once finishing says so", async () => {
+    window.localStorage.setItem(finishedChoice, "below");
     serveNeighbors({ above: 2, below: 3 });
     await openThread();
     await canArchive();
@@ -331,8 +341,8 @@ describe("Archive all and Auto-advance", () => {
     expect(window.history.length).toBe(length);
   });
 
-  it("goes back to the list in its place once Auto-advance says so, asking nothing", async () => {
-    window.localStorage.setItem(autoAdvanceChoice, "list");
+  it("goes back to the list in its place once finishing says so, asking nothing", async () => {
+    window.localStorage.setItem(finishedChoice, "list");
     await openThread({}, "/?sort=created");
     await canArchive();
     const length = window.history.length;
@@ -344,7 +354,7 @@ describe("Archive all and Auto-advance", () => {
   });
 
   it("goes back to the list once archived at the end of the list that way, and the list says so", async () => {
-    window.localStorage.removeItem(autoAdvanceChoice);
+    window.localStorage.setItem(finishedChoice, "above");
     serveNeighbors({ below: 2 });
     await openThread({ unread: 1 });
     await canArchive();
@@ -354,7 +364,7 @@ describe("Archive all and Auto-advance", () => {
   });
 
   it("neither archives nor moves on while an ask is open to you, and says why", async () => {
-    window.localStorage.removeItem(autoAdvanceChoice);
+    window.localStorage.setItem(finishedChoice, "above");
     await openThread(
       { open_asks: { asks: [{ number: 1, seq: 1 }], count: 1, blocking: true, overdue: false } },
       "/",
@@ -374,7 +384,7 @@ describe("Archive all and Auto-advance", () => {
   });
 
   it("stays, asking nothing, and says why when the server refuses the archive for an ask open to you", async () => {
-    window.localStorage.removeItem(autoAdvanceChoice);
+    window.localStorage.setItem(finishedChoice, "above");
     await openThread();
     // An ask the page has not seen yet opened before the archive landed.
     page.api.on("POST", actionsPath, {
@@ -388,7 +398,7 @@ describe("Archive all and Auto-advance", () => {
   });
 
   it("stays on the thread, archived, and says so when finding the thread fails", async () => {
-    window.localStorage.removeItem(autoAdvanceChoice);
+    window.localStorage.setItem(finishedChoice, "above");
     page.api.on("GET", neighborsPath, { status: 502, text: "<h1>Bad gateway</h1>" });
     await openThread();
     await canArchive();
@@ -399,7 +409,7 @@ describe("Archive all and Auto-advance", () => {
   });
 
   it("asks in the list as it stands once archived, though the list beside it changed meanwhile", async () => {
-    window.localStorage.setItem(autoAdvanceChoice, "below");
+    window.localStorage.setItem(finishedChoice, "below");
     serveNeighbors({ below: 3 });
     await openThread();
     let release: () => void = () => {};
@@ -416,5 +426,119 @@ describe("Archive all and Auto-advance", () => {
     await landedOn(3);
     expect(asked()[0]?.searchParams.get("search")).toBe("three");
     expect(window.history.state).toMatchObject({ from: "/?search=three" });
+  });
+});
+
+describe("Mark unread from here and Archive through here, finishing the thread", () => {
+  const twoMessages = [message(1), message(2)];
+
+  it("mark the thread unread, then open the thread that was above it in its place, as finishing says", async () => {
+    window.localStorage.setItem(finishedChoice, "above");
+    serveNeighbors({ above: 2, below: 3 });
+    page.api.on("POST", `${path}/unread`, { body: { participants: participants(2, 1) } });
+    await openThread({ last_seq: 2 }, "/", twoMessages);
+    await canArchive();
+    const length = window.history.length;
+    fireEvent.click(option(1, markUnreadName));
+    await landedOn(2);
+    expect(page.api.callsTo("POST", `${path}/unread`)).toHaveLength(1);
+    expect(window.history.length).toBe(length);
+  });
+
+  it("mark the thread unread with U, then open the thread that was below it", async () => {
+    window.localStorage.setItem(finishedChoice, "below");
+    serveNeighbors({ above: 2, below: 3 });
+    page.api.on("POST", `${path}/unread`, { body: { participants: participants(2, 1) } });
+    await openThread({ last_seq: 2 }, "/", twoMessages);
+    await canArchive();
+    press("U", { shiftKey: true });
+    await landedOn(3);
+    expect(page.api.callsTo("POST", `${path}/unread`)).toHaveLength(1);
+  });
+
+  it("archive through the latest message as Archive all does, going where finishing says", async () => {
+    window.localStorage.setItem(finishedChoice, "below");
+    serveNeighbors({ above: 2, below: 3 });
+    await openThread({ last_seq: 2 }, "/", twoMessages);
+    await canArchive();
+    const length = window.history.length;
+    fireEvent.click(option(2, archiveThroughName));
+    await landedOn(3);
+    expect(page.archives().map((call) => call.body)).toEqual([{ through: 2 }]);
+    expect(window.history.length).toBe(length);
+  });
+
+  it("clear why finding the thread failed as a mark that finishes the thread starts", async () => {
+    page.api.on("GET", neighborsPath, { status: 502, text: "<h1>Bad gateway</h1>" });
+    let release: () => void = () => {};
+    const released = new Promise<void>((resolve) => (release = resolve));
+    page.api.on("POST", `${path}/unread`, async () => {
+      await released;
+      return { body: { participants: participants(2, 1) } };
+    });
+    await openThread({ last_seq: 2 }, "/", twoMessages);
+    await canArchive();
+    fireEvent.click(button("below"));
+    await headFailed();
+    fireEvent.click(option(1, markUnreadName));
+    await waitFor(() => expect(page.api.callsTo("POST", `${path}/unread`)).toHaveLength(1));
+    expect(within(threadHeader()).queryByRole("alert")).toBeNull();
+    release();
+    await screen.findByRole("heading", { level: 1, name: "Threads" });
+  });
+
+  it("archive through an earlier message and stay, asking nothing", async () => {
+    window.localStorage.setItem(finishedChoice, "below");
+    serveNeighbors({ above: 2, below: 3 });
+    await openThread({ last_seq: 2 }, "/", twoMessages);
+    await canArchive();
+    fireEvent.click(option(1, archiveThroughName));
+    await waitFor(() => expect(page.archives().map((call) => call.body)).toEqual([{ through: 1 }]));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(window.location.pathname).toBe(path);
+    expect(asked()).toEqual([]);
+  });
+});
+
+describe("The folds the thread above and below skip", () => {
+  it("are those this browser keeps for the list's grouping, sent with each question", async () => {
+    window.localStorage.setItem(
+      "agention.collapsed-groups.session_group",
+      JSON.stringify({
+        all: "folded",
+        except: ["group:none", "group:7", "session:builder/side", "bogus", "group:x"],
+      }),
+    );
+    window.localStorage.setItem(
+      "agention.collapsed-groups.session",
+      JSON.stringify(["session:builder/other"]),
+    );
+    serveNeighbors({ below: 2 });
+    await openThread({}, "/?group=session_group");
+    fireEvent.click(button("below"));
+    await landedOn(2);
+    const [question] = asked();
+    expect(question?.searchParams.get("folds")).toBe("folded");
+    expect(question?.searchParams.getAll("folds_except")).toEqual([
+      "group:none",
+      "group:7",
+      "session:builder/side",
+      "bogus",
+      "group:x",
+    ]);
+  });
+
+  it("are none in a list with no grouping", async () => {
+    window.localStorage.setItem(
+      "agention.collapsed-groups.session",
+      JSON.stringify(["session:builder/other"]),
+    );
+    serveNeighbors({ below: 2 });
+    await openThread({}, "/");
+    fireEvent.click(button("below"));
+    await landedOn(2);
+    expect(
+      [...(asked()[0]?.searchParams.keys() ?? [])].filter((key) => key.startsWith("fold")),
+    ).toEqual([]);
   });
 });

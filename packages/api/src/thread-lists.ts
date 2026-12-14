@@ -558,7 +558,11 @@ export type ThreadList = z.infer<typeof threadList>;
 // The rows just above and below a thread in the operator's list, as the list
 // with the same filters, order, direction and grouping shows them, the thread
 // standing at its own place in that order though the filters would leave it
-// out. Neither is there at that end of the list.
+// out, and, from version 12 of the general API, its groups placed with it
+// there, as they stood while the list kept it. With folds (threadFolds,
+// group-headers.ts), they are the nearest rows a list showing those folds
+// draws, the thread kept at its place though folded away. Neither is there at
+// that end of the list.
 export const threadNeighbors = z.object({
   above: listedThread.optional(),
   below: listedThread.optional(),

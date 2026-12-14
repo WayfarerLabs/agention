@@ -1,7 +1,10 @@
 import {
+  agentHeader,
   composePresence,
   composeRollup,
   type GroupRef,
+  groupHeader,
+  headerDrawn,
   keepsAsks,
   noGroup,
   type Presence,
@@ -10,6 +13,8 @@ import {
   type ThreadGrouping,
   type ThreadsView,
   type ThreadSummary,
+  sessionHeader,
+  topicHeader,
 } from "@wayfarerlabs/agention-api";
 import { type ReactNode, useContext, useMemo } from "react";
 import { PathParts, pathWord, type Place } from "../../components.tsx";
@@ -26,6 +31,7 @@ import {
   UnreadLink,
 } from "../filter-links.tsx";
 import { SessionPageLink } from "../session-page-link.tsx";
+import { groupFoldKey, groupFoldTree } from "./group-headers.ts";
 import { type ListedThread, sessionOf } from "./listing.ts";
 import { ListSelection } from "./selection.tsx";
 import { type SessionPages, SessionThreads } from "./SessionThreads.tsx";
@@ -59,17 +65,10 @@ type SessionGroup = ThreadGroups["sessions"][number];
 
 const pathOf = (thread: { agent: string; session: string }) => `${thread.agent}/${thread.session}`;
 
-// Which group a session is in, by its id, or none: the key its group's
-// header goes by.
+// Which group a session is in, by its id, or none: its group's header's name,
+// which the session's group goes by.
 const groupKeyOf = (held: { group?: GroupRef | undefined }) =>
-  held.group === undefined ? "none" : String(held.group.id);
-
-// Each header's name on this device, by what it heads, a group by its id,
-// since a group can be renamed.
-const sessionHeader = (path: string) => `session:${path}`;
-const topicHeader = (path: string, topic: string | undefined) => `topic:${path}:${topic ?? ""}`;
-const agentHeader = (agent: string) => `agent:${agent}`;
-const groupHeader = (key: string) => `group:${key}`;
+  groupHeader(held.group?.id ?? noGroup);
 
 // What a header heads, for the eye: each part of where its threads are behind
 // its badge, a topic named alone since its session is right above it, or no
@@ -311,16 +310,6 @@ function selectedUnder(
     : Math.max(rollup.threads - (rollup.started_since_count ?? 0) - marked, 0);
 }
 
-// Where this browser keeps the headers folded under each grouping, every
-// header starting unfolded, or, once Fold all folded them all, those
-// unfolded on their own since (device.ts, useFolds).
-export const groupFoldKey = (grouping: ThreadGrouping) => `agention.collapsed-groups.${grouping}`;
-
-// The tree every grouping's headers belong to, whose names say what each
-// heads whatever the grouping, so a header shown under two groupings is the
-// same header (KeptFold).
-export const groupFoldTree = "agention.collapsed-groups";
-
 // gather groups items by a key, in the order each key first appears.
 function gather<T>(items: readonly T[], key: (item: T) => string): [string, T[]][] {
   const groups = new Map<string, T[]>();
@@ -372,11 +361,15 @@ type Heads = ReturnType<typeof headsOf>;
 // group, the groups when the list holds two or more, no group among them,
 // the sessions heading the list otherwise, as grouped by session or by
 // topic; and grouped by agent, an agent's sessions when it has two or more.
+// That is the general API's rule (headerDrawn in packages/api), which the
+// threads above and below one go by as they skip folded headers, so the two
+// cannot differ.
 const topicsBranch = (grouping: ThreadGrouping, session: SessionGroup, loaded: number) =>
-  grouping === "topic" && Math.max(session.topics?.length ?? 0, loaded) >= 2;
+  headerDrawn(grouping, "topic", Math.max(session.topics?.length ?? 0, loaded));
 const groupsBranch = (grouping: ThreadGrouping, heads: Heads) =>
-  grouping === "session_group" && heads.groups >= 2;
-const sessionsBranch = (heads: Heads, agent: string) => heads.sessionsOf(agent) >= 2;
+  headerDrawn(grouping, "group", heads.groups);
+const sessionsBranch = (grouping: ThreadGrouping, heads: Heads, agent: string) =>
+  headerDrawn(grouping, "session", heads.sessionsOf(agent));
 
 // treeHeaders names every header of the list's tree, at every level, folded
 // away or not, as this browser keeps their folds: every session the roll-ups
@@ -394,7 +387,7 @@ export function treeHeaders(
   if (grouping === "agent") {
     return gather(listed, (session) => session.agent).flatMap(([agent, held]) => [
       agentHeader(agent),
-      ...(sessionsBranch(heads, agent)
+      ...(sessionsBranch(grouping, heads, agent)
         ? held.map((session) => sessionHeader(pathOf(session)))
         : []),
     ]);
@@ -410,10 +403,7 @@ export function treeHeaders(
       return [sessionHeader(path), ...(topicsBranch(grouping, session, topics.size) ? topics : [])];
     });
   return groupsBranch(grouping, heads)
-    ? gather(listed, groupKeyOf).flatMap(([key, held]) => [
-        groupHeader(key),
-        ...sessionHeaders(held),
-      ])
+    ? gather(listed, groupKeyOf).flatMap(([key, held]) => [key, ...sessionHeaders(held)])
     : sessionHeaders(listed);
 }
 
@@ -524,7 +514,7 @@ export function GroupedRows({
       return (
         <GroupFold
           key={key}
-          header={groupHeader(key)}
+          header={key}
           owns={held.map((session) => sessionHeader(pathOf(session)))}
           tally={tally}
           at={top}
@@ -567,7 +557,7 @@ export function GroupedRows({
         folds={folds}
         list={list}
       >
-        {sessionsBranch(heads, agent)
+        {sessionsBranch(grouping, heads, agent)
           ? held.map((session) => sessionFold(session, inner, [["session", session.session]]))
           : held.map((session) => threadsOf(session, inner, label.spoken))}
       </GroupFold>

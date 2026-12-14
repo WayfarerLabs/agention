@@ -94,6 +94,10 @@ export const foldingServerName = "Folding";
 // start for themselves.
 export const listPlaceServerName = "List place";
 
+// The name of the server the tests of the threads above and below in a
+// grouped list start for themselves.
+export const navigationServerName = "Navigation";
+
 // The name of the server the README's screenshots are taken of.
 export const screenshotsServerName = "Agention";
 
@@ -270,6 +274,7 @@ export const test = base.extend<
     auditServer: Agention;
     foldingServer: Agention;
     listPlaceServer: Agention;
+    navigationServer: Agention;
     screenshotsServer: Agention;
   }
 >({
@@ -300,6 +305,7 @@ export const test = base.extend<
   auditServer: [serving(auditServerName, ["--audit-stdout"]), { scope: "worker" }],
   foldingServer: [serving(foldingServerName), { scope: "worker" }],
   listPlaceServer: [serving(listPlaceServerName), { scope: "worker" }],
+  navigationServer: [serving(navigationServerName), { scope: "worker" }],
   screenshotsServer: [serving(screenshotsServerName), { scope: "worker" }],
   launchOptions: [
     async ({ certificate }, use) => {

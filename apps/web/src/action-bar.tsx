@@ -74,11 +74,13 @@ export function BarSlots({ group, children }: { group?: string; children: ReactN
   );
 }
 
-// What a bar's button or link shows and is: its icon and short label, its
-// full name where that says more, and whether it leads the bar's trailing
-// group, which stands at the bar's end.
+// What a bar's button or link shows and is: its icon, and beside it the
+// arrow of where it then goes, if it goes somewhere once done; its short
+// label; its full name where that says more; and whether it leads the bar's
+// trailing group, which stands at the bar's end.
 interface BarControl {
   icon: IconName;
+  then?: IconName | undefined;
   label: string;
   name?: string;
   trailing?: boolean;
@@ -87,10 +89,17 @@ interface BarControl {
 const classOf = ({ trailing = false }: BarControl) =>
   trailing ? "bar-button trailing" : "bar-button";
 
-function Face({ icon, label }: BarControl) {
+function Face({ icon, then, label }: BarControl) {
   return (
     <>
-      <Icon name={icon} />
+      {then === undefined ? (
+        <Icon name={icon} />
+      ) : (
+        <span className="bar-icons">
+          <Icon name={icon} />
+          <Icon name={then} />
+        </span>
+      )}
       <span className="bar-label">{label}</span>
     </>
   );
@@ -117,6 +126,7 @@ export function BarButton({
       type="button"
       className={classOf(control)}
       aria-label={control.name}
+      title={control.then === undefined ? undefined : control.name}
       disabled={disabled}
       aria-disabled={waitsOn === undefined ? undefined : true}
       aria-describedby={waitsOn}

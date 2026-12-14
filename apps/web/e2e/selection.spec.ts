@@ -326,7 +326,7 @@ test("on a phone, down to the narrowest, the list's bar holds its buttons on one
       await rowOf("Bar two").getByRole("link").click();
       await expect(heading).toHaveText(/Bar two/);
       await oneRow(threadBar(), 4);
-      const archiveAll = threadBar().getByRole("button", { name: "Archive all", exact: true });
+      const archiveAll = threadBar().getByRole("button", { name: /^Archive all, then / });
       await expect(archiveAll).toHaveAttribute("aria-disabled", "true");
       const why = threadBar().locator(".bar-caption");
       await expect(why).toBeHidden();
@@ -361,9 +361,9 @@ test("on a phone, down to the narrowest, the list's bar holds its buttons on one
       expect(row.y + row.height).toBeLessThanOrEqual(bar.y + 1);
 
       // Below, Above and Threads go where they say.
-      await threadBar().getByRole("button", { name: "Thread below" }).click();
+      await threadBar().getByRole("button", { name: "Thread below", exact: true }).click();
       await expect(heading).toHaveText(/Bar (one|three)/);
-      await threadBar().getByRole("button", { name: "Thread above" }).click();
+      await threadBar().getByRole("button", { name: "Thread above", exact: true }).click();
       await expect(heading).toHaveText(/Bar two/);
       await threadBar().getByRole("link", { name: "Back to threads" }).click();
       await expect(listBar()).toBeVisible();
@@ -672,12 +672,7 @@ test("on a desktop, pressing Send while typing sends at the first press, the Sen
     expect(await pressCenter(archive)).toBe(true);
     await expect(archive).toBeChecked();
     await expect(archive).toBeFocused();
-    // A pick list takes focus at the press, as it needs to open.
     await typeAtFoot(".");
-    const after = page.getByRole("combobox", { name: "After sending" });
-    await pressCenter(after);
-    await expect(after).toBeFocused();
-    await page.keyboard.press("Escape");
     await box.focus();
     await box.evaluate((element) => element.scrollIntoView({ block: "end" }));
     await expect(threadBar()).toHaveCSS("position", "static");

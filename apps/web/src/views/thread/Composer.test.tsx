@@ -8,7 +8,9 @@ import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-libra
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiFailure, describeFailure } from "../../api.ts";
 import { otherLabel, quoted } from "../../format.tsx";
-import { navigate } from "../../router.tsx";
+import { foldAllUnder } from "../../device.ts";
+import { listViewOf, navigate, showList } from "../../router.tsx";
+import { groupFoldKey } from "../list/group-headers.ts";
 import {
   type Ask,
   answerTo,
@@ -23,16 +25,17 @@ import {
   threadAnswer,
   threadSummary,
 } from "../../test-support.tsx";
-import { afterSendingChoice, archiveAfterSendingChoice, goBackChoice } from "./AfterSending.tsx";
-import { autoAdvanceChoice } from "./neighbor-thread.ts";
+import { archiveAfterSendingChoice } from "./AfterSending.tsx";
+import { finishedChoice, moveOnChoice } from "./finishing.ts";
 import { endOfList } from "./leaving.ts";
 import {
+  actionsPath,
+  archiveAllName,
   detailsBox,
   detailsFold,
   openDetails,
   option,
   optionNames,
-  actionsPath,
   path,
   range,
   type State,
@@ -2065,25 +2068,35 @@ describe("messages that arrive while the operator writes", () => {
 });
 
 describe("where sending goes", () => {
+  // Move on, which goes where finishing goes once checked, and stays once not.
   const after = () =>
-    within(screen.getByRole("region", { name: "Reply" })).getByRole<HTMLSelectElement>("combobox", {
-      name: "After sending",
+    within(screen.getByRole("region", { name: "Reply" })).getByRole<HTMLInputElement>("checkbox", {
+      name: /^Move on/,
     });
-  const choose = (where: string) => fireEvent.change(after(), { target: { value: where } });
+  const choose = (where: "stay" | "move on") => {
+    if (after().checked !== (where === "move on")) {
+      fireEvent.click(after());
+    }
+  };
   const archiving = () =>
     within(screen.getByRole("region", { name: "Reply" })).getByRole<HTMLInputElement>("checkbox", {
       name: "Archive after sending",
     });
   const where = () => `${window.location.pathname}${window.location.search}`;
   const list = "/?unread=true&include_archived=true";
+  // What follows a send: staying, or moving on where finishing goes.
+  type Choice = "stay" | "list" | "above" | "below";
 
-  // keeps has this device keep where to go after sending, when given, and
-  // whether to archive then, when that is to.
-  function keeps(choice: string | undefined, archive = false): void {
+  // keeps has this device keep where to go after sending, when given, staying
+  // or moving on where finishing goes, and whether to archive then, when that
+  // is to; with none given, it keeps no choice, as a new browser.
+  function keeps(choice: Choice | undefined, archive = false): void {
     if (choice === undefined) {
-      window.localStorage.removeItem(afterSendingChoice);
+      window.localStorage.removeItem(moveOnChoice);
+      window.localStorage.removeItem(finishedChoice);
     } else {
-      window.localStorage.setItem(afterSendingChoice, choice);
+      window.localStorage.setItem(moveOnChoice, String(choice !== "stay"));
+      window.localStorage.setItem(finishedChoice, choice === "stay" ? "list" : choice);
     }
     if (archive) {
       window.localStorage.setItem(archiveAfterSendingChoice, "true");
@@ -2093,7 +2106,7 @@ describe("where sending goes", () => {
   }
 
   // opened opens a thread from a list, with this device's choices as given.
-  async function opened(choice: string | undefined, archive = false): Promise<State> {
+  async function opened(choice: Choice | undefined, archive = false): Promise<State> {
     keeps(choice, archive);
     const state = await page.open(
       {
@@ -2119,15 +2132,6 @@ describe("where sending goes", () => {
 
   afterEach(() => {
     vi.restoreAllMocks();
-    window.localStorage.removeItem(afterSendingChoice);
-    window.localStorage.removeItem(archiveAfterSendingChoice);
-    window.localStorage.removeItem(goBackChoice);
-  });
-
-  // Archive all goes back to the list in these tests, so a send that goes on
-  // to a thread goes by After sending alone.
-  beforeEach(() => {
-    window.localStorage.setItem(autoAdvanceChoice, "list");
   });
 
   // holdWrites answers writes only once released, as landing at 2, and,
@@ -2164,7 +2168,7 @@ describe("where sending goes", () => {
     "returns to the list as it was left once the server accepts %s, by default",
     async (_, write) => {
       await opened(undefined);
-      expect(after().value).toBe("list");
+      expect(after().checked).toBe(true);
       const entries = window.history.length;
       write();
       fireEvent.click(sendButton());
@@ -2176,6 +2180,10 @@ describe("where sending goes", () => {
     },
   );
 
+  // The calls the page made, as their method and path, in order.
+  const calls = () =>
+    page.api.calls.map((call) => `${call.method} ${call.url.pathname.replace(/^\/api\/web/, "")}`);
+
   it.each(["above", "below"] as const)(
     "opens the thread %s in the list once the server accepts the message, as its button does",
     async (side) => {
@@ -2185,6 +2193,11 @@ describe("where sending goes", () => {
       fireEvent.change(textBox(), { target: { value: "Noted." } });
       fireEvent.click(sendButton());
       await waitFor(() => expect(where()).toBe("/t/2"));
+      // Found before the message went, where the thread stood then, and not
+      // asked again.
+      const made = calls();
+      expect(made.filter((call) => call === `GET ${neighbors}`)).toHaveLength(1);
+      expect(made.indexOf(`GET ${neighbors}`)).toBeLessThan(made.indexOf(`POST ${path}/messages`));
       expect(window.history.length).toBe(entries + 1);
       expect(window.history.state).toMatchObject({ from: list });
       expect(page.archives()).toEqual([]);
@@ -2222,7 +2235,7 @@ describe("where sending goes", () => {
       .map((call) => call.url.pathname.replace(/^\/api\/web/, ""))
       .filter((each) => !each.endsWith("/read"));
 
-  it("archives the thread once the server accepts the message, then opens the thread below in its place, whatever Auto-advance says", async () => {
+  it("archives the thread once the server accepts the message, then opens the thread below in its place, found before it went", async () => {
     serveNext();
     await opened("below", true);
     expect(archiving().checked).toBe(true);
@@ -2231,8 +2244,12 @@ describe("where sending goes", () => {
     fireEvent.click(sendButton());
     await waitFor(() => expect(where()).toBe("/t/2"));
     expect(window.history.length).toBe(entries);
-    // The archive went after the answer landed.
+    // The archive went after the answer landed, and the thread below was
+    // found before it went.
     expect(posted()).toEqual([`${path}/messages`, actionsPath]);
+    const made = calls();
+    expect(made.filter((call) => call === `GET ${neighbors}`)).toHaveLength(1);
+    expect(made.indexOf(`GET ${neighbors}`)).toBeLessThan(made.indexOf(`POST ${path}/messages`));
     await waitFor(() => expect(composerSays()).not.toBe(""));
   });
 
@@ -2266,18 +2283,20 @@ describe("where sending goes", () => {
     expect(page.archives()).toEqual([]);
   });
 
-  it("keeps the choice to archive beside where to go, each as the other stands", async () => {
+  it("keeps the choice to archive beside the choice to move on, each as the other stands", async () => {
     await opened("above");
     fireEvent.click(archiving());
     expect(archiving().checked).toBe(true);
     expect(window.localStorage.getItem(archiveAfterSendingChoice)).toBe("true");
-    expect(window.localStorage.getItem(afterSendingChoice)).toBe("above");
+    expect(window.localStorage.getItem(moveOnChoice)).toBe("true");
     choose("stay");
     expect(archiving().checked).toBe(true);
-    expect(window.localStorage.getItem(afterSendingChoice)).toBe("stay");
+    expect(window.localStorage.getItem(moveOnChoice)).toBe("false");
     fireEvent.click(archiving());
     expect(window.localStorage.getItem(archiveAfterSendingChoice)).toBe("false");
-    expect(after().value).toBe("stay");
+    expect(after().checked).toBe(false);
+    // Where it moves on to is finishing's, which Move on leaves as it was.
+    expect(window.localStorage.getItem(finishedChoice)).toBe("above");
   });
 
   it("archives the thread once the server accepts the message, then goes back to the list in its place, saying what was sent", async () => {
@@ -2311,23 +2330,97 @@ describe("where sending goes", () => {
   it("archives once, holding another send back while the first's archive and move on are under way", async () => {
     serveNext();
     await opened("below", true);
-    // Finding the thread below is held.
-    const release = holdNeighbors();
+    // The archive is held.
+    let archived = () => {};
+    const held = new Promise<void>((resolve) => (archived = resolve));
+    page.api.on("POST", actionsPath, async () => {
+      await held;
+      return { body: { acted: [{ thread_id: 41 }], declined: [], kept: [] } };
+    });
     fireEvent.change(textBox(), { target: { value: "First." } });
     fireEvent.click(sendButton());
     await waitFor(() => expect(page.writes()).toHaveLength(1));
     await waitFor(() => expect(textBox().value).toBe(""));
     fireEvent.change(textBox(), { target: { value: "Second." } });
-    await waitFor(() => expect(page.api.callsTo("GET", neighbors)).toHaveLength(1));
+    await waitFor(() => expect(page.archives()).toHaveLength(1));
     expect(sendButton().disabled).toBe(true);
-    release();
+    archived();
     await waitFor(() => expect(where()).toBe("/t/2"));
     expect(page.archives()).toHaveLength(1);
   });
 
+  it("holds the message back while it asks where to move on, then sends it", async () => {
+    await opened("below");
+    serveNext();
+    const release = holdNeighbors();
+    fireEvent.change(textBox(), { target: { value: "Noted." } });
+    fireEvent.click(sendButton());
+    await waitFor(() => expect(page.api.callsTo("GET", neighbors)).toHaveLength(1));
+    expect(page.writes()).toEqual([]);
+    expect(sendButton().disabled).toBe(true);
+    release();
+    await waitFor(() => expect(where()).toBe("/t/2"));
+    expect(page.writes()).toHaveLength(1);
+    expect(page.api.callsTo("GET", neighbors)).toHaveLength(1);
+  });
+
+  it("sends all the same when asking where to move on fails, and asks again once it lands", async () => {
+    await opened("below");
+    page.api.on("GET", "/t/2", { body: threadAnswer(next, [message(1)]) });
+    let answers = 0;
+    page.api.on("GET", neighbors, () =>
+      (answers += 1) === 1 ? failure("internal", "the list broke") : { body: { below: next } },
+    );
+    fireEvent.change(textBox(), { target: { value: "Noted." } });
+    fireEvent.click(sendButton());
+    await waitFor(() => expect(where()).toBe("/t/2"));
+    expect(page.writes()).toHaveLength(1);
+    expect(answers).toBe(2);
+  });
+
+  it("asks again once the message lands, should the list's folds change while it is on its way", async () => {
+    keeps("below");
+    const grouped = "/?group=session";
+    const state = await page.open(
+      { thread: threadSummary({ unread: 0 }), messages: [message(1)] },
+      { from: grouped },
+    );
+    page.serveWrites(state);
+    serveNext();
+    const release = holdWrites();
+    fireEvent.change(textBox(), { target: { value: "Noted." } });
+    fireEvent.click(sendButton());
+    await waitFor(() => expect(page.writes()).toHaveLength(1));
+    // The operator folds the list's groups as it goes, as Fold all does.
+    act(() => foldAllUnder(groupFoldKey("session")));
+    release();
+    await waitFor(() => expect(where()).toBe("/t/2"));
+    const questions = page.api.callsTo("GET", neighbors);
+    expect(questions).toHaveLength(2);
+    expect(questions.map((question) => question.url.searchParams.get("folds"))).toEqual([
+      null,
+      "folded",
+    ]);
+  });
+
+  it("asks again once the message lands, should the list change while it is on its way", async () => {
+    await opened("below");
+    serveNext();
+    const release = holdWrites();
+    fireEvent.change(textBox(), { target: { value: "Noted." } });
+    fireEvent.click(sendButton());
+    await waitFor(() => expect(page.writes()).toHaveLength(1));
+    act(() => showList(listViewOf(new URLSearchParams("search=three"))));
+    release();
+    await waitFor(() => expect(where()).toBe("/t/2"));
+    const questions = page.api.callsTo("GET", neighbors);
+    expect(questions).toHaveLength(2);
+    expect(questions[1]?.url.searchParams.get("search")).toBe("three");
+  });
+
   // openPlain opens a thread with no ask open, from a list, with this
   // device's choices as given.
-  async function openPlain(choice: string, archive = false): Promise<State> {
+  async function openPlain(choice: Choice, archive = false): Promise<State> {
     keeps(choice, archive);
     serveNext();
     const state = await page.open(
@@ -2379,7 +2472,7 @@ describe("where sending goes", () => {
     expect(archiving().disabled).toBe(true);
     landed();
     await waitFor(() => expect(composerSays()).not.toBe(""));
-    expect(after().value).toBe("stay");
+    expect(after().checked).toBe(false);
     release();
     await waitFor(() => expect(where()).toBe("/t/2"));
     expect(page.archives()).toEqual([]);
@@ -2389,13 +2482,25 @@ describe("where sending goes", () => {
     await openPlain("below");
     const { reply, described } = refusal("internal", "the archive broke");
     page.api.on("POST", actionsPath, reply);
-    fireEvent.click(screen.getByRole("button", { name: "Archive all" }));
+    fireEvent.click(screen.getByRole("button", { name: archiveAllName }));
     const head = screen.getByRole("heading", { level: 1 }).closest("header") as HTMLElement;
     await within(head).findByRole("alert");
-    const release = holdNeighbors();
+    // Asking before the send fails, so the page asks again once it lands,
+    // which is held, keeping the page on the thread.
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    let asked = 0;
+    page.api.on("GET", neighbors, async () => {
+      asked += 1;
+      if (asked === 1) {
+        return failure("internal", "the list broke");
+      }
+      await held;
+      return { body: { below: next } };
+    });
     fireEvent.change(textBox(), { target: { value: "Noted." } });
     fireEvent.click(sendButton());
-    await waitFor(() => expect(textBox().value).toBe(""));
+    await waitFor(() => expect(asked).toBe(2));
     await waitFor(() => expect(composerSays()).not.toBe(""));
     expect(composerSays()).not.toContain(described);
     release();
@@ -2405,18 +2510,13 @@ describe("where sending goes", () => {
   it("says beside Send why a send's way on failed, after what was sent", async () => {
     await openPlain("below");
     const { reply, described } = refusal("internal", "the list broke");
-    let release = () => {};
-    const held = new Promise<void>((resolve) => (release = resolve));
-    page.api.on("GET", neighbors, async () => {
-      await held;
-      return reply;
-    });
+    page.api.on("GET", neighbors, reply);
     fireEvent.change(textBox(), { target: { value: "First." } });
     fireEvent.click(sendButton());
     await waitFor(() => expect(page.writes()).toHaveLength(1));
     await waitFor(() => expect(textBox().value).toBe(""));
-    release();
     await waitFor(() => expect(composerSays()).toContain(described));
+    expect(composerSays()).not.toBe(described);
     expect(where()).toBe(path);
   });
 
@@ -2525,36 +2625,6 @@ describe("where sending goes", () => {
     expect(page.archives()).toHaveLength(1);
   });
 
-  it.each([
-    ["true", "list"],
-    ["false", "stay"],
-  ])(
-    "carries on a choice an earlier release kept to go back as %s, as %s",
-    async (kept, carried) => {
-      window.localStorage.setItem(goBackChoice, kept);
-      await opened(undefined);
-      expect(after().value).toBe(carried);
-      expect(archiving().checked).toBe(false);
-      // Chosen again, it is kept in its own place.
-      choose("below");
-      expect(window.localStorage.getItem(afterSendingChoice)).toBe("below");
-    },
-  );
-
-  it.each([
-    ["false", "stay"],
-    [undefined, "list"],
-  ])(
-    "reads a choice it cannot read as the earlier release's, %s, or else as back to the list",
-    async (kept, carried) => {
-      if (kept !== undefined) {
-        window.localStorage.setItem(goBackChoice, kept);
-      }
-      await opened("bogus");
-      expect(after().value).toBe(carried);
-    },
-  );
-
   it("goes by the choice as it stands when the write lands", async () => {
     await opened(undefined);
     const release = holdWrites();
@@ -2589,7 +2659,7 @@ describe("where sending goes", () => {
   it("stays on the page once staying is chosen, a choice this device keeps", async () => {
     await opened(undefined);
     choose("stay");
-    expect(after().value).toBe("stay");
+    expect(after().checked).toBe(false);
     fireEvent.change(textBox(), { target: { value: "Noted." } });
     fireEvent.click(sendButton());
     await within(screen.getByRole("region", { name: "Reply" })).findByRole("status");
@@ -2597,7 +2667,7 @@ describe("where sending goes", () => {
     cleanup();
     renderAt(path);
     await screen.findByRole("heading", { level: 1 });
-    expect(after().value).toBe("stay");
+    expect(after().checked).toBe(false);
   });
 
   it.each([
@@ -2626,14 +2696,14 @@ describe("where sending goes", () => {
       { from: list },
     );
     page.serveWrites(state);
-    expect(after().value).toBe("list");
+    expect(after().checked).toBe(true);
     choose("stay");
-    expect(after().value).toBe("stay");
+    expect(after().checked).toBe(false);
     fireEvent.change(textBox(), { target: { value: "Noted." } });
     fireEvent.click(sendButton());
     await waitFor(() => expect(page.writes()).toHaveLength(1));
     await waitFor(() => expect(textBox().value).toBe(""));
     expect(where()).toBe(path);
-    expect(after().value).toBe("stay");
+    expect(after().checked).toBe(false);
   });
 });

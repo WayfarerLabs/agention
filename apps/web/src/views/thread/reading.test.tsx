@@ -12,7 +12,7 @@ import {
 } from "../../test-support.tsx";
 import { endOf, rootMargin, see, show, showMessages } from "../../test-screen.ts";
 import { seenAfter } from "./seen.ts";
-import { path, range, type State, ThreadPageTest } from "./thread-test-support.tsx";
+import { markUnreadName, path, range, type State, ThreadPageTest } from "./thread-test-support.tsx";
 
 let page: ThreadPageTest;
 
@@ -235,7 +235,7 @@ describe("Mark read", () => {
     fireEvent.click(markRead() as HTMLElement);
     await waitFor(() => expect(page.reads()).toEqual([3]));
     fireEvent.click(screen.getByRole("button", { name: "Options for message 2" }));
-    const unread = screen.getByRole("button", { name: "Mark unread from here" });
+    const unread = screen.getByRole("button", { name: markUnreadName });
     expect(unread).toHaveProperty("disabled", true);
     release();
     await waitFor(() => expect(unread).toHaveProperty("disabled", false));

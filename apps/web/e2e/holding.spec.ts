@@ -223,7 +223,7 @@ test("messages that arrive while the operator writes wait until shown, and the r
   await expect(page.getByText("One more thing.")).toHaveCount(0);
   await offer.click();
   await expect(page.getByText("One more thing.")).toBeVisible();
-  await composer().getByRole("combobox", { name: "After sending" }).selectOption("stay");
+  await composer().getByRole("checkbox", { name: "Move on" }).uncheck();
   await composer().getByRole("button", { name: "Send", exact: true }).click();
   await expect(composer().getByRole("status")).toBeVisible();
   const { messages } = await read(id);
@@ -286,7 +286,7 @@ test("each way of archiving from the thread page reads the thread through what i
   await page.goto(`/t/${all}`);
   await expect(article(2)).toBeAttached();
   expect(await audience(all)).toBe(0);
-  await page.getByRole("button", { name: "Archive all", exact: true }).click();
+  await page.getByRole("button", { name: /^Archive all, then / }).click();
   await expect(page.getByRole("heading", { level: 1 })).not.toHaveText(/Archived all$/);
   await expect.poll(() => audience(all)).toBe(2);
 
@@ -298,9 +298,9 @@ test("each way of archiving from the thread page reads the thread through what i
   const sent = await start("Archived after sending");
   await page.goto(`/t/${sent}`);
   await expect(article(1)).toBeVisible();
-  const after = composer().getByRole("combobox", { name: "After sending" });
+  const after = composer().getByRole("checkbox", { name: "Move on" });
   const archives = composer().getByRole("checkbox", { name: "Archive after sending" });
-  await after.selectOption("stay");
+  await after.uncheck();
   await archives.check();
   // Every load once the reply has gone, held until it has landed, finds the
   // agent's message after it.

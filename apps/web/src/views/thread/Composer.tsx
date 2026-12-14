@@ -26,6 +26,7 @@ import { Icon } from "../../icons.tsx";
 import { useFieldShortcuts } from "../../keyboard.tsx";
 import { useDictationInto } from "../../voice/Dictation.tsx";
 import { type AfterSending, AfterSendingOption } from "./AfterSending.tsx";
+import type { FinishDestination } from "./finishing.ts";
 import { CodeLinksButton, CodeLinksField, useCodeLinksControl } from "./CodeLinksField.tsx";
 import { HeldOffer } from "./HeldOffer.tsx";
 import type { Hold } from "./hold.ts";
@@ -139,6 +140,8 @@ export function Composer({
   moving,
   after,
   setAfter,
+  finishTo,
+  beforeSending,
   arrived,
   hold,
   offer,
@@ -162,8 +165,11 @@ export function Composer({
   sending: (staged: Staged | undefined) => void;
   // Told the sequence of each message the server accepts.
   wrote: (seq: number) => void;
-  // Told, once a message lands, what was sent and the message the server
-  // accepted, to go where After sending says (useLeaving).
+  // Asked, as a send starts, to find where it will move on to, before the
+  // message moves the thread; and told, once a message lands, what was sent
+  // and the message the server accepted, to go where After sending says
+  // (useLeaving).
+  beforeSending: () => Promise<void>;
   onward: (sent: string, written: number) => void;
   // Why the page's last way on failed, which it says beside Send after what
   // was sent, as the page's head does out of sight above a phone's keyboard.
@@ -176,6 +182,8 @@ export function Composer({
   // a way to choose it.
   after: AfterSending;
   setAfter: (after: AfterSending) => void;
+  // Where finishing the thread goes, which moving on after sending goes to.
+  finishTo: FinishDestination;
   // What the thread page that opened this one after sending sent, which it
   // says beside Send, where its own would be.
   arrived: string | undefined;
@@ -321,8 +329,11 @@ export function Composer({
       // The write states the draft's revision, which it ends, keeping the
       // write's request id: the save waiting is cancelled, since what it would
       // save is being sent.
-      const outcome = await writer.write(content, hold.newest, (requestId) =>
-        holder.forSend(requestId),
+      const outcome = await writer.write(
+        content,
+        hold.newest,
+        (requestId) => holder.forSend(requestId),
+        beforeSending,
       );
       if ("failed" in outcome) {
         expireRefused(files, outcome.failed, sentFiles);
@@ -455,6 +466,7 @@ export function Composer({
   const afterOption = (
     <AfterSendingOption
       value={after}
+      to={finishTo}
       onChange={setAfter}
       disabled={moving}
       hadFocus={afterHadFocus}

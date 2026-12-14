@@ -79,7 +79,8 @@ import {
   offersMarks,
 } from "./Messages.tsx";
 import { actOn } from "../list/actions.ts";
-import { returnToList, useLeaving } from "./leaving.ts";
+import { useFinishing } from "./finishing.ts";
+import { useLeaving } from "./leaving.ts";
 import { useReplacementStaging, useStaged } from "./replacement.ts";
 import { useSeen } from "./seen.ts";
 import { ThreadBar } from "./ThreadBar.tsx";
@@ -226,6 +227,8 @@ function ThreadPage({
   const writer = useWriter(target, written);
   // What follows a message the server accepts.
   const [after, setAfter] = useAfterSending();
+  // Where finishing the thread goes (finishing.ts).
+  const [finishTo] = useFinishing();
   const unread = useAction();
   const archive = useAction();
   const marking = useAction();
@@ -319,21 +322,20 @@ function ThreadPage({
     return earliest !== undefined && earliest.seq <= seq ? answerFirst(earliest.number) : undefined;
   };
 
-  // Marking unread from a message returns to the list, and archiving all of
-  // the thread goes where Auto-advance says, as email does, so the page does
-  // not read the thread again at once; the page they leave is replaced, so
-  // going back does not either. One that lands after the operator moved on to
-  // another page leaves them there. Archiving through a message stays on the
-  // page. Going to the list goes to it as it stands once the change lands
-  // (returnToList), which side by side the list beside the thread may have
-  // changed meanwhile.
+  // Marking unread from a message, archiving all of the thread, and archiving
+  // through its latest message, which archives all of it, finish the thread:
+  // the page goes where finishing goes, as email does, so the page does not
+  // read the thread again at once; the page they leave is replaced, so going
+  // back does not either (useLeaving's finish). One that lands after the
+  // operator moved on to another page leaves them there. Archiving through an
+  // earlier message stays on the page.
   const stillOpen = useStillOpen();
   // The message the latest mark from a message was made from, and the mark.
   const [markedFrom, setMarkedFrom] = useState<{ seq: number; mark: "unread" | "archive" }>();
   const leaveWith = async (
     action: ReturnType<typeof useAction>,
     change: (csrf: string | undefined) => Promise<unknown>,
-    onward: () => void = returnToList,
+    onward: () => void,
   ) => {
     const done = await action.run(change);
     if (done !== undefined && stillOpen()) {
@@ -359,12 +361,15 @@ function ThreadPage({
   // Reading's stop, for the page leaving a thread it archived, set once
   // reading is.
   const stopReading = useRef(() => {});
+  // While messages wait after the point, Archive all archives through it, and
+  // so does archiving through it.
+  const finishesThrough =
+    hold.point !== undefined && hold.held > 0 ? hold.point : data.thread.last_seq;
   // Thread above and Thread below, Archive all and a send's way on
   // (useLeaving).
   const ways = useLeaving({
     target,
-    // While messages wait after the point, Archive all archives through it.
-    last: hold.point !== undefined && hold.held > 0 ? hold.point : data.thread.last_seq,
+    last: finishesThrough,
     later: hold.held === 0 && data.later,
     loadFailure: loaded.failure,
     show,
@@ -377,16 +382,23 @@ function ThreadPage({
     stopReading: () => stopReading.current(),
     showArchived: refresh,
     stillOpen,
+    to: finishTo,
     sendPending: writer.pending,
     after,
   });
   const { busy, archiveAll, openNeighbor, onwardFailure: failedOnward } = ways;
-  // Archiving through a message stays on the page, where the messages
-  // archived fold away, and focus moves to the fold.
+  // Archiving through an earlier message stays on the page, where the
+  // messages archived fold away, and focus moves to the fold. Through the
+  // latest, it finishes the thread.
   const fold = useRef<HTMLButtonElement>(null);
   const [toFold, setToFold] = useState(false);
   const archiveThrough = async (message: Message) => {
     setMarkedFrom({ seq: message.seq, mark: "archive" });
+    if (message.seq >= finishesThrough) {
+      ways.clearFailure();
+      await leaveWith(archive, (csrf) => archiveAndRead(csrf, message.seq), ways.finish);
+      return;
+    }
     const done = await archive.run((csrf) => archiveAndRead(csrf, message.seq));
     if (done !== undefined) {
       setUnfolded(false);
@@ -622,11 +634,15 @@ function ThreadPage({
     unreadHeld.current = true;
     reading.stop();
     setMarkedFrom({ seq: message.seq, mark: "unread" });
-    void leaveWith(unread, (csrf) =>
-      request<ParticipantsResult>("POST", threadPath(target.id, "/unread"), {
-        csrf,
-        body: { from: message.seq } satisfies UnreadInput,
-      }),
+    ways.clearFailure();
+    void leaveWith(
+      unread,
+      (csrf) =>
+        request<ParticipantsResult>("POST", threadPath(target.id, "/unread"), {
+          csrf,
+          body: { from: message.seq } satisfies UnreadInput,
+        }),
+      ways.finish,
     );
   };
   // U marks the thread unread from the message that holds focus; with none,
@@ -720,6 +736,8 @@ function ThreadPage({
       edit,
       markUnread,
       archiveThrough: (message) => void archiveThrough(message),
+      finishTo,
+      finishesThrough,
       archiveHint: (message) => archiveHint(message.seq),
       archivedThrough,
       markingHeld: leaving,
@@ -895,6 +913,8 @@ function ThreadPage({
         onDictating={setDictating}
         after={after}
         setAfter={setAfter}
+        finishTo={finishTo}
+        beforeSending={ways.beforeSending}
         onward={ways.sentOnward}
         moving={ways.moving}
         onwardFailure={failedOnward && failedWords(failedOnward.action, failedOnward.failure)}
@@ -914,6 +934,7 @@ function ThreadPage({
         leaving={leaving}
         asksOpen={archiveWaits}
         openNeighbor={(direction) => void openNeighbor(direction)}
+        finishTo={finishTo}
         onArchive={pressArchive}
         whyAsked={archiveAsked}
         bar={bar}

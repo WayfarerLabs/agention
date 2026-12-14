@@ -2,6 +2,7 @@ import type { ThreadsView } from "@wayfarerlabs/agention-api";
 import { type RefObject, useEffect, useId, useState } from "react";
 import { ActionBar, BarButton, BarCaption, BarLink, BarSlots } from "../../action-bar.tsx";
 import { listHref } from "../../router.tsx";
+import { type FinishDestination, finishArrow, finishPlace } from "./finishing.ts";
 
 // The root's property holding how tall the thread's bar is, which the
 // composer's Send row stands above and the page's scroll padding keeps
@@ -22,17 +23,20 @@ const sayAgainAfter = 100;
 // left it (origin), and Above and Below, the threads beside it in that list,
 // held back while the page is busy leaving; and Archive all, at its end,
 // disabled while the page is leaving, whose press the page decides
-// (onArchive), as it does e's. While an ask is open to the operator
-// (asksOpen) Archive all waits: it is unavailable, though it keeps focus, and
-// once the operator has asked why, as whyAsked counts, the bar's caption says
-// so, and its status region announces it on each asking. bar is the page's
-// hold on it, since it floats over the messages, hiding what it covers.
+// (onArchive), as it does e's, and which then goes where finishing a thread
+// goes (finishTo), as its arrow, its name, and its tooltip say. While an ask
+// is open to the operator (asksOpen) Archive all waits: it is unavailable,
+// though it keeps focus, and once the operator has asked why, as whyAsked
+// counts, the bar's caption says so, and its status region announces it on
+// each asking. bar is the page's hold on it, since it floats over the
+// messages, hiding what it covers.
 export function ThreadBar({
   origin,
   busy,
   leaving,
   asksOpen,
   openNeighbor,
+  finishTo,
   onArchive,
   whyAsked,
   bar,
@@ -42,6 +46,7 @@ export function ThreadBar({
   leaving: boolean;
   asksOpen: boolean;
   openNeighbor: (direction: "above" | "below") => void;
+  finishTo: FinishDestination;
   onArchive: () => void;
   whyAsked: number;
   bar: RefObject<HTMLElement | null>;
@@ -92,7 +97,9 @@ export function ThreadBar({
         />
         <BarButton
           icon="archive"
+          then={finishArrow[finishTo]}
           label="Archive all"
+          name={`Archive all, then ${finishPlace[finishTo]}`}
           trailing
           disabled={leaving}
           waitsOn={asksOpen ? why : undefined}

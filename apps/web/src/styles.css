@@ -820,12 +820,10 @@ legend {
   outline-offset: 2px;
 }
 
-.pick-list:has(select:disabled),
 .icon-checkbox:has(input:disabled) {
   opacity: 0.6;
 }
 
-.pick-list :disabled,
 .icon-checkbox :disabled {
   cursor: default;
 }
@@ -1858,6 +1856,13 @@ a.bar-button {
   height: 1.25rem;
 }
 
+/* A button that takes the page somewhere once done shows that way's arrow
+   beside its own icon. */
+.bar-button .bar-icons {
+  display: flex;
+  align-items: center;
+}
+
 .bar-button:not(:disabled, [aria-disabled="true"]):hover {
   background: var(--color-surface-2);
 }
@@ -2459,11 +2464,11 @@ button.fold-toggle[aria-expanded="false"] > .icon {
   margin: 0;
 }
 
-/* After sending: where a send goes, a pick list, and whether it archives
-   the thread first, a checkbox, close together as one pair, their icons
-   alone so the row holds on one line at a phone's width. Past a phone's
-   width, as for dictation's words, it says what the pair is for, and each
-   shows a word or two. */
+/* After sending: whether a send moves on, and whether it archives the
+   thread first, two checkboxes close together as one pair, their icons alone
+   so the row holds on one line at a phone's width. Past a phone's width, as
+   for dictation's words, it says what the pair is for, and each shows a
+   word. */
 .after-sending {
   display: flex;
   flex: none;
@@ -2748,6 +2753,13 @@ button.copy-button:hover {
 
 .options-menu button.destructive {
   color: var(--color-danger);
+}
+
+/* An item that takes the page somewhere once done ends with that way's
+   arrow. */
+.options-menu .menu-then .icon {
+  margin-left: var(--space-1);
+  vertical-align: middle;
 }
 
 .options-menu .hint {

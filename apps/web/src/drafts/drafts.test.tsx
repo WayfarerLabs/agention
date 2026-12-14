@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-libra
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { changeLanded } from "../api.ts";
 import { ask, copyNow, failure, keepAs, message, settle } from "../test-support.tsx";
-import { afterSendingChoice } from "../views/thread/AfterSending.tsx";
+import { moveOnChoice } from "../views/thread/finishing.ts";
 import { textBox, ThreadPageTest, written } from "../views/thread/thread-test-support.tsx";
 import { readCopy, threadKey } from "./device.ts";
 import { copyDelay } from "./holder.ts";
@@ -284,7 +284,7 @@ describe("sending and discarding", () => {
       }),
     );
     // Sending goes back to the list, so the page goes as the send lands.
-    window.localStorage.setItem(afterSendingChoice, "list");
+    window.localStorage.setItem(moveOnChoice, "true");
     const state = await page.openWith([message(1)]);
     page.serveWrites(state);
     fireEvent.click(within(composer()).getByRole("button", { name: "Send" }));

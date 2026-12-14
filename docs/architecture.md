@@ -1602,10 +1602,13 @@ too, 10 the oldest.
   messages, so a request stating version 10 is answered without test threads, never meets a `test`
   mark or author, and finds no `scheduleTest`. Version 12 added the audit log's OTLP sink, whose row
   `listAuditSinks` leaves out of an answer to an earlier version, and each sink failure's
-  `error_class` and `error_status`, which its `olderAnswer` leaves out, and two request fields,
-  which the store refuses from a request stating an earlier version rather than ignore them as its
-  server would: `except` on acting on every thread that matches, and `started_since` on the thread
-  list.
+  `error_class` and `error_status`, which its `olderAnswer` leaves out, and request fields, which
+  the store refuses from a request stating an earlier version rather than ignore them as its server
+  would: `except` on acting on every thread that matches, `started_since` on the thread list, and
+  `folds` and `folds_except` on finding the threads above and below one. Version 12 also places the
+  groups of a thread those leave out though the filters would, as the list placed them while it kept
+  the thread; the store answers a request stating an earlier version with them placed by the threads
+  the list keeps, as that version answered.
 - **Refusals.** A request stating a version above the server's or below its oldest is refused as
   `unsupported_version`, status 400, before its body is read or the call's own authentication,
   naming the versions the server serves, never its release. Before refusing, the server reads only
@@ -3003,9 +3006,13 @@ notification opened in a window already open, records the thread list the operat
 `src/opening-threads.tsx` says; Thread above and below carry the list they searched
 (`src/views/thread/leaving.ts`), which is that same list. A thread opened by its address, or in a
 new window, has no list to carry. The open thread's row is `aria-current="page"`, and opening it
-again moves focus into the thread's pane. The page keeps one title and one level-one heading, the
-thread's while one is open, and a change that leaves a thread, such as Archive all or a send that
-goes back to the list, returns to the list as it stands once the change lands.
+again moves focus into the thread's pane. As the open thread changes, the list scrolls its row into
+view, no further than it takes and leaving focus where it is (`src/views/list/follow-open.ts`). A
+thread the thread page found in this list, as Thread above and below record with the session they
+found it in, loads first when the list has not loaded its row: the flat list's next pages, or that
+session's, a few at most; a row folded away stays so. The page keeps one title and one level-one
+heading, the thread's while one is open, and a change that leaves a thread, such as Archive all or a
+send that goes back to the list, returns to the list as it stands once the change lands.
 
 Both bars at the foot of a pane, the list's and the thread page's
 (`src/views/thread/ThreadBar.tsx`), are one component (`src/action-bar.tsx`, whose header comment
@@ -3026,10 +3033,12 @@ banner, so the headers in it stick at its top.
 
 ### Leaving a thread
 
-A thread page's ways on are Thread above and Thread below, Archive all as Auto-advance says, and a
-send as After sending says. They are in `src/views/thread/leaving.ts`, whose comments follow each
-step by step and give the one rule that keeps them from crossing; [A thread](web-ui.md#a-thread)
-describes them for the operator.
+A thread page's ways on are Thread above and Thread below; finishing the thread, which Archive all,
+Mark unread from here, and Archive through here on the latest message do, going where the device's
+one choice of where finishing goes says (`src/views/thread/finishing.ts`); and a send, which moves
+on there or stays as After sending's Move on says. They are in `src/views/thread/leaving.ts`, whose
+comments follow each step by step and give the one rule that keeps them from crossing;
+[A thread](web-ui.md#a-thread) describes them for the operator.
 
 - **The neighbor** is the row just above or below the thread in the list it returns to, as that list
   stands when the operator asks: the list its history entry names, or the list with no filters for a
@@ -3039,15 +3048,40 @@ describes them for the operator.
   `src/store/thread-lists.ts`), ranking the list once, as the list's pages rank it, grouping
   included, with the thread kept at its own place though the filters would leave it out, as they do
   a thread just archived or read out of a list kept to the unread, and answering the rows on either
-  side. A kept thread stands within its own group, and the groups stay where the list shows them, so
-  it never moves one; only a group it alone would hold takes its place from it. The request costs
-  about what one page of the list does.
-- **Asking.** The page asks on each press, and Archive all asks once the archive has landed, so
-  archiving never waits on the list. Should the operator change the list while the server answers,
-  the page asks again in the list as it then stands; should the list change three times running, it
-  stays and says so.
+  side. A kept thread places its groups as they stood while the list kept it, so the rows around it
+  are those the operator saw (see Placement). The request costs about what one page of the list
+  does.
+- **Folds.** A grouped list skips what a folded header holds, and folds are the device's alone, so
+  the page sends the folds it keeps for the view's grouping with each request
+  (`src/views/list/group-headers.ts`): whether every header is folded, and the names of the headers
+  that differ, as it keeps them, up to a length that keeps the request's head small, those flipped
+  last kept first. The server (`src/store/thread-folds.ts`) builds each header's name from each row
+  and leaves out the threads under a folded header it would draw, at any level, so a name no header
+  has matches nothing; the thread itself stays, so one folded away moves out to the nearest rows
+  shown either side. Which headers a grouping draws, a group's only while the list holds two or more
+  groups, a topic's only while its session holds two or more topics, and a session's under an agent
+  only while that agent has two or more sessions, is one table in `packages/api`
+  (`group-headers.ts`) that the list and the server both read. The headers' names are built there
+  too, for the list; the server rebuilds them in SQL for each row, which its tests check against
+  those builders. Both are part of the general API's contract. Nothing about folds is stored on the
+  server.
+- **Placement.** A kept thread places its groups as they stood while the list kept it from general
+  API version 12, which the web UI speaks; an earlier version is answered as it was, its groups
+  placed by the threads the list keeps.
+- **Asking.** The page asks on each press, and finishing asks once the change that finished the
+  thread has landed, so it never waits on the list. A send that moves on to the thread above or
+  below asks before the message goes, since the message can move the thread in the list's order,
+  holding the send meanwhile, and goes to that answer once it lands; should asking fail, or the list
+  or its folds change while the message is on its way, it asks again once it lands. Should the
+  operator change the list while the server answers, the page asks again in the list as it then
+  stands; should the list change three times running, it stays and says so.
 - **History.** The buttons push the thread found as a new history entry, carrying on the list it was
-  found in; Archive all replaces the archived thread's entry, so Back does not return to it.
+  found in, and so does a send moving on to the thread above or below, which leaves its thread as it
+  was. A finish that archives or marks the thread unread replaces the thread's entry, so Back does
+  not return to it, and going back to the list because the setting says List replaces it whatever
+  led there (`returnToList`). At the end of the list that way, the list takes the place of the
+  thread found: pushed after a button or a plain send, replacing the entry after a finish that
+  archived or marked the thread unread.
 - **A send that archives** goes by Archive all's own path first, without the page's check for asks
   open to the operator, since the message may have answered them, so the server's refusal, naming
   the ask, shows instead and the page stays.
@@ -3467,10 +3501,15 @@ the notifications it showed, thread numbers and sequences for a day, so a late n
 closed and an older one never replaces a newer ([Closing notifications](#closing-notifications));
 signing out leaves them, since they name nothing but threads the device was already notified of.
 
-- **Choices:** whether the shortcuts are on (`src/keyboard.tsx`); Auto-advance (`useAutoAdvance` in
-  `src/views/thread/neighbor-thread.ts`); and After sending's two choices (`useAfterSending` in
-  `src/views/thread/AfterSending.tsx`), where, without a destination kept, the choice an earlier
-  release kept, going back or staying, stands in its place.
+- **Choices:** whether the shortcuts are on (`src/keyboard.tsx`); where finishing a thread goes
+  (`useFinishing` in `src/views/thread/finishing.ts`); and After sending's two choices, Move on and
+  Archive after sending (`useAfterSending` in `src/views/thread/AfterSending.tsx`). While this
+  device keeps neither choice of where finishing goes nor Move on, the page seeds both as it starts
+  (`seedFinishing`, called in `src/main.tsx` before anything keeps a key): where finishing goes is
+  Auto-advance's, which earlier releases took to be the thread above unless chosen otherwise, so
+  above on a device holding any key of the web UI and the list on one new to it; Move on is off only
+  where After sending, or before it the choice to go back, stayed. The earlier choices stay kept, so
+  an earlier release run again finds them.
 - **Folds:** the thread list's headers, under a key for each way of grouping, and the sessions
   view's groups and agents, each under a key of its own across its groupings. A group's fold is kept
   by the group's id, and an agent's under a group by the group's id and the agent's name, and by its

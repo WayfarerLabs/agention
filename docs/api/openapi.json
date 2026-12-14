@@ -1776,7 +1776,7 @@
     "/api/t/{id}/neighbors": {
       "get": {
         "operationId": "apiFindThreadNeighbors",
-        "summary": "Find the threads just above and below a thread in the thread list, filtered, sorted and grouped, with the thread at its own place though the filters would leave it out",
+        "summary": "Find the threads just above and below a thread in the thread list, filtered, sorted and grouped, with the thread at its own place though the filters would leave it out, skipping the groups a device folds",
         "tags": [
           "api"
         ],
@@ -2106,6 +2106,37 @@
                 "agent"
               ]
             }
+          },
+          {
+            "name": "folds",
+            "in": "query",
+            "required": false,
+            "description": "New in version 12 of the general API. The state every header of a grouped list takes but those folds_except names; absent, unfolded. The threads under a folded header, at any level, are skipped. A header folds only where the list draws it: by session group, a group's while the list holds two or more groups, no group among them; by topic, a topic's while its session holds two or more topics, no topic among them; by agent, a session's while its agent has two or more sessions; and every other header always. A list with no grouping has no headers.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "unfolded",
+                "folded"
+              ]
+            }
+          },
+          {
+            "name": "folds_except",
+            "in": "query",
+            "required": false,
+            "description": "New in version 12 of the general API. The headers that take the other state than folds, each named by what it heads: group:<id> for a session group, or group:none for no group; agent:<agent>; session:<agent>/<session>; and topic:<agent>/<session>:<topic>, with nothing after the colon for no topic. A name no header has names nothing.",
+            "schema": {
+              "minItems": 1,
+              "maxItems": 500,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              }
+            },
+            "style": "form",
+            "explode": true
           }
         ],
         "responses": {

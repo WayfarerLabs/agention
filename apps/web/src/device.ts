@@ -147,6 +147,19 @@ function changeFolds(key: string, next: (folds: FoldRecord) => FoldRecord): void
   }
 }
 
+// foldsKeptUnder gives the folds kept under a key as the page holds them now,
+// whether or not anything on the page shows them: every header's state, and
+// the names that differ from it, in the order they were kept: a header the
+// operator flips on its own comes last, and those Fold all or Unfold all kept
+// as they were come in the tree's order.
+export function foldsKeptUnder(key: string): {
+  folded: boolean;
+  except: readonly string[];
+} {
+  const { all, except } = keptFolds.get(key)?.folds ?? readFolds(key);
+  return { folded: all === "folded", except: [...except] };
+}
+
 const isFolded = ({ all, except }: FoldRecord, name: string) =>
   (all === "folded") !== except.has(name);
 

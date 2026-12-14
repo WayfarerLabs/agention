@@ -83,7 +83,25 @@ test("a key created in Settings shows its secret once, reads within its scope, a
   await section().getByRole("button", { name: "Copy" }).click();
   await expect(section().getByRole("status")).toBeVisible();
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(secret);
-  expect(await page.evaluate(() => [localStorage.length, sessionStorage.length])).toEqual([0, 0]);
+  // The browser's storage keeps no copy of it: the key flow writes nothing
+  // there, which holds only the two choices the page seeds as it starts, of
+  // where finishing a thread goes and whether a send moves on.
+  expect(await page.evaluate(() => Object.keys(localStorage).sort())).toEqual([
+    "agention.move-on-after-sending",
+    "agention.when-finished-go-to",
+  ]);
+  expect(
+    await page.evaluate(
+      (shown) =>
+        [localStorage, sessionStorage].flatMap((storage) =>
+          Object.keys(storage).filter(
+            (key) => key.includes(shown) || (storage.getItem(key) ?? "").includes(shown),
+          ),
+        ),
+      secret,
+    ),
+  ).toEqual([]);
+  expect(await page.evaluate(() => sessionStorage.length)).toBe(0);
   expect(page.url()).not.toContain(secret);
 
   // Dismissed, the secret is gone from the page, and focus is on the new key.

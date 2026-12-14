@@ -21,9 +21,8 @@ import {
   threadAnswer,
   threadSummary,
 } from "../../test-support.tsx";
-import { afterSendingChoice } from "./AfterSending.tsx";
 import { mine } from "./Messages.tsx";
-import { autoAdvanceChoice } from "./neighbor-thread.ts";
+import { finishedChoice, moveOnChoice } from "./finishing.ts";
 
 // The thread the page serves, thread 41, as though other sessions' threads
 // came first, so its number differs from its number within the session.
@@ -99,8 +98,14 @@ export function optionsMenu(seq: number): HTMLElement {
   return menu;
 }
 
+// The names of the controls that finish a thread, which go on to say where
+// they go once done, as "Archive all, then the list" does.
+export const archiveAllName = /^Archive all(,|$)/;
+export const markUnreadName = /^Mark unread from here(,|$)/;
+export const archiveThroughName = /^Archive through here(,|$)/;
+
 // option finds an option of a message, opening its menu.
-export const option = (seq: number, name: string) =>
+export const option = (seq: number, name: string | RegExp) =>
   within(optionsMenu(seq)).getByRole<HTMLButtonElement>("button", { name });
 
 // optionNames lists the options of a message, opening its menu.
@@ -120,13 +125,13 @@ export const shownMessages = (
 
 // ThreadPageTest serves one thread, builder/main #41, to the thread page,
 // which stays open after sending, to show what sending did, and goes back to
-// the list after archiving, unless a test chooses otherwise.
+// the list once finished, unless a test chooses otherwise.
 export class ThreadPageTest {
   readonly api = new FakeApi();
 
   constructor() {
-    window.localStorage.setItem(afterSendingChoice, "stay");
-    window.localStorage.setItem(autoAdvanceChoice, "list");
+    window.localStorage.setItem(moveOnChoice, "false");
+    window.localStorage.setItem(finishedChoice, "list");
   }
 
   // serve answers the thread's GET from state, paging the messages as the
