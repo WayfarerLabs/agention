@@ -53,6 +53,55 @@ function openingSpan(answer: ThreadGetResult, at: number | undefined): Span {
   return { start, end: end >= last ? "latest" : end };
 }
 
+// readSpan reads a thread's messages from start through through, or through
+// the latest when that comes first, at most requestLimit a request, with what
+// else the last request gave, and after, the last message read.
+//
+// Its messages are as they stood at one moment. Each request reads at its
+// own, so a span taking several reads them again whenever the thread's latest
+// moved between them, as by a message replacing one already read: every
+// change to a thread's messages is a message, so a latest that held still
+// means nothing in its messages changed. A thread that keeps moving through
+// rereadLimit more reads fails.
+export async function readSpan(
+  id: number,
+  start: number,
+  through: number,
+  signal?: AbortSignal,
+): Promise<{ answer: ThreadGetResult; messages: Message[]; after: number }> {
+  const path = threadPath(id);
+  // readOnce reads the span once, saying whether the thread's latest moved
+  // between its requests, which only ever raises it.
+  const readOnce = async () => {
+    const messages: Message[] = [];
+    let after = start - 1;
+    const readOn = async () => {
+      const limit = Math.min(requestLimit, through - after);
+      const answer = await request<ThreadGetResult>("GET", `${path}${query({ after, limit })}`, {
+        signal,
+      });
+      messages.push(...answer.messages);
+      after = messages.at(-1)?.seq ?? after;
+      return answer;
+    };
+    let answer = await readOn();
+    const first = answer.thread.last_seq;
+    while (answer.messages.length > 0 && after < Math.min(through, answer.thread.last_seq)) {
+      answer = await readOn();
+    }
+    return { answer, messages, after, moved: answer.thread.last_seq !== first };
+  };
+  let read = await readOnce();
+  for (let again = 0; read.moved && again < rereadLimit; again++) {
+    read = await readOnce();
+  }
+  if (read.moved) {
+    throw new PageFailure("The thread kept changing as it loaded.");
+  }
+  const { answer, messages, after } = read;
+  return { answer, messages, after };
+}
+
 export interface LoadedThread extends ThreadGetResult {
   // Whether messages come before or after the ones on screen.
   earlier: boolean;
@@ -66,14 +115,10 @@ export interface LoadedThread extends ThreadGetResult {
 // extends it to hold a message, such as an open ask, and says whether it had
 // to.
 //
-// A load shows its messages as they stood at one moment. Each request reads
-// at its own, so a span taking several reads them again whenever the
-// thread's latest moved between them, as by a message replacing one already
-// read: every change to a thread's messages is a message, so a latest that
-// held still means nothing in its messages changed. What else a load gives,
-// such as the marks, comes from its last request. A load whose thread keeps
-// moving through rereadLimit more reads fails, so the page keeps what it
-// showed, offering to try again, and a later refresh loads it afresh.
+// A load shows its messages as they stood at one moment (readSpan). What else
+// a load gives, such as the marks, comes from its last request. A load whose
+// thread keeps moving fails, so the page keeps what it showed, offering to
+// try again, and a later refresh loads it afresh.
 export function useThread(id: number, at: number | undefined) {
   const path = threadPath(id);
   const span = useRef<Span>(undefined);
@@ -90,36 +135,12 @@ export function useThread(id: number, at: number | undefined) {
       );
     }
     const { start, end } = span.current;
-    const through = end === "latest" ? Number.MAX_SAFE_INTEGER : end;
-    // readSpan reads the span once, saying whether the thread's latest moved
-    // between its requests, which only ever raises it.
-    const readSpan = async () => {
-      const messages: Message[] = [];
-      let after = start - 1;
-      const readOn = async () => {
-        const limit = Math.min(requestLimit, through - after);
-        const answer = await request<ThreadGetResult>("GET", `${path}${query({ after, limit })}`, {
-          signal,
-        });
-        messages.push(...answer.messages);
-        after = messages.at(-1)?.seq ?? after;
-        return answer;
-      };
-      let answer = await readOn();
-      const first = answer.thread.last_seq;
-      while (answer.messages.length > 0 && after < Math.min(through, answer.thread.last_seq)) {
-        answer = await readOn();
-      }
-      return { answer, messages, after, moved: answer.thread.last_seq !== first };
-    };
-    let read = await readSpan();
-    for (let again = 0; read.moved && again < rereadLimit; again++) {
-      read = await readSpan();
-    }
-    if (read.moved) {
-      throw new PageFailure("The thread kept changing as it loaded.");
-    }
-    const { answer, messages, after } = read;
+    const { answer, messages, after } = await readSpan(
+      id,
+      start,
+      end === "latest" ? Number.MAX_SAFE_INTEGER : end,
+      signal,
+    );
     latest.current = Math.max(latest.current, answer.thread.last_seq);
     return { ...answer, messages, earlier: start > 1, later: after < answer.thread.last_seq };
   });
