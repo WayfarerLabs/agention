@@ -79,11 +79,11 @@ and Settings accept exactly the same values.
 **Files keep everything by default.** `--audit-keep-days` gains 0, keeping every renamed file, as
 `--audit-retention-days 0` keeps every event, and left out it now means 0
 ([decision Q3](#q3-files-keep-every-file-with-0)). A number still keeps only the newest that many.
-`defaultKeepDays` becomes 0 (`S/audit/sinks/file.ts:44`). **0 needs a guard:** `#prune` removes
-every renamed file past the first `keepDays` with `rotated.slice(this.#keepDays)`
-(`S/audit/sinks/file.ts:252-261`, the slice at `:258`), so with 0 as it stands it would remove every
-one; `#prune` must return before it lists the directory when the files kept are 0. The option still
-needs `--audit-dir`.
+`defaultKeepDays` (`S/audit/sinks/file.ts:44`) gives way to `auditKeepDays.default`, 0, in
+`A/audit.ts`. **0 needs a guard:** `#prune` removes every renamed file past the first `keepDays`
+with `rotated.slice(this.#keepDays)` (`S/audit/sinks/file.ts:252-261`, the slice at `:258`), so with
+0 as it stands it would remove every one; `#prune` must return before it lists the directory when
+the files kept are 0. The option still needs `--audit-dir`.
 
 **An option is read as given.** `auditFlags` stops filling in the defaults
 (`S/audit/serve-options.ts:82`, `:85`): `AuditOptions` carries `retentionDays` and `file.keepDays`
@@ -370,7 +370,7 @@ at the command line.
 
 ### Dismissed in this browser
 
-The dismissal is this browser's, as the operator's ask 17 is assumed
+The dismissal is this browser's, as the operator's ask 17 answered
 ([decision Q6](#q6-dismissed-in-this-browser-per-window)):
 
 - **Dismiss** keeps the database's window in effect, its `retention_days.value`, under one key of
@@ -595,7 +595,8 @@ session, so a signed request is refused both operations as `not_found`, recordin
   Settings shows each one's state and the options that set one up, as the operator ruled on
   2026-12-14.
 - A file sink on by default, which the operator did not pick.
-- A dismissal kept on the server for every browser, which ask 17's assumed answer leaves out.
+- A dismissal kept on the server for every browser, which ask 17's answer, "This browser", leaves
+  out.
 
 ## Decisions
 
@@ -641,7 +642,7 @@ waits for.
 
 ### Q6. Dismissed in this browser, per window
 
-The operator's ask 17, assumed as "This browser": the dismissal is kept in the browser's storage,
+The operator's ask 17, answered "This browser": the dismissal is kept in the browser's storage,
 under the window it was dismissed under. Considered: kept on the server per operator, which follows
 the operator to every device but costs a table, an operation, and its audit event; keyed to the
 oldest event, which shows it again every 10 minutes; and kept for good, which hides a shorter window
@@ -690,12 +691,12 @@ it while stdout or OTLP is set up, which no sink makes safe.
 ### Q11. The warning's record, kept by the prune
 
 The operator's ask 8, "Never delete without 5 days' warning", leaves where the warning's time is
-kept to the design. Taken: in `audit_settings`, written only by the prune, keyed to the window, and
-cleared when the warning stops ([The 5 days' wait](#the-5-days-wait)). Considered: the time the
-warning would have started, the oldest event's due time less 5 days, computed with no record, which
-on an upgrade lies in the past and so gives no wait; a record written by the reads, which would make
-reading the log write (review check A18) and start the wait only once someone looked; a record kept
-for good once written, which lets a shorter window, or a sink forgotten later, remove at once under
-an older warning's 5 days; and the browser's dismissal, which is per browser and cannot gate the
-server. The operator's other options, keeping 365 for servers whose log began before the change, and
-applying 30 at once with a release note, were not picked.
+kept to the design. Taken: in `audit_settings`, written by the prune, keyed to the window, and
+cleared when the warning stops or a save changes the window ([The 5 days' wait](#the-5-days-wait)).
+Considered: the time the warning would have started, the oldest event's due time less 5 days,
+computed with no record, which on an upgrade lies in the past and so gives no wait; a record written
+by the reads, which would make reading the log write (review check A18) and start the wait only once
+someone looked; a record kept for good once written, which lets a shorter window, or a sink
+forgotten later, remove at once under an older warning's 5 days; and the browser's dismissal, which
+is per browser and cannot gate the server. The operator's other options, keeping 365 for servers
+whose log began before the change, and applying 30 at once with a release note, were not picked.
