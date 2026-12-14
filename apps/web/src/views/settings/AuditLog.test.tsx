@@ -530,18 +530,29 @@ describe("the audit log's retention in Settings", () => {
       expect(within(retention()).queryByRole("status")).toBeNull();
     });
 
-    it("asks before restoring a shorter default, focus going to Save once its own button goes", async () => {
+    it("asks before restoring a shorter default, focus going to Save, which stays once its own button goes", async () => {
       await openWith({ ...noAuditWarning, retention_days: { value: 400, source: "settings" } });
       serveSave();
-      // Once saved, the settings read show the default in effect.
-      api.on("GET", "/audit/settings", { body: noAuditWarning });
       await ask("Use the default");
+      // Once saved, the settings read show the default in effect, which takes
+      // Use the default away; the read is held until the question has gone.
+      let release = () => {};
+      const reading = new Promise<void>((resolve) => (release = resolve));
+      api.on("GET", "/audit/settings", async () => {
+        await reading;
+        return { body: noAuditWarning };
+      });
       fireEvent.click(button("Shorten retention"));
       await waitFor(() => expect(question()).toBeNull());
       expect(sent()).toEqual([
         { retention_days: null },
         { retention_days: null, confirm_removal: true },
       ]);
+      expect(document.activeElement).toBe(button("Save"));
+      release();
+      await waitFor(() =>
+        expect(within(retention()).queryByRole("button", { name: "Use the default" })).toBeNull(),
+      );
       expect(document.activeElement).toBe(button("Save"));
     });
 
@@ -669,6 +680,31 @@ describe("the audit log's retention in Settings", () => {
       await waitFor(() => expect(button("Save")).toHaveProperty("disabled", false));
       expect(document.activeElement).toBe(button("Save"));
       expect(sent()).toEqual([{ retention_days: 10 }]);
+    });
+
+    it("waits for a confirmed save in flight before closing the question for a sign-in no longer recent", async () => {
+      installPasskeys({ id: "laptop", rawId: "laptop", type: "public-key", response: {} });
+      await openWith(noAuditWarning);
+      let release = () => {};
+      const held = new Promise<void>((resolve) => (release = resolve));
+      serveConfirmed(async () => {
+        await held;
+        return { body: shortened };
+      });
+      fireEvent.change(field(days) as HTMLElement, { target: { value: "10" } });
+      await ask();
+      fireEvent.click(button("Shorten retention"));
+      await waitFor(() => expect(sent()).toHaveLength(2));
+      api.on("GET", "/passkeys", { body: { passkeys: [], recent: false } });
+      const reads = api.callsTo("GET", "/passkeys").length;
+      fireEvent.focus(window);
+      // The offer to sign in again shows once the read finds the sign-in old.
+      await waitFor(() => expect(retention().querySelector(".recent-sign-in")).not.toBeNull());
+      expect(api.callsTo("GET", "/passkeys").length).toBeGreaterThan(reads);
+      expect(question()).not.toBeNull();
+      release();
+      await waitFor(() => expect(question()).toBeNull());
+      expect(within(retention()).getByRole("status").textContent).not.toBe("");
     });
 
     it("leaves focus where the operator put it while the confirmed save was in flight", async () => {

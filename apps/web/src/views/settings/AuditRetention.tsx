@@ -90,15 +90,17 @@ export function AuditRetention({
   const [problem, setProblem] = useState<string>();
   const [status, setStatus] = useState("");
   const [asking, setAsking] = useState<Asking>();
-  // Once the question is answered, focus returns to the button it came
-  // from, or to Save when a save took that button away, as one restoring the
-  // default does, or, closed for want of a recent sign-in, to the offer to
-  // sign in again. It moves only from where the question left it, never from
+  // Once the question is answered, focus goes to Save after a confirmed
+  // save, since one restoring the default takes its own button away once the
+  // settings are read again; to the button the question came from when it is
+  // cancelled; and, closed for want of a recent sign-in, to the offer to sign
+  // in again. It moves only from where the question left it, never from
   // where the operator has put it since.
   const answered = useRef<AuditSettingsInput>(undefined);
   useLayoutEffect(() => {
     if (asking === undefined && answered.current !== undefined) {
-      const opener = restoring(answered.current) ? defaultButton : saveButton;
+      const { confirm_removal: confirmed } = answered.current;
+      const opener = confirmed !== true && restoring(answered.current) ? defaultButton : saveButton;
       const target = recent ? (opener.current ?? saveButton.current) : signInAgain.current;
       if (focusLeftWith()) {
         target?.focus();
@@ -118,9 +120,10 @@ export function AuditRetention({
     }
   };
   // A question open once the sign-in is no longer recent closes, as one
-  // whose confirmed save failed for it does, so nothing offers to confirm
-  // what the server would refuse, and Save, under the offer to sign in
-  // again, is there for it to unlock.
+  // whose confirmed save failed for it does, waiting for a confirmed save in
+  // flight to land. It closes rather than disabling its
+  // confirmation, as ConfirmButton's would be, so Save is mounted for Sign in
+  // again to focus, and the count it named, stale by then, is not offered.
   useLayoutEffect(() => {
     if (!recent && asking !== undefined && !save.pending) {
       answer(asking.body);
