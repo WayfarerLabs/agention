@@ -383,14 +383,15 @@ export async function withinTheScreen(shown: Locator): Promise<void> {
     .toBe(true);
 }
 
-// totalAtRight checks that how many threads the filters keep shows at the
-// right end of a row, level with what else it holds, given anything.
+// totalAtRight checks that how many threads the filters keep, followed by
+// how many are shown while that differs, shows at the right end of a row,
+// level with what else it holds, given anything.
 export async function totalAtRight(row: Locator, level?: Locator): Promise<void> {
   const total = row.locator(".list-total");
   await base.expect(total).toBeVisible();
   await base.expect(total).not.toBeEmpty();
   const [shown, around, beside] = await Promise.all([
-    total.boundingBox(),
+    row.locator(".list-total, .list-shown").last().boundingBox(),
     row.boundingBox(),
     level?.boundingBox(),
   ]);

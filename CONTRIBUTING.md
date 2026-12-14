@@ -359,8 +359,10 @@ a field added while an older version is still served is left out of an answer to
 that version, which the operation answering it declares as its `olderAnswer`
 (`apps/server/src/http/operations.ts`), naming the version that added the field. Rows added rather
 than fields, as test threads are, the store leaves out instead, keyed on the version
-`generalApiAddedIn` (`packages/api/src/general-api.ts`) names. A change to who may call an operation
-is not a change to the contract: it is a change to the authorization policy
+`generalApiAddedIn` (`packages/api/src/general-api.ts`) names; and a field added to a request, as
+`except` on acting on every thread that matches is, the store refuses from a request stating an
+older version, keyed the same way, since a server of that version would ignore it. A change to who
+may call an operation is not a change to the contract: it is a change to the authorization policy
 (`apps/server/src/policy.ts`), which no operation's declaration or the OpenAPI document carries.
 
 ### The agent API

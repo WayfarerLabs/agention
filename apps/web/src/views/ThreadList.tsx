@@ -363,21 +363,34 @@ function ListBody({
   // unfolded and near the screen beside it.
   const grouped = view.group !== undefined;
   const { sideBySide, hidden } = useContext(ListPlace);
-  const sessions = useSessionPages(view);
+  // While the whole list is selected, every load marks the threads started
+  // since it was (useSelection), which the selection then leaves out.
+  const startedSince = useRef<string>(undefined);
+  const sessions = useSessionPages(view, startedSince);
   const { reloadNear } = sessions;
-  const pages = usePages<ListedThread, Omit<ThreadListAnswer, "threads" | "next">>(
-    (cursor, signal) =>
-      Promise.all([
+  const pages = usePages<
+    ListedThread,
+    Omit<ThreadListAnswer, "threads" | "next"> & { since: string | undefined }
+  >(
+    (cursor, signal) => {
+      const since = startedSince.current;
+      return Promise.all([
         request<ThreadListAnswer>(
           "GET",
-          `/threads${query({ ...queryOf(view), cursor, ...(grouped ? { limit: 1 } : {}) })}`,
+          `/threads${query({
+            ...queryOf(view),
+            cursor,
+            started_since: since,
+            ...(grouped ? { limit: 1 } : {}),
+          })}`,
           { signal },
         ),
         // reloadNear gives up quietly once a newer load stops it, which
         // would leave the roll-ups alone to answer; the flat list's own
         // answer is whole.
         grouped ? reloadNear().then(() => signal.throwIfAborted()) : undefined,
-      ]).then(([{ threads, ...rest }]) => ({ ...rest, rows: threads })),
+      ]).then(([{ threads, ...rest }]) => ({ ...rest, rows: threads, since }));
+    },
     { paused: hidden },
   );
   const { refresh } = pages;
@@ -475,7 +488,38 @@ function ListBody({
     observer.observe(shownNow, { childList: true, subtree: true });
     return () => observer.disconnect();
   }, [readRendered]);
-  const selection = useSelection(shown?.rows ?? noRows, rendered);
+  const listed = useMemo(
+    () =>
+      shown === undefined
+        ? undefined
+        : {
+            total: shown.total,
+            asOf: shown.as_of,
+            since: shown.since,
+            startedSinceCount: shown.started_since_count,
+          },
+    [shown],
+  );
+  const selection = useSelection(shown?.rows ?? noRows, listed);
+  // As the whole list is selected, the list loads again, its sessions near
+  // the screen with it, every other session it holds marked stale, so each
+  // reloads under the pin once it comes near; folded away, a session loads
+  // nothing. Every thread shown that started since then says so.
+  const pinnedAt = selection.pin?.asOf;
+  startedSince.current = pinnedAt;
+  const { pinReadyOf } = sessions;
+  useEffect(() => {
+    if (pinnedAt !== undefined) {
+      void refresh();
+    }
+  }, [pinnedAt, refresh]);
+  // Whether the rows the list shows were loaded under the pin: a question on
+  // the whole list is confirmed only while they were, so it shows what it
+  // acts on. The list's own answer and each session near the screen count;
+  // the server finds the rest as of the pin. A load that failed shows its own
+  // error and Try again meanwhile.
+  const pinReady =
+    pinnedAt === undefined || (data?.since === pinnedAt && (!grouped || pinReadyOf(pinnedAt)));
   // The threads loaded that show, those under a folded header left out, which
   // the bar's bulk marks act on.
   const shownThreads = useMemo(() => {
@@ -527,11 +571,10 @@ function ListBody({
     mark: (action, current) => marking.current?.(action, current),
   });
   const selectAll = useRef<HTMLInputElement>(null);
-  // Where focus goes from the bar, and from the button in the banner beneath
-  // the header checkbox, as what holds it goes: the header checkbox, or
-  // where it is not shown, as once the list is empty, the list's own pane
-  // beside a thread, which takes focus there alone, or else the page's
-  // heading.
+  // Where focus goes from the bar as what holds it goes: the header
+  // checkbox, or where it is not shown, as once the list is empty, the list's
+  // own pane beside a thread, which takes focus there alone, or else the
+  // page's heading.
   const fallback = () =>
     selectAll.current ??
     body.current?.closest<HTMLElement>(".list-pane[tabindex]") ??
@@ -551,15 +594,16 @@ function ListBody({
       <SelectHead
         selection={selection}
         total={holds ? shown.total : undefined}
+        shown={rendered.length}
         checkbox={selectAll}
         count={count}
         empty={shown !== undefined && !holds}
         at={selectAt}
-        leaveTo={fallback}
+        say={say}
       />
       <PlaceKept by={shown} within={body} />
       <Loadable data={shown} failure={pages.failure} retry={refresh}>
-        {({ rows, next, groups, total, as_of: asOf }) =>
+        {({ rows, next, groups, total }) =>
           !holds ? (
             <p className="empty">{empty}</p>
           ) : (
@@ -594,8 +638,7 @@ function ListBody({
                         <SelectionActions
                           view={view}
                           selection={selection}
-                          total={total}
-                          asOf={asOf}
+                          ready={pinReady}
                           refresh={refresh}
                           say={say}
                           acting={acting}

@@ -1,4 +1,6 @@
 import {
+  generalApi,
+  generalApiAddedIn,
   type MatchingThreadActionInput,
   maxActionThreads,
   type ThreadAction,
@@ -203,22 +205,39 @@ export function actOnThreads(
 }
 
 // actOnMatchingThreads does one action to every thread the operator's list
-// keeps with the filters given, each through its latest message at or before
-// the list's as_of, leaving out a thread with none, so a retry reaches the same
-// messages. Which threads the filters keep is decided as it runs: a thread can
-// come to match without a new message, as when a deadline passes or a tag
-// changes, so it is refused as stale, acting on none, when they number other
-// than the caller expected, and as invalid_input when they number more than
-// maxActionThreads. The deadline, tag, pull request, and branch filters read
-// state as it is, not as of as_of (the links of a message sent or replaced
-// since then count as they are now), so the expected count catches a change in
-// how many threads match, but not one thread trading places with another.
+// keeps with the filters given but those the caller excepts, each through its
+// latest message at or before the list's as_of, leaving out a thread with
+// none, so a retry reaches the same messages. Which threads the filters keep is
+// decided as it runs: a thread can come to match, or stop matching, without a
+// new message, as when a deadline passes or a tag changes, so it is refused as
+// stale, acting on none, when they number other than the caller expected,
+// which counts the excepted too, or do not keep a thread excepted, which the
+// refusal names in unmatched, checked first, echoing only ids the caller sent,
+// so a thread gone, never there, or out of reach answer alike; and as
+// invalid_input when they number more than maxActionThreads, whatever is
+// excepted. The deadline, tag, pull request, and branch filters read state as
+// it is, not as of as_of (the links of a message sent or replaced since then
+// count as they are now), so these checks catch a change in how many threads
+// match, or an excepted thread leaving, but not one thread trading places
+// with another. except is new in version 12 of the general API, and refused
+// from a request stating an older one, whose server would have ignored it
+// and acted on the threads it names.
 export function actOnMatchingThreads(
   store: Store,
   identity: Identity,
   input: MatchingThreadActionInput,
 ): ThreadActionResult {
   const position = readAsOf(input.as_of, "as_of");
+  if (
+    input.except !== undefined &&
+    (identity.origin.generalApiVersion ?? generalApi.version) < generalApiAddedIn.matchingExcept
+  ) {
+    throw invalidInput(
+      "except",
+      `is new in version ${generalApiAddedIn.matchingExcept} of the general API; ` +
+        "state that version to leave threads out",
+    );
+  }
   const operation = { action: "actOnMatchingThreads", archives: archives(input.action) } as const;
   return act(store, identity, operation, (acting) => {
     const matched = matchingThreads(
@@ -235,6 +254,19 @@ export function actOnMatchingThreads(
         `keep more than ${maxActionThreads} threads; narrow them, or act on fewer at a time`,
       );
     }
+    // Checked before the count, so one refusal names every thread excepted
+    // that left, which the caller drops before it chooses again.
+    const excepted = new Set(input.except?.map((each) => each.thread_id));
+    const found = new Set(matched.map((target) => target.thread_id));
+    const unmatched = [...excepted].filter((id) => !found.has(id));
+    if (unmatched.length > 0) {
+      throw new ApiError(
+        "stale",
+        "the filters do not keep every thread excepted, those unmatched; leave them out of " +
+          "except and choose again",
+        { field: "except", unmatched },
+      );
+    }
     if (matched.length !== input.expected) {
       throw new ApiError(
         "stale",
@@ -243,7 +275,8 @@ export function actOnMatchingThreads(
         { field: "expected" },
       );
     }
-    for (const target of matched) {
+    const kept = matched.filter((target) => !excepted.has(target.thread_id));
+    for (const target of kept) {
       actOn(acting, input.action, target);
     }
   });

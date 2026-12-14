@@ -618,6 +618,13 @@ export const threadSummary = z.object({
       "Present on a test thread, which holds only the test messages its session schedules to " +
         "itself and which only that session sees.",
     ),
+  started_since: z
+    .literal(true)
+    .optional()
+    .describe(
+      "New in version 12 of the general API. Present, in the thread list read with " +
+        "started_since, on a thread with no message at or before that as_of: one started since.",
+    ),
 });
 export type ThreadSummary = z.infer<typeof threadSummary>;
 

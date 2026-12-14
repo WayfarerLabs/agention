@@ -12,12 +12,14 @@ export interface KeyRefusal {
 // shape. Anything else that escapes an operation is an internal error, whose
 // details go only to the server log. A refusal of a known key carries the key
 // and why, for the audit log; no answer ever shows them. A stale refusal
-// carries the messages its writer missed, as the general API answers them.
+// carries the messages its writer missed, as the general API answers them, or,
+// refusing except, the threads it names that the filters do not keep.
 export class ApiError extends Error {
   override name = "ApiError";
   readonly code: ErrorCode;
   readonly field: string | undefined;
   readonly missed: Message[] | undefined;
+  readonly unmatched: number[] | undefined;
   readonly refusal: KeyRefusal | undefined;
 
   constructor(
@@ -26,6 +28,7 @@ export class ApiError extends Error {
     details: {
       field?: string | undefined;
       missed?: Message[];
+      unmatched?: number[];
       refusal?: KeyRefusal | undefined;
     } = {},
   ) {
@@ -33,6 +36,7 @@ export class ApiError extends Error {
     this.code = code;
     this.field = details.field;
     this.missed = details.missed;
+    this.unmatched = details.unmatched;
     this.refusal = details.refusal;
   }
 
@@ -43,6 +47,7 @@ export class ApiError extends Error {
         message: this.message,
         ...(this.field === undefined ? {} : { field: this.field }),
         ...(this.missed === undefined ? {} : { missed: this.missed }),
+        ...(this.unmatched === undefined ? {} : { unmatched: this.unmatched }),
       },
     };
   }
