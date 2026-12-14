@@ -1,4 +1,4 @@
-import type { AuditEvent, AuditSinkList } from "@wayfarerlabs/agention-api";
+import { type AuditEvent, type AuditSinkList, refusedSinkFix } from "@wayfarerlabs/agention-api";
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { type Call, FakeApi, renderAt } from "../../test-support.tsx";
@@ -94,6 +94,75 @@ describe("the audit log in Settings", () => {
       .getByRole("heading", { name: "Standard output" })
       .closest("li");
     expect(stdout?.textContent).toMatch(/Up to date/);
+  });
+
+  it("shows a sink its destination refused as paused, with its status and what to correct", async () => {
+    serve(() => [], {
+      sinks: [
+        {
+          kind: "otlp",
+          configured: true,
+          delivered_seq: 5,
+          behind: 2,
+          oldest_undelivered: time,
+          failing_since: time,
+          error_class: "refused",
+          error_status: 401,
+        },
+      ],
+    });
+    await open();
+    const otlp = (
+      await within(section()).findByRole("heading", { name: "OpenTelemetry (OTLP)" })
+    ).closest("li");
+    expect(otlp?.querySelector(".tags .danger")?.textContent).toContain("401");
+    expect(otlp?.querySelector(".hint")?.textContent).toContain(refusedSinkFix(401));
+  });
+
+  it("gives a refused sink no longer configured no advice to resume it", async () => {
+    serve(() => [], {
+      sinks: [
+        {
+          kind: "otlp",
+          configured: false,
+          delivered_seq: 5,
+          behind: 2,
+          failing_since: time,
+          error_class: "refused",
+          error_status: 401,
+        },
+      ],
+    });
+    await open();
+    const otlp = (
+      await within(section()).findByRole("heading", { name: "OpenTelemetry (OTLP)" })
+    ).closest("li");
+    expect(otlp?.querySelector(".tags .warning")?.textContent).toContain("401");
+    const hints = [...(otlp?.querySelectorAll(".hint") ?? [])].map((hint) => hint.textContent);
+    expect(hints).toHaveLength(1);
+    expect(hints[0]).toContain("forget-sink otlp");
+  });
+
+  it("shows a sink failing in a way that may pass as failing, with its status", async () => {
+    serve(() => [], {
+      sinks: [
+        {
+          kind: "otlp",
+          configured: true,
+          delivered_seq: 5,
+          behind: 2,
+          failing_since: time,
+          error_class: "retryable",
+          error_status: 503,
+        },
+      ],
+    });
+    await open();
+    const otlp = (
+      await within(section()).findByRole("heading", { name: "OpenTelemetry (OTLP)" })
+    ).closest("li");
+    expect(otlp?.querySelector(".tags .danger")?.textContent).toContain("503");
+    expect(otlp?.querySelector(".hint")).toBeNull();
   });
 
   it("lists events newest first with their credential, and opens one onto its details", async () => {

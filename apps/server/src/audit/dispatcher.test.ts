@@ -1,3 +1,4 @@
+import { refusedSinkFix } from "@wayfarerlabs/agention-api";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { issuePasskeyLink } from "../auth/passkey-links.ts";
 import { createGroup, type Store } from "../store/index.ts";
@@ -13,6 +14,7 @@ import {
   openCursor,
   openEndQuery,
 } from "./cursors.ts";
+import { accepted, type Delivery } from "./delivery.ts";
 import { AuditDispatcher, type Sink } from "./dispatcher.ts";
 import { recordFailure } from "./record.ts";
 import { pruneAuditEvents } from "./retention.ts";
@@ -38,21 +40,28 @@ afterEach(async () => {
   fixture.close();
 });
 
-// A sink that keeps what it receives, answering each batch as told: delivered
-// whole, by default, or failed by throwing.
+// A sink that keeps what it takes, answering each batch as told: taken whole,
+// by default, failed by throwing, or with the delivery answered, of whose
+// events it keeps the ones a delivery accepted.
 class FakeSink implements Sink {
   readonly kind: SinkKind;
   readonly received: AuditRecord[] = [];
-  answer: (batch: readonly AuditRecord[]) => void | Promise<void> = () => undefined;
+  readonly offered: (readonly AuditRecord[])[] = [];
+  answer: (batch: readonly AuditRecord[]) => void | Delivery | Promise<void | Delivery> = () =>
+    undefined;
   closed = false;
 
   constructor(kind: SinkKind = "file") {
     this.kind = kind;
   }
 
-  async deliver(batch: readonly AuditRecord[]): Promise<void> {
-    await this.answer(batch);
-    this.received.push(...batch);
+  async deliver(batch: readonly AuditRecord[]): Promise<Delivery> {
+    this.offered.push(batch);
+    const delivery = (await this.answer(batch)) ?? accepted(batch);
+    if (delivery.outcome === "accepted") {
+      this.received.push(...batch.slice(0, delivery.count));
+    }
+    return delivery;
   }
 
   async close(): Promise<void> {
@@ -64,7 +73,7 @@ function start(store: Store, sinks: Sink[], options: { pollInterval?: number } =
   const dispatcher = new AuditDispatcher(store, sinks, {
     log: (message) => logged.push(message),
     pollInterval: options.pollInterval ?? 60_000,
-    retryInterval: 5,
+    backoff: { first: 5, longest: 5 },
     checkInterval: 5,
     shutdownGrace: 50,
   });
@@ -333,7 +342,7 @@ describe("the dispatcher", () => {
     openCursor(fixture.store, "file");
     advanceCursor(fixture.store, "file", 1);
     const failingFrom = fixture.now;
-    noteSinkFailure(fixture.store, "file", "EIO");
+    noteSinkFailure(fixture.store, "file", { errorClass: "retryable", code: "EIO" });
     fixture.advance(60_000);
     const sink = new FakeSink();
     sink.answer = () => {
@@ -373,6 +382,65 @@ describe("the dispatcher", () => {
     reading.mockRestore();
     await until(() => sink.received.length === 2);
     await until(() => state("file")?.error_code === null);
+  });
+
+  it("advances by the events a delivery accepted, sending the rest in the next batch", async () => {
+    record();
+    record();
+    record();
+    const sink = new FakeSink();
+    sink.answer = (batch) => ({ outcome: "accepted", count: Math.min(2, batch.length) });
+    start(fixture.store, [sink]);
+    await until(() => cursor("file")?.delivered === 3);
+    expect(sink.offered.map((batch) => batch.map((each) => each.seq))).toEqual([[1, 2, 3], [3]]);
+  });
+
+  it("waits as long as a failing destination asks before sending again, whatever is recorded meanwhile", async () => {
+    record();
+    const sink = new FakeSink();
+    const tried: number[] = [];
+    sink.answer = () => {
+      tried.push(Date.now());
+      return tried.length === 1
+        ? { outcome: "retry", reason: "HTTP 429", status: 429, retryAfter: 200 }
+        : undefined;
+    };
+    const dispatcher = new AuditDispatcher(fixture.store, [sink], {
+      log: (message) => logged.push(message),
+      backoff: { first: 5, longest: 1_000 },
+      checkInterval: 5,
+    });
+    dispatcher.start();
+    dispatchers.push(dispatcher);
+    // The failure is noted just before the retry's wait begins.
+    await until(() => logged.length === 1);
+    record();
+    await until(() => sink.received.length === 2);
+    expect((tried[1] ?? 0) - (tried[0] ?? 0)).toBeGreaterThanOrEqual(190);
+    expect(logged[0]).toContain("429");
+  });
+
+  it("pauses a sink its destination refused, keeping its cursor and events from retention, until the next start", async () => {
+    record();
+    const sink = new FakeSink();
+    sink.answer = () => ({ outcome: "paused", status: 400 });
+    const first = start(fixture.store, [sink]);
+    await until(() => logged.length === 1);
+    expect(logged[0]).toContain("400");
+    expect(logged[0]).toContain(refusedSinkFix(400));
+    expect(
+      fixture.db.prepare("SELECT failing_since, error_class, error_status FROM audit_sinks").get(),
+    ).toEqual({ failing_since: fixture.now, error_class: "refused", error_status: 400 });
+    record();
+    await settle();
+    expect(sink.offered).toHaveLength(1);
+    fixture.advance(400 * 24 * 60 * 60_000);
+    expect(await pruneAuditEvents(fixture.store, 365)).toBe(0);
+    await first.stop();
+    sink.answer = () => undefined;
+    start(fixture.store, [sink]);
+    await until(() => sink.received.length === 2);
+    expect(state("file")).toMatchObject({ failing_since: null, error_code: null });
   });
 
   it("stops a sink whose cursor is removed while it runs, giving it no new one", async () => {

@@ -52,6 +52,8 @@ const frozen = [
   "c5f5374883dead0ae1398398457193dea18f813fe009e5002f1f49274971b12a",
   // 20, whether each device's service worker closes notifications.
   "c52b60799f6e205328923b6680b225d48a3491af910a7ec62fd57044e03bfaaf",
+  // 21, the OTLP audit sink and each sink's failure class and status.
+  "55f816ae012d8c1cd6f4d3624e69532f232fac89602d5342aa520d4058bdf584",
 ];
 
 const sha256 = (text: string) => createHash("sha256").update(text).digest("hex");

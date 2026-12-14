@@ -337,9 +337,9 @@ guide's "Audit log" lists what it records.
   a message's or an answer's text, a thread's title, a saved view's list, a file's name or bytes, a
   transcription, or a secret: no session cookie or its hash, CSRF token, API key, passkey link
   token, passkey material, the instance's own key, the push key, a device's push endpoint or keys,
-  an agent's token, or the transcription key. The events are built from typed inputs only, which
-  have no field for any of these, and a test plants a marker in every one of them and finds it in no
-  event, no delivered line and no stderr line.
+  an agent's token, the transcription key, or the OTLP sink's headers. The events are built from
+  typed inputs only, which have no field for any of these, and tests plant a marker in every one of
+  them and find it in no event, no delivered line, and no stderr line.
 - **Credentials by ids that are not secret.** A browser session is named by a random id of its own,
   never its cookie or anything derived from it, with the passkey that signed it in; an API key by
   its id and name; an agent by its registration's id.
@@ -368,8 +368,9 @@ guide's "Audit log" lists what it records.
   included; each API key's name, scopes and expiry as it was created, and its revocation; each
   passkey's name as it was added, renamed or removed; which of the voice settings changed, never
   their values; each push device's id and label; which saved views were turned to notify or not; and
-  each sink's delivery, by kind and an error code, never where it delivers or a failure's message.
-  It changes none of it, and no key holds the scope unless the operator gives it.
+  each sink's delivery, by kind, a failure's class, and an error code or an HTTP status, never where
+  it delivers, its headers, or a failure's message. It changes none of it, and no key holds the
+  scope unless the operator gives it.
 - **Reads are not recorded**, the audit log's own included, and neither is reading a thread. OWASP
   advises recording access to logs; Agention does not, so that every read stays free of writes.
 - **Drafts are not recorded.** Saving or discarding a draft changes nothing anyone else sees, and
@@ -385,13 +386,29 @@ guide's "Audit log" lists what it records.
   machine holds against whoever controls the server; one not yet delivered can be removed or
   rewritten, unseen, by whoever can write the database, and nothing on the machine proves otherwise
   ([ADR 0006](docs/adrs/0006-audit-log.md)). Standard output and a file are on the same machine:
-  they are evidence only once whatever collects them has carried them off. A destination holds
-  metadata about the operator's activity, under its own access controls.
+  they are evidence only once whatever collects them has carried them off, as is an OTLP destination
+  on the same machine, such as a local collector. A destination holds metadata about the operator's
+  activity, under its own access controls.
 - **Retention and restores.** Events older than the retention, 365 days by default, are removed,
   oldest first, and only once every sink has received them. Restoring a backup rolls the log back
   with the data, which a destination can see ([ADR 0006](docs/adrs/0006-audit-log.md)).
 - **Configuration.** Sinks are configured only where the server starts, by `serve` options, which
   take no secret. No API key, agent or browser can add, change or remove one.
+- **Sending over OTLP.** `--audit-otlp` is the audit log's one channel off the machine, and it sends
+  only the events, to the one URL the operator gives, which follows voice's base URL rule
+  ([Voice](#voice)): `https` to any host but link-local and metadata addresses, plain `http` only to
+  `localhost` and IP addresses on the operator's own network, where the events and headers cross it
+  unencrypted, and no user, password, query, or fragment. It follows no redirect, and gives each
+  request 10 seconds. Its headers, such as a vendor's key, come only from
+  `AGENTION_AUDIT_OTLP_HEADERS`, read once at start, never from an option, so they never show in a
+  process listing; the server keeps them in memory only, never in the database, and refuses a header
+  it sets itself or HTTP reserves. Secrets belong in the headers, since `--audit-otlp`, like every
+  option, shows in a process listing. Neither the URL nor a header reaches a stderr line,
+  `audit_sinks`, Settings, or the general API, which name the sink only as `otlp`, and a failure is
+  kept only as its class and its error code or HTTP status. Of an answer the server reads only its
+  status, `Retry-After`, and a partial success's count of rejected events, never logging the
+  destination's message. A destination that refuses a delivery for good pauses the sink until the
+  next start rather than being sent it again, and its events wait in the database meanwhile.
 
 ### Attachments
 

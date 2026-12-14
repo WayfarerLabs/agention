@@ -42,6 +42,22 @@ disagreement is the finding.
   holding `audit:read` reading `GET /api/audit/events` and `GET /api/audit/sinks`, a key without it
   refused as not found, and the log's latest sequence unchanged by every read
   (`docs/operator-guide.md` "Reading it in Agention"; `docs/operator-api.md` "The audit log").
+- **Audit log over OTLP**, on the packed server:
+  `agention serve --audit-otlp http://127.0.0.1:4318/v1/logs` with a local OpenTelemetry Collector
+  whose `otlp` receiver listens there and whose `debug` exporter, at `verbosity: detailed`, prints
+  each record, and `AGENTION_AUDIT_OTLP_HEADERS` set from an environment file; an API key's writes
+  arriving as one log record each, the event its map body with the key's id and name, `eventName`
+  and the promoted attributes as the operator guide's "Sending over OTLP" lists them, and the token
+  the Collector's receiver requires, through its `bearertokenauth` extension, accepted; with the
+  Collector stopped, the sink named on standard error as failing, with how far behind it is, and
+  Settings' Audit log showing its lag, then, once the Collector starts again, every event arriving,
+  none lost and none out of order by `agention.audit.sequence`; a Collector answering a refusal for
+  good, such as its `bearertokenauth` refusing a wrong token with `401`, pausing the sink after one
+  request, named on standard error with what to correct and again 15 minutes later, Settings showing
+  it as Paused with the status, and a restart with the token corrected resuming it with nothing
+  lost; a URL the rule refuses, and a malformed header, refusing the start by naming the option or
+  the variable and never printing the value; and neither the URL nor a header in any stderr line,
+  Settings, or `GET /api/audit/sinks` (`docs/operator-guide.md` "Sending over OTLP").
 - **HTTP API** through the real listener: a session's signed requests on the general API (key-signed
   tokens) and the web mount (passkey session and CSRF). The token cases: no token, a signature by
   another key than the one it names, an unknown key, another audience (refused naming the general
@@ -462,8 +478,8 @@ On top of the method's failure classes, look for:
 - **Audit gaps**: a write, sign-in or credential change without its event, or an event without its
   change; an event naming another credential than the one that made the write; a message's or an
   answer's text, a title, a file name, a push subscription's endpoint or keys, or any secret in a
-  line or a stderr message; an event delivered out of order, or lost across a restart or a failing
-  sink.
+  line or a stderr message; an event delivered out of order, or lost across a restart, a failing
+  sink or a paused one; the OTLP sink's URL or headers anywhere but its requests.
 - **Environment masking**: the session name variables, `AGENTION_` and `AGENTWORKS_`, present,
   absent, empty or mixed, a different umask, clock skew between bridge and server,
   `NODE_TLS_REJECT_UNAUTHORIZED=0` in the bridge's environment.

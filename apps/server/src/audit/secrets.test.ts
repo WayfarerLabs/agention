@@ -9,6 +9,7 @@ import { uploaded } from "../http/file-test-support.ts";
 import { TestAuthenticator, TestBrowser } from "../http/test-browser.ts";
 import { codeOf, Harness, newThread } from "../http/test-harness.ts";
 import { testDirectory } from "../test-directory.ts";
+import type { Delivery } from "./delivery.ts";
 import { AuditDispatcher, type Sink } from "./dispatcher.ts";
 import { FileSink } from "./sinks/file.ts";
 import { stdoutSink } from "./sinks/stdout.ts";
@@ -201,7 +202,7 @@ it("keeps every secret and all content out of the log", async () => {
   const directory = path.join(testDirectory("audit-secrets"), "audit");
   const failing: Sink = {
     kind: "file",
-    deliver: async () => {
+    deliver: async (): Promise<Delivery> => {
       throw Object.assign(new Error(`input/output error at ${directory}: ${marker}`), {
         code: "EIO",
       });
@@ -227,7 +228,7 @@ it("keeps every secret and all content out of the log", async () => {
     }
     const dispatcher = new AuditDispatcher(harness.fixture.store, sinks, {
       log: (line) => stderr.push(line),
-      retryInterval: 5,
+      backoff: { first: 5, longest: 5 },
     });
     dispatcher.start();
     const done = sinks.includes(failing)

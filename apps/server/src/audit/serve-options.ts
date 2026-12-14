@@ -3,9 +3,11 @@ import { PrivateFileError } from "@wayfarerlabs/agention-private-files";
 import { execFileSync } from "node:child_process";
 import { UsageError, wholeNumberFlag } from "../cli-flags.ts";
 import { privateFileRefusal } from "../database/database-file.ts";
+import { checkBaseUrl } from "../transcription/base-url.ts";
 import type { Sink } from "./dispatcher.ts";
 import { defaultRetentionDays, maxRetentionDays } from "./retention.ts";
 import { defaultKeepDays, FileSink, maxKeepDays } from "./sinks/file.ts";
+import { fetchBadPorts, OtlpSink, readOtlpHeaders } from "./sinks/otlp.ts";
 import { type LineStream, stdoutSink } from "./sinks/stdout.ts";
 
 // agention serve's audit options: reading them, and opening the sinks they
@@ -28,18 +30,29 @@ export interface AuditOptions {
         keepDays: number;
       }
     | undefined;
+  otlp: { url: string; headers: ReadonlyMap<string, string> } | undefined;
   retentionDays: number;
 }
 
+// The environment variable holding the OTLP sink's headers, such as a
+// vendor's key, which never come from an option, so they never show in a
+// process listing.
+export const otlpHeadersVariable = "AGENTION_AUDIT_OTLP_HEADERS";
+
 // auditFlags reads the audit log's options: a sink of each kind given, and
-// the retention.
-export function auditFlags(flags: {
-  "audit-stdout": boolean;
-  "audit-dir"?: string | undefined;
-  "audit-group"?: string | undefined;
-  "audit-keep-days"?: string | undefined;
-  "audit-retention-days"?: string | undefined;
-}): AuditOptions {
+// the retention; and the OTLP sink's headers from the environment, when the
+// sink is given.
+export function auditFlags(
+  flags: {
+    "audit-stdout": boolean;
+    "audit-dir"?: string | undefined;
+    "audit-group"?: string | undefined;
+    "audit-keep-days"?: string | undefined;
+    "audit-otlp"?: string | undefined;
+    "audit-retention-days"?: string | undefined;
+  },
+  environment: Readonly<Record<string, string | undefined>>,
+): AuditOptions {
   const directory = flags["audit-dir"];
   if (directory === "") {
     throw new UsageError("--audit-dir names no directory");
@@ -68,8 +81,33 @@ export function auditFlags(flags: {
             groupName: flags["audit-group"],
             keepDays: keepDays ?? defaultKeepDays,
           },
+    otlp: otlpFlag(flags["audit-otlp"], environment[otlpHeadersVariable]),
     retentionDays: retentionDays ?? defaultRetentionDays,
   };
+}
+
+// otlpFlag reads --audit-otlp's URL under the transcription provider's base
+// URL rule, refusing a port fetch never reaches, and the headers the
+// environment gives it. No refusal quotes what it refuses.
+function otlpFlag(url: string | undefined, headers: string | undefined): AuditOptions["otlp"] {
+  if (url === undefined) {
+    return undefined;
+  }
+  const checked = checkBaseUrl(url);
+  if ("problem" in checked) {
+    throw new UsageError(`--audit-otlp ${checked.problem}`);
+  }
+  if (fetchBadPorts.has(Number(new URL(checked.url).port))) {
+    throw new UsageError(
+      "--audit-otlp names a port that fetch never reaches, by the Fetch standard; choose " +
+        "another, such as 4318",
+    );
+  }
+  const read = readOtlpHeaders(headers ?? "");
+  if ("problem" in read) {
+    throw new UsageError(`${otlpHeadersVariable} ${read.problem}`);
+  }
+  return { url: checked.url, headers: read };
 }
 
 // How long getent may take to answer, as when a directory service it asks is
@@ -140,6 +178,9 @@ export function openSinks(options: AuditOptions, stdout: StandardOutput): Sink[]
       }
       throw error;
     }
+  }
+  if (options.otlp !== undefined) {
+    sinks.push(new OtlpSink(options.otlp));
   }
   return sinks;
 }

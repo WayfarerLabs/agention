@@ -1,4 +1,10 @@
-import type { Color, Scope, WorkOutcome, WorkState } from "@wayfarerlabs/agention-api";
+import type {
+  AuditSinkKind,
+  Color,
+  Scope,
+  WorkOutcome,
+  WorkState,
+} from "@wayfarerlabs/agention-api";
 
 // The audit log's actions: each kind of thing the log records as a success,
 // under its stable name, with the OCSF class and activity its event takes and
@@ -111,7 +117,8 @@ export interface OpenedSession {
   expiresAt: number;
 }
 
-export type SinkKind = "stdout" | "file";
+// A sink, named by its kind: standard output, files, or OTLP.
+export type SinkKind = AuditSinkKind;
 
 export type VoiceField = "base_url" | "model" | "prompt" | "api_key";
 

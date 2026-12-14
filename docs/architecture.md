@@ -444,15 +444,19 @@ Reading the log ([Reading the log](#reading-the-log)) walks one of three more in
 in `seq` so a page is a range in the log's order: `audit_events_credentials`, by credential kind and
 id; `audit_events_actions`, by action; and `audit_events_failures`, partial, the failures alone.
 
-`audit_sinks` holds each sink's cursor, keyed by its kind, the last sequence it delivered, which a
-trigger lets move only forward, and its delivery, which the dispatcher alone writes: `delivered_at`,
-when it last delivered, and, while its deliveries fail, `failing_since` and the last failure's
-`error_code`, such as `ENOSPC` from the system or `ERR_STREAM_DESTROYED` from Node, which its
-`CHECK` holds to that form, so no message, which can name where a sink delivers, is kept.
-`instance.uid` is the instance's random id, made once by the migration and never changed, which
-every event carries. `browser_sessions.id` is each browser session's random id, which names it where
-its cookie must not; the migration rebuilt the table to add it as a unique, constrained column,
-giving every open session one.
+`audit_sinks` holds each sink's cursor, keyed by its kind, `stdout`, `file`, or `otlp`, the last
+sequence it delivered, which a trigger lets move only forward, and its delivery, which the
+dispatcher alone writes: `delivered_at`, when it last delivered, and, while its deliveries fail,
+`failing_since` and the last failure's class, code, and status. `error_class` is `retryable`, sent
+again after a backoff, or `refused`, a destination that refused a delivery for good, which pauses
+the sink until the next start; `error_code` is an error's code, such as `ENOSPC` from the system or
+`ERR_STREAM_DESTROYED` from Node, which its `CHECK` holds to that form, so no message, which can
+name where a sink delivers, is kept; and `error_status` is the HTTP status a destination answered,
+three digits. Its `CHECK`s hold a class to every failure, a status to every refusal, and none of the
+three once the failure ends. `instance.uid` is the instance's random id, made once by the migration
+and never changed, which every event carries. `browser_sessions.id` is each browser session's random
+id, which names it where its cookie must not; the migration rebuilt the table to add it as a unique,
+constrained column, giving every open session one.
 
 ### Incremental vacuuming
 
@@ -1537,8 +1541,8 @@ decision moves, and a released version never changes: the first change to its co
 release, a change in meaning included, bumps it, and later changes before the next release join that
 version ([CONTRIBUTING.md](../CONTRIBUTING.md#the-general-api)).
 
-The general API speaks `generalApi` in `packages/api`, version 11, and serves version 10 too, the
-oldest.
+The general API speaks `generalApi` in `packages/api`, version 12, and serves versions 10 and 11
+too, 10 the oldest.
 
 - **Answers.** Every answer on the general API, the refusals of the checks before it and `not_found`
   included, states the server's version in the `Agention-API` header, set by the first middleware
@@ -1563,7 +1567,9 @@ oldest.
   store instead, where the version a request states reaches it on its identity's origin:
   `generalApiAddedIn` in `packages/api` names the version that added each. Version 11 added test
   messages, so a request stating version 10 is answered without test threads, never meets a `test`
-  mark or author, and finds no `scheduleTest`.
+  mark or author, and finds no `scheduleTest`. Version 12 added the audit log's OTLP sink, whose row
+  `listAuditSinks` leaves out of an answer to an earlier version, and each sink failure's
+  `error_class` and `error_status`, which its `olderAnswer` leaves out.
 - **Refusals.** A request stating a version above the server's or below its oldest is refused as
   `unsupported_version`, status 400, before its body is read or the call's own authentication,
   naming the versions the server serves, never its release. Before refusing, the server reads only
@@ -2289,8 +2295,11 @@ The operator guide's "Audit log" says what is recorded, and SECURITY.md "Audit l
 ### Delivery
 
 The dispatcher (`audit/dispatcher.ts`) runs in `agention serve` only, one loop per configured sink.
-A sink is the small `Sink` interface: it delivers a batch, in sequence order, resolving once the
-whole batch is delivered and throwing when it failed, which sends the batch again.
+A sink is the small `Sink` interface: it delivers a batch, in sequence order, answering a `Delivery`
+(`audit/delivery.ts`): `accepted`, with how many of the batch's first events the destination took
+and how many of those it rejected as invalid; `retry`, a failure that may pass; or `paused`, a
+destination that refused the delivery for good, with its HTTP status. A delivery that throws is a
+retry.
 
 - **From its cursor.** Each sink's batch is the events after its cursor (`audit/cursors.ts`), at
   most 100 or 1 MiB, stopping before the first coalesced failure still open; the loop wakes when
@@ -2303,22 +2312,38 @@ whole batch is delivered and throwing when it failed, which sends the batch agai
   on stderr, until the next start gives it a new one.
 - **Waking.** A transaction that recorded events wakes every loop; a loop with nothing to deliver
   also reads again every 30 seconds, which is how it finds what the command line records.
-- **Failing.** A failed delivery is tried again after 5 seconds. The dispatcher keeps each sink's
-  state in memory, and says on stderr, naming the sink by its kind, when it starts failing, every 15
-  minutes while it goes on failing, with how far behind it is and its oldest undelivered event, and
-  when it recovers. Every failure, of the sink or of reading the database, is also noted in
-  `audit_sinks`, which `listAuditSinks` answers ([Reading the log](#reading-the-log)), so Settings
-  and stderr agree: since when the sink's deliveries have been failing, which a failure before a
-  restart keeps until the sink next delivers, and the failure's error code, if it had one. The
-  "still failing" line says since when from that stored time. The statement that moves the cursor
-  notes when it delivered and clears the failure. A delivery still under way after 60 seconds is
-  named on stderr as stalled, every 15 minutes while it stays so, without being ended, and again
-  once it completes. Nothing waits for a sink: a write only inserts its row.
+- **Accepted.** The cursor moves to the last event the destination took, and the next batch starts
+  after it, so a sink that took fewer than it was given sends the rest next. Events a destination
+  rejected as invalid, in an OTLP partial success, are final: the cursor passes them, and stderr
+  says how many.
+- **Retrying.** A failed delivery, of the sink or of reading the database, is tried again after a
+  backoff that doubles from 1 second to 5 minutes with each failure in a row, jittered down by up to
+  half so several servers failing together do not try again together, or after the time the
+  destination asked for with `Retry-After`, if that is longer, up to 5 minutes (`retryDelay`). The
+  dispatcher keeps each sink's state in memory, and says on stderr, naming the sink by its kind,
+  when it starts failing, every 15 minutes while it goes on failing, with how far behind it is and
+  its oldest undelivered event, and when it recovers. Every failure is also noted in `audit_sinks`,
+  which `listAuditSinks` answers ([Reading the log](#reading-the-log)), so Settings and stderr
+  agree: since when the sink's deliveries have been failing, which a failure before a restart keeps
+  until the sink next delivers, and the failure's class, its error code, if it had one, and the HTTP
+  status, if the destination answered one. The "still failing" line says since when from that stored
+  time. The statement that moves the cursor notes when it delivered and clears the failure. A
+  delivery still under way after 60 seconds is named on stderr as stalled, every 15 minutes while it
+  stays so, without being ended, and again once it completes. Nothing waits for a sink: a write only
+  inserts its row.
+- **Paused.** A destination that refused a delivery for good ends its sink's loop until the next
+  start: the sink sends nothing more, and keeps its cursor and every event after it, which retention
+  keeps too. `audit_sinks` notes the refusal as the sink's failure, of class `refused` with the
+  status, dating `failing_since` from the refusal itself, so Settings and stderr say since when the
+  sink is paused, and stderr says the sink is paused, what to correct (`refusedSinkFix` in
+  `packages/api`, which Settings shows too), and how far behind it is, then again every 15 minutes,
+  with its growing backlog. The next start sends the batch again, once, and its result overwrites
+  the refusal: a delivery clears it, and a refusal pauses the sink again, one request per start.
 - **A cursor no sink is configured for** stays, so retention waits for it, and is named on stderr at
   start and every 15 minutes. `agention audit forget-sink` removes it, in one transaction with the
   event that records it.
 
-The two sinks (`audit/sinks/`):
+The three sinks (`audit/sinks/`):
 
 - **stdout** writes each event's JSON as a line to standard output, which `agention serve` writes
   nothing else to, and delivers a batch once the write has drained to the stream.
@@ -2333,6 +2358,24 @@ The two sinks (`audit/sinks/`):
   `--audit-group`'s group, which `agention serve` resolves at start through `getent`, run without a
   shell and given 10 seconds, refusing a group its user is not in. `agention serve` opens the sinks
   before the database, so a directory the rule refuses stops it before anything else.
+- **otlp** POSTs each batch as OTLP/HTTP JSON to `--audit-otlp`'s URL, the full logs URL, under the
+  base URL rule of the transcription provider (`transcription/base-url.ts`), on any port but the
+  Fetch standard's bad ports, which fetch never reaches, with the headers
+  `AGENTION_AUDIT_OTLP_HEADERS` gives in `OTEL_EXPORTER_OTLP_HEADERS`' format, read at start
+  (`audit/serve-options.ts`) and kept in memory only. The request (`audit/sinks/otlp-records.ts`)
+  holds one resource, `service.name` `agention` and `service.version`, and one log record per event:
+  its time, severity 9 (`INFO`) or 13 (`WARN`) for a failure, `eventName` `ocsf.` and its class in
+  snake case, such as `ocsf.api_activity`, the OCSF event as a map `body`, and `ocsf.class_uid`,
+  `ocsf.activity_id` and `agention.audit.sequence` as attributes; 64-bit integers are decimal
+  strings, as OTLP's JSON writes them. `sortAnswer`, a pure function of the answer, sorts it: a 2xx
+  is accepted, and its partial success's `rejectedLogRecords` counted; a 408, 429, 502, 503, or 504,
+  a timeout of 10 seconds, a network error, or a status outside 100 to 999, which no HTTP server
+  sends, is a retry, with `Retry-After` read on a status; a 413 halves a request of several events,
+  sent again at once, and the sink keeps sending at most that many for the rest of its run; and
+  every other status, a 3xx, a 400, a 500, and a 413 for a single event included, pauses, as OTLP
+  forbids sending it again and the sink follows no redirect. A failure's reason is a status or an
+  error's code, never a message, the URL, or a header, and closing the sink ends the request under
+  way.
 
 ### Retention
 
@@ -2360,7 +2403,8 @@ nothing, so reading the log is never recorded in it.
   `agention serve` gives the operations as `Services.auditSinks`, and each cursor the database
   keeps, with its state from `audit_sinks`. How far behind a sink is costs nothing to count:
   sequences are taken with none skipped and only events every cursor has passed are removed, so it
-  is the latest sequence less the cursor.
+  is the latest sequence less the cursor. An answer to a version before 12 leaves out what version
+  12 added ([Versions of the APIs](#versions-of-the-apis)).
 
 ## Serving
 

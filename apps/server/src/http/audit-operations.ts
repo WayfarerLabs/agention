@@ -29,10 +29,19 @@ export const auditOperations = [
     description:
       "Lists each sink this server delivers to, and each sink no longer configured whose cursor " +
       "the database keeps, which holds back retention until agention audit forget-sink removes " +
-      "it. A sink is named by its kind, never where it delivers.",
+      "it. A sink is named by its kind, never where it delivers. The otlp sink, added in version " +
+      "12, is left out of answers to versions 10 and 11.",
     scope: "audit:read",
     response: auditSinkList,
     handler: ({ store, services, identity }) =>
       listAuditSinks(store, identity, services.auditSinks),
+    // Version 12 added each failure's class and status; the store leaves out
+    // the OTLP sink, which it added too.
+    olderAnswer: {
+      added: 12,
+      answer: (list) => ({
+        sinks: list.sinks.map(({ error_class: _, error_status: __, ...sink }) => sink),
+      }),
+    },
   }),
 ];

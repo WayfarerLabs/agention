@@ -1,7 +1,7 @@
 import { chmodSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { SignJWT } from "jose";
 import { execFileSync } from "node:child_process";
-import { Agent, get } from "node:http";
+import { Agent, createServer as createHttpServer, get } from "node:http";
 import { type AddressInfo, createServer } from "node:net";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -275,7 +275,7 @@ describe("agention serve and passkey-link", () => {
           ] as [string, string[]],
         ]),
     ["forget-sink without a kind", ["audit", "forget-sink", "--data", "DATA"]],
-    ["forget-sink of an unknown kind", ["audit", "forget-sink", "--data", "DATA", "otlp"]],
+    ["forget-sink of an unknown kind", ["audit", "forget-sink", "--data", "DATA", "syslog"]],
   ])("refuses %s before touching the data directory", async (_, args) => {
     const audit = path.join(root, "audit");
     const result = await runCaptured(
@@ -312,6 +312,40 @@ describe("agention serve and passkey-link", () => {
       );
       expect(result.code).toBe(2);
       expect(result.stderr).toContain(variable);
+      expect(result.stderr).not.toContain("secret");
+      expect(existsSync(data)).toBe(false);
+    },
+  );
+
+  // OTLP URLs the transcription provider's base URL rule refuses, and OTLP
+  // headers malformed, each holding a word that must never be printed.
+  const headers = "AGENTION_AUDIT_OTLP_HEADERS";
+  const otlp = "http://127.0.0.1:4318/v1/logs";
+  it.each([
+    ["an OTLP URL over plain http to a name", "--audit-otlp", {}, "http://secret.example/v1/logs"],
+    ["a link-local OTLP URL", "--audit-otlp", {}, "https://169.254.169.254/secret"],
+    ["a metadata address for OTLP", "--audit-otlp", {}, "http://100.100.100.200/secret"],
+    ["an OTLP URL with a user", "--audit-otlp", {}, "https://user:secret@otel.example/v1/logs"],
+    ["an OTLP URL with a query", "--audit-otlp", {}, "https://otel.example/v1/logs?secret=1"],
+    ["an OTLP URL that is no URL", "--audit-otlp", {}, "secret"],
+    [
+      "an OTLP URL on a port fetch never reaches",
+      "--audit-otlp",
+      {},
+      "https://otel.example:6000/secret",
+    ],
+    ["OTLP headers without a pair", headers, { [headers]: "secret" }, otlp],
+    ["OTLP headers holding a line break", headers, { [headers]: "x=secret%0D%0A" }, otlp],
+  ])(
+    "refuses %s before touching the data directory, naming only the option or variable",
+    async (_, named, env, url) => {
+      const result = await runCaptured(
+        serve("--audit-otlp", url).map((arg) => (arg === "DATA" ? data : arg)),
+        undefined,
+        env,
+      );
+      expect(result.code).toBe(2);
+      expect(result.stderr).toContain(named);
       expect(result.stderr).not.toContain("secret");
       expect(existsSync(data)).toBe(false);
     },
@@ -622,6 +656,41 @@ describe("agention serve and passkey-link", () => {
     stop.abort();
     expect(await running).toBe(0);
     expect([statSync(audit).mode & 0o777, statSync(file).mode & 0o777]).toEqual([0o700, 0o600]);
+  });
+
+  it("delivers the audit log over OTLP with the headers its environment gives", async () => {
+    createDatabase(true);
+    const received: { authorization: string | undefined; body: string }[] = [];
+    const receiver = createHttpServer((request, response) => {
+      let body = "";
+      request.on("data", (chunk: Buffer) => (body += chunk.toString()));
+      request.on("end", () => {
+        received.push({ authorization: request.headers.authorization, body });
+        response.end();
+      });
+    });
+    await new Promise<void>((resolve) => receiver.listen(0, "127.0.0.1", resolve));
+    try {
+      const { port } = receiver.address() as AddressInfo;
+      const stop = new AbortController();
+      const { running, stdout } = await servingWith(
+        { AGENTION_AUDIT_OTLP_HEADERS: "Authorization=Bearer%20otlp-test" },
+        stop.signal,
+        "--audit-otlp",
+        `http://127.0.0.1:${port}/v1/logs`,
+      );
+      for (let i = 0; i < 200 && received.length === 0; i++) {
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      }
+      stop.abort();
+      expect(await running).toBe(0);
+      expect(stdout.text).toBe("");
+      expect(received[0]?.authorization).toBe("Bearer otlp-test");
+      expect(received[0]?.body).toContain('"eventName":"ocsf.entity_management"');
+    } finally {
+      receiver.closeAllConnections();
+      receiver.close();
+    }
   });
 
   it("keeps the cursor of a sink no longer configured until audit forget-sink removes it", async () => {

@@ -4,8 +4,11 @@ import {
   type AuditEventList,
   type AuditEventsQuery,
   type AuditSink,
+  type AuditSinkErrorClass,
   type AuditSinkList,
   formatTimestamp,
+  generalApi,
+  generalApiAddedIn,
 } from "@wayfarerlabs/agention-api";
 import { authorizeScope, type Identity } from "../identity.ts";
 import type { Store } from "../store/store.ts";
@@ -108,12 +111,15 @@ interface SinkRow {
   delivered_seq: number;
   delivered_at: number | null;
   failing_since: number | null;
+  error_class: AuditSinkErrorClass | null;
   error_code: string | null;
+  error_status: number | null;
 }
 
 // listAuditSinks answers each sink's delivery: each sink this server delivers
 // to, the configured kinds, and each cursor the database keeps for one it
-// does not, in kind order. Sequences are taken one after another with none
+// does not, in kind order, but for the OTLP sink to a version of the general
+// API before it (generalApiAddedIn). Sequences are taken one after another with none
 // skipped, and only events every cursor has passed are ever removed, so the
 // events after a cursor number the head less the cursor.
 export function listAuditSinks(
@@ -128,10 +134,16 @@ export function listAuditSinks(
       "SELECT coalesce((SELECT seq FROM sqlite_sequence WHERE name = 'audit_events'), 0) AS head",
     );
     const rows = db.all<SinkRow>(
-      `SELECT name, delivered_seq, delivered_at, failing_since, error_code FROM audit_sinks`,
+      `SELECT name, delivered_seq, delivered_at, failing_since, error_class, error_code,
+         error_status FROM audit_sinks`,
     );
     const held = new Map(rows.map((row) => [row.name, row]));
-    const kinds = [...new Set([...configured, ...held.keys()])].sort();
+    // A client of a version before the OTLP sink never meets it.
+    const otlp =
+      (identity.origin.generalApiVersion ?? generalApi.version) >= generalApiAddedIn.otlpSink;
+    const kinds = [...new Set([...configured, ...held.keys()])]
+      .filter((kind) => otlp || kind !== "otlp")
+      .sort();
     const sinks = kinds.map((kind): AuditSink => {
       const row = held.get(kind);
       if (row === undefined) {
@@ -155,7 +167,9 @@ export function listAuditSinks(
         ...(row.failing_since === null
           ? {}
           : { failing_since: formatTimestamp(row.failing_since) }),
+        ...(row.error_class === null ? {} : { error_class: row.error_class }),
         ...(row.error_code === null ? {} : { error_code: row.error_code }),
+        ...(row.error_status === null ? {} : { error_status: row.error_status }),
       };
     });
     return { sinks };

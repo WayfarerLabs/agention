@@ -123,11 +123,13 @@ agention serve --data ~/.local/share/agention --origin https://agention.example.
 | `--audit-dir DIR`          | Deliver the audit log to files in `DIR`                                                                                  |
 | `--audit-group NAME`       | Share `--audit-dir` with a group, for a collector that runs as its own user                                              |
 | `--audit-keep-days N`      | The renamed audit files to keep, 1 to 3,650; 30 by default                                                               |
+| `--audit-otlp URL`         | Deliver the audit log over OTLP to `URL`, a collector's or a vendor's logs URL                                           |
 | `--audit-retention-days N` | Days, 1 to 36,500, to keep audit events, or 0 to keep them forever; 365 by default                                       |
 
 [Giving it an HTTPS origin](#giving-it-an-https-origin) says when to set `--listen` and the TLS
 options. Three optional environment variables
-[supply voice's settings](#voice-from-the-environment).
+[supply voice's settings](#voice-from-the-environment), and a fourth
+[the OTLP sink's headers](#sending-over-otlp).
 
 The name is set for good by the first start that serves: `Agention`, unless `--name` gives another.
 A start that fails before it serves, such as on a port already in use, sets nothing. Later starts
@@ -920,8 +922,8 @@ agents take it as yours, written by your program, with the same weight as one yo
 The server records every change made to it in an audit log: each write, sign-in and credential
 change, which credential made it, from where, and when. The log lives in the database, written with
 each change in the same transaction, so a change is never saved without its event. The server can
-also deliver it to standard output and to files, for the log pipeline or security tooling you
-already run.
+also deliver it to standard output, to files, and over OpenTelemetry's protocol (OTLP) to a
+collector or a vendor, for the log pipeline or security tooling you already run.
 
 ### What it records
 
@@ -1040,6 +1042,7 @@ when the server starts again:
 | `--audit-dir DIR`          | Writes each event as one JSON line to `DIR/audit.jsonl` and syncs it to the disk. At the first write of a later UTC day, the file is renamed for the day it was written, `audit-2026-11-26.jsonl`, and a new one started, for a collector to tail |
 | `--audit-group NAME`       | Shares `--audit-dir`'s directory and files with group `NAME`, for a collector that runs as its own user ([below](#a-collector-that-runs-as-its-own-user))                                                                                         |
 | `--audit-keep-days N`      | How many renamed files `--audit-dir` keeps, 1 to 3,650; 30 by default. The oldest beyond that are removed                                                                                                                                         |
+| `--audit-otlp URL`         | Sends each event as an OpenTelemetry log record to `URL`, over OTLP/HTTP with JSON, such as an OpenTelemetry Collector's `http://127.0.0.1:4318/v1/logs` ([Sending over OTLP](#sending-over-otlp))                                                |
 | `--audit-retention-days N` | How long the database keeps events, 1 to 36,500 days, or 0 to keep them forever; 365 by default ([Retention](#retention))                                                                                                                         |
 
 `--audit-dir` makes the directory, and any missing directory above it, readable only by you, mode
@@ -1051,16 +1054,18 @@ the files a directory of their own.
 
 Each sink receives every event at least once, in order, from where it left off: the server keeps how
 far each has got in the database. A sink new to the database starts from the oldest event the
-database holds. An event is delivered once standard output has taken it, or once it is written and
-synced to the file; it has left the machine only once whatever reads it has carried it off. A
-counted failure is delivered once its minute has ended, and the events after it wait for it.
+database holds. An event is delivered once standard output has taken it, once it is written and
+synced to the file, or once the OTLP destination has accepted it; from standard output or a file it
+has left the machine only once whatever reads it has carried it off, and so has one sent to a
+collector on the same machine. A counted failure is delivered once its minute has ended, and the
+events after it wait for it.
 
-A sink that fails, such as a full disk, is tried again every few seconds, and nothing else waits for
-it. The server says so on standard error when it starts failing, every 15 minutes while it goes on
-failing, with how far behind it is, and when it recovers. A delivery still under way after a minute,
-such as to a pipe that nothing reads, is named on standard error as stalled, every 15 minutes while
-it stays so, and once it completes. Undelivered events wait in the database meanwhile, on the same
-disk as everything else.
+A sink that fails, such as a full disk, is tried again after a wait that doubles from a second to 5
+minutes while it goes on failing, and nothing else waits for it. The server says so on standard
+error when it starts failing, every 15 minutes while it goes on failing, with how far behind it is,
+and when it recovers. A delivery still under way after a minute, such as to a pipe that nothing
+reads, is named on standard error as stalled, every 15 minutes while it stays so, and once it
+completes. Undelivered events wait in the database meanwhile, on the same disk as everything else.
 
 Stopping the server gives the sinks 5 seconds to deliver what is pending. A file write that a
 stalled disk holds keeps the server from exiting until the service manager kills it, as systemd does
@@ -1108,21 +1113,173 @@ agention serve ... --audit-dir /var/lib/agention-audit --audit-group agention-au
 - `--audit-group` needs `getent`, which finds the group as the system is set up to, LDAP included.
   Minimal and distroless container images have none, and refuse the option.
 
+### Sending over OTLP
+
+`--audit-otlp URL` sends the log over OTLP/HTTP, as JSON, to the full logs URL of an OpenTelemetry
+Collector (`/v1/logs`), of Loki 3 (`/otlp/v1/logs`), or of a vendor that takes OTLP logs. The URL
+follows the rule voice's base URL does ([Voice](#voice)): `https` reaches any host but link-local
+and cloud metadata addresses, plain `http` only `localhost` and an IP address on your own network,
+where the events and the headers cross it unencrypted, and it carries no user, password, query, or
+fragment, nor a port that fetch never reaches, such as 6000.
+
+Headers, such as a vendor's key, come from the environment only, never an option, so they never show
+in a process listing: `AGENTION_AUDIT_OTLP_HEADERS`, in the format of OpenTelemetry's
+`OTEL_EXPORTER_OTLP_HEADERS`, `name=value` pairs separated by commas, each value percent-encoded,
+such as a space as `%20`. The server reads it once, at start, and only with `--audit-otlp`; it
+refuses to start on a malformed value, or on a header it sets itself or HTTP reserves, such as
+`Content-Type`, with a message that never shows the value. Keep it in an environment file only you
+can read, as for [voice](#voice-from-the-environment):
+
+```bash
+(umask 077; cat >~/.config/agention/audit.env) <<'END'
+AGENTION_AUDIT_OTLP_HEADERS='Authorization=Bearer%20your-token'
+END
+```
+
+Secrets belong in the headers, never the URL: `--audit-otlp` shows in a process listing like every
+option. Neither the URL nor a header ever appears on standard error or in Settings, which name the
+sink only as `otlp`.
+
+Each event becomes one log record: its time, severity `INFO` (9), or `WARN` (13) for a failure, an
+`eventName` of `ocsf.` and its class, such as `ocsf.api_activity`, the event itself as the record's
+body, a map, and `ocsf.class_uid`, `ocsf.activity_id`, and `agention.audit.sequence` as attributes,
+under one resource, `service.name` `agention` with `service.version`. A request carries up to 100
+events, and has 10 seconds to be answered.
+
+What the server does with each answer follows OTLP's rules:
+
+- **Accepted**, any `2xx`: the events are delivered. A partial success rejects some of them as
+  invalid, which OTLP makes final: they are not sent again, and standard error says how many.
+- **Retried**: a `408`, `429`, `502`, `503`, or `504`, no answer within 10 seconds, or no
+  connection. The wait between tries doubles from a second to 5 minutes, or is as long as the
+  destination asks with `Retry-After`, up to 5 minutes.
+- **Paused: any other `4xx` or `5xx` answer, a plain `500` included, pauses the export until the
+  server starts again**, since OTLP forbids sending a refused request again, except that a `413`
+  first halves a batch of several events and pauses only for a single one. A redirect pauses it too,
+  since the server follows none: give the URL it leads to.
+
+A paused sink sends nothing more, and keeps its place and every event after it, which retention
+keeps too, so its backlog grows in the database. Standard error says it is paused, with the status,
+what to correct, and how far behind it is, then again every 15 minutes, and Settings show it as
+**Paused** with the same. Correct the destination, the URL, or the headers, and restart the server:
+the sink resumes where it stopped. A restart without the correction sends the refused batch once
+more and pauses again.
+
+A collector on the same machine is the usual destination: it forwards what Agention sends to
+protocols the server does not speak. The recipes below run the
+[OpenTelemetry Collector](https://opentelemetry.io/docs/collector/) Contrib distribution, or
+[Vector](https://vector.dev/), listening on the loopback, with the server given
+`--audit-otlp http://127.0.0.1:4318/v1/logs`. Each is a starting point to adapt and check against
+your collector's version, not a configuration Agention tests.
+
+**Syslog** (rsyslog, syslog-ng, or a SIEM's syslog input), through the Collector's syslog exporter,
+which takes each message's text from the `message` attribute, so the event is written there as JSON:
+
+```yaml
+receivers:
+  otlp:
+    protocols:
+      http:
+        endpoint: 127.0.0.1:4318
+processors:
+  transform/syslog:
+    log_statements:
+      - set(log.attributes["appname"], "agention")
+      - set(log.attributes["message"], String(log.body))
+exporters:
+  syslog:
+    endpoint: syslog.example.lan
+    port: 6514
+    network: tcp
+    protocol: rfc5424
+service:
+  pipelines:
+    logs:
+      receivers: [otlp]
+      processors: [transform/syslog]
+      exporters: [syslog]
+```
+
+TLS is on by default over TCP; give `tls.ca_file` for a private certificate authority. The syslog
+exporter is alpha in the Collector.
+
+**Loki** 3 takes OTLP itself, so the server can send to it directly, with
+`--audit-otlp http://192.168.1.20:3100/otlp/v1/logs`, or its `https` address, and the event becomes
+the log line as JSON, read with `| json` in LogQL. `service_name` is its label, and the attributes,
+the sequence included, are structured metadata, never labels, which keeps their many values out of
+Loki's index. Through the Collector, export with `otlphttp`:
+
+```yaml
+exporters:
+  otlphttp/loki:
+    endpoint: http://loki.example.lan:3100/otlp
+```
+
+**Graylog** takes OTLP over gRPC only, on its OpenTelemetry (gRPC) input, so the Collector forwards
+to it with its `otlp` exporter, given the input's address. The exporter uses TLS unless told
+otherwise, so for an input without TLS set `tls.insecure: true`, as here:
+
+```yaml
+exporters:
+  otlp/graylog:
+    endpoint: graylog.example.lan:4317
+    tls:
+      insecure: true
+```
+
+**GELF**, for Graylog's GELF TCP input or another GELF receiver, through Vector, which writes GELF
+(its GELF encoding is marked experimental). The event goes in one field as JSON, which Graylog can
+parse with a JSON extractor:
+
+```yaml
+sources:
+  agention:
+    type: opentelemetry
+    grpc:
+      address: 127.0.0.1:4317
+    http:
+      address: 127.0.0.1:4318
+transforms:
+  gelf:
+    type: remap
+    inputs: [agention.logs]
+    source: |
+      . = {
+        "version": "1.1",
+        "host": "agention",
+        "short_message": string(.message.metadata.event_code) ?? "audit event",
+        "ocsf": encode_json(.message),
+      }
+sinks:
+  graylog:
+    type: socket
+    inputs: [gelf]
+    mode: tcp
+    address: graylog.example.lan:12201
+    encoding:
+      codec: gelf
+    framing:
+      method: character_delimited
+      character_delimited:
+        delimiter: "\0"
+```
+
 ### Which sink fits which setting
 
-| Setting                               | Sink                  | Notes                                                                  |
-| ------------------------------------- | --------------------- | ---------------------------------------------------------------------- |
-| Fly.io                                | stdout                | Fly Log Shipper (Vector) forwards it; watch it, as it can stall        |
-| Render                                | stdout                | Render's log streams forward over syslog TLS or HTTPS                  |
-| Railway                               | stdout                | No native drain; run a Vector forwarder                                |
-| Cloud Run                             | stdout                | A JSON line becomes `jsonPayload` in Cloud Logging                     |
-| Azure Container Apps                  | stdout                | Lands in Log Analytics, which Sentinel reads                           |
-| Datadog, Elastic Cloud, Grafana Cloud | file, via their agent | The vendor's agent or a collector tails the file                       |
-| Splunk, HEC-compatible SIEMs, Cribl   | file, via a forwarder | Universal Forwarder, or a collector's HEC exporter                     |
-| Homelab, systemd, Docker              | file, or stdout       | stdout lands in the journal or `docker logs`                           |
-| Homelab with Wazuh                    | file                  | `localfile` with `log_format json`                                     |
-| Homelab with Loki or Graylog          | file, via a collector | Alloy, Vector or Fluent Bit tails the file and forwards it             |
-| Syslog receivers (rsyslog, syslog-ng) | file, via a collector | Vector, Fluent Bit or the OpenTelemetry Collector forwards over syslog |
+| Setting                               | Sink                          | Notes                                                                |
+| ------------------------------------- | ----------------------------- | -------------------------------------------------------------------- |
+| Fly.io                                | stdout                        | Fly Log Shipper (Vector) forwards it; watch it, as it can stall      |
+| Render                                | stdout                        | Render's log streams forward over syslog TLS or HTTPS                |
+| Railway                               | stdout, or otlp               | No native drain; run a Vector forwarder, or send OTLP to a collector |
+| Cloud Run                             | stdout                        | A JSON line becomes `jsonPayload` in Cloud Logging                   |
+| Azure Container Apps                  | stdout                        | Lands in Log Analytics, which Sentinel reads                         |
+| Datadog, Elastic Cloud, Grafana Cloud | otlp, or file via their agent | Their OTLP logs endpoint, or the vendor's agent tailing the file     |
+| Splunk, HEC-compatible SIEMs, Cribl   | file, via a forwarder         | Universal Forwarder, or a collector's HEC exporter                   |
+| Homelab, systemd, Docker              | file, or stdout               | stdout lands in the journal or `docker logs`                         |
+| Homelab with Wazuh                    | file                          | `localfile` with `log_format json`                                   |
+| Homelab with Loki                     | otlp                          | Loki 3 at `/otlp/v1/logs`, directly or through a collector           |
+| Homelab with Graylog                  | otlp, via a collector         | The Collector forwards OTLP over gRPC, or Vector forwards GELF       |
+| Syslog receivers (rsyslog, syslog-ng) | otlp or file, via a collector | The OpenTelemetry Collector or Vector forwards over syslog           |
 
 A destination keeps its own copy under its own access controls: it holds which credential did what
 and when, never what was written.
@@ -1142,12 +1299,12 @@ for good, forget it, with the server running or not:
 agention audit forget-sink --data ~/.local/share/agention file
 ```
 
-Its `KIND` is `stdout` or `file`. Forgetting a sink records an event of its own. Forgetting one that
-a running server still delivers to stops that sink at its next delivery, which goes out first,
-saying so on standard error, until the server starts again and gives it a new place. A sink's place
-is kept by its kind, so giving `--audit-dir` another directory carries on where the old one stopped.
-To give a sink every event the database still holds instead, stop the server, forget the sink, and
-start the server again.
+Its `KIND` is `stdout`, `file`, or `otlp`. Forgetting a sink records an event of its own. Forgetting
+one that a running server still delivers to stops that sink at its next delivery, which goes out
+first, saying so on standard error, until the server starts again and gives it a new place. A sink's
+place is kept by its kind, so giving `--audit-dir` another directory, or `--audit-otlp` another URL,
+carries on where the old one stopped. To give a sink every event the database still holds instead,
+stop the server, forget the sink, and start the server again.
 
 ### What the log proves
 
@@ -1163,8 +1320,10 @@ Restoring a backup rolls the log back with everything else ([Backing up](#backin
 
 **Settings**, under **Audit log**, shows first, under **Delivery**, how each sink is delivering the
 log: how many events it is behind and since when, when it last delivered, and, while it fails, since
-when and the error's code, such as `ENOSPC` for a full disk. A sink no longer configured that still
-keeps its place in the log says so, with the last failure it had, if any, and the
+when and the error's code, such as `ENOSPC` for a full disk, or the HTTP status its destination
+answered. A sink whose destination refused a delivery for good shows as **Paused**, with the status
+and what to correct ([Sending over OTLP](#sending-over-otlp)). A sink no longer configured that
+still keeps its place in the log says so, with the last failure it had, if any, and the
 `agention audit forget-sink` command that lets it go. Under **Events** follows the log itself,
 newest first, 50 events at a time.
 

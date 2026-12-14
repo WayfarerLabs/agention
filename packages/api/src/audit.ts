@@ -105,8 +105,32 @@ export type AuditEvent = z.infer<typeof auditEvent>;
 export const auditEventList = z.object({ events: z.array(auditEvent) });
 export type AuditEventList = z.infer<typeof auditEventList>;
 
-export const auditSinkKind = z.enum(["stdout", "file"]);
+export const auditSinkKind = z.enum(["stdout", "file", "otlp"]);
 export type AuditSinkKind = z.infer<typeof auditSinkKind>;
+
+// The class of a sink's last failure: retryable, which the sink sends again
+// after a backoff, as a failed write or a destination that is busy or down;
+// or refused, a destination that refused the delivery for good, which pauses
+// the sink, sending nothing more until the server's next start.
+export const auditSinkErrorClass = z.enum(["retryable", "refused"]);
+export type AuditSinkErrorClass = z.infer<typeof auditSinkErrorClass>;
+
+// refusedSinkFix says what to correct for a sink paused by a destination that
+// refused a delivery with an HTTP status, as the server's stderr line and
+// Settings both say it: a clause that follows "paused:" or "To resume it,".
+export function refusedSinkFix(status: number): string {
+  const what =
+    status >= 300 && status < 400
+      ? "give --audit-otlp the URL it redirects to, since the sink follows no redirect"
+      : status === 401 || status === 403
+        ? "correct the credentials in AGENTION_AUDIT_OTLP_HEADERS, which the destination refused"
+        : status === 404 || status === 405
+          ? "give --audit-otlp the destination's full OTLP logs URL, such as a collector's /v1/logs"
+          : status === 413
+            ? "raise the destination's request size limit, which a single event exceeds"
+            : "correct the destination, --audit-otlp's URL, or AGENTION_AUDIT_OTLP_HEADERS";
+  return `${what}, then restart the server, which resumes the sink where it stopped`;
+}
 
 export const auditSink = z.object({
   kind: auditSinkKind,
@@ -126,12 +150,29 @@ export const auditSink = z.object({
     .describe(
       "since when its deliveries have been failing, kept across a restart until it next delivers",
     ),
+  error_class: auditSinkErrorClass
+    .optional()
+    .describe(
+      "while it fails, the class of its last failure: retryable, sent again after a backoff; or " +
+        "refused, a destination that refused it for good, which pauses the sink until the " +
+        "server's next start. Added in version 12, and left out of answers to versions 10 and 11.",
+    ),
   error_code: z
     .string()
     .optional()
     .describe(
       "while it fails, the error code of its last failure, such as ENOSPC, when the failure had " +
         "one; never a message, which can name where the sink delivers",
+    ),
+  error_status: z
+    .number()
+    .int()
+    .min(100)
+    .max(999)
+    .optional()
+    .describe(
+      "while it fails, the HTTP status the destination answered its last failure with, when it " +
+        "answered one. Added in version 12, and left out of answers to versions 10 and 11.",
     ),
 });
 export type AuditSink = z.infer<typeof auditSink>;

@@ -5,6 +5,7 @@ import {
   type AuditSink,
   type AuditSinkList,
   auditEventsQuery,
+  refusedSinkFix,
 } from "@wayfarerlabs/agention-api";
 import { type ReactNode, useId, useState } from "react";
 import { request } from "../../api.ts";
@@ -107,6 +108,7 @@ export function AuditLogSection(_: SectionProps) {
 const sinkNames: Record<AuditSink["kind"], string> = {
   stdout: "Standard output",
   file: "Files",
+  otlp: "OpenTelemetry (OTLP)",
 };
 
 // AuditLog shows the sinks' delivery and the events under the filters, both
@@ -174,7 +176,13 @@ function SinkState({ sink }: { sink: AuditSink }) {
       </p>
     );
   }
-  const code = sink.error_code === undefined ? null : <>: {sink.error_code}</>;
+  const why =
+    sink.error_code ?? (sink.error_status === undefined ? undefined : `HTTP ${sink.error_status}`);
+  const code = why === undefined ? null : <>: {why}</>;
+  // A destination that refused a delivery for good paused the sink, which
+  // sends nothing more until the server's next start; one no longer
+  // configured keeps the refusal as its last failure, and no start resumes it.
+  const paused = sink.configured && sink.error_class === "refused";
   return (
     <>
       <p className="where">
@@ -205,7 +213,8 @@ function SinkState({ sink }: { sink: AuditSink }) {
               ? {
                   label: (
                     <>
-                      Failing since <Time value={sink.failing_since} />
+                      {paused ? "Paused since " : "Failing since "}
+                      <Time value={sink.failing_since} />
                       {code}
                     </>
                   ),
@@ -222,6 +231,12 @@ function SinkState({ sink }: { sink: AuditSink }) {
                 },
           ]}
         />
+      )}
+      {paused && sink.error_status !== undefined && (
+        <p className="hint">
+          Its destination refused a delivery for good, so it sends nothing more until the server
+          restarts. To resume it, {refusedSinkFix(sink.error_status)}.
+        </p>
       )}
       {!sink.configured && (
         <p className="hint">

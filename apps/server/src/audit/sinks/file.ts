@@ -19,6 +19,7 @@ import {
 import path from "node:path";
 import { promisify } from "node:util";
 import type { AuditRecord } from "../cursors.ts";
+import { accepted, type Delivery } from "../delivery.ts";
 import type { Sink } from "../dispatcher.ts";
 import { lines } from "./stdout.ts";
 
@@ -98,14 +99,16 @@ export class FileSink implements Sink {
     return path.join(this.#directory, currentName);
   }
 
-  deliver(batch: readonly AuditRecord[]): Promise<void> {
+  deliver(batch: readonly AuditRecord[]): Promise<Delivery> {
     const delivering = this.#write(Buffer.from(lines(batch)));
     this.#delivering = delivering;
-    return delivering.finally(() => {
-      if (this.#delivering === delivering) {
-        this.#delivering = undefined;
-      }
-    });
+    return delivering
+      .then(() => accepted(batch))
+      .finally(() => {
+        if (this.#delivering === delivering) {
+          this.#delivering = undefined;
+        }
+      });
   }
 
   async #write(bytes: Buffer): Promise<void> {
