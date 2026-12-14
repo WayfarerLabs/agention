@@ -208,7 +208,7 @@ agent's signed request are refused; gates and CI pass, and P2 ships in a release
       its collector recipes for syslog, GELF, and Loki; SECURITY.md's outbound rules; the
       architecture document; the development contract's optional integrations (a log collector or
       SIEM the operator runs); the live testing guide's collector check. (#318)
-- [ ] Settings' audit log as a table, and as a convenience over the database's recent events
+- [x] Settings' audit log as a table, and as a convenience over the database's recent events
       (operator rulings, 2026-12-09): a row to each event, its action the row's header and
       disclosure button, its opened row spanning the columns, the Credential column giving way below
       a 30rem container; Recent activity as the same table without it; a record note first, saying
@@ -216,7 +216,7 @@ agent's signed request are refused; gates and CI pass, and P2 ships in a release
       copies to consult for anything older and for evidence, each holding only what its destination
       accepted and still keeps, or that none does. Done when it merges, as its own pull request
       stacked on #318. (#328)
-- [ ] `agention audit skip-event --data DIR KIND` (operator ruling, 2026-12-09): a sink paused by a
+- [x] `agention audit skip-event --data DIR KIND` (operator ruling, 2026-12-09): a sink paused by a
       refusal of a single event moved past that one event, which the pause keeps in
       `audit_sinks.refused_seq` (a migration of its own), in one transaction with the `skipEvent`
       event naming the sink and the event; every other state (not paused or no cursor, a refusal
@@ -243,11 +243,11 @@ lost; gates and CI pass, and P3 ships in a release.
 
 From the operator's ruling of 2026-12-09 on which defaults change (FRD rulings, "Retention only").
 P4 assumed asks 7, 16, and 17 of Agention thread 512 as recommended, ask 7 as "Edit retention, show
-sink setup". The operator's answers of 2026-12-12 (FRD rulings) add sink setup in Settings as phase
-P5 (`sinks-settings-lld.md`, on a later branch), take ask 8's 5 days' warning, built below, and
-leave ask 16 in conflict with the R8 wording accepted in ask 19. Ask 29 settles R8 as a whole and
-blocks the merge. The conflict is set out in [`retention-lld.md`](retention-lld.md) "The
-requirements this changes".
+sink setup". The operator's answers of 2026-12-12 (FRD rulings) take ask 8's 5 days' warning, built
+below, and leave ask 16 in conflict with the R8 wording accepted in ask 19. Ask 29 settles R8 as a
+whole and blocks the merge. Ask 7's later answer, sinks in Settings, was itself replaced on
+2026-12-14 (FRD rulings): sinks stay configured where the server starts, as P4 builds. The conflict
+is set out in [`retention-lld.md`](retention-lld.md) "The requirements this changes".
 
 Design:
 

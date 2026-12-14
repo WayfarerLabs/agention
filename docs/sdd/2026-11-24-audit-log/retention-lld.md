@@ -6,10 +6,10 @@
   512: ask 7, what "under settings" covers ("Edit retention, show sink setup"); ask 16, when
   Settings may shorten a window ("Refuse where nothing else holds them"); and ask 17, where a
   dismissal of the warning is kept ("This browser"). The operator answered on 2026-12-12 (FRD
-  rulings): ask 17 as assumed; ask 7 "Set up sinks in Settings too", which adds sink setup in
-  Settings as phase P5 ([Out of P4](#out-of-p4)); ask 8, how an upgraded server meets a lower
-  default, "Never delete without 5 days' warning", which P4 builds
-  ([The 5 days' wait](#the-5-days-wait)); ask 16 "Confirm only", and ask 19 accepting amended
+  rulings): ask 17 as assumed; ask 7 "Set up sinks in Settings too", which the operator replaced on
+  2026-12-14 with sinks kept where the server starts, as assumed ([Out of P4](#out-of-p4)); ask 8,
+  how an upgraded server meets a lower default, "Never delete without 5 days' warning", which P4
+  builds ([The 5 days' wait](#the-5-days-wait)); ask 16 "Confirm only", and ask 19 accepting amended
   wording of R8, which disagree ([The requirements this changes](#the-requirements-this-changes)).
   Ask 29, open, settles R8 as a whole and blocks P4's merge; until it is answered, P4 keeps the
   shortening rule of [decision Q9](#q9-shortening-only-where-a-sink-holds-what-goes).
@@ -549,9 +549,9 @@ session, so a signed request is refused both operations as `not_found`, recordin
 
 ## Out of P4
 
-- Setting up sinks in Settings. P4 assumed ask 7's "Edit retention, show sink setup"; the operator
-  answered "Set up sinks in Settings too", which adds it as phase P5, designed in
-  `sinks-settings-lld.md` on a later branch.
+- Setting up sinks in Settings. Sinks stay configured where the server starts (FRD R12 and R16), and
+  Settings shows each one's state and the options that set one up, as the operator ruled on
+  2026-12-14.
 - A file sink on by default, which the operator did not pick.
 - A dismissal kept on the server for every browser, which ask 17's assumed answer leaves out.
 

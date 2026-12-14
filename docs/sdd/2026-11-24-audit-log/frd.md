@@ -383,4 +383,18 @@ as proposed", whose description read: "The sentence as written in the detail." T
 > in Settings, with a value that keeps events forever. Settings never shortens it while no
 > destination is configured."
 
+**2026-12-14, keeping sinks where the server starts.** Answered in Agention on 2026-12-14 (thread
+512, message 34, 2026-12-14T12:32Z). The operator wrote, at message 32:
+
+> Honestly, I feel like we've overcomplicated this. The trust model is much cleaner if the sync is
+> just configured at the cli, right? Perhaps we just show what's going on in settings and direct
+> them to do things that way?
+>
+> What do you think?
+
+The question, ask 30: "Ask 30. Drop P5: sinks stay configured only where the server starts, and
+Settings shows their state and the serve options to set one up, as #335 does?" The operator picked
+"Yes, drop P5", whose description read: "R12 and R16 stay as accepted; your answers to asks 21 to 23
+fall away." This replaces the answer to ask 7 above.
+
 R8's wording is open as ask 29 (thread 512, message 31).
