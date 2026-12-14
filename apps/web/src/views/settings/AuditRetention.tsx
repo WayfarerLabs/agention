@@ -4,9 +4,16 @@ import {
   auditKeepDays,
   auditRetentionDays,
 } from "@wayfarerlabs/agention-api";
-import { type FormEvent, useId, useLayoutEffect, useRef, useState } from "react";
+import {
+  type FormEvent,
+  type KeyboardEvent,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { ApiFailure, describeFailure, request } from "../../api.ts";
-import { Confirmation, Failure, Status } from "../../components.tsx";
+import { Confirmation, Failure, focusLeftWith, Status } from "../../components.tsx";
 import { useAction } from "../../data.ts";
 import { plural } from "../../format.tsx";
 import { cancelOnEscape } from "../../keyboard.tsx";
@@ -20,8 +27,11 @@ import { needingRecent, RecentSignIn } from "./RecentSignIn.tsx";
 // default. A shorter window that would remove events no sink set up holds
 // is refused by the server unless confirmed, so the section asks first,
 // naming how many the server counted, and saves again once the operator
-// confirms. The server's other refusals show at the field. The files' keep is
-// --audit-keep-days alone, so the section shows it with how to change it.
+// confirms. The question stays open over a confirmed save that fails, and
+// closes once the sign-in is no longer recent, leaving Save held back under
+// the offer to sign in again. The server's other refusals show at the field.
+// The files' keep is --audit-keep-days alone, so the section shows it with
+// how to change it.
 
 const days = (value: number) => (value === 0 ? "Every event, kept forever" : plural(value, "day"));
 const files = (value: number) => (value === 0 ? "Every file" : plural(value, "file"));
@@ -53,16 +63,21 @@ export function AuditRetention({
   settings,
   recent,
   refresh,
+  fieldKeys,
 }: {
   settings: AuditSettings;
   // Whether this browser signed in recently enough to save.
   recent: boolean;
   refresh: () => Promise<unknown>;
+  // The section's key handler for its text fields, whose Escape leaves for
+  // its heading (useFieldShortcuts).
+  fieldKeys: (event: KeyboardEvent) => void;
 }) {
   const id = useId();
   const save = useAction();
   const saveButton = useRef<HTMLButtonElement>(null);
   const defaultButton = useRef<HTMLButtonElement>(null);
+  const signInAgain = useRef<HTMLButtonElement>(null);
   const retention = settings.retention_days;
   // What the operator typed, until a save takes it; until then the field
   // shows the window as it stands, following it as it changes. A save leaves
@@ -77,28 +92,43 @@ export function AuditRetention({
   const [asking, setAsking] = useState<Asking>();
   // Once the question is answered, focus returns to the button it came
   // from, or to Save when a save took that button away, as one restoring the
-  // default does.
+  // default does, or, closed for want of a recent sign-in, to the offer to
+  // sign in again. It moves only from where the question left it, never from
+  // where the operator has put it since.
   const answered = useRef<AuditSettingsInput>(undefined);
   useLayoutEffect(() => {
     if (asking === undefined && answered.current !== undefined) {
       const opener = restoring(answered.current) ? defaultButton : saveButton;
-      (opener.current ?? saveButton.current)?.focus();
+      const target = recent ? (opener.current ?? saveButton.current) : signInAgain.current;
+      if (focusLeftWith()) {
+        target?.focus();
+      }
       answered.current = undefined;
     }
   }, [asking]);
-  const answer = () => {
-    answered.current = asking?.body;
+  const answer = (body: AuditSettingsInput) => {
+    answered.current = body;
     setAsking(undefined);
   };
   // Cancel and Escape wait for a confirmed save in flight, which they could
   // no longer stop, and which answers the question once it lands.
   const cancel = () => {
-    if (!save.pending) {
-      answer();
+    if (!save.pending && asking !== undefined) {
+      answer(asking.body);
     }
   };
+  // A question open once the sign-in is no longer recent closes, as one
+  // whose confirmed save failed for it does, so nothing offers to confirm
+  // what the server would refuse, and Save, under the offer to sign in
+  // again, is there for it to unlock.
+  useLayoutEffect(() => {
+    if (!recent && asking !== undefined && !save.pending) {
+      answer(asking.body);
+    }
+  }, [recent, asking, save.pending]);
 
   const send = async (body: AuditSettingsInput) => {
+    setProblem(undefined);
     setStatus("");
     const result = await save.run(async (csrf) => {
       try {
@@ -123,15 +153,14 @@ export function AuditRetention({
       setAsking({ body, count: result.count });
       return;
     }
+    // A confirmed save answers its question as soon as it lands, before the
+    // settings are read again. One that fails leaves the question open.
+    if (body.confirm_removal === true) {
+      answer(body);
+    }
     setDraft({ text: String(result.saved.retention_days.value), over: settings });
-    setProblem(undefined);
     setStatus(restoring(body) ? "Default restored." : "Retention saved.");
     await refresh();
-  };
-
-  const confirm = async (asked: Asking) => {
-    await send({ ...asked.body, confirm_removal: true });
-    answer();
   };
 
   const submit = async (event: FormEvent) => {
@@ -148,7 +177,6 @@ export function AuditRetention({
       setProblem(`Enter a whole number from 0 to ${max.toLocaleString("en")}.`);
       return;
     }
-    setProblem(undefined);
     await send({ retention_days: number });
   };
 
@@ -201,6 +229,7 @@ export function AuditRetention({
                 setAsking(undefined);
                 setDraft({ text: event.target.value });
               }}
+              onKeyDown={fieldKeys}
             />
             {shownProblem !== undefined && (
               <p id={`${fieldId}-error`} className="field-error">
@@ -217,7 +246,7 @@ export function AuditRetention({
                 waiting={save.pending}
                 onConfirm={() => {
                   if (!save.pending) {
-                    void confirm(asking);
+                    void send({ ...asking.body, confirm_removal: true });
                   }
                 }}
                 onCancel={cancel}
@@ -253,6 +282,7 @@ export function AuditRetention({
             reason={`${id}-recent`}
             refresh={refresh}
             control={saveButton}
+            offer={signInAgain}
           />
           <p className="hint" id={`${id}-applies`}>
             A shorter window removes what falls past it within 10 minutes, or, while no sink has its

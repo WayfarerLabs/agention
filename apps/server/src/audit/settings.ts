@@ -147,7 +147,17 @@ export function auditWarning(
   if (!warningStands(db, retentionDays, oldest, now)) {
     return undefined;
   }
-  const record = warningRecord(db);
+  return warningOf(warningRecord(db), retentionDays, oldest, now);
+}
+
+// warningOf answers the warning that stands, from its record: counted from
+// when the record says it stood under this window, else from now.
+function warningOf(
+  record: { since: number; retentionDays: number } | undefined,
+  retentionDays: number,
+  oldest: number,
+  now: number,
+): { deletesAt: number } {
   const since = record?.retentionDays === retentionDays ? record.since : now;
   return { deletesAt: Math.max(oldest + retentionDays * day, since + warningDays * day) };
 }
@@ -189,20 +199,25 @@ export function noteWarning(
   now: number,
 ): { deletesAt: number } | undefined {
   const oldest = oldestEventTime(db);
-  const stands = warningStands(db, retentionDays, oldest, now);
   const record = warningRecord(db);
-  if (stands && record?.retentionDays !== retentionDays) {
+  if (!warningStands(db, retentionDays, oldest, now)) {
+    if (record !== undefined) {
+      db.prepare(
+        "UPDATE audit_settings SET warning_since = NULL, warning_retention_days = NULL WHERE id = 1",
+      ).run();
+    }
+    return undefined;
+  }
+  // A record under another window is replaced by one from now, which is
+  // what warningOf counts it from.
+  if (record?.retentionDays !== retentionDays) {
     db.prepare(
       `INSERT INTO audit_settings (id, warning_since, warning_retention_days) VALUES (1, ?, ?)
        ON CONFLICT (id) DO UPDATE SET warning_since = excluded.warning_since,
          warning_retention_days = excluded.warning_retention_days`,
     ).run(now, retentionDays);
-  } else if (!stands && record !== undefined) {
-    db.prepare(
-      "UPDATE audit_settings SET warning_since = NULL, warning_retention_days = NULL WHERE id = 1",
-    ).run();
   }
-  return auditWarning(db, retentionDays, oldest, now);
+  return warningOf(record, retentionDays, oldest, now);
 }
 
 function answerOf(db: Database, given: GivenWindows, now: number): AuditSettings {

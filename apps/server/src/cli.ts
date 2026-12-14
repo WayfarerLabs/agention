@@ -707,7 +707,9 @@ async function forgetSinkCommand(args: string[], io: Io): Promise<number> {
       const applies =
         saved === null
           ? `default of ${auditRetentionDays.default} days now applies`
-          : `${saved} days saved in Settings now apply`;
+          : saved === 1
+            ? "1 day saved in Settings now applies"
+            : `${saved} days saved in Settings now apply`;
       io.stderr.write(
         `No sink keeps a cursor now. Unless agention serve is given --audit-retention-days, the ` +
           `${applies} to events no sink receives: the database removes each once it is older ` +

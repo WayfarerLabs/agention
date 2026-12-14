@@ -10,12 +10,13 @@ import {
   auditSinkKind,
   refusedSinkFix,
 } from "@wayfarerlabs/agention-api";
-import { type ReactNode, useCallback, useId } from "react";
+import { type KeyboardEvent, type ReactNode, useCallback, useId } from "react";
 import { request } from "../../api.ts";
 import { loadAuditSettings, WarningWords } from "../../audit-warning.tsx";
 import { Loadable, MoreButton, Tags } from "../../components.tsx";
 import { type Page, usePages, useResource } from "../../data.ts";
 import { plural, Time } from "../../format.tsx";
+import { useFieldShortcuts } from "../../keyboard.tsx";
 import { ExternalLink } from "../../markdown/Markdown.tsx";
 import { Link, navigate, useLocation } from "../../router.tsx";
 import { AuditEventTable } from "./AuditEvents.tsx";
@@ -104,9 +105,10 @@ const loadSinks = (signal: AbortSignal) =>
 type Loaded = { sinks: AuditSink[]; settings: AuditSettings | undefined };
 
 // AuditLogSection is Settings' audit log section.
-export function AuditLogSection(_: SectionProps) {
+export function AuditLogSection({ focusHeading }: SectionProps) {
   const location = useLocation();
   const filters = filtersOf(location.searchParams);
+  const fieldKeys = useFieldShortcuts("Settings", { leaveSettingsField: focusHeading });
   return (
     <>
       <p>
@@ -115,7 +117,7 @@ export function AuditLogSection(_: SectionProps) {
         came from. Reading it is not recorded.
       </p>
       {/* Loaded afresh for each set of filters. */}
-      <AuditLog key={auditLogHref(filters)} filters={filters} />
+      <AuditLog key={auditLogHref(filters)} filters={filters} fieldKeys={fieldKeys} />
     </>
   );
 }
@@ -140,8 +142,15 @@ const allOf = new Intl.ListFormat("en", { type: "conjunction" });
 // AuditLog shows where to look for older events, the retention windows, the
 // sinks' delivery, and the events under the filters, all loaded, and
 // refreshed, together: each load of the list's first page reads the sinks and
-// the settings beside it.
-function AuditLog({ filters }: { filters: AuditFilters }) {
+// the settings beside it. fieldKeys is the section's key handler for its text
+// fields, whose Escape leaves for its heading (useFieldShortcuts).
+function AuditLog({
+  filters,
+  fieldKeys,
+}: {
+  filters: AuditFilters;
+  fieldKeys: (event: KeyboardEvent) => void;
+}) {
   const log = usePages<AuditEvent, Loaded>(async (before, signal) => {
     const [page, sinks, settings] = await Promise.all([
       loadAuditEvents(filters, pageSize, before, signal),
@@ -170,7 +179,14 @@ function AuditLog({ filters }: { filters: AuditFilters }) {
           <RecordNote sinks={data.sinks} settings={settings} />
           {settings !== undefined && (
             <Loadable data={recent.data} failure={recent.failure} retry={refreshRecent}>
-              {(held) => <AuditRetention settings={settings} recent={held} refresh={refresh} />}
+              {(signedInRecently) => (
+                <AuditRetention
+                  settings={settings}
+                  recent={signedInRecently}
+                  refresh={refresh}
+                  fieldKeys={fieldKeys}
+                />
+              )}
             </Loadable>
           )}
           <AuditSinks sinks={data.sinks} />

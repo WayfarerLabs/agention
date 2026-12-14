@@ -16,6 +16,7 @@ import {
   installPasskeys,
   noAuditWarning,
   renderAt,
+  signedIn,
   signInAgainFor,
 } from "../../test-support.tsx";
 import { auditLogHref, filtersOf, sinkNames, sinkPlaces } from "./AuditLog.tsx";
@@ -587,6 +588,117 @@ describe("the audit log's retention in Settings", () => {
       expect(document.activeElement).toBe(button("Save"));
     });
 
+    // serveConfirmed refuses a shortening until it is confirmed, as serveSave
+    // does, and answers the confirmed save with reply.
+    function serveConfirmed(reply: () => Reply | Promise<Reply>) {
+      api.on("POST", "/audit/settings", (call: Call) =>
+        (call.body as { confirm_removal?: boolean }).confirm_removal === true
+          ? reply()
+          : failure("invalid_input", "would remove events", {
+              field: "confirm_removal",
+              would_remove: count,
+            }),
+      );
+    }
+
+    it("closes the question as soon as the confirmed save lands, before the settings are read again", async () => {
+      await openWith(noAuditWarning);
+      serveSave();
+      fireEvent.change(field(days) as HTMLElement, { target: { value: "10" } });
+      await ask();
+      let release = () => {};
+      const reading = new Promise<void>((resolve) => (release = resolve));
+      api.on("GET", "/audit/settings", async () => {
+        await reading;
+        return { body: shortened };
+      });
+      const reads = api.callsTo("GET", "/audit/settings").length;
+      fireEvent.click(button("Shorten retention"));
+      // Still reading the settings again, the question is gone.
+      await waitFor(() => expect(question()).toBeNull());
+      expect(api.callsTo("GET", "/audit/settings").length).toBeGreaterThan(reads);
+      expect(document.activeElement).toBe(button("Save"));
+      release();
+      await waitFor(() => expect(within(retention()).queryByRole("status")).not.toBeNull());
+    });
+
+    it("keeps the question open over a confirmed save that fails, saying why", async () => {
+      await openWith(noAuditWarning);
+      serveConfirmed(() => failure("internal", "the server is busy"));
+      fireEvent.change(field(days) as HTMLElement, { target: { value: "10" } });
+      await ask();
+      fireEvent.click(button("Shorten retention"));
+      await waitFor(() => expect(within(retention()).queryByRole("alert")).not.toBeNull());
+      expect(question()).not.toBeNull();
+      expect(sent()).toEqual([
+        { retention_days: 10 },
+        { retention_days: 10, confirm_removal: true },
+      ]);
+    });
+
+    it("closes the question once a confirmed save finds the sign-in too old, focus going to the offer to sign in again", async () => {
+      installPasskeys({ id: "laptop", rawId: "laptop", type: "public-key", response: {} });
+      await openWith(noAuditWarning);
+      serveConfirmed(() => failure("not_allowed", "this needs a recent sign-in"));
+      fireEvent.change(field(days) as HTMLElement, { target: { value: "10" } });
+      await ask();
+      api.on("GET", "/passkeys", { body: { passkeys: [], recent: false } });
+      fireEvent.click(button("Shorten retention"));
+      await waitFor(() => expect(question()).toBeNull());
+      expect(button("Save")).toHaveProperty("disabled", true);
+      expect(document.activeElement).toBe(signInAgainFor(button("Save")));
+    });
+
+    it("closes the question once the sign-in is no longer recent, and focuses Save once signed in again", async () => {
+      installPasskeys({ id: "laptop", rawId: "laptop", type: "public-key", response: {} });
+      await openWith(noAuditWarning);
+      serveSave();
+      fireEvent.change(field(days) as HTMLElement, { target: { value: "10" } });
+      await ask();
+      api.on("GET", "/passkeys", { body: { passkeys: [], recent: false } });
+      fireEvent.focus(window);
+      await waitFor(() => expect(question()).toBeNull());
+      expect(button("Save")).toHaveProperty("disabled", true);
+      const offer = signInAgainFor(button("Save"));
+      expect(document.activeElement).toBe(offer);
+      api
+        .on("POST", "/auth/signin/begin", { body: { options: { challenge: "xyz" } } })
+        .on("POST", "/auth/signin/finish", { body: signedIn })
+        .on("GET", "/passkeys", { body: { passkeys: [], recent: true } });
+      fireEvent.click(offer as HTMLElement);
+      await waitFor(() => expect(button("Save")).toHaveProperty("disabled", false));
+      expect(document.activeElement).toBe(button("Save"));
+      expect(sent()).toEqual([{ retention_days: 10 }]);
+    });
+
+    it("leaves focus where the operator put it while the confirmed save was in flight", async () => {
+      await openWith(noAuditWarning);
+      let release = () => {};
+      const held = new Promise<void>((resolve) => (release = resolve));
+      serveConfirmed(async () => {
+        await held;
+        return { body: shortened };
+      });
+      fireEvent.change(field(days) as HTMLElement, { target: { value: "10" } });
+      await ask();
+      fireEvent.click(button("Shorten retention"));
+      await waitFor(() => expect(sent()).toHaveLength(2));
+      (field(days) as HTMLElement).focus();
+      release();
+      await waitFor(() => expect(question()).toBeNull());
+      expect(document.activeElement).toBe(field(days));
+    });
+
+    it("clears what it said of the field once Use the default sends", async () => {
+      await openWith({ ...noAuditWarning, retention_days: { value: 400, source: "settings" } });
+      serveSave();
+      fireEvent.change(field(days) as HTMLElement, { target: { value: "abc" } });
+      fireEvent.click(button("Save"));
+      await waitFor(() => expect(field(days)?.getAttribute("aria-invalid")).toBe("true"));
+      await ask("Use the default");
+      expect(field(days)?.getAttribute("aria-invalid")).not.toBe("true");
+    });
+
     it("drops the question once the operator types another window", async () => {
       await openWith(noAuditWarning);
       serveSave();
@@ -596,6 +708,19 @@ describe("the audit log's retention in Settings", () => {
       expect(question()).toBeNull();
       expect(sent()).toEqual([{ retention_days: 10 }]);
     });
+  });
+
+  it("leaves the field for the section's heading with Escape, keeping what was typed and saving nothing", async () => {
+    await openWith(noAuditWarning);
+    const input = field(days) as HTMLInputElement;
+    fireEvent.change(input, { target: { value: "10" } });
+    input.focus();
+    expect(fireEvent.keyDown(input, { key: "Escape" })).toBe(false);
+    expect(document.activeElement).toBe(
+      screen.getByRole("heading", { level: 2, name: "Audit log" }),
+    );
+    expect(input.value).toBe("10");
+    expect(api.callsTo("POST", "/audit/settings")).toEqual([]);
   });
 
   it.each(["", "abc", "1.5", "36501"])(

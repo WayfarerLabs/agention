@@ -50,19 +50,22 @@ export const unsupported =
 // operator came to do, unless they have put focus somewhere since the press.
 // Where it was then is kept, since some browsers, Safari among them, focus
 // no button pressed. A read that settles with the control still held ends
-// the wait, so a later unlock moves no focus.
+// the wait, so a later unlock moves no focus. offer, when given, is the Sign
+// in again button, for a section that puts focus on it.
 export function RecentSignIn({
   held,
   unlocks,
   reason,
   refresh,
   control,
+  offer,
 }: {
   held: boolean;
   unlocks: string;
   reason: string;
   refresh: () => Promise<unknown>;
   control: RefObject<HTMLElement | null>;
+  offer?: RefObject<HTMLButtonElement | null>;
 }) {
   const session = useSession();
   const action = useAction();
@@ -100,6 +103,7 @@ export function RecentSignIn({
       {passkeysSupported() ? (
         <div className="actions">
           <button
+            ref={offer}
             type="button"
             disabled={action.pending}
             aria-describedby={reason}

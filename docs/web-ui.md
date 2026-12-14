@@ -979,11 +979,13 @@ its **Recent activity**, and the **Audit log** (`/settings/audit-log`), which sa
 days of events the database keeps and to consult the copies its sinks deliver for anything older,
 with the warning below while it stands, then **Retention**, the database's window, with where it
 comes from, which asks before a shorter window with no sink set up, naming how many events it would
-remove, with **Shorten retention** and **Cancel**, focus moving to **Shorten retention** and back to
-the button you saved with, and how many renamed audit files are kept, which only `--audit-keep-days`
-changes, then **Delivery**, how each sink delivers it, failing or paused, or, for a kind not set up,
-what it suits and how to set it up, and its events in a table, a row to each, which opens onto the
-event and narrows from it to its credential or action, or to failures, as
+remove, with **Shorten retention** and **Cancel**, focus moving to **Shorten retention** and, once
+it is answered, back to the button you saved with unless you have moved it, the question staying
+open over a save that fails and closing for **Sign in again** once your sign-in is too old, and how
+many renamed audit files are kept, which only `--audit-keep-days` changes, then **Delivery**, how
+each sink delivers it, failing or paused, or, for a kind not set up, what it suits and how to set it
+up, and its events in a table, a row to each, which opens onto the event and narrows from it to its
+credential or action, or to failures, as
 [Reading it in Agention](operator-guide.md#reading-it-in-agention) describes; under **Features**,
 **Threads** (`/settings/threads`), whose **When you finish a thread, go to** chooses where finishing
 a thread takes you, as [A thread](#a-thread) describes, **Groups and tags**
