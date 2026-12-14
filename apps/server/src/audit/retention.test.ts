@@ -3,7 +3,13 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { Fixture } from "../store/test-fixture.ts";
 import { advanceCursor, forgetSink, openCursor } from "./cursors.ts";
 import { pruneAuditEvents } from "./retention.ts";
-import { auditWarning, oldestEventTime, saveAuditSettings, warningDays } from "./settings.ts";
+import {
+  auditWarning,
+  oldestEventTime,
+  removableEvents,
+  saveAuditSettings,
+  warningDays,
+} from "./settings.ts";
 import { eventsAfter, lastSeq } from "./test-events.ts";
 
 // Its subject is every event the server records, so it starts with no other session's threads
@@ -94,6 +100,21 @@ it("prunes under a window saved while it runs, at the next pass, with no restart
   );
   expect(await pruneAuditEvents(fixture.store, {})).toBe(1);
   expect(kept()).toHaveLength(2);
+});
+
+it("counts what a pass would remove by its own rule, a kept cursor's and a stepped-back clock's included", async () => {
+  const now = fixture.now;
+  insert(now - 10 * day, now - 9 * day, now - day, now - 10 * day);
+  openCursor(fixture.store, "file");
+  // Each count is what the pass then removes: none before the cursor moves,
+  // only what it has passed, and never past the first event too new.
+  for (const cursor of [0, 1, 4, 4]) {
+    advanceCursor(fixture.store, "file", cursor);
+    const count = removableEvents(fixture.db, 5, now);
+    expect(await pruneAuditEvents(fixture.store, { retentionDays: 5 })).toBe(count);
+  }
+  expect(kept()).toEqual([3, 4]);
+  expect(removableEvents(fixture.db, 0, now + 100_000 * day)).toBe(0);
 });
 
 describe("the warning and the prune", () => {

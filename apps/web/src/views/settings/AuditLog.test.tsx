@@ -403,9 +403,6 @@ describe("the audit log's retention in Settings", () => {
   const field = (name: RegExp) => within(retention()).queryByRole("textbox", { name });
   const days = /days the database keeps/i;
   const files = /renamed audit files kept/i;
-  const configured: AuditSinkList = {
-    sinks: [{ kind: "stdout", configured: true, delivered_seq: 3, behind: 0 }],
-  };
 
   async function openWith(settings: AuditSettings, sinks = noSinks, recent = true) {
     serve(() => [], sinks);
@@ -452,24 +449,12 @@ describe("the audit log's retention in Settings", () => {
     }
   });
 
-  it("says the window cannot shorten while no sink is set up", async () => {
-    await openWith(noAuditWarning);
-    const held = (input: HTMLElement | null) =>
-      (input?.getAttribute("aria-describedby") ?? "")
-        .split(" ")
-        .some((id) => id.endsWith("-shorten"));
-    expect(held(field(days))).toBe(true);
-    cleanup();
-    await openWith(noAuditWarning, configured);
-    expect(held(field(days))).toBe(false);
-  });
-
   it("saves the window, and shows the server's refusal at its field", async () => {
     await openWith(noAuditWarning);
     api.on(
       "POST",
       "/audit/settings",
-      failure("invalid_input", "would remove events no audit sink holds a copy of", {
+      failure("invalid_input", "is set by agention serve's --audit-retention-days", {
         field: "retention_days",
       }),
     );
@@ -479,7 +464,95 @@ describe("the audit log's retention in Settings", () => {
     expect(api.callsTo("POST", "/audit/settings").map((call) => call.body)).toEqual([
       { retention_days: 10 },
     ]);
-    expect(describedBy(field(days) as HTMLElement)).toMatch(/would remove events/i);
+    expect(describedBy(field(days) as HTMLElement)).toMatch(/--audit-retention-days/);
+  });
+
+  describe("a shortening no sink holds", () => {
+    const shortened: AuditSettings = {
+      ...noAuditWarning,
+      retention_days: { value: 10, source: "settings" },
+    };
+    const count = 12;
+
+    // The server refuses a shortening until it is confirmed, counting what it
+    // would remove, and saves it once confirmed.
+    function serveSave() {
+      api.on("POST", "/audit/settings", (call: Call) =>
+        (call.body as { confirm_removal?: boolean }).confirm_removal === true
+          ? { body: shortened }
+          : failure("invalid_input", "would remove events", {
+              field: "confirm_removal",
+              would_remove: count,
+            }),
+      );
+    }
+
+    const question = () => within(retention()).queryByRole("group");
+    const button = (name: string) => within(retention()).getByRole("button", { name });
+    const sent = () => api.callsTo("POST", "/audit/settings").map((call) => call.body);
+
+    async function ask(save = "Save") {
+      fireEvent.click(button(save));
+      await waitFor(() => expect(question()).not.toBeNull());
+    }
+
+    it("asks first, naming what the server counted, and saves once confirmed, focus moving into the question and back", async () => {
+      await openWith(noAuditWarning);
+      serveSave();
+      fireEvent.change(field(days) as HTMLElement, { target: { value: "10" } });
+      await ask();
+      expect(question()?.textContent).toContain(String(count));
+      expect(document.activeElement).toBe(button("Shorten retention"));
+      expect(field(days)?.getAttribute("aria-invalid")).not.toBe("true");
+      fireEvent.click(button("Shorten retention"));
+      await waitFor(() => expect(question()).toBeNull());
+      expect(sent()).toEqual([
+        { retention_days: 10 },
+        { retention_days: 10, confirm_removal: true },
+      ]);
+      expect(document.activeElement).toBe(button("Save"));
+      expect(within(retention()).getByRole("status").textContent).not.toBe("");
+    });
+
+    it.each([
+      ["Cancel", () => fireEvent.click(button("Cancel"))],
+      ["Escape", () => fireEvent.keyDown(document.activeElement as Element, { key: "Escape" })],
+    ])("sends nothing more on %s, focus returning to Save", async (_, cancel) => {
+      await openWith(noAuditWarning);
+      serveSave();
+      fireEvent.change(field(days) as HTMLElement, { target: { value: "10" } });
+      await ask();
+      cancel();
+      await waitFor(() => expect(question()).toBeNull());
+      expect(document.activeElement).toBe(button("Save"));
+      expect(sent()).toEqual([{ retention_days: 10 }]);
+      expect(within(retention()).queryByRole("status")).toBeNull();
+    });
+
+    it("asks before restoring a shorter default, focus going to Save once its own button goes", async () => {
+      await openWith({ ...noAuditWarning, retention_days: { value: 400, source: "settings" } });
+      serveSave();
+      // Once saved, the settings read show the default in effect.
+      api.on("GET", "/audit/settings", { body: noAuditWarning });
+      await ask("Use the default");
+      fireEvent.click(button("Shorten retention"));
+      await waitFor(() => expect(question()).toBeNull());
+      expect(sent()).toEqual([
+        { retention_days: null },
+        { retention_days: null, confirm_removal: true },
+      ]);
+      expect(document.activeElement).toBe(button("Save"));
+    });
+
+    it("drops the question once the operator types another window", async () => {
+      await openWith(noAuditWarning);
+      serveSave();
+      fireEvent.change(field(days) as HTMLElement, { target: { value: "10" } });
+      await ask();
+      fireEvent.change(field(days) as HTMLElement, { target: { value: "20" } });
+      expect(question()).toBeNull();
+      expect(sent()).toEqual([{ retention_days: 10 }]);
+    });
   });
 
   it.each(["", "abc", "1.5", "36501"])(

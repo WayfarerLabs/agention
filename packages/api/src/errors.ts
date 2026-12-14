@@ -62,7 +62,9 @@ export const errorCode = z.enum(Object.keys(statusByErrorCode) as [ErrorCode, ..
 // unmatched, new in version 12 of the general API, is on a stale refusal of
 // except alone: the threads except names that the filters do not keep, which
 // echoes only what the caller sent, so a thread that is gone, never was, or
-// is out of the caller's reach answer alike.
+// is out of the caller's reach answer alike. would_remove, new in version 12
+// too, is on the refusal of an unconfirmed shortening of the audit log's
+// retention alone: how many events the shorter window would remove.
 export const errorBody = z.object({
   error: z.object({
     code: errorCode,
@@ -76,6 +78,17 @@ export const errorBody = z.object({
         "New in version 12 of the general API. On a stale refusal of an action on every " +
           "thread that matches, the threads its except names that the filters do not keep as " +
           "of its as_of; leave them out and choose again.",
+      ),
+    would_remove: z
+      .number()
+      .int()
+      .min(0)
+      .optional()
+      .describe(
+        "New in version 12 of the general API. On an invalid_input refusal of saving the audit " +
+          "log's settings on confirm_removal: how many events the shorter window would remove " +
+          "that no configured audit sink holds, as if the 5 days' warning the server waits on " +
+          "first had passed; send the save again with confirm_removal true to save it.",
       ),
   }),
 });

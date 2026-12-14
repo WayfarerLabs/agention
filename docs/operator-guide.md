@@ -1338,8 +1338,13 @@ at the oldest event the database still keeps and never receives what was removed
 files may be the only copy.
 
 Settings, behind a sign-in within the last 10 minutes, can always lengthen the database's window,
-but shortens it only while a sink is set up and holds its place in the log, so the database removes
-only events that sink received. To shorten it with no sink, give the option.
+and shortens it at once while a sink is set up and holds its place in the log, so the database
+removes only events that sink received. With no sink set up, shortening it removes events no sink
+holds, so Settings asks first, naming how many events the shorter window would remove, and saves it
+once you confirm; the server refuses a shortening that was not confirmed. While no sink keeps its
+place in the log, nothing goes before the warning has shown for 5 days under the shorter window.
+Anyone holding a browser signed in within the last 10 minutes can confirm, so to keep the window out
+of the browser's reach, give the option.
 
 A window saved shorter while a sink was set up stays in effect if that sink is later forgotten
 (below). Events recorded from then on are removed once they pass that window, delivered nowhere,
@@ -1391,7 +1396,8 @@ off. The files are JSON lines, which most tools read as they are, such as DuckDB
 Under **Retention** it shows the database's window as set by `--audit-retention-days`, saved there,
 or the default. Set by the option, it cannot be changed there; otherwise it can be saved, after a
 sign-in within the last 10 minutes, or returned to its default with **Use the default**, under the
-rules of [Retention](#retention): it says beside it when it cannot shorten, and a save the server
+rules of [Retention](#retention): a shorter window with no sink set up asks first, naming how many
+events it would remove, with **Shorten retention** and **Cancel**, and any other save the server
 refuses says why at the window. Beneath it, how many renamed files the audit directory keeps, as
 `--audit-keep-days` or the default sets it, which only that option changes. While no sink keeps a
 copy of the log and the oldest event is within 5 days of removal, or already being removed, the

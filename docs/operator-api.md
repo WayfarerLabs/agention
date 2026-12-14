@@ -46,9 +46,10 @@ The general API is at your origin under `/api/`.
   `folds_except` to finding the threads above and below one, the folds of a grouped list to skip,
   whose answer also places the groups of a thread the filters would leave out as the list placed
   them while it kept the thread, where an older version places them by the threads the list keeps;
-  and reading the audit log's settings, its retention windows, and saving the database's. A request
-  stating an older version that carries a field added since is refused as `invalid_input` rather
-  than having it ignored.
+  and reading the audit log's settings, its retention windows, and saving the database's, with
+  `would_remove` on the refusal of a shortening not yet confirmed. A request stating an older
+  version that carries a field added since is refused as `invalid_input` rather than having it
+  ignored.
 - **A message says how it was written.** Each message answers its `method`, `passkey` for one you
   typed in the web UI, `api_key` for one a program wrote with a key, and `signed_request` for an
   agent's, and leaves it out for one written before Agention recorded it. Its `authority`, for now,
@@ -185,7 +186,9 @@ database and `keep_days` for the files, each with its `value`, 0 keeping everyth
 `oldest_event_at`, and `warning`, which while no sink holds a copy of the log and the oldest event
 falls due within 5 days, or already has, gives its `deletes_at`, when the server starts removing
 events, never before the warning has stood for 5 days, and is otherwise null. Saving the database's
-window takes a recent passkey sign-in, so only Settings does it, never a key.
+window takes a recent passkey sign-in, so only Settings does it, never a key; a shorter window with
+no sink set up is refused as `invalid_input` on `confirm_removal` until the save confirms it, the
+error's `would_remove` counting the events it would remove.
 
 - **Pages go newest first.** Ask for the next one with `before` set to the last event's `seq`; a
   page shorter than its `limit`, 50 unless you give one up to 100, is the last.

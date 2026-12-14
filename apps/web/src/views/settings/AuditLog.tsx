@@ -170,14 +170,7 @@ function AuditLog({ filters }: { filters: AuditFilters }) {
           <RecordNote sinks={data.sinks} settings={settings} />
           {settings !== undefined && (
             <Loadable data={recent.data} failure={recent.failure} retry={refreshRecent}>
-              {(held) => (
-                <AuditRetention
-                  settings={settings}
-                  sinks={data.sinks}
-                  recent={held}
-                  refresh={refresh}
-                />
-              )}
+              {(held) => <AuditRetention settings={settings} recent={held} refresh={refresh} />}
             </Loadable>
           )}
           <AuditSinks sinks={data.sinks} />

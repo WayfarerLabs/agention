@@ -69,12 +69,13 @@ disagreement is the finding.
   `--audit-retention-days 3`, the warning above every view at once, naming a date about 5 days after
   that start rather than 3, at a phone's width too, and Settings' Audit log showing the window as
   set by the option, read-only; Dismiss hiding it in that browser while another browser still shows
-  it; started again without the option, Settings refusing to shorten the database's window and
-  saving a longer one after a recent sign-in, recording `setAuditSettings` with its value, the
-  files' keep shown read-only; started again with `--audit-stdout`, Settings saving a shorter window
-  and the warning gone; and `curl` with a key holding `audit:read` reading `GET /api/audit/settings`
-  and refused saving it (`docs/operator-guide.md` "Retention"; `docs/operator-api.md` "The audit
-  log").
+  it; started again without the option, Settings saving a longer window after a recent sign-in,
+  recording `setAuditSettings` with its value, and asking before saving one of 3 days, naming how
+  many events it would remove, Cancel saving nothing and focus returning to Save, Shorten retention
+  saving it and the warning naming a date 5 days after the save, the files' keep shown read-only;
+  started again with `--audit-stdout`, Settings saving a shorter window and the warning gone; and
+  `curl` with a key holding `audit:read` reading `GET /api/audit/settings` and refused saving it
+  (`docs/operator-guide.md` "Retention"; `docs/operator-api.md` "The audit log").
 - **HTTP API** through the real listener: a session's signed requests on the general API (key-signed
   tokens) and the web mount (passkey session and CSRF). The token cases: no token, a signature by
   another key than the one it names, an unknown key, another audience (refused naming the general

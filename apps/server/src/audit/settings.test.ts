@@ -3,6 +3,7 @@ import {
   auditKeepDays,
   auditRetentionDays,
   type ErrorBody,
+  formatTimestamp,
 } from "@wayfarerlabs/agention-api";
 import { afterEach, describe, expect, it } from "vitest";
 import { grantable } from "../http/general-operations.ts";
@@ -10,13 +11,14 @@ import { codeOf, Harness, type Response } from "../http/test-harness.ts";
 import { recentSignInWindow } from "../policy.ts";
 import type { SinkKind } from "./actions.ts";
 import { forgetSink, openCursor } from "./cursors.ts";
-import { auditSettingsInEffect, type GivenWindows } from "./settings.ts";
+import { pruneAuditEvents } from "./retention.ts";
+import { auditSettingsInEffect, type GivenWindows, warningDays } from "./settings.ts";
 import { eventsAfter, lastSeq, parsed, problemsOf } from "./test-events.ts";
 
 // The audit log's settings: the database's window from agention serve's
 // option, else Settings, else the default, saved behind a recent sign-in,
-// lengthening freely and shortening only while a configured sink has its
-// cursor, and recorded when it changes; and the files' keep from the option,
+// lengthening freely, shortening freely while a configured sink has its
+// cursor and otherwise only once confirmed, and recorded when it changes; and the files' keep from the option,
 // else the default, which Settings never saves.
 
 let harness: Harness;
@@ -52,6 +54,19 @@ const saved = async (body: unknown): Promise<AuditSettings> => {
 };
 
 const fieldOf = (response: Response) => (response.body as ErrorBody).error.field;
+
+const wouldRemove = (response: Response) => (response.body as ErrorBody).error.would_remove;
+
+const day = 24 * 60 * 60_000;
+
+// aged moves the clock on by days, past the operator's sign-in, and signs in
+// again, so each event recorded so far is that many days older; it answers
+// how many there are.
+function aged(days: number): number {
+  harness.fixture.advance(days * day);
+  harness.signIn();
+  return eventsAfter(harness.fixture.db).length;
+}
 
 const row = () => harness.fixture.db.prepare("SELECT id, retention_days FROM audit_settings").all();
 
@@ -205,28 +220,71 @@ describe("shortening the window", () => {
     ["no sink", {}],
     ["only a cursor kept for a sink no longer configured", { kept: "file" as const }],
     ["a configured sink whose cursor was forgotten", { sinks: ["stdout" as const], forget: true }],
-  ])("refuses it shorter with %s, changing nothing", async (_, setUp) => {
-    start({ sinks: "sinks" in setUp ? setUp.sinks : [] });
-    const { store } = harness.fixture;
-    if ("kept" in setUp) {
-      openCursor(store, setUp.kept);
-    }
-    if ("forget" in setUp) {
-      forgetSink(store, "stdout");
-    }
-    const before = lastSeq(harness.fixture.db);
-    const refused = await save({ retention_days: auditRetentionDays.default - 1 });
-    expect([codeOf(refused), fieldOf(refused)]).toEqual(["invalid_input", "retention_days"]);
-    expect(row()).toEqual([]);
-    expect(lastSeq(harness.fixture.db)).toBe(before);
-  });
+  ])(
+    "refuses it shorter with %s unless confirmed, counting what it would remove, changing nothing",
+    async (_, setUp) => {
+      start({ sinks: "sinks" in setUp ? setUp.sinks : [] });
+      const { store, db } = harness.fixture;
+      if ("kept" in setUp) {
+        openCursor(store, setUp.kept);
+      }
+      if ("forget" in setUp) {
+        forgetSink(store, "stdout");
+      }
+      const old = aged(20);
+      // A save recorded now, which a window of 10 days keeps.
+      await saved({ retention_days: 400 });
+      const before = lastSeq(db);
+      for (const confirm of [{}, { confirm_removal: false }]) {
+        const refused = await save({ retention_days: 10, ...confirm });
+        expect([codeOf(refused), fieldOf(refused)]).toEqual(["invalid_input", "confirm_removal"]);
+        // A kept cursor sits before the oldest event, holding back every one.
+        expect(wouldRemove(refused)).toBe("kept" in setUp ? 0 : old);
+      }
+      expect(row()).toEqual([{ id: 1, retention_days: 400 }]);
+      expect(lastSeq(db)).toBe(before);
+      expect((await saved({ retention_days: 10, confirm_removal: true })).retention_days).toEqual({
+        value: 10,
+        source: "settings",
+      });
+    },
+  );
 
   it("counts clearing to a shorter default as shortening", async () => {
     start();
     await saved({ retention_days: 0 });
     const refused = await save({ retention_days: null });
-    expect([codeOf(refused), fieldOf(refused)]).toEqual(["invalid_input", "retention_days"]);
+    expect([codeOf(refused), fieldOf(refused)]).toEqual(["invalid_input", "confirm_removal"]);
     expect((await read()).retention_days).toEqual({ value: 0, source: "settings" });
+    await saved({ retention_days: null, confirm_removal: true });
+    expect((await read()).retention_days.source).toBe("default");
+  });
+
+  it("removes what a confirmed shortening counted only once the warning has stood 5 days under it", async () => {
+    start();
+    const { store } = harness.fixture;
+    const wait = warningDays * day;
+    // The events so far fall due under the default in 2 days, so the
+    // warning stands, recorded by the pass, and would end in 5.
+    aged(auditRetentionDays.default - 2);
+    const warned = harness.fixture.now;
+    expect(await pruneAuditEvents(store, {})).toBe(0);
+    aged(4);
+    const refused = await save({ retention_days: 10 });
+    const count = wouldRemove(refused);
+    expect(count).toBeGreaterThan(0);
+    const shortened = harness.fixture.now;
+    const confirmed = await saved({ retention_days: 10, confirm_removal: true });
+    expect(confirmed.warning).toEqual({ deletes_at: formatTimestamp(shortened + wait) });
+    expect(await pruneAuditEvents(store, {})).toBe(0);
+    // Past where the default's warning would have ended, the shorter window
+    // still waits its own 5 days.
+    harness.fixture.now = warned + wait + 1;
+    expect(await pruneAuditEvents(store, {})).toBe(0);
+    harness.fixture.now = shortened + wait;
+    expect(await pruneAuditEvents(store, {})).toBe(0);
+    harness.fixture.now = shortened + wait + 1;
+    expect(await pruneAuditEvents(store, {})).toBe(count);
   });
 });
 

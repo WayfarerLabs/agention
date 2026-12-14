@@ -2459,9 +2459,13 @@ until the warning below has stood for 5 days, so no event held nowhere else goes
 `recentBrowser` entry keeps to a passkey sign-in within the last 10 minutes) saves the database's
 window the input gives, left out kept and `null` clearing it, in one transaction. It refuses the
 window while the option sets it. It lengthens it freely, 0 counting as the longest, and shortens it
-only while a configured sink has its cursor, so the prune then removes only events every cursor has
-passed. A save that changes what is saved records `setAuditSettings` with the value before and
-after. A window saved shorter outlives the sink it was saved under: once that sink's cursor is
+freely while a configured sink has its cursor, so the prune then removes only events every cursor
+has passed. Any other shortening needs `confirm_removal`, and without it is refused as
+`invalid_input` on that field, the error's `would_remove` counting the events the shorter window
+would remove, by the prune's own rule (`removableEvents`), so Settings can name the number as it
+asks; with no cursor, a confirmed shortening still removes nothing until the warning below has stood
+5 days under it. A save that changes what is saved records `setAuditSettings` with the value before
+and after. A window saved shorter outlives the sink it was saved under: once that sink's cursor is
 forgotten, events recorded later go once they pass it, delivered nowhere, which the warning below
 names.
 

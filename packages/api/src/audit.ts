@@ -256,7 +256,9 @@ export const auditSettings = z.object({
 });
 export type AuditSettings = z.infer<typeof auditSettings>;
 
-// A save of the audit log's settings: the database's window.
+// A save of the audit log's settings: the database's window, and whether the
+// operator confirmed removing events no sink holds, which shortening it with
+// no configured sink holding its place in the log needs.
 export const auditSettingsInput = z.object({
   retention_days: z
     .number()
@@ -269,7 +271,18 @@ export const auditSettingsInput = z.object({
       `how long the database keeps events, 0 to ${auditRetentionDays.max} days, 0 keeping ` +
         "them forever, saved; null clears what is saved, leaving the default in effect; left " +
         "out keeps what is saved. Refused while agention serve's --audit-retention-days sets " +
-        "it, and when shorter unless a configured sink holds what it would remove",
+        "it. A shorter one needs confirm_removal unless a configured sink has its place in " +
+        "the log",
+    ),
+  confirm_removal: z
+    .boolean()
+    .optional()
+    .describe(
+      "true confirms a shorter window that removes events no configured audit sink holds, which " +
+        "is refused without it, the refusal's would_remove counting them; where no sink's " +
+        "place is kept at all, the server still removes none until its warning has shown for 5 " +
+        "days. Not needed to lengthen the window, or to shorten it while a configured sink has " +
+        "its place in the log",
     ),
 });
 export type AuditSettingsInput = z.infer<typeof auditSettingsInput>;

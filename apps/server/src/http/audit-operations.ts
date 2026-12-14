@@ -76,11 +76,13 @@ export const auditOperations = [
     summary:
       "Save how long the database keeps the audit log, and answer the settings as they then stand",
     description:
-      "Lengthening the window is always saved; shortening it is refused unless a configured " +
-      "sink holds what it would remove, and the window is refused while agention serve's " +
-      "--audit-retention-days sets it. A shorter window removes what falls past it at the " +
-      "server's next sweep, within 10 minutes. The files' keep is not saved: only " +
-      "--audit-keep-days sets it.",
+      "Lengthening the window is always saved, and so is shortening it while a configured sink " +
+      "has its place in the log. Any other shortening removes events no sink holds, so it is " +
+      "refused unless confirm_removal confirms it, the refusal's would_remove counting what it " +
+      "would remove. The window is refused while agention serve's --audit-retention-days sets " +
+      "it. A shorter window removes what falls past it at the server's next sweep, within 10 " +
+      "minutes, but with no sink's place kept at all, only once the warning has stood for 5 " +
+      "days under it. The files' keep is not saved: only --audit-keep-days sets it.",
     scope: "settings:write",
     body: auditSettingsInput,
     response: auditSettings,

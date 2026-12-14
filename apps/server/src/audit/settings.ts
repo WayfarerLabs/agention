@@ -6,7 +6,7 @@ import {
   formatTimestamp,
 } from "@wayfarerlabs/agention-api";
 import type { Database } from "../database/database.ts";
-import { invalidInput } from "../errors.ts";
+import { ApiError, invalidInput } from "../errors.ts";
 import { authorizeScope, type Identity } from "../identity.ts";
 import { authorizeCall } from "../policy.ts";
 import type { Store } from "../store/store.ts";
@@ -24,11 +24,14 @@ import { recordAudit } from "./record.ts";
 // holds what older files do, since a sink set up later starts at the oldest
 // event the database still keeps (openCursor).
 //
-// A save lengthens the database's window freely, but shortens it only while a
-// configured sink has its cursor, so the prune removes only events every
-// cursor has passed and Settings never removes the last copy of an event. A
-// shortening otherwise takes agention serve's option. A window saved shorter
-// stays in effect if the sink it was saved under is later forgotten.
+// A save lengthens the database's window freely, and shortens it freely while
+// a configured sink has its cursor, since the prune then removes only events
+// every cursor has passed. Any other shortening removes events no configured
+// sink holds, so it needs the operator's confirmation, and is refused without
+// it, the refusal counting what it would remove. With no cursor at all, even
+// a confirmed one removes nothing until the warning has stood for warningDays
+// under the shorter window. A window saved shorter stays in effect if the sink
+// it was saved under is later forgotten.
 //
 // The warning stands while the prune is within warningDays of removing
 // events no sink holds. With no cursor, the prune removes nothing until the
@@ -147,6 +150,29 @@ export function auditWarning(
   return { deletesAt: Math.max(oldest + retentionDays * day, since + warningDays * day) };
 }
 
+// removableEvents counts the events a prune pass would remove under
+// retentionDays at now, as though no warning held them back, by the prune's
+// own rule (pruneAuditEvents): from the oldest, by sequence, each recorded
+// before the cutoff and passed by every cursor, up to the first that is not.
+export function removableEvents(db: Database, retentionDays: number, now: number): number {
+  if (retentionDays === 0) {
+    return 0;
+  }
+  const cutoff = now - retentionDays * day;
+  return (
+    db.one<{ count: number }>(
+      `SELECT count(*) AS count FROM audit_events
+       WHERE seq < coalesce(
+         (SELECT seq FROM audit_events
+          WHERE time >= :cutoff
+             OR EXISTS (SELECT 1 FROM audit_sinks WHERE delivered_seq < audit_events.seq)
+          ORDER BY seq LIMIT 1),
+         (SELECT max(seq) + 1 FROM audit_events))`,
+      { cutoff },
+    )?.count ?? 0
+  );
+}
+
 // noteWarning keeps the warning's record for the prune, inside its
 // transaction, and answers the warning: it records now, with the window,
 // when it first finds the warning standing under the window in effect, and
@@ -209,9 +235,9 @@ const shortens = (next: number, current: number) => next !== 0 && (current === 0
 // saveAuditSettings saves the database's window the input gives, which needs
 // a recent sign-in, and answers the settings as they then stand. Left out, it
 // keeps what is saved, and null clears it. A window the option sets is
-// refused, and so is a shorter one unless a sink holds what it would remove
-// (above). A save that changes what is saved records setAuditSettings; one
-// that changes nothing records nothing.
+// refused, and so is a shorter one that removes events no configured sink
+// holds, unless the input confirms it (above). A save that changes what is
+// saved records setAuditSettings; one that changes nothing records nothing.
 export function saveAuditSettings(
   store: Store,
   identity: Identity,
@@ -232,20 +258,24 @@ export function saveAuditSettings(
     }
     const previous = savedRetentionDays(db);
     const saved = input.retention_days === undefined ? previous : input.retention_days;
+    const next = retentionOf(saved, given).value;
     // The configured sinks that have their cursor, each holding every event
     // the prune would remove.
     const held = new Set(
       db.all<{ name: SinkKind }>("SELECT name FROM audit_sinks").map((row) => row.name),
     );
     if (
-      shortens(retentionOf(saved, given).value, retentionOf(previous, given).value) &&
-      !services.configured.some((kind) => held.has(kind))
+      shortens(next, retentionOf(previous, given).value) &&
+      !services.configured.some((kind) => held.has(kind)) &&
+      input.confirm_removal !== true
     ) {
-      throw invalidInput(
-        "retention_days",
-        "would remove events no audit sink holds a copy of: set up a sink first, as Settings' " +
-          "audit log shows under Delivery, or give agention serve --audit-retention-days, which " +
-          "sets it whatever the sinks",
+      const count = removableEvents(db, next, now);
+      throw new ApiError(
+        "invalid_input",
+        `would remove ${count} ${count === 1 ? "event" : "events"} no configured audit sink ` +
+          "holds a copy of, and later ones as they pass it: send confirm_removal true to " +
+          "shorten it, or set up a sink first",
+        { field: "confirm_removal", wouldRemove: count },
       );
     }
     if (saved !== previous) {

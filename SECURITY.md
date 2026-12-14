@@ -395,22 +395,32 @@ guide's "Audit log" lists what it records.
   oldest first, and only once every sink has received them. With no sink, nothing is removed until
   the web UI's warning has shown for 5 days; a shorter window, or a sink forgotten, starts the 5
   days again, and dismissing the warning changes nothing. So no window, default, or upgrade removes
-  an event held nowhere else without that warning. Restoring a backup rolls the log back with the
-  data, which a destination can see ([ADR 0006](docs/adrs/0006-audit-log.md)).
+  an event held nowhere else without that warning
+  ([ADR 0017](docs/adrs/0017-audit-retention-under-settings.md)). Restoring a backup rolls the log
+  back with the data, which a destination can see ([ADR 0006](docs/adrs/0006-audit-log.md)).
 - **Shortening retention.** A save in Settings, behind a sign-in within the last 10 minutes, may
-  lengthen how long the database keeps events, but the server refuses one that shortens it unless a
-  configured sink has its place in the log, so the database then removes only events that sink
-  received. The rule is enforced in the save's transaction, so no browser session removes an event
-  that has not left for a sink, and no API key or agent can save. Each save is itself recorded, with
-  its value. `--audit-retention-days` wins, and Settings cannot save under it, so an operator who
-  wants the window out of the browser's reach gives the option. How many files `--audit-dir` keeps
-  is `--audit-keep-days` alone, which Settings never changes, since a sink set up later never
-  received the events pruned before it. The rule holds at the save: a window saved shorter while a
-  sink was set up stays in effect once that sink's place is forgotten
-  (`agention audit forget-sink`), and events recorded after go once they pass it, delivered nowhere,
-  after the warning has stood for 5 days.
+  lengthen how long the database keeps events, and shorten it while a configured sink has its place
+  in the log, so the database then removes only events that sink received. Any other shortening
+  removes events no sink holds, so the server refuses it unless the save confirms it, the refusal
+  counting the events it would remove, which Settings names as it asks; the rule is enforced in the
+  save's transaction, and no API key or agent can save. A confirmation does not stop a stolen
+  session: a browser session with a recent sign-in can confirm. What bounds it is the warning: with
+  no sink's place kept, nothing is removed until the warning has shown for 5 days under the shorter
+  window, which no save can shorten or skip, and a browser that dismissed the warning under the
+  longer window shows it again. Each save is itself recorded, with its value.
+  `--audit-retention-days` wins, and Settings cannot save under it, so an operator who wants the
+  window out of the browser's reach gives the option. How many files `--audit-dir` keeps is
+  `--audit-keep-days` alone, which Settings never changes, since a sink set up later never received
+  the events pruned before it. The rule holds at the save: a window saved shorter while a sink was
+  set up stays in effect once that sink's place is forgotten (`agention audit forget-sink`), and
+  events recorded after go once they pass it, delivered nowhere, after the warning has stood for 5
+  days.
 - **Configuration.** Sinks are configured only where the server starts, by `serve` options, which
-  take no secret. No API key, agent or browser can add, change or remove one.
+  take no secret. No API key, agent or browser can add, change or remove one. The database's
+  retention window is `--audit-retention-days` when given, else the window saved in Settings, else
+  30 days; a stolen browser session with a recent sign-in can shorten it with no sink, once it
+  confirms, but nothing it would remove goes before the warning has shown for 5 days (Shortening
+  retention, above).
 - **Sending over OTLP.** `--audit-otlp` is the audit log's one channel off the machine, and it sends
   only the events, to the one URL the operator gives, which follows voice's base URL rule
   ([Voice](#voice)): `https` to any host but link-local and metadata addresses, plain `http` only to

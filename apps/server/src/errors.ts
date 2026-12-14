@@ -13,13 +13,16 @@ export interface KeyRefusal {
 // details go only to the server log. A refusal of a known key carries the key
 // and why, for the audit log; no answer ever shows them. A stale refusal
 // carries the messages its writer missed, as the general API answers them, or,
-// refusing except, the threads it names that the filters do not keep.
+// refusing except, the threads it names that the filters do not keep. The
+// refusal of an unconfirmed shortening of the audit log's retention carries
+// how many events it would remove.
 export class ApiError extends Error {
   override name = "ApiError";
   readonly code: ErrorCode;
   readonly field: string | undefined;
   readonly missed: Message[] | undefined;
   readonly unmatched: number[] | undefined;
+  readonly wouldRemove: number | undefined;
   readonly refusal: KeyRefusal | undefined;
 
   constructor(
@@ -29,6 +32,7 @@ export class ApiError extends Error {
       field?: string | undefined;
       missed?: Message[];
       unmatched?: number[];
+      wouldRemove?: number;
       refusal?: KeyRefusal | undefined;
     } = {},
   ) {
@@ -37,6 +41,7 @@ export class ApiError extends Error {
     this.field = details.field;
     this.missed = details.missed;
     this.unmatched = details.unmatched;
+    this.wouldRemove = details.wouldRemove;
     this.refusal = details.refusal;
   }
 
@@ -48,6 +53,7 @@ export class ApiError extends Error {
         ...(this.field === undefined ? {} : { field: this.field }),
         ...(this.missed === undefined ? {} : { missed: this.missed }),
         ...(this.unmatched === undefined ? {} : { unmatched: this.unmatched }),
+        ...(this.wouldRemove === undefined ? {} : { would_remove: this.wouldRemove }),
       },
     };
   }

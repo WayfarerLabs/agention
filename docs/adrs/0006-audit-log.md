@@ -7,7 +7,10 @@ Date: 2026-11-26
 Accepted. Narrows two statements of [ADR 0001](0001-agention-v1-architecture.md), each for the audit
 log alone: "history is retained" in its Consequences, since the log's oldest events are removed
 after their retention, and "No push" in "Not doing", since the server delivers the log to the sinks
-the operator configures.
+the operator configures. "Retention by age, after every sink has delivered" is superseded in part by
+[ADR 0017](0017-audit-retention-under-settings.md): 30 days by default, the window saved in Settings
+where no option sets it, and with no sink's cursor nothing removed until a warning has shown for 5
+days.
 
 ## Context
 
