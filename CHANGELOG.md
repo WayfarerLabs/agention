@@ -48,6 +48,8 @@
 * **web:** keep the list's place on coming back from a thread on a phone ([1620f5e](https://github.com/WayfarerLabs/agention/commit/1620f5ecf78a00a5daf747a7bbde9b5e4bf83308))
 * **web:** keep the thread list a new or notified thread returns to ([973bd51](https://github.com/WayfarerLabs/agention/commit/973bd518b5e0dc960b70480a1318dfdeb46328cb))
 * **web:** keep the thread list's place as its sessions and threads reorder ([aa7d62e](https://github.com/WayfarerLabs/agention/commit/aa7d62e648471462cf05e3e298b0fad102a6e974))
+* **web:** leave the kept draft's notice out of what the thread page reads ([a80f038](https://github.com/WayfarerLabs/agention/commit/a80f0387ff8196fcd3a37e7512ae0f4664c5580c))
+* **web:** preserve focus on new-thread draft discard and clear banner focus ring ([8e68b2b](https://github.com/WayfarerLabs/agention/commit/8e68b2b0cc449dc66b4bb504f1c2dcd470c84a77))
 * **web:** read nothing on a thread page while a modal dialog lies over it ([a7fdbad](https://github.com/WayfarerLabs/agention/commit/a7fdbad31e423829e445bbcca13466232895b404))
 
 
