@@ -2625,17 +2625,30 @@ describe("where sending goes", () => {
     expect(page.archives()).toHaveLength(1);
   });
 
-  it("goes by the choice as it stands when the write lands", async () => {
-    await opened(undefined);
-    const release = holdWrites();
-    fireEvent.change(textBox(), { target: { value: "Noted." } });
-    fireEvent.click(sendButton());
-    await waitFor(() => expect(page.writes()).toHaveLength(1));
-    choose("stay");
-    release();
-    await waitFor(() => expect(textBox().value).toBe(""));
-    expect(where()).toBe(path);
-  });
+  it.each([
+    ["lands", () => written(2)],
+    ["is refused", () => failure("internal", "the server broke")],
+  ])(
+    "holds After sending while a message is on its way, and frees it once the write %s",
+    async (_, reply) => {
+      await openPlain("stay");
+      let release = () => {};
+      const held = new Promise<void>((resolve) => (release = resolve));
+      page.api.on("POST", `${path}/messages`, async () => {
+        await held;
+        return reply();
+      });
+      fireEvent.change(textBox(), { target: { value: "Noted." } });
+      fireEvent.click(sendButton());
+      await waitFor(() => expect(page.writes()).toHaveLength(1));
+      expect(after().disabled).toBe(true);
+      expect(archiving().disabled).toBe(true);
+      release();
+      await waitFor(() => expect(after().disabled).toBe(false));
+      expect(archiving().disabled).toBe(false);
+      expect(where()).toBe(path);
+    },
+  );
 
   it("neither goes back nor leaves a notice when the write lands after the page was left", async () => {
     await opened(undefined);

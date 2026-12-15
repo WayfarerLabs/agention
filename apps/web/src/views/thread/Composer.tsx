@@ -462,13 +462,17 @@ export function Composer({
   });
   // After sending sits beside Send, and drops below the row while dictation
   // records or has more to show there, so the row stays short at the foot of
-  // a phone's screen.
+  // a phone's screen. It is held while a way on moves the page, and while a
+  // message is on its way, as Settle the thread is: the send's way on goes by
+  // these choices once it lands, and a send that moves on finds where to go
+  // before the message moves the thread in the list's order, so a choice
+  // changed meanwhile could go by the order the message itself produced.
   const afterOption = (
     <AfterSendingOption
       value={after}
       to={finishTo}
       onChange={setAfter}
-      disabled={moving}
+      disabled={moving || writer.pending}
       hadFocus={afterHadFocus}
     />
   );

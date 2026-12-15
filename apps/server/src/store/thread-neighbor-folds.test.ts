@@ -11,6 +11,7 @@ import {
 } from "@wayfarerlabs/agention-api";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createGroup, setSessionGroup } from "./groups-and-tags.ts";
+import { markRead } from "./marks.ts";
 import { type Agent, Fixture } from "./test-fixture.ts";
 import { findThreadNeighbors, listThreads } from "./thread-lists.ts";
 
@@ -56,6 +57,10 @@ const drawn = (query: Query) =>
     fixture.operator,
     threadsQuery.parse({ ...query, limit: "100" }),
   ).threads.map((thread) => thread.title);
+
+// read has the operator read a thread through its first message.
+const read = (title: string) =>
+  markRead(fixture.store, fixture.operator, { id: idOf(title) }, { through: 1 });
 
 // around names the threads above and below one, by their titles.
 function around(title: string, query: Query): [string | undefined, string | undefined] {
@@ -144,6 +149,16 @@ describe("the threads above and below, skipping folded groups", () => {
         "b1",
       ]);
     });
+
+    it("leave a group's fold aside while the list holds only that group, though the thread read out of it held another", () => {
+      // Read out of a list kept to the unread, No group's threads leave g1
+      // the only group the list holds, drawn with no header.
+      read("c1");
+      read("b1");
+      const unread = { ...view, unread: "true" };
+      expect(drawn(unread)).toEqual(["a2", "a1"]);
+      expect(around("b1", { ...unread, folds_except: groupHeader(g1) })).toEqual(["a1", undefined]);
+    });
   });
 
   describe("by agent", () => {
@@ -167,6 +182,16 @@ describe("the threads above and below, skipping folded groups", () => {
 
     it("leave the fold of an agent's only session aside, as it draws no header", () => {
       expect(around("b1", { ...view, folds_except: sessionHeader("beta/one") })).toEqual([
+        "a1",
+        "c1",
+      ]);
+    });
+
+    it("leave the fold of an agent's only session aside, though the thread read out of the list held another", () => {
+      read("b1");
+      const unread = { ...view, unread: "true" };
+      expect(drawn(unread)).toEqual(["a2", "a1", "c1"]);
+      expect(around("b1", { ...unread, folds_except: sessionHeader("alpha/one") })).toEqual([
         "a1",
         "c1",
       ]);
@@ -201,6 +226,17 @@ describe("the threads above and below by topic, skipping folded topics", () => {
     expect(around("t1", { ...view, folds_except: topicHeader("beta/one", "x") })).toEqual([
       "t2",
       "u1",
+    ]);
+  });
+
+  it("leave the fold of a session's only topic aside, though the thread read out of the list held another", () => {
+    read("t2");
+    read("t3");
+    const unread = { ...view, unread: "true" };
+    expect(drawn(unread)).toEqual(["u1", "t1"]);
+    expect(around("t3", { ...unread, folds_except: topicHeader("alpha/one", "x") })).toEqual([
+      undefined,
+      "t1",
     ]);
   });
 

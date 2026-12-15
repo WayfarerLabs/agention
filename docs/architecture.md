@@ -3223,7 +3223,10 @@ the operator.
   shown either side. Which headers a grouping draws, a group's only while the list holds two or more
   groups, a topic's only while its session holds two or more topics, and a session's under an agent
   only while that agent has two or more sessions, is one table in `packages/api`
-  (`group-headers.ts`) that the list and the server both read. The headers' names are built there
+  (`group-headers.ts`) that the list and the server both read, each counting the threads the filters
+  keep, so the thread kept though they leave it out keeps its place but draws no header the list
+  does not. They agree while the list's roll-ups list every session and topic; past the 500 they
+  list, the list counts only those and the rows it has loaded. The headers' names are built there
   too, for the list; the server rebuilds them in SQL for each row, which its tests check against
   those builders. Both are part of the general API's contract. Nothing about folds is stored on the
   server.
@@ -3235,8 +3238,8 @@ the operator.
   below asks before the message goes, since the message can move the thread in the list's order,
   holding the send meanwhile, and goes to that answer once it lands; should asking fail, or the list
   or its folds change while the message is on its way, it asks again once it lands. Should the
-  operator change the list while the server answers, the page asks again in the list as it then
-  stands; should the list change three times running, it stays and says so.
+  operator change the list or its folds while the server answers, the page asks again in the list as
+  it then stands; should the list change three times running, it stays and says so.
 - **History.** The buttons push the thread found as a new history entry, carrying on the list it was
   found in, and so does a send moving on to the thread above or below, which leaves its thread as it
   was. A finish that archives or marks the thread unread replaces the thread's entry, so Back does

@@ -25,13 +25,14 @@ const foldsBudget = 4000;
 // they run past the budget, it keeps those kept last, the most recently
 // flipped, since the oldest are the likeliest to name headers long gone, and
 // drops the rest. A name no header has, as one kept by an earlier release or
-// by hand, names nothing there.
+// by hand, names nothing there; one no header could have, empty, too long, or
+// not well-formed text a query cannot carry, is left out.
 export function foldsOf(grouping: ThreadGrouping): QueryValues {
   const { folded, except } = foldsKeptUnder(groupFoldKey(grouping));
   const sent: string[] = [];
   let length = 0;
   for (const name of [...except].reverse()) {
-    if (name.length === 0 || name.length > maxHeaderName) {
+    if (name.length === 0 || name.length > maxHeaderName || !name.isWellFormed()) {
       continue;
     }
     length += "folds_except".length + encodeURIComponent(name).length + 2;

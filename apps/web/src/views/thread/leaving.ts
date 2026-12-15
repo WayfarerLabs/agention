@@ -196,18 +196,19 @@ export function useLeaving({
     return true;
   };
   // ask asks for the thread above or below in the list the page returns to
-  // as it stands now. Should the operator change that list while the server
-  // answers, as the list beside the thread lets them, it asks again in the
-  // list as it then stands, so the page keeps their latest choice and the
-  // thread it opens is one found in the list it returns to; it asks a few
-  // times at most, then fails rather than go by an answer for a list the
-  // operator has since left.
+  // as it stands now. Should the operator change that list or its folds while
+  // the server answers, as the list beside the thread lets them, it asks
+  // again in the list as it then stands, so the page keeps their latest
+  // choice and the thread it opens is one found in the list it returns to;
+  // it asks a few times at most, then fails rather than go by an answer for a
+  // list the operator has since left. The query asked by names the list and
+  // its folds both (neighborsQuery), as goOn compares it.
   const ask = async (direction: Direction): Promise<Found> => {
     let view = currentListView();
     for (let tries = 1; ; tries += 1) {
       const { thread, asked } = await neighborIn(view, target.id, direction);
       const now = currentListView();
-      if (!stillOpen() || listHref(now) === listHref(view)) {
+      if (!stillOpen() || neighborsQuery(now) === asked) {
         return { thread, from: listHref(view), asked };
       }
       if (tries === findingTries) {

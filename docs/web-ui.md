@@ -487,17 +487,17 @@ first release more than 30 days after the one that numbered them.
   snooze.
 - **Thread above** and **Thread below**, or `[` and `]`, open the row just above or below this
   thread in the list **Threads** returns to, as that list stands when you press them, with its
-  filters, order and grouping, read or not. Change that list while they look, and they look again in
-  the list as you left it; should it keep changing, they stay and say so. That is the list beside
-  the thread side by side, so if answering or replying here moves the thread in it, they follow it
-  to its new place, on a phone as beside the list. A thread the list's filters leave out, such as
-  one read out of a list kept to the unread, or an archived one, counts where the list's order would
-  put it, its groups placed as they stood while the list held it. A thread you opened by its
-  address, or in a new window, moves through the list with no filters, the one **Threads** returns
-  to; a reload keeps the list you opened it from. In a grouped list they skip the groups you folded
-  in this browser, as the list shows them, on a phone too, where no list is beside the thread; a
-  thread in a folded group moves out to the nearest threads shown either side, and moving never
-  unfolds anything. At the top or bottom of the list, they go back to the list, which says so.
+  filters, order and grouping, read or not. Change that list or its folds while they look, and they
+  look again in the list as you left it; should it keep changing, they stay and say so. That is the
+  list beside the thread side by side, so if answering or replying here moves the thread in it, they
+  follow it to its new place, on a phone as beside the list. A thread the list's filters leave out,
+  such as one read out of a list kept to the unread, or an archived one, counts where the list's
+  order would put it, its groups placed as they stood while the list held it. A thread you opened by
+  its address, or in a new window, moves through the list with no filters, the one **Threads**
+  returns to; a reload keeps the list you opened it from. In a grouped list they skip the groups you
+  folded in this browser, as the list shows them, on a phone too, where no list is beside the
+  thread; a thread in a folded group moves out to the nearest threads shown either side, and moving
+  never unfolds anything. At the top or bottom of the list, they go back to the list, which says so.
   **Back** returns to this thread. Side by side, the thread opens beside the list, which scrolls its
   row into view, outlined, loading it first when the list had not loaded it yet, while focus stays
   on the thread; on a phone the same buttons are in the thread's bar. They go where they say,
@@ -755,17 +755,18 @@ of how many, and why when it fails. The page stays usable while it works.
   on the thread, and beside **Send**, after what was sent, the page says which ask to answer or
   decline first; when the thread to open cannot be found, it says that there instead. While a
   message that will archive the thread or take you somewhere is on its way, **Thread above**,
-  **Thread below**, and **Archive all** wait for it, and while the page is moving to another thread
-  or the list, **Send** and **After sending** wait for it. A message that fails to send stays on the
-  page with your draft. Sending moves on, back to the list, archiving nothing, until you choose
-  otherwise, and this browser keeps your choices; one an earlier release used moves on or stays as
-  its **After sending** did. While you write, **Send** and its options stay at the foot of the
-  screen, above a phone's keyboard, with what answers **Send** beside it: why a message failed to
-  send above it, and what was sent after it. While voice is on, **Dictate** sits there too, and what
-  it says goes in the same places: why dictation failed above, and anything else after. While
-  dictation shows its controls there, from the moment the microphone is asked for through a
-  recording and its transcription to its **Retry**, **After sending** moves just below the row, so
-  the row stays short above a phone's keyboard.
+  **Thread below**, and **Archive all** wait for it; while any message is on its way, **After
+  sending** waits for it, so what follows a send is what you chose as you sent it; and while the
+  page is moving to another thread or the list, **Send** and **After sending** wait for it. A
+  message that fails to send stays on the page with your draft. Sending moves on, back to the list,
+  archiving nothing, until you choose otherwise, and this browser keeps your choices; one an earlier
+  release used moves on or stays as its **After sending** did. While you write, **Send** and its
+  options stay at the foot of the screen, above a phone's keyboard, with what answers **Send**
+  beside it: why a message failed to send above it, and what was sent after it. While voice is on,
+  **Dictate** sits there too, and what it says goes in the same places: why dictation failed above,
+  and anything else after. While dictation shows its controls there, from the moment the microphone
+  is asked for through a recording and its transcription to its **Retry**, **After sending** moves
+  just below the row, so the row stays short above a phone's keyboard.
 
 - While [voice](operator-guide.md#voice) is on and the browser can record, **Dictate** sits beside
   **Send**. It asks for the microphone, with **Cancel** while it waits, since a browser may wait on
