@@ -306,23 +306,30 @@ export function Status({ children }: { children: ReactNode }) {
 // button as it appears; where it goes once answered is the caller's to say.
 // While waiting, the confirming button shows as unavailable but stays
 // focusable, marked aria-disabled, so focus can rest on it as it waits, and
-// onConfirm, still called, is the caller's to refuse.
+// onConfirm, still called, is the caller's to refuse. ref, when given, is the
+// confirming button, and describedBy what says why it is unavailable, when it
+// is.
 export function Confirmation({
   question,
   confirmLabel,
   disabled,
+  describedBy,
   waiting,
   onConfirm,
   onCancel,
+  ref,
 }: {
   question: string;
   confirmLabel: string;
   disabled?: boolean | undefined;
+  describedBy?: string | undefined;
   waiting?: boolean | undefined;
   onConfirm: () => void;
   onCancel: () => void;
+  ref?: RefObject<HTMLButtonElement | null> | undefined;
 }) {
-  const confirm = useRef<HTMLButtonElement>(null);
+  const own = useRef<HTMLButtonElement>(null);
+  const confirm = ref ?? own;
   useLayoutEffect(() => confirm.current?.focus(), []);
   return (
     <div className="confirm" role="group" aria-label={question}>
@@ -333,6 +340,7 @@ export function Confirmation({
           type="button"
           className="danger"
           disabled={disabled}
+          aria-describedby={describedBy}
           aria-disabled={waiting || undefined}
           onClick={onConfirm}
         >
@@ -348,7 +356,9 @@ export function Confirmation({
 
 // ConfirmButton asks once more before an action that cannot be undone. Focus
 // moves to the confirming button when it asks, and back when it stops asking.
-// ref, when given, is the button that opens the question.
+// ref, when given, is the button that acts: the one that opens the question,
+// or while it asks, the one that confirms, so a control that names it, such
+// as RecentSignIn's, finds the button showing.
 export function ConfirmButton({
   label,
   confirmLabel,
@@ -369,19 +379,20 @@ export function ConfirmButton({
 }) {
   const [asking, setAsking] = useState(false);
   const own = useRef<HTMLButtonElement>(null);
-  const opener = ref ?? own;
+  // The button showing: the opener, or while it asks, the confirming button.
+  const shown = ref ?? own;
   const asked = useRef(false);
   useLayoutEffect(() => {
     if (asking) {
       asked.current = true;
     } else if (asked.current) {
-      opener.current?.focus();
+      shown.current?.focus();
     }
   }, [asking]);
   if (!asking) {
     return (
       <button
-        ref={opener}
+        ref={shown}
         type="button"
         className="secondary"
         disabled={disabled}
@@ -397,6 +408,8 @@ export function ConfirmButton({
       question={question}
       confirmLabel={confirmLabel}
       disabled={disabled}
+      describedBy={describedBy}
+      ref={ref}
       onConfirm={() => {
         setAsking(false);
         onConfirm();
