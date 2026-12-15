@@ -48,6 +48,25 @@ function Open({ url, name }: { url: string; name: string }) {
   );
 }
 
+// FileHead heads a file's entry: its name, which id, when given, names, its
+// type and size, and whether its contents are gone.
+function FileHead({ file, id }: { file: AttachmentRead; id?: string }) {
+  return (
+    <p className="file-head">
+      <span id={id} className="file-name">
+        {file.name}
+      </span>{" "}
+      <span className="muted">{facts(file)}</span>
+      {file.missing === true && (
+        <>
+          {" "}
+          <Missing />
+        </>
+      )}
+    </p>
+  );
+}
+
 function FileEntry({
   file,
   url,
@@ -64,18 +83,7 @@ function FileEntry({
   const id = useId();
   return (
     <li ref={entry} tabIndex={-1} className="file">
-      <p className="file-head">
-        <span id={id} className="file-name">
-          {file.name}
-        </span>{" "}
-        <span className="muted">{facts(file)}</span>
-        {file.missing === true && (
-          <>
-            {" "}
-            <Missing />
-          </>
-        )}
-      </p>
+      <FileHead file={file} id={id} />
       {file.missing !== true && (
         <FileView
           file={file}
@@ -92,6 +100,20 @@ function FileEntry({
         />
       )}
     </li>
+  );
+}
+
+// FileNames lists a message's files by name alone, with their types and
+// sizes, as a printed copy of the thread shows them.
+export function FileNames({ seq, files }: { seq: number; files: AttachmentRead[] }) {
+  return (
+    <ul className="files" aria-label={`Files of message ${seq}`}>
+      {files.map((file) => (
+        <li key={file.name} className="file">
+          <FileHead file={file} />
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -273,15 +295,7 @@ function ThreadFileEntry({
 }) {
   return (
     <>
-      <p className="file-head">
-        <span className="file-name">{file.name}</span> <span className="muted">{facts(file)}</span>
-        {file.missing === true && (
-          <>
-            {" "}
-            <Missing />
-          </>
-        )}
-      </p>
+      <FileHead file={file} />
       <p className="file-from muted">
         {authorName(file.author)} · <Time value={file.created_at} /> ·{" "}
         <a href={threadHref(thread, file.seq)} onClick={go}>

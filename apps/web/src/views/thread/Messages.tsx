@@ -33,7 +33,7 @@ import { AnswerWords, AskCard } from "./AskCard.tsx";
 import { MessageCodeLinks } from "./CodeLinks.tsx";
 import { type FinishDestination, finishArrow, finishPlace } from "./finishing.ts";
 import { markdownOf } from "./message-markdown.ts";
-import { useMessageFiles } from "./files/FileList.tsx";
+import { FileNames, useMessageFiles } from "./files/FileList.tsx";
 import type { Staged, ThreadTarget } from "./writer.ts";
 
 // A thread's messages, each as it reads now: a replaced message collapses to
@@ -115,6 +115,10 @@ export interface MessageContext {
   agentRead?: number | undefined;
   // The message the page's address names, which is marked as its target.
   addressed?: number | undefined;
+  // Whether the messages are a printed copy of the thread's: each shows its
+  // details and its pull requests and branches unfolded, and its files by
+  // name, and no element takes an id the page finds its own messages by.
+  printed?: true | undefined;
 }
 
 // MessageDetail is a message's detail, folded into one Details line under
@@ -479,7 +483,7 @@ function AgentReadMark({
   );
 }
 
-function MessageBody({
+export function MessageBody({
   message,
   context,
   unread,
@@ -497,7 +501,8 @@ function MessageBody({
   // Whether the detail is open, which Copy follows. The list keeps each
   // message's place by its sequence, so a refresh keeps an opened detail
   // open.
-  const [detailOpen, setDetailOpen] = useState(false);
+  const [detailUnfolded, setDetailOpen] = useState(false);
+  const detailOpen = context.printed === true || detailUnfolded;
   const copying = useCopy();
   const copyingLink = useCopy();
   const name = messageName(context.target.id, message.seq);
@@ -582,8 +587,13 @@ function MessageBody({
         pullRequests={message.pull_requests}
         branches={message.branches}
         origin={context.origin}
+        unfolded={context.printed}
       />
-      {files.list}
+      {context.printed === true && message.attachments !== undefined ? (
+        <FileNames seq={message.seq} files={message.attachments} />
+      ) : (
+        files.list
+      )}
       {message.asks?.map((ask) => (
         <AskCard key={ask.number} message={message} ask={ask} context={context} />
       ))}

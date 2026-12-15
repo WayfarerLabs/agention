@@ -105,7 +105,8 @@
   }
 }
 
-@media (prefers-color-scheme: dark) {
+/* Paper keeps the light scheme's colors. */
+@media screen and (prefers-color-scheme: dark) {
   :root {
     --color-bg: #111418;
     --color-surface: #1a1e24;
@@ -2363,11 +2364,18 @@ button.fold-toggle[aria-expanded="false"] > .icon {
 /* The thread page */
 
 /* The thread's title, with the archive box beside it while the thread is
-   archived. */
+   archived, and its options at its end. */
 .thread-title {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.thread-title-end {
+  display: flex;
+  flex: none;
+  align-items: center;
   gap: var(--space-2);
 }
 
@@ -4717,4 +4725,67 @@ button.audit-toggle > code {
 
 .audit-filters {
   margin-bottom: var(--space-2);
+}
+
+/* Printing */
+
+/* The printed copy of a thread (export/ThreadExport.tsx) shows on paper
+   alone. */
+@media screen {
+  .printed-thread {
+    display: none;
+  }
+}
+
+/* On paper a page keeps what it says and leaves out how it is worked: the
+   banner and the skip link, the notices above the page, the list beside a
+   thread, the bars at the foot, the composer, an export's progress, and
+   every control but a diagram, an image within the button that opens it.
+   A time says when after how long ago, since paper is read later. While a
+   thread prints its printed copy, the copy stands in for its messages and
+   what lies around them, under the thread's head. */
+@media print {
+  :root {
+    color-scheme: light;
+  }
+
+  body {
+    background: none;
+  }
+
+  main {
+    max-width: none;
+    padding: 0;
+  }
+
+  .side-by-side {
+    display: block;
+  }
+
+  .thread-page {
+    min-height: 0;
+  }
+
+  .skip,
+  .banner,
+  .notices,
+  .list-pane,
+  .pane-divider,
+  .action-bar,
+  .composer,
+  .export-notes,
+  .drop-overlay,
+  .options,
+  .head-controls,
+  button:not(.diagram-open) {
+    display: none;
+  }
+
+  time[title]::after {
+    content: " (" attr(title) ")";
+  }
+
+  .thread-page:has(> .printed-thread) > :not(.thread-header, .printed-thread) {
+    display: none;
+  }
 }

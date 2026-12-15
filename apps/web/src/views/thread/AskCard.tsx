@@ -315,7 +315,7 @@ export function AskCard({
   return (
     <section
       ref={targets.card}
-      id={`ask-${ask.number}`}
+      id={context.printed === true ? undefined : `ask-${ask.number}`}
       tabIndex={-1}
       className={`ask${ask.open ? " open" : ""}`}
       aria-label={`Ask ${ask.number}: ${ask.question}`}

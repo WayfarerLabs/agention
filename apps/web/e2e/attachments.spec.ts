@@ -2,14 +2,15 @@
 // Attachments in Chromium against the real server, on a server of these
 // tests' own: an agent's files shown in place, an image, a video and audio
 // played and text read, a PDF opened in its tab and a missing file marked;
-// every file downloading under its name; the operator attaching a file and
-// pasting an image, which the agent reads, and the thread's files folded in
-// its head; a file left unsent kept with the draft as the page is left; a
+// every file downloading under its name; the thread exported as Markdown,
+// its files as an archive the Markdown links into, and printed; the
+// operator attaching a file and pasting an image, which the agent reads, and
+// the thread's files folded in its head; a file left unsent kept with the draft as the page is left; a
 // file dropped on the thread, or beneath a short one, attached, a folder
 // refused, and one dropped beside the thread not opened;
 // Attach's menu on a phone, each item its own picker; and bytes of HTML and
 // script declared as each type shown, opened on their own, running nothing.
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import type { BrowserContext, Locator, Page, Request } from "@playwright/test";
 import type { ThreadGetResult, WriteResult } from "@wayfarerlabs/agention-api";
 import type { Agent } from "./agent.ts";
@@ -137,6 +138,56 @@ test("every file present downloads under its name", async () => {
       .click();
     expect((await downloaded).suggestedFilename()).toBe(name);
   }
+});
+
+test("the thread exports as Markdown linking its files where the attachments' archive puts them, and prints its messages alone", async () => {
+  await page.goto("/t/1");
+  const choose = async (name: string) => {
+    await page.getByRole("button", { name: "Thread options" }).click();
+    await page.getByRole("button", { name }).click();
+  };
+
+  const markdown = page.waitForEvent("download");
+  await choose("Export as Markdown");
+  const exported = await markdown;
+  expect(exported.suggestedFilename()).toBe("thread-1.md");
+  const text = readFileSync(await exported.path(), "utf8");
+  expect(text).toContain("(attachments-1/1/build.log)");
+  expect(text).not.toContain("attachments-1/1/lost.png");
+
+  const archive = page.waitForEvent("download");
+  await choose("Download attachments");
+  const zipped = await archive;
+  expect(zipped.suggestedFilename()).toBe("attachments-1.zip");
+  const bytes = readFileSync(await zipped.path());
+  // Every file present is in it, under its message's folder at its root,
+  // and the missing one is not.
+  for (const name of files) {
+    expect(bytes.includes(`1/${name}`)).toBe(name !== "lost.png");
+  }
+  expect(bytes.includes("attachments-1/")).toBe(false);
+  expect(bytes.includes(Buffer.from(log))).toBe(true);
+
+  // Printing waits for the dialog, here a stand-in that keeps the printed
+  // copy, which paper shows in place of the page's messages and composer.
+  await page.evaluate(() => {
+    window.print = () => document.documentElement.setAttribute("data-printed", "");
+  });
+  await choose("Print or save as PDF");
+  await expect(page.locator("html[data-printed]")).toHaveCount(1);
+  const printed = page.getByRole("region", { name: "Printed thread", includeHidden: true });
+  await expect(printed).toBeHidden();
+  await page.emulateMedia({ media: "print" });
+  await expect(printed).toBeVisible();
+  await expect(printed.getByText("The run, and")).toBeVisible();
+  await expect(page.getByRole("region", { name: "Reply" })).toBeHidden();
+  await expect(page.getByRole("region", { name: "Messages" })).toBeHidden();
+  await expect(page.getByRole("region", { name: "Thread actions" })).toBeHidden();
+  await page.emulateMedia({ media: "screen" });
+  // The copy stays, off the screen, until the next print.
+  await page.evaluate(() => window.dispatchEvent(new Event("afterprint")));
+  await expect(printed).toBeHidden();
+  await expect(printed).toHaveCount(1);
 });
 
 test("the operator attaches a file and pastes an image, which arrive with the message and in the thread's files", async () => {

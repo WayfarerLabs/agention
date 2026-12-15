@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useId, useRef, useState } from "react";
 import { type DiagramTheme, tooLongToDraw } from "../diagram-frame/protocol.ts";
 import { useMedia } from "../media.ts";
 import { CodeBlock } from "./CodeBlock.tsx";
@@ -19,13 +19,19 @@ import { SvgImage } from "./SvgImage.tsx";
 // A dark color scheme, which a diagram is drawn in Mermaid's dark theme for.
 const darkScheme = "(prefers-color-scheme: dark)";
 
+// Whether diagrams draw in Mermaid's light theme whatever the device's
+// scheme, as a printed copy of a thread's do, since paper is light.
+export const LightDiagrams = createContext(false);
+
 type State =
   | { kind: "drawing" }
   | { kind: "failed" }
   | { kind: "drawn"; svg: string; alt: string; description: string | undefined };
 
 export function Diagram({ source }: { source: string }) {
-  const theme: DiagramTheme = useMedia(darkScheme) ? "dark" : "default";
+  const dark = useMedia(darkScheme);
+  const light = useContext(LightDiagrams);
+  const theme: DiagramTheme = dark && !light ? "dark" : "default";
   const [state, setState] = useState<State>({ kind: "drawing" });
   const [showSource, setShowSource] = useState(false);
   const [viewing, setViewing] = useState(false);

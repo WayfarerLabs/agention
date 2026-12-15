@@ -409,6 +409,13 @@ describe("text that could take the page down", () => {
     expect(root.textContent).toBe("innermost text");
   });
 
+  it("shows what nests deeper as words, a line ending at each break, never run together", () => {
+    const quotes = ">".repeat(32);
+    const root = renderMarkdown(`${quotes} one\\\n${quotes} two`);
+    expect(root.querySelectorAll("blockquote")).toHaveLength(32);
+    expect(root.textContent).toBe("one\ntwo");
+  });
+
   it("stops descending where lines nest deeper than 32", () => {
     const text = Array.from({ length: 40 }, (_, level) => `${"  ".repeat(level)}- x${level}`).join(
       "\n",

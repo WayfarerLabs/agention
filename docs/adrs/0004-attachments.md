@@ -7,7 +7,10 @@ Date: 2026-11-22
 Accepted. Supersedes, in [ADR 0001](0001-agention-v1-architecture.md), "so no content makes the
 browser fetch anything" in "Text is Markdown, rendered inert", and the "never executed or fetched"
 of its trust model, as far as files go: message text stays inert, and files load only as
-attachments, under the rules below.
+attachments, under the rules below. Its "Files show in the page, never as documents of its origin"
+is superseded in part by [ADR 0019](0019-exporting-a-thread.md): a thread's exports download what
+the page makes, its files among them, as `blob:` URLs through a link with the `download` attribute,
+showing none.
 
 ## Context
 
@@ -67,9 +70,10 @@ thread, and the server has one origin, shared by the web UI and everything it se
 - **Files show in the page, never as documents of its origin.** Images, video and audio show as
   `<img>`, `<video>` and `<audio>` elements of the web UI's own page, and text as text the page
   fetched into it; a PDF opens in its own tab, in the browser's viewer. No file shows in a frame or
-  becomes a `blob:` or `data:` URL: every element loads the file's own URL, with its headers. The
-  web UI's content security policy gains `media-src 'self'` for the players, and nothing else. Files
-  are cached privately, for good, since the bytes at a URL never change.
+  becomes a `blob:` or `data:` URL (superseded in part by [ADR 0019](0019-exporting-a-thread.md): a
+  thread's exports download as `blob:` URLs, never shown): every element loads the file's own URL,
+  with its headers. The web UI's content security policy gains `media-src 'self'` for the players,
+  and nothing else. Files are cached privately, for good, since the bytes at a URL never change.
 - **Agents move files with tools of their own.** `file_upload` sends a file from the agent's machine
   by its path, refusing anything but a regular file and the bridge's own key directory, and
   `file_get` writes a file a message carries into a directory the bridge owns, named by its
