@@ -336,6 +336,18 @@
             }
           },
           {
+            "name": "snoozed",
+            "in": "query",
+            "required": false,
+            "description": "New in version 12 of the general API. Threads you snoozed: only keeps them alone, archived ones included. Absent, the list leaves them out, as it leaves out archived threads, until the snooze ends.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "only"
+              ]
+            }
+          },
+          {
             "name": "agent_read",
             "in": "query",
             "required": false,
@@ -712,6 +724,10 @@
                             "const": true,
                             "description": "New in version 12 of the general API. Present, in the thread list read with started_since, on a thread with no message at or before that as_of: one started since."
                           },
+                          "snoozed_until": {
+                            "type": "string",
+                            "description": "New in version 12 of the general API. Present while you have the thread snoozed: when the snooze ends. A message past the latest you saw when snoozing ends it sooner."
+                          },
                           "group": {
                             "$ref": "#/components/schemas/GroupRef"
                           }
@@ -1029,6 +1045,18 @@
               "enum": [
                 "only",
                 "hide"
+              ]
+            }
+          },
+          {
+            "name": "snoozed",
+            "in": "query",
+            "required": false,
+            "description": "New in version 12 of the general API. Threads you snoozed: only keeps them alone, archived ones included. Absent, the list leaves them out, as it leaves out archived threads, until the snooze ends.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "only"
               ]
             }
           },
@@ -1417,6 +1445,26 @@
                         "hide"
                       ]
                     },
+                    "snoozed": {
+                      "type": "object",
+                      "properties": {
+                        "hide": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "only": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        }
+                      },
+                      "required": [
+                        "hide",
+                        "only"
+                      ],
+                      "description": "New in version 12 of the general API: the threads the list holds with snoozed threads left out, as it is by default, and with only them."
+                    },
                     "agent_read": {
                       "type": "object",
                       "properties": {
@@ -1752,6 +1800,7 @@
                     "effort",
                     "unread",
                     "draft",
+                    "snoozed",
                     "agent_read",
                     "include_archived",
                     "agent",
@@ -1910,6 +1959,18 @@
               "enum": [
                 "only",
                 "hide"
+              ]
+            }
+          },
+          {
+            "name": "snoozed",
+            "in": "query",
+            "required": false,
+            "description": "New in version 12 of the general API. Threads you snoozed: only keeps them alone, archived ones included. Absent, the list leaves them out, as it leaves out archived threads, until the snooze ends.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "only"
               ]
             }
           },
@@ -2287,6 +2348,10 @@
                           "const": true,
                           "description": "New in version 12 of the general API. Present, in the thread list read with started_since, on a thread with no message at or before that as_of: one started since."
                         },
+                        "snoozed_until": {
+                          "type": "string",
+                          "description": "New in version 12 of the general API. Present while you have the thread snoozed: when the snooze ends. A message past the latest you saw when snoozing ends it sooner."
+                        },
                         "group": {
                           "$ref": "#/components/schemas/GroupRef"
                         }
@@ -2443,6 +2508,10 @@
                           "type": "boolean",
                           "const": true,
                           "description": "New in version 12 of the general API. Present, in the thread list read with started_since, on a thread with no message at or before that as_of: one started since."
+                        },
+                        "snoozed_until": {
+                          "type": "string",
+                          "description": "New in version 12 of the general API. Present while you have the thread snoozed: when the snooze ends. A message past the latest you saw when snoozing ends it sooner."
                         },
                         "group": {
                           "$ref": "#/components/schemas/GroupRef"
@@ -3257,6 +3326,166 @@
                   },
                   "required": [
                     "marks"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/error"
+          }
+        }
+      }
+    },
+    "/api/t/{id}/snooze": {
+      "post": {
+        "operationId": "apiSnoozeThread",
+        "summary": "Snooze a thread until a time, through the latest message you saw: it leaves the thread list and its counts, and its notification closes, until the time comes or a new message arrives",
+        "description": "New in version 12 of the general API. Snoozing again moves the wake time. The thread's asks stay open and answerable, and its other party sees when the snooze ends. At that time the thread notifies as an agent's message in it would.",
+        "tags": [
+          "api"
+        ],
+        "security": [
+          {
+            "apiKey": [
+              "snoozes:write"
+            ]
+          },
+          {
+            "signedRequest": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/generalApiVersion"
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "seen_through": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991,
+                    "description": "The latest message of the thread you have seen. The snooze is refused as stale, with the messages you missed, when the thread has a later one."
+                  },
+                  "until": {
+                    "type": "string",
+                    "format": "date-time",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+                    "description": "When the snooze ends and the thread comes back: in the future, at most 365 days ahead."
+                  }
+                },
+                "required": [
+                  "seen_through",
+                  "until"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done",
+            "headers": {
+              "Agention-API": {
+                "$ref": "#/components/headers/generalApiVersion"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "participants": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Participant"
+                      }
+                    }
+                  },
+                  "required": [
+                    "participants"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/error"
+          }
+        }
+      }
+    },
+    "/api/t/{id}/unsnooze": {
+      "post": {
+        "operationId": "apiUnsnoozeThread",
+        "summary": "End your snooze on a thread now, which notifies of nothing",
+        "description": "New in version 12 of the general API. A thread not snoozed stays as it is.",
+        "tags": [
+          "api"
+        ],
+        "security": [
+          {
+            "apiKey": [
+              "snoozes:write"
+            ]
+          },
+          {
+            "signedRequest": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/generalApiVersion"
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done",
+            "headers": {
+              "Agention-API": {
+                "$ref": "#/components/headers/generalApiVersion"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "participants": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Participant"
+                      }
+                    }
+                  },
+                  "required": [
+                    "participants"
                   ]
                 }
               }
@@ -4955,6 +5184,13 @@
                           "hide"
                         ],
                         "description": "Threads you have a draft of in the web UI, written and not yet sent: only keeps them alone, archived ones included, and hide leaves them out; absent shows them among the rest. Nothing says what a draft holds."
+                      },
+                      "snoozed": {
+                        "type": "string",
+                        "enum": [
+                          "only"
+                        ],
+                        "description": "New in version 12 of the general API. Threads you snoozed: only keeps them alone, archived ones included. Absent, the list leaves them out, as it leaves out archived threads, until the snooze ends."
                       },
                       "agent_read": {
                         "type": "string",
@@ -7500,6 +7736,7 @@
                                 "notifications:write",
                                 "drafts:read",
                                 "drafts:write",
+                                "snoozes:write",
                                 "audit:read"
                               ]
                             }
@@ -7561,6 +7798,7 @@
                           "notifications:write",
                           "drafts:read",
                           "drafts:write",
+                          "snoozes:write",
                           "audit:read"
                         ]
                       },
@@ -7616,7 +7854,7 @@
                   },
                   "scopes": {
                     "minItems": 1,
-                    "maxItems": 19,
+                    "maxItems": 20,
                     "type": "array",
                     "items": {
                       "type": "string",
@@ -7639,6 +7877,7 @@
                         "notifications:write",
                         "drafts:read",
                         "drafts:write",
+                        "snoozes:write",
                         "audit:read"
                       ]
                     },
@@ -7769,6 +8008,7 @@
                               "notifications:write",
                               "drafts:read",
                               "drafts:write",
+                              "snoozes:write",
                               "audit:read"
                             ]
                           }
@@ -7901,6 +8141,7 @@
                               "notifications:write",
                               "drafts:read",
                               "drafts:write",
+                              "snoozes:write",
                               "audit:read"
                             ]
                           }
@@ -11249,7 +11490,7 @@
       "apiKey": {
         "type": "http",
         "scheme": "bearer",
-        "description": "An API key the operator created in Agention's Settings, as Authorization: Bearer with the secret Settings showed once. A request carrying a cookie is refused. The scope an operation lists is the one it requires. What each scope grants: threads:read: Read the thread list and its counts, what waits on the operator, any thread with its messages and files, and wait for new messages. threads:write: Also start threads, write in them, answer asks, upload files to attach and remove those not yet sent, and mark threads read, unread, or archived; reading, archiving, or writing in a thread closes its notifications. Includes threads:read. sessions:read: Read the sessions view with its agents, groups, and tags, any session, found by name or not, each session's log, and agents' registrations. sessions:write: Also mark a session's log read, and manage groups and tags, a tag's rename reaching the saved views that name it. Includes sessions:read. sessions:approve: Also approve, reject, and revoke agents' registrations, and, with sessions:write too, set the group and tags of a session it approves: whoever holds the key can let any agent it chooses in. Includes sessions:read. saved-views:read: Read the saved views, each with its thread list. saved-views:write: Also save, rename, replace, and remove saved views, which changes what notifies when a view notifies. Includes saved-views:read. keys:read: Read the API keys. keys:write: Also create and revoke API keys. Includes keys:read. passkeys:read: Read the passkeys. passkeys:write: Also rename and remove passkeys. Includes passkeys:read. settings:read: Read the settings, with the space attachments take. settings:write: Also save and clear the voice settings, and save how long the database keeps the audit log, confirming a shorter one that removes events no audit sink holds. Includes settings:read. transcriptions:create: Transcribe a recording with the voice settings in effect. notifications:read: Read the devices that receive notifications, and which views notify. notifications:write: Also remove a device, and turn a saved view's notifying on and off. Includes notifications:read. drafts:read: Read the operator's drafts, what they wrote in the web UI and have not sent. drafts:write: Also save and discard the operator's drafts. Includes drafts:read. audit:read: Read the audit log, which records every write but the operator's drafts, every sign-in, and every credential change with the credential that made it and the address and user agent it came from, the history of what only a passkey may do included: API keys' names, scopes, and expiries, passkeys' names, which voice settings changed, notification devices' ids and labels, and which views notify, and the audit log's retention saved; each sink's delivery; and the retention windows in effect, the oldest event's time, and whether events no sink holds are about to be removed."
+        "description": "An API key the operator created in Agention's Settings, as Authorization: Bearer with the secret Settings showed once. A request carrying a cookie is refused. The scope an operation lists is the one it requires. What each scope grants: threads:read: Read the thread list and its counts, what waits on the operator, any thread with its messages and files, and wait for new messages. threads:write: Also start threads, write in them, answer asks, upload files to attach and remove those not yet sent, and mark threads read, unread, or archived; reading, archiving, or writing in a thread closes its notifications. Includes threads:read. sessions:read: Read the sessions view with its agents, groups, and tags, any session, found by name or not, each session's log, and agents' registrations. sessions:write: Also mark a session's log read, and manage groups and tags, a tag's rename reaching the saved views that name it. Includes sessions:read. sessions:approve: Also approve, reject, and revoke agents' registrations, and, with sessions:write too, set the group and tags of a session it approves: whoever holds the key can let any agent it chooses in. Includes sessions:read. saved-views:read: Read the saved views, each with its thread list. saved-views:write: Also save, rename, replace, and remove saved views, which changes what notifies when a view notifies. Includes saved-views:read. keys:read: Read the API keys. keys:write: Also create and revoke API keys. Includes keys:read. passkeys:read: Read the passkeys. passkeys:write: Also rename and remove passkeys. Includes passkeys:read. settings:read: Read the settings, with the space attachments take. settings:write: Also save and clear the voice settings, and save how long the database keeps the audit log, confirming a shorter one that removes events no audit sink holds. Includes settings:read. transcriptions:create: Transcribe a recording with the voice settings in effect. notifications:read: Read the devices that receive notifications, and which views notify. notifications:write: Also remove a device, and turn a saved view's notifying on and off. Includes notifications:read. drafts:read: Read the operator's drafts, what they wrote in the web UI and have not sent. drafts:write: Also save and discard the operator's drafts. Includes drafts:read. snoozes:write: Snooze threads until a time and end a snooze early; snoozing closes a thread's notifications, and its end at that time may notify. audit:read: Read the audit log, which records every write but the operator's drafts, every sign-in, and every credential change with the credential that made it and the address and user agent it came from, the history of what only a passkey may do included: API keys' names, scopes, and expiries, passkeys' names, which voice settings changed, notification devices' ids and labels, and which views notify, and the audit log's retention saved; each sink's delivery; and the retention windows in effect, the oldest event's time, and whether events no sink holds are about to be removed."
       },
       "signedRequest": {
         "type": "http",
@@ -11743,6 +11984,7 @@
                   "notifications:write",
                   "drafts:read",
                   "drafts:write",
+                  "snoozes:write",
                   "audit:read"
                 ],
                 "description": "On an insufficient_scope refusal for a missing scope, the scope that would grant the call; absent when the authorization policy refuses the caller whatever its scopes."
@@ -12027,6 +12269,10 @@
             "minimum": 0,
             "maximum": 9007199254740991,
             "description": "The latest message this party has read. The operator's moves through the messages they have seen on the web UI's page and through those they reply to, archive or mark read."
+          },
+          "snoozed_until": {
+            "type": "string",
+            "description": "New in version 12 of the general API. Present on the operator while they have the thread snoozed: they will not answer it before this time unless they come back to it sooner. Any new message in the thread, yours included, ends the snooze."
           }
         },
         "required": [
@@ -12263,6 +12509,13 @@
                   "hide"
                 ],
                 "description": "Threads you have a draft of in the web UI, written and not yet sent: only keeps them alone, archived ones included, and hide leaves them out; absent shows them among the rest. Nothing says what a draft holds."
+              },
+              "snoozed": {
+                "type": "string",
+                "enum": [
+                  "only"
+                ],
+                "description": "New in version 12 of the general API. Threads you snoozed: only keeps them alone, archived ones included. Absent, the list leaves them out, as it leaves out archived threads, until the snooze ends."
               },
               "agent_read": {
                 "type": "string",
@@ -12837,6 +13090,10 @@
             "type": "boolean",
             "const": true,
             "description": "New in version 12 of the general API. Present, in the thread list read with started_since, on a thread with no message at or before that as_of: one started since."
+          },
+          "snoozed_until": {
+            "type": "string",
+            "description": "New in version 12 of the general API. Present while you have the thread snoozed: when the snooze ends. A message past the latest you saw when snoozing ends it sooner."
           }
         },
         "required": [
@@ -12921,6 +13178,13 @@
               "hide"
             ],
             "description": "Threads you have a draft of in the web UI, written and not yet sent: only keeps them alone, archived ones included, and hide leaves them out; absent shows them among the rest. Nothing says what a draft holds."
+          },
+          "snoozed": {
+            "type": "string",
+            "enum": [
+              "only"
+            ],
+            "description": "New in version 12 of the general API. Threads you snoozed: only keeps them alone, archived ones included. Absent, the list leaves them out, as it leaves out archived threads, until the snooze ends."
           },
           "agent_read": {
             "type": "string",

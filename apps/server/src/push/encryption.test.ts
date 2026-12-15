@@ -96,6 +96,7 @@ describe("the push payload", () => {
     const largest: PushPayload = pushPayload.parse({
       thread_id: Number.MAX_SAFE_INTEGER,
       seq: Number.MAX_SAFE_INTEGER,
+      wake: Number.MAX_SAFE_INTEGER,
       title: "\u{10FFFF}".repeat(200),
       why: "blocking",
       // Old format (agention#218): the fields older service workers read.
@@ -104,7 +105,7 @@ describe("the push payload", () => {
       thread: Number.MAX_SAFE_INTEGER,
     });
     const length = Buffer.byteLength(JSON.stringify(largest));
-    expect(length).toBe(1057);
+    expect(length).toBe(1081);
     expect(length).toBeLessThanOrEqual(maxDataLength);
   });
 });

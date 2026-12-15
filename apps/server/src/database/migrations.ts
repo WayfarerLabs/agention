@@ -1175,4 +1175,21 @@ export const migrations: readonly string[] = [
     CHECK ((warning_since IS NULL) = (warning_retention_days IS NULL))
   ) STRICT;
   `,
+  `
+  -- The operator's snooze on a thread: through which message (the latest they
+  -- had seen when snoozing) and until when, in milliseconds since the epoch.
+  -- The thread is snoozed while snooze_seq reaches its latest message; the
+  -- store derives that, so a later message ends the snooze with no write. The
+  -- wake pass and unsnoozing clear both.
+  ALTER TABLE thread_marks ADD COLUMN snooze_seq INTEGER CHECK (snooze_seq >= 1);
+  ALTER TABLE thread_marks ADD COLUMN snooze_until INTEGER
+    CHECK ((snooze_until IS NULL) = (snooze_seq IS NULL));
+  CREATE INDEX thread_marks_snoozes ON thread_marks (snooze_until)
+    WHERE snooze_until IS NOT NULL;
+  -- How many of the operator's snoozes of the thread ended at their wake time
+  -- while still in effect, which every notification and close of the thread
+  -- carries, so a device orders a wake's notification after the close of the
+  -- same message (ADR 0020).
+  ALTER TABLE thread_marks ADD COLUMN wakes INTEGER NOT NULL DEFAULT 0 CHECK (wakes >= 0);
+  `,
 ];

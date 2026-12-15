@@ -16,7 +16,7 @@ import {
   summariesOf,
   type ThreadRow,
   threadsSeen,
-  viewerAndCutoff,
+  viewingOf,
 } from "./thread-reads.ts";
 import { authorizeSession, type SessionTarget } from "./threads.ts";
 
@@ -53,7 +53,7 @@ export function pollThreads(
         session_id: sessionId,
         since: since > latest ? 0 : since,
         limit: limit + 1,
-        ...viewerAndCutoff(store, identity.actor, now),
+        ...viewingOf(store, identity, now),
       },
     );
     const page = pageOf(rows, limit);
@@ -167,7 +167,7 @@ export function pollEverySession(
         since: since > latest ? 0 : since,
         limit: limit + 1,
         ...sessionScope(identity),
-        ...viewerAndCutoff(store, identity.actor, now),
+        ...viewingOf(store, identity, now),
       },
     );
     const page = pageOf(rows, limit);

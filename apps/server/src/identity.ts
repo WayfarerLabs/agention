@@ -375,6 +375,15 @@ export function sessionScope(identity: Identity): { all_sessions: number; sessio
     : { all_sessions: 0, session_ids: JSON.stringify(sessions) };
 }
 
+// seesSnoozes says whether the identity's reads see snoozes: the list leaving
+// snoozed threads out, and the snooze's wake time on a thread's summary and
+// its participants. A request through a version of the general API from
+// before snooze (generalApiAddedIn) reads every thread as not snoozed, as its
+// server did.
+export function seesSnoozes(identity: Identity): boolean {
+  return (identity.origin.generalApiVersion ?? generalApi.version) >= generalApiAddedIn.snooze;
+}
+
 // seesTests says whether the identity sees test threads and their messages:
 // only a session does, and only its own, which authorization holds, through
 // a version of the general API that has them (generalApiAddedIn). The

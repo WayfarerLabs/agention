@@ -23,6 +23,7 @@ export const scope = z.enum([
   "notifications:write",
   "drafts:read",
   "drafts:write",
+  "snoozes:write",
   "audit:read",
 ]);
 export type Scope = z.infer<typeof scope>;
@@ -68,6 +69,9 @@ const scopeGrants: Record<Scope, string> = {
   "notifications:write": "Also remove a device, and turn a saved view's notifying on and off.",
   "drafts:read": "Read the operator's drafts, what they wrote in the web UI and have not sent.",
   "drafts:write": "Also save and discard the operator's drafts.",
+  "snoozes:write":
+    "Snooze threads until a time and end a snooze early; snoozing closes a thread's " +
+    "notifications, and its end at that time may notify.",
   "audit:read":
     "Read the audit log, which records every write but the operator's drafts, every sign-in, " +
     "and every credential change with the " +
@@ -102,6 +106,7 @@ const included: Record<Scope, readonly Scope[]> = {
   "notifications:write": ["notifications:read"],
   "drafts:read": [],
   "drafts:write": ["drafts:read"],
+  "snoozes:write": [],
   "audit:read": [],
 };
 

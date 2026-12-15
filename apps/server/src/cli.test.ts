@@ -41,6 +41,40 @@ vi.mock("./store/sweep.ts", async (importOriginal) => {
   };
 });
 
+// Whether the sender's shutdown had aborted each time serve stopped the wake
+// pass, which the sender's shutdown signal, as serve made it, tells.
+const wakeStops = vi.hoisted(() => ({
+  shutdown: undefined as AbortSignal | undefined,
+  started: 0,
+  aborted: [] as boolean[],
+}));
+vi.mock("./push/sender.ts", async (importOriginal) => {
+  const real = await importOriginal<typeof import("./push/sender.ts")>();
+  class PushSender extends real.PushSender {
+    constructor(...args: ConstructorParameters<typeof real.PushSender>) {
+      super(...args);
+      wakeStops.shutdown = args[0].shutdown;
+    }
+  }
+  return { ...real, PushSender };
+});
+vi.mock("./store/snoozes.ts", async (importOriginal) => {
+  const real = await importOriginal<typeof import("./store/snoozes.ts")>();
+  return {
+    ...real,
+    wakeSnoozesRegularly: (...args: Parameters<typeof real.wakeSnoozesRegularly>) => {
+      wakeStops.started += 1;
+      const wakes = real.wakeSnoozesRegularly(...args);
+      return {
+        stop: () => {
+          wakeStops.aborted.push(wakeStops.shutdown?.aborted ?? false);
+          wakes.stop();
+        },
+      };
+    },
+  };
+});
+
 function capture() {
   return {
     text: "",
@@ -450,11 +484,13 @@ describe("agention serve and passkey-link", () => {
     expect(storedNameOf()).toBe("Work");
   });
 
-  it("leaves the name unset when a start fails before serving", async () => {
+  it("leaves the name unset, and starts no wake pass, when a start fails before serving", async () => {
+    wakeStops.started = 0;
     const failed = await onBusyPort("--name", "Typo");
     expect(failed.code).toBe(1);
     expect(failed.stderr).toContain("EADDRINUSE");
     expect(storedNameOf()).toBeUndefined();
+    expect(wakeStops.started).toBe(0);
     expect(await start("--name", "Right")).toBe(0);
     expect(storedNameOf()).toBe("Right");
   });
@@ -581,6 +617,16 @@ describe("agention serve and passkey-link", () => {
     } finally {
       agent.destroy();
     }
+  });
+
+  it("stops the wake pass before the sender, so no wake commits a notification it would not send", async () => {
+    createDatabase(true);
+    wakeStops.aborted = [];
+    const stop = new AbortController();
+    const { running } = await serving(stop.signal);
+    stop.abort();
+    expect(await running).toBe(0);
+    expect(wakeStops.aborted[0]).toBe(false);
   });
 
   it("prints a link carrying its token in the fragment, and revokes the one before", async () => {

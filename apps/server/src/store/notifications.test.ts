@@ -148,7 +148,7 @@ const mark = (number: number) =>
 function checked(): number[] {
   const numbers: number[] = [];
   for (const message of heard.splice(0)) {
-    const notification = checkNotification(store(), message);
+    const notification = checkNotification(store(), message.threadId);
     if (notification !== undefined) {
       numbers.push(fixture.numberOf(notification.payload.thread_id));
     }
@@ -178,7 +178,12 @@ describe("a view's notifying", () => {
   });
 
   it("refuses a view with a refused filter on, naming the view, and one not there", () => {
-    for (const view of [{ search: "deploy" }, { overdue: true }, { agent_read: "stranded" }]) {
+    for (const view of [
+      { search: "deploy" },
+      { overdue: true },
+      { agent_read: "stranded" },
+      { snoozed: "only" },
+    ]) {
       const id = save(`View ${Object.keys(view)[0]}`, view);
       expect(failure(() => notifyView(store(), operator(), id))).toEqual({
         code: "invalid_input",
@@ -237,9 +242,10 @@ describe("the check", () => {
       ...blockingAsk,
     });
     const [message] = heard.splice(0);
-    expect(checkNotification(store(), message as AgentMessage)?.payload).toEqual({
+    expect(checkNotification(store(), (message as AgentMessage).threadId)?.payload).toEqual({
       thread_id: id,
       seq: 1,
+      wake: 0,
       title: "Release",
       why: "blocking",
       // Old format (agention#218): the fields older service workers read.
@@ -479,7 +485,7 @@ describe("closing", () => {
       expect(closed()).toEqual([[1, 1]]);
       fixture.write(builder.identity, target(1), { text: "Again." });
       const [message] = heard.splice(0);
-      const notification = checkNotification(store(), message as AgentMessage);
+      const notification = checkNotification(store(), (message as AgentMessage).threadId);
       clearNotified(store(), notification as NonNullable<typeof notification>);
       expect(mark(1)).toBeNull();
       expect(closed()).toEqual([[1, 2]]);
@@ -646,7 +652,7 @@ describe("devices", () => {
     const canClose = () =>
       fixture.db.prepare("SELECT can_close FROM push_subscriptions WHERE id = ?").get(id);
     const targets = () =>
-      closeOf(store(), { operator: operator().actor, threadId: 1, seq: 1 })?.targets.map(
+      closeOf(store(), { operator: operator().actor, threadId: 1, seq: 1, wake: 0 })?.targets.map(
         (target) => target.id,
       );
     expect([canClose(), targets()]).toEqual([{ can_close: 0 }, undefined]);
@@ -662,7 +668,7 @@ describe("devices", () => {
   it("are sent a close only while their worker can still close", () => {
     const held = { ...subscription(), can_close: true };
     turnOnDevice(store(), operator(), held);
-    const close = closeOf(store(), { operator: operator().actor, threadId: 1, seq: 1 });
+    const close = closeOf(store(), { operator: operator().actor, threadId: 1, seq: 1, wake: 0 });
     const [target] = close?.targets ?? [];
     if (close === undefined || target === undefined) {
       throw new Error("no close");

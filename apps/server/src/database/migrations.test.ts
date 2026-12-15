@@ -59,6 +59,9 @@ const frozen = [
   "39da7041ec5ce980a789c792315147392c32602f13ac8f6f01c4f30ae65ed6e5",
   // 23, the audit log's retention saved in Settings, and its warning's record.
   "080ff1f451431a0aefd88886d4404ed2677d0e57d6ecfdc9941f9c7c28ab10b3",
+  // 24, the operator's snooze on a thread, and the count of the wakes that
+  // notified of it.
+  "039c8d4fac7115155849f850b5df12a77582d787cbce3ef0b4b557acc9ab364b",
 ];
 
 const sha256 = (text: string) => createHash("sha256").update(text).digest("hex");

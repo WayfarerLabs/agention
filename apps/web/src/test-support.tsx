@@ -111,6 +111,7 @@ export const noCounts: ThreadCounts = {
   effort: { any: 0, quick: 0, under_15m: 0, under_1h: 0 },
   unread: { any: 0, unread: 0 },
   draft: { any: 0, only: 0, hide: 0 },
+  snoozed: { hide: 0, only: 0 },
   agent_read: { any: 0, unread: 0, stranded: 0 },
   include_archived: { hide: 0, show: 0 },
   agent: { agents: [], truncated: false },

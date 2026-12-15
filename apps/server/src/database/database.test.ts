@@ -951,13 +951,14 @@ describe("a database an earlier release wrote", () => {
   // whether a message settles its thread, which no earlier message does, the
   // method it was written with, which no earlier message records, the API
   // version a session's bridge stated and when one was refused, which no
-  // earlier session records, and the session whose test actor an actor is,
-  // which no earlier actor is.
+  // earlier session records, the session whose test actor an actor is, which
+  // no earlier actor is, and the operator's snooze and wake count on a thread,
+  // which snooze-schema.test.ts checks.
   const laterColumns: Readonly<Record<string, readonly string[]>> = {
     actors: ["test_session_id"],
     instance: ["uid", "vapid_private_key"],
     browser_sessions: ["id"],
-    thread_marks: ["notified_seq"],
+    thread_marks: ["notified_seq", "snooze_seq", "snooze_until", "wakes"],
     messages: ["settles", "method"],
     sessions: ["api_version", "refused_at_seq"],
   };

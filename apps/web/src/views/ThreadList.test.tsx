@@ -864,6 +864,7 @@ const counts: ThreadCounts = {
   effort: { any: 26, quick: 2, under_15m: 11, under_1h: 12 },
   unread: { any: 25, unread: 13 },
   draft: { any: 48, only: 49, hide: 50 },
+  snoozed: { hide: 51, only: 52 },
   agent_read: { any: 24, unread: 14, stranded: 37 },
   include_archived: { hide: 23, show: 33 },
   agent: {

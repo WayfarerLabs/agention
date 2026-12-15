@@ -30,6 +30,7 @@ import { decodeCursor, encodeCursor } from "./opaque-cursors.ts";
 import type { Store } from "./store.ts";
 import { foldedAway, foldsGiven } from "./thread-folds.ts";
 import {
+  checkFiltersVersion,
   conditionOf,
   inSession,
   leadOf,
@@ -49,7 +50,7 @@ import {
   type ThreadRow,
   threadsSeen,
   toThreadSummary,
-  viewerAndCutoff,
+  viewingOf,
 } from "./thread-reads.ts";
 import {
   authorizeSession,
@@ -337,7 +338,7 @@ export function listSessionThreads(
       scope: inSession(identity),
       bySession: false,
       parameters: {
-        ...parametersOf(filters, viewerAndCutoff(store, identity.actor, now), now),
+        ...parametersOf(filters, viewingOf(store, identity, now), now),
         session_id: sessionId,
       },
       query: filters,
@@ -380,6 +381,7 @@ export function readAsOf(text: string, field: string): number {
 // request stating an older one, whose server would ignore it.
 export function listThreads(store: Store, identity: Identity, query: ThreadsQuery): ThreadList {
   const { db } = store;
+  checkFiltersVersion(identity, query);
   if (
     query.started_since !== undefined &&
     (identity.origin.generalApiVersion ?? generalApi.version) < generalApiAddedIn.startedSince
@@ -495,6 +497,7 @@ export function findThreadNeighbors(
   const { db } = store;
   const asSeen =
     (identity.origin.generalApiVersion ?? generalApi.version) >= generalApiAddedIn.neighborsAsSeen;
+  checkFiltersVersion(identity, view);
   const folded = foldsGiven(view);
   if (folded !== undefined && !asSeen) {
     throw invalidInput(

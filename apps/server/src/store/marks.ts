@@ -13,7 +13,7 @@ import type { ArchivedThread } from "../audit/actions.ts";
 import { recordAudit } from "../audit/record.ts";
 import type { Database } from "../database/database.ts";
 import { invalidInput } from "../errors.ts";
-import { authorizeScope, type Identity } from "../identity.ts";
+import { authorizeScope, type Identity, seesSnoozes } from "../identity.ts";
 import { clearsNotified } from "./notified.ts";
 import { statusOnWrite } from "./sessions.ts";
 import type { Store } from "./store.ts";
@@ -68,7 +68,7 @@ function readThrough(
 ): Participants {
   checkThrough(thread, through, field);
   raiseReadMark(store, identity.actor, thread.id, through);
-  return participantsOf(store.db, thread);
+  return participantsOf(store.db, thread, seesSnoozes(identity));
 }
 
 // markRead raises the identity's read cursor to through; it never lowers it.
@@ -116,7 +116,7 @@ export function markUnread(
     }
     lowerReadMark(db, identity.actor, thread.id, input.from);
     statusOnThreadWrite(db, identity, thread, now);
-    return { participants: participantsOf(db, thread) };
+    return { participants: participantsOf(db, thread, seesSnoozes(identity)) };
   });
 }
 

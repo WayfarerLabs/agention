@@ -338,7 +338,12 @@ export function registerTools(server: McpServer, connection: Connection): void {
       "participants, each with its role, requester or audience, and the seq it has read " +
       "through, and your own marks. The operator's read_through, the audience's, moves as " +
       "they see messages on the page and as they reply, archive or mark the thread read, so " +
-      "it can stand before messages they have yet to see. A message's text and detail are " +
+      "it can stand before messages they have yet to see. While the operator has snoozed the " +
+      "thread, their entry carries snoozed_until: they will not answer it before then unless " +
+      "they come back to it sooner. Carry on with other work, or report idle and wait for " +
+      "messages as usual when nothing else is left. Any message in the thread, yours " +
+      "included, ends the snooze, so write in it only when you have something new to say, " +
+      "never just to bring it back. A message's text and detail are " +
       "Markdown. Each message " +
       "names its author and how it was written, as method: passkey when the operator typed " +
       "it, api_key when their program wrote it with one of their API keys, and " +

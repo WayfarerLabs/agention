@@ -20,17 +20,18 @@ import { type PushKey, VapidTokens } from "./vapid.ts";
 // The sender: after an agent's message commits, the check decides whether its
 // thread notifies, and the sender encrypts the notification to each device and
 // posts it to the device's push service, in the background, so no send holds
-// up the agent's write. After a write that cleared the thread's notified mark
-// commits, it sends a close the same way to each device whose worker can
-// close. A send that fails for a reason that may pass is tried again, three
-// tries in all; when no device accepted a notification, the thread's mark is
-// cleared so its next agent message tries again, which closes it as any
-// clearing does, so an older notification of the thread whose close it
-// cancelled closes after all. There is no durable queue:
-// a notification the server stops in the middle of is treated as one no
-// device accepted, unless one had, and one a crash interrupts keeps its mark
-// until the operator reads or archives the thread; a close either stops is
-// not sent again.
+// up the agent's write; a notification the wake pass's check decided on as a
+// snooze ended is sent the same way (afterWake). After a write that cleared
+// the thread's notified mark commits, it sends a close the same way to each
+// device whose worker can close. A send that fails for a reason that may pass
+// is tried again, three tries in all; when no device accepted a notification,
+// the thread's mark is cleared so its next agent message tries again, which
+// closes it as any clearing does, so an older notification of the thread whose
+// close it cancelled closes after all. There is no durable queue: a
+// notification the server stops in the middle of is treated as one no device
+// accepted, unless one had, and one a crash interrupts keeps its mark until
+// the operator reads or archives the thread; a close either stops is not sent
+// again.
 
 // The transport a send goes through: fetch, or a local test push service.
 export type Transport = (url: string, init: RequestInit) => Promise<Response>;
@@ -155,7 +156,7 @@ export class PushSender {
     }
     let notification: Notification | undefined;
     try {
-      notification = checkNotification(this.#store, message);
+      notification = checkNotification(this.#store, message.threadId);
     } catch (error) {
       this.#log(
         `the notification check of thread ${message.threadId} failed: ${(error as Error).message}`,
@@ -163,13 +164,27 @@ export class PushSender {
       return;
     }
     if (notification !== undefined) {
-      this.send(notification).catch((error: unknown) => {
-        this.#log(
-          `the notification of thread ${message.threadId} failed: ${(error as Error).message}`,
-        );
-      });
+      this.#sendInBackground(notification);
     }
   };
+
+  // afterWake is the wake pass's hook after a snooze's end commits with a
+  // notification its check decided on: the sends, in the background. It
+  // never throws into the pass: a failure is logged.
+  readonly afterWake = (notification: Notification): void => {
+    if (this.#shutdown.aborted) {
+      return;
+    }
+    this.#sendInBackground(notification);
+  };
+
+  #sendInBackground(notification: Notification): void {
+    this.send(notification).catch((error: unknown) => {
+      this.#log(
+        `the notification of thread ${notification.threadId} failed: ${(error as Error).message}`,
+      );
+    });
+  }
 
   // afterNotifiedCleared is the store's hook after a write that cleared a
   // thread's notified mark commits: the close, to each device whose worker

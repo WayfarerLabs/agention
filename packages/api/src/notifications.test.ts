@@ -11,11 +11,17 @@ describe("the filters a notifying view refuses", () => {
     expect(refusedFiltersOn(threadFilters.parse({ agent_read: "stranded" }))).toEqual([
       "agent_read",
     ]);
+    expect(refusedFiltersOn(threadFilters.parse({ snoozed: "only" }))).toEqual(["snoozed"]);
     expect(
       refusedFiltersOn(
-        threadFilters.parse({ search: "deploy", overdue: true, agent_read: "unread" }),
+        threadFilters.parse({
+          search: "deploy",
+          overdue: true,
+          agent_read: "unread",
+          snoozed: "only",
+        }),
       ),
-    ).toEqual(["search", "overdue", "agent_read"]);
+    ).toEqual(["search", "overdue", "agent_read", "snoozed"]);
   });
 
   it("names neither unread nor including archived threads", () => {

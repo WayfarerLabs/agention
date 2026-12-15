@@ -185,7 +185,7 @@ function notification(thread?: number): Notification {
     });
   }
   const [message] = heard.splice(-1);
-  const decided = checkNotification(fixture.store, message as AgentMessage);
+  const decided = checkNotification(fixture.store, (message as AgentMessage).threadId);
   if (decided === undefined) {
     throw new Error("the thread did not notify");
   }
@@ -233,6 +233,7 @@ describe("a send", () => {
     expect(payload).toEqual({
       thread_id: fixture.threadTarget(builder, 1).id,
       seq: 1,
+      wake: 0,
       title: "A question",
       why: "blocking",
       // Old format (agention#218): the fields older service workers read.
@@ -253,7 +254,7 @@ describe("a send", () => {
       title: "\u{10FFFF}".repeat(200),
       asks: [{ question: "Ship it?", impact: "blocking" }],
     });
-    const long = checkNotification(fixture.store, heard.splice(-1)[0] as AgentMessage);
+    const long = checkNotification(fixture.store, (heard.splice(-1)[0] as AgentMessage).threadId);
     await send.send(long as Notification);
     // Old format (agention#218): the larger record.
     expect(service.received.map((request) => request.body.length)).toEqual([1190, 1190]);
@@ -486,6 +487,7 @@ describe("a close", () => {
       type: "close",
       thread_id: fixture.threadTarget(builder, 1).id,
       seq: 1,
+      wake: 0,
     } satisfies PushClose);
   });
 
@@ -554,8 +556,25 @@ describe("stopping the server", () => {
     const send = sender(service.transport);
     shutdown.abort();
     const prepare = vi.spyOn(fixture.db, "prepare");
-    send.afterNotifiedCleared({ operator: 1, threadId: 1, seq: 1 });
+    send.afterNotifiedCleared({ operator: 1, threadId: 1, seq: 1, wake: 0 });
     send.afterAgentMessage({ threadId: 1, seq: 1 });
+    send.afterWake({
+      threadId: 1,
+      seq: 1,
+      wake: 1,
+      operator: 1,
+      payload: {
+        thread_id: 1,
+        seq: 1,
+        wake: 1,
+        title: "t",
+        why: "message",
+        agent: "a",
+        session: "s",
+        thread: 1,
+      },
+      targets: [],
+    });
     expect(prepare).not.toHaveBeenCalled();
     expect(service.received).toHaveLength(0);
     expectLogged(0);
