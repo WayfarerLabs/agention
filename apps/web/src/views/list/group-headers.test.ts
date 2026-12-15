@@ -20,6 +20,12 @@ describe("the folds sent with the threads above and below", () => {
     expect(foldsOf("topic")).toEqual({ folds_except: names });
   });
 
+  it("leave out a name kept that a query cannot carry", () => {
+    const name = sessionHeader("builder/main");
+    keepFolds("session", ["\ud800", name]);
+    expect(foldsOf("session")).toEqual({ folds_except: [name] });
+  });
+
   it("say when every header is folded", () => {
     keepFolds("session", { all: "folded", except: [] });
     expect(foldsOf("session")).toEqual({ folds: "folded" });
