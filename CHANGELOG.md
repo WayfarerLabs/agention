@@ -1,5 +1,60 @@
 # Changelog
 
+## [0.11.0](https://github.com/WayfarerLabs/agention/compare/v0.10.0...v0.11.0) (2026-12-15)
+
+
+### ⚠ BREAKING CHANGES
+
+* **api:** a client stating general API version 10 or 11 now gets 403 insufficient_scope, not 404 not_found, for a call outside its scopes or one the authorization policy refuses.
+
+### Features
+
+* **api:** answer a call the credential cannot make with 403 insufficient_scope ([3ef6fd6](https://github.com/WayfarerLabs/agention/commit/3ef6fd60c4b0524b82170c32a7400bdca84fd9bc)), closes [#340](https://github.com/WayfarerLabs/agention/issues/340)
+* **api:** leave threads out of an action on every thread that matches ([2205ac4](https://github.com/WayfarerLabs/agention/commit/2205ac42d37cd279498e101afec2034bc7a9dd4a))
+* confirm a shorter audit retention with no sink, asked in Settings ([4a293cc](https://github.com/WayfarerLabs/agention/commit/4a293ccbaafca2674ec5d6dddd739fda7f7ee1fe))
+* **server:** keep audit events 30 days by default, never removing the last copy unwarned ([d20d2ab](https://github.com/WayfarerLabs/agention/commit/d20d2ab7be5c3a6fdf776e743934fd4cde97e5c9))
+* **server:** move a paused audit sink past the one event it refused ([e197282](https://github.com/WayfarerLabs/agention/commit/e19728299a338e853ca7a3dedaec45a9b02134e0))
+* **server:** set the audit log's retention in Settings ([d85eb52](https://github.com/WayfarerLabs/agention/commit/d85eb52d772536ee9d18f85655f11c51730e7e89))
+* **server:** ship the audit log over OTLP ([7268253](https://github.com/WayfarerLabs/agention/commit/72682533419d7585bc5adfe450b3a3dfc20cf285))
+* **server:** skip a device's folded groups in the threads above and below ([a28f614](https://github.com/WayfarerLabs/agention/commit/a28f614bc6c4ab2f87a90fda0aed47df07251f22))
+* **server:** snooze a thread until a time ([61786f5](https://github.com/WayfarerLabs/agention/commit/61786f5c72609fd3e5fdbe0c7ebc5c985bc05616))
+* **web:** attach files dropped on a thread or the new-thread sheet ([ee78783](https://github.com/WayfarerLabs/agention/commit/ee78783de25f4476b11831ce12e25df416830a66))
+* **web:** edit the audit log's retention and show sink setup in Settings, and warn before removal ([b40fe82](https://github.com/WayfarerLabs/agention/commit/b40fe82b08d611aff02ae4c1a2b5223d0eaf66cb))
+* **web:** export a thread as Markdown, its attachments as a ZIP, or print it ([06fe54c](https://github.com/WayfarerLabs/agention/commit/06fe54c24ac344dfe4b998c62ab28b8a312cf6f9))
+* **web:** lay the audit log out as a table, and say where older events are ([e044138](https://github.com/WayfarerLabs/agention/commit/e044138ee11bd619757532afc28f191a2661de3d))
+* **web:** one choice of where to go when you finish a thread ([e4e5a2d](https://github.com/WayfarerLabs/agention/commit/e4e5a2dda71655095640329b7ff0de13f4194918))
+* **web:** order a thread's pushes by its wake count, then its message ([67fc751](https://github.com/WayfarerLabs/agention/commit/67fc7518e4d7c77eaddee682fb86f4f0bd15940b))
+* **web:** select the whole list from the header checkbox ([6f5c4e8](https://github.com/WayfarerLabs/agention/commit/6f5c4e8e0c144b7f596b197195062e53d19bd038))
+* **web:** send a new thread with Ctrl+Enter ([5909dfc](https://github.com/WayfarerLabs/agention/commit/5909dfc15a5d9e5f2eaf66eb2e98b1e9f26ceede))
+* **web:** show an audit sink its destination paused, and what to correct ([bc0cf83](https://github.com/WayfarerLabs/agention/commit/bc0cf83921d7daf3d8e3e9cd3dccc1bb9fbfbfaa))
+* **web:** show the server's version at the foot of Settings' navigation ([0dcae67](https://github.com/WayfarerLabs/agention/commit/0dcae671f6209c543f0d55c42edf0cee8e150cac))
+* **web:** snooze a thread from its page, and list snoozed threads ([d719b34](https://github.com/WayfarerLabs/agention/commit/d719b349b6468003eab61a1fb527d81b2667c95f))
+
+
+### Bug Fixes
+
+* count a shorter audit retention's removals when the first of them goes ([f6354bb](https://github.com/WayfarerLabs/agention/commit/f6354bbb3e5b48c24fcbf8fd27be464a02e1ca51))
+* hold the retention question while its save is in flight, and wait anew after a window changes ([dbbe096](https://github.com/WayfarerLabs/agention/commit/dbbe09669065155e54a9a6731a8b7dd91fc49097))
+* return focus to Save after a confirmed retention save ([1c0e876](https://github.com/WayfarerLabs/agention/commit/1c0e876a8ce4ee52cdd9333731647b276202396d))
+* **server:** reject nested readTransaction early and polish query helpers ([27d6b14](https://github.com/WayfarerLabs/agention/commit/27d6b14f8273a13d997566ea3ce9d13f714dcba2))
+* **server:** say one audit event behind in the singular ([c59d5ab](https://github.com/WayfarerLabs/agention/commit/c59d5abb06ea7839e685491c9245614094b14a95))
+* settle the retention question's lifecycle and let Escape leave its field ([2fe2eca](https://github.com/WayfarerLabs/agention/commit/2fe2eca0101cbac78f02434c4b7b540d431280c9))
+* start the audit warning's wait afresh when a sink's cursor opens or goes ([cb3a5b7](https://github.com/WayfarerLabs/agention/commit/cb3a5b76cc60a5f2b8152c73c84e4d60def35bc6))
+* **web:** center a session's marks on its heading's line ([eb9c64d](https://github.com/WayfarerLabs/agention/commit/eb9c64d63ccc40b20a78e76633ec329c930be430))
+* **web:** focus an open question's confirming button after signing in again ([7e95647](https://github.com/WayfarerLabs/agention/commit/7e95647c181be6216f644f57255e124397716f51))
+* **web:** focus voice's open Turn off question after signing in again ([02ce062](https://github.com/WayfarerLabs/agention/commit/02ce0623308b8b6321fa833b64284136d6a3ecbb))
+* **web:** head every session of a grouped list and page each on its own ([75f5442](https://github.com/WayfarerLabs/agention/commit/75f544239830121a10fec6a90b5cd5cdd82a7632))
+* **web:** keep a numbered list's numbers inside its message ([b014072](https://github.com/WayfarerLabs/agention/commit/b014072d72ad9e35e1a938ac3a0fc5f2bf0611fb))
+* **web:** keep the list's place on coming back from a thread on a phone ([1620f5e](https://github.com/WayfarerLabs/agention/commit/1620f5ecf78a00a5daf747a7bbde9b5e4bf83308))
+* **web:** keep the thread list a new or notified thread returns to ([973bd51](https://github.com/WayfarerLabs/agention/commit/973bd518b5e0dc960b70480a1318dfdeb46328cb))
+* **web:** keep the thread list's place as its sessions and threads reorder ([aa7d62e](https://github.com/WayfarerLabs/agention/commit/aa7d62e648471462cf05e3e298b0fad102a6e974))
+* **web:** read nothing on a thread page while a modal dialog lies over it ([a7fdbad](https://github.com/WayfarerLabs/agention/commit/a7fdbad31e423829e445bbcca13466232895b404))
+
+
+### Performance Improvements
+
+* **server:** narrow a thread list before building and ranking its threads ([0ef6c02](https://github.com/WayfarerLabs/agention/commit/0ef6c029d93ed92fbae016b844579b77529864e3)), closes [#320](https://github.com/WayfarerLabs/agention/issues/320)
+
 ## [0.10.0](https://github.com/WayfarerLabs/agention/compare/v0.9.1...v0.10.0) (2026-12-07)
 
 
