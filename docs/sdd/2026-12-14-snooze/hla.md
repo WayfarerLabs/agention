@@ -1,6 +1,6 @@
 # Snooze: High-Level Architecture
 
-- Status: Draft, for the effort lead's review; the FRD awaits the operator's acceptance.
+- Status: Accepted with the FRD, which the operator accepted on 2026-12-15 (ruling 4).
 - Date: 2026-12-14
 - Requirements: [frd.md](frd.md); plan: [plan.md](plan.md)
 - Ownership: the effort lead
@@ -46,9 +46,9 @@ flowchart LR
 
 ## Data
 
-One migration, the 23rd (`apps/server/src/database/migrations.ts` holds 22 at HEAD), adds three
-columns to `thread_marks` (`migrations.ts:325-331`, with `notified_seq` added at `:878`), checked
-together as the settling migration checks `settles` against other columns (`:899-900`):
+One migration, numbered as the plan's numbering note says, adds three columns to `thread_marks`
+(`migrations.ts:325-331`, with `notified_seq` added at `:878`), checked together as the settling
+migration checks `settles` against other columns (`:899-900`):
 
 ```sql
 -- The operator's snooze on a thread: through which message (the latest they
@@ -61,9 +61,10 @@ ALTER TABLE thread_marks ADD COLUMN snooze_until INTEGER
   CHECK ((snooze_until IS NULL) = (snooze_seq IS NULL));
 CREATE INDEX thread_marks_snoozes ON thread_marks (snooze_until)
   WHERE snooze_until IS NOT NULL;
--- How many times a wake has notified the operator of the thread, which
--- every notification and close of the thread carries, so a device orders
--- a wake's notification after the close of the same message (ADR 0020).
+-- How many of the operator's snoozes of the thread ended at their wake time
+-- while still in effect, which every notification and close of the thread
+-- carries, so a device orders a wake's notification after the close of the
+-- same message (ADR 0020).
 ALTER TABLE thread_marks ADD COLUMN wakes INTEGER NOT NULL DEFAULT 0 CHECK (wakes >= 0);
 ```
 
@@ -74,9 +75,13 @@ partial index keeps the wake pass's search to the snoozes that exist.
 joins the viewer's mark (`:180`). Its `base` gains:
 
 ```sql
-COALESCE(mark.snooze_seq >= t.last_seq, 0) AS snoozed,
-IIF(mark.snooze_seq >= t.last_seq, mark.snooze_until, NULL) AS snoozed_until
+COALESCE(:sees_snoozes AND mark.snooze_seq >= t.last_seq, 0) AS snoozed,
+IIF(:sees_snoozes AND mark.snooze_seq >= t.last_seq, mark.snooze_until, NULL) AS snoozed_until
 ```
+
+`:sees_snoozes` is bound beside the viewer and the quiet cut-off (`viewerAndCutoff`), 0 for a
+request stating a version from before snooze (below, "Versions"); the sessions view's ask counts and
+`participantsOf` read the same condition (`snoozedBy` in `thread-reads.ts`).
 
 Nothing here reads the clock: the wake time ends a snooze only when the wake pass clears the mark, a
 write. So `snoozed` changes only on writes, as `archived` does, and the list and the push agree on
@@ -97,14 +102,16 @@ notifying.
   Snoozing writes both columns, replacing a snooze already there (R4), and closes the thread's
   notification (below).
 - **`unsnoozeThread`**: `POST /api/t/:id/unsnooze`, no body, answering `participantsResult`; it
-  clears both columns, and succeeds doing nothing on a thread that is not snoozed. It sends no
-  notification (R11).
+  clears both columns, and succeeds doing nothing on a thread that is not snoozed, recorded all the
+  same, as archiving is. It sends no notification (R11).
 - **Policy.** Both take the `browser` rule (`apps/server/src/policy.ts:50`), the operator through a
-  passkey's sign-in with no recent sign-in required, as `listApiKeys` does (`:135`), and
-  `threads:write`; an API key and an agent's signed request are refused (R2). A snooze set by a key
-  could set off a notification at the wake, and review check A18, `SECURITY.md`'s account of API
-  keys, and ADR 0016 bound what a key's `threads:write` does to notifications to closing them, with
-  existing grants never expanding; keeping snoozing to the browser leaves that crossing as it is.
+  passkey's sign-in with no recent sign-in required, as `listApiKeys` does (`:135`), under a scope
+  of their own, `snoozes:write`, which no API key may hold, as the drafts' scopes are kept; an API
+  key and an agent's signed request are refused with `insufficient_scope` (R2, ADR 0018). A snooze
+  set by a key could set off a notification at the wake, and review check A18, `SECURITY.md`'s
+  account of API keys, and ADR 0016 bound what a key's `threads:write` does to notifications to
+  closing them, with existing grants never expanding; keeping snoozing to the browser leaves that
+  crossing as it is.
 - **The audit log** records `snoozeThread` and `unsnoozeThread` with the thread, `seen_through`, and
   `until`, as `archiveThread` records its mark (`marks.ts:203-232`) (R14). ADR 0006 leaves only read
   marks unrecorded among a credential's writes (`docs/adrs/0006-audit-log.md:22-27`), which is why
@@ -124,10 +131,10 @@ lists them alone, archived ones included, in the order chosen for the list, with
 `NOT th.snoozed` and is on unless `snoozed` is `only` or `draft` is `only`, so the drafts filter
 still finds every draft, as `not_archived` is off for it (`:112-115`, with the drafts it reads at
 `:98-101`); a `snoozed` part keeps `th.snoozed` for `only`, and `not_archived` is off for `only`. A
-session's own list (`sessionParts`) turns both off; an agent has no snoozes. `threadCounts`
-(`packages/api/src/thread-lists.ts:399-439`) gains `snoozed: {hide, only}`. The draft counts
-(`apps/server/src/store/thread-counts.ts:207-209`) go through the same parts, so a draft's `only`
-counts snoozed threads as it lists them.
+session's own list (`sessionParts`) needs nothing of its own: an agent has no snoozes, so
+`not_snoozed` keeps every thread for it. `threadCounts` (`packages/api/src/thread-lists.ts:399-439`)
+gains `snoozed: {hide, only}`. The draft counts (`apps/server/src/store/thread-counts.ts:207-209`)
+go through the same parts, so a draft's `only` counts snoozed threads as it lists them.
 
 This deviates from `include_archived`, a boolean defaulting to false
 (`packages/api/src/thread-lists.ts:49-52`) with counts `{hide, show}`
@@ -159,8 +166,9 @@ thread those asks are in, becomes untrue and changes with it.
 while it is unread (`:163`) and its latest message is past the wait's `since`. A wait is about
 messages, not attention, and any message past the watermark ends the snooze anyway.
 
-**Notifying views** may carry `snoozed: "only"`; such a view never notifies, since a snoozed thread
-never does, which harms nothing and needs no refusal.
+**Notifying views** refuse `snoozed` (`refusedFiltersOn`, `packages/api/src/notifications.ts`), as
+they refuse search: a thread notifies only once its snooze has ended, when such a view no longer
+keeps it, so the view could never notify.
 
 ## Notifications
 
@@ -173,6 +181,10 @@ never does, which harms nothing and needs no refusal.
   through the message before its check runs. The check therefore returns nothing, and closes any
   mark, for a thread snoozed for the operator, rather than relying on each view's filters.
 - **Unsnoozing and the operator's own writes** run no check: the operator is at the web UI.
+- **A spent mark.** A wake notifies of a thread the operator may already have read; opening it then
+  reads nothing new, so no read clears the wake's notified mark. The check therefore treats a
+  notified mark at or below the operator's read or archive mark as spent: it closes it and judges
+  the thread afresh, so the agent's next message notifies.
 
 ## The wake's identity on a device
 
@@ -191,8 +203,9 @@ and the records a worker already keeps read as before.
 
 **The server.**
 
-- `thread_marks.wakes` counts the wakes that notified; the wake pass raises it by one in the
-  transaction that sets the notified mark, and nothing else changes it.
+- `thread_marks.wakes` counts the operator's snoozes of the thread that ended at their wake time
+  while still in effect; the wake pass raises it by one as it clears such a snooze, before its
+  check, and nothing else changes it. The check carries it into the notification it sets.
 - `pushPayload` and `pushClose` (`packages/api/src/notifications.ts:108-123`) gain `wake`, a whole
   number from 0, and `Notification`, `Close`, and `ClearedNotified`
   (`apps/server/src/store/store.ts:37-41`) carry it beside `seq`. A few digits more fit inside the
@@ -201,10 +214,11 @@ and the records a worker already keeps read as before.
   `closeNotified` clears the mark only while it names the pair given
   (`apps/server/src/store/notified.ts:17-21`); `stillWanted` wants a notification's send only while
   the mark still names its pair, and `closeStillWanted` wants a close's only while no newer pair has
-  replaced it (`apps/server/src/store/notifications.ts:590-618`); `clearNotified`, after no device
-  accepted a notification, clears the mark only while it names that notification's pair
-  (`:641-651`). So a send of `(0, N)` still retrying after a wake set `(1, N)` is no longer wanted,
-  and its failure cannot clear the wake's mark.
+  replaced it, a mark naming no message, as a wake that notified nothing leaves, being no newer pair
+  (`apps/server/src/store/notifications.ts:590-618`); `clearNotified`, after no device accepted a
+  notification, clears the mark only while it names that notification's pair (`:641-651`). So a send
+  of `(0, N)` still retrying after a wake set `(1, N)` is no longer wanted, and its failure cannot
+  clear the wake's mark.
 - A close carries the pair of the notification it closes: `closeNotified` takes the pair from the
   mark it clears, and `closeOf` (`:559-561`) sends that pair. A clearing that finds the mark naming
   another pair clears nothing and sends nothing.
@@ -233,27 +247,28 @@ wake's notification of a thread whose notification it closed or showed at the sa
 the past day. The thread is back in the list on every device all the same, and the worker updates
 the next time the web UI opens there.
 
-**The page's clearing** (`apps/web/src/push/clearing.ts:21-22`) is unchanged: a page closes a
-notification of a thread that has nothing unread or is Settled. The web UI showing means the
-operator is present and the woken thread is back in their list, so a wake's notification closes, as
-any does, once a device's web UI shows the thread with nothing unread.
+**The page's clearing** (`apps/web/src/push/clearing.ts:21-22`) closes a notification of a thread
+that has nothing unread, is Settled, or is snoozed: a snoozed thread does not need the operator, and
+a device whose worker cannot close never receives the snooze's close. It never closes a wake's
+notification for the snooze: a state asked for before the wake was asked before that notification
+showed, so the page leaves it, and one asked for after carries no snooze. A wake's notification
+closes, as any does, once a device's web UI shows the thread with nothing unread.
 
 ## The wake pass
 
 A pass runs every 15 seconds and once as the server starts. It lives in the store beside the
 test-message delivery pass (`apps/server/src/store/test-messages.ts:33`, `:174-212`) and is wired in
-`apps/server/src/cli.ts` after the push sender exists (`:447`), beside the delivery pass (`:458`),
-so its first pass at start can send; it stops before the database closes. It takes the marks whose
-`snooze_until` has come, oldest first, each in a transaction of its own so one failing mark stays
-for the next pass:
+`apps/server/src/cli.ts` once the server listens, after the push sender exists (`:447`), so its
+first pass at start can send and a start that fails before serving ends no snooze; it stops before
+the sender, and so before the database closes. It takes the marks whose `snooze_until` has come,
+oldest first, each in a transaction of its own so one failing mark stays for the next pass:
 
 ```text
 for each mark with snooze_until <= now, oldest first:
   in one transaction:
     in_effect = mark.snooze_seq >= thread.last_seq
-    clear snooze_seq and snooze_until
-    if in_effect: notification = the notification check for the thread at thread.last_seq,
-                  raising wakes by one when it sets the notified mark
+    clear snooze_seq and snooze_until, raising wakes by one if in_effect
+    if in_effect: notification = the notification check for the thread at thread.last_seq
   after commit: hand the notification to the push sender
 ```
 
@@ -266,9 +281,9 @@ the transaction that clears the mark, since `Database.transaction` does not nest
 new `PushSender.afterWake`, which sends in the background and logs a failure as `afterAgentMessage`
 does; the pass runs only once the sender exists, so no wake is checked with nothing to send it.
 `afterWake` inherits the sender's behavior: when no device accepts the notification, its mark is
-cleared (`clearNotified`) and nothing sends the wake again; and a wake committed just before the
-server stops may never be sent. Both are acceptable: the snooze has ended either way, and the thread
-is back in the list and its views, as R11 requires.
+cleared (`clearNotified`) and nothing sends the wake again. The pass stops before the sender as the
+server stops, so no wake commits a notified mark the sender would then not send. The snooze has
+ended either way, and the thread is back in the list and its views, as R11 requires.
 
 The check reads the notifying views exactly as an agent's message would: the thread's latest message
 settling it closes and sends nothing; a view keeping the thread sets the notified mark to the latest
@@ -281,9 +296,9 @@ agent's message. With no open ask, `reasonOf` gives such a notification "New mes
 accepted rather than adding a reason for it: no existing reason fits better, and the notification
 still names the thread. The notified mark was cleared when the snooze began and nothing set it
 since, so the thread notifies at most once, and a read or archive through the latest message closes
-it as usual. A mark whose snooze a message already ended is cleared and checks nothing, since that
-message ran its own check. A snooze due while the server was down is woken by the first pass after
-it starts.
+it as usual; of a thread already read, the next check finds it spent (above). A mark whose snooze a
+message already ended is cleared and checks nothing, since that message ran its own check. A snooze
+due while the server was down is woken by the first pass after it starts.
 
 The pass changes the operator's snooze, notified, and wake marks and nothing else: no message, no
 ask, no read or archive mark, no session status. The list sees the thread again on its next refresh:
@@ -310,12 +325,16 @@ needed.
 so snooze joins 12 unless a release serves 12 first, in which case it bumps to 13 (ADR 0013). For a
 request stating an older version, each surface answers as before snooze existed, by an entry in
 `generalApiAddedIn` (`:28-34`) the store reads or by `olderAnswer`
-(`apps/server/src/http/operations.ts:120-133`):
+(`apps/server/src/http/operations.ts:120-133`). The store reads it once, as the viewer's
+`:sees_snoozes` (above): 0 reads every thread as not snoozed, so the default list keeps snoozed
+threads, no summary or participant carries `snoozed_until`, and the sessions view counts them, with
+no part of its own per surface; `countThreads` leaves out `snoozed` by `olderAnswer`, and the
+`snoozed` filter is refused by the store (`checkFiltersVersion`):
 
-- **The thread list, its counts, neighbors, act-on-matching, and the unread count**: `not_snoozed`
-  is off, so snoozed threads are listed and counted as before; `threadCounts` has no `snoozed`; no
-  summary carries `snoozed_until`. Group headers and the orders need nothing, since neither changes
-  for snooze at any version.
+- **The thread list, its counts, neighbors, act-on-matching, and the unread count**: with
+  `:sees_snoozes` 0, `not_snoozed` keeps every thread, so snoozed threads are listed and counted as
+  before; `threadCounts` has no `snoozed`; no summary carries `snoozed_until`. Group headers and the
+  orders need nothing, since neither changes for snooze at any version.
 - **The sessions view** (`listSessions`, `getSession`; `sessions.ts:413-441`): its thread and ask
   counts include snoozed threads, as before.
 - **Participants**, wherever answered: no `snoozed_until`.
@@ -333,8 +352,10 @@ A released bridge speaks 11 and never meets any of it.
 - **Where Snooze lives.** On the thread page, in the thread bar beside **Archive all**
   (`apps/web/src/views/thread/ThreadBar.tsx`). It opens the four choices of R1, each showing the
   date and time it means, computed in the browser's time zone and sent as an instant; **Pick a date
-  and time** refuses a time past 365 days. Snoozing then goes where finishing a thread goes, as
-  **Archive all** does. A stale refusal shows the missed messages and leaves the thread unsnoozed.
+  and time** refuses a time past 365 days. It snoozes through the newest message the page showed as
+  Snooze was pressed, so a message the page loads beneath the open choices, unseen, makes it stale.
+  Snoozing then goes where finishing a thread goes, as **Archive all** does. A stale refusal shows
+  the missed messages and leaves the thread unsnoozed.
 - **The bar.** A snoozed thread's page shows **Snoozed until** its wake time with **Unsnooze** above
   the messages. Ask cards stay answerable; sending ends the snooze, and the bar leaves on the next
   load.
@@ -359,14 +380,14 @@ stack):
   close carries the pair of the notification it closes; "The mark leaves", which gains snoozing and
   the check closing for a snoozed thread; "The worker keeps its closes, and what it showed", which
   identifies and keeps by the pair, and whose "keeps only thread numbers and sequences" now keeps
-  wake counts too; and the page's clearing, unchanged, which closes a wake's notification once a
-  device's web UI shows the thread with nothing unread. Makes the second exception, after ADR 0015's
-  delivery pass, to the review checklist's rule that no timer or job changes a thread (A6) and that
-  no notification is set off by a timer (A21), and adds the wake count to A21's account of a payload
-  and a close. Adds a third mark to ADR 0001 "Read and archive marks", one the other party sees and
-  the one mark refused as stale (A7). States that ADR 0001 "No server action on deadlines" concerns
-  an ask's `answer_by` and is untouched: a wake time is the operator's instruction about their own
-  attention, and the server still never acts on an answer-by or a fallback.
+  wake counts too; and the page's clearing, which closes a snoozed thread's notification, never a
+  wake's for the snooze. Makes the second exception, after ADR 0015's delivery pass, to the review
+  checklist's rule that no timer or job changes a thread (A6) and that no notification is set off by
+  a timer (A21), and adds the wake count to A21's account of a payload and a close. Adds a third
+  mark to ADR 0001 "Read and archive marks", one the other party sees and the one mark refused as
+  stale (A7). States that ADR 0001 "No server action on deadlines" concerns an ask's `answer_by` and
+  is untouched: a wake time is the operator's instruction about their own attention, and the server
+  still never acts on an answer-by or a fallback.
 - **Decision.** The operator snoozes a thread until a time, through the latest message they saw; the
   snooze is derived from the mark reaching the latest message, so any message ends it; a snoozed
   thread is left out of the default list and the sessions view's counts, while its asks are
@@ -419,5 +440,5 @@ stack):
 
 ## Open questions
 
-None for the lead. The operator's acceptance of the FRD, including its "Beyond the rulings" list, is
-pending.
+None. The operator accepted the FRD, including its "Beyond the rulings" list, on 2026-12-15 (ruling
+4).
