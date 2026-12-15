@@ -35,7 +35,10 @@ optimistic concurrency", that the operator's declines are the one write whose re
 makes, are each qualified by [ADR 0015](0015-test-messages.md) with one bounded exception: a
 session's own hidden test thread, whose audience is the session's test actor, into which the
 server's delivery pass writes the test messages the session scheduled to itself, each with a request
-id the server makes.
+id the server makes. Its "Read and archive marks, and optimistic concurrency" gains a third mark in
+[ADR 0020](0020-snoozing-a-thread.md): the operator's snooze, through a message and until a time,
+which the other party sees, and the one mark refused as stale, since its watermark states what the
+operator saw.
 
 ## Context
 

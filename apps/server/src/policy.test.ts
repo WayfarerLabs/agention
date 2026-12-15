@@ -36,6 +36,8 @@ const passkeyOnly = [
   "readNewThreadDraft",
   "saveNewThreadDraft",
   "discardNewThreadDraft",
+  "snoozeThread",
+  "unsnoozeThread",
 ];
 const recent = [
   "beginAddingPasskey",
@@ -75,7 +77,7 @@ describe("the rules", () => {
     // session alone reports its status, reads its own list and wait, and
     // schedules its test messages; the
     // operator's browser alone manages keys, passkeys, Settings and
-    // notifications, transcribes, and reads and writes the drafts; the
+    // notifications, transcribes, reads and writes the drafts, and snoozes; the
     // operator alone the rest, the audit log included.
     const threads = new Set([
       "getThread",
@@ -109,7 +111,7 @@ describe("the rules", () => {
                 : operator,
       ]);
     }
-    expect(Object.keys(rules.general)).toHaveLength(75);
+    expect(Object.keys(rules.general)).toHaveLength(77);
     for (const [name, rule] of Object.entries(rules.web)) {
       expect([name, rule]).toEqual([name, recent.includes(name) ? recentBrowser : browser]);
     }

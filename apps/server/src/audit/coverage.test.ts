@@ -209,6 +209,28 @@ const declarations: Record<string, Driver[]> = {
       events: ["archiveThread"],
     }),
   ],
+  snoozeThread: [
+    async ({ harness }) => ({
+      call: [
+        "POST",
+        `/t/${threadId(harness, 2)}/snooze`,
+        {
+          seen_through: thread2(harness),
+          until: new Date(harness.fixture.now + 60 * 60 * 1000).toISOString(),
+        },
+      ],
+      events: ["snoozeThread"],
+    }),
+  ],
+  unsnoozeThread: [
+    async ({ harness }) => {
+      await harness.web("POST", `/t/${threadId(harness, 2)}/snooze`, {
+        seen_through: thread2(harness),
+        until: new Date(harness.fixture.now + 60 * 60 * 1000).toISOString(),
+      });
+      return { call: ["POST", `/t/${threadId(harness, 2)}/unsnooze`], events: ["unsnoozeThread"] };
+    },
+  ],
   uploadFile: [async () => ({ call: uploadCall(), events: ["uploadFile"] })],
   removeUpload: [
     async ({ caller }) => {

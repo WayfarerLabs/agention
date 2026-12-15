@@ -183,6 +183,10 @@ const bodies: Record<string, unknown> = {
   markRead: { through: 1 },
   markUnread: { from: 1 },
   archiveThread: { through: 1 },
+  // A wake time an hour after the fixture's clock.
+  get snoozeThread() {
+    return { seen_through: 1, until: new Date(fixture.now + 60 * 60 * 1000).toISOString() };
+  },
   // The thread targets name the agent's thread 1, read as the operation runs.
   get bulkRead() {
     return { threads: [{ thread_id: fixture.threadTarget(agent, 1).id, through: 1 }] };

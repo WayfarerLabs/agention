@@ -103,6 +103,15 @@ async function requests(): Promise<Record<string, Call>> {
     markRead: ["POST", `/t/${harness.threadId("builder", "main", 1)}/read`, { through: 1 }],
     markUnread: ["POST", `/t/${harness.threadId("builder", "main", 1)}/unread`, { from: 1 }],
     archiveThread: ["POST", `/t/${harness.threadId("builder", "main", 1)}/archive`, { through: 1 }],
+    snoozeThread: [
+      "POST",
+      `/t/${harness.threadId("builder", "main", 1)}/snooze`,
+      {
+        seen_through: 1,
+        until: new Date(harness.fixture.now + 60 * 60 * 1000).toISOString(),
+      },
+    ],
+    unsnoozeThread: ["POST", `/t/${harness.threadId("builder", "main", 1)}/unsnooze`, undefined],
     startThread: ["POST", "/s/builder/main/threads", { request_id: "o-2", title: "t", text: "x" }],
     bulkRead: [
       "POST",
@@ -248,6 +257,7 @@ const granting: Record<Scope, Scope[]> = {
   "notifications:write": ["notifications:write"],
   "drafts:read": ["drafts:read", "drafts:write"],
   "drafts:write": ["drafts:write"],
+  "snoozes:write": ["snoozes:write"],
   "audit:read": ["audit:read"],
 };
 

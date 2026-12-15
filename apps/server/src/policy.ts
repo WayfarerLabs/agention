@@ -86,6 +86,11 @@ export const rules = Object.freeze({
     markRead: participant,
     markUnread: participant,
     archiveThread: participant,
+    // A snooze is the operator's, set from the web UI alone, under
+    // snoozes:write, a scope no key holds: a key's could set off a
+    // notification at its wake time, which no key may (ADR 0020).
+    snoozeThread: browser,
+    unsnoozeThread: browser,
     uploadFile: participant,
     removeUpload: participant,
     listThreadFiles: participant,

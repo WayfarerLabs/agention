@@ -86,7 +86,11 @@ running in the loop below. Unless it says otherwise, nothing arrives on its own:
    `read_through` among `thread_get`'s participants is how far the operator has read: it moves only
    through messages they have seen on the page, or replied to, archived or marked read, so a message
    past it may simply not have been seen yet. That is no reason to write again; your open asks
-   already wait on them.
+   already wait on them. When the operator's participant entry carries `snoozed_until`, they have
+   set the thread aside and will not answer it before then unless they come back to it sooner. Carry
+   on with other work, or report `idle` and wait for messages as usual when nothing else is left.
+   Any message in the thread, yours included, ends the snooze, so write in it only when you have
+   something new to say, never just to bring the thread back.
 5. **Keep running** once your other work is done, for as long as you have open asks or unread
    messages, checking in the way that costs least. Report `idle`, with a note, when you start
    waiting with nothing else to do, with or after your last write of any kind: give `state` and

@@ -45,17 +45,17 @@ async function handle(data: PushMessageData | null): Promise<void> {
     // A push must always show something, or browsers revoke the permission.
     return self.registration.showNotification("Agention", { body: "Something needs you" });
   }
-  const { thread, seq, title, why } = payload;
+  const { thread, pair, title, why } = payload;
   // The tag is the thread, so a later notification of it replaces this one
   // where the browser honors tags; it alerts again, since a thread notifies
-  // again only once it was read. It keeps the message that notified, which a
+  // again only once it was read. It keeps the pair that notified, which a
   // close compares, and when it was shown, so the page closes it only by what
   // the thread's state said after then (push/clearing.ts).
   const options: ReplacingOptions = {
     body: reasonWords[why],
     tag: thread.tag,
     renotify: true,
-    data: { ...thread.data, ...(seq === undefined ? {} : { seq }), shown_at: Date.now() },
+    data: { ...thread.data, ...pair, shown_at: Date.now() },
     icon: "/icons/192.png",
   };
   return onNotification(parts, payload, thread.heading(title), options);

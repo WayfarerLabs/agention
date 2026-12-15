@@ -24,7 +24,7 @@ import type { LoggedStatus, MessageEntry, ThreadRef } from "../audit/actions.ts"
 import { recordAudit } from "../audit/record.ts";
 import type { Database } from "../database/database.ts";
 import { ApiError, invalidInput, notAllowed, notFound } from "../errors.ts";
-import { authorize, type Identity, type Method, seesTests } from "../identity.ts";
+import { authorize, type Identity, type Method, seesSnoozes, seesTests } from "../identity.ts";
 import {
   checkAttachments,
   insertAttachments,
@@ -45,6 +45,7 @@ import {
   readThread,
   type StoredReference,
   testThread,
+  viewingOf,
 } from "./thread-reads.ts";
 
 // Store operations take inputs their schema has already parsed, so bounds and
@@ -69,6 +70,20 @@ export interface ThreadTarget {
 // The messages a stale write returns, at most a default page; a writer that
 // missed more is stale again on its next attempt and sees the rest.
 const missedLimit = pageLimit.parse(undefined);
+
+// checkSeenThrough refuses a write stating the latest message its writer saw
+// of a thread when the thread holds a later one, as stale, carrying the
+// messages missed, and one stating a message beyond its latest as invalid.
+export function checkSeenThrough(db: Database, thread: StoredThread, seenThrough: number): void {
+  if (seenThrough > thread.last_seq) {
+    throw invalidInput("seen_through", "is beyond the thread's latest message");
+  }
+  if (seenThrough < thread.last_seq) {
+    throw new ApiError("stale", "other messages landed after the latest one you saw", {
+      missed: readMessages(db, thread.id, seenThrough, missedLimit),
+    });
+  }
+}
 
 // authorizeSession resolves a session target and authorizes the identity for
 // it with the scope the operation requires, so an unknown session and someone
@@ -968,14 +983,7 @@ function writeMessage(
 
     // Staleness, before the message rules, so a write another message
     // overtook always fails as stale and its writer sees what it missed.
-    if (seenThrough > thread.last_seq) {
-      throw invalidInput("seen_through", "is beyond the thread's latest message");
-    }
-    if (seenThrough < thread.last_seq) {
-      throw new ApiError("stale", "other messages landed after the latest one you saw", {
-        missed: readMessages(db, thread.id, seenThrough, missedLimit),
-      });
-    }
+    checkSeenThrough(db, thread, seenThrough);
 
     checkParts(db, thread, identity.actor, parts);
     const attachments = checkAttachments(
@@ -1081,9 +1089,9 @@ export function getThread(
     const now = store.clock();
     const stored = authorizeThread(db, identity, "threads:read", target.id, now);
     return {
-      thread: readThread(store, stored.id, identity.actor, now),
+      thread: readThread(store, stored.id, viewingOf(store, identity, now), now),
       messages: readMessages(db, stored.id, query.after, query.limit),
-      participants: participantsOf(db, stored),
+      participants: participantsOf(db, stored, seesSnoozes(identity)),
       marks: marksOf(db, identity.actor, stored.id),
       files: threadFileTotals(db, stored.id),
       ...threadLinks(db, stored.id),

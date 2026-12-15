@@ -18,6 +18,7 @@ import { liveLinks } from "./code-links.ts";
 import type { Store } from "./store.ts";
 import {
   carriedTags,
+  checkFiltersVersion,
   conditionOf,
   leadOf,
   listAll,
@@ -65,6 +66,7 @@ interface BranchCount {
 // that.
 export function countThreads(store: Store, identity: Identity, query: ThreadFilters): ThreadCounts {
   const { db } = store;
+  checkFiltersVersion(identity, query);
   return db.readTransaction(() => {
     const now = store.clock();
     authorizeScope(db, identity, "threads:read", now);
@@ -208,6 +210,7 @@ export function countThreads(store: Store, identity: Identity, query: ThreadFilt
         any: total({ draft: undefined }),
         ...each(draftFilter.options, (draft) => ({ draft })),
       },
+      snoozed: { hide: total({ snoozed: undefined }), only: total({ snoozed: "only" }) },
       agent_read: {
         any: total({ agent_read: undefined }),
         ...each(agentReadFilter.options, (agent_read) => ({ agent_read })),

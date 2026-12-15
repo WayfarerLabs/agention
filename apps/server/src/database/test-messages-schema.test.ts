@@ -104,6 +104,20 @@ describe("the test messages migration", () => {
           expect(test).toBeNull();
           return rest;
         }),
+        // The snooze migration's columns, empty (snooze-schema.test.ts).
+        thread_marks: after.thread_marks?.map((mark) => {
+          const {
+            snooze_seq: _,
+            snooze_until: __,
+            wakes: ___,
+            ...rest
+          } = mark as object & {
+            snooze_seq: unknown;
+            snooze_until: unknown;
+            wakes: unknown;
+          };
+          return rest;
+        }),
       }).toEqual(rows);
       expect(database.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
       expect(database.prepare("PRAGMA foreign_keys").get()).toEqual({ foreign_keys: 1 });

@@ -163,12 +163,14 @@ export const shortcuts = {
   nextNeeding: {
     place: "Thread list",
     keys: ["n"],
-    description: "Move to the next thread that is unread or blocked on you",
+    description:
+      "Move to the next thread that is unread or blocked on you, snoozed ones too under the Snoozed filter",
   },
   previousNeeding: {
     place: "Thread list",
     keys: ["N"],
-    description: "Move to the previous thread that is unread or blocked on you",
+    description:
+      "Move to the previous thread that is unread or blocked on you, snoozed ones too under the Snoozed filter",
   },
   openThread: {
     place: "Thread list",

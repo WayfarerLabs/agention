@@ -127,12 +127,16 @@ its own write to a thread while idle, reporting no status, makes it working, log
 a stopped session stays stopped (ADR 0001 "Sessions report what they are doing"). Notifications
 inform the operator and never act on an agent's work: a saved view that notifies may match on open
 asks, a derived signal, because a notification only tells the operator, and only an agent's message
-sets one off, never time passing (ADR 0008). The one timer that writes to threads is the delivery
-pass, which writes only the test messages a session scheduled to itself, into its own hidden test
-thread ([ADR 0015](adrs/0015-test-messages.md), A23). Look for any other timers or jobs that change
-threads or a session's status, inferred goals, progress or any other state, automatic withdrawals,
-archives, or escalations, a notification that changes a thread or a session or is sent on a timer,
-and validation that second-guesses what the agent reports.
+sets one off, never time passing (ADR 0008), but for the wake pass below. Two timers change threads.
+The delivery pass writes only the test messages a session scheduled to itself, into its own hidden
+test thread ([ADR 0015](adrs/0015-test-messages.md), A23). The wake pass ends the snoozes the
+operator set, at the wake time they chose, writing only their own snooze, notified, and wake marks,
+and for a snooze still in effect runs the check an agent's message would, so it notifies only as the
+operator's notifying views would then; it writes no message, ask, read or archive mark, or status
+([ADR 0020](adrs/0020-snoozing-a-thread.md)). Look for any other timers or jobs that change threads
+or a session's status, inferred goals, progress or any other state, automatic withdrawals, archives,
+or escalations, a notification that changes a thread or a session or is sent on a timer, and
+validation that second-guesses what the agent reports.
 
 ## A7. Stale writes, request ids, and read cursors
 
@@ -145,23 +149,25 @@ request id it makes from its scheduled row, is the other ([ADR 0015](adrs/0015-t
 "Bounded exceptions"). A retried request id with the same content returns the original result, and
 with different content is rejected (ADR 0001 "Read and archive marks, and optimistic concurrency").
 Marks move only the caller's own cursors, never change the thread or conflict with a write, and
-never answer an ask; how they move, and what counts as unread and as archived, is in
-`docs/architecture.md` "Store". A session's presence is stamped in a transaction of its own before
-the call's work, so a call refused later still counts. A session's status changes only through its
-own reports, with its status tool or beside a thread it starts or a message it sends, and the one
-inference A6 names: an update merges into the current status and appends the result to the session
-log, appending nothing when it changes nothing and carries no note, so it needs no request id;
-updates are last-writer-wins and exempt from the stale rule, since only the session writes its own
-status. A report beside a write, and the inference from a write, apply in the write's transaction
-once its checks pass, so a write that fails changes no status, and the report is part of the write's
-digest, so a replay applies nothing again. The UI keeps the draft on a stale write and offers what
-arrived (`docs/web-ui.md` "A thread"), and moves the operator's read mark only through messages they
-have seen, never on showing them, and through what they act on: a reply, an archive, and Mark read
-each read through the message they act on (`docs/architecture.md` "Reading a thread"), since agents
-read that mark as how far the operator has read. Look for marks or derived counts that depart from
-those definitions, check-then-write races outside one immediate transaction, writes that skip the
-sequence check, a status a write changes outside its transaction, and request-id handling that
-replays a different payload.
+never answer an ask, but for the operator's snooze, the one mark refused as stale, with the missed
+messages, since its watermark states what the operator saw
+([ADR 0020](adrs/0020-snoozing-a-thread.md)); how they move, and what counts as unread and as
+archived, is in `docs/architecture.md` "Store". A session's presence is stamped in a transaction of
+its own before the call's work, so a call refused later still counts. A session's status changes
+only through its own reports, with its status tool or beside a thread it starts or a message it
+sends, and the one inference A6 names: an update merges into the current status and appends the
+result to the session log, appending nothing when it changes nothing and carries no note, so it
+needs no request id; updates are last-writer-wins and exempt from the stale rule, since only the
+session writes its own status. A report beside a write, and the inference from a write, apply in the
+write's transaction once its checks pass, so a write that fails changes no status, and the report is
+part of the write's digest, so a replay applies nothing again. The UI keeps the draft on a stale
+write and offers what arrived (`docs/web-ui.md` "A thread"), and moves the operator's read mark only
+through messages they have seen, never on showing them, and through what they act on: a reply, an
+archive, and Mark read each read through the message they act on (`docs/architecture.md` "Reading a
+thread"), since agents read that mark as how far the operator has read. Look for marks or derived
+counts that depart from those definitions, check-then-write races outside one immediate transaction,
+writes that skip the sequence check, a status a write changes outside its transaction, and
+request-id handling that replays a different payload.
 
 ## A8. Append-only, attributed history
 
@@ -335,33 +341,34 @@ attaches the same list, so no operation has a second handler (`docs/architecture
 the test over the web mount's routes (`apps/server/src/http/admission.test.ts`) holds its own routes
 to the named browser mechanics, which hold a cookie or the browser's own device. Who may call each
 operation is the authorization policy's, never the declaration's. What no key may call, such as
-managing keys, passkeys, Settings and notifications, transcribing, and the drafts, is an operation
-under a scope of its own that the policy keeps to a passkey's sign-in, and a key holds only the
-scopes some operation a key may call requires, so `createApiKey` refuses the rest and no key holds a
-scope that grants it nothing today. Each operation requires the narrowest scope that covers it: an
-operation a read scope grants is a `GET` without a body whose store work writes nothing, which the
-test over the list in `apps/server/src/http/operations.test.ts` holds, and approving, rejecting or
-revoking a registration needs `sessions:approve`, which no other scope includes. One operation needs
-a second scope for some of its fields: approving a registration that also sets the session's group
-or tags needs `sessions:write` beside `sessions:approve`, which the store checks inside the
-approval's transaction, answering a key without it `insufficient_scope` naming the field and the
-scope and applying nothing, as `apps/server/src/http/groups-and-tags.test.ts` holds. Files are their
-threads': uploading and removing a pending upload need `threads:write`, and a thread's files and
-reading one `threads:read`. Saved views have scopes of their own, `saved-views:read` and
-`saved-views:write`, so no thread or session scope grants them. Three crossings are intended:
-renaming a tag, under `sessions:write`, also rewrites the saved views naming it inside its
-transaction, so they keep their meaning, as `apps/server/src/http/saved-views.test.ts` holds;
-replacing or removing a view that notifies, under `saved-views:write`, changes what notifies, ending
-its notifying when the new list has a filter on that a notifying view refuses or the view goes, as
-`apps/server/src/http/notifications.test.ts` holds (ADR 0008); and reading, archiving, or writing in
-a thread as the operator, under `threads:write`, closes the thread's notifications on the operator's
-devices, as `apps/server/src/store/notifications.test.ts` holds ("closes once on an API key's read";
-ADR 0016). None grants any other reach: a key can neither see nor set which views notify, nor reach
-a device, nor close a notification but by reading or archiving its thread; only a key holding
-`audit:read` sees their history, in the audit log, and sets none of it. The mount refuses a missing
-scope before reading input, and the store operation confirms the same scope inside its transaction,
-which a test over every operation in the same file holds; a file's chunk reads and writes are store
-calls too, and confirm it as every other does. Each chunk also re-checks the credential, in its own
+managing keys, passkeys, Settings and notifications, transcribing, the drafts, and snoozing, is an
+operation under a scope of its own that the policy keeps to a passkey's sign-in, and a key holds
+only the scopes some operation a key may call requires, so `createApiKey` refuses the rest and no
+key holds a scope that grants it nothing today. Each operation requires the narrowest scope that
+covers it: an operation a read scope grants is a `GET` without a body whose store work writes
+nothing, which the test over the list in `apps/server/src/http/operations.test.ts` holds, and
+approving, rejecting or revoking a registration needs `sessions:approve`, which no other scope
+includes. One operation needs a second scope for some of its fields: approving a registration that
+also sets the session's group or tags needs `sessions:write` beside `sessions:approve`, which the
+store checks inside the approval's transaction, answering a key without it `insufficient_scope`
+naming the field and the scope and applying nothing, as
+`apps/server/src/http/groups-and-tags.test.ts` holds. Files are their threads': uploading and
+removing a pending upload need `threads:write`, and a thread's files and reading one `threads:read`.
+Saved views have scopes of their own, `saved-views:read` and `saved-views:write`, so no thread or
+session scope grants them. Three crossings are intended: renaming a tag, under `sessions:write`,
+also rewrites the saved views naming it inside its transaction, so they keep their meaning, as
+`apps/server/src/http/saved-views.test.ts` holds; replacing or removing a view that notifies, under
+`saved-views:write`, changes what notifies, ending its notifying when the new list has a filter on
+that a notifying view refuses or the view goes, as `apps/server/src/http/notifications.test.ts`
+holds (ADR 0008); and reading, archiving, or writing in a thread as the operator, under
+`threads:write`, closes the thread's notifications on the operator's devices, as
+`apps/server/src/store/notifications.test.ts` holds ("closes once on an API key's read"; ADR 0016).
+None grants any other reach: a key can neither see nor set which views notify, nor reach a device,
+nor close a notification but by reading or archiving its thread; only a key holding `audit:read`
+sees their history, in the audit log, and sets none of it. The mount refuses a missing scope before
+reading input, and the store operation confirms the same scope inside its transaction, which a test
+over every operation in the same file holds; a file's chunk reads and writes are store calls too,
+and confirm it as every other does. Each chunk also re-checks the credential, in its own
 transaction, so a transfer stops within one chunk once its credential is revoked or expires (one
 check for both), which the store's `apps/server/src/store/files.test.ts` ("stops within a chunk once
 its credential is revoked") and the HTTP tests in `apps/server/src/http/files.test.ts` (the same,
@@ -474,8 +481,8 @@ forgotten, and a read of the log a session can reach or that writes.
 ## A21. Web Push to the operator
 
 The server notifies the operator's devices through Web Push to the web UI, and nothing else, and
-closes those notifications the same way once their thread stops needing the operator (ADRs 0008 and
-0016; `SECURITY.md` "Notifications"; `docs/architecture.md` "Notifications" and "Closing
+closes those notifications the same way once their thread stops needing the operator (ADRs 0008,
+0016, and 0020; `SECURITY.md` "Notifications"; `docs/architecture.md` "Notifications" and "Closing
 notifications"). It sends only to the known push services' hosts, matched at a dot boundary and
 never resolved by our code, over HTTPS on the default port, following no redirect, within a timeout,
 checking the endpoint when a device registers and again before each send
@@ -484,12 +491,16 @@ notification's, every push carries the same headers, Urgency `high`, one lifetim
 header, so nothing in a push's headers, size, or content tells a close from a notification (only
 which devices receive it differs, a close going only to those that can close), the token's subject
 is the project's URL, and nothing a push service sees in clear names a thread or links one push to
-another. A notification's payload holds a thread's number, the message that notified, its title, and
-why it needs the operator, never a message's text, and, for service workers older than threads
-numbered across the system, its agent, session, and number within the session; a close's holds the
-thread's number and the message alone; and what notifies is a saved view's filters with search,
-overdue, and the agent's reading refused, so nothing notifies on what messages say or on time
-passing. A close leaves by one path alone: through the store's `afterNotifiedCleared` after a write
+another. A notification's payload holds a thread's number, the message that notified, the thread's
+wake count, its title, and why it needs the operator, never a message's text, and, for service
+workers older than threads numbered across the system, its agent, session, and number within the
+session; a close's holds the thread's number, the message, and the wake count alone; and what
+notifies is a saved view's filters with search, overdue, the agent's reading, and snoozed refused,
+so nothing notifies on what messages say or on time passing. The one timer that notifies is the wake
+pass (A6), only for a snooze the operator set, at its wake time, and only as their views would for
+an agent's message then; the notified mark, every match on it, and the worker's record go by the
+pair of wake count and message, so a wake's notification shows past the snooze's close of the same
+message. A close leaves by one path alone: through the store's `afterNotifiedCleared` after a write
 that cleared the mark, by `closeNotified` in `apps/server/src/store/notified.ts`, commits, never
 from a rolled-back write. It goes only to a device whose worker said it can close, since an older
 worker shows a close as a generic, audible notification. The push key and the subscriptions are
@@ -499,18 +510,20 @@ replaces a subscription, directly or through passkey deletion, runs as an erasin
 (`{ erase: true }`, `docs/architecture.md` "Erasing secrets"). The service worker has no fetch
 handler and caches nothing, builds a thread's route from the payload's identifiers, never a URL,
 posts the thread to open only to a window on a route of the web UI, keeps of a close or a
-notification it showed only the thread's number, the message, and when it arrived, for the push
-lifetime, and shows nothing for a close. Only the browser session manages devices and which views
-notify: the authorization policy keeps those operations to a passkey's sign-in, and this browser's
-own device's mechanics are the web mount's. Look for a send to a host outside the list or one
-resolved first, a redirect followed, a payload whose size follows its content, a close whose headers
-differ from a notification's, a field of message text or a per-thread value in clear, a key or an
-endpoint's path in a log line or an answer, a direct or passkey-cascaded `push_subscriptions`
+notification it showed only the thread's number, the message and wake count, and when it arrived,
+for the push lifetime, and shows nothing for a close. Only the browser session manages devices and
+which views notify: the authorization policy keeps those operations to a passkey's sign-in, and this
+browser's own device's mechanics are the web mount's. Look for a send to a host outside the list or
+one resolved first, a redirect followed, a payload whose size follows its content, a close whose
+headers differ from a notification's, a field of message text or a per-thread value in clear, a key
+or an endpoint's path in a log line or an answer, a direct or passkey-cascaded `push_subscriptions`
 removal or key update without `{ erase: true }`, a rule matching on message text or set off by a
-timer, a close sent inside a transaction, by any other path, or to a device not stated able to
-close, a clearing of the mark outside `closeNotified`, a notification operation the policy opens to
-anything but a passkey's sign-in, a device's mechanics leaving the web mount, and a worker that
-navigates to or fetches a URL from a payload, keeps a title or text, or shows something for a close.
+timer other than the wake pass, a match on the notified mark by its message alone, a snooze set by
+anything but a passkey's sign-in, a close sent inside a transaction, by any other path, or to a
+device not stated able to close, a clearing of the mark outside `closeNotified`, a notification
+operation the policy opens to anything but a passkey's sign-in, a device's mechanics leaving the web
+mount, and a worker that navigates to or fetches a URL from a payload, keeps a title or text, or
+shows something for a close.
 
 ## A22. The operator's drafts
 

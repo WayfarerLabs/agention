@@ -31,9 +31,10 @@ import type { Store } from "./store.ts";
 import {
   pageOf,
   quietOf,
+  snoozedBy,
   threadsSeen,
   type ViewerAndCutoff,
-  viewerAndCutoff,
+  viewingOf,
 } from "./thread-reads.ts";
 import { authorizeSession, type SessionTarget } from "./threads.ts";
 
@@ -380,6 +381,10 @@ const sessionColumns = `s.id, s.agent_id, s.name, s.created_at, s.last_seen_at,
   u.created_at AS updated_at,
   COALESCE(m.read_seq, 0) AS read_seq`;
 
+// What the sessions' own rows bind of the viewing: the viewer and the quiet
+// cut-off, but not whether snoozes are read, which only threads' rows do.
+const sessionViewing = ({ viewer, quiet_before }: ViewerAndCutoff) => ({ viewer, quiet_before });
+
 const sessionSources = `FROM sessions s
   LEFT JOIN session_updates u ON u.session_id = s.id
     AND u.seq = (SELECT max(seq) FROM session_updates WHERE session_id = s.id)
@@ -387,14 +392,15 @@ const sessionSources = `FROM sessions s
 
 // summarizer reads what the summaries of the sessions given hold beyond
 // their own rows, each from one statement for all of them: their approved
-// registrations; how many of their threads the viewer has not archived,
-// test threads never among them (threadsSeen), with how many of those hold
-// messages they have not read, how many are stranded, and how many are
-// Settled; how many asks are open in all their threads, with how many of
-// those are blocking; their groups; and their tags. It answers the summary
-// of each. The operator can never archive a
-// thread holding an ask open to them, as archiveThread refuses, so the
-// thread list shows every thread these asks are in.
+// registrations; how many of their threads the viewer has neither archived
+// nor snoozed, test threads never among them (threadsSeen), with how many of
+// those hold messages they have not read, how many are stranded, and how many
+// are Settled; how many asks are open in all their threads but those the
+// viewer has snoozed, with how many of those are blocking; their groups; and
+// their tags. It answers the summary of each. The operator can never archive
+// a thread holding an ask open to them, as archiveThread refuses, so the
+// thread list shows every thread these asks are in, and the Snoozed filter
+// the snoozed threads whose asks these leave out.
 function summarizer(
   db: Database,
   viewing: ViewerAndCutoff,
@@ -423,7 +429,7 @@ function summarizer(
          SELECT session_id, count(*) AS total, count(*) FILTER (WHERE unread > 0) AS unread,
            count(*) FILTER (WHERE stranded) AS stranded,
            count(*) FILTER (WHERE settled) AS settled
-         FROM seen WHERE NOT archived GROUP BY session_id`,
+         FROM seen WHERE NOT archived AND NOT snoozed GROUP BY session_id`,
         { ...viewing, session_ids: sessionIds },
       )
       .map(({ session_id, ...counts }) => [session_id, counts]),
@@ -434,9 +440,11 @@ function summarizer(
         `SELECT t.session_id, count(*) AS count,
            count(*) FILTER (WHERE a.impact = 'blocking') AS blocking_count
          FROM open_asks a JOIN threads t ON t.id = a.thread_id
-         WHERE t.session_id IN (SELECT value FROM json_each(?))
+         LEFT JOIN thread_marks mark ON mark.actor_id = :viewer AND mark.thread_id = t.id
+         WHERE t.session_id IN (SELECT value FROM json_each(:session_ids))
+           AND NOT COALESCE(${snoozedBy("mark", "t")}, 0)
          GROUP BY t.session_id`,
-        sessionIds,
+        { viewer: viewing.viewer, sees_snoozes: viewing.sees_snoozes, session_ids: sessionIds },
       )
       .map((row) => [row.session_id, { count: row.count, blocking_count: row.blocking_count }]),
   );
@@ -499,7 +507,7 @@ export function listSessions(store: Store, identity: Identity, query: SessionsQu
   return db.readTransaction(() => {
     const now = store.clock();
     authorizeScope(db, identity, "sessions:read", now);
-    const viewing = viewerAndCutoff(store, identity.actor, now);
+    const viewing = viewingOf(store, identity, now);
     const agents = db.all<{ id: number; name: string }>(
       `SELECT id, name FROM agents WHERE :after = 0 OR name > :agent ORDER BY name LIMIT :limit`,
       {
@@ -518,7 +526,7 @@ export function listSessions(store: Store, identity: Identity, query: SessionsQu
        )
        WHERE place <= :listed ORDER BY agent_id, place`,
       {
-        ...viewing,
+        ...sessionViewing(viewing),
         agents: JSON.stringify(page.rows.map((agent) => agent.id)),
         listed: maxListed + 1,
       },
@@ -559,10 +567,10 @@ export function getSession(
   return db.readTransaction(() => {
     const now = store.clock();
     const sessionId = authorizeSession(db, identity, "sessions:read", target, now);
-    const viewing = viewerAndCutoff(store, identity.actor, now);
+    const viewing = viewingOf(store, identity, now);
     const row = db.mustOne<SessionRow>(
       `SELECT ${sessionColumns} ${sessionSources} WHERE s.id = :session`,
-      { ...viewing, session: sessionId },
+      { ...sessionViewing(viewing), session: sessionId },
     );
     return summarizer(db, viewing, [row])(row);
   });

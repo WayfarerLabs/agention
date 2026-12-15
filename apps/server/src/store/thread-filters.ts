@@ -3,6 +3,7 @@ import {
   asksOn,
   type CodeLink,
   defaultSort,
+  generalApiAddedIn,
   keepsAsks,
   noGroup,
   parseBranch,
@@ -14,7 +15,8 @@ import {
   type ThreadSort,
 } from "@wayfarerlabs/agention-api";
 import type { Database, SqlRow } from "../database/database.ts";
-import { type Identity, seesTests, sessionScope } from "../identity.ts";
+import { invalidInput } from "../errors.ts";
+import { type Identity, seesSnoozes, seesTests, sessionScope } from "../identity.ts";
 import { type LinkKind, liveLinks } from "./code-links.ts";
 import type { Store } from "./store.ts";
 import {
@@ -25,6 +27,7 @@ import {
   threadsSeen,
   type ViewerAndCutoff,
   viewerAndCutoff,
+  viewingOf,
 } from "./thread-reads.ts";
 
 // Every list is a query over the threads as the viewer sees them (seen, read
@@ -101,18 +104,26 @@ const liveDrafts = `SELECT thread_id FROM drafts
   WHERE actor_id = :viewer AND thread_id IS NOT NULL AND content IS NOT NULL`;
 
 // The parts of the operator's list. A list keeps the threads not archived for
-// the viewer unless it includes archived ones, or keeps only those with a
-// draft, which finds every draft. Each filter that is on adds its own part.
-// While any filter on asks is on, it keeps the threads leading with an open
-// ask, which only an ask meeting every one of them can be, and so only open
-// threads.
+// the viewer unless it includes archived ones, keeps only those with a draft,
+// which finds every draft, or keeps only snoozed ones. It keeps the threads
+// not snoozed for the viewer unless it keeps only snoozed ones, or only those
+// with a draft. Each filter that is on adds its own part. While any filter on
+// asks is on, it keeps the threads leading with an open ask, which only an
+// ask meeting every one of them can be, and so only open threads.
 const listParts = {
   // Measured, testing this in base costs more than it spares, even with most
   // threads archived, so it keeps rows of seen.
   not_archived: {
     keeps: "NOT th.archived",
-    on: (query) => !query.include_archived && query.draft !== "only",
+    on: (query) => !query.include_archived && query.draft !== "only" && query.snoozed !== "only",
   },
+  // Few threads are snoozed, so, as for not_archived, this keeps rows of
+  // seen; keeping only snoozed ones narrows base to them.
+  not_snoozed: {
+    keeps: "NOT th.snoozed",
+    on: (query) => query.snoozed === undefined && query.draft !== "only",
+  },
+  snoozed: { keeps: "th.snoozed", on: (query) => query.snoozed === "only", narrowsBase: true },
   search: {
     keeps: `${operatorTitleSearch} OR ${operatorMessageSearch} OR ${numberSearch}`,
     on: searching,
@@ -194,6 +205,24 @@ const sessionParts: Parts = {
   ...listParts,
   search: { keeps: titleSearch, on: searching, narrowsBase: true },
 };
+
+// checkFiltersVersion refuses the snoozed filter from a request stating a
+// version of the general API from before snooze, whose server would ignore
+// it (generalApiAddedIn). field names where the request carries the filters,
+// when they are not its own fields.
+export function checkFiltersVersion(
+  identity: Identity,
+  filters: Pick<ThreadFilters, "snoozed">,
+  field?: string,
+): void {
+  if (filters.snoozed !== undefined && !seesSnoozes(identity)) {
+    throw invalidInput(
+      field === undefined ? "snoozed" : `${field}.snoozed`,
+      `is new in version ${generalApiAddedIn.snooze} of the general API; ` +
+        "state that version to list snoozed threads",
+    );
+  }
+}
 
 // What each filter on asks keeps of open asks, over open_asks as o, at the
 // value the query binds for it: priority binds its set as a JSON array.
@@ -409,7 +438,7 @@ export interface Reach {
 export function reachOf(store: Store, identity: Identity, now: number): Reach {
   return {
     db: store.db,
-    viewing: viewerAndCutoff(store, identity.actor, now),
+    viewing: viewingOf(store, identity, now),
     now,
     scope: sessionScope(identity),
   };
@@ -446,7 +475,7 @@ export function threadKept(
 ): boolean {
   const reach = {
     db: store.db,
-    viewing: viewerAndCutoff(store, viewer, now),
+    viewing: viewerAndCutoff(store, viewer, now, true),
     now,
     scope: { thread: threadId },
   };

@@ -5,6 +5,7 @@ import {
   markInput,
   marksResult,
   participantsResult,
+  snoozeInput,
   threadGetQuery,
   sessionParams,
   threadFilesPage,
@@ -23,8 +24,10 @@ import {
   markRead,
   markUnread,
   removeUpload,
+  snoozeThread,
   type Store,
   type ThreadTarget,
+  unsnoozeThread,
 } from "../store/index.ts";
 import type { Identity } from "../identity.ts";
 import { fileBytes, serveFile } from "./files.ts";
@@ -101,6 +104,35 @@ export const threadOperationsWith = <B, R>(send: SendDeclaration<B, R>) => [
     body: markInput,
     response: marksResult,
     handler: ({ store, identity, params, body }) => archiveThread(store, identity, params, body),
+  }),
+  operation({
+    name: "snoozeThread",
+    method: "POST",
+    path: "/t/:id/snooze",
+    summary:
+      "Snooze a thread until a time, through the latest message you saw: it leaves the thread " +
+      "list and its counts, and its notification closes, until the time comes or a new " +
+      "message arrives",
+    description:
+      "New in version 12 of the general API. Snoozing again moves the wake time. The thread's " +
+      "asks stay open and answerable, and its other party sees when the snooze ends. At that " +
+      "time the thread notifies as an agent's message in it would.",
+    scope: "snoozes:write",
+    params: threadIdParams,
+    body: snoozeInput,
+    response: participantsResult,
+    handler: ({ store, identity, params, body }) => snoozeThread(store, identity, params, body),
+  }),
+  operation({
+    name: "unsnoozeThread",
+    method: "POST",
+    path: "/t/:id/unsnooze",
+    summary: "End your snooze on a thread now, which notifies of nothing",
+    description: "New in version 12 of the general API. A thread not snoozed stays as it is.",
+    scope: "snoozes:write",
+    params: threadIdParams,
+    response: participantsResult,
+    handler: ({ store, identity, params }) => unsnoozeThread(store, identity, params),
   }),
   operation({
     name: "uploadFile",

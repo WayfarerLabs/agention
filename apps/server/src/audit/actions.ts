@@ -319,6 +319,13 @@ export const auditActions = {
       threadResource(input.thread, { through: input.through, status: statusData(input.status) }),
     ],
   ),
+  // The wake time is in milliseconds since the epoch, as a key's expiration time is.
+  snoozeThread: write(3, (input: { thread: ThreadRef; seenThrough: number; until: number }) => [
+    threadResource(input.thread, { seen_through: input.seenThrough, snoozed_until: input.until }),
+  ]),
+  unsnoozeThread: write(3, (input: { thread: ThreadRef }) => [
+    threadResource(input.thread, { snoozed_until: null }),
+  ]),
   bulkArchive: write(3, archived),
   actOnThreads: write(3, archivedAndDeclined),
   actOnMatchingThreads: write(3, archivedAndDeclined),

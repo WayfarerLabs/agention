@@ -14,6 +14,7 @@ import {
   type SessionGroupsFilter,
   draftFilter,
   settledFilter,
+  snoozedFilter,
   shortForm,
   shortFormKey,
   statusKept,
@@ -576,6 +577,18 @@ export function FilterSheet({
           ]}
           choose={(value) => choose({ draft: draftFilter.safeParse(value).data })}
         />
+        {/* Snoozed threads stay out of every list but this filter's Only,
+            which lists them alone, archived ones included, and the Draft
+            filter's Only, which finds every draft. */}
+        <Segmented
+          legend="Snoozed"
+          value={view.snoozed ?? ""}
+          options={[
+            { value: "", label: plain("Hide"), count: counts?.snoozed.hide },
+            { value: "only", label: plain("Only"), count: counts?.snoozed.only },
+          ]}
+          choose={(value) => choose({ snoozed: snoozedFilter.safeParse(value).data })}
+        />
         {/* Stranded: unread by an agent that is not there to read it. */}
         <Segmented
           legend="Read by agent"
@@ -662,11 +675,14 @@ export function FilterSheet({
             {...popupOf("branch")}
           />
         </div>
-        {/* Drafts alone show archived threads too, whatever this says. */}
+        {/* Drafts alone, and snoozed threads alone, show archived threads
+            too, whatever this says. */}
         <Segmented
           legend="Archived"
-          value={view.include_archived || view.draft === "only" ? "show" : ""}
-          disabled={view.draft === "only"}
+          value={
+            view.include_archived || view.draft === "only" || view.snoozed === "only" ? "show" : ""
+          }
+          disabled={view.draft === "only" || view.snoozed === "only"}
           options={[
             { value: "", label: plain("Hide"), count: counts?.include_archived.hide },
             { value: "show", label: plain("Show"), count: counts?.include_archived.show },

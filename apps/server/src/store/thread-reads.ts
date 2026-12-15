@@ -2,6 +2,7 @@ import {
   type AnswerRead,
   type AskRead,
   type AskSummary,
+  type Participant,
   type Participants,
   type Effort,
   effort,
@@ -22,7 +23,7 @@ import {
   type WorkState,
 } from "@wayfarerlabs/agention-api";
 import type { Database } from "../database/database.ts";
-import type { Method } from "../identity.ts";
+import { type Identity, type Method, seesSnoozes } from "../identity.ts";
 import { readAttachments } from "./attachments.ts";
 import { readLinks, summaryLinksFor } from "./code-links.ts";
 import { authorFrom, authorOf } from "./directory.ts";
@@ -70,18 +71,40 @@ export interface Lead {
 const mostPressing: Lead = { keeps: "1", order: askOrder };
 
 // The parameters every query threadsSeen starts binds: the viewer's actor,
-// and the quiet cut-off, the time before which a session last seen is quiet.
+// the quiet cut-off, the time before which a session last seen is quiet, and
+// whether the viewer's snoozes are read, 1 or 0.
 export interface ViewerAndCutoff {
   viewer: number;
   quiet_before: number;
+  sees_snoozes: number;
 }
 
-// viewerAndCutoff gives the viewer and the quiet cut-off now. A session is
-// quiet once unseen for the server's threshold and the step its stamp may lag
-// by, so a session that keeps calling never is.
-export function viewerAndCutoff(store: Store, viewer: number, now: number): ViewerAndCutoff {
-  return { viewer, quiet_before: now - store.quietAfter - seenStep };
+// viewerAndCutoff gives the viewer and the quiet cut-off now, and whether the
+// viewer's snoozes are read: false for a request stating a version of the
+// general API from before snooze (seesSnoozes), which reads every thread as
+// not snoozed. A session is quiet once unseen for the server's threshold and
+// the step its stamp may lag by, so a session that keeps calling never is.
+export function viewerAndCutoff(
+  store: Store,
+  viewer: number,
+  now: number,
+  snoozes: boolean,
+): ViewerAndCutoff {
+  return { viewer, quiet_before: now - store.quietAfter - seenStep, sees_snoozes: Number(snoozes) };
 }
+
+// viewingOf gives what viewerAndCutoff does for the identity viewing.
+export function viewingOf(store: Store, identity: Identity, now: number): ViewerAndCutoff {
+  return viewerAndCutoff(store, identity.actor, now, seesSnoozes(identity));
+}
+
+// snoozedBy says whether a thread, read as thread, is snoozed by the mark
+// read as mark: the mark's snooze reaches its latest message, so a later
+// message, either party's, ends the snooze with no write. Nothing here reads
+// the clock: a snooze lasts until the wake pass clears it (snoozes.ts). It is
+// null where the mark holds no snooze, and false where :sees_snoozes is 0.
+export const snoozedBy = (mark: string, thread: string): string =>
+  `(:sees_snoozes AND ${mark}.snooze_seq >= ${thread}.last_seq)`;
 
 // quietOf says whether the sessions read as sessions are quiet: never seen,
 // or last seen before the quiet cut-off a ViewerAndCutoff binds.
@@ -120,7 +143,8 @@ export function latestPosition(db: Database): number {
 // other party after both the read and the archive mark, since an archived
 // message is never unread), how many live messages it holds, whether the
 // thread is archived for the viewer (the archive mark reaches its latest
-// message, so all its messages are), its topic, the roll-ups of its open
+// message, so all its messages are), whether it is snoozed for the viewer,
+// with when the snooze ends (snoozedBy), its topic, the roll-ups of its open
 // asks, the open ask it leads with (lead_*, absent when lead admits none),
 // its status (rolling up the asks on a live message or that a live message
 // withdraws: open while any is open; otherwise withdrawn when every one is
@@ -157,6 +181,8 @@ export function threadsSeen(scope: string, lead: Lead = mostPressing, narrows = 
         settler_agent.name AS settler_agent, settler_session.name AS settler_session,
         COALESCE(mark.read_seq, 0) AS read_seq,
         COALESCE(mark.archived_seq, 0) AS archived_seq,
+        COALESCE(${snoozedBy("mark", "t")}, 0) AS snoozed,
+        IIF(${snoozedBy("mark", "t")}, mark.snooze_until, NULL) AS snoozed_until,
         EXISTS (
           SELECT 1 FROM registrations r WHERE r.session_id = t.session_id AND r.status = 'approved'
         ) AS credential_active,
@@ -308,6 +334,8 @@ export interface ThreadRow {
   settler_session: string | null;
   read_seq: number;
   archived_seq: number;
+  snoozed: number;
+  snoozed_until: number | null;
   credential_active: number;
   last_seen_at: number | null;
   quiet: number;
@@ -427,6 +455,7 @@ export function toThreadSummary(row: ThreadRow, now: number, links: SummaryLinks
         }
       : {}),
     ...(row.test === 1 ? { test: true as const } : {}),
+    ...(row.snoozed_until === null ? {} : { snoozed_until: formatTimestamp(row.snoozed_until) }),
   };
 }
 
@@ -434,12 +463,12 @@ export function toThreadSummary(row: ThreadRow, now: number, links: SummaryLinks
 export function readThread(
   store: Store,
   threadId: number,
-  viewer: number,
+  viewing: ViewerAndCutoff,
   now: number,
 ): ThreadSummary {
   const row = store.db.mustOne<ThreadRow>(`${threadsSeen("t.id = :thread")} SELECT * FROM seen`, {
     thread: threadId,
-    ...viewerAndCutoff(store, viewer, now),
+    ...viewing,
   });
   return toThreadSummary(row, now, summaryLinksFor(store.db, [threadId])(threadId));
 }
@@ -460,32 +489,44 @@ export interface ThreadParties {
   audience_actor_id: number;
 }
 
+// A party's marks as participantsOf reads them: how far it has read the
+// thread, and when its snooze ends while it has the thread snoozed.
+interface PartyMarks {
+  read_seq: number;
+  snoozed_until: number | null;
+}
+
 // participantsOf reads the thread's parties, its requester first, with how
-// far each has read it.
-export function participantsOf(db: Database, thread: ThreadParties): Participants {
-  const read = db.mustOne<{ requester: number; audience: number }>(
-    `SELECT
-       COALESCE((SELECT read_seq FROM thread_marks WHERE actor_id = :requester
-         AND thread_id = :thread), 0) AS requester,
-       COALESCE((SELECT read_seq FROM thread_marks WHERE actor_id = :audience
-         AND thread_id = :thread), 0) AS audience`,
-    {
-      thread: thread.id,
-      requester: thread.requester_actor_id,
-      audience: thread.audience_actor_id,
-    },
-  );
+// far each has read it and, for the party with the thread snoozed, which only
+// the operator can be, when the snooze ends. A request stating a version of
+// the general API from before snooze (seesSnoozes) reads no snooze.
+export function participantsOf(
+  db: Database,
+  thread: ThreadParties,
+  snoozes: boolean,
+): Participants {
+  const party = (actor: number): PartyMarks =>
+    db.one<PartyMarks>(
+      `SELECT mark.read_seq, IIF(${snoozedBy("mark", "t")}, mark.snooze_until, NULL)
+         AS snoozed_until
+       FROM thread_marks mark JOIN threads t ON t.id = mark.thread_id
+       WHERE mark.actor_id = :actor AND mark.thread_id = :thread`,
+      { actor, thread: thread.id, sees_snoozes: Number(snoozes) },
+    ) ?? { read_seq: 0, snoozed_until: null };
+  const entry = (actor: number, role: "requester" | "audience"): Participant => {
+    const marks = party(actor);
+    return {
+      actor: authorOf(db, actor),
+      role,
+      read_through: marks.read_seq,
+      ...(marks.snoozed_until === null
+        ? {}
+        : { snoozed_until: formatTimestamp(marks.snoozed_until) }),
+    };
+  };
   return [
-    {
-      actor: authorOf(db, thread.requester_actor_id),
-      role: "requester",
-      read_through: read.requester,
-    },
-    {
-      actor: authorOf(db, thread.audience_actor_id),
-      role: "audience",
-      read_through: read.audience,
-    },
+    entry(thread.requester_actor_id, "requester"),
+    entry(thread.audience_actor_id, "audience"),
   ];
 }
 

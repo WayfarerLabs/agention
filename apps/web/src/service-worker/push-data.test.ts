@@ -1,11 +1,12 @@
 import { pushClose, pushPayload } from "@wayfarerlabs/agention-api";
 import { describe, expect, it } from "vitest";
 import {
+  atOrBefore,
   closingOf,
   isCanClose,
   isReason,
   type Notified,
-  notifiedSeqOf,
+  notifiedPairOf,
   payloadOf,
   shownAtOf,
   threadOf,
@@ -94,6 +95,7 @@ describe("payloadOf", () => {
   const payload = {
     thread_id: 41,
     seq: 7,
+    wake: 2,
     title: "Ship it?",
     why: "blocking",
     // Old format (agention#218): the fields older service workers read.
@@ -105,7 +107,7 @@ describe("payloadOf", () => {
   // the thread.
   const shownOf = (pushed: typeof payload) => ({
     thread: { thread_id: pushed.thread_id },
-    seq: pushed.seq,
+    pair: { wake: pushed.wake, seq: pushed.seq },
     title: pushed.title,
     why: pushed.why,
   });
@@ -137,13 +139,18 @@ describe("payloadOf", () => {
   });
 
   it("reads a payload naming no message, as a server before closing sent, as one without", () => {
-    const { seq: _, ...older } = payload;
+    const { seq: _, wake: __, ...older } = payload;
     expect(plain(payloadOf(json(older)))).toEqual({
       thread: { thread_id: 41 },
       title: "Ship it?",
       why: "blocking",
     });
-    expect(plain(payloadOf(json({ ...payload, seq: 0 })))?.seq).toBeUndefined();
+    expect(plain(payloadOf(json({ ...payload, seq: 0 })))?.pair).toBeUndefined();
+  });
+
+  it("reads a payload naming no wake count, as a server before snooze sent, at wake 0", () => {
+    const { wake: _, ...older } = payload;
+    expect(plain(payloadOf(json(older)))?.pair).toEqual({ wake: 0, seq: 7 });
   });
 
   it("reads nothing from a close", () => {
@@ -168,6 +175,9 @@ describe("payloadOf", () => {
     ["why constructor", { ...payload, why: "constructor" }],
     ["an unknown why", { ...payload, why: "later" }],
     ["no thread", { title: "Ship it?", why: "blocking" }],
+    ["a wake count below 0", { ...payload, wake: -1 }],
+    ["a wake count that is not whole", { ...payload, wake: 0.5 }],
+    ["a wake count that is not a number", { ...payload, wake: "1" }],
   ])("reads nothing from a payload with %s", (_, value) => {
     expect(read(json(value))).toBeUndefined();
   });
@@ -221,9 +231,16 @@ describe("closingOf", () => {
   const json = (value: unknown) => ({ text: () => JSON.stringify(value) });
 
   it("reads a close as the server sends it, which the API's schema takes too", () => {
-    const close = { type: "close", thread_id: 41, seq: 7 };
-    expect(closingOf(json(close))).toEqual({ threadId: 41, seq: 7 });
+    const close = { type: "close", thread_id: 41, seq: 7, wake: 1 };
+    expect(closingOf(json(close))).toEqual({ threadId: 41, pair: { wake: 1, seq: 7 } });
     expect(pushClose.parse(close)).toEqual(close);
+  });
+
+  it("reads a close naming no wake count, as a server before snooze sent, at wake 0", () => {
+    expect(closingOf(json({ type: "close", thread_id: 41, seq: 7 }))).toEqual({
+      threadId: 41,
+      pair: { wake: 0, seq: 7 },
+    });
   });
 
   it.each([
@@ -234,6 +251,7 @@ describe("closingOf", () => {
     ["no message", { type: "close", thread_id: 41 }],
     ["message 0", { type: "close", thread_id: 41, seq: 0 }],
     ["message 1.5", { type: "close", thread_id: 41, seq: 1.5 }],
+    ["wake -1", { type: "close", thread_id: 41, seq: 7, wake: -1 }],
     ["a notification", { thread_id: 41, seq: 7, title: "Ship it?", why: "open" }],
   ])("reads nothing from a push with %s", (_, value) => {
     expect(closingOf(json(value))).toBeUndefined();
@@ -245,17 +263,34 @@ describe("closingOf", () => {
   });
 });
 
-describe("notifiedSeqOf", () => {
-  it("reads the message a notification keeps", () => {
-    expect(notifiedSeqOf({ thread_id: 41, seq: 7, shown_at: 1 })).toBe(7);
+describe("notifiedPairOf", () => {
+  it("reads the pair a notification keeps, a wake count it lacks as 0", () => {
+    expect(notifiedPairOf({ thread_id: 41, seq: 7, wake: 1, shown_at: 1 })).toEqual({
+      wake: 1,
+      seq: 7,
+    });
+    expect(notifiedPairOf({ thread_id: 41, seq: 7, shown_at: 1 })).toEqual({ wake: 0, seq: 7 });
   });
 
-  it.each([{ thread_id: 41 }, { seq: "7" }, { seq: 2 ** 53 }, null, undefined])(
-    "reads none from %j",
-    (value) => {
-      expect(notifiedSeqOf(value)).toBeUndefined();
-    },
-  );
+  it.each([
+    { thread_id: 41 },
+    { seq: "7" },
+    { seq: 2 ** 53 },
+    { seq: 7, wake: -1 },
+    null,
+    undefined,
+  ])("reads none from %j", (value) => {
+    expect(notifiedPairOf(value)).toBeUndefined();
+  });
+});
+
+describe("atOrBefore", () => {
+  it("orders by wake count, then by message", () => {
+    expect(atOrBefore({ wake: 0, seq: 9 }, { wake: 1, seq: 1 })).toBe(true);
+    expect(atOrBefore({ wake: 1, seq: 1 }, { wake: 0, seq: 9 })).toBe(false);
+    expect(atOrBefore({ wake: 1, seq: 4 }, { wake: 1, seq: 4 })).toBe(true);
+    expect(atOrBefore({ wake: 1, seq: 5 }, { wake: 1, seq: 4 })).toBe(false);
+  });
 });
 
 describe("the page's question whether the worker closes notifications", () => {

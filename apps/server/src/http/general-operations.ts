@@ -200,6 +200,8 @@ export const generalOperationsFor = <SB, SR, TB, TR>(
     query: threadFilters,
     response: threadCounts,
     handler: ({ store, identity, query }) => countThreads(store, identity, query),
+    // Version 12 added the counts of the snoozed filter.
+    olderAnswer: { added: 12, answer: ({ snoozed: _, ...counts }) => counts },
   }),
   operation({
     name: "findThreadNeighbors",

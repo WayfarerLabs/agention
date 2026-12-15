@@ -12,11 +12,12 @@ import type { ThreadFilters } from "./thread-lists.ts";
 // key or agent does.
 
 // The filters that keep a saved view from notifying while they are on:
-// search, since a notification never acts on what messages say, and overdue
-// and the agent's reading, which change with time alone. Unread and
-// including archived threads are not among them, since every agent message
-// leaves its thread unread and not archived.
-const refusedFilters = ["search", "overdue", "agent_read"] as const;
+// search, since a notification never acts on what messages say; overdue
+// and the agent's reading, which change with time alone; and snoozed, since
+// a thread notifies only once its snooze has ended, when such a view no
+// longer keeps it. Unread and including archived threads are not among them,
+// since every agent message leaves its thread unread and not archived.
+const refusedFilters = ["search", "overdue", "agent_read", "snoozed"] as const;
 export type NotifyRefusedFilter = (typeof refusedFilters)[number];
 
 // The refused filters' names, as the thread list's filters name them, which
@@ -25,11 +26,12 @@ export const refusedFilterNames: Record<NotifyRefusedFilter, string> = {
   search: "Search",
   overdue: "Overdue",
   agent_read: "Read by agent",
+  snoozed: "Snoozed",
 };
 
 // refusedFiltersOn names the refused filters a list has on. A saved view is
 // stored whole, so a filter at its default is present but off: overdue is on
-// only when true, search and agent_read whenever set.
+// only when true, the others whenever set.
 export function refusedFiltersOn(filters: ThreadFilters): NotifyRefusedFilter[] {
   return refusedFilters.filter((filter) =>
     filter === "overdue" ? filters.overdue : filters[filter] !== undefined,
@@ -101,24 +103,42 @@ export type NotifyViewInput = z.infer<typeof notifyViewInput>;
 export const pushReason = z.enum(["blocking", "urgent", "open", "message"]);
 export type PushReason = z.infer<typeof pushReason>;
 
+// How many of the operator's snoozes of a thread ended at their wake time while
+// still in effect, whether or not that end notified, which every notification
+// and close of the thread carries beside its message: a device orders a
+// thread's pushes by the pair (wake, seq), the wake count first, so a snooze's
+// end that notifies at a message whose notification was closed shows. A
+// worker reads a push naming no wake as 0.
+const wakeCount = sequence.describe(
+  "How many of the operator's snoozes of the thread ended at their wake time while still in " +
+    "effect, whether or not that end notified: pushes are ordered by it, then by seq.",
+);
+
 // A notification as the server encrypts it to a device: the thread by its
-// number, the message that notified, its title, and why it needs the
-// operator, never a message's text. The service worker ignores a field it
-// does not know.
+// number, the message that notified with the thread's wake count, its title,
+// and why it needs the operator, never a message's text. The service worker
+// ignores a field it does not know.
 export const pushPayload = z
-  .object({ thread_id: threadId, seq: sequence.min(1), title: z.string(), why: pushReason })
+  .object({
+    thread_id: threadId,
+    seq: sequence.min(1),
+    wake: wakeCount,
+    title: z.string(),
+    why: pushReason,
+  })
   .extend(oldPushFields.shape); // Old format (agention#218): for older service workers.
 export type PushPayload = z.infer<typeof pushPayload>;
 
 // A close as the server encrypts it to a device whose service worker can
-// close: the thread, and the message whose notification it closes, never a
-// title or text. The worker closes the thread's notifications of that
-// message or older, and keeps the close so a late notification it covers
+// close: the thread, and the message and wake count of the notification it
+// closes, never a title or text. The worker closes the thread's notifications
+// of that pair or older, and keeps the close so a late notification it covers
 // never shows.
 export const pushClose = z.object({
   type: z.literal("close"),
   thread_id: threadId,
   seq: sequence.min(1),
+  wake: wakeCount,
 });
 export type PushClose = z.infer<typeof pushClose>;
 

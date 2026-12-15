@@ -31,14 +31,14 @@ import { sessionThreadOf } from "./old-format.ts";
 import { readView } from "./saved-views.ts";
 import type { ClearedNotified, Store } from "./store.ts";
 import { threadKept } from "./thread-filters.ts";
-import { readThread } from "./thread-reads.ts";
+import { readThread, snoozedBy, viewerAndCutoff } from "./thread-reads.ts";
 
 // Notifications, as the store keeps them: which saved views notify, the
-// devices that receive notifications, and the check, after an agent's
-// message, of whether its thread now needs the operator. Only a browser
-// session reaches the views' notifying and the devices, which the
-// authorization policy keeps to a passkey's sign-in; no API key or agent
-// does. The sender (push/sender.ts) does the network work; nothing here does.
+// devices that receive notifications, and the check, after an agent's message
+// or as a snooze ends, of whether its thread now needs the operator. Only a
+// browser session reaches the views' notifying and the devices, which the
+// authorization policy keeps to a passkey's sign-in; no API key or agent does.
+// The sender (push/sender.ts) does the network work; nothing here does.
 
 // Every write that may remove or replace a push subscription erases its secret
 // endpoint and keys from the database's files; these operations run rarely, so
@@ -424,23 +424,25 @@ function pushTargets(db: Database, closing: boolean): PushTarget[] {
   );
 }
 
-// A notification the check decided on: the thread, the agent's message that
-// set it off, which the thread's mark now names, the operator's actor, whose
-// mark it is, what it says, and every device to send it to.
+// A notification the check decided on: the thread, the message and the wake
+// count the thread's mark now names, the operator's actor, whose mark it is,
+// what it says, and every device to send it to.
 export interface Notification {
   threadId: number;
   seq: number;
+  wake: number;
   operator: number;
   payload: PushPayload;
   targets: PushTarget[];
 }
 
-// A close for a notified mark that left: the thread, the message whose
-// notification it closes, the operator's actor, what it says, and every
-// device whose worker can close.
+// A close for a notified mark that left: the thread, the message and wake
+// count of the notification it closes, the operator's actor, what it says,
+// and every device whose worker can close.
 export interface Close {
   threadId: number;
   seq: number;
+  wake: number;
   operator: number;
   payload: PushClose;
   targets: PushTarget[];
@@ -459,16 +461,34 @@ function reasonOf(thread: ThreadSummary): PushReason {
 }
 
 // checkNotification decides, in one transaction, right after an agent's
-// message at seq committed, what it does to its thread's notifications, while
-// some device receives notifications:
+// message in a thread committed, what it does to the thread's notifications
+// (checkThread).
+export function checkNotification(store: Store, threadId: number): Notification | undefined {
+  return store.db.transaction(() => checkThread(store, threadId));
+}
+
+// checkThread decides what the thread, at its latest message, does to its
+// notifications, while some device receives notifications, inside the
+// caller's transaction: after an agent's message, or as a snooze still in
+// effect ends at its wake time (snoozes.ts).
 //
-// - A message that settles its thread closes the thread's notification,
-//   when it has one, and never notifies, whatever the views' filters.
+// - A notification the operator has read or archived past is spent: it
+//   closes and the thread is judged afresh. A wake notifies of a message the
+//   operator may already have read, and opening the thread then reads
+//   nothing new, so no read clears that mark; without this its next agent
+//   message would find it and stay silent.
+// - A thread the operator has snoozed closes its notification, when it has
+//   one, and never notifies: its snooze ends at its wake time or with the
+//   next message, which check it again.
+// - A latest message that settles its thread closes the thread's
+//   notification, when it has one, and never notifies, whatever the views'
+//   filters.
 // - A thread that notified since the operator last read or archived it
 //   closes its notification when no notifying view's list keeps it any
 //   more, so its next agent message a view keeps notifies again.
 // - Any other notifies when some notifying view's list keeps it: it sets the
-//   thread's mark to the message and answers what to send where.
+//   thread's mark to its latest message, carrying the thread's wake count,
+//   and answers what to send where.
 //
 // A close clears the mark and goes to the store's afterNotifiedCleared once
 // the transaction commits, as every clearing of the mark does (notified.ts).
@@ -477,87 +497,102 @@ function reasonOf(thread: ThreadSummary): PushReason {
 // earlier mark when the last device was removed, settling or leaving every
 // notifying view clears that mark directly so a device turned on later is
 // notified again.
-export function checkNotification(
-  store: Store,
-  message: { threadId: number; seq: number },
-): Notification | undefined {
+export function checkThread(store: Store, threadId: number): Notification | undefined {
   const { db } = store;
-  return db.transaction(() => {
-    const now = store.clock();
-    const { count } = db.mustOne<{ count: number }>(
-      "SELECT count(*) AS count FROM push_subscriptions",
-    );
-    const operator = findOperator(db)?.actorId;
-    if (operator === undefined) {
-      return undefined;
-    }
-    const notified = db.one<{ notified_seq: number | null }>(
-      "SELECT notified_seq FROM thread_marks WHERE actor_id = ? AND thread_id = ?",
-      operator,
-      message.threadId,
-    )?.notified_seq;
-    if (count === 0 && notified == null) {
-      return undefined;
-    }
-    const close = () => {
-      if (notified != null) {
-        closeNotified(
-          store,
-          { operator, threadId: message.threadId, seq: notified },
-          { notify: count > 0 },
-        );
-      }
-      return undefined;
-    };
-    const { settles } = db.mustOne<{ settles: number }>(
-      "SELECT settles FROM messages WHERE thread_id = ? AND seq = ?",
-      message.threadId,
-      message.seq,
-    );
-    if (settles === 1) {
-      return close();
-    }
-    const views = db.all<{ view: string }>(
-      "SELECT view FROM saved_views WHERE notifies = 1 ORDER BY id",
-    );
-    // A notifying view never has a refused filter on, which notifyView and
-    // replaceSavedView keep so; one is skipped all the same.
-    const kept = views
-      .map((row) => readView(row.view))
-      .some(
-        (view) =>
-          refusedFiltersOn(view).length === 0 &&
-          threadKept(store, message.threadId, operator, view, now),
-      );
+  const now = store.clock();
+  const { count } = db.mustOne<{ count: number }>(
+    "SELECT count(*) AS count FROM push_subscriptions",
+  );
+  const operator = findOperator(db)?.actorId;
+  if (operator === undefined) {
+    return undefined;
+  }
+  const marked = db.one<{
+    notified_seq: number | null;
+    spent: number;
+    wakes: number;
+    snoozed: number;
+    last_seq: number;
+    settles: number;
+  }>(
+    `SELECT mark.notified_seq,
+       COALESCE(mark.notified_seq <= max(mark.read_seq, mark.archived_seq), 0) AS spent,
+       COALESCE(mark.wakes, 0) AS wakes,
+       COALESCE(${snoozedBy("mark", "t")}, 0) AS snoozed, t.last_seq, latest.settles
+     FROM threads t
+     JOIN messages latest ON latest.thread_id = t.id AND latest.seq = t.last_seq
+     LEFT JOIN thread_marks mark ON mark.actor_id = :operator AND mark.thread_id = t.id
+     WHERE t.id = :thread`,
+    { operator, thread: threadId, sees_snoozes: 1 },
+  );
+  if (marked === undefined) {
+    return undefined;
+  }
+  const { wakes } = marked;
+  let notified = marked.notified_seq;
+  const close = () => {
     if (notified != null) {
-      return kept ? undefined : close();
+      closeNotified(
+        store,
+        { operator, threadId, seq: notified, wake: wakes },
+        { notify: count > 0 },
+      );
     }
-    if (!kept) {
-      return undefined;
-    }
-    db.prepare(
-      `INSERT INTO thread_marks (actor_id, thread_id, notified_seq) VALUES (?, ?, ?)
-       ON CONFLICT (actor_id, thread_id) DO UPDATE SET notified_seq = excluded.notified_seq`,
-    ).run(operator, message.threadId, message.seq);
-    const thread = readThread(store, message.threadId, operator, now);
-    return {
-      threadId: message.threadId,
-      seq: message.seq,
-      operator,
-      payload: {
-        thread_id: thread.id,
-        seq: message.seq,
-        title: thread.title,
-        why: reasonOf(thread),
-        ...sessionThreadOf(store, thread.id), // Old format (agention#218): for older service workers.
-      },
-      targets: pushTargets(db, false),
-    };
-  });
+    return undefined;
+  };
+  if (marked.spent === 1) {
+    close();
+    notified = null;
+  }
+  if (count === 0 && notified == null) {
+    return undefined;
+  }
+  if (marked.snoozed === 1 || marked.settles === 1) {
+    return close();
+  }
+  const views = db.all<{ view: string }>(
+    "SELECT view FROM saved_views WHERE notifies = 1 ORDER BY id",
+  );
+  // A notifying view never has a refused filter on, which notifyView and
+  // replaceSavedView keep so; one is skipped all the same.
+  const kept = views
+    .map((row) => readView(row.view))
+    .some(
+      (view) =>
+        refusedFiltersOn(view).length === 0 && threadKept(store, threadId, operator, view, now),
+    );
+  if (notified != null) {
+    return kept ? undefined : close();
+  }
+  if (!kept) {
+    return undefined;
+  }
+  const seq = marked.last_seq;
+  db.prepare(
+    `INSERT INTO thread_marks (actor_id, thread_id, notified_seq) VALUES (?, ?, ?)
+     ON CONFLICT (actor_id, thread_id) DO UPDATE SET notified_seq = excluded.notified_seq`,
+  ).run(operator, threadId, seq);
+  const thread = readThread(store, threadId, viewerAndCutoff(store, operator, now, true), now);
+  return {
+    threadId,
+    seq,
+    wake: wakes,
+    operator,
+    payload: {
+      thread_id: thread.id,
+      seq,
+      wake: wakes,
+      title: thread.title,
+      why: reasonOf(thread),
+      ...sessionThreadOf(store, thread.id), // Old format (agention#218): for older service workers.
+    },
+    targets: pushTargets(db, false),
+  };
 }
 
-// closeOf reads what to send for a notified mark that left: its close, to
-// every device whose worker can close, or nothing when none can.
+// closeOf reads what to send for a notified mark that left: its close, of
+// the mark's message and wake count, to every device whose worker can close,
+// or nothing when none can.
 export function closeOf(store: Store, cleared: ClearedNotified): Close | undefined {
   const targets = pushTargets(store.db, true);
   if (targets.length === 0) {
@@ -565,7 +600,7 @@ export function closeOf(store: Store, cleared: ClearedNotified): Close | undefin
   }
   return {
     ...cleared,
-    payload: { type: "close", thread_id: cleared.threadId, seq: cleared.seq },
+    payload: { type: "close", thread_id: cleared.threadId, seq: cleared.seq, wake: cleared.wake },
     targets,
   };
 }
@@ -587,15 +622,18 @@ function deviceAsFound(db: Database, target: PushTarget, closing: boolean): bool
 
 // stillWanted says whether a send of a notification to a device is still
 // wanted: the device is as the check found it, and the thread's mark still
-// names the message, not cleared by a read or archive nor moved on by a
-// newer notification.
+// names the notification's pair, its wake count and message, not cleared by a
+// read or archive nor moved on by a newer notification, a wake's at the same
+// message included.
 export function stillWanted(store: Store, notification: Notification, target: PushTarget): boolean {
   const { db } = store;
   return db.readTransaction(() => {
     const marked = db.one(
-      "SELECT 1 FROM thread_marks WHERE actor_id = ? AND thread_id = ? AND notified_seq = ?",
+      `SELECT 1 FROM thread_marks
+       WHERE actor_id = ? AND thread_id = ? AND wakes = ? AND notified_seq = ?`,
       notification.operator,
       notification.threadId,
+      notification.wake,
       notification.seq,
     );
     return deviceAsFound(db, target, false) && marked !== undefined;
@@ -604,15 +642,21 @@ export function stillWanted(store: Store, notification: Notification, target: Pu
 
 // closeStillWanted says whether a send of a close to a device is still
 // wanted: the device is as closeOf found it and can still close, and no
-// newer notification of the thread moved the mark past the close's message,
-// since that notification replaces the one the close is for on the device.
+// newer notification of the thread moved the mark past the close's pair, by
+// wake count and then message, since that notification replaces the one the
+// close is for on the device. A mark naming no message is no notification, so
+// a wake that raised the wake count and notified nothing leaves the close
+// wanted.
 export function closeStillWanted(store: Store, close: Close, target: PushTarget): boolean {
   const { db } = store;
   return db.readTransaction(() => {
     const newer = db.one(
-      "SELECT 1 FROM thread_marks WHERE actor_id = ? AND thread_id = ? AND notified_seq > ?",
+      `SELECT 1 FROM thread_marks
+       WHERE actor_id = ? AND thread_id = ? AND notified_seq IS NOT NULL
+         AND (wakes, notified_seq) > (?, ?)`,
       close.operator,
       close.threadId,
+      close.wake,
       close.seq,
     );
     return deviceAsFound(db, target, true) && newer === undefined;
@@ -636,7 +680,7 @@ export function forgetDevice(store: Store, id: number): void {
 }
 
 // clearNotified clears the thread's mark while it still names the
-// notification's message, so the thread's next agent message notifies again:
+// notification's pair, so the thread's next agent message notifies again:
 // for a notification no device accepted, or one the server stopped in the
 // middle of before any did. It closes the notification all the same
 // (closeNotified): no device shows this one, but a close of its message
@@ -648,6 +692,7 @@ export function clearNotified(store: Store, notification: Notification): void {
       operator: notification.operator,
       threadId: notification.threadId,
       seq: notification.seq,
+      wake: notification.wake,
     });
   });
 }

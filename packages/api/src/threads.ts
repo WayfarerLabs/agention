@@ -419,6 +419,24 @@ export const unreadInput = z.object({
 });
 export type UnreadInput = z.infer<typeof unreadInput>;
 
+// The furthest ahead a snooze may wake, in days.
+export const maxSnoozeDays = 365;
+
+// Snoozing a thread takes the latest message the operator saw of it, which
+// must be its latest, and the time it wakes, in the future and at most
+// maxSnoozeDays ahead.
+export const snoozeInput = z.object({
+  seen_through: sequence.describe(
+    "The latest message of the thread you have seen. The snooze is refused as stale, with the " +
+      "messages you missed, when the thread has a later one.",
+  ),
+  until: timestamp.describe(
+    `When the snooze ends and the thread comes back: in the future, at most ${maxSnoozeDays} ` +
+      "days ahead.",
+  ),
+});
+export type SnoozeInput = z.infer<typeof snoozeInput>;
+
 export const threadGetQuery = z.object({
   after: queryNumber(sequence.default(0)),
   limit: queryNumber(pageLimit),
@@ -625,6 +643,13 @@ export const threadSummary = z.object({
       "New in version 12 of the general API. Present, in the thread list read with " +
         "started_since, on a thread with no message at or before that as_of: one started since.",
     ),
+  snoozed_until: z
+    .string()
+    .optional()
+    .describe(
+      "New in version 12 of the general API. Present while you have the thread snoozed: when " +
+        "the snooze ends. A message past the latest you saw when snoozing ends it sooner.",
+    ),
 });
 export type ThreadSummary = z.infer<typeof threadSummary>;
 
@@ -639,6 +664,14 @@ export const participant = z.object({
     "The latest message this party has read. The operator's moves through the messages they " +
       "have seen on the web UI's page and through those they reply to, archive or mark read.",
   ),
+  snoozed_until: z
+    .string()
+    .optional()
+    .describe(
+      "New in version 12 of the general API. Present on the operator while they have the " +
+        "thread snoozed: they will not answer it before this time unless they come back to it " +
+        "sooner. Any new message in the thread, yours included, ends the snooze.",
+    ),
 });
 export type Participant = z.infer<typeof participant>;
 

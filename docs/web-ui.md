@@ -73,23 +73,23 @@ beside its session it shows alone, and elsewhere as `session/topic`.
 
 ## The thread list
 
-**The thread list**, **Threads**, shows every thread you have not archived. The **Threads** tab
-counts those holding a message you have not read, the threads the **Unread** filter keeps with no
-other filter on, and reading or archiving them clears the count. The list's head is one row of icon
-controls: **Saved views**, a bookmark, which opens your saved views, as [Saved views](#saved-views)
-describes; **Search**, a magnifying glass; **Filters**, a funnel with the number of filters that are
-on; **Sort**, the order the list is in, beside a checkbox, an arrow pointing up, that reverses it;
-**Group**, how the list is grouped; and, while it is grouped, **Fold all** and **Unfold all**, set
-off at the row's right end, as described below for a grouped list. Holding the pointer over one
-names it, and **Search**, **Sort**, and **Group** each carry a dot while set to anything but their
-default. Where the list has room, as in a tablet's window or beside a thread on a wide screen,
-**Sort** and **Group** show their choice beside their icons, and with more room every button but
-**Saved views** shows its words. **Sort** and **Group** are pick lists, and here as everywhere in
-the web UI the lower corner of such a compact control says what kind it is: a small down caret marks
-a pick list, which opens its choices and changes nothing until you choose one; a small box marks a
-checkbox, hollow while it is off and filled, with the control tinted and outlined, while it is on;
-and a button, which acts when pressed or opens a dialog or a menu of things to do, has nothing
-there.
+**The thread list**, **Threads**, shows every thread you have neither archived nor snoozed. The
+**Threads** tab counts those holding a message you have not read, the threads the **Unread** filter
+keeps with no other filter on, and reading or archiving them clears the count. The list's head is
+one row of icon controls: **Saved views**, a bookmark, which opens your saved views, as
+[Saved views](#saved-views) describes; **Search**, a magnifying glass; **Filters**, a funnel with
+the number of filters that are on; **Sort**, the order the list is in, beside a checkbox, an arrow
+pointing up, that reverses it; **Group**, how the list is grouped; and, while it is grouped, **Fold
+all** and **Unfold all**, set off at the row's right end, as described below for a grouped list.
+Holding the pointer over one names it, and **Search**, **Sort**, and **Group** each carry a dot
+while set to anything but their default. Where the list has room, as in a tablet's window or beside
+a thread on a wide screen, **Sort** and **Group** show their choice beside their icons, and with
+more room every button but **Saved views** shows its words. **Sort** and **Group** are pick lists,
+and here as everywhere in the web UI the lower corner of such a compact control says what kind it
+is: a small down caret marks a pick list, which opens its choices and changes nothing until you
+choose one; a small box marks a checkbox, hollow while it is off and filled, with the control tinted
+and outlined, while it is on; and a button, which acts when pressed or opens a dialog or a menu of
+things to do, has nothing there.
 
 `Esc` on any of the head's controls, other than the open search field, puts focus back on the list,
 and so does choosing an order in **Sort** or a grouping in **Group**, once the list it chose shows:
@@ -213,7 +213,13 @@ at the very top of the list, what arrives shows there.
   - **Draft**: **Show**, the default, shows the threads you have a draft of a reply to among the
     rest; **Only** keeps them alone, archived ones included, so a draft on a thread you archived is
     still found, and **Archived** shows **Show**, unavailable, while it is on; **Hide** leaves them
-    out. It reads the drafts the server holds, not a copy this device has yet to save.
+    out. It reads the drafts the server holds, not a copy this device has yet to save. **Only**
+    finds a snoozed thread's draft too.
+  - **Snoozed**: **Hide**, the default, leaves the threads you snoozed out of the list, as every
+    list but the **Draft** filter's **Only** does until their snooze ends; **Only** keeps them
+    alone, archived ones included, and **Archived** shows **Show**, unavailable, while it is on.
+    Each row then says, beneath it, **Snoozed until** its wake time, with **Unsnooze**, which ends
+    the snooze now and takes the row off this list. A saved view keeps it, as it keeps any filter.
   - **Agent**, **Session** and **Topic**, each beside its badge, open a list of the agents, the
     sessions or the topics holding a thread, each with its count, which stays as you check and
     uncheck them; a search box above narrows them by what they show. Check up to 50 of each.
@@ -406,12 +412,13 @@ first release more than 30 days after the one that numbered them.
 - A bar at the foot of the page, **Thread actions** to a screen reader, holds the ways off it, each
   an icon over a short word: **Threads**, back to the list as you left it, with its filters, order,
   and grouping, or with none when you opened the thread directly; **Above** and **Below**, **Thread
-  above** and **Thread below** in full; and, at its end, **Archive all**, with the arrow of where
-  finishing a thread takes you beside its archive box. It comes after the composer and stays at the
-  foot of the screen as the thread scrolls, with the composer's **Send** row just above it while the
-  composer is on screen. While you type in the composer or an ask's box, and on a screen too short
-  to spare the room, the bar waits at the end of the page, under the composer, so only the **Send**
-  row holds the foot of the screen, above a phone's keyboard; leaving the box brings it back.
+  above** and **Thread below** in full; and, at its end, **Snooze** and **Archive all**, each with
+  the arrow of where finishing a thread takes you beside its icon. It comes after the composer and
+  stays at the foot of the screen as the thread scrolls, with the composer's **Send** row just above
+  it while the composer is on screen. While you type in the composer or an ask's box, and on a
+  screen too short to spare the room, the bar waits at the end of the page, under the composer, so
+  only the **Send** row holds the foot of the screen, above a phone's keyboard; leaving the box
+  brings it back.
 - A message counts as read once you have had a real chance to see it: its end has been on screen for
   about a second while the page is visible and has focus, with no sheet or other dialog open over
   it, and you scrolled, tapped, clicked, or typed on the page while it was there, or with the scroll
@@ -441,19 +448,20 @@ first release more than 30 days after the one that numbered them.
 - Each message of yours shows, quietly at its bottom right, an envelope and the word **agent**: the
   envelope closed and accented while the agent has not read it, and open once it has. A screen
   reader says **Unread by agent** or **Read by agent**.
-- Finishing a thread, by **Archive all**, **Mark unread from here**, **Archive through here** on the
-  latest message, or a message you send with **Move on** checked, takes you where **When you finish
-  a thread, go to**, in Settings under **Threads**, says: back to the list, or the thread just above
-  or just below where the thread stood in the list, as the list showed it before you finished it. A
-  browser holding any choice or fold an earlier release kept starts where its **Auto-advance** sent
-  **Archive all**, the thread above unless you chose otherwise, and one holding nothing starts at
-  the list. Each of these carries that way's arrow, and its name and tooltip say where it goes, such
-  as **Archive all, then the thread below**. Going back to the list as the setting says, and going
-  on after archiving or marking the thread unread, takes the thread's place, so **Back** does not
-  return to it; a message sent with **Move on**, archiving nothing, leaves the thread as it was, so
-  **Back** from the thread it moves on to returns to it. At the end of the list that way it goes
-  back to the list, which says so, taking the thread's place only when the thread was archived or
-  marked unread. If finding that thread fails, you stay on the thread and the page says so.
+- Finishing a thread, by **Archive all**, **Snooze**, **Mark unread from here**, **Archive through
+  here** on the latest message, or a message you send with **Move on** checked, takes you where
+  **When you finish a thread, go to**, in Settings under **Threads**, says: back to the list, or the
+  thread just above or just below where the thread stood in the list, as the list showed it before
+  you finished it. A browser holding any choice or fold an earlier release kept starts where its
+  **Auto-advance** sent **Archive all**, the thread above unless you chose otherwise, and one
+  holding nothing starts at the list. Each of these carries that way's arrow, and its name and
+  tooltip say where it goes, such as **Archive all, then the thread below**. Going back to the list
+  as the setting says, and going on after archiving or marking the thread unread, takes the thread's
+  place, so **Back** does not return to it; a message sent with **Move on**, archiving nothing,
+  leaves the thread as it was, so **Back** from the thread it moves on to returns to it. At the end
+  of the list that way it goes back to the list, which says so, taking the thread's place only when
+  the thread was archived or marked unread. If finding that thread fails, you stay on the thread and
+  the page says so.
 - **Archive all** first shows every message through the latest, loading those not yet shown, then
   archives through it, taking the thread off your list until the agent writes to it again, and
   finishes the thread. While an ask is open to you, answer or decline it first: **Archive all** is
@@ -462,6 +470,21 @@ first release more than 30 days after the one that numbered them.
   point, **Archive all** archives through that point, waiting only for an ask open there or before
   it, and the messages waiting are neither archived nor read, so the thread comes back to your list
   for them.
+- **Snooze** asks until when, in a sheet: **Later today**, three hours on; **Tomorrow morning**,
+  9:00 the next day, or from midnight until 5:00 the same day; **Next week**, 9:00 on the next
+  Monday, a week on from a Monday; each showing the date and time it means on this device's clock;
+  or **Pick a date and time**, at most 365 days ahead, which says so for a time past that or already
+  gone. Choosing one snoozes the thread through the newest message the page shows and finishes the
+  thread, as **Archive all** does; **Cancel** or Escape leaves it as it was. The thread leaves your
+  list, every saved view, the unread count, and the sessions view's counts, but for the **Snoozed**
+  filter and the **Draft** filter's **Only**, and its notification closes on your devices, until the
+  wake time, a new message in it, yours or the agent's, or **Unsnooze**. Nothing else changes:
+  nothing is read or archived, and its asks stay open. Should a message have arrived since the page
+  showed its newest, the thread is not snoozed: the page shows what arrived, and the head says why.
+  Snoozing a snoozed thread moves its wake time. There is no shortcut for it.
+- A snoozed thread's head says **Snoozed until** its wake time, with **Unsnooze**, which ends the
+  snooze and leaves you on the page. Its asks stay answerable, and anything you send ends the
+  snooze.
 - **Thread above** and **Thread below**, or `[` and `]`, open the row just above or below this
   thread in the list **Threads** returns to, as that list stands when you press them, with its
   filters, order and grouping, read or not. Change that list while they look, and they look again in
@@ -1180,9 +1203,9 @@ has the same ones, and a backup holds them. Agents never see them, and they gran
   which the section then says, that it ends it if the view notifies.
 - **Notify**, on each view in Settings, says whether an agent's message in a thread the view's list
   keeps notifies the devices you turned notifications on for, as
-  [Notifications](operator-guide.md#notifications) describes. A view with **Search**, **Overdue** or
-  **Read by agent** on cannot notify, and its switch stays off, saying which filter keeps it so. The
-  starting view **Blocking asks** notifies until you turn it off.
+  [Notifications](operator-guide.md#notifications) describes. A view with **Search**, **Overdue**,
+  **Read by agent** or **Snoozed** on cannot notify, and its switch stays off, saying which filter
+  keeps it so. The starting view **Blocking asks** notifies until you turn it off.
 
 No view takes the list's place: **Threads** and `g` then `t` return to the list as you left it, and
 on the list open it with no filter on.
@@ -1203,48 +1226,48 @@ composer's, and for the list's head are the exception: they act within those tex
 those controls, the list head's pick lists included, and the new-thread sheet's within its own
 dialog. On a phone without a keyboard nothing changes. Press `?` anywhere to list them all.
 
-| Where                | Key                             | What it does                                                                                                                                                                                             |
-| -------------------- | ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Anywhere             | `?`                             | Lists the shortcuts                                                                                                                                                                                      |
-| Anywhere             | `g` then `t`, `s` or `,`        | Goes to Threads, Sessions or Settings, Threads and Sessions as you left them, the second key within 1.5 seconds; any other key after `g`, as after `z`, does what it does alone                          |
-| Anywhere             | `g` then `v`                    | Opens **Saved views**, going to the thread list first where it is not on screen                                                                                                                          |
-| The thread list      | `j` and `k`, or `Down` and `Up` | Moves to the next or previous thread or header shown, stopping at either end                                                                                                                             |
-| The thread list      | `l` or `Right`                  | Unfolds the header that has focus, or once unfolded, moves to the first thing under it                                                                                                                   |
-| The thread list      | `h` or `Left`                   | Folds the header that has focus, or once folded, moves to the header above; from a thread, moves to its header                                                                                           |
-| The thread list      | `z` then `a`                    | Folds or unfolds the header that has focus, or the header of the thread that has focus                                                                                                                   |
-| The thread list      | `z` then `m` or `r`             | **Fold all** or **Unfold all**, the second key within 1.5 seconds                                                                                                                                        |
-| The thread list      | `n` and `N`                     | Moves to the next or previous thread that is unread or blocked on you, going round, from the thread or header that has focus                                                                             |
-| The thread list      | `o`                             | Opens the thread of the row that has focus, as `Enter` on its link does, or folds or unfolds the header that has focus                                                                                   |
-| The thread list      | `x`                             | Selects or unselects the thread, to act on it with others; on a header, does nothing                                                                                                                     |
-| The thread list      | `I` and `U`                     | Marks read or unread the threads selected, as **Read** and **Unread** in the bar do, or with none selected, the thread; on a header, only the threads selected                                           |
-| The thread list      | `/`                             | Opens the list's search field, selecting what it holds                                                                                                                                                   |
-| The thread list      | `f`                             | Opens **Filters**                                                                                                                                                                                        |
-| The thread list      | `s`                             | Puts focus on the order, opening its choices where the browser can                                                                                                                                       |
-| The thread list      | `b`                             | Puts focus on the grouping, opening its choices where the browser can                                                                                                                                    |
-| A list's head        | `Esc`                           | Puts focus back on the list, on the thread, session, or header that last had focus there; in the thread list's open search field, closes it                                                              |
-| A thread             | `u` or `Esc`                    | Returns to the thread list; held, it acts once, so `Esc` held in a field leaves the field and stays on the thread                                                                                        |
-| A thread             | `r`                             | Puts focus in the composer's message box                                                                                                                                                                 |
-| A thread             | `e`                             | **Archive all**, then where finishing a thread goes; while an ask is open to you, says why it waits                                                                                                      |
-| A thread             | `I`                             | **Mark read**: reads the thread through the newest message shown                                                                                                                                         |
-| A thread             | `U`                             | **Mark unread from here** on the message that has focus, or else on the first that was unread as you opened the thread, or else on the agent's latest loaded message, then where finishing a thread goes |
-| A thread             | `[` and `]`                     | **Thread above** and **Thread below**                                                                                                                                                                    |
-| A thread             | `n`                             | **Jump to unread**, or **Jump to open ask**                                                                                                                                                              |
-| A thread             | `1` to `9`                      | Chooses that suggested answer on the ask that has focus, or else the first open ask                                                                                                                      |
-| The sessions         | `j` and `k`, or `Down` and `Up` | Moves to the next or previous header or row, a session's or a registration's, stopping at either end                                                                                                     |
-| The sessions         | `l` or `Right`                  | Unfolds the header that has focus, or once unfolded, moves to the first thing under it                                                                                                                   |
-| The sessions         | `h` or `Left`                   | Folds the header that has focus, or once folded, moves to the header above; from a row, moves to its header                                                                                              |
-| The sessions         | `z` then `a`                    | Folds or unfolds the header that has focus, or the header of the row that has focus                                                                                                                      |
-| The sessions         | `z` then `m` or `r`             | **Fold all** or **Unfold all**, while the sessions are grouped by **Group** or **Agent**                                                                                                                 |
-| The sessions         | `o`                             | Opens the session or the registration of the row that has focus, or folds or unfolds the header that has focus                                                                                           |
-| The sessions         | `/`                             | Puts focus in **Find an agent or session**, selecting what it holds                                                                                                                                      |
-| A session            | `u` or `Esc`                    | Returns to the sessions' rows, from a registration's page too; held, it acts once                                                                                                                        |
-| The composer         | `Ctrl+Enter` or `Cmd+Enter`     | **Send**, once there is something to send; held, it sends once, not again as it repeats                                                                                                                  |
-| The composer         | `Esc`                           | Leaves the composer for its heading, where the thread's keys act again                                                                                                                                   |
-| An ask's card        | `Ctrl+Enter` or `Cmd+Enter`     | **Send**, from its **Notes** or **Your answer** field or its dictation controls, as the composer's does                                                                                                  |
-| An ask's card        | `Esc`                           | Leaves its **Notes** or **Your answer** field or its dictation controls for the card, where the thread's keys act again                                                                                  |
-| The new-thread sheet | `Ctrl+Enter` or `Cmd+Enter`     | **Send**, once there is something to send, from its **Title**, **Message**, or **Details** field or its other controls, as the composer's does                                                           |
-| A registration       | `Esc`                           | Leaves its **New session name** or **New agent name** field for the page's heading, keeping the name, where the session's keys act again                                                                 |
-| Settings             | `Esc`                           | Leaves a text field of the open section's form for the section's heading, keeping what you typed and every other choice, saving nothing                                                                  |
+| Where                | Key                             | What it does                                                                                                                                                                                                             |
+| -------------------- | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Anywhere             | `?`                             | Lists the shortcuts                                                                                                                                                                                                      |
+| Anywhere             | `g` then `t`, `s` or `,`        | Goes to Threads, Sessions or Settings, Threads and Sessions as you left them, the second key within 1.5 seconds; any other key after `g`, as after `z`, does what it does alone                                          |
+| Anywhere             | `g` then `v`                    | Opens **Saved views**, going to the thread list first where it is not on screen                                                                                                                                          |
+| The thread list      | `j` and `k`, or `Down` and `Up` | Moves to the next or previous thread or header shown, stopping at either end                                                                                                                                             |
+| The thread list      | `l` or `Right`                  | Unfolds the header that has focus, or once unfolded, moves to the first thing under it                                                                                                                                   |
+| The thread list      | `h` or `Left`                   | Folds the header that has focus, or once folded, moves to the header above; from a thread, moves to its header                                                                                                           |
+| The thread list      | `z` then `a`                    | Folds or unfolds the header that has focus, or the header of the thread that has focus                                                                                                                                   |
+| The thread list      | `z` then `m` or `r`             | **Fold all** or **Unfold all**, the second key within 1.5 seconds                                                                                                                                                        |
+| The thread list      | `n` and `N`                     | Moves to the next or previous thread that is unread or blocked on you, going round, from the thread or header that has focus; under the **Snoozed** filter, a snoozed thread counts by its messages and asks as any does |
+| The thread list      | `o`                             | Opens the thread of the row that has focus, as `Enter` on its link does, or folds or unfolds the header that has focus                                                                                                   |
+| The thread list      | `x`                             | Selects or unselects the thread, to act on it with others; on a header, does nothing                                                                                                                                     |
+| The thread list      | `I` and `U`                     | Marks read or unread the threads selected, as **Read** and **Unread** in the bar do, or with none selected, the thread; on a header, only the threads selected                                                           |
+| The thread list      | `/`                             | Opens the list's search field, selecting what it holds                                                                                                                                                                   |
+| The thread list      | `f`                             | Opens **Filters**                                                                                                                                                                                                        |
+| The thread list      | `s`                             | Puts focus on the order, opening its choices where the browser can                                                                                                                                                       |
+| The thread list      | `b`                             | Puts focus on the grouping, opening its choices where the browser can                                                                                                                                                    |
+| A list's head        | `Esc`                           | Puts focus back on the list, on the thread, session, or header that last had focus there; in the thread list's open search field, closes it                                                                              |
+| A thread             | `u` or `Esc`                    | Returns to the thread list; held, it acts once, so `Esc` held in a field leaves the field and stays on the thread                                                                                                        |
+| A thread             | `r`                             | Puts focus in the composer's message box                                                                                                                                                                                 |
+| A thread             | `e`                             | **Archive all**, then where finishing a thread goes; while an ask is open to you, says why it waits                                                                                                                      |
+| A thread             | `I`                             | **Mark read**: reads the thread through the newest message shown                                                                                                                                                         |
+| A thread             | `U`                             | **Mark unread from here** on the message that has focus, or else on the first that was unread as you opened the thread, or else on the agent's latest loaded message, then where finishing a thread goes                 |
+| A thread             | `[` and `]`                     | **Thread above** and **Thread below**                                                                                                                                                                                    |
+| A thread             | `n`                             | **Jump to unread**, or **Jump to open ask**                                                                                                                                                                              |
+| A thread             | `1` to `9`                      | Chooses that suggested answer on the ask that has focus, or else the first open ask                                                                                                                                      |
+| The sessions         | `j` and `k`, or `Down` and `Up` | Moves to the next or previous header or row, a session's or a registration's, stopping at either end                                                                                                                     |
+| The sessions         | `l` or `Right`                  | Unfolds the header that has focus, or once unfolded, moves to the first thing under it                                                                                                                                   |
+| The sessions         | `h` or `Left`                   | Folds the header that has focus, or once folded, moves to the header above; from a row, moves to its header                                                                                                              |
+| The sessions         | `z` then `a`                    | Folds or unfolds the header that has focus, or the header of the row that has focus                                                                                                                                      |
+| The sessions         | `z` then `m` or `r`             | **Fold all** or **Unfold all**, while the sessions are grouped by **Group** or **Agent**                                                                                                                                 |
+| The sessions         | `o`                             | Opens the session or the registration of the row that has focus, or folds or unfolds the header that has focus                                                                                                           |
+| The sessions         | `/`                             | Puts focus in **Find an agent or session**, selecting what it holds                                                                                                                                                      |
+| A session            | `u` or `Esc`                    | Returns to the sessions' rows, from a registration's page too; held, it acts once                                                                                                                                        |
+| The composer         | `Ctrl+Enter` or `Cmd+Enter`     | **Send**, once there is something to send; held, it sends once, not again as it repeats                                                                                                                                  |
+| The composer         | `Esc`                           | Leaves the composer for its heading, where the thread's keys act again                                                                                                                                                   |
+| An ask's card        | `Ctrl+Enter` or `Cmd+Enter`     | **Send**, from its **Notes** or **Your answer** field or its dictation controls, as the composer's does                                                                                                                  |
+| An ask's card        | `Esc`                           | Leaves its **Notes** or **Your answer** field or its dictation controls for the card, where the thread's keys act again                                                                                                  |
+| The new-thread sheet | `Ctrl+Enter` or `Cmd+Enter`     | **Send**, once there is something to send, from its **Title**, **Message**, or **Details** field or its other controls, as the composer's does                                                                           |
+| A registration       | `Esc`                           | Leaves its **New session name** or **New agent name** field for the page's heading, keeping the name, where the session's keys act again                                                                                 |
+| Settings             | `Esc`                           | Leaves a text field of the open section's form for the section's heading, keeping what you typed and every other choice, saving nothing                                                                                  |
 
 Leaving a thread with `u`, `Esc` or a `g` key keeps its draft, as leaving it any other way does. `U`
 on a thread looks only at the messages the page has loaded, so on a thread you have read whose agent

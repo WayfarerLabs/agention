@@ -111,7 +111,7 @@ index of those docs.
 
 - Trust model, security checklist, and invariants reviewers check clause by clause: `SECURITY.md`
   "Security model", with "Voice", "Notifications", "API keys", "Audit log", "Attachments", "Drafts",
-  "Private files" and "The agent bridge"; the project checks A1 to A22 in
+  "Private files" and "The agent bridge"; the project checks A1 to A23 in
   `docs/review-checklist.md`; the deliberate limits in ADR 0001 "Not doing"
 - Collateral to keep in sync: docs `README.md`, `CONTRIBUTING.md`, `SECURITY.md`,
   `docs/architecture.md`, `docs/operator-guide.md`, `docs/web-ui.md`, `docs/operator-api.md`,

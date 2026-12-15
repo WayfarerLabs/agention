@@ -33,11 +33,13 @@ export interface AgentMessage {
 }
 
 // The operator's notified mark on a thread, once a committed write cleared
-// it: the operator's actor, the thread, and the message that notified.
+// it: the operator's actor, the thread, and the message that notified with
+// the thread's wake count then, the pair a device knows the notification by.
 export interface ClearedNotified {
   operator: number;
   threadId: number;
   seq: number;
+  wake: number;
 }
 
 // Store is what every store operation runs against: the database, the clock

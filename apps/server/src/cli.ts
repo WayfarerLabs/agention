@@ -40,6 +40,7 @@ import {
   storedName,
   storeName,
   sweepRegularly,
+  wakeSnoozesRegularly,
 } from "./store/index.ts";
 import { readVoiceEnvironment, VoiceEnvironmentError } from "./transcription/environment.ts";
 
@@ -442,11 +443,14 @@ async function serve(args: string[], io: Io): Promise<number> {
   }
   // Stopping ends the long polls, so the listener drains within its grace.
   // Shutdown stops the sender only after that, so a request that clears a
-  // mark while it drains still has its close sent.
+  // mark while it drains still has its close sent, and the wake pass stops
+  // just before it, so no wake commits a notified mark the sender would
+  // then not send.
   const stopping = new AbortController();
   const shutdown = new AbortController();
   let sweeps: ReturnType<typeof sweepRegularly> | undefined;
   let deliveries: ReturnType<typeof deliverTestsRegularly> | undefined;
+  let wakes: ReturnType<typeof wakeSnoozesRegularly> | undefined;
   // Agents' messages are checked for notifications, and notifications and
   // closes sent, once the sender exists, which it does before the server
   // listens.
@@ -522,6 +526,11 @@ async function serve(args: string[], io: Io): Promise<number> {
         );
         return exitFailure;
       }
+      // Snoozes that fell due while the server was down end now, and the rest
+      // as they fall due, each one still in effect notifying as its check
+      // decides, through the sender: only once the server serves, so a start
+      // that fails before serving ends none.
+      wakes = wakeSnoozesRegularly(store, log, sender.afterWake);
       const { host, port } = listening.address;
       const scheme = tls === undefined ? "http" : "https";
       io.stderr.write(
@@ -536,16 +545,17 @@ async function serve(args: string[], io: Io): Promise<number> {
       try {
         await listening.close();
       } finally {
+        wakes?.stop();
         shutdown.abort();
       }
     }
     return exitOK;
   } finally {
-    // The loops stop first, then the test messages' deliveries, the sweep
-    // and the database, whatever went wrong before, and the sinks last: a
-    // file sink waits for its write under way, which a stalled disk may hold
-    // until the service manager ends the process, by when the database is
-    // closed and the undelivered events wait in it.
+    // The loops stop first, then the test messages' deliveries, the wake
+    // pass, the sweep, and the database, whatever went wrong before, and the
+    // sinks last: a file sink waits for its write under way, which a stalled
+    // disk may hold until the service manager ends the process, by when the
+    // database is closed and the undelivered events wait in it.
     try {
       if (started) {
         await dispatcher.stop();
@@ -553,6 +563,7 @@ async function serve(args: string[], io: Io): Promise<number> {
     } finally {
       try {
         deliveries?.stop();
+        wakes?.stop();
         await sweeps?.stop();
       } finally {
         db.close();

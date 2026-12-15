@@ -13,6 +13,7 @@ import type { Database } from "../database/database.ts";
 import { ApiError, invalidInput, notFound } from "../errors.ts";
 import { authorizeScope, type Identity } from "../identity.ts";
 import { operate, type Store } from "./store.ts";
+import { checkFiltersVersion } from "./thread-filters.ts";
 
 // The operator's saved views. Only the operator reaches them, through the
 // saved-views scopes their identity holds: saved-views:read to list them,
@@ -97,6 +98,7 @@ export function createSavedView(
   identity: Identity,
   input: SavedViewCreateInput,
 ): SavedView {
+  checkFiltersVersion(identity, input.view, "view");
   return operate(store, identity, "saved-views:write", (db, record) => {
     if (viewNamed(db, input.name) !== undefined) {
       throw conflict();
@@ -160,6 +162,7 @@ export function replaceSavedView(
   id: number,
   input: SavedViewViewInput,
 ): SavedView {
+  checkFiltersVersion(identity, input.view, "view");
   return operate(store, identity, "saved-views:write", (db, record) => {
     const notified = notifies(db, id);
     const refused = refusedFiltersOn(input.view).length > 0;

@@ -321,11 +321,11 @@ test("on a phone, down to the narrowest, the list's bar holds its buttons on one
       await selected().getByRole("button", { name: "Clear selection" }).click();
       await expect(selected()).toBeHidden();
 
-      // On the thread holding an ask, its bar holds four on one row, and
+      // On the thread holding an ask, its bar holds five on one row, and
       // Archive all waits, saying why when pressed.
       await rowOf("Bar two").getByRole("link").click();
       await expect(heading).toHaveText(/Bar two/);
-      await oneRow(threadBar(), 4);
+      await oneRow(threadBar(), 5);
       const archiveAll = threadBar().getByRole("button", { name: /^Archive all, then / });
       await expect(archiveAll).toHaveAttribute("aria-disabled", "true");
       const why = threadBar().locator(".bar-caption");

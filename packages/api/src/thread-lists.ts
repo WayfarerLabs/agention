@@ -41,8 +41,9 @@ import {
 // Lists of threads, and the marks that move many threads at once.
 
 // A list holds the threads not archived for the caller: those it never
-// archived, and those a later message from the other party brought back.
-// Every other narrowing is a filter, each off unless turned on. Filters
+// archived, and those a later message from the other party brought back. The
+// operator's list also leaves out the threads they snoozed, until the snooze
+// ends. Every other narrowing is a filter, each off unless turned on. Filters
 // combine with AND; the values given for one that takes several combine with
 // OR.
 
@@ -79,6 +80,13 @@ export const draftFilter = z
     "Threads you have a draft of in the web UI, written and not yet sent: only keeps them " +
       "alone, archived ones included, and hide leaves them out; absent shows them among the " +
       "rest. Nothing says what a draft holds.",
+  );
+export const snoozedFilter = z
+  .enum(["only"])
+  .describe(
+    "New in version 12 of the general API. Threads you snoozed: only keeps them alone, " +
+      "archived ones included. Absent, the list leaves them out, as it leaves out archived " +
+      "threads, until the snooze ends.",
   );
 export const unreadFilter = z
   .boolean()
@@ -245,7 +253,8 @@ export const branchesFilter = distinctEntries(
 // say; status, unread and archived, as a session's list takes them; the
 // properties of open asks, which one open ask must meet together; whether they
 // are Settled; whether the operator has a draft of them, which finds archived
-// threads too; read by the session, unread or stranded; agents, sessions and
+// and snoozed threads too; whether the operator snoozed them, which only
+// lists them alone; read by the session, unread or stranded; agents, sessions and
 // topics, several of each, a topic named with its session; the operator's
 // session groups and tags, several of each; and the pull requests and branches
 // the threads' live messages name, several of each. They come in the order the
@@ -260,6 +269,7 @@ const listFilters = {
   settled: settledFilter.optional(),
   unread: queryBoolean(unreadFilter),
   draft: draftFilter.optional(),
+  snoozed: snoozedFilter.optional(),
   agent_read: agentReadFilter.optional(),
   agent: queryList(agentsFilter).optional(),
   session: queryList(sessionsFilter).optional(),
@@ -380,7 +390,9 @@ function valueCounts<T extends string>(values: readonly T[]) {
 // property's value is counted with status open, as choosing it chooses open,
 // and its any with the status as it is. A draft's only counts archived
 // threads too, as choosing it lists them, so its any is not only and hide
-// added up while archived threads have drafts. Each priority is counted chosen
+// added up while archived threads have drafts; it counts snoozed threads too,
+// as it lists them. snoozed counts the list as it is, snoozed threads left
+// out, and with only them, archived ones included. Each priority is counted chosen
 // alone, so its count holds whatever that filter's own choices are. agent,
 // session and topic list each one holding a thread, each with its own count
 // whatever that filter's own choices are; threads without a topic are no
@@ -405,6 +417,12 @@ export const threadCounts = z.object({
   effort: valueCounts(effortFilter.options),
   unread: z.object({ any: sequence, unread: sequence }),
   draft: valueCounts(draftFilter.options),
+  snoozed: z
+    .object({ hide: sequence, only: sequence })
+    .describe(
+      "New in version 12 of the general API: the threads the list holds with snoozed threads " +
+        "left out, as it is by default, and with only them.",
+    ),
   agent_read: valueCounts(agentReadFilter.options),
   include_archived: z.object({ hide: sequence, show: sequence }),
   agent: z.object({

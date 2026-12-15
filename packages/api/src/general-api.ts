@@ -25,13 +25,16 @@ export const generalApi: { readonly version: number; readonly oldest: number } =
 // action on every thread that matches leaves out. Started since: the thread
 // list's started_since, which marks the threads started since an as_of.
 // Neighbors as seen: the threads above and below one placing a kept thread's
-// groups with it, and the folds they skip.
+// groups with it, and the folds they skip. Snooze: the list's leaving out
+// snoozed threads and the snoozed filter, the sessions view's counts leaving
+// them out, and snoozed_until on a thread's summary and its participants.
 export const generalApiAddedIn = {
   testMessages: 11,
   otlpSink: 12,
   matchingExcept: 12,
   startedSince: 12,
   neighborsAsSeen: 12,
+  snooze: 12,
 } as const;
 
 export const generalApiHeader = "Agention-API";

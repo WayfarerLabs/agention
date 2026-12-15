@@ -340,8 +340,9 @@ function ListBody({
   selectAt,
   head,
 }: {
-  // The list on screen, which a grouped header's links choose changes to.
-  list: ListShown;
+  // The list on screen, which a grouped header's links choose changes to;
+  // the body adds its reading again, which a row's own change asks for.
+  list: Omit<ListShown, "refresh">;
   empty: string;
   onTotal: (total: number) => void;
   onHeaders: (names: readonly string[]) => void;
@@ -396,6 +397,7 @@ function ListBody({
     { paused: hidden },
   );
   const { refresh } = pages;
+  const shownList: ListShown = { ...list, refresh };
   // One at a time, the list loads again as it shows again, its load no
   // longer paused.
   const seen = useRef(pathname);
@@ -626,7 +628,7 @@ function ListBody({
                     <>
                       <ul className="threads">
                         {rows.map((thread) => (
-                          <ThreadRow key={thread.id} thread={thread} level={2} list={list} />
+                          <ThreadRow key={thread.id} thread={thread} level={2} list={shownList} />
                         ))}
                       </ul>
                       <MoreButton next={next} loading={pages.loading} more={pages.more} />
@@ -636,7 +638,7 @@ function ListBody({
                       <GroupedRows
                         groups={groups}
                         grouping={view.group}
-                        list={list}
+                        list={shownList}
                         pages={sessions.pages}
                       />
                       {groups !== undefined && sessionsLeftOut(groups, total) && (

@@ -11,10 +11,12 @@ import { Link, listHref, unfiltered } from "../router.tsx";
 // screen and choose that view in place, as its own filters do.
 
 // The list on screen, which a header's links narrow: the view they add to,
-// and choosing a change to it, as the list's own filters choose theirs.
+// and choosing a change to it, as the list's own filters choose theirs; and
+// reading it again, which a row's own change, as Unsnooze, asks for.
 export interface ListShown {
   view: ThreadsView;
   choose: (change: Partial<ThreadsView>) => void;
+  refresh: () => void;
 }
 
 // FilterLink opens the thread list narrowed to the threads a mark stands
