@@ -40,8 +40,8 @@ browser session with a recent sign-in could still confirm.
   with no cursor until the warning has stood 5 days. Another window, a sink's cursor, or a gap in
   the log resets the record, so a shorter window, or the last sink forgotten, waits 5 days again,
   and an upgrade to the shorter default warns at once and removes nothing for 5 days. Only the sweep
-  writes the record, and a save that changes the window clears it; no browser's dismissal reaches
-  it.
+  writes the record, and a save that changes the window, a sink's cursor opened, or a cursor
+  forgotten clears it; no browser's dismissal reaches it.
 - **Shortening with no sink takes a confirmation.** A save that shortens the window is saved at once
   while a configured sink has its cursor, since the sweep then removes only what every cursor has
   passed. Otherwise the server refuses it unless the save confirms it, and the refusal counts the

@@ -360,16 +360,16 @@ The 30-day default (ask 8, "Never delete without 5 days' warning"):
       `audit_settings.warning_since` and `warning_retention_days` in P4's migration, with their
       `CHECK`s and its frozen hash, written by the prune's `noteWarning`, which records the warning
       when it first finds it standing under the window in effect and clears it once it stops, and
-      cleared by a save that changes the window; with no cursor, the prune removing nothing until
-      the later of the oldest event's due time and 5 days after the record, which `deletes_at`
-      answers. Tests: history past the default warned of at once and removed 5 days after the first
-      pass, not before; a window of 1 day waiting 5 days; a shorter window waiting 5 days again; a
-      warning stopped by a cursor and standing again once it is forgotten waiting 5 days again; a
-      pass removing the last event due, then a restart once the next one's warning stands, waiting 5
-      days from the restart; the read answering the wait without writing the record; the record's
-      `CHECK`s; `forget-sink` of the last cursor naming the window that applies, the default
-      included, unless it is 0. Done when those tests pass and each fails without the code it
-      covers. (#335)
+      cleared by a save that changes the window or a cursor opened or forgotten; with no cursor, the
+      prune removing nothing until the later of the oldest event's due time and 5 days after the
+      record, which `deletes_at` answers. Tests: history past the default warned of at once and
+      removed 5 days after the first pass, not before; a window of 1 day waiting 5 days; a shorter
+      window waiting 5 days again; a warning stopped by a cursor and standing again once it is
+      forgotten waiting 5 days again; a pass removing the last event due, then a restart once the
+      next one's warning stands, waiting 5 days from the restart; the read answering the wait
+      without writing the record; the record's `CHECK`s; `forget-sink` of the last cursor naming the
+      window that applies, the default included, unless it is 0. Done when those tests pass and each
+      fails without the code it covers. (#335)
 - [x] Its collateral: the operator guide's options tables, Retention, and Upgrading (the default and
       what an upgraded server with and without a sink does); `serve --help`, `forget-sink`'s help
       and its message; SECURITY.md "Audit log"; `docs/architecture.md`; `docs/operator-api.md` and

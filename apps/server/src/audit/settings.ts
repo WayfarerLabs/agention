@@ -13,6 +13,7 @@ import type { Store } from "../store/store.ts";
 import type { SinkKind } from "./actions.ts";
 import { holdsAnyCursor } from "./cursors.ts";
 import { recordAudit } from "./record.ts";
+import { clearWarningRecord } from "./warning-record.ts";
 
 // The audit log's settings: its two retention windows, the days the database
 // keeps events and the renamed files the file sink keeps. The database's in
@@ -116,7 +117,8 @@ function warningStands(
 }
 
 // The warning's record, which the prune writes (noteWarning) and a save
-// that changes the window clears, so nothing moves it earlier: since when
+// that changes the window or a cursor's opening or forgetting clears
+// (clearWarningRecord), so nothing moves it earlier: since when
 // it has stood, under the window it stood under.
 function warningRecord(db: Database): { since: number; retentionDays: number } | undefined {
   const row = db.one<{ since: number | null; retention_days: number | null }>(
@@ -198,9 +200,7 @@ export function noteWarning(
          warning_retention_days = excluded.warning_retention_days`,
     ).run(now, retentionDays);
   } else if (!stands && record !== undefined) {
-    db.prepare(
-      "UPDATE audit_settings SET warning_since = NULL, warning_retention_days = NULL WHERE id = 1",
-    ).run();
+    clearWarningRecord(db);
   }
   return auditWarning(db, retentionDays, oldest, now);
 }
@@ -299,9 +299,7 @@ export function saveAuditSettings(
       // A warning recorded under an earlier window no longer counts, even one
       // under the window saved now, so a window lengthened and shortened
       // again between passes waits warningDays anew.
-      db.prepare(
-        "UPDATE audit_settings SET warning_since = NULL, warning_retention_days = NULL WHERE id = 1",
-      ).run();
+      clearWarningRecord(db);
     }
     return answerOf(db, given, now);
   });

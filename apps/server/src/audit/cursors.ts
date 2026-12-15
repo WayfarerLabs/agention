@@ -3,6 +3,7 @@ import type { Database } from "../database/database.ts";
 import type { Store } from "../store/store.ts";
 import type { SinkKind } from "./actions.ts";
 import { openAt, recordAudit } from "./record.ts";
+import { clearWarningRecord } from "./warning-record.ts";
 
 // Each sink's cursor: the last sequence it delivered, kept in audit_sinks by
 // its kind. The table is every sink's outbox: a sink's batch is the events
@@ -33,7 +34,9 @@ export function holdsAnyCursor(db: Database): boolean {
 // openCursor gives a sink new to the database its cursor, just before the
 // oldest event retained, or, with none retained, at the latest sequence ever
 // taken, so a new destination receives every event the log still holds; a
-// sink that has a cursor keeps it. It answers the cursor.
+// sink that has a cursor keeps it. Opening one clears the warning's record,
+// which no longer stands while a cursor is kept (clearWarningRecord). It
+// answers the cursor.
 export function openCursor(store: Store, kind: SinkKind): number {
   const { db } = store;
   return db.transaction(() => {
@@ -55,6 +58,7 @@ export function openCursor(store: Store, kind: SinkKind): number {
       start,
       store.clock(),
     );
+    clearWarningRecord(db);
     return start;
   });
 }
@@ -225,8 +229,10 @@ export function cursorsOf(store: Store): { kind: SinkKind; delivered: number }[]
 
 // forgetSink removes a sink's cursor, so retention no longer waits for it,
 // and records that the command line forgot it, with the sequence it had
-// delivered, in one transaction. It answers that sequence, or undefined for
-// a kind with no cursor, which changes nothing.
+// delivered, in one transaction, clearing the warning's record, so a warning
+// that stands again once no cursor is kept waits its days anew. It answers
+// that sequence, or undefined for a kind with no cursor, which changes
+// nothing.
 export function forgetSink(store: Store, kind: SinkKind): number | undefined {
   const { db } = store;
   return db.transaction(() => {
@@ -237,6 +243,10 @@ export function forgetSink(store: Store, kind: SinkKind): number | undefined {
     if (forgotten === undefined) {
       return undefined;
     }
+    // No record stands while a cursor is held, since openCursor clears it
+    // and the prune records only with none; clearing here too keeps the
+    // fresh wait local to the transition that ends the last cursor.
+    clearWarningRecord(db);
     recordAudit(store, store.clock(), { kind: "cli", command: "audit forget-sink" }, "forgetSink", {
       sink: kind,
       deliveredSeq: forgotten.delivered_seq,

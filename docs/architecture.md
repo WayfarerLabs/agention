@@ -2475,16 +2475,18 @@ every event after it, and the oldest event falls due within 5 days, or already h
 the prune, in its transaction, keeps its record (`noteWarning`), before its deletions and again
 after any: when it first finds the warning standing under the window in effect, it saves the time
 and that window in `audit_settings`, and once the warning stops it clears them; a save that changes
-the window in effect clears them too. So a warning standing again, or under another window, starts
-anew, even after the server stops between passes or the window returns to one it stood under.
-`auditWarning` (`audit/settings.ts`) answers when the server starts removing events: the later of
-the oldest event's due time and 5 days after the warning's record, or after now while there is none
-for the window in effect, which the operations read without writing. The prune removes nothing with
-no cursor until that time has passed, so on an upgrade to a shorter default, a window shortened by
-the option, or a shorter one confirmed in Settings, history past it waits 5 days, warned of from the
-start. The record is the server's own housekeeping, recorded in no event, and no browser's dismissal
-reaches it. The warning covers only the database's removals: the files keep every file by default,
-and only an option shortens their keep.
+the window in effect, a sink's cursor opened, and a cursor forgotten clear them too, each in its own
+transaction (`clearWarningRecord`). So a warning standing again, or under another window, starts
+anew, even after the server stops between passes, though a window `serve`'s option changes is
+noticed only by the next completed pass. `auditWarning` (`audit/settings.ts`) answers when the
+server starts removing events: the later of the oldest event's due time and 5 days after the
+warning's record, or after now while there is none for the window in effect, which the operations
+read without writing. The prune removes nothing with no cursor until that time has passed, so on an
+upgrade to a shorter default, a window shortened by the option, or a shorter one confirmed in
+Settings, history past it waits 5 days, warned of from the start. The record is the server's own
+housekeeping, recorded in no event, and no browser's dismissal reaches it. The warning covers only
+the database's removals: the files keep every file by default, and only an option shortens their
+keep.
 
 ### Reading the log
 

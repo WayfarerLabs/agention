@@ -438,6 +438,19 @@ describe("the audit log's retention in Settings", () => {
     expect(within(retention()).queryByRole("button", { name: "Use the default" })).toBeNull();
   });
 
+  it("moves focus to Save once a default restored with no question takes its own button away", async () => {
+    await openWith({ ...noAuditWarning, retention_days: { value: 10, source: "settings" } });
+    api.on("POST", "/audit/settings", { body: noAuditWarning });
+    api.on("GET", "/audit/settings", { body: noAuditWarning });
+    const restore = within(retention()).getByRole("button", { name: "Use the default" });
+    restore.focus();
+    fireEvent.click(restore);
+    await waitFor(() =>
+      expect(within(retention()).queryByRole("button", { name: "Use the default" })).toBeNull(),
+    );
+    expect(document.activeElement).toBe(within(retention()).getByRole("button", { name: "Save" }));
+  });
+
   it("shows the files' keep with no field, whether the option or the default sets it", async () => {
     for (const keepDays of [
       { value: 0, source: "default" as const },

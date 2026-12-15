@@ -247,4 +247,15 @@ describe("with no sink, removing nothing until the warning has stood 5 days", ()
     expect(deletesAt(30)).toBe(forgotten + wait);
     expect(await pass(forgotten + wait + 1)).toBe(1);
   });
+
+  it("waits 5 days again when a cursor opens and is forgotten with no pass between, as across a stop", async () => {
+    const start = fixture.now;
+    insert(start - 100 * day);
+    expect(await pass(start)).toBe(0);
+    openCursor(fixture.store, "file");
+    forgetSink(fixture.store, "file");
+    const forgotten = start + wait + day;
+    expect(await pass(forgotten)).toBe(0);
+    expect(deletesAt(30)).toBe(forgotten + wait);
+  });
 });

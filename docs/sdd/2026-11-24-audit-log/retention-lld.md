@@ -311,9 +311,10 @@ for 5 days.
   another pass: the warning standing with no record under the window in effect saves `now` and that
   window, making the row if there is none; the warning not standing clears both. A save that changes
   the window in effect clears both too, in its transaction, so a window lengthened and shortened
-  again between passes cannot reuse the record from before. The reads compute from it and write
-  nothing (review check A18). The record is housekeeping, recorded in no event, as the sweep's other
-  work is (FRD R1).
+  again between passes cannot reuse the record from before, and so does a sink's cursor opened or
+  forgotten, so a cursor opened and forgotten with no pass between, as across a stop, cannot either.
+  The reads compute from it and write nothing (review check A18). The record is housekeeping,
+  recorded in no event, as the sweep's other work is (FRD R1).
 - **What it gates.** With no cursor, a pass removes nothing until `now` is past `deletes_at`, the
   later of the oldest event's due time and `warning_since + 5 days`; it then removes by age as
   before. With a cursor, nothing changes: the prune removes only what every cursor has passed.
@@ -692,11 +693,12 @@ it while stdout or OTLP is set up, which no sink makes safe.
 
 The operator's ask 8, "Never delete without 5 days' warning", leaves where the warning's time is
 kept to the design. Taken: in `audit_settings`, written by the prune, keyed to the window, and
-cleared when the warning stops or a save changes the window ([The 5 days' wait](#the-5-days-wait)).
-Considered: the time the warning would have started, the oldest event's due time less 5 days,
-computed with no record, which on an upgrade lies in the past and so gives no wait; a record written
-by the reads, which would make reading the log write (review check A18) and start the wait only once
-someone looked; a record kept for good once written, which lets a shorter window, or a sink
-forgotten later, remove at once under an older warning's 5 days; and the browser's dismissal, which
-is per browser and cannot gate the server. The operator's other options, keeping 365 for servers
-whose log began before the change, and applying 30 at once with a release note, were not picked.
+cleared when the warning stops, a save changes the window, or a cursor opens or is forgotten
+([The 5 days' wait](#the-5-days-wait)). Considered: the time the warning would have started, the
+oldest event's due time less 5 days, computed with no record, which on an upgrade lies in the past
+and so gives no wait; a record written by the reads, which would make reading the log write (review
+check A18) and start the wait only once someone looked; a record kept for good once written, which
+lets a shorter window, or a sink forgotten later, remove at once under an older warning's 5 days;
+and the browser's dismissal, which is per browser and cannot gate the server. The operator's other
+options, keeping 365 for servers whose log began before the change, and applying 30 at once with a
+release note, were not picked.

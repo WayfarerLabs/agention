@@ -108,6 +108,18 @@ export function AuditRetention({
       answered.current = undefined;
     }
   }, [asking]);
+  // A default restored with no question takes its own button away once the
+  // settings are read again, so focus left on it moves to Save, as after a
+  // confirmed save.
+  const restored = useRef(false);
+  useLayoutEffect(() => {
+    if (restored.current && defaultButton.current === null) {
+      restored.current = false;
+      if (focusLeftWith()) {
+        saveButton.current?.focus();
+      }
+    }
+  }, [settings]);
   const answer = (body: AuditSettingsInput) => {
     answered.current = body;
     setAsking(undefined);
@@ -160,6 +172,8 @@ export function AuditRetention({
     // settings are read again. One that fails leaves the question open.
     if (body.confirm_removal === true) {
       answer(body);
+    } else if (restoring(body)) {
+      restored.current = true;
     }
     setDraft({ text: String(result.saved.retention_days.value), over: settings });
     setStatus(restoring(body) ? "Default restored." : "Retention saved.");
