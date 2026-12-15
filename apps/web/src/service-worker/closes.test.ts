@@ -285,7 +285,7 @@ describe("a snooze's end", () => {
     expect(tags()).toEqual(["#41"]);
   });
 
-  it("stays shown when the snooze's delayed close arrives after it, the kept pairs unlowered", async () => {
+  it("stays shown when the snooze's delayed close arrives after it, the kept pairs not lowered", async () => {
     const parts = worker();
     await notify(parts, 41, 5, 1);
     await close(parts, 41, 5);

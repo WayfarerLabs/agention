@@ -21,10 +21,11 @@ const sayAgainAfter = 100;
 // ThreadBar is the bar at the foot of a thread's page, last in it, after the
 // composer: the ways off the page, Threads, back to the list as the operator
 // left it (origin), and Above and Below, the threads beside it in that list,
-// held back while the page is busy leaving; and Archive all, at its end,
-// disabled while the page is leaving, whose press the page decides
-// (onArchive), as it does e's, and which then goes where finishing a thread
-// goes (finishTo), as its arrow, its name, and its tooltip say. While an ask
+// held back while the page is busy leaving; and at its end Snooze, which asks
+// until when (onSnooze), and Archive all, whose press the page decides
+// (onArchive), as it does e's, both disabled while the page is leaving, and
+// each then going where finishing a thread goes (finishTo), as its arrow, its
+// name, and its tooltip say. While an ask
 // is open to the operator (asksOpen) Archive all waits: it is unavailable,
 // though it keeps focus, and once the operator has asked why, as whyAsked
 // counts, the bar's caption says so, and its status region announces it on
@@ -37,6 +38,7 @@ export function ThreadBar({
   asksOpen,
   openNeighbor,
   finishTo,
+  onSnooze,
   onArchive,
   whyAsked,
   bar,
@@ -47,6 +49,7 @@ export function ThreadBar({
   asksOpen: boolean;
   openNeighbor: (direction: "above" | "below") => void;
   finishTo: FinishDestination;
+  onSnooze: () => void;
   onArchive: () => void;
   whyAsked: number;
   bar: RefObject<HTMLElement | null>;
@@ -96,11 +99,19 @@ export function ThreadBar({
           onClick={() => openNeighbor("below")}
         />
         <BarButton
+          icon="snooze"
+          then={finishArrow[finishTo]}
+          label="Snooze"
+          name={`Snooze, then ${finishPlace[finishTo]}`}
+          trailing
+          disabled={leaving}
+          onClick={onSnooze}
+        />
+        <BarButton
           icon="archive"
           then={finishArrow[finishTo]}
           label="Archive all"
           name={`Archive all, then ${finishPlace[finishTo]}`}
-          trailing
           disabled={leaving}
           waitsOn={asksOpen ? why : undefined}
           onClick={onArchive}

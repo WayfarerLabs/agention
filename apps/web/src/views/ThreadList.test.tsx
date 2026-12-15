@@ -943,6 +943,7 @@ describe("the filter sheet", () => {
       "Settled",
       "Read",
       "Draft",
+      "Snoozed",
       "Read by agent",
       "Archived",
     ]);
@@ -1106,6 +1107,24 @@ describe("the filter sheet", () => {
     expect(checked("Archived")).toContain("Hide");
     fireEvent.click(segment("Draft", "Show"));
     await waitFor(() => expect(address()).toBe(""));
+    expect(chips()).toHaveLength(0);
+  });
+
+  it("takes Only for Snoozed, showing archived threads too, Archived inactive meanwhile", async () => {
+    serve([]);
+    renderAt("/");
+    await openSheet();
+    expect(checked("Snoozed")).toContain("Hide");
+    fireEvent.click(segment("Snoozed", "Only"));
+    await waitFor(() => expect(address()).toBe("?snoozed=only"));
+    expect(lastQuery()?.get("snoozed")).toBe("only");
+    expect(lastQuery()?.get("include_archived")).toBeNull();
+    expect(checked("Archived")).toContain("Show");
+    expect((group("Archived") as HTMLFieldSetElement).disabled).toBe(true);
+    expect(chips()).toHaveLength(1);
+    fireEvent.click(segment("Snoozed", "Hide"));
+    await waitFor(() => expect(address()).toBe(""));
+    expect((group("Archived") as HTMLFieldSetElement).disabled).toBe(false);
     expect(chips()).toHaveLength(0);
   });
 

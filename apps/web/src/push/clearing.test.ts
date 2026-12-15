@@ -101,6 +101,33 @@ describe("clearWhileOpen", () => {
     expect(api.callsTo("GET", "/t/1")[0]?.path).toBe("/t/1?limit=1");
   });
 
+  it("closes a snoozed thread's, but not its wake's, shown after the snoozed state was asked for", async () => {
+    const until = new Date(Date.now() + 3_600_000).toISOString();
+    const beforeSnooze = ofThread(1);
+    const unreadBefore = ofThread(2);
+    api.on("GET", "/t/1", answer(1, 1, { snoozed_until: until }));
+    api.on("GET", "/t/2", answer(2, 1));
+    stop = clearWhileOpen();
+    await vi.waitFor(() => expect(beforeSnooze.close).toHaveBeenCalled());
+    expect(unreadBefore.close).not.toHaveBeenCalled();
+    // The wake's notification shows after the state that still carried the
+    // snooze was asked for, so that state leaves it, and the next, asked
+    // for after the wake, carries no snooze.
+    const wake = ofThread(1, after());
+    window.dispatchEvent(new Event(changeLanded));
+    await vi.waitFor(() => expect(api.callsTo("GET", "/t/1")).toHaveLength(2));
+    await flush();
+    expect(wake.close).not.toHaveBeenCalled();
+    // Once the snooze has ended, a wake's notification shown before the
+    // state was asked for stays while the thread is unread.
+    const woken = ofThread(1);
+    api.on("GET", "/t/1", answer(1, 1));
+    window.dispatchEvent(new Event(changeLanded));
+    await vi.waitFor(() => expect(api.callsTo("GET", "/t/1")).toHaveLength(3));
+    await flush();
+    expect([wake.close, woken.close].map((close) => close.mock.calls.length)).toEqual([0, 0]);
+  });
+
   it("leaves a notification shown after the state was asked for", async () => {
     const shownSince = ofThread(1, after());
     const shownBefore = ofThread(2);

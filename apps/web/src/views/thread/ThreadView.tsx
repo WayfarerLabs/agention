@@ -15,7 +15,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { describeFailure, PageFailure, request, threadPath } from "../../api.ts";
+import { ApiFailure, describeFailure, PageFailure, request, threadPath } from "../../api.ts";
 import { useFilesInDraft } from "../../attach/attach.ts";
 import { useFileDrop } from "../../attach/drop.tsx";
 import {
@@ -83,6 +83,9 @@ import { actOn } from "../list/actions.ts";
 import { useFinishing } from "./finishing.ts";
 import { useLeaving } from "./leaving.ts";
 import { useReplacementStaging, useStaged } from "./replacement.ts";
+import { SnoozedLine } from "./SnoozedLine.tsx";
+import { SnoozeSheet } from "./SnoozeSheet.tsx";
+import { snoozeThread, unsnoozeThread } from "./snoozing.ts";
 import { useSeen } from "./seen.ts";
 import { ThreadBar } from "./ThreadBar.tsx";
 import { type Staged, type ThreadTarget, useWriter, wordsFailure } from "./writer.ts";
@@ -232,6 +235,8 @@ function ThreadPage({
   const [finishTo] = useFinishing();
   const unread = useAction();
   const archive = useAction();
+  const snooze = useAction();
+  const unsnoozing = useAction();
   const marking = useAction();
   // The draft, every part of which the server keeps: the composer's text and
   // detail; whether its Details box shows, which once opened, or once a change
@@ -376,6 +381,7 @@ function ThreadPage({
     show,
     archive,
     unread,
+    snooze,
     marking: markedFrom !== undefined,
     clearMarking: () => setMarkedFrom(undefined),
     archiveAndLeave: (through, onward) =>
@@ -755,6 +761,36 @@ function ThreadPage({
     agentRead: participants.find((each) => each.role === "requester")?.read_through ?? 0,
   };
 
+  // Snooze asks until when in its sheet, open while snoozeFrom holds the
+  // newest message the page showed as it opened, then snoozes the thread
+  // through that message and finishes it as Archive all does. A message the
+  // page loads while the sheet covers it was never seen, so the snooze is
+  // refused for it, as for any that arrived since; the page then shows them,
+  // and the head says why.
+  const [snoozeFrom, setSnoozeFrom] = useState<number>();
+  const snoozeUntil = async (seen: number, until: Date) => {
+    await ways.snoozeAndFinish(async (csrf) => {
+      try {
+        return await snoozeThread(target.id, seen, until, csrf);
+      } catch (failure) {
+        if (failure instanceof ApiFailure && failure.code === "stale") {
+          refresh();
+        }
+        throw failure;
+      }
+    });
+    if (stillOpen()) {
+      setSnoozeFrom(undefined);
+    }
+  };
+  // Unsnooze ends the snooze, and the page shows the thread as it then is.
+  const unsnooze = async () => {
+    const done = await unsnoozing.run((csrf) => unsnoozeThread(target.id, csrf));
+    if (done !== undefined) {
+      refresh();
+    }
+  };
+
   // Archive all, by its button or e: nothing while the page is leaving,
   // and while an ask is open to the operator, why it waits.
   const pressArchive = () => {
@@ -824,6 +860,13 @@ function ThreadPage({
             <SettledMark thread={thread} /> <Time value={thread.updated_at} />
           </p>
         )}
+        {thread.snoozed_until !== undefined && (
+          <SnoozedLine
+            until={thread.snoozed_until}
+            waiting={unsnoozing.pending || leaving}
+            unsnooze={() => void unsnooze()}
+          />
+        )}
         {asksOutcomeWords(thread) !== undefined && (
           <p className="muted thread-status">{asksOutcomeWords(thread)}</p>
         )}
@@ -854,6 +897,7 @@ function ThreadPage({
         {failedOnward !== undefined && <HeadFailure {...failedOnward} />}
         <HeadFailure action="Reading this thread" failure={reading.failure} />
         <HeadFailure action="Marking this thread read" failure={marking.failure} />
+        <HeadFailure action="Unsnoozing this thread" failure={unsnoozing.failure} />
         {exporting.notes}
       </header>
 
@@ -943,10 +987,22 @@ function ThreadPage({
         asksOpen={archiveWaits}
         openNeighbor={(direction) => void openNeighbor(direction)}
         finishTo={finishTo}
+        onSnooze={() => {
+          if (!leaving) {
+            setSnoozeFrom(hold.newest);
+          }
+        }}
         onArchive={pressArchive}
         whyAsked={archiveAsked}
         bar={bar}
       />
+      {snoozeFrom !== undefined && (
+        <SnoozeSheet
+          snooze={(until) => void snoozeUntil(snoozeFrom, until)}
+          pending={snooze.pending}
+          onClose={() => setSnoozeFrom(undefined)}
+        />
+      )}
       {drop.overlay}
       {exporting.printed}
     </article>

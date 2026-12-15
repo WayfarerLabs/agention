@@ -11,15 +11,19 @@ import { notifiedThreadId, shownAtOf } from "../service-worker/push-data.ts";
 // it would without this.
 
 // The part of a thread's state that says whether it still needs the operator.
-type ThreadState = Pick<ThreadSummary, "id" | "unread" | "settled_by">;
+type ThreadState = Pick<ThreadSummary, "id" | "unread" | "settled_by" | "snoozed_until">;
 
 // needsOperator says whether a thread still needs the operator: it holds a
 // message they have neither read nor archived, since unread counts no
-// archived message, and it is not Settled. The operator chose to have a
-// Settled thread's notifications close at once, its own settling's included;
-// the thread stays unread in the list for them to check.
+// archived message, and it is neither Settled nor snoozed. The operator chose
+// to have a Settled thread's notifications close at once, its own settling's
+// included; the thread stays unread in the list for them to check. A snoozed
+// thread's close as it is snoozed, which a device whose worker cannot close
+// never receives. Its wake's notification is never closed for the snooze: a
+// state asked for before the wake was asked before that notification showed,
+// so it stays, and one asked for after carries no snooze.
 const needsOperator = (thread: ThreadState): boolean =>
-  thread.unread > 0 && thread.settled_by === undefined;
+  thread.unread > 0 && thread.settled_by === undefined && thread.snoozed_until === undefined;
 
 // A notification this device shows of a thread named by its number, and when
 // the worker showed it. One an older worker showed, which keeps no time or

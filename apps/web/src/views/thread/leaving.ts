@@ -13,8 +13,8 @@ import type { ThreadTarget } from "./writer.ts";
 
 // The ways a thread's page leaves for another: Thread above and Thread below;
 // finishing the thread, which goes where finishing goes (finishing.ts), as
-// Archive all, Mark unread from here, and Archive through here on the latest
-// message do; and a send's way on as After sending says, moving on there or
+// Archive all, Snooze, Mark unread from here, and Archive through here on the
+// latest message do; and a send's way on as After sending says, moving on there or
 // staying, archiving the thread first when it says so. One rule holds for
 // them all: while a way on is under way, or a send that will archive the
 // thread or take the page somewhere is on its way, no other way on starts,
@@ -62,6 +62,7 @@ function goToNeighbor(
 
 // The actions on the thread whose failures a way on can meet.
 const archivingWords = "Archiving this thread";
+const snoozingWords = "Snoozing this thread";
 const findingWords = "Finding the thread to open";
 
 // How many times a way to the thread above or below asks for it, while the
@@ -101,9 +102,10 @@ interface Leaving {
   show: (seq: number) => void;
   // The thread's archive and unread marks, whose actions a mark from a
   // message shares; marking says the latest was one, whose failure is that
-  // message's to say.
+  // message's to say. The thread's snooze, whose action Snooze runs.
   archive: Action;
   unread: Action;
+  snooze: Action;
   marking: boolean;
   clearMarking: () => void;
   // Archives the thread through a message, as archive's action, and, once
@@ -134,6 +136,7 @@ export function useLeaving({
   show,
   archive,
   unread,
+  snooze,
   marking,
   clearMarking,
   archiveAndLeave,
@@ -158,7 +161,12 @@ export function useLeaving({
   const [showingFailure, setShowingFailure] = useState<unknown>();
   // The failure the thread's last load had when Archive all was chosen.
   const failedBefore = useRef<unknown>(undefined);
-  const moving = unread.pending || archive.pending || finding.pending || archivingAll !== undefined;
+  const moving =
+    unread.pending ||
+    archive.pending ||
+    snooze.pending ||
+    finding.pending ||
+    archivingAll !== undefined;
   // A send that will archive holds the page as one that will leave it does.
   const sendGoing = sendPending && (after.archive || after.moveOn);
   // moving and the choices as they stand now, not as this render saw them,
@@ -183,6 +191,7 @@ export function useLeaving({
     movingNow.current = true;
     finding.clear();
     archive.clear();
+    snooze.clear();
     setShowingFailure(undefined);
     return true;
   };
@@ -276,6 +285,17 @@ export function useLeaving({
       void find(direction, false, undefined);
     }
   };
+  // snoozeAndFinish snoozes the thread by change once start lets it, and, once
+  // that lands with the page still open, finishes it as Archive all does.
+  const snoozeAndFinish = async (change: (csrf: string | undefined) => Promise<unknown>) => {
+    if (!start(false)) {
+      return;
+    }
+    const done = await snooze.run(change);
+    if (done !== undefined && stillOpen()) {
+      finish(toNow.current);
+    }
+  };
   useEffect(() => {
     if (archivingAll === undefined) {
       return;
@@ -344,7 +364,9 @@ export function useLeaving({
       ? { action: findingWords, failure: finding.failure }
       : archiveFailure !== undefined
         ? { action: archivingWords, failure: archiveFailure }
-        : undefined;
+        : snooze.failure !== undefined
+          ? { action: snoozingWords, failure: snooze.failure }
+          : undefined;
   return {
     // Whether a way on holds the page, or a send that will archive the thread
     // or take the page somewhere is on its way.
@@ -353,6 +375,7 @@ export function useLeaving({
     // lands to find its own way on refused.
     moving,
     archiveAll,
+    snoozeAndFinish,
     openNeighbor,
     finish: () => finish(toNow.current),
     // Clears why the last way on failed, for a mark from a message that may

@@ -67,6 +67,9 @@ export const notificationsServerName = "Notifications";
 // The name of the server the settled threads tests start for themselves.
 export const settledServerName = "Settled";
 
+// The name of the server the snooze tests start for themselves.
+export const snoozeServerName = "Snooze";
+
 // The name of the server the thread number tests start for themselves.
 export const threadNumbersServerName = "Thread numbers";
 
@@ -271,6 +274,7 @@ export const test = base.extend<
     savedViewsServer: Agention;
     notificationsServer: Agention;
     settledServer: Agention;
+    snoozeServer: Agention;
     threadNumbersServer: Agention;
     bridgeVersionsServer: Agention;
     draftsServer: Agention;
@@ -302,6 +306,7 @@ export const test = base.extend<
   savedViewsServer: [serving(savedViewsServerName), { scope: "worker" }],
   notificationsServer: [serving(notificationsServerName, ["--api-docs"]), { scope: "worker" }],
   settledServer: [serving(settledServerName), { scope: "worker" }],
+  snoozeServer: [serving(snoozeServerName), { scope: "worker" }],
   threadNumbersServer: [serving(threadNumbersServerName), { scope: "worker" }],
   bridgeVersionsServer: [serving(bridgeVersionsServerName), { scope: "worker" }],
   draftsServer: [serving(draftsServerName), { scope: "worker" }],
