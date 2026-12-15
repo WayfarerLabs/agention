@@ -43,6 +43,7 @@ const recent = [
   "removePasskey",
   "saveVoiceSettings",
   "clearVoiceSettings",
+  "saveAuditSettings",
   "createApiKey",
   "revokeApiKey",
   "turnOnDevice",
@@ -108,7 +109,7 @@ describe("the rules", () => {
                 : operator,
       ]);
     }
-    expect(Object.keys(rules.general)).toHaveLength(73);
+    expect(Object.keys(rules.general)).toHaveLength(75);
     for (const [name, rule] of Object.entries(rules.web)) {
       expect([name, rule]).toEqual([name, recent.includes(name) ? recentBrowser : browser]);
     }

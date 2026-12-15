@@ -499,6 +499,13 @@ const declarations: Record<string, Driver[]> = {
   clearVoiceSettings: [
     async () => ({ call: ["POST", "/settings/voice/clear"], events: ["clearVoiceSettings"] }),
   ],
+  // Lengthening the database's window, which needs no sink.
+  saveAuditSettings: [
+    async () => ({
+      call: ["POST", "/audit/settings", { retention_days: 400 }],
+      events: ["setAuditSettings"],
+    }),
+  ],
   // Transcribing keeps nothing and records nothing.
   transcribe: [
     async ({ harness }) => {

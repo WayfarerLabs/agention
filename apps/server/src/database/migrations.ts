@@ -1154,4 +1154,25 @@ export const migrations: readonly string[] = [
   ALTER TABLE audit_sinks ADD COLUMN refused_seq INTEGER CHECK (refused_seq IS NULL
     OR (error_class IS 'refused' AND refused_seq >= delivered_seq));
   `,
+  `
+  -- The audit log's settings, in one row made by the first save in Settings
+  -- that changes them, or by the prune recording the warning, and kept from
+  -- then on. retention_days is how many days the database keeps events, 0
+  -- keeping them forever; null until saved, or once cleared, which leaves the
+  -- default in effect. agention serve's own --audit-retention-days, when
+  -- given, wins over it. warning_since is when the prune first found standing
+  -- the warning of removing events no sink holds, in milliseconds since the
+  -- epoch. warning_retention_days is the window it stood under; both are
+  -- null while it does not stand. With no sink's cursor, the prune removes
+  -- nothing until the warning has stood for 5 days under the window in
+  -- effect.
+  CREATE TABLE audit_settings (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    retention_days INTEGER CHECK (retention_days IS NULL OR retention_days BETWEEN 0 AND 36500),
+    warning_since INTEGER,
+    warning_retention_days INTEGER
+      CHECK (warning_retention_days IS NULL OR warning_retention_days BETWEEN 1 AND 36500),
+    CHECK ((warning_since IS NULL) = (warning_retention_days IS NULL))
+  ) STRICT;
+  `,
 ];

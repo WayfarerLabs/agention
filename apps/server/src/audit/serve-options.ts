@@ -1,12 +1,17 @@
-import { quoted } from "@wayfarerlabs/agention-api";
+import {
+  auditKeepDays,
+  auditRetentionDays,
+  otlpHeadersVariable,
+  quoted,
+} from "@wayfarerlabs/agention-api";
 import { PrivateFileError } from "@wayfarerlabs/agention-private-files";
 import { execFileSync } from "node:child_process";
 import { UsageError, wholeNumberFlag } from "../cli-flags.ts";
 import { privateFileRefusal } from "../database/database-file.ts";
 import { checkBaseUrl } from "../transcription/base-url.ts";
 import type { Sink } from "./dispatcher.ts";
-import { defaultRetentionDays, maxRetentionDays } from "./retention.ts";
-import { defaultKeepDays, FileSink, maxKeepDays } from "./sinks/file.ts";
+import { type GivenWindows, keepInEffect } from "./settings.ts";
+import { FileSink } from "./sinks/file.ts";
 import { fetchBadPorts, OtlpSink, readOtlpHeaders } from "./sinks/otlp.ts";
 import { type LineStream, stdoutSink } from "./sinks/stdout.ts";
 
@@ -19,7 +24,9 @@ export type StandardOutput = LineStream & {
   on?(event: "error", listener: (error: Error) => void): unknown;
 };
 
-// The audit log's sinks and retention, as agention serve's options give them.
+// The audit log's sinks and retention, as agention serve's options give them:
+// each window as given, or undefined when its option was not, so the value
+// saved in Settings or the default is in effect (auditSettingsInEffect).
 export interface AuditOptions {
   stdout: boolean;
   file:
@@ -27,17 +34,18 @@ export interface AuditOptions {
         directory: string;
         gid: number | undefined;
         groupName: string | undefined;
-        keepDays: number;
+        keepDays: number | undefined;
       }
     | undefined;
   otlp: { url: string; headers: ReadonlyMap<string, string> } | undefined;
-  retentionDays: number;
+  retentionDays: number | undefined;
 }
 
-// The environment variable holding the OTLP sink's headers, such as a
-// vendor's key, which never come from an option, so they never show in a
-// process listing.
-export const otlpHeadersVariable = "AGENTION_AUDIT_OTLP_HEADERS";
+// givenWindows is the windows the options give, for every reader of what is
+// in effect.
+export function givenWindows(options: AuditOptions): GivenWindows {
+  return { retentionDays: options.retentionDays, keepDays: options.file?.keepDays };
+}
 
 // auditFlags reads the audit log's options: a sink of each kind given, and
 // the retention; and the OTLP sink's headers from the environment, when the
@@ -63,12 +71,12 @@ export function auditFlags(
     }
   }
   const keepDays = wholeNumberFlag("--audit-keep-days", flags["audit-keep-days"], {
-    min: 1,
-    max: maxKeepDays,
+    min: 0,
+    max: auditKeepDays.max,
   });
   const retentionDays = wholeNumberFlag("--audit-retention-days", flags["audit-retention-days"], {
     min: 0,
-    max: maxRetentionDays,
+    max: auditRetentionDays.max,
   });
   return {
     stdout: flags["audit-stdout"],
@@ -79,10 +87,10 @@ export function auditFlags(
             directory,
             gid: readingGroupFlag(flags["audit-group"]),
             groupName: flags["audit-group"],
-            keepDays: keepDays ?? defaultKeepDays,
+            keepDays,
           },
     otlp: otlpFlag(flags["audit-otlp"], environment[otlpHeadersVariable]),
-    retentionDays: retentionDays ?? defaultRetentionDays,
+    retentionDays,
   };
 }
 
@@ -158,9 +166,10 @@ function readingGroupFlag(name: string | undefined): number | undefined {
 }
 
 // openSinks opens the audit log's sinks the options configure, or answers
-// why the file sink's directory or file is refused. The stdout sink answers
-// by its writes' callbacks, so an error standard output reports otherwise,
-// as a closed pipe does, is heard and left to them.
+// why the file sink's directory or file is refused. The file sink keeps the
+// renamed files --audit-keep-days gives, else every one. The stdout sink
+// answers by its writes' callbacks, so an error standard output reports
+// otherwise, as a closed pipe does, is heard and left to them.
 export function openSinks(options: AuditOptions, stdout: StandardOutput): Sink[] | string {
   const sinks: Sink[] = [];
   if (options.stdout) {
@@ -168,7 +177,8 @@ export function openSinks(options: AuditOptions, stdout: StandardOutput): Sink[]
     sinks.push(stdoutSink(stdout));
   }
   if (options.file !== undefined) {
-    const { directory, gid, groupName, keepDays } = options.file;
+    const { directory, gid, groupName } = options.file;
+    const keepDays = keepInEffect(givenWindows(options)).value;
     try {
       sinks.push(FileSink.open({ directory, gid, keepDays, clock: Date.now }));
     } catch (error) {

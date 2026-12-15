@@ -1,6 +1,6 @@
 # Audit log: Functional Requirements
 
-<!-- cspell:ignore resends -->
+<!-- cspell:ignore resends dismissable -->
 
 - Status: Accepted by the operator on 2026-11-25, with the rulings recorded under
   [Operator rulings](#operator-rulings-2026-11-24-onward).
@@ -147,8 +147,10 @@ already holds later events can tell a restore's rollback for what it is: new eve
 numbers it has received, under new identifiers.
 
 **R8. Retention.** Events older than the retention period are removed, oldest first, and only once
-every destination has received them; with no destination configured, by age alone. The period is 365
-days by default, set by a `serve` option, with a value that keeps events forever.
+every destination has received them; with no destination configured, by age alone, and never until a
+warning that they will be removed has shown for 5 days. The period is 30 days by default, set by a
+`serve` option or, where no option sets it, in Settings, with a value that keeps events forever.
+Settings asks before shortening it while no destination is configured, naming what it would delete.
 
 **R9. Tamper evidence.** The evidence that holds against someone who controls the server is the copy
 that has already left it: an event delivered to a destination cannot be edited or removed from the
@@ -317,9 +319,110 @@ The operator picked "A skip command (Recommended)", whose option read:
 > message names the command when the refused batch is a single event. Cost: A small command and a
 > test. Nothing is skipped without you choosing to.
 
+**2026-12-09, on which defaults change so the sinks hold the full record.** Answered in Agention,
+thread 512 (message 14), on 2026-12-09. The question, ask 4: "Which audit defaults should change so
+the sinks, not the database, hold the full record?" Its options:
+
+- "All three" (Database 30 days, files keep everything, file sink on by default);
+- "Retention only" (Database 30 days and files keep everything, but the file sink stays opt-in);
+- "None" (Leave the defaults; the viewer's note just points at the sinks).
+
+The operator picked "Retention only", with the note, verbatim:
+
+> Yeah, put this under settings.
+>
+> And maybe for bonus points, have a one-time, dismissable warning when the server is within 5 days
+> of deleting audit events. This should direct the user to settings to set up a sink.
+
+**2026-12-12, on what "under settings" covers.** Answered in Agention on 2026-12-12, local time
+(thread 512, message 27, 2026-12-13T05:12Z). The question, ask 7: "What should 'put this under
+settings' cover for the audit log?" The operator picked "Set up sinks in Settings too", whose
+description read: "Also the file dir and OTLP endpoint and token from the browser; the token moves
+into the database."
+
+**2026-12-12, on how an upgraded server meets the 30-day default.** Answered in Agention on
+2026-12-12, local time (thread 512, message 27, 2026-12-13T05:12Z). The question, ask 8: "When the
+database default drops to 30 days, how should an upgraded server treat older history?" The operator
+picked "Never delete without 5 days' warning", whose description read: "The prune waits until the
+warning has been up 5 days; on upgrade it appears at once." Its detail (message 16) set the option
+out:
+
+> **Never delete without 5 days' warning (recommended).** This extends your warning into a rule the
+> server enforces: it never deletes audit events no sink holds until the warning has been up for 5
+> days. On an upgrade, the warning appears at once, and the prune waits 5 days. In steady state, it
+> shows once as the oldest events near 30 days, then pruning proceeds normally. The warning shows
+> only while no sink is configured, since a sink holds a copy of everything pruned.
+
 **2026-12-12, on narrowing a refused batch to the event refused.** Answered in Agention on
 2026-12-12, local time (thread 512, message 27, 2026-12-13T05:12Z). The question, ask 10: "Should a
 400 or 422 on several audit events halve the batch, as a 413 does, so the bad event is isolated and
 skip-event can reach it?" The operator picked "Halve on a 400 too", whose description read:
 "Isolates the bad event so skip-event works after restarts; about 7 extra requests per 100 events on
 a real 400."
+
+**2026-12-12, on shortening a window from Settings.** Answered in Agention on 2026-12-12, local time
+(thread 512, message 27, 2026-12-13T05:12Z). The question, ask 16: "Shortening an audit retention
+window from Settings can delete events held nowhere else. How should the server handle it?" The
+operator picked "Confirm only", whose description read: "The browser asks first and names what goes;
+doesn't stop a stolen session."
+
+**2026-12-12, on where a dismissal of the retention warning holds.** Answered in Agention on
+2026-12-12, local time (thread 512, message 27, 2026-12-13T05:12Z). The question, ask 17: "Where
+should dismissing the audit retention warning hold?" The operator picked "This browser", whose
+description read: "Shows once per device, and again if the window changes; no server write.
+(Recommended)"
+
+**2026-12-12, accepting amended wording of R8.** Answered in Agention on 2026-12-12, local time
+(thread 512, message 27, 2026-12-13T05:12Z). The question, ask 19: "Accept the amended R8 wording in
+the detail, so Settings may set the audit database's retention window?" The operator picked "Accept
+as proposed", whose description read: "The sentence as written in the detail." The detail (message
+25):
+
+> R8's last sentence today: "The period is 365 days by default, set by a `serve` option, with a
+> value that keeps events forever."
+>
+> Proposed: "The period is 365 days by default, set by a `serve` option or, where no option sets it,
+> in Settings, with a value that keeps events forever. Settings never shortens it while no
+> destination is configured."
+
+**2026-12-14, keeping sinks where the server starts.** Answered in Agention on 2026-12-14 (thread
+512, message 34, 2026-12-14T12:32Z). The operator wrote, at message 32:
+
+> Honestly, I feel like we've overcomplicated this. The trust model is much cleaner if the sync is
+> just configured at the cli, right? Perhaps we just show what's going on in settings and direct
+> them to do things that way?
+>
+> What do you think?
+
+The question, ask 30: "Ask 30. Drop P5: sinks stay configured only where the server starts, and
+Settings shows their state and the serve options to set one up, as #335 does?" The operator picked
+"Yes, drop P5", whose description read: "R12 and R16 stay as accepted; your answers to asks 21 to 23
+fall away." This replaces the answer to ask 7 above.
+
+**2026-12-14, on R8 as a whole.** Answered in Agention on 2026-12-14 (thread 512, message 37,
+2026-12-14T13:20Z). The question, ask 29: "Ask 29. Accept R8 as proposed in the detail (30 days by
+default, 5 days' warning before deleting with no sink), ending with which sentence on shortening
+with no sink?" The operator picked "Confirm only", whose description read: "Settings asks before
+shortening with no sink, naming what it would delete. A stolen session could still shorten it." The
+detail (message 31), under "Ask 29: R8 as a whole":
+
+> R8 today: "Events older than the retention period are removed, oldest first, and only once every
+> destination has received them; with no destination configured, by age alone. The period is 365
+> days by default, set by a `serve` option, with a value that keeps events forever."
+>
+> Proposed, carrying ask 8 and ask 19's Settings clause:
+>
+> > Events older than the retention period are removed, oldest first, and only once every
+> > destination has received them; with no destination configured, by age alone, and never until a
+> > warning that they will be removed has shown for 5 days. The period is 30 days by default, set by
+> > a `serve` option or, where no option sets it, in Settings, with a value that keeps events
+> > forever. **[last sentence, by your pick]**
+>
+> - **Confirm only (ask 16's pick):** "Settings asks before shortening it while no destination is
+>   configured, naming what it would delete." The cost ask 16 named: a stolen session could still
+>   shorten it.
+> - **Refuse (ask 19's accepted wording, what #335 builds now):** "Settings never shortens it while
+>   no destination is configured." With no sink set up, only a `serve` option can shorten the
+>   window.
+
+R8 carries the wording accepted here. This replaces the wording accepted in ask 19 above.

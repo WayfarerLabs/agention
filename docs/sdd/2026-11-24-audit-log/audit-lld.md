@@ -246,6 +246,7 @@ used: older consumers know `entity` and `data`.
 | saved view     | `saved_view:<id>`           | the view's name                               |
 | push device    | `push_device:<id>`          | the label its browser reported                |
 | voice settings | `voice_settings`            | none                                          |
+| audit settings | `audit_settings`            | none                                          |
 | audit sink     | `audit_sink:<kind>`         | the kind                                      |
 | API key        | `api_key:<id>`              | the key's name                                |
 | passkey        | `passkey:<id>`              | the passkey's name                            |
@@ -704,7 +705,8 @@ The migration above was run against the ten migrations at ef3439fc in Node's `no
 
 ### Retention
 
-`--audit-retention-days N` (365 by default, 0 for forever). At start and with each upload sweep
+`--audit-retention-days N` (30 by default, 0 for forever; the 5 days' wait with no sink is in the
+[retention design](retention-lld.md)). At start and with each upload sweep
 (`S/store/file-sweep.ts:57-85`), in transactions of at most 1,000 deletions each:
 
 ```sql
@@ -937,8 +939,8 @@ and the operator guide's options table (`docs/operator-guide.md:110-120`) listin
 | `--audit-stdout`           | off     | Write each event to standard output as a JSON line; `agention serve` writes nothing else there                                                                 |
 | `--audit-dir DIR`          | none    | Write events to `DIR/audit.jsonl`, rotated daily at UTC midnight to `audit-YYYY-MM-DD.jsonl`; `DIR` is made 0700, or refused if any other user has access      |
 | `--audit-group NAME`       | none    | Make `DIR` 0750 and its files 0640 in group `NAME`, for a collector running as its own user; needs `--audit-dir`, a group that exists, and a server user in it |
-| `--audit-keep-days N`      | 30      | Keep the newest `N` rotated files, 1 to 3,650; needs `--audit-dir`                                                                                             |
-| `--audit-retention-days N` | 365     | Remove events older than `N` days once every sink has them, 1 to 36,500, or 0 to keep them forever                                                             |
+| `--audit-keep-days N`      | 0       | Keep the newest `N` rotated files, 1 to 3,650, or 0 to keep every file; needs `--audit-dir`                                                                    |
+| `--audit-retention-days N` | 30      | Remove events older than `N` days once every sink has them, 1 to 36,500, or 0 to keep them forever                                                             |
 
 - Numbers are whole numbers in range, read as `--quiet-minutes` is (`S/cli.ts:235-246`); anything
   else is a usage error.

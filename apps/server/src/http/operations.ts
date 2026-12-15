@@ -4,6 +4,7 @@ import type { ApiSchema } from "@wayfarerlabs/agention-api/json-schemas";
 import type { Context, Hono } from "hono";
 import { refusedActivity, type SinkKind } from "../audit/actions.ts";
 import type { FailureRecorder } from "../audit/record.ts";
+import type { GivenWindows } from "../audit/settings.ts";
 import { ApiError } from "../errors.ts";
 import { holds, type Identity, scopeRefused } from "../identity.ts";
 import { admitCall } from "../policy.ts";
@@ -105,13 +106,15 @@ export interface OperationInput<P, Q, B> {
 
 // The server's configuration the operations read, beside the store: the voice
 // settings its environment supplies, the transcription provider's client, its
-// push public key, base64url, which a browser subscribes with, and the kinds
-// of the audit sinks it delivers to.
+// push public key, base64url, which a browser subscribes with, the kinds of
+// the audit sinks it delivers to, and the audit log's windows its options
+// gave.
 export interface Services {
   voiceEnvironment: VoiceEnvironment;
   transcription: TranscriptionProvider;
   pushPublicKey: string;
   auditSinks: readonly SinkKind[];
+  auditWindows: GivenWindows;
 }
 
 // What an answer to a request stating a version of the general API older than

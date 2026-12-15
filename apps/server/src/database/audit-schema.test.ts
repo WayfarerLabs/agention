@@ -1,3 +1,4 @@
+import { auditRetentionDays } from "@wayfarerlabs/agention-api";
 import { chmodSync } from "node:fs";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -330,6 +331,41 @@ describe("audit sinks", () => {
     ).toThrow(/forward/);
     insert(1);
     expect(() => remove(1)).toThrow(/every sink has it/);
+  });
+});
+
+describe("audit settings", () => {
+  const save = (retentionDays: number | null) =>
+    database
+      .prepare(
+        `INSERT INTO audit_settings (id, retention_days) VALUES (1, ?)
+         ON CONFLICT (id) DO UPDATE SET retention_days = excluded.retention_days`,
+      )
+      .run(retentionDays);
+
+  it("keep the database's window within its bounds, in one row", () => {
+    save(auditRetentionDays.max);
+    save(0);
+    save(null);
+    expect(() => save(auditRetentionDays.max + 1)).toThrow(/CHECK/);
+    expect(() => save(-1)).toThrow(/CHECK/);
+    expect(() =>
+      database.prepare("INSERT INTO audit_settings (id, retention_days) VALUES (2, 1)").run(),
+    ).toThrow(/CHECK/);
+  });
+
+  it("keep the warning's time and window together, the window within its bounds", () => {
+    const note = (since: number | null, retentionDays: number | null) =>
+      database
+        .prepare("UPDATE audit_settings SET warning_since = ?, warning_retention_days = ?")
+        .run(since, retentionDays);
+    save(null);
+    note(1, 30);
+    note(null, null);
+    expect(() => note(1, null)).toThrow(/CHECK/);
+    expect(() => note(null, 30)).toThrow(/CHECK/);
+    expect(() => note(1, 0)).toThrow(/CHECK/);
+    expect(() => note(1, auditRetentionDays.max + 1)).toThrow(/CHECK/);
   });
 });
 

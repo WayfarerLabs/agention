@@ -208,7 +208,7 @@ agent's signed request are refused; gates and CI pass, and P2 ships in a release
       its collector recipes for syslog, GELF, and Loki; SECURITY.md's outbound rules; the
       architecture document; the development contract's optional integrations (a log collector or
       SIEM the operator runs); the live testing guide's collector check. (#318)
-- [ ] Settings' audit log as a table, and as a convenience over the database's recent events
+- [x] Settings' audit log as a table, and as a convenience over the database's recent events
       (operator rulings, 2026-12-09): a row to each event, its action the row's header and
       disclosure button, its opened row spanning the columns, the Credential column giving way below
       a 30rem container; Recent activity as the same table without it; a record note first, saying
@@ -216,7 +216,7 @@ agent's signed request are refused; gates and CI pass, and P2 ships in a release
       copies to consult for anything older and for evidence, each holding only what its destination
       accepted and still keeps, or that none does. Done when it merges, as its own pull request
       stacked on #318. (#328)
-- [ ] `agention audit skip-event --data DIR KIND` (operator ruling, 2026-12-09): a sink paused by a
+- [x] `agention audit skip-event --data DIR KIND` (operator ruling, 2026-12-09): a sink paused by a
       refusal of a single event moved past that one event, which the pause keeps in
       `audit_sinks.refused_seq` (a migration of its own), in one transaction with the `skipEvent`
       event naming the sink and the event; every other state (not paused or no cursor, a refusal
@@ -233,11 +233,160 @@ agent's signed request are refused; gates and CI pass, and P2 ships in a release
       later batches at full size while a `413` keeps its smaller size, and a `401`, `403`, or `404`
       never halving nor naming an event. Collateral: the operator guide's OTLP section and commands,
       `--help`, the architecture document, SECURITY.md, the live testing guide, and review check
-      A20. Done when it merges, stacked on #328.
+      A20. Done when it merges, stacked on #328. (#331)
 
 **Done when:** on a live instance, an API key's writes reach a local OpenTelemetry Collector; with
 the collector stopped, the lag appears on stderr, and once it restarts every event arrives, none
 lost; gates and CI pass, and P3 ships in a release.
+
+## P4: retention under Settings
+
+From the operator's ruling of 2026-12-09 on which defaults change (FRD rulings, "Retention only"),
+and the operator's answers in Agention thread 512 (FRD rulings): ask 7, as replaced on 2026-12-14 by
+sinks kept where the server starts; ask 8's 5 days' warning; ask 16's "Confirm only"; ask 17's "This
+browser"; and ask 29, accepting R8 as a whole, with Settings asking before shortening the database's
+window while no destination is configured, naming what it would delete. P4 builds them, as
+[`retention-lld.md`](retention-lld.md) "The requirements this changes" sets out.
+
+Design:
+
+- [x] [`retention-lld.md`](retention-lld.md): the two windows and where each comes from, the files
+      keeping every file by default and their keep staying an option, the two operations and when a
+      save may shorten the database's window, applying a change while the server runs, sink setup in
+      Settings, the warning and its dismissal in each browser, the 5 days' wait (ask 8), and a
+      shortening with no sink asked first and saved once confirmed (asks 16 and 29); reviewed, its
+      decisions other than the operator's asks ruled by the lead. (#335)
+- [x] The operator accepts amended wording of FRD R8 (the database's retention set by a `serve`
+      option or saved in Settings, the option winning; 30 days by default; nothing removed with no
+      destination until the warning has shown for 5 days; and Settings asking before shortening it
+      with no destination, naming what it would delete), ask 29 of thread 512, which the lead
+      records in the FRD. R16 needs no amendment: the file sink's keep stays an option, so no
+      browser changes a sink. Done when the FRD carries the amended wording. (#335)
+
+Server:
+
+- [x] The windows' bounds and defaults in `packages/api`, which `serve`'s options and Settings'
+      input both read; `--audit-keep-days` accepting 0, keeping every file, and left out keeping
+      every file, with `#prune` guarded so that 0 removes none; `serve`'s two options carried as
+      given, without their defaults. Tests: each option's bounds from the shared constants, an
+      option given or not, and 0 removing no renamed file. Collateral: the usage text in
+      `apps/server/src/cli.ts`. Done when `--audit-retention-days` and the input schema accept
+      exactly the same values, and 0 keeps every file. (#335)
+- [x] P4's migration: `audit_settings`, its `retention_days` with its `CHECK`; its frozen hash.
+      Tests: the hash, and the `CHECK` refusing a value beyond its bounds. Done when the migration
+      tests pass. (#335)
+- [x] `auditSettingsInEffect` (the option, else the saved value, else the default, and for the
+      files' keep the option, else the default) and `Services.auditWindows`; the prune reading the
+      window in each batch's transaction, its cutoff unchanged, and the file sink its keep from the
+      option, else the default, at start. Tests: the order of the sources; a save, then a sweep
+      pass, removing what falls past the new window with no restart. Collateral:
+      `docs/architecture.md` "Audit log" and the sweep; review check A20. Done when no reader holds
+      the database's window of its own. (#335)
+- [x] `readAuditSettings` and `saveAuditSettings` in the general list, with their policy entries
+      (`operator` and `recentBrowser`) and the schemas in `packages/api`; a window its option sets
+      refused; lengthening always saved, and shortening saved while a configured sink has its
+      cursor, and otherwise only with `confirm_removal`, refused without it as `invalid_input` on
+      `confirm_removal` with `would_remove`, the count `removableEvents` gives by the prune's rule;
+      the input naming the database's window and the confirmation alone, not strict, like every
+      other input; the row kept once made; `setAuditSettings` recorded only for a change. Tests:
+      saving, clearing, and refusing the window, and a `keep_days` ignored; each case of shortening,
+      refused unconfirmed with its count and saved once confirmed; the count matching what a pass
+      removes; a confirmed shortening with no sink waiting the warning's 5 days under it; the policy
+      over a recent sign-in, an older one, a key, and a signed request; the coverage test's driver,
+      the event validating against the class schemas; the grantable scopes unchanged. Collateral:
+      the regenerated `docs/api/openapi.json`, `docs/operator-api.md`, and `settings:write`'s
+      description in `packages/api/src/scopes.ts`. Done when those tests pass and the coverage test
+      drives the save. (#335)
+- [x] The warning: `auditWarning` beside `auditSettingsInEffect` in
+      `apps/server/src/audit/settings.ts`, standing with no cursor, a retention not 0, and the
+      oldest event due within 5 days, and warning only of the database's removals (the lead's
+      decision). Tests: at each edge of its conditions on a fake clock, a prune pass over the same
+      log removing the oldest event exactly when the warning says it is due, and nothing where no
+      warning stands. Done when those edge tests pass. (#335)
+- [x] `auditSinkSetup` in `packages/api`: each kind's text to add to `agention serve`, with
+      `auditGroupSetup` beside it and `otlpHeadersVariable` moved there. Tests: every option the
+      text names, and `auditGroupSetup`'s, is one of `agention serve`'s option declarations, checked
+      by name rather than by parsing its example argument. Done when the web UI renders setup from
+      it and its own two paragraphs. (#335)
+- [x] The general API's version: P4 joins version 12 if it merges before a release serves 12, or
+      else is version 13 with `oldest` 10, under CONTRIBUTING "The general API". Done when the pull
+      request states which, read from the releases at merge. (#335)
+
+Web UI:
+
+- [x] Settings, Audit log: the record note naming the window in effect and the warning while it
+      stands; Retention, the database's window with its source, read-only under an option, Use the
+      default, a shortening the server refuses unconfirmed asked first, naming its count, with
+      Shorten retention and Cancel, focus moving into the question and back, the server's other
+      refusals shown at the field, and the recent sign-in offer, and the files' keep read-only with
+      its source and how to change it; Delivery listing every kind, with what to add to
+      `agention serve` for each not set up. Tests: unit tests of each source, the question confirmed
+      and cancelled, from Save and from Use the default, with its focus, the refusal, the files'
+      keep read-only, and each kind's setup; a browser test saving a window and finding its event.
+      Collateral: `docs/web-ui.md` "Settings". Done when its unit and browser tests pass, at a
+      phone's width too. (#335)
+- [x] The warning above every signed-in view, in the page's flow, with Set up a sink and Dismiss,
+      the dismissal kept in this browser's storage through `apps/web/src/storage.ts` under the
+      window it was dismissed under (ask 17, "This browser"). Tests: shown, dismissed, shown again
+      under another window, shown where storage is refused; a browser test at a phone's width
+      finding it above the thread list without covering it. Collateral: `docs/web-ui.md`. Done when
+      its unit and browser tests pass. (#335)
+
+Collateral:
+
+- [x] The operator guide's options tables and "Audit log" (setting the database's window in
+      Settings, its option winning, shortening it with no sink once confirmed and after the 5 days'
+      warning, the files' keep an option alone, a shorter window outliving a sink forgotten later,
+      the warning and its dismissal in each browser, files kept by default and the disk that costs,
+      and the upgrade note), and the guide's and `agention audit forget-sink --help`'s `forget-sink`
+      text; SECURITY.md "Audit log": "Who reads it" (what a key holding `audit:read` now reads: both
+      windows and their sources, the oldest event's time, the warning's state, and the values in
+      `setAuditSettings`) and the shortening rule, with what a stolen recent session can do; review
+      check A20 (reading the log is three general operations under `audit:read`, and the database's
+      window read only through `auditSettingsInEffect`, its "no API key, agent or browser can change
+      one" standing); `docs/architecture.md` "Audit tables"; `docs/live-testing.md` (the warning on
+      a disposable local instance, and saving a window). Done when each states P4's behavior and
+      nothing points into this directory. (#335)
+- [x] A new ADR, written once the operator had accepted the amended R8 (ask 29): the window's rule
+      (the option wins over Settings, which wins over the default), shortening with no sink once
+      confirmed, the files' keep staying an option, as ADR 0006 has it, and the default of 30 days
+      with no event removed with no sink until the warning has stood for 5 days, which supersede ADR
+      0006's 365 days by age alone, ADR 0006 marked as superseded in part; with SECURITY.md saying
+      where the database's window comes from. Done when it is accepted with the amended FRD. (#335)
+
+The 30-day default (ask 8, "Never delete without 5 days' warning"):
+
+- [x] The database's default of 30 days and the 5 days' wait: `auditRetentionDays.default` 30;
+      `audit_settings.warning_since` and `warning_retention_days` in P4's migration, with their
+      `CHECK`s and its frozen hash, written by the prune's `noteWarning`, which records the warning
+      when it first finds it standing under the window in effect and clears it once it stops, and
+      cleared by a save that changes the window or a cursor opened or forgotten; with no cursor, the
+      prune removing nothing until the later of the oldest event's due time and 5 days after the
+      record, which `deletes_at` answers. Tests: history past the default warned of at once and
+      removed 5 days after the first pass, not before; a window of 1 day waiting 5 days; a shorter
+      window waiting 5 days again; a warning stopped by a cursor and standing again once it is
+      forgotten waiting 5 days again; a pass removing the last event due, then a restart once the
+      next one's warning stands, waiting 5 days from the restart; the read answering the wait
+      without writing the record; the record's `CHECK`s; `forget-sink` of the last cursor naming the
+      window that applies, the default included, unless it is 0. Done when those tests pass and each
+      fails without the code it covers. (#335)
+- [x] Its collateral: the operator guide's options tables, Retention, and Upgrading (the default and
+      what an upgraded server with and without a sink does); `serve --help`, `forget-sink`'s help
+      and its message; SECURITY.md "Audit log"; `docs/architecture.md`; `docs/operator-api.md` and
+      the regenerated `docs/api/openapi.json`; `docs/web-ui.md`; `docs/live-testing.md`; and review
+      check A20. Done when each states the 30-day default and the wait, and none states 365 as the
+      default. (#335)
+
+**Done when:** on a disposable local instance (the development contract's test bed of a loopback run
+with temporary state, never one where the operator has enrolled a passkey), started with no sink and
+`--audit-retention-days 3`, the warning shows above every view at once, naming a date about 5 days
+after the start, and Settings shows the window as set by the option; Dismiss hides it in that
+browser while another browser still shows it; started again without the option, Settings saves a
+longer window after a recent sign-in, recording `setAuditSettings`, and asks before saving one of 3
+days, naming how many events it would remove, saving it once confirmed, with the warning naming a
+date 5 days after the save; started again with `--audit-stdout`, Settings saves a shorter one
+without asking and the warning is gone; gates and CI pass, the FRD carries the amended R8, and P4
+ships in a release.
 
 ## Closeout
 

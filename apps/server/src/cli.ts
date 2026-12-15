@@ -1,15 +1,28 @@
 // esbuild copies this import into the bundle, so a built server carries the
 // version it was built at.
 import packageJson from "../package.json" with { type: "json" };
-import { canonicalOrigin, name, quoted, refusedSinkFix } from "@wayfarerlabs/agention-api";
+import {
+  auditRetentionDays,
+  canonicalOrigin,
+  name,
+  quoted,
+  refusedSinkFix,
+} from "@wayfarerlabs/agention-api";
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs, type ParseArgsConfig } from "node:util";
 import type { SinkKind } from "./audit/actions.ts";
-import { forgetSink, sinkKinds, SkipEventError, skipEvent } from "./audit/cursors.ts";
+import {
+  forgetSink,
+  holdsAnyCursor,
+  sinkKinds,
+  SkipEventError,
+  skipEvent,
+} from "./audit/cursors.ts";
 import { AuditDispatcher } from "./audit/dispatcher.ts";
-import { auditFlags, openSinks } from "./audit/serve-options.ts";
+import { auditFlags, givenWindows, openSinks } from "./audit/serve-options.ts";
+import { savedRetentionDays } from "./audit/settings.ts";
 import { issuePasskeyLink, passkeyLinkLifetime } from "./auth/passkey-links.ts";
 import { UsageError, wholeNumberFlag } from "./cli-flags.ts";
 import { BackupError, backupDatabase } from "./database/backup.ts";
@@ -74,8 +87,8 @@ Options:
   --audit-group NAME        Make DIR 0750 and its files 0640 in group NAME, for
                             a collector that runs as its own user; needs
                             --audit-dir, and this user in the group
-  --audit-keep-days N       The renamed audit files to keep, 1 to 3650
-                            (default 30); needs --audit-dir
+  --audit-keep-days N       The renamed audit files to keep, 1 to 3650, or 0
+                            to keep every one (default 0); needs --audit-dir
   --audit-otlp URL          Send audit events as OTLP/HTTP JSON to URL, the
                             full logs URL, such as a collector's
                             https://otel.example:4318/v1/logs; plain http only
@@ -83,7 +96,9 @@ Options:
                             network; secrets go in the headers, never the URL
   --audit-retention-days N  Days, 1 to 36500, after which an audit event every
                             sink has received is removed, or 0 to keep events
-                            forever (default 365)
+                            forever; with no sink, only once the web UI has
+                            warned of it for 5 days. Left out, the value saved
+                            in Settings, else 30
   -h, --help                Print this help
 
 Environment, read once at start, each optional; each supplies one field of
@@ -151,6 +166,13 @@ serve stops being given its option, and keeps every event it has not
 delivered from retention, so run this for a sink that is gone for good. A
 sink still configured starts again from the oldest event kept at the next
 start of agention serve. It works whether or not the server is running.
+
+Once the last cursor is forgotten, the retention window saved in Settings,
+or else the default of 30 days, removes events past it that no sink
+received, once the web UI has warned of them for 5 days, unless agention
+serve is given --audit-retention-days; forget-sink then says so on standard
+error, unless the window is 0. To keep them longer, lengthen the window in
+Settings or set up a sink before forgetting the last one.
 
 Options:
   --data DIR  The server's data directory
@@ -359,28 +381,32 @@ async function version(args: string[], io: Io): Promise<number> {
   return exitOK;
 }
 
+// agention serve's options, as it parses them.
+export const serveOptions = {
+  data: { type: "string" },
+  origin: { type: "string" },
+  listen: { type: "string", default: "127.0.0.1:8080" },
+  "tls-cert": { type: "string" },
+  "tls-key": { type: "string" },
+  "allow-plain-http": { type: "boolean", default: false },
+  "quiet-minutes": { type: "string" },
+  name: { type: "string" },
+  "api-docs": { type: "boolean", default: false },
+  "audit-stdout": { type: "boolean", default: false },
+  "audit-dir": { type: "string" },
+  "audit-group": { type: "string" },
+  "audit-keep-days": { type: "string" },
+  "audit-otlp": { type: "string" },
+  "audit-retention-days": { type: "string" },
+} as const satisfies NonNullable<ParseArgsConfig["options"]>;
+
 async function serve(args: string[], io: Io): Promise<number> {
-  const flags = parse(args, {
-    data: { type: "string" },
-    origin: { type: "string" },
-    listen: { type: "string", default: "127.0.0.1:8080" },
-    "tls-cert": { type: "string" },
-    "tls-key": { type: "string" },
-    "allow-plain-http": { type: "boolean", default: false },
-    "quiet-minutes": { type: "string" },
-    name: { type: "string" },
-    "api-docs": { type: "boolean", default: false },
-    "audit-stdout": { type: "boolean", default: false },
-    "audit-dir": { type: "string" },
-    "audit-group": { type: "string" },
-    "audit-keep-days": { type: "string" },
-    "audit-otlp": { type: "string" },
-    "audit-retention-days": { type: "string" },
-  });
+  const flags = parse(args, serveOptions);
   const data = required(flags.data, "--data");
   const origin = originFlag(flags.origin);
   const quietAfter = quietAfterFlag(flags["quiet-minutes"]);
   const auditOptions = auditFlags(flags, io.env);
+  const auditWindows = givenWindows(auditOptions);
   const givenName = nameFlag(flags.name);
   const voiceEnvironment = readVoiceEnvironment(io.env);
   const plan = planListener({
@@ -451,7 +477,7 @@ async function serve(args: string[], io: Io): Promise<number> {
     started = true;
     // Before the server listens, no upload is arriving, so the first sweep
     // removes every one a crash or a failed abort left unfinished.
-    sweeps = sweepRegularly(store, log, { auditRetentionDays: auditOptions.retentionDays });
+    sweeps = sweepRegularly(store, log, { auditWindows });
     await sweeps.first;
     // Test messages that fell due while the server was down are delivered
     // now, and the rest as they fall due.
@@ -467,6 +493,7 @@ async function serve(args: string[], io: Io): Promise<number> {
       apiDocs: flags["api-docs"],
       pushPublicKey: pushKey.publicKey,
       auditSinks: sinks.map((sink) => sink.kind),
+      auditWindows,
     });
     let listening;
     try {
@@ -672,6 +699,24 @@ async function forgetSinkCommand(args: string[], io: Io): Promise<number> {
     io.stdout.write(
       `Forgot the ${sink} sink's cursor, which had delivered through sequence ${delivered}.\n`,
     );
+    // With no cursor left, the window saved in Settings, else the default,
+    // now removes events delivered nowhere, unless serve's option sets
+    // another.
+    const saved = savedRetentionDays(db);
+    if (saved !== 0 && !holdsAnyCursor(db)) {
+      const applies =
+        saved === null
+          ? `default of ${auditRetentionDays.default} days now applies`
+          : saved === 1
+            ? "1 day saved in Settings now applies"
+            : `${saved} days saved in Settings now apply`;
+      io.stderr.write(
+        `No sink keeps a cursor now. Unless agention serve is given --audit-retention-days, the ` +
+          `${applies} to events no sink receives: the database removes each once it is older ` +
+          "and the web UI has warned of it for 5 days. To keep them longer, lengthen the window " +
+          "in Settings, Audit log, or set up a sink.\n",
+      );
+    }
     return exitOK;
   } finally {
     db.close();

@@ -457,10 +457,16 @@ the sequence of the one event a refusal was of, when the refused request held th
 the refusal can be about it, which `agention audit skip-event` moves the sink past; its `CHECK`
 holds it to a refusal, never behind the cursor. Its `CHECK`s hold a class to every failure, a status
 to every refusal, and none of the four once the failure ends. `instance.uid` is the instance's
-random id, made once by the migration and never changed, which every event carries.
-`browser_sessions.id` is each browser session's random id, which names it where its cookie must not;
-the migration rebuilt the table to add it as a unique, constrained column, giving every open session
-one.
+random id, made once by the migration and never changed, which every event carries. `audit_settings`
+holds the database's retention window saved in Settings, and the warning's record, in one row of
+`id` 1 made by the first save that changes the window, or the prune's first record of the warning,
+and kept from then on: `retention_days`, 0 to 36,500, null until saved or once cleared, its `CHECK`
+holding it to the bounds both the option and the save accept, so a reader trusts it; and
+`warning_since` and `warning_retention_days`, when the prune first found the warning standing and
+under which window, both null while it does not stand, which its `CHECK` holds together
+([Retention](#retention)). `browser_sessions.id` is each browser session's random id, which names it
+where its cookie must not; the migration rebuilt the table to add it as a unique, constrained
+column, giving every open session one.
 
 ### Incremental vacuuming
 
@@ -1027,11 +1033,11 @@ title.
 ### The sweep
 
 The sweep (`store/sweep.ts`) removes what the server keeps no longer: the audit log's events past
-their retention ([Retention](#retention)), then the uploads no message will name, those past their
-expiry ([Uploads](#uploads)) and those left incomplete that are not in the set of uploads in flight.
-`agention serve` runs it once before it listens, when nothing is in flight, so every incomplete
-upload goes, and then every 10 minutes; a part that fails is logged and the next pass tries again.
-It leaves drafts as they are, however old.
+the retention in effect as each pass runs ([Retention](#retention)), then the uploads no message
+will name, those past their expiry ([Uploads](#uploads)) and those left incomplete that are not in
+the set of uploads in flight. `agention serve` runs it once before it listens, when nothing is in
+flight, so every incomplete upload goes, and then every 10 minutes; a part that fails is logged and
+the next pass tries again. It leaves drafts as they are, however old.
 
 When a pass freed pages on a database using incremental vacuuming, it returns them to the disk 2,048
 pages, 8 MiB, at a time. Last, it empties the database's log, which finishes erasing a removed
@@ -1398,8 +1404,9 @@ streamed.
 
 A handler runs with the store and the server's configuration (`Services`): the voice settings the
 environment supplies, the transcription provider and the push public key, which Settings,
-transcribing and notifications read, and the kinds of the audit sinks configured, which
-`listAuditSinks` answers ([Reading the log](#reading-the-log)).
+transcribing and notifications read, the kinds of the audit sinks configured, which `listAuditSinks`
+answers ([Reading the log](#reading-the-log)), and the retention windows `agention serve`'s options
+gave, `Services.auditWindows`, each undefined when not given ([Retention](#retention)).
 
 ### General operations
 
@@ -1470,13 +1477,13 @@ refuses the session's own operations to the browser as `not_found`.
 | `passkeys:read`         | The passkeys (`GET /passkeys`)                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | `passkeys:write`        | Renaming and removing a passkey                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | `settings:read`         | The settings (`GET /settings`), with the space attachments take                                                                                                                                                                                                                                                                                                                                                                                                         |
-| `settings:write`        | Saving and clearing the voice settings                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| `settings:write`        | Saving and clearing the voice settings, and saving the audit log's retention (`POST /audit/settings`)                                                                                                                                                                                                                                                                                                                                                                   |
 | `transcriptions:create` | Transcribing a recording (`POST /transcriptions`)                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | `notifications:read`    | The devices that receive notifications and which views notify (`GET /notifications`)                                                                                                                                                                                                                                                                                                                                                                                    |
 | `notifications:write`   | Removing a device, and turning a view's notifying on and off                                                                                                                                                                                                                                                                                                                                                                                                            |
 | `drafts:read`           | The operator's drafts (`GET /drafts`), a thread's draft (`GET /t/:id/draft`) and a new thread's (`GET /s/:agent/:session/draft`)                                                                                                                                                                                                                                                                                                                                        |
 | `drafts:write`          | Saving and discarding a thread's draft and a new thread's                                                                                                                                                                                                                                                                                                                                                                                                               |
-| `audit:read`            | The audit log (`GET /audit/events`) and its sinks' delivery (`GET /audit/sinks`)                                                                                                                                                                                                                                                                                                                                                                                        |
+| `audit:read`            | The audit log (`GET /audit/events`), its sinks' delivery (`GET /audit/sinks`), and its settings (`GET /audit/settings`)                                                                                                                                                                                                                                                                                                                                                 |
 
 A write or approve scope includes its resource's read, and neither includes the other; no key holds
 the scopes of the operations kept to a passkey's sign-in, which the browser session holds as it
@@ -1602,13 +1609,14 @@ too, 10 the oldest.
   messages, so a request stating version 10 is answered without test threads, never meets a `test`
   mark or author, and finds no `scheduleTest`. Version 12 added the audit log's OTLP sink, whose row
   `listAuditSinks` leaves out of an answer to an earlier version, and each sink failure's
-  `error_class` and `error_status`, which its `olderAnswer` leaves out, and request fields, which
-  the store refuses from a request stating an earlier version rather than ignore them as its server
+  `error_class` and `error_status`, which its `olderAnswer` leaves out, request fields, which the
+  store refuses from a request stating an earlier version rather than ignore them as its server
   would: `except` on acting on every thread that matches, `started_since` on the thread list, and
-  `folds` and `folds_except` on finding the threads above and below one. Version 12 also places the
-  groups of a thread those leave out though the filters would, as the list placed them while it kept
-  the thread; the store answers a request stating an earlier version with them placed by the threads
-  the list keeps, as that version answered.
+  `folds` and `folds_except` on finding the threads above and below one, and reading and saving the
+  audit log's settings, operations an older client never calls. Version 12 also places the groups of
+  a thread those leave out though the filters would, as the list placed them while it kept the
+  thread; the store answers a request stating an earlier version with them placed by the threads the
+  list keeps, as that version answered.
 - **Refusals.** A request stating a version above the server's or below its oldest is refused as
   `unsupported_version`, status 400, before its body is read or the call's own authentication,
   naming the versions the server serves, never its release. Before refusing, the server reads only
@@ -2398,7 +2406,8 @@ The three sinks (`audit/sinks/`):
   and `fsync`s the directory whenever a file in it is made or renamed. At the first write of a later
   UTC day it renames the file for the day it held, `audit-YYYY-MM-DD.jsonl`, or with `.1`, `.2` and
   so on when that name is taken, starts a new one, and removes the renamed files beyond
-  `--audit-keep-days`. Every line is whole: a file left ending partway through a line is ended
+  `--audit-keep-days`, as it does as it opens, keeping every one by default or for 0
+  ([Retention](#retention)). Every line is whole: a file left ending partway through a line is ended
   before the next write, and a write that fails is cut back off. A file moved or removed from under
   it, as by logrotate, is let go, and the next write starts a new one. Closing waits for the write
   under way. The directory and files follow the private-file rule, or its variant shared with
@@ -2429,18 +2438,63 @@ The three sinks (`audit/sinks/`):
 
 ### Retention
 
-The sweep removes events older than `--audit-retention-days` ([The sweep](#the-sweep)), oldest
-first, once every cursor has passed them, in transactions of at most 1,000 deletions, yielding
-between them. Each deletion removes the oldest row alone, as the delete trigger checks every row a
-statement deletes, and pruning stops at the first row too new to remove, so removal follows the
-sequence even where a clock stepped back. A retention of 0 removes nothing.
+Two windows govern what the log keeps: how many days the database keeps events, and how many renamed
+daily files the file sink keeps; 0 keeps everything. The database's in effect is
+`--audit-retention-days` when given, else the value `audit_settings` saved, else 30;
+`auditSettingsInEffect` (`audit/settings.ts`) answers it, and every reader asks it when it acts, the
+prune in each batch's transaction and the operations, so a save reaches each without a restart and
+none holds a window of its own. The files' keep is `--audit-keep-days` when given, else every file
+(`keepInEffect`), fixed at start: no sink proves it holds what older files do, since a sink set up
+later starts its cursor at the oldest event the database still keeps, so only the option changes it.
+`packages/api`'s `auditRetentionDays` and `auditKeepDays` are the bounds the options and the save
+read, and the migration's `CHECK` states.
+
+The sweep removes events older than the retention in effect ([The sweep](#the-sweep)), oldest first,
+once every cursor has passed them, in transactions of at most 1,000 deletions, yielding between
+them. Each deletion removes the oldest row alone, as the delete trigger checks every row a statement
+deletes, and pruning stops at the first row too new to remove, so removal follows the sequence even
+where a clock stepped back. A retention of 0 removes nothing. With no cursor, it removes nothing
+until the warning below has stood for 5 days, so no event held nowhere else goes without it.
+
+`saveAuditSettings` (`POST /audit/settings`, under `settings:write`, which the policy's
+`recentBrowser` entry keeps to a passkey sign-in within the last 10 minutes) saves the database's
+window the input gives, left out kept and `null` clearing it, in one transaction. It refuses the
+window while the option sets it. It lengthens it freely, 0 counting as the longest, and shortens it
+freely while a configured sink has its cursor, so the prune then removes only events every cursor
+has passed. Any other shortening needs `confirm_removal`, and without it is refused as
+`invalid_input` on that field, the error's `would_remove` counting the events the shorter window
+would remove, by the prune's own rule (`removableEvents`), so Settings can name the number as it
+asks; with no cursor, a confirmed shortening still removes nothing until the warning below has stood
+5 days under it. A save that changes what is saved records `setAuditSettings` with the value before
+and after. A window saved shorter outlives the sink it was saved under: once that sink's cursor is
+forgotten, events recorded later go once they pass it, delivered nowhere, which the warning below
+names.
+
+The warning stands while the prune is within 5 days of removing an event no sink holds: the
+retention in effect is not 0, `audit_sinks` holds no cursor at all, since any cursor holds back
+every event after it, and the oldest event falls due within 5 days, or already has. Each batch of
+the prune, in its transaction, keeps its record (`noteWarning`), before its deletions and again
+after any: when it first finds the warning standing under the window in effect, it saves the time
+and that window in `audit_settings`, and once the warning stops it clears them; a save that changes
+the window in effect, a sink's cursor opened, and a cursor forgotten clear them too, each in its own
+transaction (`clearWarningRecord`). So a warning standing again, or under another window, starts
+anew, even after the server stops between passes, though a window `serve`'s option changes is
+noticed only by the next completed pass. `auditWarning` (`audit/settings.ts`) answers when the
+server starts removing events: the later of the oldest event's due time and 5 days after the
+warning's record, or after now while there is none for the window in effect, which the operations
+read without writing. The prune removes nothing with no cursor until that time has passed, so on an
+upgrade to a shorter default, a window shortened by the option, or a shorter one confirmed in
+Settings, history past it waits 5 days, warned of from the start. The record is the server's own
+housekeeping, recorded in no event, and no browser's dismissal reaches it. The warning covers only
+the database's removals: the files keep every file by default, and only an option shortens their
+keep.
 
 ### Reading the log
 
-Two general operations under `audit:read` (`http/audit-operations.ts`) read the log, and the
+Three general operations under `audit:read` (`http/audit-operations.ts`) read the log, and the
 policy's `operator` entry admits them: a person through a passkey or an API key, never an agent's
-session. Their store reads (`audit/read.ts`) confirm the scope inside their transaction and write
-nothing, so reading the log is never recorded in it.
+session. Their store reads (`audit/read.ts`, `audit/settings.ts`) confirm the scope inside their
+transaction and write nothing, so reading the log is never recorded in it.
 
 - **`listAuditEvents`** (`GET /audit/events`) answers a page, newest first, before `before`, of at
   most `limit`, filtered by one credential, an action and an outcome. The statement is built from
@@ -2455,6 +2509,9 @@ nothing, so reading the log is never recorded in it.
   sequences are taken with none skipped and only events every cursor has passed are removed, so it
   is the latest sequence less the cursor. An answer to a version before 12 leaves out what version
   12 added ([Versions of the APIs](#versions-of-the-apis)).
+- **`readAuditSettings`** (`GET /audit/settings`) answers each window in effect with where it comes
+  from, `option`, `settings`, or `default`, the oldest event's time, and the warning, its
+  `deletes_at`, or null ([Retention](#retention)).
 
 ## Serving
 
