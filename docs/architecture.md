@@ -1120,6 +1120,42 @@ clears it, so the thread notifies again after the operator reads it, marking it 
 included, and closes its notification on the operator's devices once the write commits
 ([Closing notifications](#closing-notifications)).
 
+The operator's mark row also holds their snooze on the thread: `snooze_seq`, the latest message they
+had seen when snoozing, and `snooze_until`, when it ends, set and cleared together, with a partial
+index on `snooze_until` for the wake pass; and `wakes`, how many of the operator's snoozes of the
+thread ended at their wake time while still in effect, which every notification and close of it
+carries ([Closing notifications](#closing-notifications);
+[ADR 0020](adrs/0020-snoozing-a-thread.md)).
+
+- **Snoozing** (`snoozeThread`, `apps/server/src/store/snoozes.ts`) states the latest message the
+  operator saw, as a write does, and is refused as `stale`, with the messages missed, when the
+  thread has a later one, and as invalid past its latest; the wake time is in the future and at most
+  365 days ahead. It replaces a snooze already there, and clears and closes the thread's notified
+  mark (`clearsNotified`, through the watermark, which is the latest message). The audit log records
+  it, and unsnoozing, as it records archiving.
+- **Unsnoozing** clears both columns, and notifies of nothing; a thread with no snooze is left as it
+  is, and the call is recorded all the same, as archiving is.
+- **The wake pass** (`wakeSnoozesRegularly`), started by `agention serve` once the server listens,
+  after the push sender exists, so a start that fails before serving ends no snooze, runs every 15
+  seconds and once as the server starts, as the test messages' delivery pass does, and stops before
+  the database closes. It clears each mark whose `snooze_until` has come, the earliest first, each
+  in a transaction of its own, so one that fails stays for the next pass; for a snooze still in
+  effect it raises `wakes` by one and runs the notification check in that transaction
+  ([The check](#the-check)), and hands what it decides to the sender's `afterWake` after the commit.
+  It writes nothing else, and the audit log records nothing of it, since it has no actor. As the
+  server stops, the pass stops before the sender does, so no wake commits a notified mark the sender
+  would not send.
+
+A thread is snoozed for its viewer exactly while the snooze mark reaches its latest message
+(`snoozedBy` in `apps/server/src/store/thread-reads.ts`), so any later message, the agent's or the
+operator's own, ends it with no write, and the mark it leaves behind is inert until the wake pass
+clears it at its wake time, checking nothing. Nothing reads the clock: a snooze lasts until the pass
+clears it, so the list and the push agree on the moment it ends. Each read binds `:sees_snoozes`
+beside the viewer, 0 for a request stating a version of the general API from before snooze
+([Versions of the APIs](#versions-of-the-apis)), which reads every thread as not snoozed. An agent
+sees the operator's snooze as `snoozed_until` on the operator's entry among a thread's participants,
+and nothing else of the operator's marks but their read mark.
+
 Unread messages are the live ones by another actor after both the read and the archive mark: an
 archived message is never unread, so an agent that archives a thread without reading it is not woken
 for it again. Since an answer is never retracted and every new ask arrives after the mark, a thread
@@ -1128,8 +1164,9 @@ holding an ask open to the caller is never archived for it.
 ### Filters
 
 A list holds the threads not archived for the caller, its own new threads included, and with
-`include_archived` the archived ones too. Every other narrowing is a filter. Filters combine with
-AND, and the values of one that takes several combine with OR. Both lists take these:
+`include_archived` the archived ones too. The operator's list also leaves out the threads they have
+snoozed ([Marks](#marks)). Every other narrowing is a filter. Filters combine with AND, and the
+values of one that takes several combine with OR. Both lists take these:
 
 | Filter   | Keeps the threads                                                                                                                                                              |
 | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -1152,6 +1189,7 @@ The operator's list also takes these:
 | --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `settled`                   | `only`: Settled ([Derived state](#derived-state)). `hide`: not Settled. Absent, both                                                                               |
 | `draft`                     | `only`: with a live draft of the operator's ([Drafts](#drafts)), archived ones included. `hide`: without one. Absent, both                                         |
+| `snoozed`                   | `only`: snoozed for the operator ([Marks](#marks)), archived ones included. Absent, the list leaves them out                                                       |
 | `priority`                  | With an open ask at one of the priorities given, each named once and matched exactly                                                                               |
 | `impact`                    | With an open ask blocking, or assuming                                                                                                                             |
 | `overdue`                   | With an open ask past its answer-by                                                                                                                                |
@@ -1162,9 +1200,15 @@ The operator's list also takes these:
 | `tag`                       | Whose session or agent carries one of up to 50 tags. A tag nothing carries or that was removed keeps nothing                                                       |
 | `pull_request` and `branch` | Whose live messages name one of up to 50 short forms of each, the short forms naming each entry once by its key                                                    |
 
-`draft: only` turns off the list's own rule that leaves archived threads out, so a draft on a thread
-the operator archived is found, and its counts count those threads too. Agents never reach it, and
-an API key's list reads the drafts of the operator the key belongs to.
+`draft: only` turns off the list's own rules that leave archived and snoozed threads out, so a draft
+on a thread the operator archived or snoozed is found, and its counts count those threads too.
+`snoozed: only` turns off the rule leaving archived threads out, and lists snoozed threads alone in
+the order chosen for the list. A session's own list needs nothing of its own, an agent having no
+snoozes. Every read defined as the list is, its counts, the unread count, the threads above and
+below, an action on every thread that matches, and each saved view, the starting Blocking asks among
+them, follows. A request stating a version from before snooze that names `snoozed` is refused
+(`checkFiltersVersion`). Agents never reach it, and an API key's list reads the drafts of the
+operator the key belongs to.
 
 `priority`, `impact`, `overdue` and `effort` are the filters on the properties of open asks.
 Together they keep the threads holding one open ask that meets them all, so any of them keeps only
@@ -1322,6 +1366,8 @@ many threads it keeps with every other filter as it is.
   the entries naming a thread the other filters keep, by their latest mention among those threads in
   `message_positions` order, newest first, and the oldest are the ones left out; an entry left out
   still filters by its short form.
+- **`snoozed`** counts the list as it is, snoozed threads left out, as `hide`, and with only them,
+  as `only`.
 - **`reset`** is the total with no filter on.
 
 Counts and roll-ups list at most 500 agents, sessions, topics, tags, pull requests and branches
@@ -1454,8 +1500,9 @@ refuses the session's own operations to the browser ([Refusing a call](#refusing
 - **Two waits.** The session's own, `waitForSessionThreads` on `GET /s/:agent/:session/wait`, beside
   its thread list, and the operator's across sessions, `waitForThreads` on `GET /wait`, each answer
   what their own caller reads, so each stays an operation of its own.
-- **A thread's participants.** Reading a thread, marking it read or unread, and bulk read answer its
-  `participants`, each with its actor, its role and its read mark.
+- **A thread's participants.** Reading a thread, marking it read or unread, snoozing and unsnoozing
+  it, and bulk read answer its `participants`, each with its actor, its role and its read mark, and
+  the operator's with `snoozed_until` while they have it snoozed ([Marks](#marks)).
 - **A message's provenance.** Each message answers the `method` that wrote it, `passkey`, `api_key`
   or `signed_request`, leaving it out for one written before it was recorded, and its `authority`,
   which is its author.
@@ -1467,11 +1514,13 @@ refuses the session's own operations to the browser ([Refusing a call](#refusing
   `audio/ogg`, at least 1,000 bytes, under the same body cap as every other; [Voice](#voice)), and
   the notifications (`GET /notifications`, `POST /notifications/devices/:id/remove`,
   `POST /notifications/views` and `POST /notifications/views/:id/remove`;
-  [Notifications](#notifications)) are operations, documented as every other, which the policy keeps
-  to the browser session, so no key or signed request reaches them whatever its scopes. Removing a
-  passkey ends the browser sessions it signed in in the store, this one's included, and answers
-  `signed_out`; it sets no cookie, and the cookie left naming the ended session lets nothing in
-  until the browser drops it. Transcribing spends no rate budget.
+  [Notifications](#notifications)), and snoozing a thread and unsnoozing it (`POST /t/:id/snooze`
+  and `POST /t/:id/unsnooze`, under `snoozes:write`; [Marks](#marks)), since a key's snooze could
+  set off a notification at its wake time, are operations, documented as every other, which the
+  policy keeps to the browser session, so no key or signed request reaches them whatever its scopes.
+  Removing a passkey ends the browser sessions it signed in in the store, this one's included, and
+  answers `signed_out`; it sets no cookie, and the cookie left naming the ended session lets nothing
+  in until the browser drops it. Transcribing spends no rate budget.
 - **The scopes a key may hold** are those some operation the policy lets an API key call requires
   (`grantableScopes` in `policy.ts`), which `agention serve` gives the store, since the store cannot
   reach the operations; the key list answers them as `grantable_scopes` and the key form offers
@@ -1499,6 +1548,7 @@ refuses the session's own operations to the browser ([Refusing a call](#refusing
 | `notifications:write`   | Removing a device, and turning a view's notifying on and off                                                                                                                                                                                                                                                                                                                                                                                                            |
 | `drafts:read`           | The operator's drafts (`GET /drafts`), a thread's draft (`GET /t/:id/draft`) and a new thread's (`GET /s/:agent/:session/draft`)                                                                                                                                                                                                                                                                                                                                        |
 | `drafts:write`          | Saving and discarding a thread's draft and a new thread's                                                                                                                                                                                                                                                                                                                                                                                                               |
+| `snoozes:write`         | Snoozing a thread and ending a snooze early (`POST /t/:id/snooze` and `POST /t/:id/unsnooze`); snoozing closes the thread's notifications, and its end at its wake time may notify                                                                                                                                                                                                                                                                                      |
 | `audit:read`            | The audit log (`GET /audit/events`), its sinks' delivery (`GET /audit/sinks`), and its settings (`GET /audit/settings`)                                                                                                                                                                                                                                                                                                                                                 |
 
 A write or approve scope includes its resource's read, and neither includes the other; no key holds
@@ -1634,7 +1684,14 @@ too, 10 the oldest.
   audit log's settings, operations an older client never calls. Version 12 also places the groups of
   a thread those leave out though the filters would, as the list placed them while it kept the
   thread; the store answers a request stating an earlier version with them placed by the threads the
-  list keeps, as that version answered.
+  list keeps, as that version answered. Version 12 also added snoozing: a request stating an earlier
+  version reads every thread as not snoozed (`seesSnoozes`, bound as `:sees_snoozes` in every read
+  of threads), so its lists, counts, unread count, threads above and below, actions on every
+  matching thread, and the sessions view's counts hold snoozed threads, and no summary or
+  participant carries `snoozed_until`; `countThreads` leaves out the `snoozed` counts by its
+  `olderAnswer`, and the store refuses the `snoozed` filter, in a list's query or a saved view's,
+  from it. A saved view the operator gave the filter still carries it when listed. Snoozing and
+  unsnoozing are the browser's alone, which an older client never reaches.
 - **Refusals.** A request stating a version above the server's or below its oldest is refused as
   `unsupported_version`, status 400, before its body is read or the call's own authentication,
   naming the versions the server serves, never its release. Before refusing, the server reads only
@@ -2081,7 +2138,9 @@ saved view which notifies keeps, it encrypts the thread's title and why it needs
 every device that turned notifications on, once while the thread needs them. When it stops needing
 them, the server closes the notification on every device that can close it
 ([ADR 0016](adrs/0016-closing-notifications-on-every-device.md);
-[Closing notifications](#closing-notifications)).
+[Closing notifications](#closing-notifications)). At the wake time of a snooze the operator set, the
+wake pass runs the same check, so a thread a notifying view keeps then notifies again
+([ADR 0020](adrs/0020-snoozing-a-thread.md)).
 
 ### Rules
 
@@ -2091,10 +2150,11 @@ ends it. The migration that added notifying added one starting view, Blocking as
 the impact filter alone, numbered past a name already taken and skipped beside 200 views.
 
 - **Refused filters.** `refusedFiltersOn` in `packages/api/src/notifications.ts` names the filters a
-  notifying view cannot have on: search, overdue, and the agent's reading. Turning notifying on
-  refuses a view with one on, naming it, and `replaceSavedView` turns `notifies` off in its own
-  update when the new list has one on, so no notifying view ever has one. A migration that rewrites
-  stored views does the same for a view its rewrite gives one.
+  notifying view cannot have on: search, overdue, the agent's reading, and snoozed, which could
+  never keep a thread as it notifies, since a thread notifies only once its snooze has ended.
+  Turning notifying on refuses a view with one on, naming it, and `replaceSavedView` turns
+  `notifies` off in its own update when the new list has one on, so no notifying view ever has one.
+  A migration that rewrites stored views does the same for a view its rewrite gives one.
 - **Who sets them.** Only `notifyView` (`POST /notifications/views`) and `stopNotifying`, which the
   policy keeps to a passkey's sign-in; no saved views operation reads `notifies`, so no key learns
   which views notify, but for a key holding `audit:read`, which reads each turn in the audit log
@@ -2106,25 +2166,37 @@ the impact filter alone, numbered past a name already taken and skipped beside 2
 
 `agention serve` gives the store an `afterAgentMessage` hook, which thread start and message append
 call after their transaction commits, only for an agent's write and never for a replay; elsewhere it
-does nothing, so the store does no network work. The check, one transaction, returns at once while
-no device is on, so a device turned on later is not denied a thread already marked. Otherwise:
+does nothing, so the store does no network work. The check (`checkThread`) judges the thread at its
+latest message, in one transaction: its own after an agent's message (`checkNotification`), or the
+wake pass's, as a snooze still in effect ends ([Marks](#marks)). It returns at once while no device
+is on, so a device turned on later is not denied a thread already marked. Otherwise:
 
-- **A settling message** closes the thread's notification, when its mark is set, and never notifies,
-  whatever the views' filters.
+- **A notified mark the operator has read or archived past** is spent: it closes, and the thread is
+  judged afresh by the rules below. A wake can notify of a message the operator had already read,
+  and opening the thread then reads nothing new, so no read clears that mark; the agent's next
+  message finds it spent and notifies.
+- **A thread the operator has snoozed** closes its notification, when its mark is set, and never
+  notifies, whatever the views' filters: a message ends a snooze before its check runs, so only the
+  operator snoozing between a message and its check meets this.
+- **A settling latest message** closes the thread's notification, when its mark is set, and never
+  notifies, whatever the views' filters.
 - **Any other** is matched against each notifying view's filters, through the list's own count
   scoped to the thread (`threadKept` in `apps/server/src/store/thread-filters.ts`), so a rule never
   means what its view would not show, and its order and grouping play no part. With the mark set, a
   thread no view keeps any more closes its notification, so its next match notifies again, and one a
   view still keeps changes nothing. With the mark clear, a match sets the operator's `notified_seq`
-  to the message and returns the payload and the devices.
+  to the latest message, carrying the thread's `wakes`, and returns the payload and the devices. A
+  wake's latest message can be the operator's own, when they wrote and then snoozed; their read mark
+  plays no part, as for an agent's message.
 
 Closing clears the mark and hands it on after the commit, as every write that clears it does
 ([Closing notifications](#closing-notifications)). The check never fails the write it follows,
 logging an error instead.
 
-The payload is the thread's number and the message that notified, its title, why it needs the
-operator: `blocking`, `urgent`, `open`, or `message`, from its open asks, and the thread's agent,
-session and number within the session, for older service workers. Never a message's text.
+The payload is the thread's number and the message that notified, the thread's wake count (`wake`),
+its title, why it needs the operator: `blocking`, `urgent`, `open`, or `message`, from its open
+asks, and the thread's agent, session and number within the session, for older service workers.
+Never a message's text.
 
 ### Push keys and the sender
 
@@ -2144,16 +2216,18 @@ information, a known push service's host at a dot boundary), with `TTL` the push
 from a notification; only which devices receive it differs. A 5xx, a 429, a timeout, or a failed
 request is tried again 10 and then 45 seconds later. Before each try it checks, in one read with no
 wait before the request, that the device's row still has the keys it found and, for a notification,
-that the thread's mark still names the message, so a device removed or re-keyed meanwhile, or a
-thread read or notified anew, gets nothing; for a close, that the device can still close and no
-newer notification moved the mark past the close's message, since that notification replaces the
-closed one on the device. A 2xx records when the device last received a send; a 404 or 410 removes
-the device. When no device accepted a notification, the mark is cleared while it still names the
-message, so the next agent message tries again, and closes it as any clearing does: no device shows
-this one, but its close covers an older notification of the thread whose own close this one
-cancelled. On shutdown, the mark of a notification no device has accepted yet is cleared; one a
-device accepted keeps it. Log lines name a device by its id and its push service's host, never its
-endpoint's path, keys or token.
+that the thread's mark still names the pair, the wake count and the message, so a device removed or
+re-keyed meanwhile, or a thread read or notified anew, a wake's notification of the same message
+included, gets nothing; for a close, that the device can still close and no newer notification moved
+the mark past the close's pair, since that notification replaces the closed one on the device; a
+mark naming no message, as a wake that notified nothing leaves, is no newer notification. A 2xx
+records when the device last received a send; a 404 or 410 removes the device. When no device
+accepted a notification, the mark is cleared while it still names the pair, so the next agent
+message tries again, and closes it as any clearing does: no device shows this one, but its close
+covers an older notification of the thread whose own close this one cancelled. On shutdown, the mark
+of a notification no device has accepted yet is cleared; one a device accepted keeps it. The wake
+pass hands a notification it decided on to `afterWake`, which sends it the same way. Log lines name
+a device by its id and its push service's host, never its endpoint's path, keys or token.
 
 ### Devices
 
@@ -2201,19 +2275,19 @@ starts, to look for a new release, so it loads no schema library and stays a few
 checks a push's payload, and the thread's identifiers in it, by hand. It shows each push with the
 thread's number and title, as in "#123 Release checklist", why in words ("Blocking ask", "Urgent
 ask", "Open ask", "New message"), and a tag of the thread, so a later one replaces it, keeping in
-its data the thread's number, the message that notified (`seq`), and when it showed it (`shown_at`);
-a close push it reads closes rather than shows, and anything else it cannot read shows a generic
-notification. It answers the page's question whether it closes notifications (`can-close`) with the
-question itself, on the port it came with. A click focuses a window on a route of the web UI, the
-focused one first, and posts it the thread to open, which `apps/web/src/push/open-thread.ts`
-navigates to; with none, it opens a window at the thread's route. The route is built from the
-thread's number with the router's own `threadHref`, and windows are judged by its `matchRoute`
-(`apps/web/src/routes.ts`), so another page of the origin, such as the API's documentation, is never
-chosen. A payload naming the thread by its session and its number within it alone, as a server
-before threads were numbered across the system sent, and a notification an older worker showed,
-whose data names it so, still show and open: the worker opens the old route, and posts the old
-message shape (`sessionOpenThreadMessage`), which the page accepts as well and opens at the old
-route; the web UI resolves that route through the web mount's lookup
+its data the thread's number, the message that notified (`seq`) and the thread's wake count
+(`wake`), and when it showed it (`shown_at`); a close push it reads closes rather than shows, and
+anything else it cannot read shows a generic notification. It answers the page's question whether it
+closes notifications (`can-close`) with the question itself, on the port it came with. A click
+focuses a window on a route of the web UI, the focused one first, and posts it the thread to open,
+which `apps/web/src/push/open-thread.ts` navigates to; with none, it opens a window at the thread's
+route. The route is built from the thread's number with the router's own `threadHref`, and windows
+are judged by its `matchRoute` (`apps/web/src/routes.ts`), so another page of the origin, such as
+the API's documentation, is never chosen. A payload naming the thread by its session and its number
+within it alone, as a server before threads were numbered across the system sent, and a notification
+an older worker showed, whose data names it so, still show and open: the worker opens the old route,
+and posts the old message shape (`sessionOpenThreadMessage`), which the page accepts as well and
+opens at the old route; the web UI resolves that route through the web mount's lookup
 (`GET /s/:agent/:session/threads/:number/id`) and replaces the address with the thread's own, all in
 `apps/web/src/old-format/`. Older workers live on beside a new page until every window closes, since
 the web UI never calls `skipWaiting`, so the payload keeps the per-session fields they read until
@@ -2231,57 +2305,66 @@ device, on that device by the page's own clearing below.
 operator reads or archives the thread through the message that notified, by any means, the bulk
 operations, the thread actions, the operator's own message, and an API key's write included; when an
 agent's message leaves it kept by no notifying view; and when an agent's message settles it
-([The check](#the-check)); and when the sender clears the mark of a notification no device accepted.
-Every clearing goes through one function (`closeNotified` in `apps/server/src/store/notified.ts`),
-inside the write's transaction, which clears the mark while it names the message and hands it to the
-store's `afterNotifiedCleared` with the database's `afterCommit`, so a write that rolls back sends
-nothing; a read or archive finds the mark its raise reaches first (`clearsNotified`), and the raise
-itself leaves the mark alone. `agention serve` sets that hook to the sender, which sends a close,
-`{ "type": "close", "thread_id": ..., "seq": ... }`, to every device whose worker can close
+([The check](#the-check)); when the operator snoozes the thread, or the check finds it snoozed; and
+when the sender clears the mark of a notification no device accepted. Every clearing goes through
+one function (`closeNotified` in `apps/server/src/store/notified.ts`), inside the write's
+transaction, which clears the mark while it names the pair, the wake count and the message, and
+hands it to the store's `afterNotifiedCleared` with the database's `afterCommit`, so a write that
+rolls back sends nothing; a read or archive finds the mark its raise reaches first
+(`clearsNotified`), and the raise itself leaves the mark alone. `agention serve` sets that hook to
+the sender, which sends a close, `{ "type": "close", "thread_id": ..., "seq": ..., "wake": ... }`,
+the pair of the notification it closes, to every device whose worker can close
 ([Devices](#devices)), padded and with headers as a notification's
 ([Push keys and the sender](#push-keys-and-the-sender)). No other path sends a close.
 
-The worker (`apps/web/src/service-worker/closes.ts`) closes the thread's notifications, by its tag,
-whose `seq` is at or below the close's, or which have none, as a worker before closing showed them,
+The worker (`apps/web/src/service-worker/closes.ts`) identifies every push and notification by the
+pair (`wake`, `seq`), compared wake count first, a push or notification naming no `wake` read as 0,
+as a server and a worker from before snooze send and keep, so a wake's notification of a message
+shows past the close of the same message. It closes the thread's notifications, by its tag, whose
+pair is at or below the close's, or which name no message, as a worker before closing showed them,
 and shows nothing more, even where none remains: the browser's allowance for pushes that leave
 nothing showing covers it, and past it the browser shows its own quiet notice. Push services keep no
 order, so a close can arrive before its notification, and an older notification after a newer one,
 which would replace the newer under the thread's tag and leave it to the older one's close. The
 worker therefore keeps, in an IndexedDB database of its own (`agention-service-worker`, stores
-`closes` and `shown`, `push-record.ts`), for each thread the highest `seq` a close named and the
-highest it showed, each with when that highest one arrived, and never shows a notification at or
-below either, nor, once either is kept, one naming no message, which a server from before closing
-sent and is older. It handles one push at a time, each once the one before it finished, and a close
-writes its record before it looks for notifications while a notification looks at the record again
-once it shows, so whichever of a notification and its close finishes second finds the other, even
-when an old worker and a new one handle pushes at once during an update. A lower close leaves a
-thread's record, its time included, so a record older than the push lifetime covers nothing that can
-still arrive, and is removed as the worker handles any push; that lifetime also bounds a server
-restored from a backup, whose thread ids and messages roll back, to hiding a new notification of a
-reused thread id for at most a day. A failed record still closes what shows, and shows a
-notification as without it. A notification naming its thread by its session and its number within it
-alone, which an older worker showed, has no thread number for a close to match, and stays until
-opened or dismissed.
+`closes` and `shown`, `push-record.ts`), for each thread the highest pair a close named and the
+highest it showed, each replaced only by an equal or higher pair, so a snooze's close arriving after
+the wake's notification it preceded leaves that notification showing and its pair kept, a row from
+before snooze, which keeps no `wake`, read at 0, each with when that highest one arrived, and never
+shows a notification at or below either, nor, once either is kept, one naming no message, which a
+server from before closing sent and is older. It handles one push at a time, each once the one
+before it finished, and a close writes its record before it looks for notifications while a
+notification looks at the record again once it shows, so whichever of a notification and its close
+finishes second finds the other, even when an old worker and a new one handle pushes at once during
+an update. A lower close leaves a thread's record, its time included, so a record older than the
+push lifetime covers nothing that can still arrive, and is removed as the worker handles any push;
+that lifetime also bounds a server restored from a backup, whose thread ids and messages roll back,
+to hiding a new notification of a reused thread id for at most a day. A failed record still closes
+what shows, and shows a notification as without it. A notification naming its thread by its session
+and its number within it alone, which an older worker showed, has no thread number for a close to
+match, and stays until opened or dismissed.
 
 **On this device, while the web UI is open.** The web UI closes its own device's notifications while
 it is open (`apps/web/src/push/clearing.ts`): those of a thread with nothing unread for the
-operator, which covers reading and archiving, and those of a Settled thread, the settling's own
-included, even while the thread stays unread in the list. While signed in, the page lists the
-notifications shown, reads each one's thread number from its data, and asks each thread's state once
-(`GET /t/:id?limit=1`), closing those no longer needed; a failed request leaves its notification
-showing. It looks as the page starts, on the views' refresh interval while the page is visible, when
-the window regains focus or the page becomes visible, and after each change the page makes lands; a
-trigger during a look runs one more look after it, never two at once. It asks nothing while none is
-shown. The worker keeps when it showed each notification in its data (`shown_at`), and the page
-closes only one shown before it asked for the state it judges by, so a push that arrives meanwhile
-stays until the next look, and the page lists them again before closing, since a browser may close
-by tag and a notification listed before the requests may since have been replaced under it. A
-notification an older worker showed keeps no time, so nothing says it was shown before the state the
-page asked for: the page leaves it, asking nothing for it, and it stays until opened, dismissed, or
-replaced by one from the current worker. After an upgrade the older worker serves until every window
-of the web UI closes. Whether a thread still matches a notifying view is not judged here, since the
-page has only the thread's summary; the server's close covers a thread that falls out of the
-notifying views.
+operator, which covers reading and archiving, those of a Settled thread, the settling's own
+included, even while the thread stays unread in the list, and those of a thread the operator has
+snoozed, which a device whose worker cannot close otherwise keeps. A wake's notification never
+closes for its snooze: a state asked for before the wake was asked before it showed, and one asked
+for after carries no snooze. While signed in, the page lists the notifications shown, reads each
+one's thread number from its data, and asks each thread's state once (`GET /t/:id?limit=1`), closing
+those no longer needed; a failed request leaves its notification showing. It looks as the page
+starts, on the views' refresh interval while the page is visible, when the window regains focus or
+the page becomes visible, and after each change the page makes lands; a trigger during a look runs
+one more look after it, never two at once. It asks nothing while none is shown. The worker keeps
+when it showed each notification in its data (`shown_at`), and the page closes only one shown before
+it asked for the state it judges by, so a push that arrives meanwhile stays until the next look, and
+the page lists them again before closing, since a browser may close by tag and a notification listed
+before the requests may since have been replaced under it. A notification an older worker showed
+keeps no time, so nothing says it was shown before the state the page asked for: the page leaves it,
+asking nothing for it, and it stays until opened, dismissed, or replaced by one from the current
+worker. After an upgrade the older worker serves until every window of the web UI closes. Whether a
+thread still matches a notifying view is not judged here, since the page has only the thread's
+summary; the server's close covers a thread that falls out of the notifying views.
 
 ## Rate budgets
 
@@ -2748,8 +2831,10 @@ reports the session's status; and the two file tools, `file_upload` and `file_ge
   bridge from relying on that against an older server).
 - **Answers.** An answer is the API's JSON as text, followed by the status reminder when one is due,
   and a call the server refuses is an error result holding the API's error JSON. Each is the general
-  API's shape as it is: `thread_get` and `thread_read` answer the thread's participants, and each
-  message, a stale refusal's missed ones included, carries its `method` and `authority`.
+  API's shape as it is: `thread_get` and `thread_read` answer the thread's participants, the
+  operator's carrying `snoozed_until` while they have the thread snoozed, which `thread_get`'s
+  description says to read as their not answering before then, and each message, a stale refusal's
+  missed ones included, carries its `method` and `authority`.
 - **The bridge's own problems.** A problem the bridge finds itself, such as its configuration, an
   unreachable server, missing names or a cancelled call, is an error result in plain text, worded
   for the agent: what to do, or, for what only the operator can fix, to tell them at the terminal
@@ -3110,11 +3195,12 @@ banner, so the headers in it stick at its top.
 ### Leaving a thread
 
 A thread page's ways on are Thread above and Thread below; finishing the thread, which Archive all,
-Mark unread from here, and Archive through here on the latest message do, going where the device's
-one choice of where finishing goes says (`src/views/thread/finishing.ts`); and a send, which moves
-on there or stays as After sending's Move on says. They are in `src/views/thread/leaving.ts`, whose
-comments follow each step by step and give the one rule that keeps them from crossing;
-[A thread](web-ui.md#a-thread) describes them for the operator.
+Snooze, once its snooze lands (`src/views/thread/snoozing.ts`), Mark unread from here, and Archive
+through here on the latest message do, going where the device's one choice of where finishing goes
+says (`src/views/thread/finishing.ts`); and a send, which moves on there or stays as After sending's
+Move on says. They are in `src/views/thread/leaving.ts`, whose comments follow each step by step and
+give the one rule that keeps them from crossing; [A thread](web-ui.md#a-thread) describes them for
+the operator.
 
 - **The neighbor** is the row just above or below the thread in the list it returns to, as that list
   stands when the operator asks: the list its history entry names, or the list with no filters for a

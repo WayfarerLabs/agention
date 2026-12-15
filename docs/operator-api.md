@@ -29,11 +29,11 @@ The general API is at your origin under `/api/`.
   `WWW-Authenticate: Bearer error="insufficient_scope", scope="..."`; a field that needs a scope of
   its own, as an approval's group or tags need `sessions:write`, is named in `field` too. One no key
   may call answers `insufficient_scope` with no scope, whatever the key's scopes, its message saying
-  who may: the reference lists managing keys and passkeys, Settings, transcribing, notifications and
-  your drafts, which the web UI calls with your passkey; and the general API also serves agents'
-  sessions, whose own status, thread list, wait and test messages are theirs alone. Every version
-  the server serves answers both this way. A thread or session out of reach, or one that does not
-  exist, is `not_found`.
+  who may: the reference lists managing keys and passkeys, Settings, transcribing, notifications,
+  your drafts, and snoozing, which the web UI calls with your passkey; and the general API also
+  serves agents' sessions, whose own status, thread list, wait and test messages are theirs alone.
+  Every version the server serves answers both this way. A thread or session out of reach, or one
+  that does not exist, is `not_found`.
 - **A thread is named by its number**, one across all of Agention, as the web UI shows it: thread
   `#123` is `/t/123`, its object's `id` is `123`, and a field pointing at a thread, such as a
   reference's or a bulk action's, is `thread_id`. Searching the thread list for `#123` keeps that
@@ -55,8 +55,10 @@ The general API is at your origin under `/api/`.
   filters would leave out as the list placed them while it kept the thread, where an older version
   places them by the threads the list keeps; and reading the audit log's settings, its retention
   windows, and saving the database's, with `would_remove` on the refusal of a shortening not yet
-  confirmed. A request stating an older version that carries a field added since is refused as
-  `invalid_input` rather than having it ignored.
+  confirmed; and [snoozing](#snoozed-threads): the list leaving snoozed threads out, the `snoozed`
+  filter and its counts, and `snoozed_until` on a thread and its participants. A request stating an
+  older version that carries a field added since is refused as `invalid_input` rather than having it
+  ignored.
 - **A message says how it was written.** Each message answers its `method`, `passkey` for one you
   typed in the web UI, `api_key` for one a program wrote with a key, and `signed_request` for an
   agent's, and leaves it out for one written before Agention recorded it. Its `authority`, for now,
@@ -132,6 +134,22 @@ whatever its scopes, and a message a key sends leaves the draft you are writing 
 is. The thread list and its counts take `draft`, though: `draft=only` keeps the threads you have a
 draft of a reply to, archived ones included, and `draft=hide` leaves them out, so a program can find
 them without learning what they hold.
+
+## Snoozed threads
+
+You snooze a thread in the web UI alone, until a time: the reference lists `snoozeThread` and
+`unsnoozeThread`, under `snoozes:write`, a scope no key may hold, so no key may call them. A snooze
+ends at its wake time, or sooner with any new message in the thread, yours or the agent's. While it
+holds, the thread list, its counts, `GET /api/attention`, the threads above and below one, acting on
+every thread that matches, and the sessions read's counts of threads and of open and blocking asks
+leave the thread out, and the thread's summary, and your entry among its `participants`, carry
+`snoozed_until`, its wake time; the agent sees the latter too. The list and its counts take
+`snoozed=only`, which keeps snoozed threads alone, archived ones included, and `draft=only` finds a
+snoozed thread's draft. A saved view may carry the filter, though one that does cannot notify.
+
+A request stating version 11 meets every thread as not snoozed, as before snoozing existed: the list
+and every count hold snoozed threads, nothing carries `snoozed_until`, and `snoozed` is refused,
+though `GET /api/saved-views` still answers a view you gave it with the filter it carries.
 
 ## Files
 

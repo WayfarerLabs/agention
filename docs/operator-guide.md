@@ -532,11 +532,12 @@ are stranded.
 
 The web UI has four views:
 
-- **Threads** lists every thread you have not archived, the most pressing first: those with asks
-  open to you lead, by priority, then by whether they block the agent's work. You can sort, group,
-  filter and search it, by pull request and branch among the filters, and select several threads to
-  mark or archive together. The page's address keeps what you chose, so a bookmark reopens it. On a
-  desktop's screen the list stays beside the thread you open, as wide as you drag it.
+- **Threads** lists every thread you have neither archived nor [snoozed](#snoozing-a-thread), the
+  most pressing first: those with asks open to you lead, by priority, then by whether they block the
+  agent's work. You can sort, group, filter and search it, by pull request and branch among the
+  filters, and select several threads to mark or archive together. The page's address keeps what you
+  chose, so a bookmark reopens it. On a desktop's screen the list stays beside the thread you open,
+  as wide as you drag it.
 - **A thread** reads like an email. Each ask is a card you answer on, by picking its suggested
   answers, writing your own words or declining. You can edit what you sent, attach files, name the
   GitHub pull requests and branches a message is about by pasting their URLs, and archive what you
@@ -561,6 +562,28 @@ settle a thread too. Any later message, yours or the agent's, ends it, and every
 unread, for a check. To clear Settled threads, filter the list to **Settled**: **Only**, select them
 all and archive them, or leave them out of a saved view with **Hide**, as
 [Settling a thread](web-ui.md#settling-a-thread) describes.
+
+### Snoozing a thread
+
+When an ask can wait, snooze its thread rather than leave it in the way: on the thread's page,
+**Snooze** in the bar at its foot offers **Later today** (three hours on), **Tomorrow morning**
+(9:00 the next day, or the same day before 5:00), **Next week** (9:00 the next Monday), each with
+the date and time it means, or a date and time you pick, at most a year ahead. The page then goes
+where **Archive all** goes. Until then the thread is out of the way: out of the list, **Blocking
+asks**, every saved view, the unread count, and the sessions view's counts, its notification closed
+on your devices; only the **Snoozed** filter, and the **Draft** filter's **Only**, which finds every
+draft, still list it. Nothing else about it changes: its asks stay open and answerable, nothing is
+marked read or archived, and its agent sees that you snoozed it and until when, which tells it you
+will not answer before then. The **Snoozed** filter lists your snoozed threads, each with its wake
+time and **Unsnooze**, and a snoozed thread's page says **Snoozed until** with **Unsnooze**.
+
+A snooze ends at its wake time, within a minute, or sooner when a new message arrives in the thread,
+the agent's or yours, or when you unsnooze it. At the wake time the thread is back as it would have
+been, unread if it was, and it notifies your devices when a view that notifies keeps it, as an
+agent's message in it would, whether you had read it or not; unsnoozing, or writing in it, notifies
+of nothing. A snooze due while the server was down ends within a minute of its next start. Snoozing
+works only in the web UI: no API key or agent can snooze. The [audit log](#audit-log) records your
+snoozing and unsnoozing, and nothing of a snooze ending by itself.
 
 [The web UI](web-ui.md) describes the first three control by control, and the keyboard shortcuts.
 
@@ -621,17 +644,19 @@ stop or remove it like any other.
 
 - A view notifies by its filters; its order and grouping play no part. Renaming it keeps it
   notifying, and replacing its list changes what notifies from then on.
-- A view with **Search**, **Overdue** or **Read by agent** on cannot notify: a notification never
-  acts on what messages say, and the others change with time alone. Replacing a notifying view's
-  list with one that has one on ends its notifying, and removing the view ends it; each question
-  says so.
+- A view with **Search**, **Overdue**, **Read by agent** or **Snoozed** on cannot notify: a
+  notification never acts on what messages say, **Overdue** and **Read by agent** change with time
+  alone, and a thread notifies only once its snooze has ended, when **Snoozed** no longer keeps it.
+  Replacing a notifying view's list with one that has one on ends its notifying, and removing the
+  view ends it; each question says so.
 - An agent's message that settles its thread never notifies, whatever the view's filters, and closes
   the thread's notification; the thread stays unread in the list for you to check.
-- Only an agent's message notifies: your own actions, a program using an API key, and time passing
-  never do. A key holding `saved-views:write` can replace or remove a view that notifies, which
-  changes what notifies, but cannot see or set which views notify. A key holding `audit:read` sees
-  which views were turned to notify, and the devices, in the [audit log](#audit-log), and sets none
-  of it.
+- Only an agent's message notifies, and the end of a thread's snooze at the wake time you chose,
+  when a view that notifies keeps the thread then: your own actions, a program using an API key, and
+  any other time passing never do, and a snoozed thread never notifies. A key holding
+  `saved-views:write` can replace or remove a view that notifies, which changes what notifies, but
+  cannot see or set which views notify. A key holding `audit:read` sees which views were turned to
+  notify, and the devices, in the [audit log](#audit-log), and sets none of it.
 
 ### What a notification shows
 
@@ -644,11 +669,11 @@ earlier one.
 ### When a notification closes
 
 A thread's notification closes on each of your devices once the thread stops needing you: when you
-read or archive it, on any device or through a program using an API key; when an agent's later
-message leaves it in no view that notifies, as when its agent withdrew the blocking ask that
-notified; and when its agent settles it. A device online and awake closes it within seconds, and one
-offline or asleep when it comes back. If the agent's next message puts the thread back in a view
-that notifies, as a new blocking ask does, it notifies again. Closing makes no sound.
+read or archive it, on any device or through a program using an API key; when you snooze it; when an
+agent's later message leaves it in no view that notifies, as when its agent withdrew the blocking
+ask that notified; and when its agent settles it. A device online and awake closes it within
+seconds, and one offline or asleep when it comes back. If the agent's next message puts the thread
+back in a view that notifies, as a new blocking ask does, it notifies again. Closing makes no sound.
 
 Where it was the last Agention notification showing, the browser may show a quiet notice of its own
 in its place, such as Chrome's "This site has been updated in the background", which you can swipe
@@ -659,11 +684,15 @@ notifications, which its **Settings** then show as **Stopped**; turn them on aga
 A device closes notifications this way from the first time you open Agention there after every
 Agention window on it has closed since the update that added closing; until then it is sent nothing
 new, and keeps its notifications until you open or dismiss them, as before. While Agention is open
-on a device, it also closes that device's notifications of threads you have read or archived, or
-that an agent settled, as it starts, every 10 seconds while it is on screen, when you come back to
-it, and after each change you make. A notification an earlier version of Agention showed, which it
-may still do after an update until every Agention window on the device closes, may stay until you
-open or dismiss it or a later one of its thread replaces it.
+on a device, it also closes that device's notifications of threads you have read, archived, or
+snoozed, or that an agent settled, as it starts, every 10 seconds while it is on screen, when you
+come back to it, and after each change you make. A notification an earlier version of Agention
+showed, which it may still do after an update until every Agention window on the device closes, may
+stay until you open or dismiss it or a later one of its thread replaces it. A device whose Agention
+has not opened since the update that added snoozing may not show the notification at a snooze's end
+for a thread whose notification it closed or showed at the same message within the past day; the
+thread is back in its list all the same, and the device shows them from the next time Agention opens
+there.
 
 There are no quiet hours in Agention: use your phone's **Do Not Disturb**. On Android, find **Do Not
 Disturb** in the phone's settings (under **Notifications** on most phones, **Sounds** on some), set
@@ -891,9 +920,9 @@ keys**. **Create an API key** asks for:
   sessions, where it writes to you as any agent does, so give it only to a program that decides
   registrations for you. `audit:read` shows where you and your programs connect from, so give it
   only to a program you trust with that, such as your security tooling. No key, whatever its scopes,
-  can manage keys, passkeys, Settings, Storage among them, notifications, or drafts, or dictate:
-  those need your passkey, and the form offers no scope for them. Nor can it report a session's
-  status or read a session's own thread list and wait, which are the session's.
+  can manage keys, passkeys, Settings, Storage among them, notifications, or drafts, snooze a
+  thread, or dictate: those need your passkey, and the form offers no scope for them. Nor can it
+  report a session's status or read a session's own thread list and wait, which are the session's.
 
 - **Expiry**: 7, 30 (the default), 60 or 90 days; a date you choose, up to a year away, through
   whose end the key works; or no expiry. A key without an expiry works until you revoke it, so if it
@@ -928,11 +957,11 @@ collector or a vendor, for the log pipeline or security tooling you already run.
 ### What it records
 
 - **Every write**, on the web UI and the general API: starting threads, messages and answers, with
-  whether each message settles its thread, archiving, files uploaded and removed, groups and tags
-  and their assignment, saved views and which of them notify, the devices that receive
-  notifications, a session's status updates, voice settings set and cleared, and the decisions on
-  agents' registrations. Marking threads read or unread, marking a session's log read, saving or
-  discarding a draft, and an agent's test messages to itself are not recorded.
+  whether each message settles its thread, archiving, snoozing and unsnoozing, files uploaded and
+  removed, groups and tags and their assignment, saved views and which of them notify, the devices
+  that receive notifications, a session's status updates, voice settings set and cleared, and the
+  decisions on agents' registrations. Marking threads read or unread, marking a session's log read,
+  saving or discarding a draft, and an agent's test messages to itself are not recorded.
 - **Sign-ins**: a passkey's sign-in, a sign-out, and a passkey link's use, with the browser sessions
   each ended. A failed sign-in or link is recorded with no one as its actor.
 - **Credentials**: an API key created, revoked, or revoked by a passkey link, and its first use; a

@@ -11,6 +11,9 @@ archive; a later message a view keeps then notifies again. Amends the notificati
 [ADR 0009](0009-settled-threads.md)'s consequences: an agent's settling message closes its thread's
 notification on every device and never notifies, whatever the views' filters.
 
+Amended by [ADR 0020](0020-snoozing-a-thread.md) in "The notified mark carries the promise", "The
+mark leaves", and "The worker keeps its closes, and what it showed", each noted where it stands.
+
 ## Context
 
 The operator gets Agention's notifications on several devices, a phone and browsers on Windows. The
@@ -38,11 +41,14 @@ between pushes.
   and a write that rolls back sends none. It goes to every device whose worker can close, since the
   server cannot know what still shows on each. A newer notification of the thread cancels an older
   close not yet sent; when no device accepts that newer one, the sender's clearing of its mark
-  closes it too, and its close covers the older one.
+  closes it too, and its close covers the older one. (Amended by ADR 0020: a notification is newer
+  by its pair, the thread's wake count then its message, and a close carries the pair of the
+  notification it closes.)
 - **The mark leaves** when the operator reads or archives the thread through the message that
   notified, by any means, the operator's own message and an API key included; when an agent's
   message leaves the thread kept by no notifying view; and when an agent's message settles it. A
-  later message a view keeps then notifies again, as after a read.
+  later message a view keeps then notifies again, as after a read. (Amended by ADR 0020: it also
+  leaves when the operator snoozes the thread, and when the check finds the thread snoozed.)
 - **A settling message never notifies.** It closes the thread's notification everywhere, whatever
   the filters of the views that notify, so a thread its agent reports done never alerts, and the
   operator still finds it unread in the list.
@@ -55,8 +61,10 @@ between pushes.
   thread, the highest message a close named and the highest it showed, for the push lifetime, after
   which nothing either covers can still arrive, and never shows a notification at or below either.
   It handles one push at a time. It keeps only thread numbers and sequences, on the operator's own
-  device. The same lifetime bounds a restore from a backup, which rolls thread ids and messages
-  back: a kept record can hide a new notification of a reused thread id for at most a day.
+  device. (Amended by ADR 0020: the worker identifies, compares, and keeps each push by its pair,
+  the thread's wake count then its message, a push naming none read at 0, so it keeps wake counts
+  too.) The same lifetime bounds a restore from a backup, which rolls thread ids and messages back:
+  a kept record can hide a new notification of a reused thread id for at most a day.
 - **The last notification closes like any other.** By the operator's ruling, a close that leaves
   nothing showing shows nothing more, and the browser's allowance, or past it the browser's own
   quiet notice, covers it.

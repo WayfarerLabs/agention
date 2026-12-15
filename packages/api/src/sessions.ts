@@ -237,12 +237,13 @@ export type SessionProblem = z.infer<typeof sessionProblem>;
 // approved registrations, each by its id and code; its status with the latest
 // entry's note and when that entry was written, absent until it first reports;
 // how many of its log's entries the operator has not read; how many of its
-// threads the operator has not archived, how many of those hold messages the
-// operator has not read, how many are stranded, and how many are Settled; and
-// how many asks are open in all its threads, and how many of those are
-// blocking, which is what waits on the operator. The operator can never
-// archive a thread holding an ask open to them, so their thread list shows
-// every thread these asks are in. It also carries the operator's group for
+// threads the operator has neither archived nor snoozed, how many of those
+// hold messages the operator has not read, how many are stranded, and how many
+// are Settled; and how many asks are open in all its threads but those the
+// operator snoozed, and how many of those are blocking, which is what waits on
+// the operator. The operator can never archive a thread holding an ask open to
+// them, so their thread list shows every thread these asks are in, and its
+// Snoozed filter the snoozed ones. It also carries the operator's group for
 // it, absent when it is in none, its tags, in name order, how the API version
 // its bridge speaks stands with the server's while it is live, and its
 // problems, errors first.

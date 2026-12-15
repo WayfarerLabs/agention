@@ -31,7 +31,9 @@ the server's part of them on every request, and the web UI renders content inert
   threads were created in between, across all sessions, though nothing about them; naming a thread
   by one number is the point, and the count is all it shows. Session groups and tags, saved views,
   and the presence signals (quiet and stranded), are the operator's alone: no agent sees or changes
-  them, and groups, tags, and saved views grant nothing.
+  them, and groups, tags, and saved views grant nothing. Of the operator's marks on a thread, an
+  agent sees how far the operator has read it and, while the operator has snoozed it, when the
+  snooze ends, never the archive mark ([ADR 0020](docs/adrs/0020-snoozing-a-thread.md)).
 - **Append-only, attributed history.** Nothing is edited or erased: a replacement is a new message,
   and the one it replaces stays on the record. A false report remains on the record, attributed to
   its author.
@@ -197,7 +199,9 @@ Notifications are off until the operator turns them on for a device, from Settin
 The server then sends them through Web Push to the web UI, when an agent's message leaves a thread
 that a saved view which notifies keeps, once while the thread needs the operator, and closes the
 notification on each device that can close it once the thread stops needing them
-([ADR 0016](docs/adrs/0016-closing-notifications-on-every-device.md)).
+([ADR 0016](docs/adrs/0016-closing-notifications-on-every-device.md)). A thread the operator snoozed
+notifies again at the wake time they chose, when a view that notifies keeps it then
+([ADR 0020](docs/adrs/0020-snoozing-a-thread.md)).
 
 - **What reaches a push service.** The push service the device's browser chose (Google's, Mozilla's,
   Apple's or Microsoft's) sees the address it issued, the server's public push key and a token
@@ -210,12 +214,14 @@ notification on each device that can close it once the thread stops needing them
 - **What reaches a device.** The thread's title and why it needs the operator, such as "Blocking
   ask", on its lock screen; never a message's text. Opening it opens the thread in the web UI,
   signed in as usual. The service worker builds the thread's route from its identifiers and never
-  takes a URL from a notification. A close carries only the thread's number and the message whose
-  notification it closes; the worker keeps, for a day, the numbers of the threads and messages it
-  closed and showed, in the browser's storage for the server's origin on the operator's own device,
-  so a late notification stays closed and an older one never replaces a newer. A device is sent
-  closes only once its worker says it closes them, since an older worker would show a close as a
-  generic notification.
+  takes a URL from a notification. A notification and a close each carry the thread's wake count,
+  how many of the operator's snoozes of it ended at their wake time while still in effect, a small
+  number that orders a thread's pushes. A close carries only the thread's number and the message and
+  wake count of the notification it closes; the worker keeps, for a day, the numbers of the threads,
+  messages, and wake counts it closed and showed, in the browser's storage for the server's origin
+  on the operator's own device, so a late notification stays closed and an older one never replaces
+  a newer. A device is sent closes only once its worker says it closes them, since an older worker
+  would show a close as a generic notification.
 - **Outbound limits.** The server sends only to the known push services' hosts, matched by name at a
   dot boundary and never resolved by its own code, over HTTPS on the default port, with no user
   information, following no redirect, within 10 seconds. It checks an address when a device
@@ -248,15 +254,20 @@ notification on each device that can close it once the thread stops needing them
   removed, and each view as it was turned to notify or not. It can change none of it. A key holding
   `saved-views:write` can replace or remove a view that notifies, which changes what notifies (see
   [API keys](#api-keys)).
-- **What notifies.** Only an agent's message, never the operator's own writes or time passing, and
-  only by a saved view's filters: a view with search, overdue, or the agent's reading on cannot
-  notify, so nothing notifies on what messages say. An agent's settling message never notifies.
+- **What notifies.** An agent's message, and the end of a snooze the operator set, at the wake time
+  they chose, by the wake pass, the one timer that notifies; never the operator's own writes, nor
+  any other time passing, and only by a saved view's filters: a view with search, overdue, the
+  agent's reading, or snoozed on cannot notify, so nothing notifies on what messages say. An agent's
+  settling message never notifies, nor does a snoozed thread. Only the operator's signed-in browser
+  snoozes, under `snoozes:write`, a scope no key may hold, which the authorization policy keeps to a
+  passkey's sign-in: no API key or agent sets a snooze, and so none can set off a notification at a
+  time.
 - **What closes them.** The operator reading or archiving the thread through the message that
-  notified, by any means, an API key's write included (see [API keys](#api-keys)); an agent's
-  message that leaves the thread in no notifying view; an agent's settling message; and a newer
-  notification of the thread that no device accepted, whose close covers the older one. No route
-  sends a close, and no key or agent can close a notification of a thread but by reading or
-  archiving it as the operator.
+  notified, by any means, an API key's write included (see [API keys](#api-keys)); the operator
+  snoozing it; an agent's message that leaves the thread in no notifying view; an agent's settling
+  message; and a newer notification of the thread that no device accepted, whose close covers the
+  older one. No route sends a close, and no key or agent can close a notification of a thread but by
+  reading or archiving it as the operator.
 
 ### API keys
 
@@ -286,9 +297,9 @@ operator runs can act for them ([ADR 0003](docs/adrs/0003-operator-api-keys.md))
   the thread list already answers it, and the registrations waiting for approval and the counts of
   sessions whose bridge the server refuses and of sessions with an error only to a key holding
   `sessions:read` too, which reads those sessions already. No key can create, list or revoke keys,
-  add or remove passkeys, read or change Settings, transcribe, or reach notifications or the
-  operator's drafts; those stay behind a passkey, so a leaked key can neither make itself another
-  key nor outlive its revocation. A key holding `audit:read` reads their history in the
+  add or remove passkeys, read or change Settings, transcribe, reach notifications or the operator's
+  drafts, or snooze a thread; those stay behind a passkey, so a leaked key can neither make itself
+  another key nor outlive its revocation. A key holding `audit:read` reads their history in the
   [audit log](#audit-log), as every other change, but for the drafts, which record none; it changes
   none of it and learns no secret or setting's value. Nor can a key hold the scopes those operations
   require: a key holds only scopes some operation a key may call requires, so no key holds a scope

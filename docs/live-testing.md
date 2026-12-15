@@ -215,6 +215,22 @@ disagreement is the finding.
   limits on a loopback instance: an endpoint of an unknown host, a port, user information, or plain
   HTTP refused when registered, and a send following no redirect; real delivery is the operator's
   acceptance.
+- **Snooze** on the operator's devices and the packed server: a blocking ask opened from its
+  notification on the phone and snoozed for a few minutes with **Pick a date and time**, each preset
+  showing its date and time on the phone's clock; the thread leaving the list, the **Blocking asks**
+  view, the Threads tab's count, and the sessions view's thread and blocked counts; its notification
+  closing on every device whose web UI loaded since the upgrade; the **Snoozed** filter listing it
+  with its wake time and **Unsnooze**, and its page saying **Snoozed until**, its ask still
+  answerable; at the wake time, within a minute, the thread back in the list and its notification
+  showing again on the phone, though the phone closed one of the same message when the snooze began,
+  read or not; one woken with no notifying view keeping it sending nothing; an agent's message
+  ending a snooze at once, notifying as any does; the operator's own reply ending it with no
+  notification; **Unsnooze** sending nothing; a snooze due while the server was stopped waking
+  within a minute of its start; an agent on Claude Code reading `snoozed_until` in `thread_get`
+  while the snooze holds and not after; and an API key's and an agent's snooze refused as
+  `insufficient_scope` (`docs/operator-guide.md` "Snoozing a thread"). A phone whose web UI has not
+  loaded since the upgrade may not show the wake's notification of a thread it closed at the same
+  message within the day; that is the documented limit, not a finding.
 - **Web UI** in a real browser with a virtual WebAuthn authenticator: passkey link and sign-in; the
   operator's passkeys (adding one on this device, renaming, removing, the recent sign-in both need,
   the last passkey kept, and removal ending the browser sessions it signed in); the thread list's
