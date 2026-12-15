@@ -48,7 +48,7 @@ index of those docs.
   (`docs/operator-guide.md` "Notifications", ADR 0008), and a log collector or SIEM the operator
   runs, which the audit log's OTLP sink sends to over OTLP/HTTP only once the operator gives
   `--audit-otlp`, directly or through an OpenTelemetry Collector or Vector forwarding to syslog,
-  GELF, or Loki (`docs/operator-guide.md` "Sending over OTLP", ADR 0006)
+  GELF, or Loki (`docs/operator-guide.md` "Sending over OTLP", ADRs 0006 and 0021)
 - Product shape, which selects the `project-review` conditional checks: long-lived managed entities
   agents, sessions, registrations and threads (ADR 0001 "Agents, sessions and threads";
   `docs/architecture.md` "Store"; `docs/operator-guide.md` "Approving agents"); persisted state and
