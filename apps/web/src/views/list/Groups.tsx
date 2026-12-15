@@ -362,8 +362,11 @@ type Heads = ReturnType<typeof headsOf>;
 // the sessions heading the list otherwise, as grouped by session or by
 // topic; and grouped by agent, an agent's sessions when it has two or more.
 // That is the general API's rule (headerDrawn in packages/api), which the
-// threads above and below one go by as they skip folded headers, so the two
-// cannot differ.
+// threads above and below one go by as they skip folded headers, both
+// counting the threads the filters keep. The two agree while the roll-ups
+// list every session and topic; past the most they list (maxListed), the
+// list counts only those listed and the rows loaded, so it can draw fewer
+// headers than the server goes by.
 const topicsBranch = (grouping: ThreadGrouping, session: SessionGroup, loaded: number) =>
   headerDrawn(grouping, "topic", Math.max(session.topics?.length ?? 0, loaded));
 const groupsBranch = (grouping: ThreadGrouping, heads: Heads) =>
