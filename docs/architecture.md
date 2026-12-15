@@ -3236,8 +3236,8 @@ the operator.
   below asks before the message goes, since the message can move the thread in the list's order,
   holding the send meanwhile, and goes to that answer once it lands; should asking fail, or the list
   or its folds change while the message is on its way, it asks again once it lands. Should the
-  operator change the list while the server answers, the page asks again in the list as it then
-  stands; should the list change three times running, it stays and says so.
+  operator change the list or its folds while the server answers, the page asks again in the list as
+  it then stands; should the list change three times running, it stays and says so.
 - **History.** The buttons push the thread found as a new history entry, carrying on the list it was
   found in, and so does a send moving on to the thread above or below, which leaves its thread as it
   was. A finish that archives or marks the thread unread replaces the thread's entry, so Back does

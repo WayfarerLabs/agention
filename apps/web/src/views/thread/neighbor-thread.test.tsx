@@ -10,7 +10,9 @@ import {
   threadSummary,
   titleOf,
 } from "../../test-support.tsx";
+import { foldAllUnder } from "../../device.ts";
 import { listViewOf, showList } from "../../router.tsx";
+import { groupFoldKey } from "../list/group-headers.ts";
 import { endOfList } from "./leaving.ts";
 import { finishedChoice } from "./finishing.ts";
 import type { Direction } from "./neighbor-thread.ts";
@@ -209,6 +211,20 @@ describe("Thread above and Thread below", () => {
     expect(asked()[1]?.searchParams.get("search")).toBe("two");
     expect(window.history.state).toMatchObject({ from: "/?search=two" });
     expect(window.history.length).toBe(length + 1);
+  });
+
+  it("find again with the folds as they stand, should the list's folds change while finding the thread", async () => {
+    const held = holdNeighbors({ below: 2 });
+    await openThread({}, "/?group=session");
+    press("]");
+    await waitFor(() => expect(held.asked()).toBe(1));
+    // The operator folds the list's groups while the server answers, as Fold
+    // all does.
+    act(() => foldAllUnder(groupFoldKey("session")));
+    held.release();
+    await landedOn(2);
+    expect(held.asked()).toBe(2);
+    expect(asked().map((question) => question.searchParams.get("folds"))).toEqual([null, "folded"]);
   });
 
   it("stay and say so when the list beside changes on every answer", async () => {

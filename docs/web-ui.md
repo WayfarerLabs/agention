@@ -487,17 +487,17 @@ first release more than 30 days after the one that numbered them.
   snooze.
 - **Thread above** and **Thread below**, or `[` and `]`, open the row just above or below this
   thread in the list **Threads** returns to, as that list stands when you press them, with its
-  filters, order and grouping, read or not. Change that list while they look, and they look again in
-  the list as you left it; should it keep changing, they stay and say so. That is the list beside
-  the thread side by side, so if answering or replying here moves the thread in it, they follow it
-  to its new place, on a phone as beside the list. A thread the list's filters leave out, such as
-  one read out of a list kept to the unread, or an archived one, counts where the list's order would
-  put it, its groups placed as they stood while the list held it. A thread you opened by its
-  address, or in a new window, moves through the list with no filters, the one **Threads** returns
-  to; a reload keeps the list you opened it from. In a grouped list they skip the groups you folded
-  in this browser, as the list shows them, on a phone too, where no list is beside the thread; a
-  thread in a folded group moves out to the nearest threads shown either side, and moving never
-  unfolds anything. At the top or bottom of the list, they go back to the list, which says so.
+  filters, order and grouping, read or not. Change that list or its folds while they look, and they
+  look again in the list as you left it; should it keep changing, they stay and say so. That is the
+  list beside the thread side by side, so if answering or replying here moves the thread in it, they
+  follow it to its new place, on a phone as beside the list. A thread the list's filters leave out,
+  such as one read out of a list kept to the unread, or an archived one, counts where the list's
+  order would put it, its groups placed as they stood while the list held it. A thread you opened by
+  its address, or in a new window, moves through the list with no filters, the one **Threads**
+  returns to; a reload keeps the list you opened it from. In a grouped list they skip the groups you
+  folded in this browser, as the list shows them, on a phone too, where no list is beside the
+  thread; a thread in a folded group moves out to the nearest threads shown either side, and moving
+  never unfolds anything. At the top or bottom of the list, they go back to the list, which says so.
   **Back** returns to this thread. Side by side, the thread opens beside the list, which scrolls its
   row into view, outlined, loading it first when the list had not loaded it yet, while focus stays
   on the thread; on a phone the same buttons are in the thread's bar. They go where they say,
