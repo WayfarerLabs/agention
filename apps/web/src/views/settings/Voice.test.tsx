@@ -119,6 +119,46 @@ describe("voice in Settings", () => {
     await waitFor(() => expect(document.activeElement).toBe(button("Save")));
   });
 
+  it("focuses an open Turn off question's confirming button once signed in again, its sign-in having gone stale", async () => {
+    installPasskeys({ id: "laptop", rawId: "laptop", type: "public-key", response: {} });
+    await open({ voice: voice() });
+    fireEvent.click(button("Turn off"));
+    passkeysRecent(false);
+    fireEvent.focus(window);
+    await waitFor(() => expect(button("Turn voice off").disabled).toBe(true));
+    const offer = signInAgainFor(button("Save"));
+    expect(offer).toBeDefined();
+    offer?.focus();
+    api
+      .on("POST", "/auth/signin/begin", { body: { options: { challenge: "xyz" } } })
+      .on("POST", "/auth/signin/finish", { body: signedIn });
+    passkeysRecent(true);
+    fireEvent.click(offer as HTMLElement);
+    await waitFor(() => expect(button("Turn voice off").disabled).toBe(false));
+    await waitFor(() => expect(document.activeElement).toBe(button("Turn voice off")));
+    expect(api.callsTo("POST", "/settings/voice/clear")).toEqual([]);
+  });
+
+  it("focuses Save once signed in again after the Turn off question was cancelled", async () => {
+    installPasskeys({ id: "laptop", rawId: "laptop", type: "public-key", response: {} });
+    await open({ voice: voice() });
+    fireEvent.click(button("Turn off"));
+    fireEvent.click(button("Cancel"));
+    passkeysRecent(false);
+    fireEvent.focus(window);
+    await waitFor(() => expect(button("Save").disabled).toBe(true));
+    const offer = signInAgainFor(button("Save"));
+    expect(offer).toBeDefined();
+    offer?.focus();
+    api
+      .on("POST", "/auth/signin/begin", { body: { options: { challenge: "xyz" } } })
+      .on("POST", "/auth/signin/finish", { body: signedIn });
+    passkeysRecent(true);
+    fireEvent.click(offer as HTMLElement);
+    await waitFor(() => expect(button("Save").disabled).toBe(false));
+    await waitFor(() => expect(document.activeElement).toBe(button("Save")));
+  });
+
   it("keeps what was typed while signing in again", async () => {
     installPasskeys({ id: "laptop", rawId: "laptop", type: "public-key", response: {} });
     passkeysRecent(false);

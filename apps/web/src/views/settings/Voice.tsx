@@ -224,6 +224,11 @@ function VoiceForm({
   const id = useId();
   const form = useRef<HTMLFormElement>(null);
   const saveButton = useRef<HTMLButtonElement>(null);
+  // Turn off, or Clear saved settings, and whether it is asking: while it
+  // asks, signing in again unlocks its confirming button, so focus goes there
+  // rather than to Save.
+  const clearButton = useRef<HTMLButtonElement>(null);
+  const [askingClear, setAskingClear] = useState(false);
   useLayoutEffect(() => {
     const target =
       focus === "save"
@@ -489,6 +494,8 @@ function VoiceForm({
             disabled={!recent || clear.pending}
             describedBy={heldWhy}
             onConfirm={() => void turnOff()}
+            onAsking={setAskingClear}
+            ref={clearButton}
           />
         )}
       </div>
@@ -497,7 +504,7 @@ function VoiceForm({
         unlocks="change voice"
         reason={`${id}-recent`}
         refresh={refresh}
-        control={saveButton}
+        control={askingClear ? clearButton : saveButton}
       />
       <Failure failure={clear.failure} />
       {stays && voice?.on === true && (
