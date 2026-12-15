@@ -165,7 +165,7 @@ it("keeps every secret and all content out of the log", async () => {
     through: 1,
     x: marker,
   });
-  expect(codeOf(refused)).toBe("not_found");
+  expect(codeOf(refused)).toBe("insufficient_scope");
   expect(eventsAfter(harness.fixture.db).at(-1)?.action).toBe("authorizeScope");
 
   // A link, its passkey, and the sign-in after it.

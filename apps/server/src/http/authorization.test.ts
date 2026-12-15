@@ -193,7 +193,7 @@ describe("the operator's own routes", () => {
       ...settingsRoutes,
     ] as const) {
       const response = await harness.signed(mine, method, path, body);
-      expect([path, codeOf(response)]).toEqual([path, "not_found"]);
+      expect([path, codeOf(response)]).toEqual([path, "insufficient_scope"]);
     }
   });
 });

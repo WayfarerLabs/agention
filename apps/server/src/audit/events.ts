@@ -209,8 +209,8 @@ const refusedStatus = {
   signIn: statusByErrorCode.unauthenticated,
   usePasskeyLink: statusByErrorCode.unauthenticated,
   authenticateApiKey: statusByErrorCode.unauthenticated,
-  authorizeScope: statusByErrorCode.not_found,
-  admitCall: statusByErrorCode.not_found,
+  authorizeScope: statusByErrorCode.insufficient_scope,
+  admitCall: statusByErrorCode.insufficient_scope,
 } as const;
 
 // failureDetail is a failure's status_detail: a key's refusal's fixed code,

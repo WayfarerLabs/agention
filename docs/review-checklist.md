@@ -67,31 +67,33 @@ policy's decision (`apps/server/src/policy.ts`), asked before any input is read,
 scope check: a session's signed request reaches a thread's operations and its own status, list and
 wait, never the operator's operations, and a key the operator's and a thread's, never a session's
 own nor those kept to a passkey's sign-in (managing keys and passkeys, Settings, transcribing and
-notifications), each refusal answered `not_found` (ADR 0011; `docs/architecture.md`
-"Authorization"). An agent token is verified against its registration's stored public key, bound to
-its audience and short-lived, expiring at most five minutes ahead of the server's clock, and on the
-general API to its request's method and path, so a token for one API or one request serves no other;
-approval and revocation are checked inside each operation's transaction and during long polls, and
-only the registration route accepts a key the operator has not approved (`docs/architecture.md`
-"Authentication"). Web mutations require the CSRF token and the exact origin, and `Host` must equal
-the origin's host. Adding or removing a passkey, and every voice change, needs a recent sign-in; the
-last passkey is never removed; removing one ends the browser sessions it signed in (the **Separate
-authentication** invariant in `SECURITY.md` "Security model"). The transcription provider's key is
-never logged, no answer carries more of it than its last four characters, it goes only to the base
-URL it was entered for, and a removed or replaced key is erased from the database's files, so every
-write to `voice_settings` runs as an erasing transaction (`SECURITY.md` "Voice";
-`docs/architecture.md` "Erasing secrets"). An API key is stored only as its hash, never logged or
-answered after its creation; creating and revoking one needs a recent sign-in; its revocation and
-expiry are checked inside each operation's transaction, and again on every chunk of a file it
-uploads or reads, and end the waits it holds; and every refusal of a key is the same (`SECURITY.md`
-"API keys"). Turning a device's notifications on, and removing a device by its id, this browser's
-included, need a recent sign-in; turning this device off needs none (`SECURITY.md` "Notifications").
-Look for identity-header bypasses, an insecure TLS fallback, a first-user-wins bootstrap instead of
-the one-time `passkey-link`, recovery paths that skip ceremony checks, a credential's end that
-leaves a wait it holds running to its bound, a policy rule that opens an operator operation to a
-session or a session's own to a key, a check on the general API that also runs on the web mount, and
-a bridge that sends tokens or message text anywhere but its configured HTTPS origin, a followed
-redirect included (`SECURITY.md` "The agent bridge").
+notifications), each refusal answered `insufficient_scope`, 403, with its `WWW-Authenticate`
+challenge, naming the scope only when a scope would grant the call, in every version served, while a
+target out of reach stays `not_found` (ADR 0011, ADR 0018; `docs/architecture.md` "Refusing a
+call"), as `apps/server/src/http/insufficient-scope.test.ts` holds. An agent token is verified
+against its registration's stored public key, bound to its audience and short-lived, expiring at
+most five minutes ahead of the server's clock, and on the general API to its request's method and
+path, so a token for one API or one request serves no other; approval and revocation are checked
+inside each operation's transaction and during long polls, and only the registration route accepts a
+key the operator has not approved (`docs/architecture.md` "Authentication"). Web mutations require
+the CSRF token and the exact origin, and `Host` must equal the origin's host. Adding or removing a
+passkey, and every voice change, needs a recent sign-in; the last passkey is never removed; removing
+one ends the browser sessions it signed in (the **Separate authentication** invariant in
+`SECURITY.md` "Security model"). The transcription provider's key is never logged, no answer carries
+more of it than its last four characters, it goes only to the base URL it was entered for, and a
+removed or replaced key is erased from the database's files, so every write to `voice_settings` runs
+as an erasing transaction (`SECURITY.md` "Voice"; `docs/architecture.md` "Erasing secrets"). An API
+key is stored only as its hash, never logged or answered after its creation; creating and revoking
+one needs a recent sign-in; its revocation and expiry are checked inside each operation's
+transaction, and again on every chunk of a file it uploads or reads, and end the waits it holds; and
+every refusal of a key is the same (`SECURITY.md` "API keys"). Turning a device's notifications on,
+and removing a device by its id, this browser's included, need a recent sign-in; turning this device
+off needs none (`SECURITY.md` "Notifications"). Look for identity-header bypasses, an insecure TLS
+fallback, a first-user-wins bootstrap instead of the one-time `passkey-link`, recovery paths that
+skip ceremony checks, a credential's end that leaves a wait it holds running to its bound, a policy
+rule that opens an operator operation to a session or a session's own to a key, a check on the
+general API that also runs on the web mount, and a bridge that sends tokens or message text anywhere
+but its configured HTTPS origin, a followed redirect included (`SECURITY.md` "The agent bridge").
 
 ## A5. Roles follow the direction of attention
 
@@ -336,24 +338,24 @@ test over the list in `apps/server/src/http/operations.test.ts` holds, and appro
 revoking a registration needs `sessions:approve`, which no other scope includes. One operation needs
 a second scope for some of its fields: approving a registration that also sets the session's group
 or tags needs `sessions:write` beside `sessions:approve`, which the store checks inside the
-approval's transaction, answering a key without it `not_found` on the field and applying nothing, as
-`apps/server/src/http/groups-and-tags.test.ts` holds. Files are their threads': uploading and
-removing a pending upload need `threads:write`, and a thread's files and reading one `threads:read`.
-Saved views have scopes of their own, `saved-views:read` and `saved-views:write`, so no thread or
-session scope grants them. Three crossings are intended: renaming a tag, under `sessions:write`,
-also rewrites the saved views naming it inside its transaction, so they keep their meaning, as
-`apps/server/src/http/saved-views.test.ts` holds; replacing or removing a view that notifies, under
-`saved-views:write`, changes what notifies, ending its notifying when the new list has a filter on
-that a notifying view refuses or the view goes, as `apps/server/src/http/notifications.test.ts`
-holds (ADR 0008); and reading, archiving, or writing in a thread as the operator, under
-`threads:write`, closes the thread's notifications on the operator's devices, as
-`apps/server/src/store/notifications.test.ts` holds ("closes once on an API key's read"; ADR 0016).
-None grants any other reach: a key can neither see nor set which views notify, nor reach a device,
-nor close a notification but by reading or archiving its thread; only a key holding `audit:read`
-sees their history, in the audit log, and sets none of it. The mount refuses a missing scope before
-reading input, and the store operation confirms the same scope inside its transaction, which a test
-over every operation in the same file holds; a file's chunk reads and writes are store calls too,
-and confirm it as every other does. Each chunk also re-checks the credential, in its own
+approval's transaction, answering a key without it `insufficient_scope` naming the field and the
+scope and applying nothing, as `apps/server/src/http/groups-and-tags.test.ts` holds. Files are their
+threads': uploading and removing a pending upload need `threads:write`, and a thread's files and
+reading one `threads:read`. Saved views have scopes of their own, `saved-views:read` and
+`saved-views:write`, so no thread or session scope grants them. Three crossings are intended:
+renaming a tag, under `sessions:write`, also rewrites the saved views naming it inside its
+transaction, so they keep their meaning, as `apps/server/src/http/saved-views.test.ts` holds;
+replacing or removing a view that notifies, under `saved-views:write`, changes what notifies, ending
+its notifying when the new list has a filter on that a notifying view refuses or the view goes, as
+`apps/server/src/http/notifications.test.ts` holds (ADR 0008); and reading, archiving, or writing in
+a thread as the operator, under `threads:write`, closes the thread's notifications on the operator's
+devices, as `apps/server/src/store/notifications.test.ts` holds ("closes once on an API key's read";
+ADR 0016). None grants any other reach: a key can neither see nor set which views notify, nor reach
+a device, nor close a notification but by reading or archiving its thread; only a key holding
+`audit:read` sees their history, in the audit log, and sets none of it. The mount refuses a missing
+scope before reading input, and the store operation confirms the same scope inside its transaction,
+which a test over every operation in the same file holds; a file's chunk reads and writes are store
+calls too, and confirm it as every other does. Each chunk also re-checks the credential, in its own
 transaction, so a transfer stops within one chunk once its credential is revoked or expires (one
 check for both), which the store's `apps/server/src/store/files.test.ts` ("stops within a chunk once
 its credential is revoked") and the HTTP tests in `apps/server/src/http/files.test.ts` (the same,
@@ -375,34 +377,34 @@ account of the scopes that disagrees with it.
 
 ## A19. The general API contract and its document
 
-The general API's version is in the `Agention-API` header, and a released version never changes: the
-first change to its contract after a release, a new operation, a new field, or a change in what a
-field or value means, bumps it, and later changes before the next release join that version; the
-server serves every version from its oldest, leaving out of an older version's answers the fields
-added after it, and refusing a request field added after the version a request states, since a
-server of that version would ignore it (`CONTRIBUTING.md` "The general API"; ADRs 0011 and 0013).
-ADR 0005's change of meaning in place does not apply to a released version; look for a change to a
-version a release already serves without a bump, for a request field added later that an older
-stated version gets ignored rather than refused, and for a request stating no version, or one not
-served, reaching anything before its refusal but what ADR 0012 allows: the token check on its
-headers and the version recorded on an approved key's session, within that key's budget for refused
-calls, with the refusal unchanged and nothing else recorded. The OpenAPI document,
-`docs/api/openapi.json`, is generated from the declarations and never edited by hand: a change to an
-operation, or to a schema one uses, regenerates it with `scripts/generate-api-docs.sh` in the same
-change, and its diff is reviewed as the contract change it is; the server's suite fails while the
-committed document differs from the code's (`CONTRIBUTING.md` "Generated API document";
-`docs/architecture.md` "API documentation"). A saved view stores the list's view schema
-(`threadsView`) whole and reads it back strictly, so a change to that schema that would refuse a
-stored view, or change what one keeps, ships with a migration rewriting the stored views
-(`docs/architecture.md` "Saved views"). Such a migration also turns notifying off for a view its
-rewrite gives a filter on that a notifying view refuses (`refusedFiltersOn` in `packages/api`),
-since only turning notifying on and a replace keep that none has one (ADR 0008). Look for a contract
-change whose document was not regenerated, a change to the list's view schema without that
-migration, a migration rewriting stored views that leaves a notifying view with a refused filter on,
-a regenerated document whose diff removes or narrows anything a served version carries, a document
-that describes more than the server checks (it may describe less: a rule enforced only in code
-answers `invalid_input`, naming the field when the rule concerns one), and documentation served with
-anything beyond the contract or without `--api-docs`.
+The general API's version is in the `Agention-API` header, and a released version never changes, but
+for the one exception ADR 0018 records, by the operator's ruling: the first change to its contract
+after a release, a new operation, a new field, or a change in what a field or value means, bumps it,
+and later changes before the next release join that version; the server serves every version from
+its oldest, leaving out of an older version's answers the fields added after it, and refusing a
+request field added after the version a request states, since a server of that version would ignore
+it (`CONTRIBUTING.md` "The general API"; ADRs 0011 and 0013). ADR 0005's change of meaning in place
+does not apply to a released version; look for a change to a version a release already serves
+without a bump, for a request field added later that an older stated version gets ignored rather
+than refused, and for a request stating no version, or one not served, reaching anything before its
+refusal but what ADR 0012 allows: the token check on its headers and the version recorded on an
+approved key's session, within that key's budget for refused calls, with the refusal unchanged and
+nothing else recorded. The OpenAPI document, `docs/api/openapi.json`, is generated from the
+declarations and never edited by hand: a change to an operation, or to a schema one uses,
+regenerates it with `scripts/generate-api-docs.sh` in the same change, and its diff is reviewed as
+the contract change it is; the server's suite fails while the committed document differs from the
+code's (`CONTRIBUTING.md` "Generated API document"; `docs/architecture.md` "API documentation"). A
+saved view stores the list's view schema (`threadsView`) whole and reads it back strictly, so a
+change to that schema that would refuse a stored view, or change what one keeps, ships with a
+migration rewriting the stored views (`docs/architecture.md` "Saved views"). Such a migration also
+turns notifying off for a view its rewrite gives a filter on that a notifying view refuses
+(`refusedFiltersOn` in `packages/api`), since only turning notifying on and a replace keep that none
+has one (ADR 0008). Look for a contract change whose document was not regenerated, a change to the
+list's view schema without that migration, a migration rewriting stored views that leaves a
+notifying view with a refused filter on, a regenerated document whose diff removes or narrows
+anything a served version carries, a document that describes more than the server checks (it may
+describe less: a rule enforced only in code answers `invalid_input`, naming the field when the rule
+concerns one), and documentation served with anything beyond the contract or without `--api-docs`.
 
 ## A20. The audit log
 

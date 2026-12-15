@@ -557,7 +557,11 @@ describe("privacy", () => {
       harness.fixture.advance(Math.max(defaultRates.apiKey.interval, defaultRates.key.interval));
       const byKey = await harness.operator(secret, method, path, body);
       const byAgent = await harness.signed(agent, method, path, body);
-      expect([name, codeOf(byKey), codeOf(byAgent)]).toEqual([name, "not_found", "not_found"]);
+      expect([name, codeOf(byKey), codeOf(byAgent)]).toEqual([
+        name,
+        "insufficient_scope",
+        "insufficient_scope",
+      ]);
     }
     expect((await read(thread)).draft).toEqual(draftOf({ text: "private" }));
   });

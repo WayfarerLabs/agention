@@ -65,13 +65,15 @@ describe("getSession", () => {
     expect((read.body as SessionSummary).session).toBe("zz-past");
   });
 
-  it("is not found for an unknown session or agent, and for the session itself", async () => {
+  it("is not found for an unknown session or agent, and refused to the session itself", async () => {
     const { secret } = await harness.createKey(["sessions:read"]);
     for (const path of ["/s/builder/gone", "/s/nobody/main"]) {
       const read = await harness.operator(secret, "GET", path);
       expect([path, read.status, codeOf(read)]).toEqual([path, 404, "not_found"]);
     }
-    expect(codeOf(await harness.signed(agent, "GET", "/s/builder/main"))).toBe("not_found");
+    expect(codeOf(await harness.signed(agent, "GET", "/s/builder/main"))).toBe(
+      "insufficient_scope",
+    );
   });
 
   it("refuses a name outside the names' grammar", async () => {
@@ -124,7 +126,7 @@ describe("findSessionNames", () => {
       expect([query, codeOf(found)]).toEqual([query, "invalid_input"]);
     }
     expect(codeOf(await harness.signed(agent, "GET", "/sessions/names?search=b"))).toBe(
-      "not_found",
+      "insufficient_scope",
     );
   });
 });

@@ -361,9 +361,14 @@ that version, which the operation answering it declares as its `olderAnswer`
 than fields, as test threads are, the store leaves out instead, keyed on the version
 `generalApiAddedIn` (`packages/api/src/general-api.ts`) names; and a field added to a request, as
 `except` on acting on every thread that matches is, the store refuses from a request stating an
-older version, keyed the same way, since a server of that version would ignore it. A change to who
-may call an operation is not a change to the contract: it is a change to the authorization policy
-(`apps/server/src/policy.ts`), which no operation's declaration or the OpenAPI document carries.
+older version, keyed the same way, since a server of that version would ignore it. One exception to
+a released version never changing was made by the operator's ruling: a call outside the credential's
+scopes, or one the authorization policy refuses, is answered `insufficient_scope` in every version,
+10 and 11 included, which answered `not_found` when released
+([ADR 0018](docs/adrs/0018-insufficient-scope-for-a-call-the-credential-cannot-make.md)). A change
+to who may call an operation is not a change to the contract: it is a change to the authorization
+policy (`apps/server/src/policy.ts`), which no operation's declaration or the OpenAPI document
+carries.
 
 ### The agent API
 

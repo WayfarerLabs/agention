@@ -40,8 +40,9 @@ disagreement is the finding.
   each sink's lag and, while the directory is unwritable, its failure and code, narrowed to a key by
   Only this credential, and the key's Recent activity, at a phone's width too; and `curl` with a key
   holding `audit:read` reading `GET /api/audit/events` and `GET /api/audit/sinks`, a key without it
-  refused as not found, and the log's latest sequence unchanged by every read
-  (`docs/operator-guide.md` "Reading it in Agention"; `docs/operator-api.md` "The audit log").
+  refused as `insufficient_scope` naming `audit:read`, and the log's latest sequence unchanged by
+  every read (`docs/operator-guide.md` "Reading it in Agention"; `docs/operator-api.md` "The audit
+  log").
 - **Audit log over OTLP**, on the packed server:
   `agention serve --audit-otlp http://127.0.0.1:4318/v1/logs` with a local OpenTelemetry Collector
   whose `otlp` receiver listens there and whose `debug` exporter, at `verbosity: detailed`, prints
@@ -97,12 +98,14 @@ disagreement is the finding.
   body; and each provider failure, against a local stub provider (`docs/architecture.md` "Voice").
   The general API (`/api/`) with keys created in Settings, driven with `curl` from the served
   documentation alone: a key of each scope reading and writing what its scope grants, a write or an
-  approval refused to a read key as `not_found`, a session's own status, thread list and wait
-  refused to a key as `not_found`, a cookie on the general API and a key on the web mount refused, a
-  mistyped, revoked or expired key refused with one and the same answer, the key, passkey, settings,
-  transcription and notification operations answered `not_found` to a key holding every scope a key
-  may, a key created with any other scope refused, a request without `Agention-API`, or with a
-  version above or below those served, refused as `unsupported_version` and every answer stating
+  approval refused to a read key as `insufficient_scope`, status 403, naming the scope in its body
+  and its `WWW-Authenticate` challenge, the same with `Agention-API: 10`, a session's own status,
+  thread list and wait refused to a key as `insufficient_scope` with no scope, a cookie on the
+  general API and a key on the web mount refused, a mistyped, revoked or expired key refused with
+  one and the same answer, the key, passkey, settings, transcription and notification operations
+  answered `insufficient_scope` to a key holding every scope a key may, a thread out of reach still
+  `not_found`, a key created with any other scope refused, a request without `Agention-API`, or with
+  a version above or below those served, refused as `unsupported_version` and every answer stating
   `Agention-API`, `/api/operator` and every path under it refused as `unsupported_version` naming
   the general API, and the API key budget; a session's signed requests on the general API, a token
   refused on another method or path and one made for the server's origin alone refused, a message
@@ -118,11 +121,11 @@ disagreement is the finding.
   `saved-views` operations with a key of each scope: `saved-views:read` listing the views,
   `saved-views:write` saving, renaming, replacing and removing them, a name another view has refused
   as `conflict`, a list the thread list refuses as `invalid_input` naming the part, and each refused
-  as `not_found` to a key without its scope; a tag renamed with `sessions:write` renaming it in the
-  views naming it (`docs/architecture.md` "Saved views"); and a `saved-views:write` key's replace of
-  Blocking asks, which notifies, with a list that has search on ending its notifying, which
-  Settings' Notify switch then shows off, a replace with a list that has none keeping it, and its
-  removal of a notifying view ending it, the listed views carrying no sign of which notify
+  as `insufficient_scope` to a key without its scope; a tag renamed with `sessions:write` renaming
+  it in the views naming it (`docs/architecture.md` "Saved views"); and a `saved-views:write` key's
+  replace of Blocking asks, which notifies, with a list that has search on ending its notifying,
+  which Settings' Notify switch then shows off, a replace with a list that has none keeping it, and
+  its removal of a notifying view ending it, the listed views carrying no sign of which notify
   (`docs/architecture.md` "Notifications"). The file routes on every mount, the general API with a
   key of each threads scope among them: an upload's answer, each of its refusals by its code and
   status (chunked, over 100 MiB, the pending limits by count and bytes, `storage_full` with the disk
@@ -131,8 +134,8 @@ disagreement is the finding.
   range, several ranges answered whole, a range outside the file answered 416 with `Content-Range`,
   `HEAD`, and a `file` reference that is not the file's, and another session's thread, `not_found`;
   on the general API, an upload or its removal refused to a key without `threads:write` and a list
-  or read refused to one without `threads:read`, as `not_found`, removing an attached file refused,
-  and the file still reading, and a revoked key's transfer stopped within a chunk; and the
+  or read refused to one without `threads:read`, as `insufficient_scope`, removing an attached file
+  refused, and the file still reading, and a revoked key's transfer stopped within a chunk; and the
   listener's deadlines, an idle body cut at 30 seconds with a 408 carrying the security headers and,
   on the general API, the version, a request body cut at 30 seconds whole, and an upload trickling
   past that finishing (`docs/architecture.md` "HTTP API" and "Serving").

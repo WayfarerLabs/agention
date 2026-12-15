@@ -184,16 +184,15 @@ export interface MountOptions<E extends IdentityEnv = IdentityEnv> {
 }
 
 // addOperations adds a route for each operation to a mount. Each
-// authenticates first, then asks the authorization policy whether the
-// identity may call the operation, and refuses an identity without the
-// operation's scope as not_found, as if the operation did not exist, before
-// reading any input;
-// then it reads the path, the query and a JSON body through their schemas, in
-// that order, and answers what the handler returns, as JSON unless the
-// operation answers bytes. A GET route answers HEAD too, without a body. A
-// refusal of a known API key after it authenticated, for a scope or as
-// revoked or expired since, is recorded in the audit log, within the key's
-// own budget, which authenticating spent, and answered as before.
+// authenticates first, then refuses a call the authorization policy does not
+// admit, or whose scope the identity lacks, as insufficient_scope
+// (policyRefused, scopeRefused), before reading any input; then it reads the
+// path, the query and a JSON body through their schemas, in that order, and
+// answers what the handler returns, as JSON unless the operation answers
+// bytes. A GET route answers HEAD too, without a body. A refusal of a known
+// API key after it authenticated, for a scope or as revoked or expired since,
+// is recorded in the audit log, within the key's own budget, which
+// authenticating spent, and answered as insufficient_scope or unauthenticated.
 export function addOperations<E extends IdentityEnv>(
   api: Hono<E>,
   operations: readonly Operation[],
@@ -253,7 +252,7 @@ async function answer<E extends IdentityEnv>(
   const { store, shutdown, log } = options;
   admitCall(identity, { group: "general", name: each.name }, store.clock());
   if (each.scope !== undefined && !holds(identity, each.scope)) {
-    throw scopeRefused(identity);
+    throw scopeRefused(identity, each.scope);
   }
   const params = each.params === undefined ? undefined : parse(each.params, c.req.param());
   const query = each.query === undefined ? undefined : parseQuery(c, each.query);

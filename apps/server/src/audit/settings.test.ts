@@ -338,18 +338,20 @@ describe("who reads and saves the settings", () => {
     expect(lastSeq(harness.fixture.db)).toBe(before);
     expect(
       codeOf(await harness.operator(secret, "POST", "/audit/settings", { retention_days: 400 })),
-    ).toBe("not_found");
+    ).toBe("insufficient_scope");
     expect(row()).toEqual([]);
   });
 
-  it("refuses an agent's signed requests as not_found, recording nothing", async () => {
+  it("refuses an agent's signed requests as insufficient_scope, recording nothing", async () => {
     start();
     const agent = await harness.approvedAgent("builder", "main");
     const before = lastSeq(harness.fixture.db);
-    expect(codeOf(await harness.signed(agent, "GET", "/audit/settings"))).toBe("not_found");
+    expect(codeOf(await harness.signed(agent, "GET", "/audit/settings"))).toBe(
+      "insufficient_scope",
+    );
     expect(
       codeOf(await harness.signed(agent, "POST", "/audit/settings", { retention_days: 400 })),
-    ).toBe("not_found");
+    ).toBe("insufficient_scope");
     expect(lastSeq(harness.fixture.db)).toBe(before);
   });
 });

@@ -118,18 +118,18 @@ describe("files on the general API", () => {
     expect(message?.author).toEqual({ kind: "person", name: "operator" });
   });
 
-  it("refuses an upload and its removal to a key without threads:write as not_found, storing nothing", async () => {
+  it("refuses an upload and its removal to a key without threads:write, storing nothing", async () => {
     const writer = await harness.createKey(["threads:write"]);
     const { upload: ref } = json(await upload(writer.secret, Buffer.from("x"))) as UploadResult;
     const reader = await harness.createKey(["threads:read", "sessions:write"]);
     const refused = await upload(reader.secret, Buffer.from("y"));
-    expect([refused.status, codeOf(refused)]).toEqual([404, "not_found"]);
+    expect([refused.status, codeOf(refused)]).toEqual([403, "insufficient_scope"]);
     const removal = await harness.operator(
       reader.secret,
       "POST",
       `/s/builder/main/uploads/${ref}/remove`,
     );
-    expect(answerCodeOf(removal)).toBe("not_found");
+    expect(answerCodeOf(removal)).toBe("insufficient_scope");
     expect(count("files")).toBe(1);
   });
 

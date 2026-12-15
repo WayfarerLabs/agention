@@ -275,25 +275,28 @@ describe("the general API", () => {
       paced();
       const [method, path, body, headers] = all[each.name] ?? ["GET", "/", undefined];
       const response = await harness.operator(secret, method, path, body, headers);
-      const expected = keyMay(each.name) ? "ok" : "not_found";
+      const expected = keyMay(each.name) ? "ok" : "insufficient_scope";
       expect([each.name, codeOf(response)]).toEqual([each.name, expected]);
     }
   });
 
-  it.each(grantable)("refuses every operation %s does not grant as not_found", async (held) => {
-    const all = await requests();
-    const { secret } = await harness.createKey([held]);
-    for (const each of generalOperations) {
-      paced();
-      const [method, path, body, headers] = all[each.name] ?? ["GET", "/", undefined];
-      const response = await harness.operator(secret, method, path, body, headers);
-      const expected =
-        keyMay(each.name) && granting[each.scope].includes(held) ? "ok" : "not_found";
-      expect([each.name, codeOf(response)]).toEqual([each.name, expected]);
-    }
-  });
+  it.each(grantable)(
+    "refuses every operation %s does not grant as insufficient_scope",
+    async (held) => {
+      const all = await requests();
+      const { secret } = await harness.createKey([held]);
+      for (const each of generalOperations) {
+        paced();
+        const [method, path, body, headers] = all[each.name] ?? ["GET", "/", undefined];
+        const response = await harness.operator(secret, method, path, body, headers);
+        const expected =
+          keyMay(each.name) && granting[each.scope].includes(held) ? "ok" : "insufficient_scope";
+        expect([each.name, codeOf(response)]).toEqual([each.name, expected]);
+      }
+    },
+  );
 
-  it("serves a session's signed requests what the policy lets a session call, and refuses the rest as not_found", async () => {
+  it("serves a session's signed requests what the policy lets a session call, and refuses the rest as insufficient_scope", async () => {
     const all = await requests();
     // The session removes an upload of its own.
     const own = await uploaded(harness, "session", agent, Buffer.from("draft"));
@@ -304,7 +307,7 @@ describe("the general API", () => {
       const response = await harness.signed(agent, method, path, body, {
         ...(headers === undefined ? {} : { headers }),
       });
-      const expected = sessionMay(each.name) ? "ok" : "not_found";
+      const expected = sessionMay(each.name) ? "ok" : "insufficient_scope";
       expect([each.name, codeOf(response)]).toEqual([each.name, expected]);
     }
   });
@@ -422,7 +425,7 @@ describe("the general API", () => {
     for (const each of kept) {
       const [method, path, body, headers] = all[each.name] ?? ["GET", "/", undefined];
       const response = await harness.operator(secret, method, path, body, headers);
-      expect([each.name, codeOf(response)]).toEqual([each.name, "not_found"]);
+      expect([each.name, codeOf(response)]).toEqual([each.name, "insufficient_scope"]);
     }
   });
 
@@ -472,7 +475,7 @@ describe("the general API", () => {
     });
     const sessionsOnly = await harness.createKey(["sessions:read"]);
     expect(codeOf(await harness.operator(sessionsOnly.secret, "GET", "/attention"))).toBe(
-      "not_found",
+      "insufficient_scope",
     );
   });
 
@@ -481,7 +484,7 @@ describe("the general API", () => {
     for (const [path, code] of [
       ["/threads", "ok"],
       ["/t/999999", "not_found"],
-      ["/registrations", "not_found"],
+      ["/registrations", "insufficient_scope"],
       ["/nowhere", "not_found"],
     ] as const) {
       const response = await harness.operator(secret, "GET", path);
@@ -578,7 +581,7 @@ describe("the general API", () => {
   it("refuses a missing scope before reading the input", async () => {
     const { secret } = await harness.createKey(["threads:read"]);
     const response = await harness.operator(secret, "POST", "/t/BAD!/read", "{");
-    expect(codeOf(response)).toBe("not_found");
+    expect(codeOf(response)).toBe("insufficient_scope");
   });
 
   it("leaves a read key's targets as they were", async () => {

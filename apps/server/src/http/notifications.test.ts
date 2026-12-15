@@ -127,19 +127,23 @@ describe("the web mount", () => {
 });
 
 describe("the general API", () => {
-  it("refuses a key every notification operation and route as not_found", async () => {
+  it("refuses a key every notification operation, and has none of the web mount's routes", async () => {
     const { secret } = await harness.createKey(["saved-views:write", "threads:write"]);
-    for (const [method, path] of [
-      ["GET", "/notifications"],
-      ["POST", "/notifications/devices"],
-      ["POST", "/notifications/devices/off"],
-      ["POST", "/notifications/devices/1/remove"],
-      ["POST", "/notifications/views"],
-      ["POST", "/notifications/views/1/remove"],
+    for (const [method, path, code] of [
+      ["GET", "/notifications", "insufficient_scope"],
+      ["POST", "/notifications/devices", "not_found"],
+      ["POST", "/notifications/devices/off", "not_found"],
+      ["POST", "/notifications/devices/1/remove", "insufficient_scope"],
+      ["POST", "/notifications/views", "insufficient_scope"],
+      ["POST", "/notifications/views/1/remove", "insufficient_scope"],
     ] as const) {
-      expect(
-        codeOf(await harness.operator(secret, method, path, method === "GET" ? undefined : {})),
-      ).toBe("not_found");
+      const response = await harness.operator(
+        secret,
+        method,
+        path,
+        method === "GET" ? undefined : {},
+      );
+      expect([path, codeOf(response)]).toEqual([path, code]);
     }
   });
 

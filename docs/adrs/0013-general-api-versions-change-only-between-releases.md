@@ -7,7 +7,10 @@ Date: 2026-12-01
 Accepted. Supersedes, in [ADR 0011](0011-actors-and-the-general-api.md) "One line of versions, one
 rule", that every change to the contract bumps the version: a change to a version no release has
 joins that version in place, and the first change after a release bumps it. The rest of that clause
-stands.
+stands. Its "A released version never changes" is amended in part by
+[ADR 0018](0018-insufficient-scope-for-a-call-the-credential-cannot-make.md): by the operator's
+ruling, a call outside the caller's scopes, or one the authorization policy refuses, is answered
+`insufficient_scope`, 403, in every version served, 10 and 11 included, rather than `not_found`.
 
 ## Context
 
@@ -24,7 +27,10 @@ that course: "we've been modifying in place between releases."
 
 - **A released version never changes.** Once a release serves a version, its contract is fixed: the
   first change to the contract after that release, a new operation, a new field, or a change in what
-  a field or value means, bumps the version by one.
+  a field or value means, bumps the version by one (amended in part by
+  [ADR 0018](0018-insufficient-scope-for-a-call-the-credential-cannot-make.md): a call the
+  credential cannot make answers `insufficient_scope` in every version served, released ones
+  included).
 - **An unreleased version changes in place.** Later changes before the next release join the version
   that first change made, or, while no release has the general API, its first version.
 - **The rest stands.** The server serves every version from `oldest`, which only a maintainer's

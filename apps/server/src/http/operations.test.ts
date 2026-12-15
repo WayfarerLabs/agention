@@ -348,7 +348,7 @@ describe("the store work of an operation", () => {
         : fixture.operator;
       const before = changes();
       const lacking = scopes.filter((each) => !holdsScope([each], scope));
-      expect(await run(operation, holding(identity, lacking))).toBe("not_found");
+      expect(await run(operation, holding(identity, lacking))).toBe("insufficient_scope");
       expect(changes()).toBe(before);
       expect(await run(operation, holding(identity, [scope]))).toBe("ok");
     },

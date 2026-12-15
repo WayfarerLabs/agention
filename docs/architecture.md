@@ -546,22 +546,37 @@ Who may call an operation is decided first, by one authorization policy (`policy
 data, keyed by the list an operation belongs to (the general API's operations, which the web mount
 attaches too, or the web mount's own routes) and by its name within that list, and each gives the
 actor types and methods that may call it and whether a sign-in within the last 10 minutes must stand
-behind the call. An operation the rules do not name is refused to every caller as `not_found`, as
-one outside a credential's scopes is, and a call needing a recent sign-in without one is
-`not_allowed`. Every mount asks the policy before reading any input ([Operations](#operations)). The
-work behind each route whose rule needs a recent sign-in asks it again, inside its transaction with
-the time then, so a request admitted just inside the window whose work runs after it is refused; the
-work behind the others confirms that the credential is still live and, for an operation, that it
-holds the operation's scope. The rules give, of the general API's operations, a thread's operations
-and starting one to either party through any method, the session's own status, thread list and wait
-and scheduling its test messages to a session's signed requests, the operator's keys, passkeys,
-Settings, notifications, transcribing and drafts to a passkey alone, and the rest to the operator
-through a passkey or an API key; and the web mount's own routes, the browser's mechanics, to a
-passkey alone. A change to who can act as the operator or where their voice goes, and turning a
-device on or removing one, need a recent sign-in. A caller the rules refuse is answered `not_found`,
-and an API key so refused is recorded in the audit log ([Audit log](#audit-log)). No operation's
-declaration, schema or documentation carries any of this, so who may call an operation changes in
-the rules alone.
+behind the call. An operation the rules do not name is refused to every caller, as one outside a
+credential's scopes is ([Refusing a call](#refusing-a-call)), and a call needing a recent sign-in
+without one is `not_allowed`. Every mount asks the policy before reading any input
+([Operations](#operations)). The work behind each route whose rule needs a recent sign-in asks it
+again, inside its transaction with the time then, so a request admitted just inside the window whose
+work runs after it is refused; the work behind the others confirms that the credential is still live
+and, for an operation, that it holds the operation's scope. The rules give, of the general API's
+operations, a thread's operations and starting one to either party through any method, the session's
+own status, thread list and wait and scheduling its test messages to a session's signed requests,
+the operator's keys, passkeys, Settings, notifications, transcribing and drafts to a passkey alone,
+and the rest to the operator through a passkey or an API key; and the web mount's own routes, the
+browser's mechanics, to a passkey alone. A change to who can act as the operator or where their
+voice goes, and turning a device on or removing one, need a recent sign-in. A caller the rules
+refuse is answered as [Refusing a call](#refusing-a-call) says, and an API key so refused is
+recorded in the audit log ([Audit log](#audit-log)). No operation's declaration, schema or
+documentation carries any of this, so who may call an operation changes in the rules alone.
+
+#### Refusing a call
+
+A call the caller's credential cannot make is answered `insufficient_scope`, status 403, with the
+challenge of RFC 6750, section 3, in `WWW-Authenticate` (ADR 0018). One for want of a scope, refused
+by `scopeRefused` (`identity.ts`) at the mount or in the store, names the scope that would grant it
+in the error's `scope` and in the challenge,
+`Bearer error="insufficient_scope", scope="threads:write"`, and the input field too, in `field`,
+when the scope is a field's, as an approval's group or tags need `sessions:write`. One the rules
+refuse, by `policyRefused`, carries no scope, since none would grant it, and the challenge
+`Bearer error="insufficient_scope"`; its message names the methods the operation's rule admits. The
+error handler (`http/app.ts`) adds the challenge to an `insufficient_scope` answer alone. Every
+version of the general API the server serves answers so, an exception to a released version never
+changing (ADR 0018). A target out of the caller's reach, or one that does not exist, stays
+`not_found`.
 
 Enrollment keeps a rule of its own beside the policy: only a person enrolls a passkey or an API key,
 for their own account, and only a person approves a session's key.
@@ -572,14 +587,14 @@ its own session.
 
 Inside the operation's transaction, `authorizeScope` confirms the credential is still live (the
 registration approved, the browser session unexpired, the API key neither revoked nor expired) and
-that it holds the scope the operation requires. To an identity without it the operation does not
-exist. An operation on one session uses `authorize`, which does the same and confirms the credential
-grants the target session, an unknown session and someone else's both failing as `not_found`. An
-operation on one thread uses `authorizeThread`, which reads the thread by its number with its
-session and authorizes that session before reading any of its content, so an unknown number and
-another session's thread both fail as `not_found`, as does a test thread to any identity that does
-not see test threads: the operator's, through any credential, and a session's through a version of
-the general API from before them ([Test messages](#test-messages)).
+that it holds the scope the operation requires, refusing one without it as `insufficient_scope`
+([Refusing a call](#refusing-a-call)). An operation on one session uses `authorize`, which does the
+same and confirms the credential grants the target session, an unknown session and someone else's
+both failing as `not_found`. An operation on one thread uses `authorizeThread`, which reads the
+thread by its number with its session and authorizes that session before reading any of its content,
+so an unknown number and another session's thread both fail as `not_found`, as does a test thread to
+any identity that does not see test threads: the operator's, through any credential, and a session's
+through a version of the general API from before them ([Test messages](#test-messages)).
 
 The mounts refuse a missing scope too, before reading any input, but every operation confirms its
 own, so each adapter over the store is held to the same scopes.
@@ -852,10 +867,10 @@ holds, so to an agent none exists.
 - **With an approval.** Approving a registration may also give the session's group, by id or none,
   and its tags, which apply in the approval's transaction, so a new session never shows without
   them, and which need `sessions:write` beside `sessions:approve`: to an identity without it, they
-  are `not_found`, naming the field, and nothing applies. A group is named by its id there as
-  everywhere, so a client creates a new one first; a tag by its name, which creates it as setting
-  tags does. Agents' tags are set on their own, since an agent's tags count for every session it
-  has.
+  are refused, naming the field and the scope ([Refusing a call](#refusing-a-call)), and nothing
+  applies. A group is named by its id there as everywhere, so a client creates a new one first; a
+  tag by its name, which creates it as setting tags does. Agents' tags are set on their own, since
+  an agent's tags count for every session it has.
 - **The list** gives every group in the operator's order, with its color and how many sessions it
   holds, and every tag, at most 500, in name order, with its color and how many agents and how many
   sessions carry it, none for a tag nothing carries, saying when it leaves any out.
@@ -917,8 +932,9 @@ session the operator cannot see is `not_found`. They are general operations (`dr
 `discardThreadDraft` on `GET /t/:id/draft`, `POST /t/:id/draft` and `POST /t/:id/draft/discard`,
 with the same three for a new thread's draft under `/s/:agent/:session/`. The authorization policy
 keeps each to a passkey's sign-in, so only the web UI reaches them; an API key or an agent is
-refused as `not_found`. Saving or discarding one records no audit event, since a draft changes
-nothing anyone else sees, and the audit coverage test drives each with no events.
+refused ([Refusing a call](#refusing-a-call)). Saving or discarding one records no audit event,
+since a draft changes nothing anyone else sees, and the audit coverage test drives each with no
+events.
 
 - **Reading** answers the draft and its revision, or none with the revision it ended at, revision 0
   for a key that never had one. With `known`, the draft is left out while it is still at that
@@ -1389,8 +1405,8 @@ A mount builds its routes from a list of operations. Each route:
 1. authenticates;
 2. asks the authorization policy whether the identity may call the operation
    ([Authorization](#authorization));
-3. refuses an identity without the operation's scope as `not_found`, as if the operation did not
-   exist, before reading any input;
+3. refuses an identity without the operation's scope ([Refusing a call](#refusing-a-call)), before
+   reading any input;
 4. reads the path, the query and a JSON body through their schemas;
 5. answers what the handler returns, as JSON.
 
@@ -1423,7 +1439,7 @@ every scope, so the web UI calls each operation the general API serves, by the s
 under the same rule, but for sending a message and starting a thread: both lists are built from one
 declaration (`generalOperationsFor`), and the web mount's (`web-operations.ts`) take
 `draft_revision` and answer where the draft stands, as [Drafts](#drafts) describes. The policy
-refuses the session's own operations to the browser as `not_found`.
+refuses the session's own operations to the browser ([Refusing a call](#refusing-a-call)).
 
 - **Starting a thread** is one operation, `startThread`, on `POST /s/:agent/:session/threads`: a
   session starts one with the operator, and the operator starts one on a session
@@ -1579,7 +1595,9 @@ The general API continues the line of versions the agent API began: the agent AP
 the general API's starts at 10. It serves every version from its `oldest`, which only a maintainer's
 decision moves, and a released version never changes: the first change to its contract after a
 release, a change in meaning included, bumps it, and later changes before the next release join that
-version ([CONTRIBUTING.md](../CONTRIBUTING.md#the-general-api)).
+version ([CONTRIBUTING.md](../CONTRIBUTING.md#the-general-api)). The one exception is the refusal of
+a call outside the caller's scopes or the authorization policy, which every version answers
+`insufficient_scope` ([Refusing a call](#refusing-a-call)).
 
 The general API speaks `generalApi` in `packages/api`, version 12, and serves versions 10 and 11
 too, 10 the oldest.
@@ -1942,8 +1960,9 @@ base64url, so people and secret scanners recognize one, is answered once, as the
   same transaction.
 - **Reach.** A key acts as the operator over every session, within its scopes and what the
   authorization policy lets a key call ([Authorization](#authorization)): never a session's own
-  status, thread list or wait, which answer it `not_found`. The policy keeps the API keys, passkeys,
-  settings, transcribing and notifications to a passkey's sign-in, so no key reaches them.
+  status, thread list or wait, which refuse it ([Refusing a call](#refusing-a-call)). The policy
+  keeps the API keys, passkeys, settings, transcribing and notifications to a passkey's sign-in, so
+  no key reaches them.
 
 ### Browser sessions, stored secrets and cleanup
 

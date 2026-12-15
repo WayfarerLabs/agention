@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { threadId } from "./bounds.ts";
+import { scope } from "./scopes.ts";
 import { message } from "./threads.ts";
 
 // The error codes the API answers with, on every route and in the agent
@@ -17,6 +18,11 @@ export const statusByErrorCode = {
   // The caller may see the target, but does not hold what the change needs:
   // the role in a thread, a message's authorship, or a recent sign-in.
   not_allowed: 403,
+  // The caller's credential cannot call the operation: the key lacks the scope
+  // it needs, or the authorization policy keeps it to another kind of caller.
+  // The message says which, scope names a missing scope, and the answer's
+  // WWW-Authenticate header carries the same.
+  insufficient_scope: 403,
   // The target does not exist, or the caller may not access it; the two are
   // indistinguishable by design.
   not_found: 404,
@@ -64,7 +70,9 @@ export const errorCode = z.enum(Object.keys(statusByErrorCode) as [ErrorCode, ..
 // echoes only what the caller sent, so a thread that is gone, never was, or
 // is out of the caller's reach answer alike. would_remove, new in version 12
 // too, is on the refusal of an unconfirmed shortening of the audit log's
-// retention alone: how many events the shorter window would remove.
+// retention alone: how many events the shorter window would remove. scope is
+// on an insufficient_scope refusal for a missing scope: the one that would
+// grant the call.
 export const errorBody = z.object({
   error: z.object({
     code: errorCode,
@@ -90,6 +98,13 @@ export const errorBody = z.object({
           "that no configured audit sink holds, counted 5 days from now while no sink's place is " +
           "kept, when the 5 days' warning has stood, else now; send the save again with " +
           "confirm_removal true to save it.",
+      ),
+    scope: scope
+      .optional()
+      .describe(
+        "On an insufficient_scope refusal for a missing scope, the scope that would grant " +
+          "the call; absent when the authorization policy refuses the caller whatever its " +
+          "scopes.",
       ),
   }),
 });

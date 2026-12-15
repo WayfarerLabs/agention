@@ -40,6 +40,7 @@ const fields = (event: { event: string }) =>
     api?: { operation: string };
     service?: { name: string; uid: string };
     http_request: { url: { path: string } };
+    http_response?: { code: number };
   };
 
 // A sign-in answered by a passkey the server does not know.
@@ -159,7 +160,7 @@ describe("a refused API key", () => {
     expect(failures().map((each) => fields(each).count)).toEqual([1]);
   });
 
-  it("for a scope is recorded under the operation refused, by its route, answered as before", async () => {
+  it("for a scope is recorded under the operation refused, by its route", async () => {
     const { secret } = await harness.createKey(["threads:read"]);
     const agent = await harness.approvedAgent("builder", "main");
     await harness.signed(agent, "POST", "/s/builder/main/threads", {
@@ -177,8 +178,7 @@ describe("a refused API key", () => {
         text: "m",
       },
     );
-    expect(codeOf(refused)).toBe("not_found");
-    expect(refused.body).toEqual({ error: { code: "not_found", message: "not found" } });
+    expect(codeOf(refused)).toBe("insufficient_scope");
     const [event, ...rest] = failures(before);
     expect(rest).toEqual([]);
     expect(problemsOf(event?.event ?? "")).toEqual([]);
@@ -189,7 +189,10 @@ describe("a refused API key", () => {
       "sendMessage",
       1,
     ]);
-    expect(ocsf.http_request.url.path).toBe("/api/t/:id/messages");
+    expect([ocsf.http_request.url.path, ocsf.http_response?.code]).toEqual([
+      "/api/t/:id/messages",
+      403,
+    ]);
     // A read refused is a Read.
     const { secret: sessionsOnly } = await harness.createKey(["sessions:read"]);
     await harness.operator(sessionsOnly, "GET", "/threads");
@@ -197,14 +200,14 @@ describe("a refused API key", () => {
     expect([read?.action, fields(read as never).activity_id]).toEqual(["authorizeScope", 2]);
   });
 
-  it("for the policy is recorded under the operation refused, by its route, answered as for a scope", async () => {
+  it("for the policy is recorded under the operation refused, by its route", async () => {
     const { key, secret } = await harness.createKey(["threads:write"]);
     await harness.approvedAgent("builder", "main");
     const before = lastSeq(harness.fixture.db);
     const refused = await harness.operator(secret, "POST", "/s/builder/main/status", {
       state: "working",
     });
-    expect(refused.body).toEqual({ error: { code: "not_found", message: "not found" } });
+    expect(codeOf(refused)).toBe("insufficient_scope");
     const [event, ...rest] = failures(before);
     expect(rest).toEqual([]);
     expect(problemsOf(event?.event ?? "")).toEqual([]);
@@ -215,7 +218,10 @@ describe("a refused API key", () => {
       "updateSession",
       "policy",
     ]);
-    expect(ocsf.http_request.url.path).toBe("/api/s/:agent/:session/status");
+    expect([ocsf.http_request.url.path, ocsf.http_response?.code]).toEqual([
+      "/api/s/:agent/:session/status",
+      403,
+    ]);
   });
 
   it("for an approval's group or tags is recorded once the approval has rolled back", async () => {
@@ -229,7 +235,7 @@ describe("a refused API key", () => {
       agent: { name: "builder", existing: false },
       session: { name: "main", existing: false, tags: ["infra"] },
     });
-    expect(codeOf(refused)).toBe("not_found");
+    expect(codeOf(refused)).toBe("insufficient_scope");
     expect(
       eventsAfter(harness.fixture.db, before).map((each) => [
         each.action,

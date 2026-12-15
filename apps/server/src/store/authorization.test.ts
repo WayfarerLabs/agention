@@ -210,10 +210,10 @@ describe("a foreign session", () => {
 
 describe("an operation across sessions", () => {
   it.each(Object.keys(crossSessionOperations({} as Identity)))(
-    "is not_found to an agent for %s",
+    "is refused to an agent for %s",
     async (name) => {
       const operation = crossSessionOperations(mine.identity)[name as "listSessions"];
-      expect(await codeOf(operation)).toBe("not_found");
+      expect(await codeOf(operation)).toBe("insufficient_scope");
     },
   );
 

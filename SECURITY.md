@@ -63,13 +63,14 @@ the server's part of them on every request, and the web UI renders content inert
   agent's signed request only on the general API, which refuses any cookie. What it reaches there is
   decided by one authorization policy, before any input is read: which actor types and methods may
   call each operation, and which need a sign-in within the last 10 minutes. An operation it does not
-  name is refused to everyone, and a caller it refuses is answered as for an operation that does not
-  exist. The operator's operations, the thread list across sessions, sessions, groups and tags,
-  registrations and saved views among them, are the person's alone, through a passkey or an API key,
-  so no agent's signed request reaches them, and a session's own status, thread list and wait are
-  its signed requests' alone; a thread's operations are either party's, within its roles and the
-  store's checks. The policy, held by its tests, replaces the boundary separate mounts once drew
-  between an agent and the operator's operations
+  name is refused to everyone, and a caller it refuses is answered `insufficient_scope` (403),
+  naming the kinds of caller the operation admits; a target out of the caller's reach still answers
+  as one that does not exist. The operator's operations, the thread list across sessions, sessions,
+  groups and tags, registrations and saved views among them, are the person's alone, through a
+  passkey or an API key, so no agent's signed request reaches them, and a session's own status,
+  thread list and wait are its signed requests' alone; a thread's operations are either party's,
+  within its roles and the store's checks. The policy, held by its tests, replaces the boundary
+  separate mounts once drew between an agent and the operator's operations
   ([ADR 0011](docs/adrs/0011-actors-and-the-general-api.md)), so a change to its rules is a change
   to who may do what. Removing a device's subscription by its id always needs a recent sign-in,
   which the policy states and the store checks again at the time it removes; turning this browser's
@@ -271,33 +272,37 @@ operator runs can act for them ([ADR 0003](docs/adrs/0003-operator-api-keys.md))
   checked.
 - **What it reaches.** The operations its scopes grant that the authorization policy lets the
   operator call through a key, and nothing else: an operation outside them, a session's own status,
-  thread list and wait among them, answers as one that does not exist, and a read scope grants only
-  reads, which change nothing. A key holding `threads:read` also reads what waits on the operator:
-  the count of unread threads, which the thread list already answers it, and the registrations
-  waiting for approval and the counts of sessions whose bridge the server refuses and of sessions
-  with an error only to a key holding `sessions:read` too, which reads those sessions already. No
-  key can create, list or revoke keys, add or remove passkeys, read or change Settings, transcribe,
-  or reach notifications or the operator's drafts; those stay behind a passkey, so a leaked key can
-  neither make itself another key nor outlive its revocation. A key holding `audit:read` reads their
-  history in the [audit log](#audit-log), as every other change, but for the drafts, which record
-  none; it changes none of it and learns no secret or setting's value. Nor can a key hold the scopes
-  those operations require: a key holds only scopes some operation a key may call requires, so no
-  key holds a scope that grants it nothing today. A key holding `threads:write` writes as the
-  operator, files it uploads and attaches included, and agents take what it writes as the operator's
-  direction. A key holding `threads:read` reads every file every thread holds, as the operator can.
-  A key's uploads are the operator's, under the operator's pending limits, which the browser and
-  every key share, so one key's uploads left unsent can hold the operator's whole quota, by count
-  and bytes, until they expire a day later; a message attaches only its writer's own, so a key can
-  remove a pending upload of the operator's but never a file a message carries. A leaked key holding
-  `sessions:approve` can approve an agent's registration, letting an agent of its holder's choosing
-  into the operator's sessions, so Settings and the operator guide say what that scope grants.
-  Approving that also sets the session's group or tags needs `sessions:write` too, which the store
-  checks with the approval. The operator's saved views, each a name and a thread list, have scopes
-  of their own: `saved-views:read` reads them, and a key holding `saved-views:write` can change
-  which lists the operator's views open, since a view grants nothing and opening one only shows a
-  list, and so what notifies the operator: replacing a view that notifies changes what it matches,
-  and ends its notifying when the new list has a filter on that cannot notify, and removing it ends
-  its notifying. The key can neither see nor set which views notify, nor reach a device (see
+  thread list and wait among them, is refused as `insufficient_scope`. The refusal names the scope a
+  key lacks, or, for an operation the policy keeps from keys, the kinds of caller its rule admits,
+  such as the operator's passkey sign-in in the web UI. Both are the same on every install and
+  documented in `docs/operator-api.md` and `docs/architecture.md` "Refusing a call", so they reveal
+  nothing about this server or its data. A read scope grants only reads, which change nothing. A key
+  holding `threads:read` also reads what waits on the operator: the count of unread threads, which
+  the thread list already answers it, and the registrations waiting for approval and the counts of
+  sessions whose bridge the server refuses and of sessions with an error only to a key holding
+  `sessions:read` too, which reads those sessions already. No key can create, list or revoke keys,
+  add or remove passkeys, read or change Settings, transcribe, or reach notifications or the
+  operator's drafts; those stay behind a passkey, so a leaked key can neither make itself another
+  key nor outlive its revocation. A key holding `audit:read` reads their history in the
+  [audit log](#audit-log), as every other change, but for the drafts, which record none; it changes
+  none of it and learns no secret or setting's value. Nor can a key hold the scopes those operations
+  require: a key holds only scopes some operation a key may call requires, so no key holds a scope
+  that grants it nothing today. A key holding `threads:write` writes as the operator, files it
+  uploads and attaches included, and agents take what it writes as the operator's direction. A key
+  holding `threads:read` reads every file every thread holds, as the operator can. A key's uploads
+  are the operator's, under the operator's pending limits, which the browser and every key share, so
+  one key's uploads left unsent can hold the operator's whole quota, by count and bytes, until they
+  expire a day later; a message attaches only its writer's own, so a key can remove a pending upload
+  of the operator's but never a file a message carries. A leaked key holding `sessions:approve` can
+  approve an agent's registration, letting an agent of its holder's choosing into the operator's
+  sessions, so Settings and the operator guide say what that scope grants. Approving that also sets
+  the session's group or tags needs `sessions:write` too, which the store checks with the approval.
+  The operator's saved views, each a name and a thread list, have scopes of their own:
+  `saved-views:read` reads them, and a key holding `saved-views:write` can change which lists the
+  operator's views open, since a view grants nothing and opening one only shows a list, and so what
+  notifies the operator: replacing a view that notifies changes what it matches, and ends its
+  notifying when the new list has a filter on that cannot notify, and removing it ends its
+  notifying. The key can neither see nor set which views notify, nor reach a device (see
   [Notifications](#notifications)), unless it also holds `audit:read`, which shows their history;
   saved views and notifications shipped in one release, so no key issued before gained this. A key
   holding `threads:write` that reads, archives, or writes in a thread as the operator also closes
@@ -361,8 +366,8 @@ guide's "Audit log" lists what it records.
   it: behind `tailscale serve`, a reverse proxy or a platform's router, the proxy's. No forwarded
   header is read, so none can fool it.
 - **Who reads it.** The operator through a passkey sign-in, and a program with a key holding
-  `audit:read` through the general API, as the authorization policy admits them; never an agent,
-  whose signed request is refused as though the log did not exist. A key holding the scope reads
+  `audit:read` through the general API, as the authorization policy admits them; never an agent. The
+  policy refuses an agent's signed request as `insufficient_scope`. A key holding the scope reads
   everything the log records, the history of what only a passkey sign-in may do included: every
   credential's names, the addresses and user agents of every sign-in and request, the operator's own
   included; each API key's name, scopes and expiry as it was created, and its revocation; each
@@ -465,7 +470,8 @@ files in its database, so they are in every backup.
   Apple's browsers are untested for that.
 - **Who can read a file.** Whoever can read the thread that holds it: the operator, signed in or
   through an API key holding `threads:read`, and the agents of that thread's session, each on its
-  own mount, with the same answer as for a thread that does not exist for anyone else. Uploading and
+  own mount. A key without `threads:read` is refused as `insufficient_scope`; anyone else, another
+  session's agent included, gets the same answer as for a thread that does not exist. Uploading and
   removing an upload need `threads:write`. Every store call confirms the scope, and every chunk read
   or written re-checks the credential, so a revoked agent's or a revoked or expired API key's
   transfer stops within one chunk, a megabyte.

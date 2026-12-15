@@ -203,7 +203,7 @@ describe("key management", () => {
     ] as const) {
       expect([path, codeOf(await harness.operator(secret, method, path))]).toEqual([
         path,
-        "not_found",
+        "insufficient_scope",
       ]);
       const asBearer = await harness.web(method, path, undefined, {
         cookie: null,

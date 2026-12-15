@@ -261,15 +261,15 @@ describe("the session log", () => {
     ).toBe("not_found");
   });
 
-  it("does not exist for the session's own credential, which holds no sessions scope", () => {
+  it("is refused to the session's own credential, which holds no sessions scope", () => {
     const query = sessionLogQuery.parse({});
     expect(failure(() => sessionLog(fixture.store, agent.identity, agent.target, query))).toEqual({
-      code: "not_found",
+      code: "insufficient_scope",
       field: undefined,
     });
     expect(
       failure(() => readSessionLog(fixture.store, agent.identity, agent.target, { through: 1 })),
-    ).toEqual({ code: "not_found", field: undefined });
+    ).toEqual({ code: "insufficient_scope", field: undefined });
     expect(log().read_through).toBe(0);
   });
 });
@@ -500,10 +500,10 @@ describe("listSessions", () => {
     expect(summary().threads.total).toBe(2);
   });
 
-  it("refuses an agent, to which it does not exist", () => {
+  it("refuses an agent", () => {
     expect(
       failure(() => listSessions(fixture.store, agent.identity, sessionsQuery.parse({}))).code,
-    ).toBe("not_found");
+    ).toBe("insufficient_scope");
   });
 
   it(`lists at most ${maxListed} sessions of an agent, saying when it leaves any out`, () => {

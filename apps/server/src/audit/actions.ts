@@ -554,10 +554,10 @@ export function refusedActivity(operation: string, method: "GET" | "HEAD" | "POS
 // a link that failed, an API key the server found but refused as revoked or
 // expired, or a live key refused a scope or by the authorization policy, with
 // the operation refused and its activity. Only failures ever record
-// authenticateApiKey, authorizeScope and admitCall, so the table holds
-// none of them. A key refused once its answer was already under
-// way, as a download's later chunk refuses it, is unanswered: its client saw
-// the answer cut short, never the refusal.
+// authenticateApiKey, authorizeScope and admitCall, so the table holds none
+// of them. A key refused once its answer was already under way, as a
+// download's later chunk refuses it, is unanswered: its client saw the answer
+// cut short, never the refusal.
 export type AuditFailure =
   | { action: "signIn" | "usePasskeyLink" }
   | { action: "authenticateApiKey"; code: "key_revoked" | "key_expired"; unanswered?: true }

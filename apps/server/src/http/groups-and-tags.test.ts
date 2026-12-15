@@ -89,7 +89,11 @@ describe("approval", () => {
       [{ tags: ["infra"] }, "session.tags"],
     ] as const) {
       const refused = await harness.operator(secret, "POST", path, approval(session));
-      expect([codeOf(refused), fieldOf(refused)]).toEqual(["not_found", field]);
+      expect([codeOf(refused), fieldOf(refused), (refused.body as ErrorBody).error.scope]).toEqual([
+        "insufficient_scope",
+        field,
+        "sessions:write",
+      ]);
     }
     expect((await harness.web("GET", "/registrations")).body).toMatchObject({
       registrations: [{ id, status: "pending" }],
