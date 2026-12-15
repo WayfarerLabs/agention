@@ -358,7 +358,9 @@ export function Confirmation({
 // moves to the confirming button when it asks, and back when it stops asking.
 // ref, when given, is the button that acts: the one that opens the question,
 // or while it asks, the one that confirms, so a control that names it, such
-// as RecentSignIn's, finds the button showing.
+// as RecentSignIn's, finds the button showing. onAsking, when given, hears
+// that it asks, with true, and with false once it stops, including when it
+// unmounts while asking.
 export function ConfirmButton({
   label,
   confirmLabel,
@@ -366,6 +368,7 @@ export function ConfirmButton({
   disabled,
   describedBy,
   onConfirm,
+  onAsking,
   ref,
 }: {
   label: string;
@@ -375,6 +378,7 @@ export function ConfirmButton({
   // What says why the button is unavailable, when it is.
   describedBy?: string | undefined;
   onConfirm: () => void;
+  onAsking?: (asking: boolean) => void;
   ref?: RefObject<HTMLButtonElement | null>;
 }) {
   const [asking, setAsking] = useState(false);
@@ -388,6 +392,15 @@ export function ConfirmButton({
     } else if (asked.current) {
       shown.current?.focus();
     }
+  }, [asking]);
+  // This calls the onAsking given when asking last changed, a state setter in
+  // practice.
+  useLayoutEffect(() => {
+    if (!asking) {
+      return;
+    }
+    onAsking?.(true);
+    return () => onAsking?.(false);
   }, [asking]);
   if (!asking) {
     return (
