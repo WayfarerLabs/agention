@@ -8,8 +8,7 @@ index of those docs.
 - Reviewer: `project-reviewer`, with Agention's project checks in `docs/review-checklist.md`
 - Tester: none; live testing follows the shared `integration-testing` tester method with Agention's
   surfaces, layers, hunts and bed rails in `docs/live-testing.md`
-- SDD location: `docs/sdd/` (`CONTRIBUTING.md` "Design documents"); active efforts: the audit log
-  (`docs/sdd/2026-11-24-audit-log/`), accepted 2026-11-25, thread numbers
+- SDD location: `docs/sdd/` (`CONTRIBUTING.md` "Design documents"); active efforts: thread numbers
   (`docs/sdd/2026-11-29-thread-numbers/`), accepted 2026-11-29, drafts and live threads
   (`docs/sdd/2026-11-29-drafts-and-live-threads/`), accepted 2026-11-30, the actor API
   (`docs/sdd/2026-11-29-actor-api/`), accepted 2026-11-30, separate releases
