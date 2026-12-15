@@ -1219,11 +1219,12 @@ sink past it, with the server running or not, then restart the server.
 agention audit skip-event --data ~/.local/share/agention otlp
 ```
 
-The sink no longer sends that event; the database keeps it, as it does every event, until retention
-removes it. The skip records an event of its own, naming the sink and the event skipped, which the
-destination receives once the sink resumes, so its copy says where the gap is. The command skips one
-event, and only the one the sink is paused on: for a sink not paused, or one paused by a refusal
-that names no single event, it changes nothing and says what to correct.
+The sink no longer sends that event, though a server started since the refusal and still resending
+it may yet deliver it. The database keeps it, as it does every event, until retention removes it.
+The skip records an event of its own, naming the sink and the event skipped, which the destination
+receives once the sink resumes, so its copy says where the gap is. The command skips one event, and
+only the one the sink is paused on: for a sink not paused, or one paused by a refusal that names no
+single event, it changes nothing and says what to correct.
 
 The OpenTelemetry Collector answers a request larger than its receiver's `max_request_body_size`, 20
 MiB unless set, with a `400` rather than a `413`. The sink narrows such a request as it does any
