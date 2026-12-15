@@ -206,10 +206,13 @@ interface AlsoKept {
 // leaves each group placed by the threads kept keeps, as the list shows it
 // now, only a group holding no other thread taking its place from that one,
 // as general API versions before 12 answer (generalApiAddedIn.neighborsAsSeen).
+// Each thread it selects carries kept_by_filters: whether kept keeps it, false
+// for a thread kept only as the one also kept.
 function placing(kept: string, grouping: ThreadGrouping | undefined, alsoKept?: AlsoKept): string {
   const keeps = alsoKept === undefined ? kept : `(${kept}) OR ${alsoKept.condition}`;
+  const byFilters = `${alsoKept === undefined ? "1" : `(${kept})`} AS kept_by_filters`;
   if (grouping === undefined) {
-    return `SELECT th.* FROM ranked th WHERE ${keeps}`;
+    return `SELECT th.*, ${byFilters} FROM ranked th WHERE ${keeps}`;
   }
   // A group's first thread comes first among those the query keeps.
   const leading =
@@ -223,7 +226,7 @@ function placing(kept: string, grouping: ThreadGrouping | undefined, alsoKept?: 
   const windows = levels.map(
     ({ level, partition }) => `level${level} AS (PARTITION BY ${partition} ORDER BY ${leading})`,
   );
-  return `SELECT th.*, ${firsts.join(", ")}
+  return `SELECT th.*, ${byFilters}, ${firsts.join(", ")}
     FROM ranked th WHERE ${keeps}
     WINDOW ${windows.join(", ")}`;
 }

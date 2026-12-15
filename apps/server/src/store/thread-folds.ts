@@ -28,25 +28,28 @@ const headerNames: Record<HeaderKind, string> = {
 // What each count joins to the threads kept as k, over the threads kept as
 // kept, and the column holding it: the session groups the list holds, no
 // group being one; each session's topics, no topic being one; and each
-// agent's sessions.
+// agent's sessions. Each counts only the threads the list's filters keep
+// (kept_by_filters), as the list draws its headers by them, so a thread kept
+// only as the one asked around, such as one read out of a list kept to the
+// unread, draws no header the list does not.
 const counts: Record<HeaderCount, { join: string; column: string }> = {
   groups: {
     join: `CROSS JOIN (
-      SELECT count(DISTINCT COALESCE(group_id, 0)) AS fold_groups FROM kept
+      SELECT count(DISTINCT COALESCE(group_id, 0)) AS fold_groups FROM kept WHERE kept_by_filters
     ) fold_whole`,
     column: "fold_groups",
   },
   topics: {
     join: `LEFT JOIN (
       SELECT session_id AS fold_session, count(DISTINCT COALESCE(topic, '')) AS fold_topics
-      FROM kept GROUP BY session_id
+      FROM kept WHERE kept_by_filters GROUP BY session_id
     ) fold_per_session ON fold_per_session.fold_session = k.session_id`,
     column: "fold_topics",
   },
   sessions: {
     join: `LEFT JOIN (
       SELECT agent_name AS fold_agent, count(DISTINCT session_id) AS fold_sessions
-      FROM kept GROUP BY agent_name
+      FROM kept WHERE kept_by_filters GROUP BY agent_name
     ) fold_per_agent ON fold_per_agent.fold_agent = k.agent_name`,
     column: "fold_sessions",
   },

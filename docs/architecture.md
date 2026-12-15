@@ -3223,10 +3223,11 @@ the operator.
   shown either side. Which headers a grouping draws, a group's only while the list holds two or more
   groups, a topic's only while its session holds two or more topics, and a session's under an agent
   only while that agent has two or more sessions, is one table in `packages/api`
-  (`group-headers.ts`) that the list and the server both read. The headers' names are built there
-  too, for the list; the server rebuilds them in SQL for each row, which its tests check against
-  those builders. Both are part of the general API's contract. Nothing about folds is stored on the
-  server.
+  (`group-headers.ts`) that the list and the server both read, each counting the threads the filters
+  keep, so the thread kept though they leave it out keeps its place but draws no header the list
+  does not. The headers' names are built there too, for the list; the server rebuilds them in SQL
+  for each row, which its tests check against those builders. Both are part of the general API's
+  contract. Nothing about folds is stored on the server.
 - **Placement.** A kept thread places its groups as they stood while the list kept it from general
   API version 12, which the web UI speaks; an earlier version is answered as it was, its groups
   placed by the threads the list keeps.
