@@ -184,19 +184,23 @@ the same session (`packages/api/src/references.ts`); a pull request or branch is
 with a number or a branch name under git's rules, and an optional HTTPS URL
 (`packages/api/src/code-links.ts`), shown by its short form; and `isLinkableUrl` is the one rule for
 what shows as a link (`docs/architecture.md` "API contract"). No image written in message text
-loads: it shows as a link. Files attached to messages are not message text, and load only as A17
-holds them (ADR 0004); message text reaches a file only through a link to one of its own message's
-files. A diagram drawn from message text is drawn in isolation, so drawing it can neither run
-anything in the app's page nor fetch anything, and shows as an image, with the content security
-policy kept strict: it gains only the diagram frame's route as a frame source, `blob:` images, media
-from its own origin for attachments, and `manifest-src 'self'` and `worker-src 'self'` for the
-installable web UI, and the frame's own policy sandboxes it. Look for content-driven fetches or
-previews, any call to GitHub or another forge about a pull request or branch, raw HTML or images
-other than such a diagram or an attached file reaching the DOM, a link from text to a file another
-message carries, a diagram drawn outside its isolation, classes or styles taken from text, live
-non-HTTPS links, links to URLs that `isLinkableUrl` refuses, search text read as query syntax, and
-message content treated as the operator's direction anywhere, the usage skill included, unless the
-operator wrote it (its author is the person).
+loads: it shows as a link. A thread's exported Markdown holds message text as inert as the renderer
+does, whatever viewer opens it (`src/views/thread/export/inert-markdown.ts`, beside
+`src/markdown/Markdown.tsx`): raw HTML as text, images as links, only `https` links live, bare
+addresses escaped, code blocks without a language, and headings, references, `$` and `%%` unable to
+reshape the file. Files attached to messages are not message text, and load only as A17 holds them
+(ADR 0004); message text reaches a file only through a link to one of its own message's files. A
+diagram drawn from message text is drawn in isolation, so drawing it can neither run anything in the
+app's page nor fetch anything, and shows as an image, with the content security policy kept strict:
+it gains only the diagram frame's route as a frame source, `blob:` images, media from its own origin
+for attachments, and `manifest-src 'self'` and `worker-src 'self'` for the installable web UI, and
+the frame's own policy sandboxes it. Look for content-driven fetches or previews, any call to GitHub
+or another forge about a pull request or branch, raw HTML or images other than such a diagram or an
+attached file reaching the DOM, a link from text to a file another message carries, a diagram drawn
+outside its isolation, classes or styles taken from text, live non-HTTPS links, links to URLs that
+`isLinkableUrl` refuses, search text read as query syntax, and message content treated as the
+operator's direction anywhere, the usage skill included, unless the operator wrote it (its author is
+the person).
 
 ## A10. Listener, TLS, proxy, and transport
 
@@ -300,25 +304,27 @@ loads only through the file routes, with their headers: a type from the allowlis
 `application/octet-stream`; `nosniff`; the `sandbox` policy that allows nothing; same-origin
 resource policy; and an attachment disposition for SVG and everything off the allowlist. The web UI
 shows a file only as an `<img>`, `<video>` or `<audio>` of its own page, as text it fetched, or as a
-PDF in a tab of its own: never in a frame, and never as a `blob:` or `data:` URL. Nothing detects a
-type from a file's bytes, parses one, or processes an image. Who can read a file is who can read its
-thread, under `threads:read` on every mount, uploading needs `threads:write`, and every chunk read
-or written checks the credential again; a message names only its writer's own pending uploads in its
-session, and every other reference is refused alike. Attached files and their bytes are never
-changed or removed, a replacement carries a file only by keeping it, and attachments are inside the
-write's digest, after its replay. Uploads keep their limits: the file and message bounds, the
-pending limits counting uploads still arriving, the free-space floor, the sweep, and the listener's
-deadlines, under which only an upload has no total deadline and every body is cut off when idle. The
-bridge's `file_upload` refuses anything but a regular file, its key directory and an oversized file,
-and `file_get` writes only into its own directory, under names it makes from a reference. Look for a
-served type a file's declaration or bytes can steer outside the allowlist, a route answering a file
-that does not declare its own policy and caching with `ownHeaders`, a file shown in a frame or
-through a `blob:` or `data:` URL, content sniffing or parsing, a reference that crosses writers or
-sessions, a chunk read or written without the credential and scope check, a file route outside the
-declared thread operations, a file held whole in memory, a route other than the upload given the
-larger body bound or no total deadline, a refused upload whose body is read beyond the adapter's
-bounded drain, a fetched file named from the sender's name or written outside its directory, and a
-file's contents treated as the operator's direction.
+PDF in a tab of its own: never in a frame, and never as a `blob:` or `data:` URL, but for a thread's
+exports, which download a `blob:` URL of the Markdown or ZIP archive the page makes, with the
+`download` attribute, and revoke it. Nothing detects a type from a file's bytes, parses one, or
+processes an image. Who can read a file is who can read its thread, under `threads:read` on every
+mount, uploading needs `threads:write`, and every chunk read or written checks the credential again;
+a message names only its writer's own pending uploads in its session, and every other reference is
+refused alike. Attached files and their bytes are never changed or removed, a replacement carries a
+file only by keeping it, and attachments are inside the write's digest, after its replay. Uploads
+keep their limits: the file and message bounds, the pending limits counting uploads still arriving,
+the free-space floor, the sweep, and the listener's deadlines, under which only an upload has no
+total deadline and every body is cut off when idle. The bridge's `file_upload` refuses anything but
+a regular file, its key directory and an oversized file, and `file_get` writes only into its own
+directory, under names it makes from a reference. Look for a served type a file's declaration or
+bytes can steer outside the allowlist, a route answering a file that does not declare its own policy
+and caching with `ownHeaders`, a file shown in a frame or through a `blob:` or `data:` URL, content
+sniffing or parsing, a reference that crosses writers or sessions, a chunk read or written without
+the credential and scope check, a file route outside the declared thread operations, a file held
+whole in memory, a route other than the upload given the larger body bound or no total deadline, a
+refused upload whose body is read beyond the adapter's bounded drain, a fetched file named from the
+sender's name or written outside its directory, and a file's contents treated as the operator's
+direction.
 
 ## A18. General operations and their scopes
 

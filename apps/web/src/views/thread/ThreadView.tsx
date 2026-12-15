@@ -59,6 +59,7 @@ import { useAfterSending } from "./AfterSending.tsx";
 import { suggestionChoices } from "./AskCard.tsx";
 import { Composer } from "./Composer.tsx";
 import { ThreadCodeLinks } from "./CodeLinks.tsx";
+import { useThreadExport } from "./export/ThreadExport.tsx";
 import { ThreadFiles } from "./files/FileList.tsx";
 import { HeldOffer } from "./HeldOffer.tsx";
 import { covers, openingPoint, useHold } from "./hold.ts";
@@ -787,6 +788,9 @@ function ThreadPage({
     },
   });
 
+  // The thread's exports, from the options menu at the end of its title.
+  const exporting = useThreadExport({ target, origin, hasFiles: data.files.count > 0 });
+
   const tags = thread.credential_active ? [] : [{ label: "No active credential" }];
   return (
     <article className="thread-page" {...drop.zone}>
@@ -795,7 +799,10 @@ function ThreadPage({
           <PageHeading>
             <ThreadTitle thread={thread} />
           </PageHeading>
-          {thread.archived && <Mark icon="archive" label="Archived" />}
+          <div className="thread-title-end">
+            {thread.archived && <Mark icon="archive" label="Archived" />}
+            {exporting.menu}
+          </div>
         </div>
         {/* Where the thread is: each part opens the list narrowed to it,
             and beside the session, a small link opens its own page. */}
@@ -847,6 +854,7 @@ function ThreadPage({
         {failedOnward !== undefined && <HeadFailure {...failedOnward} />}
         <HeadFailure action="Reading this thread" failure={reading.failure} />
         <HeadFailure action="Marking this thread read" failure={marking.failure} />
+        {exporting.notes}
       </header>
 
       <ThreadFiles target={target} totals={data.files} showMessage={(seq) => focusOn({ seq })} />
@@ -940,6 +948,7 @@ function ThreadPage({
         bar={bar}
       />
       {drop.overlay}
+      {exporting.printed}
     </article>
   );
 }

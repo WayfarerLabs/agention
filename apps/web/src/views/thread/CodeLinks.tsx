@@ -39,18 +39,20 @@ function CodeLinkList({
 
 // MessageCodeLinks is a message's pull requests and branches on one short line
 // under its text: the one entry itself, or, with more, a count that unfolds
-// to the list in place.
+// to the list in place, unfolded from the start where unfolded says.
 export function MessageCodeLinks({
   pullRequests = [],
   branches = [],
   origin,
+  unfolded = false,
 }: {
   pullRequests?: PullRequestLink[] | undefined;
   branches?: BranchLink[] | undefined;
   origin: ThreadsView;
+  unfolded?: boolean | undefined;
 }) {
   const id = useId();
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(unfolded);
   const links: CodeLink[] = [...pullRequests, ...branches];
   const [only] = links;
   if (only === undefined) {

@@ -333,6 +333,74 @@ export async function readTextStart(url: string, bytes: number): Promise<string>
   }
 }
 
+// A file's read gives up once this long passes with no bytes arriving, as an
+// upload does. Nothing bounds its whole length, so a slow downlink finishes.
+const readIdle = 60_000;
+
+// How many bytes a file's read gathers, about, before handing them to a
+// Blob, whose storage is then the browser's to choose, as Chromium's own,
+// outside the page's memory.
+const readBatch = 1024 * 1024;
+
+// readFile reads the whole of a file at url into a Blob, handing its bytes
+// over about a megabyte at a time (readBatch), so the page holds little more
+// of it than that at once: a run of bytes the response hands over in one may
+// be larger. It throws an ApiFailure as request does, and aborting signal
+// ends it. It leaves the browser's cache on, as readTextStart does.
+export async function readFile(url: string, signal?: AbortSignal): Promise<Blob> {
+  const idle = new AbortController();
+  let timer = setTimeout(() => idle.abort(), readIdle);
+  const rearm = () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => idle.abort(), readIdle);
+  };
+  const both = signal === undefined ? idle.signal : AbortSignal.any([idle.signal, signal]);
+  const noAnswer = () =>
+    idle.signal.aborted
+      ? new ApiFailure("network", "Agention stopped sending a file. Check the connection.")
+      : new ApiFailure("network", "Agention could not be reached. Check the connection.");
+  try {
+    let response: Response;
+    try {
+      response = await fetch(url, { credentials: "same-origin", signal: both });
+    } catch {
+      throw noAnswer();
+    }
+    if (!response.ok) {
+      throw await failureOf(response);
+    }
+    const parts: Blob[] = [];
+    let batch: Uint8Array<ArrayBuffer>[] = [];
+    let batched = 0;
+    const store = () => {
+      parts.push(new Blob(batch));
+      batch = [];
+      batched = 0;
+    };
+    const reader = response.body?.getReader();
+    try {
+      while (reader !== undefined) {
+        rearm();
+        const { done, value } = await reader.read();
+        if (done) {
+          break;
+        }
+        batch.push(value);
+        batched += value.length;
+        if (batched >= readBatch) {
+          store();
+        }
+      }
+    } catch {
+      throw noAnswer();
+    }
+    store();
+    return new Blob(parts);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export type QueryValues = Record<
   string,
   string | number | boolean | readonly (string | number)[] | undefined

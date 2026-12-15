@@ -214,6 +214,52 @@ export function plainText(root: Nodes): string {
   return text;
 }
 
+// The nodes a line ends after when shown as text: blocks, and their parts
+// that hold lines of their own.
+const blockNodes = new Set([
+  "paragraph",
+  "heading",
+  "blockquote",
+  "list",
+  "listItem",
+  "code",
+  "html",
+  "thematicBreak",
+  "table",
+  "tableRow",
+]);
+
+// fallbackText returns the text a node holds as words, for a node shown as
+// its text in place of its structure: a line ends at a hard break and after
+// each block, and a space follows each table cell, so no two words run
+// together. It walks the tree without recursion.
+export function fallbackText(root: Nodes): string {
+  let text = "";
+  const pending: (Nodes | string)[] = [root];
+  for (let item = pending.pop(); item !== undefined; item = pending.pop()) {
+    if (typeof item === "string") {
+      text += item;
+      continue;
+    }
+    const after = blockNodes.has(item.type) ? "\n" : item.type === "tableCell" ? " " : "";
+    if (after !== "") {
+      pending.push(after);
+    }
+    if (item.type === "break") {
+      text += "\n";
+    } else if ("value" in item) {
+      text += item.value;
+    } else if (item.type === "image" || item.type === "imageReference") {
+      text += item.alt ?? "";
+    } else if ("children" in item) {
+      for (let index = item.children.length - 1; index >= 0; index--) {
+        pending.push(item.children[index] as Nodes);
+      }
+    }
+  }
+  return text.trimEnd();
+}
+
 // collectDefinitions maps each label to the URL of its first definition, as in
 // CommonMark, walking the tree without recursion.
 export function collectDefinitions(root: Root): Map<string, string> {
@@ -297,7 +343,7 @@ const markerDigitsStyle = (list: List): CSSProperties =>
 function renderNode(node: RootContent, context: Context, key: number): ReactNode {
   // Below maxNesting, a node with children shows as its text.
   if (context.depth > maxNesting && "children" in node) {
-    return <Fragment key={key}>{plainText(node)}</Fragment>;
+    return <Fragment key={key}>{fallbackText(node)}</Fragment>;
   }
   const inline = { ...context, inline: true };
   switch (node.type) {

@@ -107,8 +107,13 @@ the server's part of them on every request, and the web UI renders content inert
   message's text, which holds at most 1,000 characters, but up to about 2.5 seconds for a detail at
   its bound of 20,000. A thread page renders the text of up to 50 messages at a time and parses a
   detail once each time it is opened, not as the page refreshes, so a deliberately hostile detail
-  can stall one thread's page for that long each time it is opened. The lists render no Markdown, so
-  the operator can still reach the sessions view and revoke the session's credential.
+  can stall one thread's page for that long each time it is opened. Exporting or printing a thread
+  parses every live message's text and detail once, so a session that filled a thread with hostile
+  details can make one click of either take that long for each of them, minutes for a long thread;
+  between messages it lets the page run once it has worked 30 milliseconds, so no more than one
+  message's parse holds the page at a time, the page says how far it is meanwhile, and leaving the
+  thread stops it. The lists render no Markdown, so the operator can still reach the sessions view
+  and revoke the session's credential.
 - **No network identity.** No authentication decision or rate limit depends on source address,
   forwarded headers or network identity, so Agention does not rely on its network path for security.
   The server answers only for its configured origin's host, and plain HTTP is refused on a
@@ -464,10 +469,18 @@ files in its database, so they are in every backup.
   everything off the allowlist when opened on its own. The web UI shows a file only as an element of
   its own page: images as `<img>`, which runs no script and loads nothing an SVG names, video and
   audio as players, and text as text it fetched and shows as written. A PDF opens in a tab of its
-  own, in the browser's viewer. No file is shown in a frame or turned into a `blob:` or `data:` URL.
-  Chrome's viewer keeps only the framing rule of a PDF's policy, so there a PDF's safety rests on
-  the viewer, which runs no script of the server's origin. Firefox, whose viewer is pdf.js, and
-  Apple's browsers are untested for that.
+  own, in the browser's viewer. No file is shown in a frame or turned into a `blob:` or `data:` URL
+  it shows. A thread's exports download the Markdown and the ZIP archive of its files the page makes
+  as `blob:` URLs typed `text/markdown` and `application/zip`, through a link with the `download`
+  attribute, so nothing navigates to them, and which only the page's script holds, revoked a minute
+  later; opened by hand, the Markdown would show as plain text and the archive would download
+  ([ADR 0019](docs/adrs/0019-exporting-a-thread.md)). The exported Markdown is as inert as the page:
+  a message's raw HTML is text, its images links, only its `https` links live, each followed by its
+  host where its text is another address, its bare addresses escaped, its code blocks without a
+  language, and its headings, references, `$` and `%%` cannot reshape the file or start math or a
+  comment in another viewer. Chrome's viewer keeps only the framing rule of a PDF's policy, so there
+  a PDF's safety rests on the viewer, which runs no script of the server's origin. Firefox, whose
+  viewer is pdf.js, and Apple's browsers are untested for that.
 - **Who can read a file.** Whoever can read the thread that holds it: the operator, signed in or
   through an API key holding `threads:read`, and the agents of that thread's session, each on its
   own mount. A key without `threads:read` is refused as `insufficient_scope`; anyone else, another

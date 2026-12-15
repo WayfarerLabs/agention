@@ -547,6 +547,49 @@ first release more than 30 days after the one that numbered them.
   already. **Done**, or **Escape** in the field, closes it, and the list stays. A message may name
   pull requests and branches alone, with no text.
 
+### Exporting and printing
+
+The **⋯** button at the end of the thread's heading, **Thread options**, keeps a copy of the thread.
+Each choice reads every message of the thread afresh, as it stands, whatever the page shows or holds
+still while you write, and says beneath the head what it is doing, as which message or file it is on
+of how many, and why when it fails. The page stays usable while it works.
+
+- **Export as Markdown** downloads `thread-<n>.md`, such as `thread-123.md`. It starts with the
+  thread's title, a link to the thread, its agent, session and topic, its status, and when it
+  started and last changed; then each live message in order, a replaced one as its replacement
+  alone, with its number, author and time, the asks it answers or withdraws, its text, its details
+  in full, its pull requests, branches, references and files as links, and its asks, each with its
+  suggested answers and how it stands: open, answered, your picks checked and your words beneath,
+  declined, or withdrawn with the reason. Times are in ISO 8601, in UTC. A message's text and
+  details keep their Markdown, written out as inert as the page shows them, whatever reads the file:
+  raw HTML is text, an image is a link to it rather than loaded, only `https` links stay links, each
+  followed by its site's name where its text shows another address, a bare address stays text, the
+  message's headings sit below the file's own, a code block keeps no language, so a diagram shows as
+  its source, and neither a `$` nor `%%` starts math or a comment. A link a message makes to one of
+  its own files opens that file from the extracted attachments, as the file's own link does.
+- **Download attachments**, while the thread's messages carry files, downloads
+  `attachments-<n>.zip`, which holds a folder for each message by its number, holding its files, as
+  `4/build.log`. Save it in the folder you saved the Markdown in and extract it there into a folder
+  named after it, `attachments-<n>`, which is what Windows' **Extract All** and Android's Files app
+  do by default, and the Markdown's links open the files, as `attachments-123/4/build.log`. A name
+  Windows cannot hold is changed in the archive and the link alike: characters Windows refuses
+  become `_`, trailing dots and spaces go, a device's name such as `CON` gains a leading `_`, and of
+  two names in one message that differ only in case, the later is numbered, as `notes (2).txt`. A
+  name longer than Windows holds, 255 characters, is shortened before its extension. A file whose
+  contents are gone is left out. The page reads the files itself and stores them in the archive as
+  they are, uncompressed; an archive of 4 GiB or more, or of more than 65,534 files, cannot be made,
+  and the page says so. A second download the browser renames, as `attachments-123 (1).zip`,
+  extracts to a folder of that name, where the Markdown's links do not look. Windows' **Extract
+  All** can fail on a path longer than 260 characters, as a deep Downloads folder and a long file
+  name together make.
+- **Print or save as PDF** opens the browser's print dialog, which can save a PDF, on the thread's
+  head and every live message, each with its details open, its pull requests and branches listed,
+  its asks and answers, its references, and its files by name. The banner, the list beside the
+  thread, the bars, the composer, and the buttons are left out, colors and diagrams are the light
+  scheme's, and each time says when beside how long ago. Printing from the browser's own menu prints
+  the page as it shows, without the same controls, and cancels a print this is still preparing, at
+  any point before its dialog opens.
+
 ### Asks and replying
 
 - Each ask shows as a card on its message, which may carry several. Asks are numbered within the

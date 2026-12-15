@@ -1,5 +1,6 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { LightDiagrams } from "./Diagram.tsx";
 import { Markdown } from "./Markdown.tsx";
 
 // The diagram component, drawn by a frame that answers as the tests say; the
@@ -27,8 +28,8 @@ beforeEach(() => {
 afterEach(cleanup);
 
 // answerNext answers the next request the page's frame is sent with what
-// reply makes of it.
-async function answerNext(reply: (id: number) => object): Promise<void> {
+// reply makes of it, and gives that request.
+async function answerNext(reply: (id: number) => object): Promise<unknown> {
   const frame = document.querySelector("iframe");
   const window = frame?.contentWindow;
   if (frame === null || window === null || window === undefined) {
@@ -40,12 +41,14 @@ async function answerNext(reply: (id: number) => object): Promise<void> {
     }),
   );
   frame.dispatchEvent(new Event("load"));
-  const { id } = await sent;
+  const message = await sent;
+  const { id } = message;
   await act(async () => {
     globalThis.window.dispatchEvent(
       new MessageEvent("message", { data: reply(id), source: window }),
     );
   });
+  return message;
 }
 
 describe("a mermaid block", () => {
@@ -101,5 +104,42 @@ describe("a mermaid block", () => {
     render(<Markdown text={["```Mermaid", source, "```"].join("\n")} />);
     expect(document.querySelector("pre code")?.textContent).toBe(source);
     expect(document.querySelector("figure")).toBeNull();
+  });
+});
+
+describe("a diagram's theme", () => {
+  const realMatchMedia = window.matchMedia;
+
+  beforeEach(() => {
+    // The device is in the dark scheme.
+    window.matchMedia = (query: string) =>
+      ({
+        media: query,
+        matches: query.includes("dark"),
+        addEventListener: () => undefined,
+        removeEventListener: () => undefined,
+      }) as unknown as MediaQueryList;
+  });
+
+  afterEach(() => {
+    window.matchMedia = realMatchMedia;
+  });
+
+  // themeSent draws a diagram, light where diagrams print or not, and gives
+  // the theme the page's frame was asked to draw it in.
+  async function themeSent(light: boolean, text: string): Promise<unknown> {
+    render(
+      <LightDiagrams value={light}>
+        <Markdown text={["```mermaid", text, "```"].join("\n")} />
+      </LightDiagrams>,
+    );
+    const sent = await answerNext((id) => ({ id, svg: "<svg/>" }));
+    cleanup();
+    return (sent as { theme?: unknown }).theme;
+  }
+
+  it("follows the device's scheme, but is light where diagrams print", async () => {
+    expect(await themeSent(false, "flowchart LR\n  C --> D")).toBe("dark");
+    expect(await themeSent(true, "flowchart LR\n  E --> F")).toBe("default");
   });
 });
