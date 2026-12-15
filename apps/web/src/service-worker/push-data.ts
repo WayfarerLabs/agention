@@ -67,12 +67,37 @@ export function notifiedThreadId(value: unknown): number | undefined {
   return counted(id) ? id : undefined;
 }
 
-// notifiedSeqOf reads the message a push or a notification names by its
-// sequence, if it names one: a notification from a worker before closing
-// keeps none, and is older than any close of its thread.
-export function notifiedSeqOf(value: unknown): number | undefined {
+// Where a push or a notification stands in its thread's order: the thread's
+// wake count, how many of its snoozes ended at their wake time while still in
+// effect, then the message, compared in that order, so a wake's notification
+// of a message stands after the close of the same message (ADR 0020).
+export interface Pair {
+  wake: number;
+  seq: number;
+}
+
+// atOrBefore says whether a pair stands at or before another.
+export const atOrBefore = (pair: Pair, other: Pair): boolean =>
+  pair.wake < other.wake || (pair.wake === other.wake && pair.seq <= other.seq);
+
+// wakeOf reads the wake count a push or a notification names: 0 when it names
+// none, as a server and a worker from before snooze send and keep, and
+// nothing when it names one that is not a whole number from 0.
+function wakeOf(value: unknown): number | undefined {
+  const wake = fieldOf(value, "wake");
+  if (wake === undefined) {
+    return 0;
+  }
+  return typeof wake === "number" && Number.isSafeInteger(wake) && wake >= 0 ? wake : undefined;
+}
+
+// notifiedPairOf reads the pair a push or a notification names, if it names
+// a message: a notification from a worker before closing names none, and is
+// older than any close of its thread.
+export function notifiedPairOf(value: unknown): Pair | undefined {
   const seq = fieldOf(value, "seq");
-  return counted(seq) ? seq : undefined;
+  const wake = wakeOf(value);
+  return counted(seq) && wake !== undefined ? { wake, seq } : undefined;
 }
 
 // threadOf reads the thread a value names, or nothing when it names none.
@@ -95,21 +120,21 @@ export function shownAtOf(value: unknown): number | undefined {
   return typeof at === "number" && Number.isFinite(at) ? at : undefined;
 }
 
-// A push's data as the worker shows it: the thread, the message that
-// notified, when the push names it, its title, and why it needs the
-// operator.
+// A push's data as the worker shows it: the thread, the pair of the
+// notification, when the push names a message, its title, and why it needs
+// the operator.
 export interface Notified {
   thread: NotifiedThread;
-  seq?: number;
+  pair?: Pair;
   title: string;
   why: PushReason;
 }
 
-// A close as the worker reads it: the thread, by its number, and the message
-// whose notification it closes, with every older one of the thread.
+// A close as the worker reads it: the thread, by its number, and the pair of
+// the notification it closes, with every older one of the thread.
 export interface Closing {
   threadId: number;
-  seq: number;
+  pair: Pair;
 }
 
 // The data a push is typed by, a PushMessageData, typed by the one method
@@ -125,30 +150,30 @@ function jsonOf(data: PushData): unknown {
   }
 }
 
-// payloadOf reads a push's data as a notification: a thread, the message
-// that notified, its title, and why it needs the operator. A field it does
-// not know is ignored.
+// payloadOf reads a push's data as a notification: a thread, the pair of the
+// message that notified, its title, and why it needs the operator. A field it
+// does not know is ignored.
 export function payloadOf(data: PushData): Notified | undefined {
   const value = jsonOf(data);
   const thread = threadOf(value);
-  if (thread === undefined) {
+  if (thread === undefined || wakeOf(value) === undefined) {
     return undefined;
   }
   const { title, why } = value as Record<string, unknown>;
-  const seq = notifiedSeqOf(value);
+  const pair = notifiedPairOf(value);
   return typeof title === "string" && isReason(why)
-    ? { thread, ...(seq === undefined ? {} : { seq }), title, why }
+    ? { thread, ...(pair === undefined ? {} : { pair }), title, why }
     : undefined;
 }
 
 // closingOf reads a push's data as a close: the type close, a thread by its
-// number, and a message's sequence.
+// number, and the pair of the notification it closes.
 export function closingOf(data: PushData): Closing | undefined {
   const value = jsonOf(data);
   const threadId = notifiedThreadId(value);
-  const seq = notifiedSeqOf(value);
-  return fieldOf(value, "type") === "close" && threadId !== undefined && seq !== undefined
-    ? { threadId, seq }
+  const pair = notifiedPairOf(value);
+  return fieldOf(value, "type") === "close" && threadId !== undefined && pair !== undefined
+    ? { threadId, pair }
     : undefined;
 }
 

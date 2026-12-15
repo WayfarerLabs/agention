@@ -8,6 +8,7 @@ import { indexedDbRecord } from "./push-record.ts";
 interface FakeRow {
   thread_id: number;
   seq: number;
+  wake?: number;
   at: number;
 }
 
@@ -206,22 +207,22 @@ describe("indexedDbRecord", () => {
     installFakeIndexedDb();
     const record = indexedDbRecord();
 
-    await record.keep("closed", 7, 3, 100);
-    await record.keep("closed", 7, 2, 200);
-    await record.keep("shown", 7, 4, 300);
-    expect(await record.highest("closed", 7)).toBe(3);
-    expect(await record.highest("shown", 7)).toBe(4);
+    await record.keep("closed", 7, { wake: 0, seq: 3 }, 100);
+    await record.keep("closed", 7, { wake: 0, seq: 2 }, 200);
+    await record.keep("shown", 7, { wake: 0, seq: 4 }, 300);
+    expect(await record.highest("closed", 7)).toEqual({ wake: 0, seq: 3 });
+    expect(await record.highest("shown", 7)).toEqual({ wake: 0, seq: 4 });
 
     await record.forget(150);
     expect(await record.highest("closed", 7)).toBeUndefined();
-    expect(await record.highest("shown", 7)).toBe(4);
+    expect(await record.highest("shown", 7)).toEqual({ wake: 0, seq: 4 });
   });
 
   it("reopens after onclose or onversionchange drops the cached handle", async () => {
     const { opened } = installFakeIndexedDb();
     const record = indexedDbRecord();
 
-    await record.keep("closed", 1, 5, 100);
+    await record.keep("closed", 1, { wake: 0, seq: 5 }, 100);
     expect(opened).toHaveLength(1);
 
     // Browser closes the connection under storage pressure or suspension.
@@ -229,7 +230,7 @@ describe("indexedDbRecord", () => {
     first.close();
     first.onclose?.();
 
-    expect(await record.highest("closed", 1)).toBe(5);
+    expect(await record.highest("closed", 1)).toEqual({ wake: 0, seq: 5 });
     expect(opened).toHaveLength(2);
 
     // A version change closes the handle and drops the cached promise.
@@ -237,18 +238,30 @@ describe("indexedDbRecord", () => {
     second.onversionchange?.();
     expect(second.closed).toBe(true);
 
-    await record.keep("closed", 1, 6, 200);
+    await record.keep("closed", 1, { wake: 0, seq: 6 }, 200);
     expect(opened).toHaveLength(3);
-    expect(await record.highest("closed", 1)).toBe(6);
+    expect(await record.highest("closed", 1)).toEqual({ wake: 0, seq: 6 });
   });
 
   it("rejects keep cleanly when the read fails without leaving an unhandled rejection", async () => {
     const { opened } = installFakeIndexedDb();
     const record = indexedDbRecord();
-    await record.keep("closed", 1, 1, 100);
+    await record.keep("closed", 1, { wake: 0, seq: 1 }, 100);
 
     opened[0]!.failNextGet = true;
-    await expect(record.keep("closed", 1, 2, 200)).rejects.toThrow();
-    expect(await record.highest("closed", 1)).toBe(1);
+    await expect(record.keep("closed", 1, { wake: 0, seq: 2 }, 200)).rejects.toThrow();
+    expect(await record.highest("closed", 1)).toEqual({ wake: 0, seq: 1 });
+  });
+
+  it("orders by wake count before message, a row kept before snooze reading at wake 0", async () => {
+    const { stores } = installFakeIndexedDb();
+    const record = indexedDbRecord();
+    await record.keep("shown", 9, { wake: 0, seq: 1 }, 100);
+    // A row a worker from before snooze kept, with no wake count.
+    stores.get("shown")?.set(9, { thread_id: 9, seq: 5, at: 100 });
+    expect(await record.highest("shown", 9)).toEqual({ wake: 0, seq: 5 });
+    await record.keep("shown", 9, { wake: 1, seq: 5 }, 200);
+    await record.keep("shown", 9, { wake: 0, seq: 9 }, 300);
+    expect(await record.highest("shown", 9)).toEqual({ wake: 1, seq: 5 });
   });
 });

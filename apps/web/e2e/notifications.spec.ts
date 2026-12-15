@@ -477,7 +477,7 @@ test("a push shows the thread's number and title and why, tagged with the thread
         body: "Open ask",
         tag: `#${deploy}`,
         renotify: true,
-        data: { thread_id: deploy, seq: 1, shown_at: expect.any(Number) },
+        data: { thread_id: deploy, seq: 1, wake: 0, shown_at: expect.any(Number) },
         icon: "/icons/192.png",
       },
     ]);
@@ -542,6 +542,21 @@ test("a close push closes the thread's notification of its message or older, and
     (each) => (each.data as { seq?: number } | undefined)?.seq === base + 9,
   );
   expect(between).toEqual([]);
+
+  // A snooze's end, a wake, notifies at the message whose notification the
+  // snooze closed, and shows; the snooze's close arriving late leaves it.
+  await deliverPush(page, { type: "close", thread_id: release, seq: base + 11 });
+  await expect.poll(() => showingNow()).toEqual([]);
+  await deliverPush(page, { ...pushOf(release, 2, "Release notes", "open", base + 11), wake: 1 });
+  await expect.poll(() => showingNow()).toEqual([[`#${release}`, base + 11]]);
+  await deliverPush(page, { type: "close", thread_id: release, seq: base + 11, wake: 0 });
+  await deliverPush(page, pushOf(deploy, 1, "Deploy approval", "blocking", base + 12));
+  await expect
+    .poll(() => showingNow())
+    .toEqual([
+      [`#${release}`, base + 11],
+      [`#${deploy}`, base + 12],
+    ]);
   // No close showed anything of its own.
   expect(await generic()).toBe(genericBefore);
 });

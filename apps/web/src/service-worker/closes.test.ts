@@ -8,7 +8,7 @@ import {
   type PushRecord,
   type WorkerParts,
 } from "./closes.ts";
-import { type Notified, threadOf } from "./push-data.ts";
+import { atOrBefore, type Notified, type Pair, threadOf } from "./push-data.ts";
 
 // The worker's steps on a close and a notification, against a record held in
 // memory, as IndexedDB holds it across worker instances, and a registration
@@ -17,20 +17,21 @@ import { type Notified, threadOf } from "./push-data.ts";
 
 // A record in memory, which every worker instance of a test shares.
 class MemoryRecord implements PushRecord {
-  readonly kept: Record<Kept, Map<number, { seq: number; at: number }>> = {
+  readonly kept: Record<Kept, Map<number, { pair: Pair; at: number }>> = {
     closed: new Map(),
     shown: new Map(),
   };
 
-  keep(kind: Kept, threadId: number, seq: number, at: number): Promise<void> {
-    if (seq >= (this.kept[kind].get(threadId)?.seq ?? 0)) {
-      this.kept[kind].set(threadId, { seq, at });
+  keep(kind: Kept, threadId: number, pair: Pair, at: number): Promise<void> {
+    const kept = this.kept[kind].get(threadId);
+    if (kept === undefined || atOrBefore(kept.pair, pair)) {
+      this.kept[kind].set(threadId, { pair, at });
     }
     return Promise.resolve();
   }
 
-  highest(kind: Kept, threadId: number): Promise<number | undefined> {
-    return Promise.resolve(this.kept[kind].get(threadId)?.seq);
+  highest(kind: Kept, threadId: number): Promise<Pair | undefined> {
+    return Promise.resolve(this.kept[kind].get(threadId)?.pair);
   }
 
   forget(before: number): Promise<void> {
@@ -111,27 +112,28 @@ function worker(
   };
 }
 
-// notify has a worker show a notification of a thread at a message, as the
-// worker's push handler builds it.
-async function notify(parts: WorkerParts, threadId: number, seq?: number): Promise<void> {
+// notify has a worker show a notification of a thread at a message, and at
+// a wake count, 0 unless given, as the worker's push handler builds it.
+async function notify(parts: WorkerParts, threadId: number, seq?: number, wake = 0): Promise<void> {
   const thread = threadOf({ thread_id: threadId });
   if (thread === undefined) {
     throw new Error("no thread");
   }
+  const pair = seq === undefined ? undefined : { wake, seq };
   const notified: Notified = {
     thread,
-    ...(seq === undefined ? {} : { seq }),
+    ...(pair === undefined ? {} : { pair }),
     title: "Ship it?",
     why: "blocking",
   };
   await onNotification(parts, notified, `#${threadId} Ship it?`, {
     tag: thread.tag,
-    data: { ...thread.data, ...(seq === undefined ? {} : { seq }), shown_at: now },
+    data: { ...thread.data, ...pair, shown_at: now },
   });
 }
 
-const close = (parts: WorkerParts, threadId: number, seq: number) =>
-  onClose(parts, { threadId, seq });
+const close = (parts: WorkerParts, threadId: number, seq: number, wake = 0) =>
+  onClose(parts, { threadId, pair: { wake, seq } });
 
 const tags = () => showing.map((each) => each.tag);
 
@@ -267,6 +269,46 @@ describe("a notification", () => {
   });
 });
 
+describe("a snooze's end", () => {
+  // Snoozing closes the thread's notification at its message N, (0, N); the
+  // wake's notification of the same message comes at (1, N).
+  it("shows past the snooze's close of the same message, and its own close closes it", async () => {
+    const parts = worker();
+    await notify(parts, 41, 5);
+    await close(parts, 41, 5);
+    await notify(parts, 41, 5, 1);
+    expect(shown).toHaveLength(2);
+    expect(tags()).toEqual(["#41"]);
+    await close(parts, 41, 5, 1);
+    expect(tags()).toEqual([]);
+    await notify(parts, 41, 9, 1);
+    expect(tags()).toEqual(["#41"]);
+  });
+
+  it("stays shown when the snooze's delayed close arrives after it, the kept pairs unlowered", async () => {
+    const parts = worker();
+    await notify(parts, 41, 5, 1);
+    await close(parts, 41, 5);
+    await notify(parts, 41, 5);
+    expect(tags()).toEqual(["#41"]);
+    expect(shown).toHaveLength(1);
+    expect(record.kept.shown.get(41)?.pair).toEqual({ wake: 1, seq: 5 });
+    await close(parts, 41, 4, 1);
+    await close(parts, 41, 9);
+    expect(record.kept.closed.get(41)?.pair).toEqual({ wake: 1, seq: 4 });
+    expect(tags()).toEqual(["#41"]);
+  });
+
+  it("is closed by a close of a later message at its wake count, and of none before it", async () => {
+    const parts = worker();
+    await notify(parts, 41, 5, 1);
+    await close(parts, 41, 50);
+    expect(tags()).toEqual(["#41"]);
+    await close(parts, 41, 6, 1);
+    expect(tags()).toEqual([]);
+  });
+});
+
 describe("a notification and its close handled at once", () => {
   it("closes the notification when the close looked before it showed", async () => {
     // The notification found no close, then the close is kept and looks
@@ -325,7 +367,7 @@ it("shows a notification naming its thread by its session alone, which no close 
   if (thread === undefined) {
     throw new Error("no thread");
   }
-  await record.keep("closed", 1, 99, now);
+  await record.keep("closed", 1, { wake: 0, seq: 99 }, now);
   await onNotification(worker(), { thread, title: "Ship it?", why: "open" }, "Ship it?", {
     tag: thread.tag,
   });

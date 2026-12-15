@@ -1,22 +1,27 @@
 import type { Kept, PushRecord } from "./closes.ts";
+import { atOrBefore, type Pair } from "./push-data.ts";
 
-// What the service worker keeps of its pushes, in an IndexedDB database of
-// its own, which outlives the worker between pushes and a restart of the
-// browser: for each thread, in one store each, the highest message a close of
-// it named and the highest message of it the worker showed, each with when
-// that highest one arrived, by the device's clock. It holds thread numbers and
-// sequences, never a title or text. A device whose site data is cleared loses
-// it, as it loses its subscription with it.
+// What the service worker keeps of its pushes, in an IndexedDB database of its
+// own, which outlives the worker between pushes and a restart of the browser:
+// for each thread, in one store each, the highest pair, wake count and
+// message, a close of it named and the highest pair of it the worker showed,
+// each with when that highest one arrived, by the device's clock. It holds
+// thread numbers, wake counts and sequences, never a title or text. A device
+// whose site data is cleared loses it, as it loses its subscription with it.
 
 const databaseName = "agention-service-worker";
 const stores: Record<Kept, string> = { closed: "closes", shown: "shown" };
 
-// A message kept of a thread, as a store holds it, keyed by its thread.
+// A pair kept of a thread, as a store holds it, keyed by its thread. A row a
+// worker from before snooze kept has no wake, which reads as 0.
 interface KeptRow {
   thread_id: number;
   seq: number;
+  wake?: number;
   at: number;
 }
+
+const pairOf = (row: KeptRow): Pair => ({ wake: row.wake ?? 0, seq: row.seq });
 
 // requested resolves with a request's result once it succeeds.
 const requested = <T>(request: IDBRequest<T>): Promise<T> =>
@@ -80,17 +85,17 @@ export function indexedDbRecord(): PushRecord {
     return opening;
   };
   return {
-    async keep(kind, threadId, seq, at) {
+    async keep(kind, threadId, pair, at) {
       const transaction = (await database()).transaction(stores[kind], "readwrite");
       const done = committed(transaction);
       const store = transaction.objectStore(stores[kind]);
       const get = store.get(threadId);
       get.onsuccess = () => {
         const kept = get.result as KeptRow | undefined;
-        // A lower message leaves the row, its time included, so the time is
-        // always that of the highest message, which forgetting goes by.
-        if (seq >= (kept?.seq ?? 0)) {
-          store.put({ thread_id: threadId, seq, at } satisfies KeptRow);
+        // A lower pair leaves the row, its time included, so the time is
+        // always that of the highest pair, which forgetting goes by.
+        if (kept === undefined || atOrBefore(pairOf(kept), pair)) {
+          store.put({ thread_id: threadId, seq: pair.seq, wake: pair.wake, at } satisfies KeptRow);
         }
       };
       await done;
@@ -99,7 +104,7 @@ export function indexedDbRecord(): PushRecord {
       const transaction = (await database()).transaction(stores[kind], "readonly");
       const kept = (await requested(transaction.objectStore(stores[kind]).get(threadId))) as
         KeptRow | undefined;
-      return kept?.seq;
+      return kept === undefined ? undefined : pairOf(kept);
     },
     async forget(before) {
       const transaction = (await database()).transaction(Object.values(stores), "readwrite");
