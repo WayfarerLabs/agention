@@ -480,19 +480,21 @@ files in its database, so they are in every backup.
   `Cross-Origin-Resource-Policy: same-origin`, and a `Content-Disposition` that downloads SVG and
   everything off the allowlist when opened on its own. The web UI shows a file only as an element of
   its own page: images as `<img>`, which runs no script and loads nothing an SVG names, video and
-  audio as players, and text as text it fetched and shows as written. A PDF opens in a tab of its
-  own, in the browser's viewer. No file is shown in a frame or turned into a `blob:` or `data:` URL
-  it shows. A thread's exports download the Markdown and the ZIP archive of its files the page makes
-  as `blob:` URLs typed `text/markdown` and `application/zip`, through a link with the `download`
-  attribute, so nothing navigates to them, and which only the page's script holds, revoked a minute
-  later; opened by hand, the Markdown would show as plain text and the archive would download
-  ([ADR 0019](docs/adrs/0019-exporting-a-thread.md)). The exported Markdown is as inert as the page:
-  a message's raw HTML is text, its images links, only its `https` links live, each followed by its
-  host where its text is another address, its bare addresses escaped, its code blocks without a
-  language, and its headings, references, `$` and `%%` cannot reshape the file or start math or a
-  comment in another viewer. Chrome's viewer keeps only the framing rule of a PDF's policy, so there
-  a PDF's safety rests on the viewer, which runs no script of the server's origin. Firefox, whose
-  viewer is pdf.js, and Apple's browsers are untested for that.
+  audio as players, and text as text it fetched and shows as written, but for a Markdown file's
+  preview, which renders the file's first 20,000 characters, a message detail's length, with the
+  same inert renderer as message text, its `attachment:` links reaching only that message's files. A
+  PDF opens in a tab of its own, in the browser's viewer. No file is shown in a frame or turned into
+  a `blob:` or `data:` URL it shows. A thread's exports download the Markdown and the ZIP archive of
+  its files the page makes as `blob:` URLs typed `text/markdown` and `application/zip`, through a
+  link with the `download` attribute, so nothing navigates to them, and which only the page's script
+  holds, revoked a minute later; opened by hand, the Markdown would show as plain text and the
+  archive would download ([ADR 0019](docs/adrs/0019-exporting-a-thread.md)). The exported Markdown
+  is as inert as the page: a message's raw HTML is text, its images links, only its `https` links
+  live, each followed by its host where its text is another address, its bare addresses escaped, its
+  code blocks without a language, and its headings, references, `$` and `%%` cannot reshape the file
+  or start math or a comment in another viewer. Chrome's viewer keeps only the framing rule of a
+  PDF's policy, so there a PDF's safety rests on the viewer, which runs no script of the server's
+  origin. Firefox, whose viewer is pdf.js, and Apple's browsers are untested for that.
 - **Who can read a file.** Whoever can read the thread that holds it: the operator, signed in or
   through an API key holding `threads:read`, and the agents of that thread's session, each on its
   own mount. A key without `threads:read` is refused as `insufficient_scope`; anyone else, another

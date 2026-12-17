@@ -4020,8 +4020,12 @@ server's headers always apply: no file becomes a `blob:` or `data:` URL, and non
 [Attachments](operator-guide.md#attachments) describes: **Download** is an `<a download>`, while the
 file's bytes are present; an image is a lazily loaded `<img>`; video and audio players have
 `preload="none"`; **Show text** reads at most the first 256 KiB with a `Range` request and decodes
-it as UTF-8 with replacement, saying when there is more; and a PDF's **Open** is a link to a new
-tab, since Chromium shows no PDF in a frame. The attachments' archive a thread exports holds files'
+it as UTF-8 with replacement, saying when there is more; a Markdown file's **Preview**
+(`isMarkdown`: declared `text/markdown` or named `.md` or `.markdown`, since a type inferred from a
+name is `text/plain`) reads the same start and renders its first 20,000 code points,
+`maxMessageDetail`, with the message's `Markdown` and its file links, since the renderer parses in
+the page at a cost that grows faster than the text; and a PDF's **Open** is a link to a new tab,
+since Chromium shows no PDF in a frame. The attachments' archive a thread exports holds files'
 bytes, but only downloads, never showing one ([Exporting a thread](#exporting-a-thread)).
 
 A Markdown link whose destination is `attachment:` and a name, percent-encoded or in angle brackets,

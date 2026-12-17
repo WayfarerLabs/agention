@@ -3152,11 +3152,15 @@ audio.file-media {
   min-height: var(--touch);
 }
 
-.file-text {
+.file-text,
+.file-preview {
   max-height: 30rem;
   overflow-y: auto;
-  white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+
+.file-text {
+  white-space: pre-wrap;
 }
 
 .thread-files {

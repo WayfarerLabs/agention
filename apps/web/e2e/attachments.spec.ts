@@ -1,7 +1,7 @@
 // cspell:ignore filechooser
 // Attachments in Chromium against the real server, on a server of these
 // tests' own: an agent's files shown in place, an image, a video and audio
-// played and text read, a PDF opened in its tab and a missing file marked;
+// played, text read and Markdown previewed, a PDF opened in its tab and a missing file marked;
 // every file downloading under its name; the thread exported as Markdown,
 // its files as an archive the Markdown links into, and printed; the
 // operator attaching a file and pasting an image, which the agent reads, and
@@ -26,9 +26,19 @@ let server: Agention;
 const problems: string[] = [];
 
 const log = "step 1: built\nstep 2: tested\nstep 3: shipped ✓\n";
+const notes =
+  "# Release notes\n\n| Step | Done |\n| --- | --- |\n| Build | yes |\n\nSee [the log](attachment:build.log).\n";
 
 // The agent's files on thread 1's first message, by name.
-const files = ["shot.png", "clip.webm", "tone.webm", "build.log", "spec.pdf", "lost.png"];
+const files = [
+  "shot.png",
+  "clip.webm",
+  "tone.webm",
+  "build.log",
+  "notes.md",
+  "spec.pdf",
+  "lost.png",
+];
 
 const message = (seq: number) =>
   page.getByRole("article", { name: new RegExp(`^Message ${seq} `) });
@@ -55,6 +65,8 @@ test.beforeAll(async ({ browser, filesServer }) => {
     "clip.webm": await upload(agent, "clip.webm", video, "video/webm"),
     "tone.webm": await upload(agent, "tone.webm", sound, "audio/webm"),
     "build.log": await upload(agent, "build.log", Buffer.from(log), "text/plain"),
+    // Declared as the bridge declares it, by its extension.
+    "notes.md": await upload(agent, "notes.md", Buffer.from(notes), "text/plain"),
     "spec.pdf": await upload(agent, "spec.pdf", pdf(), "application/pdf"),
     "lost.png": await upload(agent, "lost.png", png(16, 16), "image/png"),
   };
@@ -72,7 +84,7 @@ test.afterAll(async () => {
   await context.close();
 });
 
-test("a message shows its image, video, audio and text in place, opens its PDF in a tab, and marks a missing file", async () => {
+test("a message shows its image, video, audio, text and Markdown in place, opens its PDF in a tab, and marks a missing file", async () => {
   await page.goto("/t/1");
   await expect(filesOf(1).getByRole("listitem")).toHaveCount(files.length);
 
@@ -109,6 +121,17 @@ test("a message shows its image, video, audio and text in place, opens its PDF i
   await message(1).getByRole("link", { name: "its log" }).click();
   await expect(entry(1, "build.log").locator("pre")).toHaveText(log);
   await expect(entry(1, "build.log")).toBeFocused();
+
+  // The Markdown previews rendered, and its own link reaches the message's
+  // files.
+  await entry(1, "notes.md").getByRole("button", { name: "Preview" }).click();
+  const preview = entry(1, "notes.md").locator(".file-preview");
+  await expect(preview.getByRole("heading", { name: "Release notes" })).toBeVisible();
+  await expect(preview.getByRole("cell", { name: "Build" })).toBeVisible();
+  await expect(preview.getByRole("link", { name: "the log" })).toHaveAttribute(
+    "href",
+    /\/api\/web\/t\/1\/messages\/1\/files\/build\.log\?/,
+  );
 
   // The PDF opens in a tab of its own, which navigates to its own URL.
   const opened = context.waitForEvent("page");

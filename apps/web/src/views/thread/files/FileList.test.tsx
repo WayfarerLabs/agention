@@ -3,7 +3,7 @@ import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/re
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { message, operatorMessage, type Reply, threadAnswer } from "../../../test-support.tsx";
 import { detailOf, path, ThreadPageTest } from "../thread-test-support.tsx";
-import { inlineImageBytes, textPreviewBytes } from "./FileView.tsx";
+import { inlineImageBytes, previewCodePoints, textPreviewBytes } from "./FileView.tsx";
 
 let page: ThreadPageTest;
 
@@ -133,6 +133,62 @@ describe("a message's files", () => {
     serveFile("big.json", { status: 206, text: "{}" });
     fireEvent.click(within(entryOf("big.json")).getByRole("button", { name: "Show text" }));
     await waitFor(() => expect(entryOf("big.json").querySelector(".hint")).not.toBeNull());
+  });
+
+  it("previews a Markdown file, by its type or name, rendered as message text is", async () => {
+    await openWith([
+      attached("notes.md", "text/plain", { size: 40 }),
+      attached("plan", "text/markdown", { size: 40 }),
+      attached("notes.txt", "text/plain", { size: 40 }),
+    ]);
+    expect(within(entryOf("plan")).queryByRole("button", { name: "Preview" })).not.toBeNull();
+    expect(within(entryOf("notes.txt")).queryByRole("button", { name: "Preview" })).toBeNull();
+    serveFile("notes.md", { status: 206, text: "# Notes\n\n<b>raw</b> and **bold**" });
+    const notes = entryOf("notes.md");
+    const preview = within(notes).getByRole("button", { name: "Preview" });
+    preview.focus();
+    fireEvent.click(preview);
+    await waitFor(() =>
+      expect(notes.querySelector(".file-preview strong")?.textContent).toBe("bold"),
+    );
+    // Raw HTML shows as text, as in a message.
+    expect(notes.querySelector(".file-preview b")).toBeNull();
+    expect(notes.querySelector(".file-preview")?.textContent).toContain("<b>raw</b>");
+    expect(document.activeElement).toBe(preview);
+    expect(preview.textContent).toBe("Hide");
+    expect(preview.getAttribute("aria-expanded")).toBe("true");
+    // Show text switches to the text, and Preview says so again.
+    const text = within(notes).getByRole("button", { name: "Show text" });
+    fireEvent.click(text);
+    await waitFor(() => expect(notes.querySelector("pre")?.textContent).toContain("# Notes"));
+    expect(notes.querySelector(".file-preview")).toBeNull();
+    expect([preview.textContent, preview.getAttribute("aria-expanded")]).toEqual([
+      "Preview",
+      "false",
+    ]);
+    fireEvent.click(text);
+    expect(notes.querySelector(".file-shown")).toBeNull();
+  });
+
+  it("previews no more of a Markdown file than a message's detail holds, saying so", async () => {
+    // Each 😀 is one code point of two UTF-16 units.
+    const long = "😀".repeat(previewCodePoints + 1);
+    await openWith([
+      attached("long.md", "text/plain", { size: long.length * 2 }),
+      attached("short.md", "text/plain", { size: 8 }),
+    ]);
+    serveFile("long.md", { status: 206, text: long });
+    serveFile("short.md", { status: 206, text: "😀😀" });
+    fireEvent.click(within(entryOf("long.md")).getByRole("button", { name: "Preview" }));
+    fireEvent.click(within(entryOf("short.md")).getByRole("button", { name: "Preview" }));
+    await waitFor(() => {
+      expect([
+        ...(entryOf("long.md").querySelector(".file-preview")?.textContent ?? ""),
+      ]).toHaveLength(previewCodePoints);
+      expect(entryOf("short.md").querySelector(".file-preview")?.textContent).toBe("😀😀");
+    });
+    expect(entryOf("long.md").querySelector(".hint")).not.toBeNull();
+    expect(entryOf("short.md").querySelector(".hint")).toBeNull();
   });
 
   it("says why a text file could not be read", async () => {
@@ -284,6 +340,27 @@ describe("links to a message's files", () => {
     expect(
       within(detail as HTMLElement)
         .getByRole("link", { name: "spec" })
+        .getAttribute("href"),
+    ).toBe(`/api/web${served("spec.pdf", ref(8))}`);
+  });
+
+  it("open a Markdown file as its preview, whose own links reach the message's files", async () => {
+    await openWith([...files, attached("plan.md", "text/plain", { size: 40 })], {
+      text: "[plan](attachment:plan.md)",
+    });
+    serveFile("plan.md", { status: 206, text: "See [the spec](attachment:spec.pdf)." });
+    fireEvent.click(linkTo("plan")!);
+    const plan = entryOf("plan.md");
+    await waitFor(() => expect(plan.querySelector(".file-preview")).not.toBeNull());
+    expect(document.activeElement).toBe(plan);
+    // A link opens the preview even while the text shows.
+    fireEvent.click(within(plan).getByRole("button", { name: "Show text" }));
+    await waitFor(() => expect(plan.querySelector("pre")).not.toBeNull());
+    fireEvent.click(linkTo("plan")!);
+    await waitFor(() => expect(plan.querySelector(".file-preview")).not.toBeNull());
+    expect(
+      within(plan.querySelector(".file-preview") as HTMLElement)
+        .getByRole("link", { name: "the spec" })
         .getAttribute("href"),
     ).toBe(`/api/web${served("spec.pdf", ref(8))}`);
   });
