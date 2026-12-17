@@ -19,9 +19,10 @@ jobs:
   # installs the locked npm dependencies.
   check:
     runs-on: ubuntu-24.04
-    # The gates take a few minutes; a hung install or test fails well before
-    # GitHub's six-hour default.
-    timeout-minutes: 15
+    # Most of the gates' time is the browser suite, which grows with the web
+    # UI; this leaves room for a slow runner, while a hung install or test
+    # still fails well before GitHub's six-hour default.
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
