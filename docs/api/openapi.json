@@ -2,8 +2,8 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Agention API",
-    "version": "general v12",
-    "description": "The general API, for every client but the web UI: the operator's programs and Agention's agent bridge. Every body is JSON but a file's bytes, which an upload sends and a file read answers, and a recording's, which transcribing sends, and every refusal is the shared error shape. The general API serves versions 10 to 12."
+    "version": "general v13",
+    "description": "The general API, for every client but the web UI: the operator's programs and Agention's agent bridge. Every body is JSON but a file's bytes, which an upload sends and a file read answers, and a recording's, which transcribing sends, and every refusal is the shared error shape. The general API serves versions 10 to 13."
   },
   "externalDocs": {
     "description": "How to call the general API: keys, reading, waiting and files",
@@ -2929,6 +2929,12 @@
                     "minimum": 0,
                     "maximum": 9007199254740991,
                     "description": "The latest message sequence the writer has seen."
+                  },
+                  "read_through": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991,
+                    "description": "New in version 13 of the general API. How far the writer has read the thread, at most seen_through: their read mark rises to it rather than through the new message, and never lowers, so the messages after it they have not read stay unread. It rises at least through each message whose asks the write answers or declines, since answering reads them. Absent, the write reads the thread through the new message. Their own message is never unread to them either way."
                   },
                   "text": {
                     "type": "string",
@@ -11490,7 +11496,7 @@
       "apiKey": {
         "type": "http",
         "scheme": "bearer",
-        "description": "An API key the operator created in Agention's Settings, as Authorization: Bearer with the secret Settings showed once. A request carrying a cookie is refused. The scope an operation lists is the one it requires. What each scope grants: threads:read: Read the thread list and its counts, what waits on the operator, any thread with its messages and files, and wait for new messages. threads:write: Also start threads, write in them, answer asks, upload files to attach and remove those not yet sent, and mark threads read, unread, or archived; reading, archiving, or writing in a thread closes its notifications. Includes threads:read. sessions:read: Read the sessions view with its agents, groups, and tags, any session, found by name or not, each session's log, and agents' registrations. sessions:write: Also mark a session's log read, and manage groups and tags, a tag's rename reaching the saved views that name it. Includes sessions:read. sessions:approve: Also approve, reject, and revoke agents' registrations, and, with sessions:write too, set the group and tags of a session it approves: whoever holds the key can let any agent it chooses in. Includes sessions:read. saved-views:read: Read the saved views, each with its thread list. saved-views:write: Also save, rename, replace, and remove saved views, which changes what notifies when a view notifies. Includes saved-views:read. keys:read: Read the API keys. keys:write: Also create and revoke API keys. Includes keys:read. passkeys:read: Read the passkeys. passkeys:write: Also rename and remove passkeys. Includes passkeys:read. settings:read: Read the settings, with the space attachments take. settings:write: Also save and clear the voice settings, and save how long the database keeps the audit log, confirming a shorter one that removes events no audit sink holds. Includes settings:read. transcriptions:create: Transcribe a recording with the voice settings in effect. notifications:read: Read the devices that receive notifications, and which views notify. notifications:write: Also remove a device, and turn a saved view's notifying on and off. Includes notifications:read. drafts:read: Read the operator's drafts, what they wrote in the web UI and have not sent. drafts:write: Also save and discard the operator's drafts. Includes drafts:read. snoozes:write: Snooze threads until a time and end a snooze early; snoozing closes a thread's notifications, and its end at that time may notify. audit:read: Read the audit log, which records every write but the operator's drafts, every sign-in, and every credential change with the credential that made it and the address and user agent it came from, the history of what only a passkey may do included: API keys' names, scopes, and expiries, passkeys' names, which voice settings changed, notification devices' ids and labels, and which views notify, and the audit log's retention saved; each sink's delivery; and the retention windows in effect, the oldest event's time, and whether events no sink holds are about to be removed."
+        "description": "An API key the operator created in Agention's Settings, as Authorization: Bearer with the secret Settings showed once. A request carrying a cookie is refused. The scope an operation lists is the one it requires. What each scope grants: threads:read: Read the thread list and its counts, what waits on the operator, any thread with its messages and files, and wait for new messages. threads:write: Also start threads, write in them, answer asks, upload files to attach and remove those not yet sent, and mark threads read, unread, or archived; reading or archiving a thread, or writing in it as far as the write reads it, closes its notifications. Includes threads:read. sessions:read: Read the sessions view with its agents, groups, and tags, any session, found by name or not, each session's log, and agents' registrations. sessions:write: Also mark a session's log read, and manage groups and tags, a tag's rename reaching the saved views that name it. Includes sessions:read. sessions:approve: Also approve, reject, and revoke agents' registrations, and, with sessions:write too, set the group and tags of a session it approves: whoever holds the key can let any agent it chooses in. Includes sessions:read. saved-views:read: Read the saved views, each with its thread list. saved-views:write: Also save, rename, replace, and remove saved views, which changes what notifies when a view notifies. Includes saved-views:read. keys:read: Read the API keys. keys:write: Also create and revoke API keys. Includes keys:read. passkeys:read: Read the passkeys. passkeys:write: Also rename and remove passkeys. Includes passkeys:read. settings:read: Read the settings, with the space attachments take. settings:write: Also save and clear the voice settings, and save how long the database keeps the audit log, confirming a shorter one that removes events no audit sink holds. Includes settings:read. transcriptions:create: Transcribe a recording with the voice settings in effect. notifications:read: Read the devices that receive notifications, and which views notify. notifications:write: Also remove a device, and turn a saved view's notifying on and off. Includes notifications:read. drafts:read: Read the operator's drafts, what they wrote in the web UI and have not sent. drafts:write: Also save and discard the operator's drafts. Includes drafts:read. snoozes:write: Snooze threads until a time and end a snooze early; snoozing closes a thread's notifications, and its end at that time may notify. audit:read: Read the audit log, which records every write but the operator's drafts, every sign-in, and every credential change with the credential that made it and the address and user agent it came from, the history of what only a passkey may do included: API keys' names, scopes, and expiries, passkeys' names, which voice settings changed, notification devices' ids and labels, and which views notify, and the audit log's retention saved; each sink's delivery; and the retention windows in effect, the oldest event's time, and whether events no sink holds are about to be removed."
       },
       "signedRequest": {
         "type": "http",
@@ -11516,7 +11522,7 @@
         "description": "The general API version the server speaks.",
         "schema": {
           "type": "string",
-          "const": "12"
+          "const": "13"
         }
       }
     },
@@ -12268,7 +12274,7 @@
             "type": "integer",
             "minimum": 0,
             "maximum": 9007199254740991,
-            "description": "The latest message this party has read. The operator's moves through the messages they have seen on the web UI's page and through those they reply to, archive or mark read."
+            "description": "The latest message this party has read. The operator's moves as they see messages on the web UI's page, answer asks, and archive or mark the thread read. A message they send reads through itself, as a reply from the composer at the foot of the web UI's page does, unless it states read_through, as a send from the page's Send strip in the middle of a thread does: then it reads only that far and through the messages whose asks it answers, so the mark can stand before their own latest message."
           },
           "snoozed_until": {
             "type": "string",

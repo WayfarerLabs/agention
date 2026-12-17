@@ -316,15 +316,30 @@ export const threadCreateInput = threadCreateFields
   .superRefine(outcomeGoesWithStopped);
 export type ThreadCreateInput = z.infer<typeof threadCreateInput>;
 
-// The fields of a message as both APIs take them: the parts any message may
-// carry, the audience's answers and the requester's withdrawals, whether it
-// settles the thread, which a thread's first message never does, and what it
-// replaces. messageSendFields adds writeStatusFields for the general API,
-// message_send's tool takes them without answers, and messageSendInput adds
-// the rules they share (needsText, needsAPart, and outcomeGoesWithStopped).
+// The fields of a message as both APIs take them: how far the writer has
+// seen and read the thread, the parts any message may carry, the audience's
+// answers and the requester's withdrawals, whether it settles the thread,
+// which a thread's first message never does, and what it replaces.
+// messageSendFields adds writeStatusFields for the general API, message_send's
+// tool takes them without answers or read_through, since an agent reads
+// through its own message, and messageSendInput adds the rules they share
+// (needsText, needsAPart, and outcomeGoesWithStopped). The store refuses a
+// read_through past seen_through once the write is not stale, so an
+// overtaken write always fails as stale first, and reads at least through
+// the messages whose asks the write answers.
 const messageFields = z.object({
   request_id: requestId,
   seen_through: sequence.describe("The latest message sequence the writer has seen."),
+  read_through: sequence
+    .optional()
+    .describe(
+      "New in version 13 of the general API. How far the writer has read the thread, at most " +
+        "seen_through: their read mark rises to it rather than through the new message, and " +
+        "never lowers, so the messages after it they have not read stay unread. It rises at " +
+        "least through each message whose asks the write answers or declines, since answering " +
+        "reads them. Absent, the write reads the thread through the new message. Their own " +
+        "message is never unread to them either way.",
+    ),
   ...messageParts,
   answers: answerList.optional(),
   withdrawals: withdrawalList.optional(),
@@ -345,10 +360,10 @@ const messageFields = z.object({
 });
 
 // What counts as a part of a message, by field, with the name needsAPart gives
-// it: every field of messageFields but request_id, seen_through and replaces,
-// and detail and settles aside, since each needs text beside it. It is keyed
-// by those fields, so a new one fails to compile until it says whether it
-// counts.
+// it: every field of messageFields but request_id, seen_through, read_through
+// and replaces, and detail and settles aside, since each needs text beside
+// it. It is keyed by those fields, so a new one fails to compile until it says
+// whether it counts.
 const partNames = {
   text: "text",
   detail: null,
@@ -362,7 +377,10 @@ const partNames = {
   topic: "a topic",
   settles: null,
 } as const satisfies Record<
-  Exclude<keyof typeof messageFields.shape, "request_id" | "seen_through" | "replaces">,
+  Exclude<
+    keyof typeof messageFields.shape,
+    "request_id" | "seen_through" | "read_through" | "replaces"
+  >,
   string | null
 >;
 type PartField = keyof typeof partNames;
@@ -661,8 +679,12 @@ export const participant = z.object({
   actor: author,
   role: z.enum(["requester", "audience"]),
   read_through: sequence.describe(
-    "The latest message this party has read. The operator's moves through the messages they " +
-      "have seen on the web UI's page and through those they reply to, archive or mark read.",
+    "The latest message this party has read. The operator's moves as they see messages on the " +
+      "web UI's page, answer asks, and archive or mark the thread read. A message they send " +
+      "reads through itself, as a reply from the composer at the foot of the web UI's page " +
+      "does, unless it states read_through, as a send from the page's Send strip in the middle " +
+      "of a thread does: then it reads only that far and through the messages whose asks it " +
+      "answers, so the mark can stand before their own latest message.",
   ),
   snoozed_until: z
     .string()

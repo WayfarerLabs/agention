@@ -29,6 +29,12 @@ export interface Hold {
   messages: Message[];
   // The newest message the page shows: the point, or the newest it has.
   newest: number;
+  // The newest message the thread had as the view the page shows stands:
+  // newest, or for writing that started on messages loaded without all that
+  // followed them, the thread's latest then, which were there all along
+  // rather than arriving while the operator wrote. A send from the middle of
+  // the thread states it as seen (Composer.tsx).
+  asOf: number;
   // How many messages came after the point.
   held: number;
   // What showing them would change of the draft, while the page says so
@@ -49,7 +55,9 @@ export interface Hold {
   // keepWriting leaves what arrived waiting, closing what the page said.
   keepWriting(): void;
   // wrote moves the point to a message the page wrote, which leaves nothing
-  // held, since a write lands only when nothing is.
+  // held: a write lands only once nothing arrived after what it states as
+  // seen, the point, or for a send in place the view's time (asOf), so any
+  // messages it passes over were there as the view stood.
   wrote(seq: number): void;
   // refused notes that a write was refused as stale, naming messages through
   // through, which count as held until the page loads them.
@@ -281,6 +289,7 @@ export function useHold({
     point,
     messages,
     newest,
+    asOf: Math.max(newest, later ?? 0),
     held,
     showing,
     ready,

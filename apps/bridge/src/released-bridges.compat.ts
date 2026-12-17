@@ -286,9 +286,15 @@ async function driveEveryTool(
       asks: [{ question: "Announce it today?", suggestions: [{ label: "Yes" }, { label: "No" }] }],
     }),
   ).toEqual({ thread_id: id(1), seq: 5 });
+  // Each message the release sends reads the thread through itself, as it
+  // did when the release was made.
   expect(await call("thread_get", { thread_id: id(1), after: 4 })).toMatchObject({
     thread: { topic: "shipping", open_asks: { asks: [{ number: 3, seq: 5 }] } },
     messages: [{ seq: 5, ...later, topic: "shipping", asks: [{ number: 3, open: true }] }],
+    participants: [
+      { role: "requester", read_through: 5 },
+      { role: "audience", read_through: 2 },
+    ],
   });
 
   // A second thread, referencing the first, and the list's filters.

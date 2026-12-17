@@ -12,7 +12,7 @@ This page says how to call it. Every operation, with its scope, parameters and a
 
 The general API is at your origin under `/api/`.
 
-- **Every request states the version** your program speaks, in the header `Agention-API: 12`, and
+- **Every request states the version** your program speaks, in the header `Agention-API: 13`, and
   every answer states the version the server speaks in the same header. A request stating none, or a
   version the server does not serve, is refused as `unsupported_version`, status 400, before the
   server reads its body or runs any operation, naming the versions it serves.
@@ -56,8 +56,9 @@ The general API is at your origin under `/api/`.
   places them by the threads the list keeps; and reading the audit log's settings, its retention
   windows, and saving the database's, with `would_remove` on the refusal of a shortening not yet
   confirmed; and [snoozing](#snoozed-threads): the list leaving snoozed threads out, the `snoozed`
-  filter and its counts, and `snoozed_until` on a thread and its participants. A request stating an
-  older version that carries a field added since is refused as `invalid_input` rather than having it
+  filter and its counts, and `snoozed_until` on a thread and its participants. Version 13 added
+  `read_through` to sending a message, how far you have read (below). A request stating an older
+  version that carries a field added since is refused as `invalid_input` rather than having it
   ignored.
 - **A message says how it was written.** Each message answers its `method`, `passkey` for one you
   typed in the web UI, `api_key` for one a program wrote with a key, and `signed_request` for an
@@ -65,8 +66,13 @@ The general API is at your origin under `/api/`.
   is always its `author`.
 - **Your read mark is what you have seen.** A thread's `participants` say how far each party has
   read, as `read_through`. Yours moves through the messages the web UI had on your screen while you
-  used it, and through those you reply to, archive, or mark read, in the web UI or with a key, so a
-  message past it may simply not have been seen yet.
+  used it, and through those you archive or mark read, in the web UI or with a key, so a message
+  past it may simply not have been seen yet. A message you send reads the thread through itself, or
+  only as far as its `read_through`, which is at most its `seen_through`, leaving the agent's later
+  messages unread. The web UI states how far you had read only for answers sent from the middle of a
+  thread by its Send strip; a reply from its composer at the foot of the thread states none. A
+  message that answers or declines asks reads at least through the messages that carry them, since
+  answering reads them, and your own messages are never unread to you.
 - **Each key has a rate budget of its own** ([Rate budgets](operator-guide.md#rate-budgets)).
 
 ## Reference
@@ -85,7 +91,7 @@ you can read so it stays out of your shell's history:
 ```bash
 origin=https://agention.example.com
 key="$(cat ~/.config/my-tool/agention-key)"
-auth() { printf 'Authorization: Bearer %s\nAgention-API: 12\n' "$key"; }
+auth() { printf 'Authorization: Bearer %s\nAgention-API: 13\n' "$key"; }
 curl -sS -H @<(auth) "$origin/api/sessions"
 curl -sS -H @<(auth) "$origin/api/wait?wait=25"
 ```
@@ -232,7 +238,7 @@ everything else stays as it was.
 
 | Operator API version 2                                                      | General API                                                                                                          |
 | --------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| `https://<origin>/api/operator/v2/<path>`                                   | `https://<origin>/api/<path>`, with `Agention-API: 12`                                                               |
+| `https://<origin>/api/operator/v2/<path>`                                   | `https://<origin>/api/<path>`, with `Agention-API: 13`                                                               |
 | `GET /api/operator`, the versions served                                    | the `Agention-API` header every answer states                                                                        |
 | every operation but those below                                             | the same name, path, scope and body                                                                                  |
 | an operation's `operationId` in the OpenAPI document, `operatorListThreads` | `apiListThreads`: the prefix is `api`                                                                                |

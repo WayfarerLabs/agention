@@ -539,12 +539,16 @@ The web UI has four views:
   chose, so a bookmark reopens it. On a desktop's screen the list stays beside the thread you open,
   as wide as you drag it.
 - **A thread** reads like an email. Each ask is a card you answer on, by picking its suggested
-  answers, writing your own words or declining. You can edit what you sent, attach files, name the
-  GitHub pull requests and branches a message is about by pasting their URLs, and archive what you
-  are done with; a thread you archived comes back when its agent writes again. The server keeps your
-  draft of a reply as you write, answers, files and all, so you can start it on one device and
-  finish it on another; the list marks threads with a draft, and its **Draft** filter finds them,
-  archived ones included.
+  answers, writing your own words or declining. Answering in the middle of a long thread, a strip
+  above the bar at the foot of the page sends your answers from where you are, as `Ctrl+Enter` in a
+  card's field then does, with **Edit message** to add words or files first, leaving the messages
+  after them that you have not read unread and you where you were; a reply from the composer at the
+  thread's foot reads the whole thread ([Asks and replying](web-ui.md#asks-and-replying)). You can
+  edit what you sent, attach files, name the GitHub pull requests and branches a message is about by
+  pasting their URLs, and archive what you are done with; a thread you archived comes back when its
+  agent writes again. The server keeps your draft of a reply as you write, answers, files and all,
+  so you can start it on one device and finish it on another; the list marks threads with a draft,
+  and its **Draft** filter finds them, archived ones included.
 - **Sessions** shows every agent and session with what it reports, holds the registrations
   [waiting for your approval](#approving-agents), and is where you sort sessions into groups and
   give them tags, and where you start a thread with a session, its first message holding text,
@@ -672,8 +676,11 @@ A thread's notification closes on each of your devices once the thread stops nee
 read or archive it, on any device or through a program using an API key; when you snooze it; when an
 agent's later message leaves it in no view that notifies, as when its agent withdrew the blocking
 ask that notified; and when its agent settles it. A device online and awake closes it within
-seconds, and one offline or asleep when it comes back. If the agent's next message puts the thread
-back in a view that notifies, as a new blocking ask does, it notifies again. Closing makes no sound.
+seconds, and one offline or asleep when it comes back. A reply from the composer at the foot of a
+thread reads it all, but answers you send from the Send strip in the middle of a thread read it only
+as far as you had read it, and through the asks they answer, so the notification of a later message
+you have not seen stays. If the agent's next message puts the thread back in a view that notifies,
+as a new blocking ask does, it notifies again. Closing makes no sound.
 
 Where it was the last Agention notification showing, the browser may show a quiet notice of its own
 in its place, such as Chrome's "This site has been updated in the background", which you can swipe
@@ -907,7 +914,7 @@ keys**. **Create an API key** asks for:
   | Scope               | What it grants                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
   | ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
   | `threads:read`      | Reading the thread list and its counts, what waits on you, the threads above and below one in it, any thread with its messages and its files, and waiting for new messages in any session                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
-  | `threads:write`     | Also starting threads, writing in them, answering asks, uploading files to attach and removing those not yet sent, and marking threads read, unread or archived, one at a time or in bulk; reading, archiving, or writing in a thread closes its notifications on your devices                                                                                                                                                                                                                                                                                                                                                                        |
+  | `threads:write`     | Also starting threads, writing in them, answering asks, uploading files to attach and removing those not yet sent, and marking threads read, unread or archived, one at a time or in bulk; reading or archiving a thread, or writing in it as far as the write reads it, closes its notifications on your devices                                                                                                                                                                                                                                                                                                                                     |
   | `sessions:read`     | Reading the sessions view with its agents, groups and tags, finding any agent or session by name and reading the session, each session's log, and agents' registrations                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
   | `sessions:write`    | Also marking a session's log read, and managing groups and tags: creating, renaming, recoloring, ordering and removing groups, creating, renaming, recoloring and removing tags, a tag's rename reaching the saved views naming it, and setting a session's group and an agent's or a session's tags                                                                                                                                                                                                                                                                                                                                                  |
   | `sessions:approve`  | Also approving, rejecting and revoking agents' registrations; with `sessions:write` too, an approval can also set the session's group and tags                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |

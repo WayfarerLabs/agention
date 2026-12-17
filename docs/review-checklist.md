@@ -162,12 +162,16 @@ session writes its own status. A report beside a write, and the inference from a
 write's transaction once its checks pass, so a write that fails changes no status, and the report is
 part of the write's digest, so a replay applies nothing again. The UI keeps the draft on a stale
 write and offers what arrived (`docs/web-ui.md` "A thread"), and moves the operator's read mark only
-through messages they have seen, never on showing them, and through what they act on: a reply, an
-archive, and Mark read each read through the message they act on (`docs/architecture.md` "Reading a
-thread"), since agents read that mark as how far the operator has read. Look for marks or derived
-counts that depart from those definitions, check-then-write races outside one immediate transaction,
-writes that skip the sequence check, a status a write changes outside its transaction, and
-request-id handling that replays a different payload.
+through messages they have seen, never on showing them, and through what they act on: an archive,
+Mark read, and a reply from the composer at the thread's foot each read through the message they act
+on or write, and a send from the Send strip or its sheet through the page's read mark, which it
+states as `read_through`, and, by the server's rule for every write, at least through the asks it
+answers (`docs/architecture.md` "Writing a message" and "Reading a thread";
+[ADR 0022](adrs/0022-a-write-reads-only-as-far-as-its-writer-read.md)), since agents read that mark
+as how far the operator has read. Look for marks or derived counts that depart from those
+definitions, check-then-write races outside one immediate transaction, writes that skip the sequence
+check, a status a write changes outside its transaction, and request-id handling that replays a
+different payload.
 
 ## A8. Append-only, attributed history
 
@@ -361,7 +365,8 @@ also rewrites the saved views naming it inside its transaction, so they keep the
 `saved-views:write`, changes what notifies, ending its notifying when the new list has a filter on
 that a notifying view refuses or the view goes, as `apps/server/src/http/notifications.test.ts`
 holds (ADR 0008); and reading, archiving, or writing in a thread as the operator, under
-`threads:write`, closes the thread's notifications on the operator's devices, as
+`threads:write`, closes the thread's notifications on the operator's devices as far as that read,
+archive, or write reads (a write stating `read_through` leaves open those of later messages), as
 `apps/server/src/store/notifications.test.ts` holds ("closes once on an API key's read"; ADR 0016).
 None grants any other reach: a key can neither see nor set which views notify, nor reach a device,
 nor close a notification but by reading or archiving its thread; only a key holding `audit:read`

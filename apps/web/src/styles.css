@@ -2543,25 +2543,142 @@ article:has(:is(textarea, input:not([type="checkbox"], [type="radio"])):focus) .
   }
 }
 
+/* The Send strip (SendStrip.tsx), while answers wait to be sent and the
+   composer's Send row is off screen: it stands where that row stands, just
+   above the thread's bar, reaching the pane's edges as the bar does, and,
+   as the row does, at the foot of the screen itself while the bar rests. It
+   holds one row down to the narrowest phone: what waits to be sent takes
+   the room its buttons leave, cut short with an ellipsis, and what answers
+   a send, or why Send waits, takes a line of its own above or below. */
+.send-strip {
+  position: sticky;
+  bottom: var(--thread-bar-height, 0px);
+  z-index: var(--layer-sticky);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin: var(--space-3) calc(-1 * var(--bar-bleed, var(--space-4))) 0;
+  padding: var(--space-2) var(--space-3);
+  border-top: 1px solid var(--color-border);
+  background: var(--color-surface);
+}
+
+.send-strip[hidden] {
+  display: none;
+}
+
+.send-strip-summary {
+  flex: 1 1 0;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  font-size: var(--text-small);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.send-strip > button {
+  flex: none;
+}
+
+.send-strip > :is(.notice, .held, .hint) {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+/* What a send from the strip sent, which it says alone once nothing waits;
+   empty, it takes no room in the row, yet stays there to be heard. */
+.send-strip > .status {
+  flex: 1 1 auto;
+  margin: 0;
+  padding-block: var(--space-2);
+  font-size: var(--text-small);
+  font-weight: 600;
+}
+
+.send-strip > .status:empty {
+  position: absolute;
+  padding: 0;
+}
+
+.send-strip-short {
+  display: none;
+}
+
+/* On a phone the strip says in short which asks wait, the full words still
+   naming them to a screen reader, and keeps its buttons closer, as the Send
+   row does. */
+@media (max-width: 26rem) {
+  .send-strip {
+    padding-inline: var(--space-2);
+  }
+
+  .send-strip > button {
+    padding-inline: var(--space-3);
+  }
+
+  .send-strip-full {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .send-strip-short {
+    display: inline;
+  }
+}
+
+/* On the narrowest phones it gives up more of the room between and around
+   its buttons, as the thread's bar does, leaving what waits room to show. */
+@media (max-width: 22.5rem) {
+  .send-strip {
+    gap: var(--space-1);
+  }
+
+  .send-strip > button {
+    padding-inline: var(--space-2);
+  }
+}
+
+article:has(:is(textarea, input:not([type="checkbox"], [type="radio"])):focus) .send-strip {
+  bottom: 0;
+}
+
+@media (max-height: 30rem) {
+  .send-strip {
+    bottom: 0;
+  }
+}
+
 /* What the page scrolls into view, as the caret while typing or a control
-   focused from the keyboard, stops a little above the Send row and the
-   thread's bar stuck at the foot of the screen, whose heights the composer
-   and the bar measure as they change; above the Send row alone while the
-   bar rests. A session's page has its bar alone, and keeps clear of that. */
+   focused from the keyboard, stops a little above the Send row, or the Send
+   strip in its place, and the thread's bar stuck at the foot of the screen,
+   whose heights the composer, the strip and the bar measure as they change;
+   above the Send row or the strip alone while the bar rests. A session's
+   page has its bar alone, and keeps clear of that. */
 :root:has(article > .action-bar) {
   scroll-padding-bottom: calc(
-    var(--send-row-height, 0px) + var(--thread-bar-height, 0px) + var(--session-bar-height, 0px) +
-      var(--space-2)
+    max(var(--send-row-height, 0px), var(--send-strip-height, 0px)) +
+      var(--thread-bar-height, 0px) + var(--session-bar-height, 0px) + var(--space-2)
   );
 }
 
 :root:has(article :is(textarea, input:not([type="checkbox"], [type="radio"])):focus) {
-  scroll-padding-bottom: calc(var(--send-row-height, 0px) + var(--space-2));
+  scroll-padding-bottom: calc(
+    max(var(--send-row-height, 0px), var(--send-strip-height, 0px)) + var(--space-2)
+  );
 }
 
 @media (max-height: 30rem) {
   :root:has(article > .action-bar) {
-    scroll-padding-bottom: calc(var(--send-row-height, 0px) + var(--space-2));
+    scroll-padding-bottom: calc(
+      max(var(--send-row-height, 0px), var(--send-strip-height, 0px)) + var(--space-2)
+    );
   }
 }
 
@@ -4870,6 +4987,7 @@ button.audit-toggle > code {
   .pane-divider,
   .action-bar,
   .composer,
+  .send-strip,
   .export-notes,
   .drop-overlay,
   .options,

@@ -64,9 +64,9 @@ interface MessageActions {
   // How many drafts the composer has ended, sent or discarded, so a
   // transcript for a draft that ended while it was recorded goes nowhere.
   draftsEnded(): number;
-  // send does what the composer's Send shortcut does: sends what the
-  // composer holds, the answers on the asks' cards with it, while its Send
-  // can.
+  // send sends what the composer holds, the answers on the asks' cards with
+  // it, while its Send can: in place, as the Send strip's Send does, while
+  // the strip shows, and as the composer's Send shortcut does otherwise.
   send(): void;
   // Told when an ask's card starts recording its own words, and when it has
   // none left, which holds the composer's draft open as its own does.

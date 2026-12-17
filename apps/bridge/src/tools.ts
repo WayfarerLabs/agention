@@ -317,8 +317,10 @@ export function registerTools(server: McpServer, connection: Connection): void {
       "message fails as stale and lists what you missed, so read it and decide again. " +
       `${linkingText} ${attachingText} ${priorityText} ${writeStatusText} ${requestIdText} ` +
       "Answers with the new message's sequence.",
+    // An agent reads through its own message, as a write without
+    // read_through does, so the tool leaves it out, as it leaves out answers.
     messageSendFields
-      .omit({ answers: true })
+      .omit({ answers: true, read_through: true })
       .extend({ thread_id: threadInput })
       .superRefine(needsText)
       .superRefine(needsAPart)
@@ -337,13 +339,16 @@ export function registerTools(server: McpServer, connection: Connection): void {
       "while it is Settled, in settled_by, a page of its messages after after, its " +
       "participants, each with its role, requester or audience, and the seq it has read " +
       "through, and your own marks. The operator's read_through, the audience's, moves as " +
-      "they see messages on the page and as they reply, archive or mark the thread read, so " +
-      "it can stand before messages they have yet to see. While the operator has snoozed the " +
-      "thread, their entry carries snoozed_until: they will not answer it before then unless " +
-      "they come back to it sooner. Carry on with other work, or report idle and wait for " +
-      "messages as usual when nothing else is left. Any message in the thread, yours " +
-      "included, ends the snooze, so write in it only when you have something new to say, " +
-      "never just to bring it back. A message's text and detail are " +
+      "they see messages on the page, answer your asks, and archive or mark the thread read. " +
+      "A reply they send from the composer at the foot of the page reads the thread through " +
+      "itself, but answers sent from the middle of the thread by its Send strip read no " +
+      "further than they had read and the messages asking, so their read_through can stand " +
+      "before messages they have yet to see, even before their latest reply. While the " +
+      "operator has snoozed the thread, their entry carries snoozed_until: they will not " +
+      "answer it before then unless they come back to it sooner. Carry on with other work, " +
+      "or report idle and wait for messages as usual when nothing else is left. Any message " +
+      "in the thread, yours included, ends the snooze, so write in it only when you have " +
+      "something new to say, never just to bring it back. A message's text and detail are " +
       "Markdown. Each message " +
       "names its author and how it was written, as method: passkey when the operator typed " +
       "it, api_key when their program wrote it with one of their API keys, and " +

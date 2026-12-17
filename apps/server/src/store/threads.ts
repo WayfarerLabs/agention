@@ -5,6 +5,8 @@ import {
   type Answer,
   type Attachment,
   carriesAPart,
+  generalApi,
+  generalApiAddedIn,
   maxAnswers,
   maxListedAsks,
   pageLimit,
@@ -311,10 +313,14 @@ function afterWrite(store: Store, identity: Identity, sessionId: number, message
 // session's next position, whether it settles the thread, with its asks,
 // numbered on from the thread's highest, its answers, its withdrawals, its
 // pull requests and branches, and its attachments, which marks each file it
-// names attached, and moves the writer's read cursor to it: a writer has read
-// through its own message. A writer for whom
-// the thread is archived keeps it archived. Its caller's transaction holds it
-// all, so a message and its rows land together or not at all.
+// names attached, and raises the writer's read cursor to how far they read,
+// readThrough, or else through the message itself. Answering reads the asks
+// answered, so a readThrough short of a message whose asks the write answers
+// or declines reads through that message all the same. Either way the
+// message is never unread to its writer, since unread counts only the other
+// party's messages (thread-reads.ts). A writer for whom the thread is
+// archived keeps it archived. Its caller's transaction holds it all, so a
+// message and its rows land together or not at all.
 export function appendMessage(
   store: Store,
   thread: { id: number; session_id: number },
@@ -326,6 +332,7 @@ export function appendMessage(
     parts: Parts;
     attachments: ResolvedAttachment[];
     now: number;
+    readThrough?: number | undefined;
   },
 ): number[] {
   const { db } = store;
@@ -415,9 +422,31 @@ export function appendMessage(
   insertLinks(db, thread.id, seq, parts);
   insertAttachments(db, thread.id, seq, write.attachments);
   db.prepare("UPDATE threads SET last_seq = ? WHERE id = ?").run(seq, thread.id);
-  raiseReadMark(store, writer.actor, thread.id, seq);
+  const readTo =
+    write.readThrough === undefined
+      ? seq
+      : Math.max(write.readThrough, answeredThrough(db, thread.id, parts));
+  raiseReadMark(store, writer.actor, thread.id, readTo);
   keepArchived(db, writer.actor, thread.id, seq);
   return asked;
+}
+
+// answeredThrough gives the latest message carrying an ask the parts answer
+// or decline, or 0 when they answer none. checkParts found each ask, and
+// every such message is at most the write's seen_through, which a write that
+// is not stale states as the thread's latest.
+function answeredThrough(db: Database, threadId: number, parts: Parts): number {
+  const asks = (parts.answers ?? []).map((answer) => answer.ask);
+  if (asks.length === 0) {
+    return 0;
+  }
+  const { through } = db.mustOne<{ through: number }>(
+    `SELECT MAX(seq) AS through FROM asks
+     WHERE thread_id = ? AND number IN (${asks.map(() => "?").join(", ")})`,
+    threadId,
+    ...asks,
+  );
+  return through;
 }
 
 // messageEntry describes a message a write appended, for its audit event:
@@ -911,7 +940,9 @@ export function sendDraftedMessage(
 }
 
 // writeMessage appends a message, and, for a write sent from a draft, ends
-// the draft (Drafted).
+// the draft (Drafted). read_through is new in version 13 of the general API,
+// and refused from a request stating an older one, whose server would ignore
+// it and read the thread through the new message.
 function writeMessage(
   store: Store,
   identity: Identity,
@@ -922,6 +953,7 @@ function writeMessage(
   const { db } = store;
   const {
     seen_through: seenThrough,
+    read_through: readThrough,
     request_id: requestId,
     state,
     outcome: stoppedWith,
@@ -929,6 +961,16 @@ function writeMessage(
     references,
     ...given
   } = input;
+  if (
+    readThrough !== undefined &&
+    (identity.origin.generalApiVersion ?? generalApi.version) < generalApiAddedIn.readThrough
+  ) {
+    throw invalidInput(
+      "read_through",
+      `is new in version ${generalApiAddedIn.readThrough} of the general API; ` +
+        "state that version to read the thread only as far as given",
+    );
+  }
   const report = { state, outcome: stoppedWith, note };
   const outcome = db.transaction((): Written => {
     const now = store.clock();
@@ -984,6 +1026,9 @@ function writeMessage(
     // Staleness, before the message rules, so a write another message
     // overtook always fails as stale and its writer sees what it missed.
     checkSeenThrough(db, thread, seenThrough);
+    if (readThrough !== undefined && readThrough > seenThrough) {
+      throw invalidInput("read_through", "is beyond seen_through, the latest message you saw");
+    }
 
     checkParts(db, thread, identity.actor, parts);
     const attachments = checkAttachments(
@@ -1004,6 +1049,7 @@ function writeMessage(
       parts,
       attachments,
       now,
+      readThrough,
     });
     if (parts.settles === true) {
       checkNothingWaiting(db, thread.id, requester);

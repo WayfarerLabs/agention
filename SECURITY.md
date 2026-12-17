@@ -321,15 +321,16 @@ operator runs can act for them ([ADR 0003](docs/adrs/0003-operator-api-keys.md))
   notifying. The key can neither see nor set which views notify, nor reach a device (see
   [Notifications](#notifications)), unless it also holds `audit:read`, which shows their history;
   saved views and notifications shipped in one release, so no key issued before gained this. A key
-  holding `threads:write` that reads, archives, or writes in a thread as the operator also closes
-  its notifications on the operator's devices, as the operator doing so does: a crossing the
-  operator accepted, which reaches nothing but the closing of notifications of threads the key
-  already reads and archives ([ADR 0016](docs/adrs/0016-closing-notifications-on-every-device.md)).
-  Renaming a tag with `sessions:write` renames it in the saved views naming it too, as it renames it
-  everywhere else. A message written with a key is the operator's, and records that a key wrote it,
-  though not which, which the web UI, the general API's readers of the thread and agents see; agents
-  take it as the operator's words, written by their program, as they take what the operator types.
-  The [audit log](#audit-log) records which key wrote it. A key holding `audit:read` reads that log,
+  holding `threads:write` that reads or archives a thread as the operator, or writes in it, reading
+  it as far as the write says, also closes its notifications on the operator's devices, as the
+  operator doing so does: a crossing the operator accepted, which reaches nothing but the closing of
+  notifications of threads the key already reads and archives
+  ([ADR 0016](docs/adrs/0016-closing-notifications-on-every-device.md)). Renaming a tag with
+  `sessions:write` renames it in the saved views naming it too, as it renames it everywhere else. A
+  message written with a key is the operator's, and records that a key wrote it, though not which,
+  which the web UI, the general API's readers of the thread and agents see; agents take it as the
+  operator's words, written by their program, as they take what the operator types. The
+  [audit log](#audit-log) records which key wrote it. A key holding `audit:read` reads that log,
   which shows where the operator and their programs connect from, so the operator guide says to give
   it only to a program trusted with that.
 - **Its life.** A key expires when the operator chose, at most a year after it was created, unless

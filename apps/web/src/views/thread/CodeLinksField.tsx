@@ -30,12 +30,18 @@ import type { CodeLinks } from "./writer.ts";
 // adds, and Escape closes it, focus returning to the control.
 
 // What the form and its control share: the draft's lists and a way to change
-// them, whether the form is open, and where focus goes.
+// them, whether the form is open, what its field holds and why it was
+// refused, which outlast the form, as when the composer's boxes move into
+// its sheet, and where focus goes.
 interface CodeLinksControl {
   links: CodeLinks;
   change: (update: <L extends CodeLinks>(current: L) => L) => void;
   open: boolean;
   setOpen: (open: boolean) => void;
+  written: string;
+  setWritten: (written: string) => void;
+  problem: string | undefined;
+  setProblem: (problem: string | undefined) => void;
   button: RefObject<HTMLButtonElement | null>;
   input: RefObject<HTMLInputElement | null>;
 }
@@ -45,9 +51,22 @@ export function useCodeLinksControl(
   change: (update: <L extends CodeLinks>(current: L) => L) => void,
 ): CodeLinksControl {
   const [open, setOpen] = useState(false);
+  const [written, setWritten] = useState("");
+  const [problem, setProblem] = useState<string>();
   const button = useRef<HTMLButtonElement>(null);
   const input = useRef<HTMLInputElement>(null);
-  return { links, change, open, setOpen, button, input };
+  return {
+    links,
+    change,
+    open,
+    setOpen,
+    written,
+    setWritten,
+    problem,
+    setProblem,
+    button,
+    input,
+  };
 }
 
 // CodeLinksButton opens and closes the form, moving focus into it as it
@@ -103,9 +122,8 @@ export function CodeLinksField({
   disabled: boolean;
 }) {
   const id = useId();
-  const { links, change, open, setOpen, button, input } = control;
-  const [written, setWritten] = useState("");
-  const [problem, setProblem] = useState<string>();
+  const { links, change, open, setOpen, written, setWritten, problem, setProblem, button, input } =
+    control;
   // Remove moves focus to the next entry's Remove, else the previous one's,
   // else the form's field or the control.
   const focus = useRemoveFocus<string>(() => input.current ?? button.current);

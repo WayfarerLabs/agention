@@ -35,9 +35,14 @@ export const actionsPath = "/threads/actions";
 export interface State {
   thread: ThreadSummary;
   messages: Message[];
-  // How far the agent has read; the operator's cursor follows the thread's
-  // unread count.
+  // How far the agent has read.
   requester?: number;
+  // How far the operator has read, once the page has moved it, since their
+  // own messages after it leave the thread's unread count short of saying
+  // so; until then the unread count gives it, as the messages after it
+  // (cursorOf). A test that marks the thread unread as another tab does sets
+  // both.
+  read?: number | undefined;
   // How far the operator has archived.
   archived?: number;
   // The thread's roll-up of pull requests and branches, by default none.
@@ -47,10 +52,31 @@ export interface State {
 export const range = (from: number, to: number) =>
   Array.from({ length: to - from + 1 }, (_, index) => from + index);
 
+// cursorOf is how far the operator has read the thread.
+const cursorOf = (state: State) => state.read ?? state.thread.last_seq - state.thread.unread;
+
+// readTo moves the operator's read mark to cursor, as the server does, and
+// counts unread the agent's live messages after it, never the operator's own.
+function readTo(state: State, cursor: number): void {
+  const unread = state.messages.filter((m) => m.seq > cursor && m.live && !mine(m)).length;
+  state.thread = { ...state.thread, unread };
+  state.read = cursor;
+}
+
 // written answers a write as landed at seq.
 export const written = (seq: number): Reply => ({
   body: { thread_id: 41, seq } satisfies WriteResult,
 });
+
+// The composer's Send row, which a test puts on screen (show) as an operator
+// writing at the composer has it, so the Send strip stays hidden.
+export const sendRow = () =>
+  within(screen.getByRole("region", { name: "Reply" }))
+    .getByRole("button", { name: "Send" })
+    .closest(".actions") as HTMLElement;
+
+// The Send strip, while it shows.
+export const sendStrip = () => screen.queryByRole("region", { name: "Answers to send" });
 
 // The composer's message box, whatever it is labelled.
 export const textBox = () =>
@@ -141,8 +167,8 @@ export class ThreadPageTest {
     this.api.on("GET", path, (call) => this.threadReply(state, call));
     this.api.on("POST", `${path}/read`, (call) => {
       const { through } = call.body as { through: number };
-      const cursor = Math.max(state.thread.last_seq - state.thread.unread, through);
-      state.thread = { ...state.thread, unread: state.thread.last_seq - cursor };
+      const cursor = Math.max(cursorOf(state), through);
+      readTo(state, cursor);
       return { body: { participants: participants(state.thread.last_seq, cursor) } };
     });
     this.api.on("POST", actionsPath, (call) => {
@@ -157,12 +183,8 @@ export class ThreadPageTest {
       const next = state.messages.find((m) => m.seq > through && !mine(m));
       const carried = next === undefined ? state.thread.last_seq : next.seq - 1;
       state.archived = Math.max(state.archived ?? 0, carried);
-      const cursor = Math.max(state.thread.last_seq - state.thread.unread, through);
-      state.thread = {
-        ...state.thread,
-        unread: state.thread.last_seq - cursor,
-        archived: state.archived === state.thread.last_seq,
-      };
+      readTo(state, Math.max(cursorOf(state), through));
+      state.thread = { ...state.thread, archived: state.archived === state.thread.last_seq };
       return { body: { acted: [{ thread_id: 41 }], declined: [], kept: [] } };
     });
     return state;
@@ -175,27 +197,27 @@ export class ThreadPageTest {
     const answer = threadAnswer(
       state.thread,
       messages,
-      participants(
-        state.requester ?? state.thread.last_seq,
-        state.thread.last_seq - state.thread.unread,
-      ),
+      participants(state.requester ?? state.thread.last_seq, cursorOf(state)),
     );
     return {
       body: {
         ...answer,
         ...state.rollup,
-        marks: { ...answer.marks, archived_through: state.archived ?? 0 },
+        marks: { read_through: cursorOf(state), archived_through: state.archived ?? 0 },
       },
     };
   }
 
   // serveWrites answers writes as the server does: a write that has not seen
   // the latest message is stale, with up to 50 of the messages it missed, and
-  // any other lands as the next message, which the operator has then read,
-  // keeping the thread archived for them when it was.
+  // any other lands as the next message, which reads the thread through
+  // read_through, or without one through itself, keeping the thread archived
+  // for the operator when it was. The server reads on through the messages
+  // whose asks a write answers, which this leaves out: the page's tests
+  // check what a write states, not the server's rule.
   serveWrites(state: State): void {
     this.api.on("POST", `${path}/messages`, (call) => {
-      const body = call.body as { seen_through: number; text?: string };
+      const body = call.body as { seen_through: number; read_through?: number; text?: string };
       if (body.seen_through < state.thread.last_seq) {
         const missed = state.messages.filter((m) => m.seq > body.seen_through).slice(0, 50);
         return failure("stale", "other messages landed after the latest one you saw", {
@@ -203,6 +225,7 @@ export class ThreadPageTest {
         });
       }
       const seq = state.thread.last_seq + 1;
+      const cursor = Math.max(cursorOf(state), body.read_through ?? seq);
       if (state.archived === state.thread.last_seq) {
         state.archived = seq;
       }
@@ -210,12 +233,12 @@ export class ThreadPageTest {
         ...state.thread,
         last_seq: seq,
         message_count: state.thread.message_count + 1,
-        unread: 0,
       };
       state.messages = [
         ...state.messages,
         operatorMessage(seq, body.text === undefined ? {} : { text: body.text }),
       ];
+      readTo(state, cursor);
       return written(seq);
     });
   }

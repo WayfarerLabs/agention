@@ -645,9 +645,15 @@ replaces, which the rules above allow only while that message holds no open ask.
 whole message: what it leaves out, its detail and its settling included, is gone with the message it
 replaces.
 
-The write appends the message with its asks and answers and raises the writer's read mark through it
-in the same transaction. A writer for whom the thread is archived keeps it archived, its archive
-mark moving to its own message.
+The write appends the message with its asks and answers and raises the writer's read mark in the
+same transaction, never lowering it: to the message the write says its writer read through
+(`read_through`, at most `seen_through`), and at least through each message whose asks the write
+answers or declines, since answering reads them, or, without it, through the new message. The
+writer's own message is never unread to them either way, since unread counts only the other party's
+messages, so a write stating less leaves the other party's later messages unread
+([ADR 0022](adrs/0022-a-write-reads-only-as-far-as-its-writer-read.md)). The bridge's `message_send`
+leaves the field out, so an agent's message reads through itself. A writer for whom the thread is
+archived keeps it archived, its archive mark moving to its own message.
 
 A write answers with the thread's number, `thread_id`, and the message's sequence. A retry of the
 same request id gets that same answer, while a retry with any part changed, its detail or its
@@ -1528,28 +1534,28 @@ refuses the session's own operations to the browser ([Refusing a call](#refusing
   holds a scope that grants it nothing today and would widen what it reaches the day the policy
   opens an operation to keys.
 
-| Scope                   | Grants                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
-| ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `threads:read`          | The thread list (`GET /threads`), its counts (`GET /threads/counts`), the threads above and below one in it (`GET /t/:id/neighbors`), the wait across sessions (`GET /wait`), what waits on the operator (`GET /attention`), a thread with its messages, a thread's files and the file a message carries                                                                                                                                                                |
-| `threads:write`         | Starting a thread on a session, sending a message, marking a thread read or unread and archiving it, bulk read and archive (`POST /reads` and `POST /archives`), the actions on many threads, named (`POST /threads/actions`) or matching the list's filters (`POST /threads/actions/matching`), and uploading a file and removing a pending upload; reading, archiving, and writing close the thread's notifications ([Closing notifications](#closing-notifications)) |
-| `sessions:read`         | The sessions view (`GET /sessions`), a session (`GET /s/:agent/:session`), finding agents and sessions by name (`GET /sessions/names`), a session's log (`GET /s/:agent/:session/updates`), the groups and tags (`GET /groups-and-tags`) and the registrations (`GET /registrations`)                                                                                                                                                                                   |
-| `sessions:write`        | The log's read mark and the groups' and tags' writes, each a POST naming its action (`/groups`, `/groups/order`, `/groups/:id/name`, `/groups/:id/color`, `/groups/:id/remove`, `/tags`, `/tags/:tag/name`, `/tags/:tag/color`, `/tags/:tag/remove`, `/s/:agent/:session/group`, `/s/:agent/:session/tags` and `/agents/:agent/tags`)                                                                                                                                   |
-| `sessions:approve`      | Approving, rejecting and revoking a registration, with `sessions:write` too for an approval that gives the session's group or tags                                                                                                                                                                                                                                                                                                                                      |
-| `saved-views:read`      | The saved views (`GET /saved-views`)                                                                                                                                                                                                                                                                                                                                                                                                                                    |
-| `saved-views:write`     | Saving, renaming, replacing and removing a saved view (`POST /saved-views`, `/saved-views/:id/name`, `/saved-views/:id/view` and `/saved-views/:id/remove`), which changes what notifies when the view notifies                                                                                                                                                                                                                                                         |
-| `keys:read`             | The API keys (`GET /keys`), with the scopes a new key may hold                                                                                                                                                                                                                                                                                                                                                                                                          |
-| `keys:write`            | Creating and revoking a key                                                                                                                                                                                                                                                                                                                                                                                                                                             |
-| `passkeys:read`         | The passkeys (`GET /passkeys`)                                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| `passkeys:write`        | Renaming and removing a passkey                                                                                                                                                                                                                                                                                                                                                                                                                                         |
-| `settings:read`         | The settings (`GET /settings`), with the space attachments take                                                                                                                                                                                                                                                                                                                                                                                                         |
-| `settings:write`        | Saving and clearing the voice settings, and saving the audit log's retention (`POST /audit/settings`)                                                                                                                                                                                                                                                                                                                                                                   |
-| `transcriptions:create` | Transcribing a recording (`POST /transcriptions`)                                                                                                                                                                                                                                                                                                                                                                                                                       |
-| `notifications:read`    | The devices that receive notifications and which views notify (`GET /notifications`)                                                                                                                                                                                                                                                                                                                                                                                    |
-| `notifications:write`   | Removing a device, and turning a view's notifying on and off                                                                                                                                                                                                                                                                                                                                                                                                            |
-| `drafts:read`           | The operator's drafts (`GET /drafts`), a thread's draft (`GET /t/:id/draft`) and a new thread's (`GET /s/:agent/:session/draft`)                                                                                                                                                                                                                                                                                                                                        |
-| `drafts:write`          | Saving and discarding a thread's draft and a new thread's                                                                                                                                                                                                                                                                                                                                                                                                               |
-| `snoozes:write`         | Snoozing a thread and ending a snooze early (`POST /t/:id/snooze` and `POST /t/:id/unsnooze`); snoozing closes the thread's notifications, and its end at its wake time may notify                                                                                                                                                                                                                                                                                      |
-| `audit:read`            | The audit log (`GET /audit/events`), its sinks' delivery (`GET /audit/sinks`), and its settings (`GET /audit/settings`)                                                                                                                                                                                                                                                                                                                                                 |
+| Scope                   | Grants                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `threads:read`          | The thread list (`GET /threads`), its counts (`GET /threads/counts`), the threads above and below one in it (`GET /t/:id/neighbors`), the wait across sessions (`GET /wait`), what waits on the operator (`GET /attention`), a thread with its messages, a thread's files and the file a message carries                                                                                                                                                                                                      |
+| `threads:write`         | Starting a thread on a session, sending a message, marking a thread read or unread and archiving it, bulk read and archive (`POST /reads` and `POST /archives`), the actions on many threads, named (`POST /threads/actions`) or matching the list's filters (`POST /threads/actions/matching`), and uploading a file and removing a pending upload; reading or archiving a thread, and writing in it as far as the write reads it, close its notifications ([Closing notifications](#closing-notifications)) |
+| `sessions:read`         | The sessions view (`GET /sessions`), a session (`GET /s/:agent/:session`), finding agents and sessions by name (`GET /sessions/names`), a session's log (`GET /s/:agent/:session/updates`), the groups and tags (`GET /groups-and-tags`) and the registrations (`GET /registrations`)                                                                                                                                                                                                                         |
+| `sessions:write`        | The log's read mark and the groups' and tags' writes, each a POST naming its action (`/groups`, `/groups/order`, `/groups/:id/name`, `/groups/:id/color`, `/groups/:id/remove`, `/tags`, `/tags/:tag/name`, `/tags/:tag/color`, `/tags/:tag/remove`, `/s/:agent/:session/group`, `/s/:agent/:session/tags` and `/agents/:agent/tags`)                                                                                                                                                                         |
+| `sessions:approve`      | Approving, rejecting and revoking a registration, with `sessions:write` too for an approval that gives the session's group or tags                                                                                                                                                                                                                                                                                                                                                                            |
+| `saved-views:read`      | The saved views (`GET /saved-views`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| `saved-views:write`     | Saving, renaming, replacing and removing a saved view (`POST /saved-views`, `/saved-views/:id/name`, `/saved-views/:id/view` and `/saved-views/:id/remove`), which changes what notifies when the view notifies                                                                                                                                                                                                                                                                                               |
+| `keys:read`             | The API keys (`GET /keys`), with the scopes a new key may hold                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| `keys:write`            | Creating and revoking a key                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| `passkeys:read`         | The passkeys (`GET /passkeys`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| `passkeys:write`        | Renaming and removing a passkey                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| `settings:read`         | The settings (`GET /settings`), with the space attachments take                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| `settings:write`        | Saving and clearing the voice settings, and saving the audit log's retention (`POST /audit/settings`)                                                                                                                                                                                                                                                                                                                                                                                                         |
+| `transcriptions:create` | Transcribing a recording (`POST /transcriptions`)                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| `notifications:read`    | The devices that receive notifications and which views notify (`GET /notifications`)                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| `notifications:write`   | Removing a device, and turning a view's notifying on and off                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| `drafts:read`           | The operator's drafts (`GET /drafts`), a thread's draft (`GET /t/:id/draft`) and a new thread's (`GET /s/:agent/:session/draft`)                                                                                                                                                                                                                                                                                                                                                                              |
+| `drafts:write`          | Saving and discarding a thread's draft and a new thread's                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| `snoozes:write`         | Snoozing a thread and ending a snooze early (`POST /t/:id/snooze` and `POST /t/:id/unsnooze`); snoozing closes the thread's notifications, and its end at its wake time may notify                                                                                                                                                                                                                                                                                                                            |
+| `audit:read`            | The audit log (`GET /audit/events`), its sinks' delivery (`GET /audit/sinks`), and its settings (`GET /audit/settings`)                                                                                                                                                                                                                                                                                                                                                                                       |
 
 A write or approve scope includes its resource's read, and neither includes the other; no key holds
 the scopes of the operations kept to a passkey's sign-in, which the browser session holds as it
@@ -1649,8 +1655,8 @@ version ([CONTRIBUTING.md](../CONTRIBUTING.md#the-general-api)). The one excepti
 a call outside the caller's scopes or the authorization policy, which every version answers
 `insufficient_scope` ([Refusing a call](#refusing-a-call)).
 
-The general API speaks `generalApi` in `packages/api`, version 12, and serves versions 10 and 11
-too, 10 the oldest.
+The general API speaks `generalApi` in `packages/api`, version 13, and serves versions 10 to 12 too,
+10 the oldest.
 
 - **Answers.** Every answer on the general API, the refusals of the checks before it and `not_found`
   included, states the server's version in the `Agention-API` header, set by the first middleware
@@ -1691,7 +1697,9 @@ too, 10 the oldest.
   participant carries `snoozed_until`; `countThreads` leaves out the `snoozed` counts by its
   `olderAnswer`, and the store refuses the `snoozed` filter, in a list's query or a saved view's,
   from it. A saved view the operator gave the filter still carries it when listed. Snoozing and
-  unsnoozing are the browser's alone, which an older client never reaches.
+  unsnoozing are the browser's alone, which an older client never reaches. Version 13 added
+  `read_through` to sending a message, which the store refuses from a request stating an earlier
+  version, whose server would read the thread through the new message.
 - **Refusals.** A request stating a version above the server's or below its oldest is refused as
   `unsupported_version`, status 400, before its body is read or the call's own authentication,
   naming the versions the server serves, never its release. Before refusing, the server reads only
@@ -2303,14 +2311,14 @@ device, on that device by the page's own clearing below.
 
 **On every device, by a close push.** The operator's notified mark on a thread leaves when the
 operator reads or archives the thread through the message that notified, by any means, the bulk
-operations, the thread actions, the operator's own message, and an API key's write included; when an
-agent's message leaves it kept by no notifying view; and when an agent's message settles it
-([The check](#the-check)); when the operator snoozes the thread, or the check finds it snoozed; and
-when the sender clears the mark of a notification no device accepted. Every clearing goes through
-one function (`closeNotified` in `apps/server/src/store/notified.ts`), inside the write's
-transaction, which clears the mark while it names the pair, the wake count and the message, and
-hands it to the store's `afterNotifiedCleared` with the database's `afterCommit`, so a write that
-rolls back sends nothing; a read or archive finds the mark its raise reaches first
+operations, the thread actions, the operator's own message as far as it reads, and an API key's
+write included; when an agent's message leaves it kept by no notifying view; and when an agent's
+message settles it ([The check](#the-check)); when the operator snoozes the thread, or the check
+finds it snoozed; and when the sender clears the mark of a notification no device accepted. Every
+clearing goes through one function (`closeNotified` in `apps/server/src/store/notified.ts`), inside
+the write's transaction, which clears the mark while it names the pair, the wake count and the
+message, and hands it to the store's `afterNotifiedCleared` with the database's `afterCommit`, so a
+write that rolls back sends nothing; a read or archive finds the mark its raise reaches first
 (`clearsNotified`), and the raise itself leaves the mark alone. `agention serve` sets that hook to
 the sender, which sends a close, `{ "type": "close", "thread_id": ..., "seq": ..., "wake": ... }`,
 the pair of the notification it closes, to every device whose worker can close
@@ -3231,8 +3239,8 @@ the operator.
   those builders. Both are part of the general API's contract. Nothing about folds is stored on the
   server.
 - **Placement.** A kept thread places its groups as they stood while the list kept it from general
-  API version 12, which the web UI speaks; an earlier version is answered as it was, its groups
-  placed by the threads the list keeps.
+  API version 12, as the web UI, which speaks the server's own version, has them; an earlier version
+  is answered as it was, its groups placed by the threads the list keeps.
 - **Asking.** The page asks on each press, and finishing asks once the change that finished the
   thread has landed, so it never waits on the list. A send that moves on to the thread above or
   below asks before the message goes, since the message can move the thread in the list's order,
@@ -3591,6 +3599,34 @@ The page's viewport asks a phone to shrink the layout for its keyboard
 (`interactive-widget=resizes-content`, in `index.html`), so the keyboard does not hide the
 composer's Send row, which sticks just above the thread's bar.
 
+While answers staged on asks' cards wait and that row is off screen, as it is with the operator in
+the middle of a long thread, the Send strip (`src/views/thread/SendStrip.tsx`) sticks in its place,
+the composer watching the row with an `IntersectionObserver` whose margin leaves out the bar. The
+composer renders it, so its Send is the composer's own send through the same writer and draft, with
+three differences: it states the page's read mark as `read_through`; it states as `seen_through` the
+newest message the view at the draft's point stands as of (`asOf` in `hold.ts`), the thread's latest
+as writing started on a page that had not loaded all that followed, so messages that were there then
+refuse it no more than the operator's own place does, and those that arrived since still refuse it;
+and it applies no After sending, so it neither finds a neighbor first nor moves on or archives once
+it lands, and the page holds back no way on while it is on its way. Its Edit message opens the
+composer's boxes, the same JSX on the same draft holder, in a `Sheet`, rendering them there in place
+of the composer while it is open, so the refs dictation and the reply shortcut use follow them; the
+sheet's Send sends as the strip's, and so does an ask's card's Send shortcut while the strip shows,
+the composer putting that send in the ref the cards call (`sendByKey`). A send in place says what it
+sent in the strip's own status region, which the strip goes on showing alone for a moment. The
+thread's `a` moves focus to the strip's Send, which comes after the composer for Tab. Where Send
+shows decides where a send's answer shows: a failure and the offer of what arrived show in the strip
+while it shows, in the sheet's case a stale refusal closing the sheet first, as a refusal of an
+answer's own words does, which moves focus to that answer's field on its card, and beside the
+composer's Send otherwise. A send in place that lands once the composer has gone, the operator
+having moved on to another thread, settles its draft and does nothing more there, and the cards it
+moves focus to are found within the thread's own page. The strip floats over the messages, so the
+page's measure of what hides the screen's foot counts it (`useScreenEdges`,
+`src/views/thread/seen.ts`), by the element the composer gives it, anew each time the composer opens
+afresh on another draft, and its height joins the scroll padding as the Send row's does. A press on
+its buttons from a card's field keeps focus in the field until the click lands, as one on the Send
+row does (`src/held-presses.ts`).
+
 [A thread](web-ui.md#a-thread) describes the rest of the page, the composer and After sending, and
 the comments of the files in `src/views/thread/` how each part does it.
 
@@ -3645,13 +3681,18 @@ open over it (every dialog opens with `showModal`, and the page watches for one 
 and the operator's input on the page (`wheel`, `touchstart`, `touchmove`, `keydown`, `pointerdown`,
 never `scroll`, and never in a dialog) reached it there, or reached it on the page at most half a
 second before it came on screen, as the scroll a wheel turn starts. The read mark moves through the
-unbroken run of seen messages after the operator's read and archive marks, through `useReading`
-(`src/data.ts`), which also sends, as a view goes, what it read since its last mark. Acting reads
-too: a send through the message it writes, Mark read through the newest message shown, and each way
-of archiving from the page through the message it archives through, in the one request the list's
-**Mark read and archive** sends (`read_and_archive`), which archives and reads in one transaction,
-or keeps the thread as it is while an ask open to the operator sits at or before that message. A
-session's log keeps reading what it shows.
+unbroken run of seen messages after the operator's read and archive marks, the run stepping over the
+operator's own messages, which are never unread to them, through `useReading` (`src/data.ts`), which
+also sends, as a view goes, what it read since its last mark. Acting reads too: a send from the
+composer's Send through the message it writes, stating no `read_through`; one from the Send strip or
+its sheet ([The composer](#the-composer)) through the page's read mark, the server's marks with the
+run seen since, which it states as `read_through`, and through the messages whose asks it answers,
+which the server reads ([Writing a message](#writing-a-message)), so the messages after it stay
+unread; Mark read through the newest message shown; and each way of archiving from the page through
+the message it archives through, in the one request the list's **Mark read and archive** sends
+(`read_and_archive`), which archives and reads in one transaction, or keeps the thread as it is
+while an ask open to the operator sits at or before that message. A session's log keeps reading what
+it shows.
 
 The operator's read mark is what agents and the operator's programs see as how far the operator has
 read, the audience's `read_through` among a thread's participants on the general API, so its

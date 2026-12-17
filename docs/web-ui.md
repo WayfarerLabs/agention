@@ -415,10 +415,11 @@ first release more than 30 days after the one that numbered them.
   above** and **Thread below** in full; and, at its end, **Snooze** and **Archive all**, each with
   the arrow of where finishing a thread takes you beside its icon. It comes after the composer and
   stays at the foot of the screen as the thread scrolls, with the composer's **Send** row just above
-  it while the composer is on screen. While you type in the composer or an ask's box, and on a
-  screen too short to spare the room, the bar waits at the end of the page, under the composer, so
-  only the **Send** row holds the foot of the screen, above a phone's keyboard; leaving the box
-  brings it back.
+  it while the composer is on screen, or the Send strip while answers wait and the composer is off
+  screen ([Asks and replying](#asks-and-replying)). While you type in the composer or an ask's box,
+  and on a screen too short to spare the room, the bar waits at the end of the page, under the
+  composer, so only the **Send** row or the strip holds the foot of the screen, above a phone's
+  keyboard; leaving the box brings it back.
 - A message counts as read once you have had a real chance to see it: its end has been on screen for
   about a second while the page is visible and has focus, with no sheet or other dialog open over
   it, and you scrolled, tapped, clicked, or typed on the page while it was there, or with the scroll
@@ -426,16 +427,19 @@ first release more than 30 days after the one that numbered them.
   message merely sitting on screen does not count, so opening the thread and leaving it alone, a
   jump the page makes to a message, and messages that arrive or that you show read nothing until you
   act on the page while they are there; a message never on screen, such as one a scroll stopped
-  short of, stays unread. The thread reads through the messages you have seen in order, so it stops
-  at the first you have not, and the agent sees that as how far you have read. Each of the agent's
-  messages shows the closed envelope if you had not read it when it appeared, until you leave the
-  page or archive it, and the open envelope otherwise; one you had not read also stands out in blue,
-  as unread rows do, with a dot before its author. Your reading wakes no agent waiting for messages,
-  which sees it the next time it reads the thread.
+  short of, stays unread. The thread reads through the messages you have seen in order, stepping
+  over your own, so it stops at the first of the agent's you have not, and the agent sees that as
+  how far you have read. Each of the agent's messages shows the closed envelope if you had not read
+  it when it appeared, until you leave the page or archive it, and the open envelope otherwise; one
+  you had not read also stands out in blue, as unread rows do, with a dot before its author. Your
+  reading wakes no agent waiting for messages, which sees it the next time it reads the thread.
 - **Mark read**, beside **Jump to unread** while a message the page shows is unread, or `I`, reads
   the thread through the newest message it shows, whatever you have seen of it. Marking read from
-  the list, sending, and archiving read it too, each through the message it acts on, and what you
-  archive is never unread.
+  the list, sending from the composer, and archiving read it too, each through the message it acts
+  on, and what you archive is never unread. Sending from the Send strip reads only as far as you had
+  read, and through the messages whose asks it answers, however you reached them, so you can answer
+  an ask in the middle of a long thread and keep the messages after it that you have not seen unread
+  ([Asks and replying](#asks-and-replying)); your own messages are never unread.
 - **Jump to unread** moves you to a message you have not read, whether it shows the closed envelope
   or is not shown yet, or to the card of one of the 50 most pressing asks still open to you, read or
   not. The first press goes to the first of them after what you had read when you opened the page,
@@ -639,21 +643,22 @@ of how many, and why when it fails. The page stays usable while it works.
   uncheck everything, the field stays while it holds words, and the answer waits until you choose
   again or clear them. An ask without suggested answers has only a field, for your answer. Your
   answer goes with the composer's message, so `Ctrl+Enter` or `Cmd+Enter` in the field sends as the
-  composer's **Send** does, as [Keyboard shortcuts](#keyboard-shortcuts) describes, leaving you on
-  the card when you stay on the thread, and `Esc` leaves the field for the card, keeping what you
-  wrote. While [voice](operator-guide.md#voice) is on, **Dictate** under the field puts what you say
-  in it, as the composer's does. Files for an answer go with the message that sends it: attach them
-  in the composer. **Decline to answer**, below the choices, sets them aside and declines the ask
-  when you send, until you undo it. While the card holds an answer or a decline you have not sent,
-  **Clear** there removes it as **Remove** in the line above the box does, leaving you on the card
-  as it was before you chose anything. **Change answer**, in the options of a message carrying your
-  answers, opens again the card of every ask that message answered that is still live, with your
-  answers and notes, moves you to the first, unfolding the archived messages when it is among them,
-  and puts that message's text and details in their boxes. An answer to an ask the agent since
-  revised or retracted stays with that message, and the line above the box says so. When the asks it
-  changes have to load first, and the page learns meanwhile that the message was replaced, or the
-  composer comes to hold a draft, as one saved on another device, nothing is staged, and the draft
-  stays as it is.
+  composer's **Send** does, or, while the Send strip below shows, as the strip's **Send** does, as
+  [Keyboard shortcuts](#keyboard-shortcuts) describes, leaving you on the card when you stay on the
+  thread, and `Esc` leaves the field for the card, keeping what you wrote. While
+  [voice](operator-guide.md#voice) is on, **Dictate** under the field puts what you say in it, as
+  the composer's does. Files for an answer go with the message that sends it: attach them in the
+  composer. **Decline to answer**, below the choices, sets them aside and declines the ask when you
+  send, until you undo it. While the card holds an answer or a decline you have not sent, **Clear**
+  there removes it as **Remove** in the line above the box does, leaving you on the card as it was
+  before you chose anything. **Change answer**, in the options of a message carrying your answers,
+  opens again the card of every ask that message answered that is still live, with your answers and
+  notes, moves you to the first, unfolding the archived messages when it is among them, and puts
+  that message's text and details in their boxes. An answer to an ask the agent since revised or
+  retracted stays with that message, and the line above the box says so. When the asks it changes
+  have to load first, and the page learns meanwhile that the message was replaced, or the composer
+  comes to hold a draft, as one saved on another device, nothing is staged, and the draft stays as
+  it is.
 - **Edit** in the options of your other messages changes their text and details, and drops their
   answers to asks the agent since revised or retracted. **Change answer** and **Edit** replace the
   whole message, so they need empty boxes with nothing staged, no pull request or branch named, no
@@ -679,6 +684,33 @@ of how many, and why when it fails. The page stays usable while it works.
   staged, nothing else can be started until you send or remove it, and removing it empties both
   boxes, takes the pull requests and branches it loaded out of the list, and turns **Settle the
   thread** off. An edit needs text, a file, a pull request, or a branch.
+- While an answer or a decline you have not sent waits on a card and the composer's **Send** is off
+  screen, as it is when you answer in the middle of a long thread, a strip just above the bar at the
+  foot of the page, **Answers to send** to a screen reader, names the asks they are for, such as
+  **Answers: ask 3, ask 5**, or **Asks 3, 5** on a phone, with **Edit message** and **Send**. Its
+  **Send** sends what the composer's would, the answers with anything the composer holds, as one
+  message, but reads the thread only as far as you had read it, and through the messages whose asks
+  it answers, so the messages after them that you have not seen stay unread, counted, and notifying;
+  and it leaves you where you are, whatever **After sending** says, never moving on or archiving.
+  The strip then says for a moment what it sent, and focus moves to the card of the first ask it
+  answered. While the strip shows, `Ctrl+Enter` or `Cmd+Enter` in a card's field sends as its
+  **Send** does, and `a` moves focus to its **Send**, since it comes after the composer for `Tab`.
+  **Edit message** opens the composer's boxes in a sheet over the page, holding the same draft: the
+  line naming each answer, the message box, **Details**, the files, the pull requests and branches,
+  and **Settle the thread**, with **Attach**, the git control, and, while voice is on, **Dictate**
+  at its foot. Its **Send** sends as the strip's does, staying and reading only as far as you had
+  read even once you remove every answer in it, and closing it, by **Close** or `Esc`, keeps what
+  you wrote, which the composer then shows; **Edit message** waits while a message is on its way.
+  What answers a send from the strip shows there: why it failed, or that messages arrived first,
+  with the offer to show them, as [While you write](#while-you-write) describes; a send from the
+  sheet refused for them closes the sheet, moving you to the offer, and one refused for an answer's
+  own words, as when dictation took them past their limit, closes it, moving you to that answer's
+  field on its card, which says why. A send that lands after you moved on to another thread changes
+  nothing there. Messages that were already there when you started writing, past those the page had
+  loaded, refuse none of these sends, only ones that arrived since. The strip goes once nothing
+  waits, and gives way to the composer's own **Send** once that is on screen, which reads the whole
+  thread and follows **After sending**. It holds one row down to the narrowest phone, and while you
+  type in a card's field it waits just above a phone's keyboard, as the **Send** row does.
 - **Settle the thread**, a checkbox under the boxes, makes the message settle the thread, as
   [Settling a thread](#settling-a-thread) describes. It needs text in the message box, saying why,
   and **Send** waits until there is some. When an ask is still open, the server refuses the message,
@@ -817,7 +849,8 @@ show them.
   message, and a detail in **Details**; **Discard** drops them. **Send** waits while any wait.
 - **Send** with messages waiting is refused, as the agent's own send would be: your draft stays as
   it is, and the composer says so and offers to show them, counting every message after your point.
-  Once shown, send again.
+  Once shown, send again. A send from the Send strip is refused only for messages that arrived after
+  you started writing, not for those already there that the page had not loaded.
 - A page's point is its own: another device showing what arrived leaves this one holding until you
   show it here, though a draft this page loads from elsewhere brings that draft's point, shown as
   the page that wrote it showed it.
@@ -1252,6 +1285,7 @@ dialog. On a phone without a keyboard nothing changes. Press `?` anywhere to lis
 | A thread             | `I`                             | **Mark read**: reads the thread through the newest message shown                                                                                                                                                         |
 | A thread             | `U`                             | **Mark unread from here** on the message that has focus, or else on the first that was unread as you opened the thread, or else on the agent's latest loaded message, then where finishing a thread goes                 |
 | A thread             | `[` and `]`                     | **Thread above** and **Thread below**                                                                                                                                                                                    |
+| A thread             | `a`                             | Moves focus to the Send strip's **Send**, while it shows                                                                                                                                                                 |
 | A thread             | `n`                             | **Jump to unread**, or **Jump to open ask**                                                                                                                                                                              |
 | A thread             | `1` to `9`                      | Chooses that suggested answer on the ask that has focus, or else the first open ask                                                                                                                                      |
 | The sessions         | `j` and `k`, or `Down` and `Up` | Moves to the next or previous header or row, a session's or a registration's, stopping at either end                                                                                                                     |
@@ -1264,7 +1298,9 @@ dialog. On a phone without a keyboard nothing changes. Press `?` anywhere to lis
 | A session            | `u` or `Esc`                    | Returns to the sessions' rows, from a registration's page too; held, it acts once                                                                                                                                        |
 | The composer         | `Ctrl+Enter` or `Cmd+Enter`     | **Send**, once there is something to send; held, it sends once, not again as it repeats                                                                                                                                  |
 | The composer         | `Esc`                           | Leaves the composer for its heading, where the thread's keys act again                                                                                                                                                   |
-| An ask's card        | `Ctrl+Enter` or `Cmd+Enter`     | **Send**, from its **Notes** or **Your answer** field or its dictation controls, as the composer's does                                                                                                                  |
+| The reply sheet      | `Ctrl+Enter` or `Cmd+Enter`     | **Send**, once there is something to send, as the Send strip's does                                                                                                                                                      |
+| The reply sheet      | `Esc`                           | Closes the sheet that **Edit message** opens, keeping what you wrote                                                                                                                                                     |
+| An ask's card        | `Ctrl+Enter` or `Cmd+Enter`     | **Send**, from its **Notes** or **Your answer** field or its dictation controls, as the Send strip's does while it shows, and as the composer's does otherwise                                                           |
 | An ask's card        | `Esc`                           | Leaves its **Notes** or **Your answer** field or its dictation controls for the card, where the thread's keys act again                                                                                                  |
 | The new-thread sheet | `Ctrl+Enter` or `Cmd+Enter`     | **Send**, once there is something to send, from its **Title**, **Message**, or **Details** field or its other controls, as the composer's does                                                                           |
 | A registration       | `Esc`                           | Leaves its **New session name** or **New agent name** field for the page's heading, keeping the name, where the session's keys act again                                                                                 |
