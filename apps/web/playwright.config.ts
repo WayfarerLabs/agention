@@ -7,7 +7,11 @@ export default defineConfig({
   testDir: "e2e",
   outputDir: "test-results",
   forbidOnly: process.env.CI !== undefined,
-  workers: 1,
+  // Fixed rather than a share of the cores, so a local run matches CI's, and
+  // small, since load slows the pages these tests time. Each worker starts the
+  // servers its files ask for (e2e/fixtures.ts), so a test file must not rely
+  // on state another file leaves behind.
+  workers: 2,
   reporter: "list",
   timeout: 60_000,
   // Web-first assertions wait up to 15 seconds rather than Playwright's
