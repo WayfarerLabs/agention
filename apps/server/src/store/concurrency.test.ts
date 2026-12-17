@@ -163,6 +163,23 @@ describe("request ids", () => {
     expect(thread().messages).toHaveLength(3);
   });
 
+  it("replay the original result for a retry stating another read_through, moving no mark", () => {
+    fixture.write(agent.identity, target(), { text: "later" });
+    const id = requestId();
+    const first = fixture.write(fixture.operator, target(), {
+      request_id: id,
+      text: "once",
+      read_through: 1,
+    });
+    const again = fixture.write(fixture.operator, target(), {
+      request_id: id,
+      text: "once",
+      read_through: 3,
+    });
+    expect(again).toEqual(first);
+    expect(thread().marks.read_through).toBe(1);
+  });
+
   it("replay a create without starting a second thread", () => {
     const id = requestId();
     const first = fixture.createThread(agent, { request_id: id, title: "Once" });

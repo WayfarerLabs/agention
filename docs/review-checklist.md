@@ -361,7 +361,8 @@ also rewrites the saved views naming it inside its transaction, so they keep the
 `saved-views:write`, changes what notifies, ending its notifying when the new list has a filter on
 that a notifying view refuses or the view goes, as `apps/server/src/http/notifications.test.ts`
 holds (ADR 0008); and reading, archiving, or writing in a thread as the operator, under
-`threads:write`, closes the thread's notifications on the operator's devices, as
+`threads:write`, closes the thread's notifications on the operator's devices as far as that read,
+archive, or write reads (a write stating `read_through` leaves open those of later messages), as
 `apps/server/src/store/notifications.test.ts` holds ("closes once on an API key's read"; ADR 0016).
 None grants any other reach: a key can neither see nor set which views notify, nor reach a device,
 nor close a notification but by reading or archiving its thread; only a key holding `audit:read`

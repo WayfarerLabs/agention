@@ -385,6 +385,26 @@ describe("the mark", () => {
     fixture.write(operator(), target(1), { answers: [{ ask: 1, text: "Yes" }] });
     expect(mark(1)).toBeNull();
   });
+
+  it("stays while the operator's reply reads short of the message that notified, and clears once one reads through it", () => {
+    read(1);
+    write();
+    expect(checked()).toEqual([1]);
+    expect(mark(1)).toBe(2);
+    fixture.write(operator(), target(1), { answers: [{ ask: 1, text: "Yes" }], read_through: 1 });
+    expect(mark(1)).toBe(2);
+    fixture.write(operator(), target(1), { text: "And 2.", read_through: 2 });
+    expect(mark(1)).toBeNull();
+  });
+
+  it("clears when the operator answers the ask that notified, however short of it their reply reads", () => {
+    read(1);
+    write();
+    expect(checked()).toEqual([1]);
+    expect(mark(1)).toBe(2);
+    fixture.write(operator(), target(1), { answers: [{ ask: 2, text: "Yes" }], read_through: 1 });
+    expect(mark(1)).toBeNull();
+  });
 });
 
 // The notified marks heard since the last call, as each thread's number

@@ -92,13 +92,14 @@ describe("the tool list", () => {
     }
   });
 
-  it("advertises the API's own schemas and bounds, and no way to answer", async () => {
+  it("advertises the API's own schemas and bounds, and no way to answer or to read short of its own message", async () => {
     const bridge = await harness.bridge();
     const { tools: listed } = await bridge.client.listTools();
     const schema = (name: string) => listed.find((tool) => tool.name === name)?.inputSchema;
     expect(schema("thread_create")?.properties).toEqual(propertiesOf(threadCreateInput));
-    const { answers, ...sent } = propertiesOf(messageSendInput);
+    const { answers, read_through: readThrough, ...sent } = propertiesOf(messageSendInput);
     expect(answers).toBeDefined();
+    expect(readThrough).toBeDefined();
     expect(schema("message_send")?.properties).toEqual({
       ...sent,
       thread_id: expect.any(Object),

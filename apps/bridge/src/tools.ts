@@ -317,8 +317,10 @@ export function registerTools(server: McpServer, connection: Connection): void {
       "message fails as stale and lists what you missed, so read it and decide again. " +
       `${linkingText} ${attachingText} ${priorityText} ${writeStatusText} ${requestIdText} ` +
       "Answers with the new message's sequence.",
+    // An agent reads through its own message, as a write without
+    // read_through does, so the tool leaves it out, as it leaves out answers.
     messageSendFields
-      .omit({ answers: true })
+      .omit({ answers: true, read_through: true })
       .extend({ thread_id: threadInput })
       .superRefine(needsText)
       .superRefine(needsAPart)

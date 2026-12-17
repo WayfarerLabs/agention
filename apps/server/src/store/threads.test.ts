@@ -7,6 +7,8 @@ import {
 } from "@wayfarerlabs/agention-api";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ApiError } from "../errors.ts";
+import { countAttention } from "./attention.ts";
+import { markRead, markUnread } from "./marks.ts";
 import { revokeRegistration } from "./registrations.ts";
 import {
   type Agent,
@@ -352,6 +354,97 @@ describe("writing a message", () => {
     expect(read().thread.last_seq).toBe(1);
     expect(read().messages).toHaveLength(1);
     expect(openNumbers()).toEqual([1]);
+  });
+});
+
+describe("the writer's read mark", () => {
+  // The agent's messages 1 to 4, none of which the operator has read.
+  beforeEach(() => {
+    fixture.createThread(agent);
+    for (let seq = 2; seq <= 4; seq++) {
+      fixture.write(agent.identity, target(), { text: `m${seq}` });
+    }
+  });
+
+  // unreadByOperator reads what is unread to the operator, wherever it is
+  // counted: the thread, its row in the list, and the threads the inbox
+  // counts unread.
+  const unreadByOperator = () => {
+    const listed = listThreads(fixture.store, fixture.operator, threadsQuery.parse({}));
+    return {
+      thread: read().thread.unread,
+      listed: listed.threads.find((each) => each.id === target().id)?.unread,
+      inbox: countAttention(fixture.store, fixture.operator).unread_threads,
+    };
+  };
+
+  it("rises through the writer's own message when the write does not say how far they read", () => {
+    fixture.write(fixture.operator, target(), { text: "Done." });
+    expect(read().marks).toEqual({ read_through: 5, archived_through: 0 });
+    expect(unreadByOperator()).toEqual({ thread: 0, listed: 0, inbox: 0 });
+  });
+
+  it("rises only as far as the writer read, the later messages staying unread and their own never", () => {
+    fixture.write(fixture.operator, target(), { text: "On 2.", read_through: 2 });
+    const page = read();
+    expect(page.marks).toEqual({ read_through: 2, archived_through: 0 });
+    expect(readMarksByRole(page.participants)).toEqual({ requester: 4, audience: 2 });
+    expect(unreadByOperator()).toEqual({ thread: 2, listed: 2, inbox: 1 });
+    expect(read(agent.identity).thread.unread).toBe(1);
+    // The agent's reply reads through itself, and only the agent's messages
+    // after the operator's mark are unread to them.
+    fixture.write(agent.identity, target(), { text: "Thanks." });
+    expect(unreadByOperator()).toEqual({ thread: 3, listed: 3, inbox: 1 });
+  });
+
+  it("refuses a read past what the writer saw, but fails an overtaken write as stale first", () => {
+    const overtaken = failure(() =>
+      fixture.write(fixture.operator, target(), {
+        text: "Late.",
+        seen_through: 3,
+        read_through: 4,
+      }),
+    );
+    expect(overtaken.code).toBe("stale");
+    const beyond = failure(() =>
+      fixture.write(fixture.operator, target(), {
+        text: "Ahead.",
+        seen_through: 4,
+        read_through: 5,
+      }),
+    );
+    expect(beyond).toEqual({ code: "invalid_input", field: "read_through" });
+    expect(read().thread.last_seq).toBe(4);
+  });
+
+  it("reads through each message whose asks the write answers or declines, a replacement's too, however short its read_through", () => {
+    fixture.write(agent.identity, target(), { asks: [choice] });
+    fixture.write(agent.identity, target(), { asks: [{ question: "And now?" }] });
+    fixture.write(agent.identity, target(), { text: "m7" });
+    fixture.write(fixture.operator, target(), {
+      answers: [{ ask: 1, picks: [0] }],
+      read_through: 2,
+    });
+    expect(read().marks.read_through).toBe(5);
+    expect(unreadByOperator()).toEqual({ thread: 2, listed: 2, inbox: 1 });
+    markUnread(fixture.store, fixture.operator, target(), { from: 3 });
+    fixture.write(fixture.operator, target(), {
+      answers: [
+        { ask: 1, picks: [1] },
+        { ask: 2, declined: true },
+      ],
+      replaces: 8,
+      read_through: 2,
+    });
+    expect(read().marks.read_through).toBe(6);
+    expect(unreadByOperator()).toEqual({ thread: 1, listed: 1, inbox: 1 });
+  });
+
+  it("never lowers the writer's mark", () => {
+    markRead(fixture.store, fixture.operator, target(), { through: 3 });
+    fixture.write(fixture.operator, target(), { text: "On 1.", read_through: 1 });
+    expect(read().marks.read_through).toBe(3);
+    expect(unreadByOperator().thread).toBe(1);
   });
 });
 

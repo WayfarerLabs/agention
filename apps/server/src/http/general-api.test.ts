@@ -873,6 +873,49 @@ describe("the thread list read with started_since", () => {
   });
 });
 
+describe("a message read only as far as its writer read", () => {
+  it("raises the writer's mark to read_through, at most seen_through, and refuses it stated as a version from before it", async () => {
+    const { secret } = await harness.createKey(["threads:read", "threads:write"]);
+    const id = harness.threadId("builder", "main", 1);
+    for (const [seq, text] of [
+      [1, "Second"],
+      [2, "Third"],
+    ] as const) {
+      await harness.signed(agent, "POST", `/t/${id}/messages`, {
+        request_id: `s-${seq}`,
+        seen_through: seq,
+        text,
+      });
+    }
+    const send = (body: Record<string, unknown>, headers?: Record<string, string>) =>
+      harness.operator(
+        secret,
+        "POST",
+        `/t/${id}/messages`,
+        { request_id: "o-1", seen_through: 3, text: "On the first.", ...body },
+        headers,
+      );
+    const refusals = [
+      await send({ read_through: 4 }),
+      await send(
+        { read_through: 1 },
+        { [generalApiHeader]: String(generalApiAddedIn.readThrough - 1) },
+      ),
+    ];
+    expect(generalApiAddedIn.readThrough - 1).toBeGreaterThanOrEqual(generalApi.oldest);
+    expect(refusals.map((each) => [codeOf(each), (each.body as ErrorBody).error.field])).toEqual([
+      ["invalid_input", "read_through"],
+      ["invalid_input", "read_through"],
+    ]);
+    expect((await send({ read_through: 1 })).body).toEqual({ thread_id: id, seq: 4 });
+    const read = await harness.operator(secret, "GET", `/t/${id}`);
+    expect(read.body).toMatchObject({
+      thread: { last_seq: 4, unread: 2 },
+      marks: { read_through: 1 },
+    });
+  });
+});
+
 describe("the threads above and below one, as the operator saw them", () => {
   it("skips folded groups and places a kept thread's groups with it at version 12, and refuses folds stated as version 11", async () => {
     const { secret } = await harness.createKey(["threads:read", "threads:write"]);

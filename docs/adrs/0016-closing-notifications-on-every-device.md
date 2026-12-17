@@ -12,7 +12,9 @@ archive; a later message a view keeps then notifies again. Amends the notificati
 notification on every device and never notifies, whatever the views' filters.
 
 Amended by [ADR 0020](0020-snoozing-a-thread.md) in "The notified mark carries the promise", "The
-mark leaves", and "The worker keeps its closes, and what it showed", each noted where it stands.
+mark leaves", and "The worker keeps its closes, and what it showed", and by
+[ADR 0022](0022-a-write-reads-only-as-far-as-its-writer-read.md) in "The mark leaves", each noted
+where it stands.
 
 ## Context
 
@@ -48,7 +50,8 @@ between pushes.
   notified, by any means, the operator's own message and an API key included; when an agent's
   message leaves the thread kept by no notifying view; and when an agent's message settles it. A
   later message a view keeps then notifies again, as after a read. (Amended by ADR 0020: it also
-  leaves when the operator snoozes the thread, and when the check finds the thread snoozed.)
+  leaves when the operator snoozes the thread, and when the check finds the thread snoozed. Amended
+  by ADR 0022: the operator's own message reads the thread only as far as it says they read.)
 - **A settling message never notifies.** It closes the thread's notification everywhere, whatever
   the filters of the views that notify, so a thread its agent reports done never alerts, and the
   operator still finds it unread in the list.
