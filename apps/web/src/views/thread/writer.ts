@@ -231,7 +231,7 @@ type ForDraft = (requestId: string) => Promise<number>;
 // What a write says, without the fields the writer adds.
 export type WriteContent = Omit<
   WebMessageSendRequest,
-  "request_id" | "seen_through" | "draft_revision"
+  "request_id" | "seen_through" | "read_through" | "draft_revision"
 >;
 
 function answerOf(staged: StagedAnswer): NonNullable<WriteContent["answers"]>[number] {
@@ -289,11 +289,17 @@ export function failureAt(failure: unknown, field: string): string | undefined {
     : undefined;
 }
 
-// wordsRefused says whether the server refused the own words of an answer,
-// which show at their field on the ask's card.
-export function wordsRefused(failure: unknown): boolean {
-  return failure instanceof ApiFailure && /^answers\.\d+\.text$/.test(failure.field ?? "");
+// wordsRefusedAt gives the place, among the answers sent, of the answer whose
+// own words the server refused, which show at their field on the ask's card,
+// or undefined when it refused none.
+export function wordsRefusedAt(failure: unknown): number | undefined {
+  const refused =
+    failure instanceof ApiFailure ? /^answers\.(\d+)\.text$/.exec(failure.field ?? "") : null;
+  return refused === null ? undefined : Number(refused[1]);
 }
+
+// wordsRefused says whether the server refused the own words of an answer.
+export const wordsRefused = (failure: unknown): boolean => wordsRefusedAt(failure) !== undefined;
 
 // wordsFailure says why the server refused the own words of the answer to an
 // ask, as staged when it was sent: the refusal names that answer by its place
@@ -519,12 +525,16 @@ export interface Writer {
   // write sends content as seen through seenThrough, the newest message the
   // page shows, which the draft was written against, from the draft at the
   // revision forDraft gives for the write's request id, which the write ends.
+  // Given readThrough, how far the operator has read, the write states it, so
+  // the server reads the thread no further, but for the messages whose asks
+  // it answers; without it the server reads the thread through the message.
   // Refused as stale, the draft is the page's to keep, which it is, never
   // lost. Before it sends, it waits for before, if given, while it is
   // pending, as for what a way on after it must ask before the message lands.
   write(
     content: WriteContent,
     seenThrough: number,
+    readThrough: number | undefined,
     forDraft: ForDraft,
     before?: () => Promise<void>,
   ): Promise<Outcome>;
@@ -552,6 +562,7 @@ export function useWriter(target: ThreadTarget, onWritten: (reached?: number) =>
     async (
       content: WriteContent,
       seenThrough: number,
+      readThrough: number | undefined,
       forDraft: ForDraft,
       before?: () => Promise<void>,
     ): Promise<Outcome> => {
@@ -578,6 +589,7 @@ export function useWriter(target: ThreadTarget, onWritten: (reached?: number) =>
             ...content,
             request_id: requestId,
             seen_through: seenThrough,
+            ...(readThrough === undefined ? {} : { read_through: readThrough }),
             draft_revision: draftRevision,
           },
         });

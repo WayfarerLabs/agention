@@ -1056,7 +1056,9 @@ describe("Enter and Ctrl+Enter in the composer", () => {
     fireEvent.change(textBox(), { target: { value: "On it." } });
     textBox().focus();
     expect(press("Enter", { ctrlKey: true })).toBe(false);
-    await within(screen.getByRole("region", { name: "Reply" })).findByRole("alert");
+    // The failure shows where Send is on screen: the composer's row, or the
+    // Send strip in its place.
+    await screen.findByRole("alert");
     expect(press("Enter", { ctrlKey: true, repeat: true })).toBe(false);
     // Long enough for a send the repeat made to be made.
     await new Promise((resolve) => setTimeout(resolve, 0));
@@ -1132,7 +1134,9 @@ describe("The keys in an ask's card", () => {
     fireEvent.change(field("Your answer"), { target: { value: "Postgres." } });
     field("Your answer").focus();
     expect(press("Enter", { ctrlKey: true })).toBe(false);
-    await within(screen.getByRole("region", { name: "Reply" })).findByRole("alert");
+    // The failure shows where Send is on screen: the composer's row, or the
+    // Send strip in its place.
+    await screen.findByRole("alert");
     expect(press("Enter", { ctrlKey: true, repeat: true })).toBe(false);
     // Long enough for a send the repeat made to be made.
     await new Promise((resolve) => setTimeout(resolve, 0));

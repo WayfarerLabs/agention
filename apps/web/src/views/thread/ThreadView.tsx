@@ -86,7 +86,8 @@ import { useReplacementStaging, useStaged } from "./replacement.ts";
 import { SnoozedLine } from "./SnoozedLine.tsx";
 import { SnoozeSheet } from "./SnoozeSheet.tsx";
 import { snoozeThread, unsnoozeThread } from "./snoozing.ts";
-import { useSeen } from "./seen.ts";
+import { useScreenEdges, useSeen } from "./seen.ts";
+import { focusStripSend } from "./SendStrip.tsx";
 import { ThreadBar } from "./ThreadBar.tsx";
 import { type Staged, type ThreadTarget, useWriter, wordsFailure } from "./writer.ts";
 
@@ -94,10 +95,12 @@ import { type Staged, type ThreadTarget, useWriter, wordsFailure } from "./write
 const answerFirst = (ask: number) => `Answer or decline ask ${ask} first.`;
 
 // The thread page follows email: what the operator has seen is read,
-// answering happens on the message that asked, sent by the composer, and the ways off
-// the page and the action on the thread as a whole sit in the bar at its
-// foot (ThreadBar), under the composer's Send row. While the operator writes,
-// the thread holds still (useHold).
+// answering happens on the message that asked, sent by the composer, or from
+// the middle of the thread by the Send strip, which reads no further than the
+// operator has (SendStrip.tsx), and the ways off the page and the action on
+// the thread as a whole sit in the bar at its foot (ThreadBar), under the
+// composer's Send row or the strip. While the operator writes, the thread
+// holds still (useHold).
 
 // ThreadView is a thread's page, by the thread's number, opened at a message
 // when its address names one (at).
@@ -303,6 +306,9 @@ function ThreadPage({
   // A refusal of an answer's own words belongs to the answers sent: it shows
   // while they stay staged as they were sent, and goes once they change.
   const [sentStaged, setSentStaged] = useState<Staged>();
+  // Whether the latest send stays in place, as one from the Send strip does,
+  // whatever After sending says, so it holds back no way on.
+  const [sendStays, setSendStays] = useState(false);
   // The messages the operator wrote on this page.
   const [writtenHere, setWrittenHere] = useState<ReadonlySet<number>>(new Set());
   // The operator is every thread's audience, so its open asks are open to
@@ -390,7 +396,7 @@ function ThreadPage({
     showArchived: refresh,
     stillOpen,
     to: finishTo,
-    sendPending: writer.pending,
+    sendPending: writer.pending && !sendStays,
     after,
   });
   const { busy, archiveAll, openNeighbor, onwardFailure: failedOnward } = ways;
@@ -461,10 +467,15 @@ function ThreadPage({
   // saw at or before either mark is read already, and stays so for the page
   // should the read mark go back.
   const bar = useRef<HTMLElement>(null);
+  // The Send strip's element, which the composer gives as it mounts, anew
+  // each time the composer opens afresh on another draft.
+  const [strip, setStrip] = useState<HTMLElement | null>(null);
+  const edges = useScreenEdges(bar, strip);
   const seen = useSeen(
     listed.map((message) => message.seq),
+    listed.filter(mine).map((message) => message.seq),
     readThrough(marks),
-    bar,
+    edges,
   );
   const reading = useReading(
     useMemo(
@@ -813,6 +824,7 @@ function ThreadPage({
     reply: () => composerBox.current?.focus(),
     archive: pressArchive,
     markThreadRead: () => void markRead(),
+    toSendStrip: () => void focusStripSend(strip),
     markUnreadFrom: markUnreadByKey,
     openAbove: () => void openNeighbor("above"),
     openBelow: () => void openNeighbor("below"),
@@ -957,10 +969,16 @@ function ThreadPage({
         key={replacements}
         draft={draft}
         writer={writer}
-        sending={setSentStaged}
+        sending={(sent, inPlace) => {
+          setSentStaged(sent);
+          setSendStays(inPlace);
+        }}
         wrote={(seq) => setWrittenHere((current) => new Set([...current, seq]))}
         arrived={arrived}
         hold={hold}
+        readMark={() => Math.max(readThrough(marks), seen.now() ?? 0)}
+        onStrip={setStrip}
+        barHides={edges.bar}
         offer={offer}
         onDictating={setDictating}
         after={after}

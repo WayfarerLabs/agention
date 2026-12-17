@@ -259,27 +259,29 @@ disagreement is the finding.
   list's pane and its bar within the screen before the page scrolls; the thread page's bar, Threads,
   Above, Below, and Archive all on one row at 320 pixels across, as the only such controls on the
   page, Archive all dimmed while an ask is open to you and saying why when pressed or on `e`, the
-  Send row above the bar while the composer is on screen, the bar resting under the composer while a
-  box on the page has focus and on a screen under 30rem tall, and a message focused from the
-  keyboard clear of both; the thread page's numbered asks answered several at once, a message's
-  details, replacements, mark unread from a message, by its option and with `U`, archive through a
-  message, with the divider after what it archived once unfolded, and through the latest, archive
-  all, and mark unread each finishing the thread where Settings' **When you finish a thread, go to**
-  says, the list, the thread that was above it or the one below, its arrow and name saying so, and a
-  browser holding any choice or fold an earlier release kept, with Auto-advance and After sending
-  chosen or not, carrying them over, the thread above where Auto-advance was never chosen, and one
-  holding nothing starting at the list; Thread above and Thread below, with `[` and `]`, through the
-  list the thread returns to, alike beside the list and on a phone, from the list, by its address
-  and after a reload, following the thread when its own answers and replies move it in the list, a
-  thread read out of or archived from a list, grouped or not, its group staying where it stood, a
-  grouped list's folded groups skipped at each grouping and level, No group among them, a thread
-  inside a folded group moving out to the nearest shown, the folds unchanged, the list beside the
-  thread scrolling the open row into view and loading it first, focus staying on the thread, a held
-  key acting once, Send held while the page moves, and back to the list, which says so, at its end;
-  Send and what answers it kept on a short screen while writing, After sending's Move on, its arrow
-  the way finishing goes, on to the list or the thread above or below as it stood before the message
-  moved it, and off staying, each alone and with Archive after sending on, archiving first, refused
-  while an ask stays open, the two on one line with Send, Attach, and Dictate on a phone, and a pick
+  Send row above the bar while the composer is on screen, the Send strip in its place while an
+  answer waits and the composer is off screen, on one row at 320 pixels across and in both themes,
+  the bar resting under the composer while a box on the page has focus and on a screen under 30rem
+  tall, the strip then at the foot of the screen, and a message focused from the keyboard clear of
+  them; the thread page's numbered asks answered several at once, a message's details, replacements,
+  mark unread from a message, by its option and with `U`, archive through a message, with the
+  divider after what it archived once unfolded, and through the latest, archive all, and mark unread
+  each finishing the thread where Settings' **When you finish a thread, go to** says, the list, the
+  thread that was above it or the one below, its arrow and name saying so, and a browser holding any
+  choice or fold an earlier release kept, with Auto-advance and After sending chosen or not,
+  carrying them over, the thread above where Auto-advance was never chosen, and one holding nothing
+  starting at the list; Thread above and Thread below, with `[` and `]`, through the list the thread
+  returns to, alike beside the list and on a phone, from the list, by its address and after a
+  reload, following the thread when its own answers and replies move it in the list, a thread read
+  out of or archived from a list, grouped or not, its group staying where it stood, a grouped list's
+  folded groups skipped at each grouping and level, No group among them, a thread inside a folded
+  group moving out to the nearest shown, the folds unchanged, the list beside the thread scrolling
+  the open row into view and loading it first, focus staying on the thread, a held key acting once,
+  Send held while the page moves, and back to the list, which says so, at its end; Send and what
+  answers it kept on a short screen while writing, After sending's Move on, its arrow the way
+  finishing goes, on to the list or the thread above or below as it stood before the message moved
+  it, and off staying, each alone and with Archive after sending on, archiving first, refused while
+  an ask stays open, the two on one line with Send, Attach, and Dictate on a phone, and a pick
   list's caret and a checkbox's box telling them from buttons, in the lists' heads too; the compact
   sizes with a mouse and the full ones by touch, a touchscreen laptop among them; the Threads tab
   side by side at a desktop's width, filling it, the list kept as chosen beside each thread opened,
@@ -382,29 +384,33 @@ disagreement is the finding.
   leaving it, a jump to a message's address, and messages arriving or shown reading nothing until
   the operator acts with them on screen, a wheel, a drag, a tap and typing each reading what is on
   screen after about a second, a message a scroll never reaches staying unread, a fling past
-  messages reading none, and **Mark read** and `I` on the thread; `Esc` on each control of the
-  thread list's and the Sessions tab's heads and a pick of an order or a grouping there putting
-  focus back on the list, and the arrows on a closed pick list, choosing as they go or opening its
-  picker, never taking focus from it, in each browser; the Threads and Sessions tabs, and `g` then
-  `t` or `s`, returning from another tab to the list or the sessions as left, with what was open
-  there, from a thread or a session to the list it was opened from, a thread started from **New
-  thread** or opened from a notification, on the Threads tab and from Sessions or Settings, keeping
-  the list, and forgetting it all on signing out, on a phone and side by side; **Fold all** and
-  **Unfold all** at the end of the thread list's and the Sessions tab's heads, side by side on a
-  desktop, as one button turning as headers fold and unfold where the row has room for one, as on a
-  phone, and beneath the row where it has none, never flickering between them as a window is
-  resized; and the header checkbox by touch with nothing selected, labelled with the count at the
-  end of the chips' row (`docs/operator-guide.md` "Signing in", "Adding it to a phone or a desktop",
-  "Voice", "Attachments" and "Approving agents"; `docs/web-ui.md`). Real-phone passkeys, the web UI
-  added to a phone's home screen and opening standalone, Send above a phone's keyboard while
-  writing, dictation with a real provider, diagrams and their viewer in iOS Safari, what each item
-  of Attach's menu opens on a real phone, holding a row down to select it in Android Chrome, After
-  sending's Move on told at a glance from the thread bar's arrow buttons just below it, and a photo
-  from the phone read by an agent, with an image, a PDF, a video and a text file an agent attached
-  opened in Android Chrome and Windows Edge or Chrome, reading on a real phone, by a fling, a drag,
-  a tap and with the keyboard up, and the new-thread sheet staying open through two back gestures in
-  Android Chrome while a recording holds it, and leaving on the second while a start is on its way,
-  which no emulation shows, are the operator's acceptance, not the tester's.
+  messages reading none, an answer sent from the Send strip or its **Edit message** sheet in the
+  middle of a long thread reading the asking message, leaving the messages after it that were never
+  on screen unread, and staying put whatever After sending says, while a reply from the composer at
+  the foot reads the whole thread and follows After sending, and **Mark read** and `I` on the
+  thread; `Esc` on each control of the thread list's and the Sessions tab's heads and a pick of an
+  order or a grouping there putting focus back on the list, and the arrows on a closed pick list,
+  choosing as they go or opening its picker, never taking focus from it, in each browser; the
+  Threads and Sessions tabs, and `g` then `t` or `s`, returning from another tab to the list or the
+  sessions as left, with what was open there, from a thread or a session to the list it was opened
+  from, a thread started from **New thread** or opened from a notification, on the Threads tab and
+  from Sessions or Settings, keeping the list, and forgetting it all on signing out, on a phone and
+  side by side; **Fold all** and **Unfold all** at the end of the thread list's and the Sessions
+  tab's heads, side by side on a desktop, as one button turning as headers fold and unfold where the
+  row has room for one, as on a phone, and beneath the row where it has none, never flickering
+  between them as a window is resized; and the header checkbox by touch with nothing selected,
+  labelled with the count at the end of the chips' row (`docs/operator-guide.md` "Signing in",
+  "Adding it to a phone or a desktop", "Voice", "Attachments" and "Approving agents";
+  `docs/web-ui.md`). Real-phone passkeys, the web UI added to a phone's home screen and opening
+  standalone, Send and the Send strip above a phone's keyboard while writing, dictation with a real
+  provider, diagrams and their viewer in iOS Safari, what each item of Attach's menu opens on a real
+  phone, holding a row down to select it in Android Chrome, After sending's Move on told at a glance
+  from the thread bar's arrow buttons just below it, and a photo from the phone read by an agent,
+  with an image, a PDF, a video and a text file an agent attached opened in Android Chrome and
+  Windows Edge or Chrome, reading on a real phone, by a fling, a drag, a tap and with the keyboard
+  up, and the new-thread sheet staying open through two back gestures in Android Chrome while a
+  recording holds it, and leaving on the second while a start is on its way, which no emulation
+  shows, are the operator's acceptance, not the tester's.
 - **The Sessions tab side by side**, in the same browser: at a desktop's width, a row opening its
   session beside the rows at its own address, the open session's row marked, Back from session to
   session and onto the rows, focus back on the row left, and the arrangement kept through it; below

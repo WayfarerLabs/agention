@@ -3,14 +3,14 @@
 // phone's keyboard rises for it (styles.css, beside `.action-bar`). A press
 // that moved focus off the field would float the bar back in, moving
 // whatever stands within the bar's height of the screen's foot, such as the
-// composer's Send row, before the press was released, so the release would
-// land elsewhere and the click would never happen. holdFocusThroughPresses
-// keeps focus in the field through a press on a control in the same pane,
-// and once the click lands gives the control the focus the press would have,
-// before the control's own handler runs, so code that follows focus, such as
-// dictation moving on to Retry, works the same. Text outside controls stays
-// selectable, and a pick list, which opens only with focus, takes it at the
-// press as before.
+// composer's Send row or the Send strip, before the press was released, so
+// the release would land elsewhere and the click would never happen.
+// holdFocusThroughPresses keeps focus in the field through a press on a
+// control in the same pane, and once the click lands gives the control the
+// focus the press would have, before the control's own handler runs, so
+// code that follows focus, such as dictation moving on to Retry, works the
+// same. Text outside controls stays selectable, and a pick list, which opens
+// only with focus, takes it at the press as before.
 
 // The fields whose focus rests a pane's bar, as the stylesheet names them.
 const barRestingField = 'textarea, input:not([type="checkbox"], [type="radio"])';

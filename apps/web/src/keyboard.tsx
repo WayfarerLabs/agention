@@ -75,6 +75,7 @@ const shortcutPlaces = [
   "Session list",
   "Session",
   "Composer",
+  "Reply sheet",
   "Ask card",
   "New thread",
   "Registration",
@@ -89,6 +90,7 @@ export type ShortcutPlace = (typeof shortcutPlaces)[number];
 const fieldPlaces = [
   "List head",
   "Composer",
+  "Reply sheet",
   "Ask card",
   "New thread",
   "Registration",
@@ -116,6 +118,7 @@ const reachesAcross: Record<ShortcutPlace, boolean> = {
   "Session list": true,
   Session: false,
   Composer: false,
+  "Reply sheet": false,
   "Ask card": false,
   "New thread": false,
   Registration: false,
@@ -275,6 +278,11 @@ export const shortcuts = {
     keys: ["n"],
     description: "Jump to the next unread message or open ask",
   },
+  toSendStrip: {
+    place: "Thread",
+    keys: ["a"],
+    description: "Move to the Send strip's Send, while answers wait to be sent",
+  },
   choose: {
     place: "Thread",
     keys: ["1-9"],
@@ -338,10 +346,21 @@ export const shortcuts = {
   },
   send: { place: "Composer", keys: sendKeys, description: "Send", once: true },
   leaveComposer: { place: "Composer", keys: ["Escape"], description: "Leave the composer" },
+  sendFromSheet: {
+    place: "Reply sheet",
+    keys: sendKeys,
+    description: "Send, as the Send strip's Send does",
+    once: true,
+  },
+  closeSheet: {
+    place: "Reply sheet",
+    keys: ["Escape"],
+    description: "Close the sheet, keeping what you wrote",
+  },
   sendFromAsk: {
     place: "Ask card",
     keys: sendKeys,
-    description: "Send, as the composer's Send does",
+    description: "Send, as the Send strip's Send does while it shows, else as the composer's",
     once: true,
   },
   leaveAskWords: {

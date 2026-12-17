@@ -10,7 +10,8 @@ import { useKeptDraftShown } from "../sessions/KeptDraftNotice.tsx";
 // thread, the page's own jumps, and messages that arrive or are shown read
 // nothing until the operator acts while they are there. The read mark
 // advances through the unbroken run of seen messages after it, so a message
-// never on screen stops it.
+// never on screen stops it, but for the operator's own, which are never
+// unread to them, so the run steps over them.
 
 // How long a message's end stays on screen before it counts as seen, in
 // milliseconds.
@@ -123,11 +124,20 @@ export class SeenTracker {
   }
 
   // seenThrough gives the end of the unbroken run of seen messages after
-  // after, among those listed, or undefined when the next is not seen.
-  seenThrough(after: number, listed: readonly number[]): number | undefined {
+  // after, among those listed, stepping over the operator's own (own), or
+  // undefined when the next is not seen.
+  seenThrough(
+    after: number,
+    listed: readonly number[],
+    own: ReadonlySet<number> = new Set(),
+  ): number | undefined {
     const shown = new Set(listed);
     let through: number | undefined;
-    for (let seq = after + 1; shown.has(seq) && this.#markers.get(seq)?.seen === true; seq += 1) {
+    for (
+      let seq = after + 1;
+      shown.has(seq) && (own.has(seq) || this.#markers.get(seq)?.seen === true);
+      seq += 1
+    ) {
       through = seq;
     }
     return through;
@@ -149,8 +159,12 @@ export class SeenTracker {
   // with none seen past it, the furthest seen at or before it: a mark that
   // already covers it, which a reader records as read so that, should the
   // mark go back, it never reads those messages again.
-  reach(after: number, listed: readonly number[]): number | undefined {
-    return this.seenThrough(after, listed) ?? this.seenBy(after, listed);
+  reach(
+    after: number,
+    listed: readonly number[],
+    own: ReadonlySet<number> = new Set(),
+  ): number | undefined {
+    return this.seenThrough(after, listed, own) ?? this.seenBy(after, listed);
   }
 
   #begin(marker: Marker, at: number): void {
@@ -175,13 +189,13 @@ function hiddenBy(bar: HTMLElement | null): number {
   return bar !== null && getComputedStyle(bar).position === "sticky" ? bar.offsetHeight : 0;
 }
 
-// The bottom of the screen the kept draft's notice hides, in pixels: from its
-// top to the foot of the layout viewport the observer watches, since it
-// floats above the bars there.
-function coveredBy(notice: HTMLElement | null): number {
-  return notice === null
+// The bottom of the screen what floats above the bars there hides, as the
+// kept draft's notice and the Send strip do, in pixels: from its top to the
+// foot of the layout viewport the observer watches.
+function coveredBy(floating: HTMLElement | null): number {
+  return floating === null
     ? 0
-    : Math.max(0, document.documentElement.clientHeight - notice.getBoundingClientRect().top);
+    : Math.max(0, document.documentElement.clientHeight - floating.getBoundingClientRect().top);
 }
 
 // modal says whether a modal dialog, such as a sheet or the diagram viewer,
@@ -193,18 +207,90 @@ const modal = () => document.querySelector("dialog[open]") !== null;
 // the messages beneath.
 const attending = () => document.visibilityState === "visible" && document.hasFocus() && !modal();
 
+// How much of the screen what stays over the thread's page hides, in pixels:
+// at its top, the banner; at its foot, everything floating there (bottom),
+// and the thread's bar alone (bar).
+export interface ScreenEdges {
+  top: number;
+  bottom: number;
+  bar: number;
+}
+
+// useScreenEdges measures what the thread's page leaves out of the screen:
+// the banner stuck at its top (App.tsx, Frame), and at its foot the bar
+// floating there, the Send strip above it while it shows (SendStrip.tsx), and
+// the kept draft's notice (KeptDraftNotice.tsx). It measures again as any
+// changes height, or rests or sticks again: the bar while a text field has
+// focus, and both on a short screen; and as the notice comes and goes, or
+// moves with the heights of the bars beneath it, which the root's style
+// holds. The strip is hidden while it does not show, which changes its
+// height too; it is a new element each time the composer opens afresh, so
+// it is measured by the element, not a ref that would keep the first.
+export function useScreenEdges(
+  bar: RefObject<HTMLElement | null>,
+  strip: HTMLElement | null,
+): ScreenEdges {
+  const noticeShown = useKeptDraftShown();
+  const [hidden, setHidden] = useState({ top: 0, bottom: 0, bar: 0 });
+  useEffect(() => {
+    const banner = document.querySelector<HTMLElement>("header.banner");
+    const notice = noticeShown ? document.querySelector<HTMLElement>(".notice.kept-draft") : null;
+    const measure = () => {
+      const top = hiddenBy(banner);
+      const byBar = hiddenBy(bar.current);
+      const shownStrip = strip?.hidden === false ? strip : null;
+      const bottom = Math.max(byBar, coveredBy(notice), coveredBy(shownStrip));
+      setHidden((was) =>
+        was.top === top && was.bottom === bottom && was.bar === byBar
+          ? was
+          : { top, bottom, bar: byBar },
+      );
+    };
+    // Focus moves before the bar changes, so it measures once it has.
+    let waiting: number | undefined;
+    const later = () => {
+      window.clearTimeout(waiting);
+      waiting = window.setTimeout(measure, 0);
+    };
+    measure();
+    const resizing =
+      typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(measure);
+    for (const each of [banner, bar.current, strip, notice]) {
+      if (each !== null) {
+        resizing?.observe(each);
+      }
+    }
+    const short = window.matchMedia("(max-height: 30rem)");
+    document.addEventListener("focusin", later);
+    document.addEventListener("focusout", later);
+    short.addEventListener?.("change", measure);
+    // The bars' heights, on the root's style, place the notice above them.
+    const restyled = notice === null ? undefined : new MutationObserver(measure);
+    restyled?.observe(document.documentElement, { attributeFilter: ["style"] });
+    return () => {
+      window.clearTimeout(waiting);
+      resizing?.disconnect();
+      document.removeEventListener("focusin", later);
+      document.removeEventListener("focusout", later);
+      short.removeEventListener?.("change", measure);
+      restyled?.disconnect();
+    };
+  }, [bar, strip, noticeShown]);
+  return hidden;
+}
+
 // useSeen watches the end of each message the page lists, by the markers it
 // gives each (endOf), and answers how far the run of messages seen after
-// after reaches, or with none past it the furthest seen at or before it
-// (SeenTracker.reach): as the page last rendered (through), and as it stands
-// at once (now), for a page that goes before it renders again. bar is
-// the bar that floats over the messages at the foot of the screen, whose
-// height the screen leaves out, as it leaves out the banner's at its top and
-// the kept draft's notice while it shows (KeptDraftNotice.tsx).
+// after reaches, stepping over the operator's own (own), or with none past it
+// the furthest seen at or before it (SeenTracker.reach): as the page last
+// rendered (through), and as it stands at once (now), for a page that goes
+// before it renders again. hidden is how much of the screen's top and foot
+// what stays there hides (useScreenEdges), which the screen leaves out.
 export function useSeen(
   listed: readonly number[],
+  own: readonly number[],
   after: number,
-  bar: RefObject<HTMLElement | null>,
+  hidden: { top: number; bottom: number },
 ): {
   through: number | undefined;
   now: () => number | undefined;
@@ -214,8 +300,8 @@ export function useSeen(
   const elements = useRef(new Map<number, HTMLElement>());
   const observer = useRef<IntersectionObserver>(undefined);
   const [through, setThrough] = useState<number | undefined>(undefined);
-  const latest = useRef({ listed, after });
-  latest.current = { listed, after };
+  const latest = useRef({ listed, own: new Set(own), after });
+  latest.current = { listed, own: new Set(own), after };
   const timer = useRef<number>(undefined);
   const mounted = useRef(true);
 
@@ -236,12 +322,13 @@ export function useSeen(
         Math.max(0, due - Date.now()),
       );
     }
-    setThrough(tracker.reach(latest.current.after, latest.current.listed));
+    setThrough(tracker.reach(latest.current.after, latest.current.listed, latest.current.own));
   }, [tracker]);
   // The page lists its messages anew each render; it looks again only when
   // they change.
   const listedKey = listed.join(" ");
-  useEffect(() => update(), [listedKey, after, update]);
+  const ownKey = own.join(" ");
+  useEffect(() => update(), [listedKey, ownKey, after, update]);
   useEffect(() => {
     mounted.current = true;
     return () => {
@@ -251,56 +338,10 @@ export function useSeen(
   }, []);
   const now = useCallback(() => {
     tracker.tick(Date.now());
-    return tracker.reach(latest.current.after, latest.current.listed);
+    return tracker.reach(latest.current.after, latest.current.listed, latest.current.own);
   }, [tracker]);
 
-  // The screen less the banner stuck at its top (App.tsx, Frame), and the
-  // bar floating at its foot or the kept draft's notice above it, measured
-  // again as any changes height, or rests or sticks again: the bar while a
-  // text field has focus, and both on a short screen; and as the notice comes
-  // and goes, or moves with the heights of the bars beneath it, which the
-  // root's style holds.
-  const noticeShown = useKeptDraftShown();
-  const [hidden, setHidden] = useState({ top: 0, bottom: 0 });
-  useEffect(() => {
-    const banner = document.querySelector<HTMLElement>("header.banner");
-    const notice = noticeShown ? document.querySelector<HTMLElement>(".notice.kept-draft") : null;
-    const measure = () => {
-      const top = hiddenBy(banner);
-      const bottom = Math.max(hiddenBy(bar.current), coveredBy(notice));
-      setHidden((was) => (was.top === top && was.bottom === bottom ? was : { top, bottom }));
-    };
-    // Focus moves before the bar changes, so it measures once it has.
-    let waiting: number | undefined;
-    const later = () => {
-      window.clearTimeout(waiting);
-      waiting = window.setTimeout(measure, 0);
-    };
-    measure();
-    const resizing =
-      typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(measure);
-    for (const each of [banner, bar.current, notice]) {
-      if (each !== null) {
-        resizing?.observe(each);
-      }
-    }
-    const short = window.matchMedia("(max-height: 30rem)");
-    document.addEventListener("focusin", later);
-    document.addEventListener("focusout", later);
-    short.addEventListener?.("change", measure);
-    // The bars' heights, on the root's style, place the notice above them.
-    const restyled = notice === null ? undefined : new MutationObserver(measure);
-    restyled?.observe(document.documentElement, { attributeFilter: ["style"] });
-    return () => {
-      window.clearTimeout(waiting);
-      resizing?.disconnect();
-      document.removeEventListener("focusin", later);
-      document.removeEventListener("focusout", later);
-      short.removeEventListener?.("change", measure);
-      restyled?.disconnect();
-    };
-  }, [bar, noticeShown]);
-
+  const { top, bottom } = hidden;
   // One observer watches every marker, made again when the screen changes;
   // a marker that stays on screen keeps its stretch.
   useEffect(() => {
@@ -316,7 +357,7 @@ export function useSeen(
         }
         update();
       },
-      { rootMargin: `-${hidden.top}px 0px -${hidden.bottom}px 0px` },
+      { rootMargin: `-${top}px 0px -${bottom}px 0px` },
     );
     observer.current = watching;
     for (const element of elements.current.values()) {
@@ -326,7 +367,7 @@ export function useSeen(
       watching.disconnect();
       observer.current = undefined;
     };
-  }, [hidden, tracker, update]);
+  }, [top, bottom, tracker, update]);
 
   // Attention and the operator's own input.
   useEffect(() => {

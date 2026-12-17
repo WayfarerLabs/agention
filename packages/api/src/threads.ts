@@ -681,9 +681,10 @@ export const participant = z.object({
   read_through: sequence.describe(
     "The latest message this party has read. The operator's moves as they see messages on the " +
       "web UI's page, answer asks, and archive or mark the thread read. A message they send " +
-      "reads through itself, unless it states read_through: then it reads only that far and " +
-      "through the messages whose asks it answers, so the mark can stand before their own " +
-      "latest message.",
+      "reads through itself, as a reply from the composer at the foot of the web UI's page " +
+      "does, unless it states read_through, as a send from the page's Send strip in the middle " +
+      "of a thread does: then it reads only that far and through the messages whose asks it " +
+      "answers, so the mark can stand before their own latest message.",
   ),
   snoozed_until: z
     .string()

@@ -162,12 +162,16 @@ session writes its own status. A report beside a write, and the inference from a
 write's transaction once its checks pass, so a write that fails changes no status, and the report is
 part of the write's digest, so a replay applies nothing again. The UI keeps the draft on a stale
 write and offers what arrived (`docs/web-ui.md` "A thread"), and moves the operator's read mark only
-through messages they have seen, never on showing them, and through what they act on: a reply, an
-archive, and Mark read each read through the message they act on (`docs/architecture.md` "Reading a
-thread"), since agents read that mark as how far the operator has read. Look for marks or derived
-counts that depart from those definitions, check-then-write races outside one immediate transaction,
-writes that skip the sequence check, a status a write changes outside its transaction, and
-request-id handling that replays a different payload.
+through messages they have seen, never on showing them, and through what they act on: an archive,
+Mark read, and a reply from the composer at the thread's foot each read through the message they act
+on or write, and a send from the Send strip or its sheet through the page's read mark, which it
+states as `read_through`, and, by the server's rule for every write, at least through the asks it
+answers (`docs/architecture.md` "Writing a message" and "Reading a thread";
+[ADR 0022](adrs/0022-a-write-reads-only-as-far-as-its-writer-read.md)), since agents read that mark
+as how far the operator has read. Look for marks or derived counts that depart from those
+definitions, check-then-write races outside one immediate transaction, writes that skip the sequence
+check, a status a write changes outside its transaction, and request-id handling that replays a
+different payload.
 
 ## A8. Append-only, attributed history
 

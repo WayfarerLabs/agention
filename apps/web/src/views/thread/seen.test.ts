@@ -45,6 +45,18 @@ describe("SeenTracker", () => {
     expect(tracker.reach(1, [1])).toBe(undefined);
   });
 
+  it("steps over the operator's own messages in the run, which are never unread to them", () => {
+    const tracker = tracking(1, 2, 3, 4);
+    tracker.onScreen(1, true, 100);
+    tracker.onScreen(3, true, 100);
+    tracker.input(100 + seenAfter);
+    expect(tracker.reach(0, [1, 2, 3, 4])).toBe(1);
+    expect(tracker.reach(0, [1, 2, 3, 4], new Set([2]))).toBe(3);
+    expect(tracker.reach(0, [1, 2, 3, 4], new Set([2, 4]))).toBe(4);
+    // One not listed, as when folded away, still stops it.
+    expect(tracker.reach(0, [1, 3, 4], new Set([2]))).toBe(1);
+  });
+
   it("sees nothing merely sitting on screen", () => {
     const tracker = tracking(1);
     tracker.onScreen(1, true, 100);

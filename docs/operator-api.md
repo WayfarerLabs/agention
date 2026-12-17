@@ -69,8 +69,10 @@ The general API is at your origin under `/api/`.
   used it, and through those you archive or mark read, in the web UI or with a key, so a message
   past it may simply not have been seen yet. A message you send reads the thread through itself, or
   only as far as its `read_through`, which is at most its `seen_through`, leaving the agent's later
-  messages unread. A message that answers or declines asks reads at least through the messages that
-  carry them, since answering reads them, and your own messages are never unread to you.
+  messages unread. The web UI states how far you had read only for answers sent from the middle of a
+  thread by its Send strip; a reply from its composer at the foot of the thread states none. A
+  message that answers or declines asks reads at least through the messages that carry them, since
+  answering reads them, and your own messages are never unread to you.
 - **Each key has a rate budget of its own** ([Rate budgets](operator-guide.md#rate-budgets)).
 
 ## Reference

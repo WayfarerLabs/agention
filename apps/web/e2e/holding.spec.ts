@@ -8,12 +8,18 @@
 // nothing, nor does a jump the page makes, a scroll that never brings a new
 // message's end on screen leaves it unread, and scrolling to it and pausing
 // reads it. Mark read, and each way of archiving, read the thread from its
-// page.
+// page. An answer sent from the Send strip in the middle of a long thread,
+// at a desktop's width and a phone's, reads the asking message and leaves
+// the messages after it unread, the page staying where it was; the strip
+// holds one row down to the narrowest phone, takes a click while an ask's
+// field has focus, sends with more messages after the ask than the page
+// first loads, and states as read the run the operator saw, never a message
+// whose end it covers.
 import type { BrowserContext, Locator, Page } from "@playwright/test";
 import type { ThreadGetResult, WriteResult } from "@wayfarerlabs/agention-api";
 import type { Agent } from "./agent.ts";
 import { signIn, threads } from "./files.ts";
-import { type Agention, expect, test } from "./fixtures.ts";
+import { type Agention, expect, resize, test, withinTheScreen } from "./fixtures.ts";
 
 test.describe.configure({ mode: "serial" });
 
@@ -331,4 +337,199 @@ test("each way of archiving from the thread page reads the thread through what i
   expect(await answered).toBe(3);
   await expect.poll(() => audience(sent)).toBe(3);
   await archives.uncheck();
+});
+
+for (const [where, size, title] of [
+  ["at a desktop's width", { width: 1280, height: 800 }, "Answered mid-thread on a desktop"],
+  ["on a phone", { width: 390, height: 844 }, "Answered mid-thread on a phone"],
+] as const) {
+  test(`an answer sent from the Send strip in the middle of a long thread, ${where}, reads the asking message and leaves the later ones unread, staying where it was`, async () => {
+    const wide = page.viewportSize() ?? { width: 1280, height: 800 };
+    try {
+      await resize(page, size);
+      const id = await start(title, { text: long("First.") });
+      const asking = await write(id, {
+        text: "Which way?",
+        asks: [{ question: "Ship it today?", suggestions: [{ label: "Ship" }, { label: "Hold" }] }],
+      });
+      for (const each of ["Third.", "Fourth.", "Fifth."]) {
+        await write(id, { text: long(each) });
+      }
+      const { thread } = await read(id);
+      // After sending says to archive the thread and move on to the list,
+      // which the composer's Send would do.
+      await page.goto(`/t/${id}`);
+      const archives = composer().getByRole("checkbox", { name: "Archive after sending" });
+      const moves = composer().getByRole("checkbox", { name: "Move on" });
+      await archives.check();
+      await moves.check();
+      // Opened at the asking message, a jump that reads nothing.
+      await page.goto(`/t/${id}.${asking}`);
+      await expect(article(asking)).toBeFocused();
+      const strip = page.getByRole("region", { name: "Answers to send" });
+      await expect(strip).toBeHidden();
+      await page
+        .getByRole("region", { name: /^Ask 1/ })
+        .getByRole("radio", { name: "Hold" })
+        .check();
+      await expect(strip).toBeVisible();
+      await expect(
+        composer().getByRole("button", { name: "Send", exact: true }),
+      ).not.toBeInViewport();
+      if (size.width < wide.width) {
+        // It holds one row, with nothing to scroll sideways, down to the
+        // narrowest phone.
+        await resize(page, { width: 320, height: size.height });
+        await withinTheScreen(strip);
+        const tops = await strip
+          .locator(":scope > p, :scope > button")
+          .evaluateAll((shown) =>
+            shown.map((each) =>
+              Math.round(
+                each.getBoundingClientRect().top + each.getBoundingClientRect().height / 2,
+              ),
+            ),
+          );
+        expect(Math.max(...tops) - Math.min(...tops)).toBeLessThanOrEqual(2);
+        await resize(page, size);
+      }
+      const sent = page.waitForRequest(
+        (request) => request.method() === "POST" && request.url().endsWith(`/t/${id}/messages`),
+      );
+      await strip.getByRole("button", { name: "Send answers" }).click();
+      expect((await sent).postDataJSON()).toMatchObject({
+        seen_through: thread.last_seq,
+        read_through: 0,
+        answers: [{ ask: 1, picks: [1] }],
+      });
+      // It says what it sent there, its buttons gone with the answer.
+      await expect(strip.getByRole("status")).not.toBeEmpty();
+      await expect(strip.getByRole("button")).toHaveCount(0);
+      // The server read through the asking message, and no further.
+      await expect.poll(() => audience(id)).toBe(asking);
+      // The page stayed where it was: on the thread, at the ask, which holds
+      // focus, the composer still off screen, and archived nothing.
+      await expect(page).toHaveURL(new RegExp(`/t/${id}(\\.${asking})?$`));
+      await expect(page.getByRole("region", { name: /^Ask 1/ })).toBeFocused();
+      await expect(page.getByRole("region", { name: /^Ask 1/ })).toBeInViewport();
+      await expect(
+        composer().getByRole("button", { name: "Send", exact: true }),
+      ).not.toBeInViewport();
+      const after = await read(id);
+      expect(after.messages.at(-1)).toMatchObject({
+        author: { kind: "person" },
+        answers: [{ ask: 1 }],
+      });
+      await page.waitForTimeout(pause);
+      expect(await audience(id)).toBe(asking);
+      await expect(page.getByRole("button", { name: /archived message/ })).toHaveCount(0);
+      await archives.uncheck();
+      await moves.uncheck();
+    } finally {
+      await resize(page, wide);
+    }
+  });
+}
+
+const stripOf = () => page.getByRole("region", { name: "Answers to send" });
+const askCard = () => page.getByRole("region", { name: /^Ask 1/ });
+const sends = (id: number) =>
+  page.waitForRequest(
+    (request) => request.method() === "POST" && request.url().endsWith(`/t/${id}/messages`),
+  );
+
+// askMidway starts a thread whose message 2 asks, with notes after it, and
+// returns its number.
+async function askMidway(title: string, notes: number): Promise<number> {
+  const id = await start(title, { text: "First." });
+  await write(id, {
+    text: "Which way?",
+    asks: [{ question: "Ship it today?", suggestions: [{ label: "Ship" }, { label: "Hold" }] }],
+  });
+  for (let note = 3; note < notes + 3; note += 1) {
+    await write(id, { text: `Note ${note}.` });
+  }
+  return id;
+}
+
+test("a click on the Send strip lands while an ask's field has focus, the bar resting", async () => {
+  const id = await askMidway("Clicked from a field", 15);
+  await page.goto(`/t/${id}.2`);
+  await expect(article(2)).toBeFocused();
+  await askCard().getByRole("radio", { name: "Hold" }).check();
+  const notes = askCard().getByRole("textbox", { name: "Notes" });
+  await notes.fill("Until the fix lands.");
+  await expect(notes).toBeFocused();
+  await stripOf().getByRole("button", { name: "Edit message" }).click();
+  const sheet = page.getByRole("dialog", { name: "Reply" });
+  await expect(sheet).toBeVisible();
+  await sheet.getByRole("button", { name: "Close" }).click();
+  await expect(sheet).toHaveCount(0);
+  await notes.click();
+  await expect(notes).toBeFocused();
+  const sent = sends(id);
+  await stripOf().getByRole("button", { name: "Send answers" }).click();
+  expect((await sent).postDataJSON()).toMatchObject({
+    answers: [{ ask: 1, picks: [1], text: "Until the fix lands." }],
+  });
+});
+
+test("the Send strip sends with more messages after the ask than the page first loads", async () => {
+  // The agent's writes wait out its key's rate limit.
+  test.setTimeout(240_000);
+  const id = await askMidway("Answered before many notes", 51);
+  const { thread } = await read(id);
+  await page.goto(`/t/${id}.2`);
+  await expect(article(2)).toBeFocused();
+  await askCard().getByRole("radio", { name: "Ship" }).check();
+  const sent = sends(id);
+  await stripOf().getByRole("button", { name: "Send answers" }).click();
+  // The notes were there as the operator started, so they refuse nothing.
+  expect((await sent).postDataJSON()).toMatchObject({ seen_through: thread.last_seq });
+  await expect(stripOf().getByRole("status")).not.toBeEmpty();
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  // It read through the asking message, and no further than the operator saw.
+  await expect.poll(() => audience(id)).toBeGreaterThanOrEqual(2);
+  expect(await audience(id)).toBeLessThan(thread.last_seq);
+});
+
+test("a send from the Send strip states the run the operator saw, never a message whose end it covers", async () => {
+  const wide = page.viewportSize() ?? { width: 1280, height: 800 };
+  try {
+    await resize(page, { width: 1280, height: 1100 });
+    const id = await askMidway("Read up to the strip", 12);
+    await page.goto(`/t/${id}.2`);
+    await expect(article(2)).toBeFocused();
+    await askCard().getByRole("radio", { name: "Hold" }).check();
+    await expect(stripOf()).toBeVisible();
+    // The end of message 6 under the strip, above the thread's bar, with
+    // the ends of the five before it on screen.
+    const end = (seq: number) => page.locator(`[data-seen-end="${seq}"]`);
+    await page.mouse.move(900, 500);
+    for (let turn = 0; turn < 10; turn += 1) {
+      const [marker, strip] = [await end(6).boundingBox(), await stripOf().boundingBox()];
+      const delta = (marker?.y ?? 0) - ((strip?.y ?? 0) + (strip?.height ?? 0) / 2);
+      if (Math.abs(delta) < 4) {
+        break;
+      }
+      await page.mouse.wheel(0, delta);
+      await page.waitForTimeout(100);
+    }
+    const band = await stripOf().boundingBox();
+    const marker = await end(6).boundingBox();
+    expect(marker!.y).toBeGreaterThan(band!.y);
+    expect(marker!.y).toBeLessThan(band!.y + band!.height);
+    for (let seq = 1; seq <= 5; seq += 1) {
+      await expect(end(seq)).toBeInViewport();
+    }
+    // Long enough for the ends on screen to count as seen, then input.
+    await page.waitForTimeout(pause);
+    await page.keyboard.press("Shift");
+    const sent = sends(id);
+    await stripOf().getByRole("button", { name: "Send answers" }).click();
+    expect((await sent).postDataJSON()).toMatchObject({ read_through: 5 });
+    await expect.poll(() => audience(id)).toBe(5);
+  } finally {
+    await resize(page, wide);
+  }
 });

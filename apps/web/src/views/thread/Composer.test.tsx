@@ -25,6 +25,7 @@ import {
   threadAnswer,
   threadSummary,
 } from "../../test-support.tsx";
+import { show } from "../../test-screen.ts";
 import { archiveAfterSendingChoice } from "./AfterSending.tsx";
 import { finishedChoice, moveOnChoice } from "./finishing.ts";
 import { endOfList } from "./leaving.ts";
@@ -38,6 +39,7 @@ import {
   optionNames,
   path,
   range,
+  sendRow,
   type State,
   textBox,
   ThreadPageTest,
@@ -1803,6 +1805,9 @@ describe("messages that arrive while the operator writes", () => {
     state.thread = { ...state.thread, ...openAsks(1) };
     fireEvent.change(textBox(), { target: { value: "Looking." } });
     const offer = await refused();
+    // Written at the composer, its Send row on screen, so the offer stays
+    // there rather than moving to the Send strip.
+    show(sendRow());
     fireEvent.change(textBox(), { target: { value: "Looking; Postgres it is." } });
     fireEvent.click(choice(/^Postgres/));
     await showFrom(offer);

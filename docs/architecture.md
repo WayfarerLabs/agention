@@ -3599,6 +3599,34 @@ The page's viewport asks a phone to shrink the layout for its keyboard
 (`interactive-widget=resizes-content`, in `index.html`), so the keyboard does not hide the
 composer's Send row, which sticks just above the thread's bar.
 
+While answers staged on asks' cards wait and that row is off screen, as it is with the operator in
+the middle of a long thread, the Send strip (`src/views/thread/SendStrip.tsx`) sticks in its place,
+the composer watching the row with an `IntersectionObserver` whose margin leaves out the bar. The
+composer renders it, so its Send is the composer's own send through the same writer and draft, with
+three differences: it states the page's read mark as `read_through`; it states as `seen_through` the
+newest message the view at the draft's point stands as of (`asOf` in `hold.ts`), the thread's latest
+as writing started on a page that had not loaded all that followed, so messages that were there then
+refuse it no more than the operator's own place does, and those that arrived since still refuse it;
+and it applies no After sending, so it neither finds a neighbor first nor moves on or archives once
+it lands, and the page holds back no way on while it is on its way. Its Edit message opens the
+composer's boxes, the same JSX on the same draft holder, in a `Sheet`, rendering them there in place
+of the composer while it is open, so the refs dictation and the reply shortcut use follow them; the
+sheet's Send sends as the strip's, and so does an ask's card's Send shortcut while the strip shows,
+the composer putting that send in the ref the cards call (`sendByKey`). A send in place says what it
+sent in the strip's own status region, which the strip goes on showing alone for a moment. The
+thread's `a` moves focus to the strip's Send, which comes after the composer for Tab. Where Send
+shows decides where a send's answer shows: a failure and the offer of what arrived show in the strip
+while it shows, in the sheet's case a stale refusal closing the sheet first, as a refusal of an
+answer's own words does, which moves focus to that answer's field on its card, and beside the
+composer's Send otherwise. A send in place that lands once the composer has gone, the operator
+having moved on to another thread, settles its draft and does nothing more there, and the cards it
+moves focus to are found within the thread's own page. The strip floats over the messages, so the
+page's measure of what hides the screen's foot counts it (`useScreenEdges`,
+`src/views/thread/seen.ts`), by the element the composer gives it, anew each time the composer opens
+afresh on another draft, and its height joins the scroll padding as the Send row's does. A press on
+its buttons from a card's field keeps focus in the field until the click lands, as one on the Send
+row does (`src/held-presses.ts`).
+
 [A thread](web-ui.md#a-thread) describes the rest of the page, the composer and After sending, and
 the comments of the files in `src/views/thread/` how each part does it.
 
@@ -3653,13 +3681,18 @@ open over it (every dialog opens with `showModal`, and the page watches for one 
 and the operator's input on the page (`wheel`, `touchstart`, `touchmove`, `keydown`, `pointerdown`,
 never `scroll`, and never in a dialog) reached it there, or reached it on the page at most half a
 second before it came on screen, as the scroll a wheel turn starts. The read mark moves through the
-unbroken run of seen messages after the operator's read and archive marks, through `useReading`
-(`src/data.ts`), which also sends, as a view goes, what it read since its last mark. Acting reads
-too: a send through the message it writes, Mark read through the newest message shown, and each way
-of archiving from the page through the message it archives through, in the one request the list's
-**Mark read and archive** sends (`read_and_archive`), which archives and reads in one transaction,
-or keeps the thread as it is while an ask open to the operator sits at or before that message. A
-session's log keeps reading what it shows.
+unbroken run of seen messages after the operator's read and archive marks, the run stepping over the
+operator's own messages, which are never unread to them, through `useReading` (`src/data.ts`), which
+also sends, as a view goes, what it read since its last mark. Acting reads too: a send from the
+composer's Send through the message it writes, stating no `read_through`; one from the Send strip or
+its sheet ([The composer](#the-composer)) through the page's read mark, the server's marks with the
+run seen since, which it states as `read_through`, and through the messages whose asks it answers,
+which the server reads ([Writing a message](#writing-a-message)), so the messages after it stay
+unread; Mark read through the newest message shown; and each way of archiving from the page through
+the message it archives through, in the one request the list's **Mark read and archive** sends
+(`read_and_archive`), which archives and reads in one transaction, or keeps the thread as it is
+while an ask open to the operator sits at or before that message. A session's log keeps reading what
+it shows.
 
 The operator's read mark is what agents and the operator's programs see as how far the operator has
 read, the audience's `read_through` among a thread's participants on the general API, so its

@@ -1194,6 +1194,7 @@ describe("the jump to unread", () => {
     // Marked unread again, as from another tab, it counts them again, and
     // goes to them.
     state.thread = { ...state.thread, unread: 100 };
+    state.read = 20;
     fireEvent.focus(window);
     await waitFor(() => expect(jumpButton()?.textContent).toMatch(/\b100\b/));
     await press(() => messageArticle(21));
