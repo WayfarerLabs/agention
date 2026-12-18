@@ -46,16 +46,42 @@ The operator accepted the requirements on 2026-11-25 and ruled on later question
 Three of the definition of done's four items hold: every requirement is built, tested at its
 boundary, and documented in permanent docs, as the plan's checked boxes record; the coverage test
 drives every write and finds its event or none; and each phase merged and shipped in a release, as
-above. The fourth, the operator seeing a key's writes on a live instance, is not recorded.
+above. The fourth asks that the operator see a key's writes in a file read by a collector, in the
+web UI, and in an OpenTelemetry collector, and each phase's "Done when" names a live run; no plan
+box records one.
 
-Its live part is not recorded in the plan. Each phase's "Done when" names a live run (P1's audit
-file read by a collector and standard output; P2's log filtered by a key in Settings and read with
-`audit:read`; P3's collector stopped and restarted with no event lost; P4's warning on a disposable
-instance), and the FRD asks that the operator see a key's writes in a file read by a collector, in
-the web UI, and in an OpenTelemetry collector, but no plan box records any of them. The one live run
-the effort's history records is against an OpenTelemetry Collector during agention#331, which
-corrected the operator guide on when a failing sink is named again and on the Collector's answer to
-a request over its size limit.
+On 2026-12-18 the lead's delegated tester ran them, not the operator, on disposable loopback
+instances of the packed server built from main at daf7de4f (0.11.0), with OpenTelemetry Collector
+contrib v0.167.0, checksum verified:
+
+- **P1.** An API key's writes reached standard output, `audit.jsonl`, and `tail -F` byte for byte,
+  each naming the key; the 38 events of the P1 to P3 instance validated against OCSF 1.9.0's
+  published schema; the directory and file were 0700 and 0600 under umask 022, and looser existing
+  modes refused the start; three scope refusals in a minute were one event with a count of 3.
+- **P2.** `audit:read` read the events, filtered by key and by outcome, and the sinks, without
+  moving the latest sequence; a key without it was refused as `insufficient_scope`; Settings' Audit
+  log narrowed to one key at 1280 and 390 pixels wide.
+- **P3.** With the Collector stopped, standard error, the sinks API, and Settings showed the sink
+  failing and its lag, repeated after 15 minutes; once it restarted, every event arrived in order by
+  `agention.audit.sequence`, none lost or repeated. A wrong token paused the sink with what to
+  correct. Under a request size limit, a batch narrowed to the one event refused, the pause named it
+  and `agention audit skip-event`, and after the skip every later event arrived. No URL secret or
+  header value appeared anywhere.
+- **P4.** With no sink and `--audit-retention-days 3`, the warning stood above every view naming a
+  date 5 days after the start, dismissed per browser; restarted without the option, Settings saved a
+  longer window, asked before a shorter one, and the warning went once standard output was a sink.
+
+It found two places where the docs fell short of what was built: ADR 0006's summary named refused
+keys Authentication, where a key refused for a call has been API Activity since P1, now corrected
+there; and the operator guide did not say that a counted failure carries the first call of its kind,
+which it now does. Not run: `--audit-group` with a collector as its own user, which needs host
+administration; log rotation; a stalled standard output reader; `agention audit forget-sink`; and an
+API key's Recent activity. The effort's one earlier live run, against an OpenTelemetry Collector
+during agention#331, corrected the operator guide on when a failing sink is named again and on the
+Collector's answer to a request over its size limit.
+
+These runs were the tester's, so the fourth item holds only if the operator accepts them in place of
+their own look; until the operator rules, it stays open.
 
 ## Where it lives now
 

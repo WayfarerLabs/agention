@@ -1054,8 +1054,10 @@ agent authentication.
 
 Anyone who can reach the server can cause failed sign-ins, so failures are counted rather than
 recorded one by one: the first failure of a kind in a minute, per key for a key's refusals, records
-an event, and each later one in that minute raises its `count` and moves its `end_time` on. Only
-failures within the [rate budgets](#rate-budgets) are counted.
+an event, and each later one in that minute raises its `count` and moves its `end_time` on. A kind
+is the failure's action, credential, `status_detail`, and answered status, so a key refused the same
+way for two different calls in one minute counts both under the first call's operation, activity,
+method, and path. Only failures within the [rate budgets](#rate-budgets) are counted.
 
 ### The format
 
@@ -1063,8 +1065,8 @@ Each event is one JSON object in the [Open Cybersecurity Schema Framework](https
 (OCSF), version 1.9.0, which Splunk, Datadog, Google SecOps and AWS Security Lake read natively and
 any other SIEM or collector can query as JSON. Writes, and a key's call refused for its scope or by
 the authorization policy, are API Activity (`class_uid` 6003); sign-ins and every other refusal of a
-key are Authentication (3002); and API keys, passkeys, registrations and links are Entity Management
-(3004). Fields worth knowing:
+key are Authentication (3002); and API keys, passkeys, registrations, and links are Entity
+Management (3004). Fields worth knowing:
 
 | Field                               | Holds                                                                       |
 | ----------------------------------- | --------------------------------------------------------------------------- |
