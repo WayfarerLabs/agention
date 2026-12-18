@@ -2490,14 +2490,14 @@ event's sequence. A delivery that throws is a retry.
   every 15 minutes while it stays so, without being ended, and again once it completes. Nothing
   waits for a sink: a write only inserts its row.
 - **Paused.** A destination that refused a delivery for good ends its sink's loop until the next
-  start: the sink sends nothing more, and keeps its cursor and every event after it, which retention
-  keeps too. `audit_sinks` notes the refusal as the sink's failure, of class `refused` with the
-  status, dating `failing_since` from the refusal itself, so Settings and stderr say since when the
-  sink is paused, and stderr says the sink is paused, what to correct (`refusedSinkFix` in
-  `packages/api`, which Settings shows too), and how far behind it is, then again every 15 minutes,
-  with its growing backlog. The next start sends the batch again, once, and its result overwrites
-  the refusal: a delivery clears it, and a refusal pauses the sink again: one delivery per start,
-  never a loop.
+  start ([ADR 0021](adrs/0021-audit-otlp-sink-pauses-on-a-refusal.md)): the sink sends nothing more,
+  and keeps its cursor and every event after it, which retention keeps too. `audit_sinks` notes the
+  refusal as the sink's failure, of class `refused` with the status, dating `failing_since` from the
+  refusal itself, so Settings and stderr say since when the sink is paused, and stderr says the sink
+  is paused, what to correct (`refusedSinkFix` in `packages/api`, which Settings shows too), and how
+  far behind it is, then again every 15 minutes, with its growing backlog. The next start sends the
+  batch again, once, and its result overwrites the refusal: a delivery clears it, and a refusal
+  pauses the sink again: one delivery per start, never a loop.
 - **Skipping a refused event.** When the sink's pause names the event it refused, which the OTLP
   sink's halving reaches however many events are behind it, the dispatcher notes its sequence as
   `refused_seq`, and stderr names it and `agention audit skip-event`. The command (`skipEvent` in
@@ -2612,7 +2612,9 @@ transaction and write nothing, so reading the log is never recorded in it.
   with `INDEXED BY`: a credential's, else an action's, else the failures'; successes alone, or no
   filter, walk the primary key. The other filters are tested on the index's rows, so a page's cost
   is bounded by that credential's or action's events, never the whole log. Each event answers its
-  columns, whether it is a failure still counting, and its OCSF object parsed.
+  columns, whether it is a failure still counting, and its OCSF object parsed. There is no filter by
+  time: a reader goes back by paging, each event carrying its time, since an index on time would
+  have to map times onto the log's order, which a clock stepped back makes inexact.
 - **`listAuditSinks`** (`GET /audit/sinks`) answers each sink this server delivers to, which
   `agention serve` gives the operations as `Services.auditSinks`, and each cursor the database
   keeps, with its state from `audit_sinks`. How far behind a sink is costs nothing to count:
@@ -3701,11 +3703,12 @@ description, the bridge's tools, and the agents' usage skill say it means seen.
 ### What the browser keeps
 
 What the operator keeps on one device is in the browser's local storage, through `src/storage.ts`,
-the origin separating servers: choices and folds in `src/device.ts`, and copies of drafts in
-`src/drafts/device.ts`. The service worker keeps its own, in IndexedDB: the closes it handled and
-the notifications it showed, thread numbers and sequences for a day, so a late notification stays
-closed and an older one never replaces a newer ([Closing notifications](#closing-notifications));
-signing out leaves them, since they name nothing but threads the device was already notified of.
+the origin separating servers: choices and folds in `src/device.ts`, the audit warning's dismissal
+in `src/audit-warning.tsx`, and copies of drafts in `src/drafts/device.ts`. The service worker keeps
+its own, in IndexedDB: the closes it handled and the notifications it showed, thread numbers and
+sequences for a day, so a late notification stays closed and an older one never replaces a newer
+([Closing notifications](#closing-notifications)); signing out leaves them, since they name nothing
+but threads the device was already notified of.
 
 - **Choices:** whether the shortcuts are on (`src/keyboard.tsx`); where finishing a thread goes
   (`useFinishing` in `src/views/thread/finishing.ts`); and After sending's two choices, Move on and
@@ -3744,6 +3747,10 @@ signing out leaves them, since they name nothing but threads the device was alre
   nothing does, but a record whose latest change the browser refused to keep it holds until it
   closes, so **Fold all** pressed before the list has loaded, or folding away every header that read
   a key, still holds where storage is full or disabled.
+- **The audit warning's dismissal:** the database's retention window the warning was dismissed
+  under, kept under `agention.audit-warning-dismissed`, so the warning shows again under another
+  window, and in another browser until dismissed there. The server's own record of the warning,
+  which gates removal, never reads it ([Retention](#retention)).
 - **Copies of drafts:** a draft the server has not yet confirmed, one for each page holding it,
   under `agention.draft-pending.<key>@<page>`, the key `t.<id>` for a thread's and
   `s.<agent>/<session>` for a new thread's, and the page a random name its draft's holder takes as

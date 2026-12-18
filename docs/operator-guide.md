@@ -969,15 +969,17 @@ collector or a vendor, for the log pipeline or security tooling you already run.
 - **Every write**, on the web UI and the general API: starting threads, messages and answers, with
   whether each message settles its thread, archiving, snoozing and unsnoozing, files uploaded and
   removed, groups and tags and their assignment, saved views and which of them notify, the devices
-  that receive notifications, a session's status updates, voice settings set and cleared, and the
-  decisions on agents' registrations. Marking threads read or unread, marking a session's log read,
-  saving or discarding a draft, and an agent's test messages to itself are not recorded.
+  that receive notifications, a session's status updates, voice settings set and cleared, the audit
+  log's retention window saved in Settings, with its value before and after, and the decisions on
+  agents' registrations. Marking threads read or unread, marking a session's log read, saving or
+  discarding a draft, and an agent's test messages to itself are not recorded.
 - **Sign-ins**: a passkey's sign-in, a sign-out, and a passkey link's use, with the browser sessions
   each ended. A failed sign-in or link is recorded with no one as its actor.
 - **Credentials**: an API key created, revoked, or revoked by a passkey link, and its first use; a
   passkey added, renamed, removed, or replaced by a link; an agent's registration submitted,
-  approved, rejected, or revoked; a link issued by `agention passkey-link`; and a sink forgotten by
-  `agention audit forget-sink`.
+  approved, rejected, or revoked; and a link issued by `agention passkey-link`.
+- **Sinks**, from the command line: a sink forgotten by `agention audit forget-sink`, or moved past
+  an event by `agention audit skip-event`.
 - **Refused API keys**: a key the server knows, refused as revoked or expired, for lacking an
   operation's scope, or for an operation no key may call. A key the server does not know records
   nothing. The answer the program gets is the same as before. A key refused partway through a
@@ -1002,15 +1004,18 @@ agent authentication.
 
 Anyone who can reach the server can cause failed sign-ins, so failures are counted rather than
 recorded one by one: the first failure of a kind in a minute, per key for a key's refusals, records
-an event, and each later one in that minute raises its `count` and moves its `end_time` on. Only
-failures within the [rate budgets](#rate-budgets) are counted.
+an event, and each later one in that minute raises its `count` and moves its `end_time` on. A kind
+is the failure's action, credential, `status_detail`, and answered status, so a key refused the same
+way for two different calls in one minute counts both under the first call's operation, activity,
+method, and path. Only failures within the [rate budgets](#rate-budgets) are counted.
 
 ### The format
 
 Each event is one JSON object in the [Open Cybersecurity Schema Framework](https://schema.ocsf.io/)
 (OCSF), version 1.9.0, which Splunk, Datadog, Google SecOps and AWS Security Lake read natively and
-any other SIEM or collector can query as JSON. Writes are API Activity (`class_uid` 6003), sign-ins
-and refused keys Authentication (3002), and API keys, passkeys, registrations and links Entity
+any other SIEM or collector can query as JSON. Writes, and a key's call refused for its scope or by
+the authorization policy, are API Activity (`class_uid` 6003); sign-ins and every other refusal of a
+key are Authentication (3002); and API keys, passkeys, registrations, and links are Entity
 Management (3004). Fields worth knowing:
 
 | Field                               | Holds                                                                       |
@@ -1069,6 +1074,20 @@ For example, an API key archiving a thread, on one line in a file:
 
 A failure's path is the route's pattern, such as `/api/s/:agent/:session/threads`, never the path
 the client sent. A counted failure also carries `count`, `start_time` and `end_time`.
+
+A failure's `metadata.event_code` names the step that refused it, and a refused key's
+`status_detail` says why, as a fixed code:
+
+| `metadata.event_code` | `status_detail`              | Refused                                                  |
+| --------------------- | ---------------------------- | -------------------------------------------------------- |
+| `signIn`              | none                         | A passkey's sign-in                                      |
+| `usePasskeyLink`      | none                         | A passkey link's use                                     |
+| `authenticateApiKey`  | `key_revoked`, `key_expired` | A key the server knows, as revoked or expired            |
+| `authorizeScope`      | `scope`                      | A live key lacking the scope an operation or input needs |
+| `admitCall`           | `policy`                     | A live key calling an operation no key may call          |
+
+A key's refusal for `scope` or `policy` is API Activity, its `api.operation` the operation refused;
+the others are Authentication.
 
 ### Sinks
 
@@ -1219,11 +1238,12 @@ sink past it, with the server running or not, then restart the server.
 agention audit skip-event --data ~/.local/share/agention otlp
 ```
 
-The sink no longer sends that event; the database keeps it, as it does every event, until retention
-removes it. The skip records an event of its own, naming the sink and the event skipped, which the
-destination receives once the sink resumes, so its copy says where the gap is. The command skips one
-event, and only the one the sink is paused on: for a sink not paused, or one paused by a refusal
-that names no single event, it changes nothing and says what to correct.
+The sink no longer sends that event, though a server started since the refusal and still resending
+it may yet deliver it. The database keeps it, as it does every event, until retention removes it.
+The skip records an event of its own, naming the sink and the event skipped, which the destination
+receives once the sink resumes, so its copy says where the gap is. The command skips one event, and
+only the one the sink is paused on: for a sink not paused, or one paused by a refusal that names no
+single event, it changes nothing and says what to correct.
 
 The OpenTelemetry Collector answers a request larger than its receiver's `max_request_body_size`, 20
 MiB unless set, with a `400` rather than a `413`. The sink narrows such a request as it does any
