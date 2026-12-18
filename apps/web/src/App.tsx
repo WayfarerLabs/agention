@@ -125,8 +125,10 @@ function Shell() {
   useEffect(() => (signedIn ? clearWhileOpen() : undefined), [signedIn]);
 
   // While signed in, the tabs remember where the operator leaves them on this
-  // page (tabs.ts), and forget it whenever no one is signed in.
-  useEffect(() => (signedIn ? rememberTabs() : undefined), [signedIn]);
+  // page (tabs.ts), and forget it whenever no one is signed in. A layout
+  // effect, so memory starts as the signed-in page commits and a navigation
+  // made before passive effects run still finds the place it left recorded.
+  useLayoutEffect(() => (signedIn ? rememberTabs() : undefined), [signedIn]);
 
   if (session.status.status === "unreachable") {
     return (
