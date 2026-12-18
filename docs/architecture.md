@@ -4024,7 +4024,8 @@ it as UTF-8 with replacement, saying when there is more; a Markdown file's **Pre
 (`isMarkdown`: declared `text/markdown` or named `.md` or `.markdown`, since a type inferred from a
 name is `text/plain`) reads the same start and renders its first 20,000 code points,
 `maxMessageDetail`, with the message's `Markdown` and its file links, since the renderer parses in
-the page at a cost that grows faster than the text; and a PDF's **Open** is a link to a new tab,
+the page at a cost that grows faster than the text
+([ADR 0023](adrs/0023-previewing-a-markdown-file.md)); and a PDF's **Open** is a link to a new tab,
 since Chromium shows no PDF in a frame. The attachments' archive a thread exports holds files'
 bytes, but only downloads, never showing one ([Exporting a thread](#exporting-a-thread)).
 
