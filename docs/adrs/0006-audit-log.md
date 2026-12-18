@@ -37,12 +37,13 @@ cloud platform or in a homelab, in a form that tooling can query.
   they have spent their rate budget, coalesced to one event per kind, and per key, each minute with
   a count, since anyone who can reach the server can cause them. The answer stays the same.
 - **OCSF 1.9.0 JSON.** Each event is one object of the Open Cybersecurity Schema Framework: API
-  Activity for writes, Authentication for sign-ins and refused keys, and Entity Management for API
-  keys, passkeys, registrations and links. It is the open security taxonomy most SIEMs read natively
-  or translate, and any collector can query it as JSON. 1.9.0 was chosen over 1.10.0, which changes
-  nothing these events use, for consumers' lag: those that read OCSF natively target older versions.
-  Events use only long-lived classes and attributes, so a later version is a change of the version
-  string and the test fixtures.
+  Activity for writes and for a key's call refused for its scope or by the authorization policy,
+  Authentication for sign-ins, links, and keys refused as revoked or expired, and Entity Management
+  for API keys, passkeys, registrations, and links. It is the open security taxonomy most SIEMs read
+  natively or translate, and any collector can query it as JSON. 1.9.0 was chosen over 1.10.0, which
+  changes nothing these events use, for consumers' lag: those that read OCSF natively target older
+  versions. Events use only long-lived classes and attributes, so a later version is a change of the
+  version string and the test fixtures.
 - **Metadata only.** An event names its credential by ids that are not secret, a browser session
   gaining a random id of its own for it, and what it acted on by id, with the names the operator and
   agents chose. No event holds message or answer text, a thread's title, a file's name or bytes, or
