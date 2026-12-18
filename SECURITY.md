@@ -480,10 +480,13 @@ files in its database, so they are in every backup.
   `Cross-Origin-Resource-Policy: same-origin`, and a `Content-Disposition` that downloads SVG and
   everything off the allowlist when opened on its own. The web UI shows a file only as an element of
   its own page: images as `<img>`, which runs no script and loads nothing an SVG names, video and
-  audio as players, and text as text it fetched and shows as written. A PDF opens in a tab of its
-  own, in the browser's viewer. No file is shown in a frame or turned into a `blob:` or `data:` URL
-  it shows. A thread's exports download the Markdown and the ZIP archive of its files the page makes
-  as `blob:` URLs typed `text/markdown` and `application/zip`, through a link with the `download`
+  audio as players, and text as text it fetched and shows as written, but for a Markdown file's
+  preview, which renders the file's first 20,000 characters, a message detail's length, with the
+  same inert renderer as message text, its `attachment:` links reaching only that message's files
+  ([ADR 0023](docs/adrs/0023-previewing-a-markdown-file.md)). A PDF opens in a tab of its own, in
+  the browser's viewer. No file is shown in a frame or turned into a `blob:` or `data:` URL it
+  shows. A thread's exports download the Markdown and the ZIP archive of its files the page makes as
+  `blob:` URLs typed `text/markdown` and `application/zip`, through a link with the `download`
   attribute, so nothing navigates to them, and which only the page's script holds, revoked a minute
   later; opened by hand, the Markdown would show as plain text and the archive would download
   ([ADR 0019](docs/adrs/0019-exporting-a-thread.md)). The exported Markdown is as inert as the page:

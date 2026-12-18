@@ -742,11 +742,14 @@ included, and the draft then shows it expired, to remove and attach again.
 
 Every file can be downloaded. An image up to 2 MiB shows at once, a larger one behind **Show
 image**. Video and audio play in the page, loading nothing until you play them. Text, code and logs
-show their first 256 KiB behind **Show text**, which says when there is more. A PDF opens in a new
-tab, in the browser's viewer. Anything else downloads. A file whose bytes are gone shows as
-**Missing**. Media does not play in a tab of its own, as from a context menu's **Open video in new
-tab**: a file opened on its own runs without your sign-in, for the reasons in
-[SECURITY.md](../SECURITY.md#attachments), so play it in the page or download it.
+show their first 256 KiB behind **Show text**, which says when there is more. A Markdown file, by
+its type or a name ending in `.md` or `.markdown`, also has **Preview**, which shows its first
+20,000 characters rendered as a message's text is, with its `attachment:` links reaching the
+message's files; a link to it opens its preview. A PDF opens in a new tab, in the browser's viewer.
+Anything else downloads. A file whose bytes are gone shows as **Missing**. Media does not play in a
+tab of its own, as from a context menu's **Open video in new tab**: a file opened on its own runs
+without your sign-in, for the reasons in [SECURITY.md](../SECURITY.md#attachments), so play it in
+the page or download it.
 
 A message's text can link to one of its own files as `[the log](attachment:build.log)`, or
 `[the log](<attachment:build log.txt>)` for a name with spaces, which opens it as its entry does.

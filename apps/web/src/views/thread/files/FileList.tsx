@@ -15,7 +15,13 @@ import type { FileLinks } from "../../../markdown/Markdown.tsx";
 import { plainClick } from "../../../router.tsx";
 import { threadHref } from "../../../routes.ts";
 import type { ThreadTarget } from "../writer.ts";
-import { displayOfFile, FileView, opensOnDemand } from "./FileView.tsx";
+import {
+  displayOfFile,
+  type FileShowing,
+  FileView,
+  isMarkdown,
+  opensOnDemand,
+} from "./FileView.tsx";
 
 // A message's files, listed under its text, detail and references, and the
 // thread's, folded in its head: each with its name, type and size, shown in
@@ -72,12 +78,14 @@ function FileEntry({
   url,
   shown,
   toggle,
+  links,
   entry,
 }: {
   file: AttachmentRead;
   url: string;
-  shown: boolean;
-  toggle: () => void;
+  shown: FileShowing | undefined;
+  toggle: (view: FileShowing) => void;
+  links: FileLinks;
   entry: (element: HTMLLIElement | null) => void;
 }) {
   const id = useId();
@@ -90,6 +98,7 @@ function FileEntry({
           url={url}
           shown={shown}
           toggle={toggle}
+          links={links}
           describedBy={id}
           actions={
             <>
@@ -118,17 +127,17 @@ export function FileNames({ seq, files }: { seq: number; files: AttachmentRead[]
 }
 
 // useMessageFiles gives a message's list of files, and the links its text
-// and detail may make to them by name. A link to a file that shows in place
-// shows it, and moves focus to its entry in the list; one to a PDF opens it
-// in a new tab, and one to anything else downloads it. A missing file has
-// no link.
+// and detail, and its Markdown files' previews, may make to them by name. A
+// link to a file that shows in place shows it, Markdown as its preview, and
+// moves focus to its entry in the list; one to a PDF opens it in a new tab,
+// and one to anything else downloads it. A missing file has no link.
 export function useMessageFiles(
   message: Message,
   target: ThreadTarget,
 ): { links: FileLinks | undefined; list: ReactNode } {
   const files = message.attachments;
-  // The files shown on demand, by name.
-  const [shown, setShown] = useState<ReadonlySet<string>>(new Set());
+  // What shows of the files shown on demand, by name.
+  const [shown, setShown] = useState<ReadonlyMap<string, FileShowing>>(new Map());
   // The file a link last opened, focused once it shows.
   const [opened, setOpened] = useState<{ name: string }>();
   const entries = useRef(new Map<string, HTMLLIElement>());
@@ -141,11 +150,13 @@ export function useMessageFiles(
     return { links: undefined, list: null };
   }
   const urlOf = (file: AttachmentRead) => fileUrl(target, message.seq, file.name, file.file);
-  const toggle = (name: string) =>
+  const toggle = (name: string, view: FileShowing) =>
     setShown((current) => {
-      const next = new Set(current);
-      if (!next.delete(name)) {
-        next.add(name);
+      const next = new Map(current);
+      if (next.get(name) === view) {
+        next.delete(name);
+      } else {
+        next.set(name, view);
       }
       return next;
     });
@@ -166,7 +177,9 @@ export function useMessageFiles(
       href,
       open: () => {
         if (opensOnDemand(file)) {
-          setShown((current) => new Set([...current, file.name]));
+          setShown((current) =>
+            new Map(current).set(file.name, isMarkdown(file) ? "preview" : "contents"),
+          );
         }
         setOpened({ name: file.name });
       },
@@ -179,8 +192,9 @@ export function useMessageFiles(
           key={file.name}
           file={file}
           url={urlOf(file)}
-          shown={shown.has(file.name)}
-          toggle={() => toggle(file.name)}
+          shown={shown.get(file.name)}
+          toggle={(view) => toggle(file.name, view)}
+          links={links}
           entry={(element) => {
             if (element === null) {
               entries.current.delete(file.name);
