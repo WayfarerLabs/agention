@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.12.0](https://github.com/WayfarerLabs/agention/compare/v0.11.0...v0.12.0) (2026-12-18)
+
+
+### Features
+
+* **api:** let a message say how far its writer read ([4df518b](https://github.com/WayfarerLabs/agention/commit/4df518bca2c862223eebf3276a2524fccde5602a))
+* **web:** preview an attached Markdown file rendered ([c5464b8](https://github.com/WayfarerLabs/agention/commit/c5464b81dee573bcd70ca9b44c3810925c93ed58))
+* **web:** send answers from the middle of a thread ([ba570eb](https://github.com/WayfarerLabs/agention/commit/ba570ebb056e160e579334112977fe712ec484f6))
+
+
+### Bug Fixes
+
+* **server:** count only the threads the filters keep when drawing fold headers ([412c6ca](https://github.com/WayfarerLabs/agention/commit/412c6ca277ddc5b696795ff8930291512c9bf385))
+* **web:** find the thread above or below again when the list's folds change ([23bfc5a](https://github.com/WayfarerLabs/agention/commit/23bfc5aa3d49dc8e2e547a3be9f12ea3eb2a441e))
+* **web:** hold After sending while a message is on its way ([8825cf0](https://github.com/WayfarerLabs/agention/commit/8825cf0cfcce8ceee1271261a030d38b461850e4))
+* **web:** leave out a kept fold name a query cannot carry ([373c00b](https://github.com/WayfarerLabs/agention/commit/373c00b757a7bcc3851d031fcb1707fd11566762))
+* **web:** start remembering where tabs are left as the signed-in page commits ([7799fc0](https://github.com/WayfarerLabs/agention/commit/7799fc0930b2fc517af4112d7c5ed51fd0ebab93))
+
 ## [0.11.0](https://github.com/WayfarerLabs/agention/compare/v0.10.0...v0.11.0) (2026-12-15)
 
 
