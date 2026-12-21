@@ -269,12 +269,13 @@ function askBlocks(thread: number, ask: Ask): RootContent[] {
 // messageBlocks gives one live message: its number, author and time, what it
 // does, its text and detail, its pull requests, branches, references and
 // files, and its asks.
-function messageBlocks(
+async function messageBlocks(
   thread: number,
   message: Message,
   asks: ReadonlyMap<number, Ask>,
   origin: string,
-): RootContent[] {
+  signal: AbortSignal | undefined,
+): Promise<RootContent[]> {
   // Where each file sits beside the export, as a relative URL.
   const files = filesWithPaths(message).map(({ file, path }) => ({
     file,
@@ -286,8 +287,11 @@ function messageBlocks(
       text(`${messageName(thread, message.seq)}, ${author(message)}, ${message.created_at}`),
     ),
     ...events(message, asks),
-    ...(message.text === undefined ? [] : inertBlocks(message.text, files)),
-    ...section("Details", message.detail === undefined ? [] : inertBlocks(message.detail, files)),
+    ...(message.text === undefined ? [] : await inertBlocks(message.text, files, signal)),
+    ...section(
+      "Details",
+      message.detail === undefined ? [] : await inertBlocks(message.detail, files, signal),
+    ),
     ...section("Pull requests", list((message.pull_requests ?? []).map(codeLinkItem))),
     ...section("Branches", list((message.branches ?? []).map(codeLinkItem))),
     ...section(
@@ -304,12 +308,13 @@ function messageBlocks(
 // order. messages are the thread's, in order, replaced ones included, which
 // it leaves out. After each message it awaits between, told how many it has
 // written of how many, so a caller can say how far it is and let the page
-// run meanwhile.
+// run meanwhile. Once signal aborts, it waits for no parse.
 export async function threadMarkdown(
   thread: ThreadSummary,
   messages: readonly Message[],
   origin: string,
   between: (written: number, of: number) => Promise<void> = async () => {},
+  signal?: AbortSignal,
 ): Promise<string> {
   const live = messages.filter((message) => message.live);
   const asks = new Map(
@@ -332,7 +337,7 @@ export async function threadMarkdown(
     ]),
   ];
   for (const [index, message] of live.entries()) {
-    parts.push(writeMarkdown(messageBlocks(thread.id, message, asks, origin)));
+    parts.push(writeMarkdown(await messageBlocks(thread.id, message, asks, origin, signal)));
     await between(index + 1, live.length);
   }
   return `${parts.join("\n\n")}\n`;

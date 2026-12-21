@@ -1,11 +1,13 @@
-import { cleanup, fireEvent, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { answerTo, ask, installSpeech, message, operatorMessage } from "../../test-support.tsx";
+import { fakeParseWorkers } from "../../markdown/fake-parse-worker.ts";
+import { pageParseLimit, parseMarkdown } from "../../markdown/parse.ts";
 import { wordsOf } from "../../voice/speech.ts";
 import { option, optionNames, optionsButton, ThreadPageTest } from "./thread-test-support.tsx";
 
 describe("the words a message reads aloud as", () => {
-  it("say its text block by block, a sentence at a time, with code and diagrams named", () => {
+  it("say its text block by block, a sentence at a time, with code and diagrams named", async () => {
     const text = [
       "# Plan",
       "",
@@ -26,7 +28,7 @@ describe("the words a message reads aloud as", () => {
       "| --- | --- |",
       "| Lint | ok |",
     ].join("\n");
-    const words = wordsOf(message(1, { text, detail: "More in detail." }));
+    const words = await wordsOf(message(1, { text, detail: "More in detail." }));
     // The message's own words, block by block and a sentence at a time, then
     // a sentence each naming the code block and the diagram, which are not
     // read, a sentence for each table row, and the detail.
@@ -45,10 +47,10 @@ describe("the words a message reads aloud as", () => {
     expect(words[9]).toBe("More in detail.");
   });
 
-  it("say each ask with its options, and each answer with what it chose", () => {
-    const asked = wordsOf(message(1, { asks: [ask()] })).join(" ");
+  it("say each ask with its options, and each answer with what it chose", async () => {
+    const asked = (await wordsOf(message(1, { asks: [ask()] }))).join(" ");
     expect(asked).toMatch(/Which database\?.*SQLite.*Postgres/);
-    const answered = wordsOf(
+    const answered = await wordsOf(
       operatorMessage(2, {
         answers: [
           answerTo({ picks: [0], labels: ["SQLite"], text: "For now" }),
@@ -59,10 +61,12 @@ describe("the words a message reads aloud as", () => {
     expect(answered.join(" ")).toMatch(/SQLite.*For now/);
     // A decline is said too, in a sentence of its own.
     expect(answered.length).toBeGreaterThan(
-      wordsOf(
-        operatorMessage(2, {
-          answers: [answerTo({ picks: [0], labels: ["SQLite"], text: "For now" })],
-        }),
+      (
+        await wordsOf(
+          operatorMessage(2, {
+            answers: [answerTo({ picks: [0], labels: ["SQLite"], text: "For now" })],
+          }),
+        )
       ).length,
     );
   });
@@ -128,6 +132,49 @@ describe("reading a message aloud", () => {
     expect(within(article()).queryByRole("status")).toBeNull();
     speech.fail("interrupted");
     expect(within(article()).queryByRole("status")).toBeNull();
+  });
+
+  it("speaks a long detail once it is parsed, offering Stop meanwhile, which ends the wait", async () => {
+    const speech = installSpeech();
+    const workers = fakeParseWorkers();
+    workers.behave("hang");
+    const detail = `# Findings\n\n${"More **here**. ".repeat(pageParseLimit / 14)}`;
+    await page.openWith([message(1, { text: "Short.", detail })]);
+    fireEvent.click(option(1, "Read aloud"));
+    await waitFor(() => expect(workers.texts).toEqual([detail]));
+    expect(speech.spoken).toEqual([]);
+    expect(optionNames(1)).toContain("Stop");
+    // Stopped while it waits, it says nothing once the parse is done.
+    fireEvent.click(option(1, "Stop"));
+    workers.release();
+    await waitFor(() => expect(optionNames(1)).toContain("Read aloud"));
+    expect(speech.spoken).toEqual([]);
+    // Read again, it speaks the detail as blocks, its markup gone, now at once.
+    fireEvent.click(option(1, "Read aloud"));
+    expect(speech.spoken).toEqual(["Short."]);
+    speech.finish();
+    speech.finish();
+    expect(speech.spoken).toEqual(["Short.", "Findings", "More here."]);
+  });
+
+  it("gives up a long detail's parse still waiting for the worker when stopped, saying nothing", async () => {
+    const speech = installSpeech();
+    const workers = fakeParseWorkers();
+    workers.behave("hang");
+    // The worker is busy with another text, so the detail waits behind it.
+    const other = `Another *text*. ${"x".repeat(pageParseLimit)}`;
+    void parseMarkdown(other);
+    const detail = `# Waiting\n\n${"More **here**. ".repeat(pageParseLimit / 14)}`;
+    await page.openWith([message(1, { text: "Short.", detail })]);
+    await waitFor(() => expect(workers.texts).toEqual([other]));
+    fireEvent.click(option(1, "Read aloud"));
+    expect(optionNames(1)).toContain("Stop");
+    fireEvent.click(option(1, "Stop"));
+    act(() => workers.release());
+    await waitFor(() => expect(optionNames(1)).toContain("Read aloud"));
+    await act(async () => {});
+    expect(workers.texts).toEqual([other]);
+    expect(speech.spoken).toEqual([]);
   });
 
   it("is offered on a replaced message too", async () => {

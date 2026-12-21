@@ -122,8 +122,8 @@ export interface MessageContext {
 }
 
 // MessageDetail is a message's detail, folded into one Details line under
-// its text that opens it in place. Folded, the detail is not parsed: a
-// detail at its bound can take seconds to parse, so the page parses only the
+// its text that opens it in place. Folded, the detail is not parsed: a long
+// detail parses in a worker for up to seconds, so the page parses only the
 // details the operator opens. Its links may name the message's own files.
 function MessageDetail({
   seq,
@@ -369,7 +369,7 @@ function useReadAloud(
           label: "Read aloud",
           disabled: false,
           replaces: false,
-          choose: () => speak(key, wordsOf(message)),
+          choose: () => speak(key, (signal) => wordsOf(message, signal)),
         },
   ];
   return { options, failed: failed === key };

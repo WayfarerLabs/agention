@@ -119,7 +119,14 @@ export async function bundleScript(
 // files come from, and of those an included package inlined in its own
 // build.
 function includedPackages(metafile: Metafile, entry: string): PackageNotice[] {
-  const inputs = Object.keys(metafile.inputs);
+  return packageNotices(Object.keys(metafile.inputs), entry);
+}
+
+// packageNotices returns the notices of the npm packages the files a build of
+// entry includes (inputs) come from, and of those an included package inlined
+// in its own build, for a build this package does not make, such as the web
+// UI's worker, which Vite builds.
+export function packageNotices(inputs: string[], entry: string): PackageNotice[] {
   const packageDirs = new Set([...bundledPackages(inputs), ...inlinedPackages(inputs, entry)]);
   return [...packageDirs].map(packageNotice);
 }

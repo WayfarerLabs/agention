@@ -230,6 +230,7 @@ export function useThreadExport({
           shown(at, of);
           await pause();
         },
+        signal,
       );
       save([text], "text/markdown;charset=utf-8", markdownFileName(target.id));
     });

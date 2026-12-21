@@ -105,17 +105,27 @@ the server's part of them on every request, and the web UI renders content inert
   media, web app manifest, and workers, and the `blob:` images it makes from the frame's answers,
   and frame only the diagram frame, as a second line. No text can break the web UI: a field that
   fails to render shows as its text, and text nested too deeply shows as text without being parsed.
-  Text can still slow it: some Markdown parses in more than linear time, milliseconds for a
-  message's text, which holds at most 1,000 characters, but up to about 2.5 seconds for a detail at
-  its bound of 20,000. A thread page renders the text of up to 50 messages at a time and parses a
-  detail once each time it is opened, not as the page refreshes, so a deliberately hostile detail
-  can stall one thread's page for that long each time it is opened. Exporting or printing a thread
-  parses every live message's text and detail once, so a session that filled a thread with hostile
-  details can make one click of either take that long for each of them, minutes for a long thread;
-  between messages it lets the page run once it has worked 30 milliseconds, so no more than one
-  message's parse holds the page at a time, the page says how far it is meanwhile, and leaving the
-  thread stops it. The lists render no Markdown, so the operator can still reach the sessions view
-  and revoke the session's credential.
+  Text can still slow it: some Markdown parses in more than linear time
+  ([ADR 0024](docs/adrs/0024-parsing-long-markdown-off-the-page.md)). Measured in Node on a
+  desktop-class machine, text of up to 1,500 code points, every message's text among it, takes the
+  parser at most about 20 milliseconds, and parses on the page as it renders. A thread page renders
+  the text of up to 50 messages at a time, so a session that filled a thread with hostile texts at
+  their bound of 1,000 code points can hold its page for about 0.5 to 0.8 seconds each time the
+  thread opens, not as the page refreshes, and several times that on a phone. Longer text, details
+  and Markdown file previews of up to 20,000 code points, which can take the parser seconds, parses
+  in a Web Worker off the page's thread, one text at a time, each only while something still waits
+  for it: a parse that runs past 5 seconds is abandoned by stopping that worker, its text showing as
+  text, and a new worker takes the next. So a hostile detail never holds the page, and holds each
+  long text waiting behind it for at most 5 seconds; a page that opens several hostile details at
+  once waits up to 5 seconds for each in turn, its other long fields showing as text meanwhile. The
+  page keeps the results of the last 10 parses, so opening the same detail again soon after parses
+  nothing. Exporting or printing a thread parses every live message's text and detail once, the long
+  ones in the worker, so a session that filled a thread with hostile details can make an export take
+  up to 5 seconds for each of them, minutes for a long thread, with the page usable meanwhile:
+  between messages it lets the page run once it has worked 30 milliseconds, the page says how far it
+  is, and leaving the thread stops it. A print waits for them no more than 20 seconds in all, and
+  prints what has not parsed by then as plain text. The lists render no Markdown, so the operator
+  can still reach the sessions view and revoke the session's credential.
 - **No network identity.** No authentication decision or rate limit depends on source address,
   forwarded headers or network identity, so Agention does not rely on its network path for security.
   The server answers only for its configured origin's host, and plain HTTP is refused on a

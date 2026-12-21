@@ -1,7 +1,8 @@
 import type { Message } from "@wayfarerlabs/agention-api";
 import type { Nodes } from "mdast";
 import { useSyncExternalStore } from "react";
-import { opensTooManyBlocks, parseMarkdown, plainText } from "../markdown/Markdown.tsx";
+import { plainText } from "../markdown/Markdown.tsx";
+import { type Parse, parseAtHand, parseMarkdown } from "../markdown/parse.ts";
 
 // Read aloud: a message spoken as words by the browser's own speech, on the
 // device, only when the operator asks. One message speaks at a time, and
@@ -16,13 +17,14 @@ export function speechSupported(): boolean {
 // blockWords says a Markdown text's top-level blocks as words, one string a
 // block: the inline text of each paragraph, heading and table row, walking
 // into lists and quotes, and "Code block." or "Diagram." in place of a fenced
-// block's contents. A text the renderer shows unparsed is said as it is.
-function blockWords(text: string): string[] {
-  if (opensTooManyBlocks(text)) {
+// block's contents, from its parse. A text the renderer shows as its text is
+// said as it is.
+function blockWords(text: string, { tree }: Parse): string[] {
+  if (tree === undefined) {
     return [text];
   }
   const said: string[] = [];
-  const pending: Nodes[] = [...parseMarkdown(text).children].reverse();
+  const pending: Nodes[] = [...tree.children].reverse();
   for (let node = pending.pop(); node !== undefined; node = pending.pop()) {
     switch (node.type) {
       case "code":
@@ -67,11 +69,30 @@ function sentencesOf(text: string): string[] {
 
 // wordsOf gives what reading a message aloud says, a sentence at a time: its
 // text and detail, then each ask with its suggested answers, and each answer
-// with what it chose.
-export function wordsOf(message: Message): string[] {
+// with what it chose. It gives them at once where the parses of its text and
+// detail are at hand, as a short text's always is, so such a message speaks
+// within the tap that asked for it, and otherwise once they are parsed, or
+// signal aborts.
+export function wordsOf(message: Message, signal?: AbortSignal): string[] | Promise<string[]> {
+  const markdown = [message.text, message.detail].filter((field) => field !== undefined);
+  const say = (parses: readonly Parse[]) =>
+    messageWords(
+      message,
+      markdown.flatMap((text, index) => blockWords(text, parses[index] ?? { tree: undefined })),
+    );
+  const atHand = markdown.map(parseAtHand);
+  return atHand.every((parse) => parse !== undefined)
+    ? say(atHand)
+    : Promise.all(markdown.map((text, index) => atHand[index] ?? parseMarkdown(text, signal))).then(
+        say,
+      );
+}
+
+// messageWords gives what reading a message aloud says, its text and
+// detail already said as blocks.
+function messageWords(message: Message, said: string[]): string[] {
   const blocks = [
-    ...(message.text === undefined ? [] : blockWords(message.text)),
-    ...(message.detail === undefined ? [] : blockWords(message.detail)),
+    ...said,
     ...(message.asks ?? []).map((ask) => {
       const options = ask.suggestions.map((suggestion) => suggestion.label);
       return `Ask ${ask.number}: ${ask.question}${options.length === 0 ? "" : ` Options: ${options.join(", ")}.`}`;
@@ -91,6 +112,8 @@ let speaking: string | undefined;
 let failed: string | undefined;
 // Each reading's own number, so the end of a stopped one does nothing.
 let reading = 0;
+// What a reading waiting for its words gives up when stopped.
+let waitingForWords: AbortController | undefined;
 const listeners = new Set<() => void>();
 
 function setSpeaking(key: string | undefined, failure?: string): void {
@@ -104,6 +127,8 @@ function setSpeaking(key: string | undefined, failure?: string): void {
 // stopSpeaking stops whatever is being read aloud.
 export function stopSpeaking(): void {
   reading++;
+  waitingForWords?.abort();
+  waitingForWords = undefined;
   if (speaking !== undefined || failed !== undefined) {
     setSpeaking(undefined);
   }
@@ -112,44 +137,59 @@ export function stopSpeaking(): void {
   }
 }
 
-// speak reads sentences aloud under key, a sentence at a time, after
-// stopping whatever was being read, in the browser's default voice for the
-// page's language.
-export function speak(key: string, sentences: string[]): void {
+// speak reads the sentences words gives aloud under key, a sentence at a
+// time, after stopping whatever was being read, in the browser's default
+// voice for the page's language. Given sentences still to come, it reads as
+// speaking, so Stop is offered, while it waits for them, and a stop gives up
+// waiting through the signal words was given.
+export function speak(
+  key: string,
+  words: (signal: AbortSignal) => string[] | Promise<string[]>,
+): void {
   stopSpeaking();
-  if (sentences.length === 0) {
+  const waiting = new AbortController();
+  const sentences = words(waiting.signal);
+  if (Array.isArray(sentences) && sentences.length === 0) {
     return;
   }
   const own = reading;
   const language = document.documentElement.lang;
-  let next = 0;
-  const say = () => {
-    if (own !== reading) {
-      return;
-    }
-    const sentence = sentences[next++];
-    if (sentence === undefined) {
-      setSpeaking(undefined);
-      return;
-    }
-    const utterance = new SpeechSynthesisUtterance(sentence);
-    if (language !== "") {
-      utterance.lang = language;
-    }
-    utterance.onend = say;
-    // An utterance cut off, by a stop or by another, ends quietly; any
-    // other error means the device could not speak it, as one without
-    // voices, which is said once.
-    utterance.onerror = (event) => {
-      if (own === reading) {
-        const quiet = event.error === "interrupted" || event.error === "canceled";
-        setSpeaking(undefined, quiet ? undefined : key);
+  const sayAll = (ready: string[]) => {
+    let next = 0;
+    const say = () => {
+      if (own !== reading) {
+        return;
       }
+      const sentence = ready[next++];
+      if (sentence === undefined) {
+        setSpeaking(undefined);
+        return;
+      }
+      const utterance = new SpeechSynthesisUtterance(sentence);
+      if (language !== "") {
+        utterance.lang = language;
+      }
+      utterance.onend = say;
+      // An utterance cut off, by a stop or by another, ends quietly; any
+      // other error means the device could not speak it, as one without
+      // voices, which is said once.
+      utterance.onerror = (event) => {
+        if (own === reading) {
+          const quiet = event.error === "interrupted" || event.error === "canceled";
+          setSpeaking(undefined, quiet ? undefined : key);
+        }
+      };
+      speechSynthesis.speak(utterance);
     };
-    speechSynthesis.speak(utterance);
+    say();
   };
   setSpeaking(key);
-  say();
+  if (Array.isArray(sentences)) {
+    sayAll(sentences);
+  } else {
+    waitingForWords = waiting;
+    void sentences.then(sayAll);
+  }
 }
 
 const speakingKey = () => speaking;

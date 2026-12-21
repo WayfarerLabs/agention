@@ -4037,6 +4037,18 @@ button.older[aria-disabled="true"] {
   overflow-wrap: anywhere;
 }
 
+/* Long text parsing off the page shows as written only once the parse takes
+   more than a moment, so one that ends quickly never shows its markup. */
+.markdown[aria-busy="true"] {
+  animation: shown-after-a-moment 0s 0.3s backwards;
+}
+
+@keyframes shown-after-a-moment {
+  from {
+    visibility: hidden;
+  }
+}
+
 .markdown > :first-child {
   margin-top: 0;
 }

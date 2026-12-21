@@ -1,12 +1,5 @@
 import { isLinkableUrl } from "@wayfarerlabs/agention-api";
 import type { List, Nodes, Root, RootContent, Table } from "mdast";
-import { fromMarkdown } from "mdast-util-from-markdown";
-import { gfmStrikethroughFromMarkdown } from "mdast-util-gfm-strikethrough";
-import { gfmTableFromMarkdown } from "mdast-util-gfm-table";
-import { gfmTaskListItemFromMarkdown } from "mdast-util-gfm-task-list-item";
-import { gfmStrikethrough } from "micromark-extension-gfm-strikethrough";
-import { gfmTable } from "micromark-extension-gfm-table";
-import { gfmTaskListItem } from "micromark-extension-gfm-task-list-item";
 import {
   type CSSProperties,
   createContext,
@@ -15,12 +8,16 @@ import {
   type MouseEvent,
   type ReactNode,
   useContext,
+  useEffect,
   useMemo,
+  useState,
 } from "react";
 import { ErrorBoundary } from "../boundary.tsx";
 import { plainClick } from "../router.tsx";
 import { CodeBlock } from "./CodeBlock.tsx";
 import { Diagram } from "./Diagram.tsx";
+import { type Parse, parseAtHand, parseMarkdown } from "./parse.ts";
+import { maxNesting } from "./parser.ts";
 
 // Agention's Markdown: CommonMark with GitHub's tables, task lists and
 // strikethrough, rendered inert. Nothing in the text can run, load or style
@@ -32,47 +29,16 @@ import { Diagram } from "./Diagram.tsx";
 // answer. Bare URLs stay text, since GFM's autolink literals are not enabled,
 // and so do footnotes, which would generate links and ids.
 //
-// Nor can the text take the page down. A line that opens more blocks than
-// maxNesting is shown as text without being parsed, since the parser's cost
-// grows faster than such text; the renderer shows anything nested deeper than
-// maxNesting as its text, so no tree exhausts the stack; and a field that
-// fails to render anyway falls back to its text.
-
-export const maxNesting = 32;
+// Nor can the text take the page down. Long text parses off the page's
+// thread, within a time limit, and shows as its text while it parses and if
+// it runs over (parse.ts); a line that opens more blocks than maxNesting is
+// shown as text without being parsed, since the parser's cost grows faster
+// than such text; the renderer shows anything nested deeper than maxNesting
+// as its text, so no tree exhausts the stack; and a field that fails to
+// render anyway falls back to its text.
 
 // Headings in the text sit this many levels below the page's own heading.
 const headingLevelsBelowPage = 2;
-
-export function parseMarkdown(text: string): Root {
-  return fromMarkdown(text, {
-    extensions: [gfmStrikethrough(), gfmTable(), gfmTaskListItem()],
-    mdastExtensions: [
-      gfmStrikethroughFromMarkdown(),
-      gfmTableFromMarkdown(),
-      gfmTaskListItemFromMarkdown(),
-    ],
-  });
-}
-
-// A block quote marker or a list item marker at the start of a line, after
-// the markers before it.
-const blockMarker = /[ \t]*(?:>|[-*+](?=[ \t]|$)|\d{1,9}[.)](?=[ \t]|$))/y;
-
-// opensTooManyBlocks says whether a line of text opens more nested blocks,
-// block quotes and list items in any mix, than maxNesting.
-export function opensTooManyBlocks(text: string): boolean {
-  for (const line of text.split(/\r\n|\r|\n/)) {
-    let opened = 0;
-    blockMarker.lastIndex = 0;
-    while (blockMarker.exec(line) !== null) {
-      opened++;
-      if (opened > maxNesting) {
-        return true;
-      }
-    }
-  }
-  return false;
-}
 
 // liveUrl returns the parsed URL a link goes to, or undefined when the URL is
 // shown as text. The link's href is the parsed URL, so what the browser
@@ -438,29 +404,56 @@ function renderNode(node: RootContent, context: Context, key: number): ReactNode
   }
 }
 
-// AsText shows Markdown as the text it is, keeping its line breaks.
-function AsText({ text }: { text: string }) {
+// AsText shows Markdown as the text it is, keeping its line breaks. While
+// the text parses, it is busy, and its text shows only once the parse takes
+// more than a moment (styles.css), so a quick one never shows the markup.
+function AsText({ text, parsing = false }: { text: string; parsing?: boolean }) {
   return (
-    <div className="markdown">
+    <div className="markdown" aria-busy={parsing || undefined}>
       <p className="plain">{text}</p>
     </div>
   );
 }
 
-function Rendered({ text }: { text: string }) {
-  const content = useMemo(() => {
-    if (opensTooManyBlocks(text)) {
-      return undefined;
+// useParse gives a text's parse: at once where it is at hand, and otherwise
+// once the worker has parsed it, undefined until then. A field that goes
+// stops waiting, so a parse nobody waits for is dropped.
+function useParse(text: string): Parse | undefined {
+  const atHand = useMemo(() => parseAtHand(text), [text]);
+  const [parsed, setParsed] = useState<{ text: string; parse: Parse }>();
+  useEffect(() => {
+    if (atHand !== undefined) {
+      return;
     }
-    const tree = parseMarkdown(text);
-    return renderChildren(tree.children, {
-      definitions: collectDefinitions(tree),
-      depth: 0,
-      inline: false,
-      inLink: false,
-      tight: false,
+    const waiting = new AbortController();
+    void parseMarkdown(text, waiting.signal).then((parse) => {
+      if (!waiting.signal.aborted) {
+        setParsed({ text, parse });
+      }
     });
-  }, [text]);
+    return () => waiting.abort();
+  }, [text, atHand]);
+  return atHand ?? (parsed?.text === text ? parsed.parse : undefined);
+}
+
+function Rendered({ text }: { text: string }) {
+  const parse = useParse(text);
+  const content = useMemo(
+    () =>
+      parse?.tree === undefined
+        ? undefined
+        : renderChildren(parse.tree.children, {
+            definitions: collectDefinitions(parse.tree),
+            depth: 0,
+            inline: false,
+            inLink: false,
+            tight: false,
+          }),
+    [parse],
+  );
+  if (parse === undefined) {
+    return <AsText text={text} parsing />;
+  }
   return content === undefined ? <AsText text={text} /> : <div className="markdown">{content}</div>;
 }
 

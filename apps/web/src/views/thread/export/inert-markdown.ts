@@ -9,17 +9,16 @@ import {
   collectDefinitions,
   fallbackText,
   liveUrl,
-  maxNesting,
-  opensTooManyBlocks,
-  parseMarkdown,
   plainText,
 } from "../../../markdown/Markdown.tsx";
+import { parseMarkdown } from "../../../markdown/parse.ts";
+import { maxNesting } from "../../../markdown/parser.ts";
 
 // A message's own Markdown as an exported file holds it: as inert in any
 // viewer as the web UI renders it (Markdown.tsx), so nothing a message says
-// runs, loads, or reshapes the file around it. It is parsed with the web UI's
-// own parser, its tree changed as the renderer treats each node, and written
-// out again:
+// runs, loads, or reshapes the file around it. It is parsed as the web UI
+// parses it, long text off the page (parse.ts), its tree changed as the
+// renderer treats each node, and written out again:
 //
 // - raw HTML is text;
 // - an image never loads: it is a link to its URL, labelled with its alt
@@ -39,10 +38,11 @@ import {
 //   comment.
 //
 // Writing a tree closes every block it opens, so the result never runs on
-// into what follows it. Text that opens more blocks than the renderer parses
-// is kept whole in a code block, as the renderer shows it as text. The rest
-// of the export is written as a tree too (thread-markdown.ts), under the same
-// rules (writeMarkdown), so its plain text is escaped as a message's is.
+// into what follows it. Text the renderer shows as its text, one that opens
+// more blocks than it parses or whose parse runs over its time, is kept whole
+// in a code block. The rest of the export is written as a tree too
+// (thread-markdown.ts), under the same rules (writeMarkdown), so its plain
+// text is escaped as a message's is.
 
 // How many levels below its own a message's heading sits: under the file's
 // title, a message's heading, and the headings of its parts.
@@ -236,16 +236,18 @@ function inertNode(node: Nodes, context: Inert): Nodes[] {
 
 // inertBlocks gives a message's text or detail as an exported file holds it,
 // its links to its own files (files) going where the attachments' archive
-// puts them, at their relative URLs (href). Text that opens more blocks than
-// the renderer parses is a code block of it whole.
-export function inertBlocks(
+// puts them, at their relative URLs (href). Text the renderer shows as its
+// text is a code block of it whole. Once signal aborts, it waits for no
+// parse.
+export async function inertBlocks(
   markdown: string,
   files: readonly { file: AttachmentRead; href: string }[],
-): RootContent[] {
-  if (opensTooManyBlocks(markdown)) {
+  signal?: AbortSignal,
+): Promise<RootContent[]> {
+  const { tree } = await parseMarkdown(markdown, signal);
+  if (tree === undefined) {
     return [{ type: "code", lang: null, value: markdown.replace(/\r\n?/g, "\n") }];
   }
-  const tree = parseMarkdown(markdown);
   return inertNodes(tree.children, "root", {
     definitions: collectDefinitions(tree),
     flow: true,
