@@ -84,8 +84,9 @@ index of those docs.
 - Unit tests, with CI's selection: `npm run --workspaces test`, every workspace's Vitest suite,
   which CI runs whole; `npm run -w <workspace> test` for one
 - Build and packaging: `npm run -w apps/server build` (the web UI, then the server's bundle) and
-  `npm run -w apps/bridge build` (`CONTRIBUTING.md` "Building"); the "Build" gate packs, installs
-  and runs each package, and `scripts/check.sh --packages DIR` keeps the tarballs it checked
+  `npm run -w apps/bridge build` and `npm run -w apps/cli build` (`CONTRIBUTING.md` "Building"); the
+  "Build" gate packs, installs and runs each package, and `scripts/check.sh --packages DIR` keeps
+  the tarballs it checked
 - Security and dependency checks: `npm audit signatures` in the "Dependency integrity" gate, and for
   each released bridge in the "Agent compatibility" gate, and `npm audit --audit-level=high` in the
   "Vulnerabilities" gate of `scripts/check.sh`
@@ -112,28 +113,30 @@ index of those docs.
 
 - Trust model, security checklist, and invariants reviewers check clause by clause: `SECURITY.md`
   "Security model", with "Voice", "Notifications", "API keys", "Audit log", "Attachments", "Drafts",
-  "Private files" and "The agent bridge"; the project checks A1 to A23 in
-  `docs/review-checklist.md`; the deliberate limits in ADR 0001 "Not doing"
+  "Private files", "The agent bridge", and "The command line client"; the project checks A1 to A23
+  in `docs/review-checklist.md`; the deliberate limits in ADR 0001 "Not doing"
 - Collateral to keep in sync: docs `README.md`, `CONTRIBUTING.md`, `SECURITY.md`,
   `docs/architecture.md`, `docs/operator-guide.md`, `docs/web-ui.md`, `docs/operator-api.md`,
   `docs/tunnel.md`, `docs/adrs/`, `docs/review-checklist.md`, `docs/live-testing.md`, this file, and
-  `.github/pull_request_template.md`, the published packages' pages on npm, `apps/server/README.md`
-  and `apps/bridge/README.md`, and the screenshots of the web UI in `docs/images/`, which the README
-  shows and the server package's page loads from `main` by name, retaken under the same names by
-  `scripts/generate-screenshots.sh` when the views they show change; sample config none (the
-  operator guide's systemd unit and launchd plist are its examples); CLI help and completions: the
-  usage text in `apps/server/src/cli.ts` and `apps/bridge/src/cli.ts`, and no completions; product
-  guidance: the usage skill in `apps/agent-plugin/skills/`, the plugin definition
-  `apps/agent-plugin/plugin.json` and their generated outputs, the tool and field descriptions
-  agents read, in `apps/bridge/src/tools.ts` and the `packages/api` schemas, and the operation
-  summaries and field descriptions clients read in the generated `docs/api/openapi.json`
+  `.github/pull_request_template.md`, the published packages' pages on npm, `apps/server/README.md`,
+  `apps/bridge/README.md`, and `apps/cli/README.md`, and the screenshots of the web UI in
+  `docs/images/`, which the README shows and the server package's page loads from `main` by name,
+  retaken under the same names by `scripts/generate-screenshots.sh` when the views they show change;
+  sample config none (the operator guide's systemd unit and launchd plist are its examples); CLI
+  help and completions: the usage text in `apps/server/src/cli.ts`, `apps/bridge/src/cli.ts`, and
+  `apps/cli/src/`, and no completions; product guidance: the usage skill in
+  `apps/agent-plugin/skills/`, the plugin definition `apps/agent-plugin/plugin.json` and their
+  generated outputs, the tool and field descriptions agents read, in `apps/bridge/src/tools.ts` and
+  the `packages/api` schemas, and the operation summaries and field descriptions clients read in the
+  generated `docs/api/openapi.json`
 - Command or API reference: `agention --help` and each command's `--help`, with
-  `docs/operator-guide.md` "Commands" and "Running the server"; `agention-mcp --help`; the API's
-  request and response schemas in `packages/api` (`docs/architecture.md` "API contract") and the
-  bridge's tool schemas, generated from them (`docs/architecture.md` "Agent bridge"); the OpenAPI
-  document of the general API, `docs/api/openapi.json`, and the page rendered from it, which
-  `agention serve --api-docs` serves at `/docs/api/` (`docs/architecture.md` "API documentation";
-  `docs/operator-api.md` "Reference")
+  `docs/operator-guide.md` "Commands" and "Running the server"; `agention-mcp --help`;
+  `agention-cli --help` and each command's `--help`, with `docs/operator-api.md` "The command line
+  client"; the API's request and response schemas in `packages/api` (`docs/architecture.md` "API
+  contract") and the bridge's tool schemas, generated from them (`docs/architecture.md` "Agent
+  bridge"); the OpenAPI document of the general API, `docs/api/openapi.json`, and the page rendered
+  from it, which `agention serve --api-docs` serves at `/docs/api/` (`docs/architecture.md` "API
+  documentation"; `docs/operator-api.md` "Reference")
 
 ## Testing
 
@@ -148,10 +151,11 @@ index of those docs.
   `apps/server/src/auth/test-authenticator.ts`, a software passkey authenticator; the bridge's
   harness, `apps/bridge/src/test-harness.ts`, which adds to the server
   `packages/client/src/test-server.ts` runs in process over TLS bridges in process or as processes,
-  released bundles among them (`docs/architecture.md` "Agent bridge"); the browser tests in
-  `apps/web/e2e/`, which drive the built server in Chromium with virtual authenticators and
-  Chromium's fake microphone (`docs/architecture.md` "Web UI"; `CONTRIBUTING.md` "Working on one
-  component", which says how they reach it); the local stub transcription provider,
+  released bundles among them (`docs/architecture.md` "Agent bridge"); the command line client's,
+  `apps/cli/src/test-harness.ts`, over the same server; the browser tests in `apps/web/e2e/`, which
+  drive the built server in Chromium with virtual authenticators and Chromium's fake microphone
+  (`docs/architecture.md` "Web UI"; `CONTRIBUTING.md` "Working on one component", which says how
+  they reach it); the local stub transcription provider,
   `apps/server/src/transcription/test-provider.ts`, which the server's and the browser tests share;
   and `scripts/check-sdd.test.sh`
 - Test environment setup and snapshot commands: disposable state only (temporary data directories,

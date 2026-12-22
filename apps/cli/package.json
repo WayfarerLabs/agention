@@ -1,0 +1,37 @@
+{
+  "name": "@wayfarerlabs/agention-cli",
+  "version": "0.12.0",
+  "description": "The Agention command line client: read, wait for, and answer your agents' threads from a script or a terminal.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/WayfarerLabs/agention.git",
+    "directory": "apps/cli"
+  },
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "bin": {
+    "agention-cli": "dist/agention-cli.js"
+  },
+  "files": [
+    "dist"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "node build.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@wayfarerlabs/agention": "*",
+    "@wayfarerlabs/agention-api": "*",
+    "@wayfarerlabs/agention-build": "*",
+    "@wayfarerlabs/agention-client": "*",
+    "@wayfarerlabs/agention-private-files": "*",
+    "zod": "4.6.7"
+  }
+}

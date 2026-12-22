@@ -21,6 +21,11 @@
         },
         {
           "type": "json",
+          "path": "apps/cli/package.json",
+          "jsonpath": "$.version"
+        },
+        {
+          "type": "json",
           "path": "package-lock.json",
           "jsonpath": "$.packages['apps/server'].version"
         },
@@ -28,6 +33,11 @@
           "type": "json",
           "path": "package-lock.json",
           "jsonpath": "$.packages['apps/bridge'].version"
+        },
+        {
+          "type": "json",
+          "path": "package-lock.json",
+          "jsonpath": "$.packages['apps/cli'].version"
         },
         {
           "type": "json",

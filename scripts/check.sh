@@ -247,9 +247,11 @@ if [[ $mode != fast ]]; then
     # The server's build runs the web UI's build first and ships it.
     npm run --silent --workspace apps/server build
     npm run --silent --workspace apps/bridge build
+    npm run --silent --workspace apps/cli build
     check_package apps/server agention version
     check_server_serves
     check_package apps/bridge agention-mcp --version
+    check_package apps/cli agention-cli --version
 
     if [[ $mode == all ]]; then
         step "Browser"

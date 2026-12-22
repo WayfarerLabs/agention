@@ -40,6 +40,9 @@ export class TestServer {
   // before the answer goes out, which waits for it.
   afterAnswer: ((request: Request) => void | Promise<void>) | undefined;
   #listening: Listening | undefined;
+  #listen: (port: number) => Promise<Listening> = () => {
+    throw new Error("the server has not started");
+  };
   #origin = "";
 
   constructor(options: { otherThreads?: number } = {}) {
@@ -76,12 +79,14 @@ export class TestServer {
       await this.afterAnswer?.(c.req.raw);
       return response;
     });
-    this.#listening = await listen(
-      front,
-      { host: "127.0.0.1", port: 0 },
-      { cert: Buffer.from(tls.cert), key: Buffer.from(tls.key) },
-      () => securityHeaderValues(this.#origin),
-    );
+    this.#listen = (port) =>
+      listen(
+        front,
+        { host: "127.0.0.1", port },
+        { cert: Buffer.from(tls.cert), key: Buffer.from(tls.key) },
+        () => securityHeaderValues(this.#origin),
+      );
+    this.#listening = await this.#listen(0);
     this.#origin = options.origin ?? `https://localhost:${this.#listening.address.port}`;
     app = createApp({
       store: this.server.fixture.store,
@@ -105,6 +110,17 @@ export class TestServer {
   // The port the server listens on, on 127.0.0.1.
   get port(): number {
     return this.#listening?.address.port ?? 0;
+  }
+
+  // stop closes the listener once what it is answering ends, as when the
+  // server stops, keeping its store.
+  async stop(): Promise<void> {
+    await this.#listening?.close();
+  }
+
+  // resume listens at the same port again.
+  async resume(): Promise<void> {
+    this.#listening = await this.#listen(this.port);
   }
 
   async close(): Promise<void> {

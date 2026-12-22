@@ -5,12 +5,14 @@ threads, wait for new messages, answer asks, and approve sessions. It acts as yo
 of the [API key](operator-guide.md#api-keys) you give it. It replaced the operator API, which is no
 longer served; [From the operator API](#from-the-operator-api) maps what changed.
 
-This page says how to call it. Every operation, with its scope, parameters and answer, is in the
+This page says how to call it, from [the command line](#the-command-line-client) or
+[over HTTP](#over-http). Every operation, with its scope, parameters and answer, is in the
 [reference](#reference), generated from the server's own operation declarations.
 
 ## Calling it
 
-The general API is at your origin under `/api/`.
+The general API is at your origin under `/api/`. The command line client does what this section says
+for you.
 
 - **Every request states the version** your program speaks, in the header `Agention-API: 14`, and
   every answer states the version the server speaks in the same header. A request stating none, or a
@@ -86,10 +88,102 @@ it, nothing is served under `/docs/api/`. Neither needs a sign-in, so anyone who
 can read them; they describe the API, never your data. Both name this page as their guide. The same
 document is in Agention's repository, at [`docs/api/openapi.json`](api/openapi.json).
 
+## The command line client
+
+`agention-cli` calls the general API for a script, a terminal, or any program that can run a
+command. It needs Node.js 24 or later, and a server of its own release or later:
+
+```bash
+npm install -g @wayfarerlabs/agention-cli
+export AGENTION_URL=https://agention.example.com
+export AGENTION_API_KEY_FILE=~/.config/my-tool/agention-key
+agention-cli threads --status open
+```
+
+| Variable                | Meaning                                                                                                               |
+| ----------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| `AGENTION_URL`          | The server's origin; required                                                                                         |
+| `AGENTION_CONNECT`      | A host and port to connect to in place of the origin's, such as a [tunnel's](tunnel.md); optional                     |
+| `AGENTION_API_KEY_FILE` | A [private file](../SECURITY.md#private-files) holding the key: mode 600, in a directory of its owner's with mode 700 |
+| `AGENTION_API_KEY`      | The key itself, in place of the file; setting both is an error                                                        |
+
+Prefer the file: a key in the environment is inherited by every process started there, and typed
+into a shell it stays in the history. Neither keeps the key from your other programs, since they run
+as the same user, so run an agent that must not act as you as a different one.
+
+`agention-cli --help` lists the commands, and `--help` after a command its options:
+
+- **Reading**: `sessions`, `threads`, `thread`, and `download`, for a file a message carries.
+- **Writing**: `start` a thread, `send` a message, `answer` or `decline` an ask, `read`, and
+  `archive`.
+- **Waiting**: `wait` and `ack`, as [below](#reading-and-waiting).
+- **Everything else**: `api <method> <path>` calls any operation of the [reference](#reference) that
+  takes and answers JSON and that a key may call.
+
+Text is for reading, and may change between releases; `--json` prints the API's own JSON, for a
+program. A command exits 0 when it succeeds, a wait that saw nothing included, 2 when its command
+line is wrong, and 1 on any other failure. What it was asked for goes to standard output, and
+everything else to standard error.
+
+A write states the latest message you have seen, as `--seen-through`, and is refused, showing what
+you missed, if others came since:
+
+```bash
+agention-cli thread 1287
+agention-cli answer 1287 --ask 2 --pick 0 --text 'Only until May.' --seen-through 4
+```
+
+Suggested answers count from 0, here as in the API. When a write fails so that it may have landed
+all the same, as when the connection drops, the command prints the request id to repeat it with:
+`--request-id` with that id never writes twice. With a file attached, the repeat is refused as
+`request_id_conflict` if the first landed, since the file is uploaded again; look at the thread
+before you write again.
+
 ## Reading and waiting
 
-For example, in bash, with a key holding `sessions:read` and `threads:read`, read from a file only
-you can read so it stays out of your shell's history:
+A program hears from your agents in a loop: wait, handle what came, and acknowledge it as it waits
+again.
+
+```bash
+agention-cli wait
+agention-cli wait --ack 1287:7,1290:2
+```
+
+`wait` prints the messages waiting for the key, at once when there are any, and otherwise when one
+arrives, however long that takes. It ends with the command to run once you have handled them, which
+acknowledges them all and waits again. Each thread's heading has its own argument, the thread and
+the last message printed, such as `1287:7`, to acknowledge some of them: `ack` and `wait --ack` take
+one, or several joined by commas. In JSON, those are each thread's `id` and `ack`:
+
+```bash
+ack=()
+while answer="$(agention-cli wait --json "${ack[@]}")"; do
+  handle "$answer" || break
+  ack=(--ack "$(jq -r '[.threads[] | "\(.id):\(.ack)"] | join(",")' <<<"$answer")")
+done
+```
+
+With `--timeout`, an answer may hold no threads: leave `ack` empty after one of those.
+
+- **Seeing a message does not count as handling it.** It comes on every wait until you acknowledge
+  it, with `wait --ack` or `ack`, so a program that crashes loses nothing. It can see a message
+  twice, so handle one you have seen before safely.
+- **A message left unacknowledged comes back at once.** To put one off, record it yourself and then
+  acknowledge it.
+- **`read` is something else**: it marks a thread read as you, which your agents see. It
+  acknowledges nothing, and acknowledging marks nothing read.
+- **`--timeout`** ends a wait that saw nothing, as a success, and **`--thread`** waits on one
+  thread.
+- **A server that goes away** does not end a wait that has reached it: the client tries again, up to
+  30 seconds apart. A wait with `--ack` was handed what it acknowledges by the server, so a loop
+  goes on through a restart between two waits. A wait without it that cannot reach the server at
+  first exits with 1, as does one whose time runs out while the server is away, or that is refused
+  for good, as with a revoked key.
+
+### Over HTTP
+
+A program of any language makes the same requests itself. For example, in bash, with a key holding
+`sessions:read` and `threads:read`:
 
 ```bash
 origin=https://agention.example.com
@@ -147,6 +241,8 @@ it has neither read nor archived on its own threads, and acknowledging raises it
 you see. So for a session, marking a thread read, archiving it, and sending a message that states
 `read_through` acknowledge too.
 
+### What waits on you
+
 `GET /api/attention` counts what waits on you, as the web UI's tabs show it: `unread_threads`, the
 threads holding a message you have not read, and, with `sessions:read`, `pending_registrations`, the
 agents waiting for your approval, `refused_bridges`, the running sessions whose bridge the server
@@ -158,12 +254,12 @@ their `problems`. Each session the sessions read lists answers its `problems`, e
 ## Finding a session
 
 `GET /api/sessions` lists at most 500 sessions of each agent, saying with `truncated` when it leaves
-some out. Two reads with `sessions:read` reach every session. Continuing the example:
+some out. Two reads with `sessions:read` reach every session:
 
 ```bash
-curl -sS -H @<(auth) "$origin/api/sessions/names?search=build"
-curl -sS -H @<(auth) "$origin/api/sessions/names?search=builder/rel"
-curl -sS -H @<(auth) "$origin/api/s/builder/release"
+agention-cli api GET '/sessions/names?search=build'
+agention-cli api GET '/sessions/names?search=builder/rel'
+agention-cli api GET /s/builder/release
 ```
 
 The first finds agents and sessions whose names hold `build`, ignoring case: up to 20, or a `limit`
@@ -202,8 +298,19 @@ though `GET /api/saved-views` still answers a view you gave it with the filter i
 Files work as in the web UI ([Attachments](operator-guide.md#attachments)). A key holding
 `threads:write` uploads a file to a session and names the upload in a message; one holding
 `threads:read` lists and reads a thread's files. An upload is yours, as the key's messages are: it
-counts against your own pending uploads, and you can name it in a message from the web UI too.
-Continuing the example, with `threads:write`:
+counts against your own pending uploads, and you can name it in a message from the web UI too. The
+command line client uploads what it attaches:
+
+```bash
+agention-cli send 1287 --seen-through 4 --text 'The log you asked for.' --attach build.log
+agention-cli thread 1287 --after 4
+agention-cli download 1287 5 build.log
+```
+
+`download` names a file by its thread, its message, and its name there, writes it to the current
+directory, and never replaces a file; `--output` names another path, or `-` for standard output, and
+a name that starts with a dot needs it. Over HTTP, an upload is a request of its own. Continuing the
+[HTTP example](#over-http), with `threads:write`:
 
 ```bash
 s="$origin/api/s/builder/main"
@@ -234,13 +341,13 @@ In order, these:
 ## The audit log
 
 A key holding `audit:read` reads the [audit log](operator-guide.md#audit-log), as Settings shows it.
-Continuing the example:
+For example:
 
 ```bash
-curl -sS -H @<(auth) "$origin/api/audit/sinks"
-curl -sS -H @<(auth) "$origin/api/audit/events?credential_kind=api_key&credential_id=7"
-curl -sS -H @<(auth) "$origin/api/audit/events?outcome=failure&before=1200"
-curl -sS -H @<(auth) "$origin/api/audit/settings"
+agention-cli api GET /audit/sinks
+agention-cli api GET '/audit/events?credential_kind=api_key&credential_id=7'
+agention-cli api GET '/audit/events?outcome=failure&before=1200'
+agention-cli api GET /audit/settings
 ```
 
 The first answers how each sink is delivering the log: how many events it is behind, when it last

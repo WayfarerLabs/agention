@@ -53,7 +53,8 @@ export interface ApiRequest {
   method: "GET" | "POST";
   // The path below /api.
   path: string;
-  query?: Record<string, string | number | boolean | undefined>;
+  // A list repeats the parameter, once for each value.
+  query?: Record<string, string | number | boolean | readonly string[] | undefined>;
   body?: unknown;
   // How long the server may wait before answering, in milliseconds.
   wait?: number;
@@ -350,8 +351,10 @@ export class GeneralApi {
   #url(path: string, query: ApiRequest["query"]): URL {
     const url = new URL(`/api${path}`, this.origin);
     for (const [name, value] of Object.entries(query ?? {})) {
-      if (value !== undefined) {
-        url.searchParams.set(name, String(value));
+      for (const each of Array.isArray(value) ? value : [value]) {
+        if (each !== undefined) {
+          url.searchParams.append(name, String(each));
+        }
       }
     }
     return url;

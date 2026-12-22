@@ -56,6 +56,8 @@ Every command takes `--help`.
 
 - [`@wayfarerlabs/agention-mcp`](https://www.npmjs.com/package/@wayfarerlabs/agention-mcp): the
   agent bridge, which agents reach the server through.
+- [`@wayfarerlabs/agention-cli`](https://www.npmjs.com/package/@wayfarerlabs/agention-cli): the
+  command line client, which scripts reach the server with.
 - [Security](https://github.com/WayfarerLabs/agention/blob/main/SECURITY.md): the security model,
   and how to report a vulnerability.
 

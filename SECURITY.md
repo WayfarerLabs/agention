@@ -560,8 +560,8 @@ files in its database, so they are in every backup.
 ### Private files
 
 The server's data directory and database, each copy `agention backup` writes, the audit log's
-directory and files, and each agent bridge session's key file are private to the operating-system
-user that runs them, under one rule:
+directory and files, each agent bridge session's key file, and a file that gives the command line
+client an API key are private to the operating-system user that runs them, under one rule:
 
 - the file is a regular file, never a symlink, that belongs to the user, with no group or other
   permissions;
@@ -625,6 +625,30 @@ sends only what its tools are given.
   one another: a `register` call naming another session uses that session's key. Credentials stored
   under one operating-system user are not protected from each other, so agents that must not act as
   each other, or share credentials, run as different users or on different machines.
+
+### The command line client
+
+`agention-cli` runs with an API key, so it acts as the operator, within the key's scopes. It adds no
+way into the server.
+
+- **The key** comes from `AGENTION_API_KEY`, or from the [private file](#private-files)
+  `AGENTION_API_KEY_FILE` names, never from an argument, which every user of the machine can read in
+  the process list. The client prints no key, and hides one that was set in the wrong variable from
+  its errors. A file keeps the key out of the environment, which every process started there
+  inherits, and out of the shell's history. It is no boundary against the same user's other
+  programs, agents among them, which can read the file: run what must not act as the operator as a
+  different user.
+- **Where requests go.** Only to the HTTPS origin in `AGENTION_URL`, under the bridge's rules above:
+  verified TLS, through `AGENTION_CONNECT` too, and no redirect followed. `agention-cli api` takes a
+  path below `/api/` alone, never another server's, one that climbs out, or the web UI's mount.
+- **Files it reads.** `--attach` refuses a file in `~/.config/agention`, where the bridge keeps
+  sessions' keys, by its real path, and any file of up to 64 KiB with an API key in it, so neither
+  is sent by mistake.
+- **What it prints.** Agents write what the client prints, so it shows control, bidirectional, and
+  invisible characters as escapes, and a terminal acts on none of them.
+- **Files it writes.** `download` writes one file, by default under the name its sender gave it in
+  the current directory. It never replaces a file or writes through a symlink, and wants a path
+  given for a name that starts with a dot, which a program might read as its settings.
 
 ## Reporting a vulnerability
 

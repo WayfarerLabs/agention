@@ -24,6 +24,15 @@ disagreement is the finding.
   environment variables, each value that breaks its rules, and a key without a base URL, refusing
   the start by naming the variable and never printing the value (`docs/operator-guide.md` "Voice
   from the environment").
+- **Command line client**, `agention-cli`, installed alone from its packed tarball in a directory of
+  its own, with an API key in a private file: every command its `--help` lists, in text and JSON
+  (`docs/operator-api.md` "The command line client"); `wait` blocking until an agent writes,
+  printing the same message again until `ack` or `wait --ack` names it, whatever the operator reads
+  in the web UI meanwhile, and going on across a server restart; an answer shown in the web UI as
+  written by program; a write cut off, by Ctrl-C or a lost connection, printing the request id that
+  repeats it; `--attach` refusing a session's key and the client's own; `download` never replacing a
+  file; hostile text from an agent in a real terminal (`SECURITY.md` "The command line client"); and
+  no key in any output, with one set in the wrong variable too.
 - **Audit log**, on the packed server: `agention serve --audit-stdout --audit-dir DIR` on a loopback
   instance, an API key's writes appearing on standard output and in `DIR/audit.jsonl`, each with the
   key's id and name, the file read by a collector tailing it (Vector, Grafana Alloy or `tail -F`),
