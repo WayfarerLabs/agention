@@ -46,6 +46,7 @@ import { answerThatFits, maxResultBytes, trimMissed } from "./fit.ts";
 import { unknownField, unknownFieldBody } from "./known-fields.ts";
 import type { Session } from "./session.ts";
 import { maxReminderBytes, type StatusReminder } from "./status-reminder.ts";
+import { maxWaitReminderBytes, waitReminder, writeNeedsWait } from "./wait-reminder.ts";
 
 // What the tools act through: the server's API, the session, the home
 // directory the bridge keeps its files under and what reminds the agent to
@@ -96,11 +97,11 @@ export const toolAnnotations: ToolAnnotations = {
 };
 
 // Every tool declares the most its result takes, so Claude Code passes it to
-// the model whole: its JSON, within the cap, and the status reminder that
-// may follow it. How Claude Code measures a result of several blocks against
-// the declaration is not documented, so it counts both.
+// the model whole: its JSON, within the cap, and the wait and status reminders
+// that may follow it. How Claude Code measures a result of several blocks
+// against the declaration is not documented, so it counts them all.
 export const toolMeta = {
-  "anthropic/maxResultSizeChars": maxResultBytes + maxReminderBytes,
+  "anthropic/maxResultSizeChars": maxResultBytes + maxWaitReminderBytes + maxReminderBytes,
 };
 
 // Inputs several tools share, in the API's own bounds.
@@ -165,6 +166,12 @@ export function registerTools(server: McpServer, connection: Connection): void {
     return text === undefined ? [] : [{ type: "text", text }];
   };
 
+  // Whether the last call was a message_wait that ended with nothing. The wait
+  // reminder comes after the first of such a row alone: an agent whose host
+  // cannot run the wait command calls message_wait again and again, and needs
+  // telling once.
+  let waitedInVain = false;
+
   // tool registers one tool. The SDK advertises the input's JSON Schema; the
   // tool parses the arguments itself, so input outside a bound is answered
   // as the server would answer it, and refuses a field it does not know.
@@ -178,6 +185,9 @@ export function registerTools(server: McpServer, connection: Connection): void {
         _meta: toolMeta,
       },
       async (args: unknown, context): Promise<CallToolResult> => {
+        if (toolName !== "message_wait") {
+          waitedInVain = false;
+        }
         const unknown = unknownField(input, args);
         if (unknown !== undefined) {
           return failed(JSON.stringify(unknownFieldBody(unknown)));
@@ -247,18 +257,25 @@ export function registerTools(server: McpServer, connection: Connection): void {
     return api.request(credential, { ...request(sessionPath), signal });
   };
 
+  // withWaitReminder ends an answer with what the agent needs to be woken by
+  // the next message.
+  const withWaitReminder = (answer: unknown): WithContent =>
+    new WithContent(answer, [
+      { type: "text", text: waitReminder(connected().session.waitCommand()) },
+    ]);
+
   // writeInSession makes a write to a thread of the session, in status order,
   // and once it lands records the status it reports, which for a mark is
-  // none.
+  // none. One that leaves the agent something to wait for says how.
   const writeInSession = (
     signal: AbortSignal,
-    report: WriteStatus,
+    report: WriteStatus & { asks?: readonly unknown[] | undefined },
     request: (sessionPath: string) => ApiRequest,
   ): Promise<unknown> =>
     inStatusOrder(async () => {
       const answer = await onSession(signal, request);
       connected().statusReminder.wrote(report);
-      return answer;
+      return writeNeedsWait(report) ? withWaitReminder(answer) : answer;
     });
 
   tool(
@@ -273,7 +290,8 @@ export function registerTools(server: McpServer, connection: Connection): void {
       "because the operator rejected or revoked the session's key or the registration expired " +
       "before approval, register makes a new key and registers it, and replaced says why. " +
       "message says what to do next, including the names to pass when you come back and, " +
-      "once approved, how answers reach you.",
+      "once approved, how answers reach you, with wait_command, the shell command that waits " +
+      "for them.",
     registerInput,
     (input, signal) => connected().session.register(input, signal),
   );
@@ -324,11 +342,13 @@ export function registerTools(server: McpServer, connection: Connection): void {
       "message it replaces, and it withdraws again every ask that message withdrew. " +
       "seen_through is the latest message sequence you have read: if others landed since, the " +
       "message fails as stale and lists what you missed, so read it and decide again. " +
+      "Sending acknowledges nothing: the messages you reply to come back on your waits until " +
+      "you acknowledge them, by the next wait's --ack or with thread_read. " +
       `${linkingText} ${attachingText} ${priorityText} ${writeStatusText} ${requestIdText} ` +
       "Answers with the new message's sequence.",
-    // An agent replies having read all it has seen, which the bridge states
-    // for it as read_through, reading the thread through the new message, so
-    // the tool leaves that out, as it leaves out answers.
+    // A message says nothing of what its agent has handled, since one sent
+    // midway through a task would acknowledge the rest of it, so the tool takes
+    // no read_through.
     messageSendFields
       .omit({ answers: true, read_through: true })
       .extend({ thread_id: threadInput })
@@ -339,7 +359,7 @@ export function registerTools(server: McpServer, connection: Connection): void {
       writeInSession(signal, body, () => ({
         method: "POST",
         path: `${threadPath(id)}/messages`,
-        body: { ...body, read_through: body.seen_through },
+        body,
       })),
   );
 
@@ -449,9 +469,9 @@ export function registerTools(server: McpServer, connection: Connection): void {
 
   tool(
     "thread_read",
-    "Mark one of this session's threads read through a message, without sending one, so the " +
-      "operator sees how far you have read. A message of your own reads through itself. The " +
-      "operator's read_through moves only as they read the thread or act on it. " +
+    "Mark one of this session's threads read through a message, which acknowledges it: only once " +
+      "all it asks is done, or what remains is written where a new conversation would find it. " +
+      "The operator's read_through moves only as they read the thread or act on it. " +
       `${marksWorkingText} Answers with the thread's participants, each with its role and the ` +
       "seq it has read through.",
     markInput.extend({ thread_id: threadInput }),
@@ -482,18 +502,20 @@ export function registerTools(server: McpServer, connection: Connection): void {
   tool(
     "message_wait",
     "Check for messages you have not read in this session's threads, waiting up to " +
-      "wait_seconds for one, and answer with those threads, oldest activity first, and since. " +
-      "With wait_seconds 0, the default, it answers at once, which is how you check for " +
-      "answers as you work, carrying on with other work. Once that work is done, wait longer " +
-      "while you have open asks or unread messages, or have a waiter of your own, such as a " +
-      "subagent, do the waiting. Pass since back to check only for messages newer than this " +
-      "answer covered, so a thread you leave unread does not come back. Answers at once if " +
-      "there is something to report, else when a message lands or wait_seconds pass, and " +
+      "wait_seconds for one, and answer with those threads, the one whose latest unread " +
+      "message is oldest first, and since. With wait_seconds 0, the default, it answers at " +
+      "once, which is how you check for answers as you work, carrying on with other work. The" +
+      " waiting itself is for register's wait_command, running in the background; only where " +
+      "that cannot run or wake you, call this again and again with the longest wait_seconds. " +
+      "A message comes back on every wait until you acknowledge it, once all it asks is done " +
+      "or what remains is written where a new conversation would find it; pass since back " +
+      "only to look past those, to messages newer than this answer covered. Answers at once " +
+      "if there is something to report, else when a message lands or wait_seconds pass, and " +
       "with an error other than invalid_input only once wait_seconds pass. The operator " +
       "reading or archiving writes no message, so it wakes no wait; thread_get shows how far " +
       "the operator has read, which moves as they read the thread or act on it. Summaries " +
-      "carry no Markdown: read a thread with thread_get " +
-      "after its read_through. A result too long to return comes back as a smaller page; " +
+      "carry no Markdown: read a thread with thread_get after its read_through. A result too " +
+      "long to return comes back as a smaller page; " +
       tooLongText,
     z.object({
       since: cursor
@@ -526,7 +548,7 @@ export function registerTools(server: McpServer, connection: Connection): void {
       const call = AbortSignal.any([signal, budget.signal]);
       let nextWait = input.wait_seconds;
       try {
-        return await answerThatFits(input.limit, "threads", (pageSize) => {
+        const answer = await answerThatFits(input.limit, "threads", (pageSize) => {
           const seconds = nextWait;
           nextWait = 0;
           return onSession(call, (path) => ({
@@ -536,6 +558,10 @@ export function registerTools(server: McpServer, connection: Connection): void {
             wait: seconds * 1000,
           }));
         });
+        const nothing = (answer as { threads?: unknown[] }).threads?.length === 0;
+        const remind = nothing && !waitedInVain && connected().statusReminder.state !== "stopped";
+        waitedInVain = nothing;
+        return remind ? withWaitReminder(answer) : answer;
       } catch (error) {
         if (!(error instanceof ApiFailure && error.body.error.code === "invalid_input")) {
           await pause(started + input.wait_seconds * 1000 - performance.now(), signal);
@@ -589,7 +615,7 @@ export function registerTools(server: McpServer, connection: Connection): void {
           body: input,
         }));
         connected().statusReminder.reported(input.note, answer);
-        return answer;
+        return writeNeedsWait(input) ? withWaitReminder(answer) : answer;
       }),
   );
 

@@ -4,7 +4,6 @@ import {
   ensurePrivateDirectory,
   openPrivateFile,
   PrivateFileError,
-  shellQuoted,
 } from "@wayfarerlabs/agention-private-files";
 import {
   createPrivateKey,
@@ -15,6 +14,7 @@ import {
 } from "node:crypto";
 import {
   closeSync,
+  fstatSync,
   fsyncSync,
   linkSync,
   readFileSync,
@@ -24,12 +24,52 @@ import {
   writeSync,
 } from "node:fs";
 import path from "node:path";
-import { BridgeError, operatorProblem, settingProblem } from "./errors.ts";
-import type { SessionNames } from "./session.ts";
+import { ClientError, detailOf } from "./errors.ts";
 
 const keyName = "key.pem";
 
-// A session's key: the Ed25519 private key the bridge signs with, and the raw
+// The largest file read for a key, in bytes, well past any Ed25519 key's PEM.
+const largestKeyFile = 4096;
+
+// An agent and session by name.
+export interface SessionNames {
+  agent: string;
+  session: string;
+}
+
+// Why a session's key file cannot be used, each about the path the failure
+// carries:
+export type KeyFileReason =
+  // The names, joined as a path, would put the key outside its directory.
+  | "names"
+  // The home directory, which must exist, is not a directory.
+  | "home"
+  // The key file does not hold an Ed25519 private key.
+  | "not_a_key"
+  // The key file was removed each time another program's was to be read.
+  | "removed"
+  // A file is in the way of the one a new key is written to.
+  | "in_the_way"
+  // The system refused to read or write the key file, for detail.
+  | "unusable";
+
+// KeyFileError says why a session's key file cannot be used, and leaves what
+// to do about it to the program, as ClientError leaves its sentence.
+export class KeyFileError extends Error {
+  override name = "KeyFileError";
+  readonly reason: KeyFileReason;
+  readonly path: string;
+  readonly detail: string;
+
+  constructor(reason: KeyFileReason, at: string, detail = "") {
+    super(`${at}: ${reason}${detail === "" ? "" : ` (${detail})`}`);
+    this.reason = reason;
+    this.path = at;
+    this.detail = detail;
+  }
+}
+
+// A session's key: the Ed25519 private key a program signs with, and the raw
 // public key that names it everywhere.
 export interface SessionKey {
   privateKey: KeyObject;
@@ -42,22 +82,35 @@ export function keyDirectory(home: string): string {
   return path.join(home, ".config", "agention");
 }
 
-// KeyFile is a session's key file, the bridge's only state: an Ed25519
-// private key in PKCS #8 PEM at
+// checkedHome refuses a home directory that no key can be kept under: one that
+// is not absolute, which would depend on where the program runs, or that no
+// file system would take, since the key file's path appears in messages.
+export function checkedHome(home: string): string {
+  if (!path.isAbsolute(home) || Buffer.byteLength(home) > 4096) {
+    throw new ClientError(
+      "setting",
+      "HOME is not an absolute directory of at most 4,096 bytes, under which the bridge keeps " +
+        "the session's key",
+      "set HOME to an absolute directory of at most 4,096 bytes",
+    );
+  }
+  return home;
+}
+
+// KeyFile is a session's key file, which the bridge makes and the command line
+// client only reads: an Ed25519 private key in PKCS #8 PEM at
 // ~/.config/agention/<server>/<agent>/<session>/key.pem, where the server is
 // the origin's host, with its port when not 443, and the names are the ones
-// the session proposed. The path is fixed, so every host that runs the bridge
-// for the session finds the same key whatever environment it passes.
+// the session proposed. The path is fixed, so every program that acts for the
+// session finds the same key.
 //
-// The key file obeys the private-file rule, which every read and write
-// applies again: a refusal under it is a BridgeError that says what to change
-// and keeps the PrivateFileError as its cause. The home directory must exist;
-// only the directories below it are created. The file is read for every use,
-// so bridges sharing a session always sign with the key now on disk. A new key
-// is written to a temporary file in the session directory's real path and
-// then linked or renamed into place there, so the key file is never seen half
-// written. Every operation is synchronous, so no other call in this process
-// runs in the middle of one.
+// The key file obeys the private-file rule, which every read and write applies
+// again, throwing its PrivateFileError as it is; every other failure is a
+// KeyFileError. The home directory must exist; only the directories below it are
+// created. A new key is written to a temporary file in the session directory's
+// real path and then linked or renamed into place there, so the key file is
+// never seen half written. Every operation is synchronous, so no other call in
+// this process runs in the middle of one.
 export class KeyFile {
   readonly #home: string;
   readonly path: string;
@@ -65,12 +118,9 @@ export class KeyFile {
   constructor(home: string, origin: string, names: SessionNames) {
     const parts = [new URL(origin).host, names.agent, names.session];
     // The host and the names have passed checks that admit no separator, but
-    // the key must never land outside the bridge's own directory.
+    // the key must never land outside the keys' own directory.
     if (parts.some((part) => part === "." || part === ".." || part !== path.basename(part))) {
-      throw new BridgeError(
-        `Use another AGENTION_URL or other session names, since ${parts.join("/")} would put ` +
-          "the session's key outside ~/.config/agention.",
-      );
+      throw new KeyFileError("names", parts.join("/"));
     }
     this.#home = home;
     this.path = path.join(keyDirectory(home), ...parts, keyName);
@@ -90,18 +140,19 @@ export class KeyFile {
     if (fd === undefined) {
       return undefined;
     }
-    let pem: string;
+    let pem: string | undefined;
     try {
-      pem = readFileSync(fd, "utf8");
+      if (fstatSync(fd).size <= largestKeyFile) {
+        pem = readFileSync(fd, "utf8");
+      }
+    } catch (error) {
+      throw this.#unusable(error);
     } finally {
       closeSync(fd);
     }
-    const privateKey = parsePrivateKey(pem);
+    const privateKey = pem === undefined ? undefined : parsePrivateKey(pem);
     if (privateKey === undefined) {
-      throw new BridgeError(
-        `Remove ${this.path}, which does not hold an Ed25519 private key in PKCS #8 PEM, and ` +
-          "call register to make a new key.",
-      );
+      throw new KeyFileError("not_a_key", this.path);
     }
     return { privateKey, publicKey: publicKeyOf(privateKey) };
   }
@@ -130,10 +181,7 @@ export class KeyFile {
     // A key was in place, but is gone: another bridge removed it in between.
     // Trying once more covers that.
     if (retried) {
-      throw new BridgeError(
-        `Call register again, since ${this.path} was removed twice while this bridge was ` +
-          "creating it.",
-      );
+      throw new KeyFileError("removed", this.path);
     }
     return this.create(true);
   }
@@ -175,11 +223,7 @@ export class KeyFile {
   // must exist, and returns its real path, where the key file is written.
   #directory(): string {
     if (!this.#homeIsDirectory()) {
-      throw settingProblem(
-        `HOME, ${this.#home}, is not an existing directory, and the bridge creates only the ` +
-          "directories below it",
-        "set HOME to an existing directory",
-      );
+      throw new KeyFileError("home", this.#home);
     }
     try {
       return ensurePrivateDirectory(path.dirname(this.path));
@@ -213,9 +257,7 @@ export class KeyFile {
       throw this.#refusal(error);
     }
     if (fd === undefined) {
-      throw new BridgeError(
-        `Remove ${temporary}, which is in the way of a new key, and call register again.`,
-      );
+      throw new KeyFileError("in_the_way", temporary);
     }
     try {
       writeSync(fd, pem);
@@ -229,81 +271,14 @@ export class KeyFile {
     return temporary;
   }
 
-  // refusal says what to change when the key file or a directory on its path
-  // breaks the private-file rule, and what to check when anything else
-  // fails.
-  #refusal(error: unknown): BridgeError {
-    if (!(error instanceof PrivateFileError)) {
-      return this.#unusable(error);
-    }
-    return refusalOf(error);
+  // refusal tells a path that breaks the private-file rule from any other
+  // failure.
+  #refusal(error: unknown): PrivateFileError | KeyFileError {
+    return error instanceof PrivateFileError ? error : this.#unusable(error);
   }
 
-  #unusable(error: unknown): BridgeError {
-    const code = (error as NodeJS.ErrnoException).code ?? (error as Error).message;
-    return new BridgeError(`Check that this user can read and write ${this.path} (${code}).`);
-  }
-}
-
-// refusalOf says what to change about a path that breaks the private-file
-// rule, so that only this user can read or replace the session's key, and
-// keeps the refusal as its cause. A directory above the bridge's own, such as
-// the home directory, is the operator's to change.
-function refusalOf(error: PrivateFileError): BridgeError {
-  const { reason, path: at, code } = error;
-  const quoted = shellQuoted(at);
-  const cause = { cause: error };
-  switch (reason) {
-    case "unsupported_platform":
-      return new BridgeError(
-        "This system does not report who owns a file, so the bridge cannot keep the session's " +
-          "key private. Only the operator can fix that, so tell them at your terminal that the " +
-          "bridge needs a system that does, such as Linux or macOS. Carry on without Agention.",
-        cause,
-      );
-    case "inaccessible":
-      return new BridgeError(
-        `Check that this user can search every directory down to ${at}, and read and write ` +
-          `the session's key there (${code ?? "unknown error"}).`,
-        cause,
-      );
-    case "not_a_directory":
-      return new BridgeError(
-        `Replace ${at} with a directory, or a symlink to one, since the session's key is kept ` +
-          "below it.",
-        cause,
-      );
-    case "foreign_ancestor":
-      return operatorProblem(
-        `Another user owns ${at}, a directory above the session's key, and could replace the key`,
-        `have an administrator give ${at} to this user or to root`,
-        cause,
-      );
-    case "writable_ancestor":
-      return operatorProblem(
-        `Other users can write to ${at}, a directory above the session's key, and could ` +
-          "replace the key",
-        `run chmod go-w ${quoted}`,
-        cause,
-      );
-    case "directory_not_private":
-      return new BridgeError(
-        `${at} must belong to you, with mode 700, so that only you can reach the session's ` +
-          `key; if it is yours, run chmod 700 ${quoted}.`,
-        cause,
-      );
-    case "not_a_file":
-      return new BridgeError(
-        `Replace ${at} with the session's key file, or remove it and call register to make ` +
-          "a new key, since the bridge never reads a key through a symlink.",
-        cause,
-      );
-    case "file_not_private":
-      return new BridgeError(
-        `${at} must belong to you, with mode 600, so that only you can read the session's ` +
-          `key; if it is yours, run chmod 600 ${quoted}.`,
-        cause,
-      );
+  #unusable(error: unknown): KeyFileError {
+    return new KeyFileError("unusable", this.path, detailOf(error));
   }
 }
 

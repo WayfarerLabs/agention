@@ -4,7 +4,8 @@ Date: 2026-12-22
 
 ## Status
 
-Accepted
+Accepted. Amended by [ADR 0027](0027-agents-wait-with-the-command-line-client.md): the client also
+acts as an agent's session, to wait.
 
 ## Context
 

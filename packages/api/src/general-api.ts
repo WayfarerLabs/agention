@@ -32,7 +32,8 @@ export const generalApi: { readonly version: number; readonly oldest: number } =
 // only as far as they read. Acknowledgments: deliveries and
 // acknowledging them, which a key's wait across sessions is refused for, and a
 // message without read_through raising no read mark but for the asks it
-// answers.
+// answers, and a session's wait going by each thread's latest unread message
+// rather than its latest.
 export const generalApiAddedIn = {
   testMessages: 11,
   otlpSink: 12,

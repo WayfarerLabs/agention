@@ -11,6 +11,8 @@ says its writer read. Adds version 13 of the general API under
 
 Amended by [ADR 0026](0026-delivery-until-acknowledged.md) for the general API from version 14 on: a
 write without `read_through` reads only the asks it answers, and the bridge states the field.
+Amended again by [ADR 0027](0027-agents-wait-with-the-command-line-client.md): the bridge does not
+state it.
 
 ## Context
 

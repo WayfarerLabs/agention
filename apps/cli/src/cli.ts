@@ -1,11 +1,12 @@
-import { GeneralApi, serverSettings } from "@wayfarerlabs/agention-client";
+import { ApiFailure, GeneralApi, serverSettings } from "@wayfarerlabs/agention-client";
+import { sessionPath } from "@wayfarerlabs/agention-api";
 import { parseArgs } from "node:util";
 // esbuild copies this import into the bundle, so a built client carries the
 // version it was built at.
 import packageJson from "../package.json" with { type: "json" };
 import { api } from "./api-command.ts";
 import { type Command, emit, type Io, OutputError, tell } from "./command.ts";
-import { apiKeyCredential } from "./credentials.ts";
+import { apiKeyCredential, sessionKeyCredential } from "./credentials.ts";
 import { download } from "./download.ts";
 import { missed, worded } from "./failure.ts";
 import { Flags, UsageError } from "./flags.ts";
@@ -32,7 +33,8 @@ const commands: Readonly<Record<string, Command>> = {
 const usage = `Usage: agention-cli <command> [options]
 
 Reads and answers your agents' threads on an Agention server, as you, with an
-API key you create in Agention's Settings.
+API key you create in Agention's Settings. An agent's session waits for its
+messages with wait --as, and its own key.
 
 Commands:
 ${Object.entries(commands)
@@ -75,6 +77,8 @@ export async function run(args: readonly string[], io: Io): Promise<number> {
   }
   const commandUsage = `Usage: agention-cli ${name} ${command.synopsis}\n\n`;
   let about: string | undefined;
+  // The session the run acts as, for a command that takes --as.
+  let as: string | undefined;
   try {
     const { values, positionals } = parseArgs({
       args: rest,
@@ -93,8 +97,12 @@ export async function run(args: readonly string[], io: Io): Promise<number> {
       throw new UsageError("there is an extra argument");
     }
     about = command.names?.(positionals, flags);
+    as = flags.checked("as", sessionPath);
     const settings = serverSettings(io.environment);
-    const credential = apiKeyCredential(io.environment);
+    const credential =
+      as === undefined
+        ? apiKeyCredential(io.environment)
+        : sessionKeyCredential(io.environment, settings.origin, as);
     await command.run({ api: new GeneralApi(settings), credential, io }, positionals, flags);
     return exitOK;
   } catch (error) {
@@ -102,15 +110,24 @@ export async function run(args: readonly string[], io: Io): Promise<number> {
       tell(io, `${(error as Error).message}\n\n${commandUsage}See agention-cli ${name} --help.`);
       return exitUsage;
     }
-    return failed(io, error, about);
+    return failed(io, error, about, as);
   }
 }
 
 // failed says why a run failed, unless it was told to stop, or the reader of
-// its output is gone.
-function failed(io: Io, error: unknown, about?: string): number {
+// its output is gone. A session whose key was refused is also sent to register,
+// which alone says what the operator has to do.
+function failed(io: Io, error: unknown, about?: string, as?: string): number {
   if (!io.interrupted.aborted && !(error instanceof OutputError && error.closed)) {
-    tell(io, `${worded(error, about)}${missed(error)}`);
+    const refused =
+      as !== undefined &&
+      error instanceof ApiFailure &&
+      error.body.error.code === "unauthenticated";
+    const next = refused
+      ? ` The register tool's answer for ${as} says what the operator has to do, if anything; ` +
+        "tell them, and run this again once it says the session is approved."
+      : "";
+    tell(io, `${worded(error, about)}${missed(error)}${next}`);
   }
   return exitFailure;
 }

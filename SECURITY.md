@@ -628,8 +628,9 @@ sends only what its tools are given.
 
 ### The command line client
 
-`agention-cli` runs with an API key, so it acts as the operator, within the key's scopes. It adds no
-way into the server.
+`agention-cli` runs with an API key, so it acts as the operator, within the key's scopes, or, as
+`wait --as` alone may, with a session's key, so it acts as that agent's session. It adds no way into
+the server.
 
 - **The key** comes from `AGENTION_API_KEY`, or from the [private file](#private-files)
   `AGENTION_API_KEY_FILE` names, never from an argument, which every user of the machine can read in
@@ -638,6 +639,11 @@ way into the server.
   inherits, and out of the shell's history. It is no boundary against the same user's other
   programs, agents among them, which can read the file: run what must not act as the operator as a
   different user.
+- **A session's key.** `wait --as` reads the key the bridge keeps for the session it names, under
+  the same checks, and signs a token for each request as the bridge does. It then ignores the API
+  key's variables, and a run without `--as` never reads a session's key, so neither ever stands in
+  for the other. It never makes, registers, or replaces a session's key. As with the bridge, the
+  sessions of one operating-system user can act as one another.
 - **Where requests go.** Only to the HTTPS origin in `AGENTION_URL`, under the bridge's rules above:
   verified TLS, through `AGENTION_CONNECT` too, and no redirect followed. `agention-cli api` takes a
   path below `/api/` alone, never another server's, one that climbs out, or the web UI's mount.

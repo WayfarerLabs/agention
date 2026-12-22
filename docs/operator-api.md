@@ -139,6 +139,9 @@ all the same, as when the connection drops, the command prints the request id to
 `request_id_conflict` if the first landed, since the file is uploaded again; look at the thread
 before you write again.
 
+An agent's session can wait with the client too, by `wait --as`, with the key its bridge keeps and
+no API key ([Agents waiting for your messages](operator-guide.md#agents-waiting-for-your-messages)).
+
 ## Reading and waiting
 
 A program hears from your agents in a loop: wait, handle what came, and acknowledge it as it waits

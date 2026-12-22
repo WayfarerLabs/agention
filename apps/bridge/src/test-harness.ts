@@ -4,7 +4,12 @@
 import { Client, InMemoryTransport } from "@modelcontextprotocol/client";
 import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
 import { type PublicKey, publicKey, type UploadResult } from "@wayfarerlabs/agention-api";
-import { type Credential, GeneralApi } from "@wayfarerlabs/agention-client";
+import {
+  type Credential,
+  GeneralApi,
+  KeyFile,
+  sessionCredential,
+} from "@wayfarerlabs/agention-client";
 import { certificate, TestServer } from "@wayfarerlabs/agention-client/test-server";
 import { deliverDueTests } from "@wayfarerlabs/agention/src/store/test-messages.ts";
 import { createPrivateKey, createPublicKey } from "node:crypto";
@@ -13,8 +18,6 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { type BridgeEnvironment, createBridge } from "./bridge.ts";
-import { KeyFile } from "./key-file.ts";
-import { sessionCredential } from "./session-credential.ts";
 
 // The names the bridges propose unless a test says otherwise.
 export const agent = "builder";

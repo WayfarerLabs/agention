@@ -35,11 +35,10 @@ export function settingProblem(problem: string, fix: string): BridgeError {
 // operatorProblem is a problem the operator fixes while the session runs, on
 // the server, the way to it or this machine. problem is a sentence without
 // its period, and fix says what the operator does.
-export function operatorProblem(problem: string, fix: string, options?: ErrorOptions): BridgeError {
+export function operatorProblem(problem: string, fix: string): BridgeError {
   return new BridgeError(
     `${problem}. Only the operator can fix that, so tell them at your terminal to ${fix}. ` +
       "Carry on meanwhile, and try again at natural points.",
-    options,
   );
 }
 

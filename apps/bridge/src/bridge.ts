@@ -1,6 +1,7 @@
 import { McpServer } from "@modelcontextprotocol/server";
 import { StdioServerTransport } from "@modelcontextprotocol/server/stdio";
 import {
+  checkedHome,
   ClientError,
   GeneralApi,
   type ServerEnvironment,
@@ -8,9 +9,8 @@ import {
   type ServerSettings,
 } from "@wayfarerlabs/agention-client";
 import { homedir } from "node:os";
-import path from "node:path";
 import packageJson from "../package.json" with { type: "json" };
-import { bridgeErrorOf, settingProblem } from "./errors.ts";
+import { bridgeErrorOf } from "./errors.ts";
 import { Session, type SessionEnvironment } from "./session.ts";
 import { StatusReminder } from "./status-reminder.ts";
 import { type Connection, registerTools } from "./tools.ts";
@@ -51,19 +51,9 @@ export function createBridge(options: BridgeOptions): McpServer {
 
 function connect(options: BridgeOptions): Connection {
   const { environment, home } = options;
-  // The key file's path appears in messages, so a home no file system would
-  // take is refused before it can make one long.
-  if (home === "" || !path.isAbsolute(home) || Buffer.byteLength(home) > 4096) {
-    return {
-      problem: settingProblem(
-        "HOME is not an absolute directory of at most 4,096 bytes, under which the bridge keeps " +
-          "the session's key",
-        "set HOME to an absolute directory of at most 4,096 bytes",
-      ),
-    };
-  }
   let settings: ServerSettings;
   try {
+    checkedHome(home);
     settings = serverSettings(environment);
   } catch (error) {
     if (error instanceof ClientError) {

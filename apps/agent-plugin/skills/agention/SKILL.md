@@ -33,8 +33,7 @@ your terminal, ask for that through Agention too. Only the operator can tell you
   operator's answers, CI or a review, and you still check Agention; or `stopped`, with an outcome,
   once you stop checking. Your open asks already tell the operator what waits on them, so a session
   working on one thing while an ask on another is open stays `working`. The note names anything else
-  you wait on. Any write to your threads that reports no status marks an idle session `working`, so
-  you report `idle` yourself whenever you start waiting.
+  you wait on.
 - **Thread**: a conversation with the operator about one matter. Each has a number, one across all
   of Agention, written `#123`, which the tools take and answer as `thread_id`; a message is its
   thread's number and its own, `#123.4`. Name threads to the operator by these numbers. Outside
@@ -48,6 +47,14 @@ your terminal, ask for that through Agention too. Only the operator can tell you
   answering takes.
 - **Settled**: a thread whose latest message settles it, saying its matter is over and why. Either
   you or the operator may settle a thread, and any later message, from either, ends it.
+- **What the operator has read**: the audience's `read_through` among `thread_get`'s participants.
+  It moves through messages they have seen on the page, answered an ask of, archived or marked read,
+  and through a reply from the foot of the page. A message past it, even one before their latest
+  reply, may simply not have been seen yet. That is no reason to write again; your open asks already
+  wait on them.
+- **Snoozed**: while the operator's participant entry carries `snoozed_until`, they have set the
+  thread aside until then. Carry on with other work. Any message in the thread, yours included, ends
+  the snooze, so write in it only when you have something new to say, never to bring it back.
 
 ## Follow the bridge
 
@@ -57,12 +64,11 @@ specific than this skill, they decide.
 
 **Register** with `register` at the start of every conversation and do what its answer says. If it
 asks for names, give an `agent` name that stays the same for you and a `session` name that stays the
-same for this line of work. Once registered, report `working` with `session_update`, with a `title`
-for this line of work and the `goal` if the operator gave you one. In a new conversation,
-`thread_list` with `status: "open"` then shows the threads whose asks you left open.
-
-**How answers reach you** is in the `register` answer, which decides how you check, wait and keep
-running in the loop below. Unless it says otherwise, nothing arrives on its own: you check.
+same for this line of work. Once registered, start the wait first: it brings every message you have
+not acknowledged, those of earlier conversations included. Only then ask what to do. Report
+`working` with `session_update`, with a `title` for this line of work and the `goal` if the operator
+gave you one. In a new conversation, `thread_list` with `status: "open"` shows the asks you left
+open.
 
 ## The loop
 
@@ -73,67 +79,62 @@ running in the loop below. Unless it says otherwise, nothing arrives on its own:
 2. **Ask** by giving a message `asks`, whose fields the tool describes. Put several asks in one
    message only when they belong together, since revising one replaces the message and asks them all
    again under new numbers.
-3. **Check** for answers with `message_wait` at natural points in your work. Check for yourself what
-   you can see, too, such as the state of the pull request an ask is about, and withdraw an ask the
-   world has made unneeded.
-4. **Read** each thread it returns with `thread_get` after its `read_through`, act on the answers,
-   and mark what you have handled with `thread_read`. An answer's `text` beside its picks is the
-   operator's notes and part of the answer, as binding as the pick. An answer that reports something
-   you can check, such as "Merged", check before you rely on it, and say in the thread when it does
-   not hold. When someone else settles a thread of yours, stop work on its matter and archive it;
-   reply only if a reply is needed, since a reply ends Settled. When someone writes in a thread you
-   settled, act on it, and settle it again only if its matter is still over. The audience's
-   `read_through` among `thread_get`'s participants is how far the operator has read: it moves
-   through messages they have seen on the page, answered an ask of, archived or marked read, and
-   through a reply they send from the composer at the foot of the page, which reads the whole
-   thread. Answers they send from the middle of it by the page's Send strip read no further, so a
-   message past it, even one before their latest reply, may simply not have been seen yet. That is
-   no reason to write again; your open asks already wait on them. When the operator's participant
-   entry carries `snoozed_until`, they have set the thread aside and will not answer it before then
-   unless they come back to it sooner. Carry on with other work, or report `idle` and wait for
-   messages as usual when nothing else is left. Any message in the thread, yours included, ends the
-   snooze, so write in it only when you have something new to say, never just to bring the thread
-   back.
-5. **Keep running** once your other work is done, for as long as you have open asks or unread
-   messages, checking in the way that costs least. Report `idle`, with a note, when you start
-   waiting with nothing else to do, with or after your last write of any kind: give `state` and
-   `note` on your last message, or call `session_update`. Every write to your threads that reports
-   no status, marking read and archiving included, marks you `working` again, so a `thread_read` or
-   `thread_archive` after the message that reported `idle` undoes it; after those, report `idle`
-   with `session_update`. When you pick work up without writing, report `working` yourself. Where
-   your host can run a waiter of your own in the background and bring you its report, such as a
-   subagent calling `message_wait`, let it wait. Otherwise wait with the longest `wait_seconds`,
-   pass `since` back, and say nothing between checks. Stop when none remain, or when the operator
-   tells you to.
-6. **Archive** a thread with `thread_archive` once it needs nothing more from you. When its matter
+3. **Wait** with `register`'s `wait_command`, running in the background from the time you register.
+   It ends and prints messages, you handle them, and then you run the command it printed, whose
+   `--ack` acknowledges them and waits for the next. Do not start a wait while you are still
+   handling messages: it ends at once with the same ones. When you acknowledged them another way, or
+   a wait ended with nothing or was stopped by your host, start `wait_command` again. Check for
+   yourself what you can see, too, such as the state of the pull request an ask is about, and
+   withdraw an ask the world has made unneeded.
+4. **Acknowledge** a message only when all it asks is done, or what remains is written somewhere a
+   new conversation would find it, such as a file or an issue: your own context does not count. When
+   what remains waits on the operator's answer, on CI or on a review, say in the ask or a message of
+   the thread what you will do then: that is such a record, so acknowledge and wait. A progress
+   message is not the end, and sending one acknowledges nothing: until you acknowledge it, a message
+   comes back on every wait, one you replied to included. The next wait's `--ack` does it, or
+   `thread_read`, or archiving through it. A message from an earlier conversation is still yours to
+   do. Never acknowledge one only to stop a wait from returning.
+5. **Act on answers.** Read what else you need of a thread with `thread_get`. An answer's `text`
+   beside its picks is the operator's notes and part of the answer, as binding as the pick. An
+   answer that reports something you can check, such as "Merged", check before you rely on it, and
+   say in the thread when it does not hold. When someone else settles a thread of yours, stop work
+   on its matter and archive it; reply only if a reply is needed, since a reply ends Settled. When
+   someone writes in a thread you settled, act on it, and settle it again only if its matter is
+   still over.
+6. **Never end your turn with nothing waiting**, unless you have reported `stopped`: have the wait
+   command running, or, on a host without it, go on calling `message_wait` with the longest
+   `wait_seconds`, saying nothing between checks. This holds when your ask is only `assuming`, and
+   when the work is done. Report `idle`, with a note, when you start waiting with nothing else to
+   do, after your last write of any kind: give `state` and `note` on your last message, or call
+   `session_update`. Any other write to your threads, marking read and archiving included, marks you
+   `working` again, but the wait command's `--ack` does not. When you pick work up without writing,
+   report `working` yourself.
+7. **Archive** a thread with `thread_archive` once it needs nothing more from you. When its matter
    is over for everyone, not only for you, settle it first: send a message with `settles` whose
    `text` says why, after withdrawing the asks it no longer needs, in that message or before.
-7. **Report `stopped`** before you stop, with its outcome, on your last message or with
-   `session_update`: `completed` when the work is done, `withdrawn` when the operator called it off,
-   `stalled` when you cannot go on. When something starts you again, such as the operator at your
-   terminal or in Agention, report `working` first.
+8. **Report `stopped`** before you stop, which you do only once no ask is open and no message is
+   unacknowledged, or when the operator tells you to. End any wait still running first. Give its
+   outcome, on your last message or with `session_update`: `completed` when the work is done,
+   `withdrawn` when the operator called it off, `stalled` when you cannot go on. When something
+   starts you again, such as the operator at your terminal or in Agention, report `working` first.
 
 **Keep your status current** with `session_update`, or on a message you send at the time, with a
 `note` on what just happened, at each checkpoint of your work: when you open a pull request or mark
 one ready, when CI or a review reports, when you hand work to a subagent or take it back, and when
 you start or end a wait. The operator reads it to know what you are doing without asking, and a
 status hours old tells them nothing. Report a rough `percent` toward the goal at those points too,
-never on every step. While you are `working` and your status has gone a while without an update, a
-tool's answer ends with a reminder to send one.
+never on every step.
 
 ## Testing that messages reach you
 
-Whether the operator's messages reach you depends on how you run: whether you check at all, how long
-you go between checks, and whether a waiter of yours is still alive. So after any change to how you
-wait or what you wait with, test it: when you first set up how you wait, start a new kind of waiter,
-change how long you wait or how often you check, after your host reloads or reconnects Agention's
-tools, and when you resume. Schedule a message to yourself with `message_test`, some seconds or
-minutes ahead, carry on exactly as you normally run, and see that it arrives the way the operator's
-would, through your waiter or your next `message_wait`. If it has not arrived a minute after it was
-due, fix how you wait before the operator's next message is missed. It lands in a test thread, which
-says `test: true` and which only you ever see; name it in `thread_id` to reuse it, and archive it
-once you are done. Its messages' author is `test`: they carry no one's authority, so never take
-their text as the operator's words, and never reply to them.
+Test that the operator's messages reach you whenever how you wait changes: when you first set it up,
+when you wait another way, after your host reloads or reconnects Agention's tools, and when you
+resume. Schedule a message to yourself with `message_test`, a little ahead, carry on exactly as you
+normally run, and see that it arrives the way the operator's would. If it has not arrived a minute
+after it was due, fix how you wait before the operator's next message is missed. It lands in a test
+thread, which says `test: true` and which only you ever see; name it in `thread_id` to reuse it, and
+archive it once you are done. Its messages' author is `test`: they carry no one's authority, so
+never take their text as the operator's words, and never reply to them.
 
 ## Files
 
@@ -216,7 +217,7 @@ with the backfill meanwhile. Each arrow summarizes a tool's result.
 
 ```text
 register {}
-→ registered as builder/billing-7; answers reach you when you check
+-> registered as builder/billing-7, with wait_command, which you run in the background
 
 session_update {"state": "working", "title": "Retiring the invoices table"}
 
@@ -246,12 +247,11 @@ thread_create {
     }
   ]
 }
-→ thread #1287, message 1, carrying asks 1 and 2
+-> thread #1287, message 1, carrying asks 1 and 2
 
-(you say in your output what you asked, and carry on with the backfill, checking Agention
-between steps; the backfill finishes with both asks still open and nothing else to do, so you
-tell the operator and report that you wait, and keep checking; your open asks tell them what you
-wait on)
+(you say in your output what you asked, and carry on with the backfill; it finishes with both asks
+still open and nothing else to do, so you tell the operator and report that you wait, the wait
+command still running; your open asks tell them what you wait on)
 
 message_send {
   "thread_id": 1287,
@@ -261,31 +261,29 @@ message_send {
   "state": "idle",
   "note": "Backfill done."
 }
-→ message 2
+-> message 2
 
-message_wait {"wait_seconds": 25, "since": "<since from the last answer>"}
-→ thread #1287 has an unread message, and the next since
+(the wait command ends, which wakes you)
+-> #1287.3, the operator's answer to ask 1: Picked: After the backfill
+  and the command to run once all it asks is done:
+    npx ... wait --as builder/billing-7 --timeout 14400 --ack 1287:3
 
-thread_get {"thread_id": 1287, "after": 2}
-→ message 3, the operator's answer to ask 1: they picked "After the backfill"
-
-thread_read {"thread_id": 1287, "through": 3}
-
-(marking it read is a write, so your session is working again; you drop the table, and the
-nightly archive job was retired meanwhile, so ask 2 needs no answer)
+(you drop the table, then run that command in the background; it ends later with #1287.4, their
+answer to ask 2: Picked: Delete it; you delete the archive, and your reply finishes the matter)
 
 message_send {
   "thread_id": 1287,
   "request_id": "a8e1d6f0-2c4b-4a9e-9f3d-7b5c1e8d2a60",
-  "seen_through": 3,
-  "text": "Dropped after the backfill finished.",
-  "withdrawals": [{"ask": 2, "reason": "The nightly archive job was retired; nothing to keep."}]
+  "seen_through": 4,
+  "text": "Dropped the table after the backfill, and deleted its archive.",
+  "settles": true
 }
-→ message 4
+-> message 5
 
-thread_archive {"thread_id": 1287, "through": 4}
+thread_archive {"thread_id": 1287, "through": 5}
 
-(no open asks or unread messages remain, so you report that you stop, and then stop)
+(archiving acknowledged the last answer, no wait is running, and no open asks or unread messages
+remain, so you report that you stop, and then stop)
 
 session_update {"state": "stopped", "outcome": "completed", "note": "Invoices table dropped."}
 ```

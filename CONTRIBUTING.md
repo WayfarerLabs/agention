@@ -290,17 +290,31 @@ install a plugin's directory itself:
 plugin there, since both go by the name `agention`. When you are done, uninstall the plugin and
 remove the marketplace from the host, then delete the directory.
 
+The bridge tells an agent to wait with `npx -y @wayfarerlabs/agention-cli@<version>`, at its own
+version, which npm does not have before a release. npx runs a copy of that version installed in the
+project it starts in, so start the host in a scratch project with the packed client installed:
+
+```bash
+npm run -w apps/cli build
+cli="$(npm pack --silent -w apps/cli --pack-destination "$render")"
+mkdir "$render/project" && cd "$render/project" && npm init -y
+npm install "$render/$cli"
+```
+
 The committed plugins run `npx -y @wayfarerlabs/agention-mcp@<version>`. A host started inside a
 checkout of this repository runs that command in the checkout, where npx finds the workspace package
 of the same name and version and runs it instead of the published one. Until the bridge is built and
-linked there, it fails with `agention-mcp: not found`. To use an installed plugin while working
-here, either start the host in a checkout of a commit that predates the bridge workspace, or build
-and link the bridge:
+linked there, it fails with `agention-mcp: not found`. The command `register` gives an agent to wait
+with, `npx -y @wayfarerlabs/agention-cli@<version>`, does the same when the agent's shell is in the
+checkout, failing with `agention-cli: not found`, and the agent then waits with `message_wait`. To
+use an installed plugin while working here, either start the host in a checkout of a commit that
+predates the bridge workspace, or build and link both:
 
 ```bash
 npm ci
 npm run -w apps/bridge build
-npm rebuild -w apps/bridge
+npm run -w apps/cli build
+npm rebuild -w apps/bridge -w apps/cli
 ```
 
 npm links a workspace's command only when its target exists, so the rebuild is what links it. The

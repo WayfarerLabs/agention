@@ -7,16 +7,19 @@ import {
   registrationState,
   type RegistrationStatus,
 } from "@wayfarerlabs/agention-api";
-import { ApiFailure, type Credential, type GeneralApi } from "@wayfarerlabs/agention-client";
+import {
+  ApiFailure,
+  type Credential,
+  type GeneralApi,
+  KeyFile,
+  npxCommand,
+  sessionCredential,
+  type SessionKey,
+  type SessionNames,
+} from "@wayfarerlabs/agention-client";
+import packageJson from "../package.json" with { type: "json" };
 import { BridgeError, settingProblem } from "./errors.ts";
-import { KeyFile, type SessionKey } from "./key-file.ts";
-import { sessionCredential } from "./session-credential.ts";
-
-// An agent and session by name.
-export interface SessionNames {
-  agent: string;
-  session: string;
-}
+import { withKeyFile } from "./key-problems.ts";
 
 // Names a register call gives, either of which may be left out.
 export interface GivenNames {
@@ -44,6 +47,11 @@ export interface SessionOptions {
   // The clock tokens are minted by, in Unix milliseconds.
   clock: () => number;
 }
+
+// How long wait_command waits, in seconds. Each of its requests marks the
+// session seen, so without an end one left behind by a host that crashed
+// would keep a dead session looking alive for good.
+const waitCommandTimeout = 4 * 60 * 60;
 
 // The statuses of a registration that can never be approved, after which
 // register replaces the key. A server deletes a pending registration that
@@ -108,20 +116,22 @@ export class Session {
   // approved. It is the only call that creates or replaces a key. When the
   // answer it reports states a newer general API version than the bridge's,
   // the message also asks the agent to have the operator update the bridge,
-  // whatever the registration's state.
+  // whatever the registration's state. Once approved, wait_command is the shell
+  // command that waits for the session's messages.
   async register(given: GivenNames, signal?: AbortSignal): Promise<object> {
     const { names, keyFile } = this.#fix(given);
-    let key = keyFile.read() ?? keyFile.create();
+    let key = withKeyFile(() => keyFile.read() ?? keyFile.create());
     let submitted = await this.#submit(key, names, signal);
     let replaced: RefusedStatus | undefined;
     if (isRefused(submitted.state.status)) {
       replaced = submitted.state.status;
-      key = keyFile.replace(key.publicKey);
+      const refused = key.publicKey;
+      key = withKeyFile(() => keyFile.replace(refused));
       submitted = await this.#submit(key, names, signal);
       // Another bridge sharing the session may have replaced the key since,
       // in which case its key is the one bridges now sign with, and the code
       // to relay is that key's.
-      const onDisk = keyFile.read();
+      const onDisk = withKeyFile(() => keyFile.read());
       if (onDisk !== undefined && onDisk.publicKey !== key.publicKey) {
         key = onDisk;
         submitted = await this.#submit(key, names, signal);
@@ -138,6 +148,7 @@ export class Session {
     return {
       ...answer,
       ...(replaced === undefined ? {} : { replaced }),
+      ...(state.status === "approved" ? { wait_command: this.waitCommand() } : {}),
       message:
         this.#nextStep(names, state, replaced) +
         (serverVersion > generalApi.version ? ` ${bridgeBehind}` : ""),
@@ -153,7 +164,7 @@ export class Session {
     signal?: AbortSignal,
   ): Promise<{ credential: Credential; granted: SessionNames }> {
     const { names, keyFile } = this.#fix({});
-    const key = keyFile.read();
+    const key = withKeyFile(() => keyFile.read());
     if (key === undefined) {
       throw ApiFailure.of("unauthenticated", "This session has no key yet; call register.");
     }
@@ -204,7 +215,8 @@ export class Session {
       );
     }
     const names = { agent, session };
-    this.#proposed = { names, keyFile: new KeyFile(this.#home, this.#api.origin, names) };
+    const keyFile = withKeyFile(() => new KeyFile(this.#home, this.#api.origin, names));
+    this.#proposed = { names, keyFile };
     return this.#proposed;
   }
 
@@ -259,6 +271,18 @@ export class Session {
     return this.#granted?.names;
   }
 
+  // waitCommand is the shell command that waits for the session's messages. It
+  // runs the command line client released with this bridge, so the two always
+  // agree, by the names that select the session's key: those it proposed,
+  // whatever the operator granted.
+  waitCommand(): string {
+    const { agent, session } = this.#fix({}).names;
+    return (
+      `${npxCommand(packageJson.version)} wait --as ${agent}/${session} ` +
+      `--timeout ${waitCommandTimeout}`
+    );
+  }
+
   // What the operator approves: the code, the proposed names and where.
   #approval(names: SessionNames, state: RegistrationState): string {
     return (
@@ -279,9 +303,13 @@ export class Session {
     if (state.status === "approved") {
       return (
         `${why}Registered as ${state.agent}/${state.session}, where every Agention tool now ` +
-        `acts; to come back to this session later, ${again}. Answers reach you only when you ` +
-        "check: check with message_wait as you work, and once your other work is done, keep " +
-        "checking while you have open asks or unread messages."
+        `acts; to come back to this session later, ${again}. Answers reach you only while ` +
+        "you wait for them. Wait with wait_command: run it as a shell command in the background, " +
+        "now, and have it running whenever you end your turn. It ends when messages arrive, " +
+        "which wakes you, and prints them with the command to run once you have handled them. " +
+        "One message_wait does not replace it. Only if your host cannot run a command in the " +
+        "background or wake you when it ends, or the command fails, call message_wait instead, " +
+        "again and again, for as long as you have open asks or the operator may write."
       );
     }
     if (state.status === "pending") {

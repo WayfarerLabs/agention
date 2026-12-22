@@ -10,6 +10,9 @@ Accepted. Adds version 14 of the general API under
 [ADR 0022](0022-a-write-reads-only-as-far-as-its-writer-read.md): from version 14 on, a message
 without `read_through` reads only the asks it answers, and the bridge states the field.
 
+Amended by [ADR 0027](0027-agents-wait-with-the-command-line-client.md): the bridge no longer states
+the field, and a session's own message does not wake its wait.
+
 ## Context
 
 A program waiting with an API key was told of the threads the operator had not read, past a position

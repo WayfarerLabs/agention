@@ -185,6 +185,14 @@ disagreement is the finding.
   marked as a test; a test thread named again and a thread that is not one refused; one due while
   the server is stopped delivered as it starts; and the operator's web UI, API keys, counts,
   sessions view and notifications showing none of it (`docs/architecture.md` "Test messages").
+- **An agent's background wait** on Claude Code: the agent registers, asks, and runs `wait_command`
+  in the background; the operator answers in the web UI; the command ends within seconds, waking the
+  agent, which acts on the answer and only then runs the command it printed, the web UI then showing
+  how far the agent has read; and a message left unhandled when the session is killed reaching it
+  once it resumes. In a shell of its own: ending as the session's registration is revoked, refusing
+  a session with no key, and an API key set as well playing no part (`docs/operator-guide.md`
+  "Agents waiting for your messages"). For a client not yet published, the session runs in a project
+  with its tarball installed (`CONTRIBUTING.md` "Generated plugins").
 - **Generated plugins** on Claude Code and Codex, and the usage skill as an agent actually follows
   it. Codex runs only basic plugin-integration prompts, an operator bound. Grok Build and
   Antigravity run on the operator's machine, signed in to them, by the steps below.

@@ -36,7 +36,9 @@ the API's own JSON, for a program to read.
 
 The client needs Node.js 24 or later, and an Agention server of its own release or later. It
 connects directly and takes no HTTP proxy settings, such as `HTTPS_PROXY`. Agents use the
-[bridge](https://www.npmjs.com/package/@wayfarerlabs/agention-mcp) instead, with a key of their own.
+[bridge](https://www.npmjs.com/package/@wayfarerlabs/agention-mcp), which gives each session the
+command to wait for its messages with this client: `wait --as <agent>/<session>`, with the session's
+own key and no API key.
 
 ## More
 
