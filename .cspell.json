@@ -97,7 +97,9 @@
     "webauthn",
     "wght",
     "Willison",
-    "zeroblob"
+    "zeroblob",
+    "EHOSTDOWN",
+    "EADDRNOTAVAIL"
   ],
   "ignoreRegExpList": ["`[^`\\r\\n]+`"],
   "ignorePaths": [

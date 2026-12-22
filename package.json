@@ -7,6 +7,7 @@
   "workspaces": [
     "packages/api",
     "packages/build",
+    "packages/client",
     "packages/private-files",
     "apps/server",
     "apps/bridge",

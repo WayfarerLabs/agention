@@ -3,37 +3,18 @@
 // as processes of their own, for the bridge's tests.
 import { Client, InMemoryTransport } from "@modelcontextprotocol/client";
 import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
-import {
-  generalApi,
-  generalApiHeader,
-  type PublicKey,
-  publicKey,
-  type UploadResult,
-} from "@wayfarerlabs/agention-api";
-import { createApp, securityHeaderValues } from "@wayfarerlabs/agention/src/http/app.ts";
-import { type Listening, listen } from "@wayfarerlabs/agention/src/http/listener.ts";
-import { defaultRates } from "@wayfarerlabs/agention/src/http/rates.ts";
-import {
-  type TestCertificate,
-  testCertificate,
-} from "@wayfarerlabs/agention/src/http/test-certificate.ts";
-import { Harness } from "@wayfarerlabs/agention/src/http/test-harness.ts";
+import { type PublicKey, publicKey, type UploadResult } from "@wayfarerlabs/agention-api";
+import { type Credential, GeneralApi } from "@wayfarerlabs/agention-client";
+import { certificate, TestServer } from "@wayfarerlabs/agention-client/test-server";
 import { deliverDueTests } from "@wayfarerlabs/agention/src/store/test-messages.ts";
-import { Hono } from "hono";
 import { createPrivateKey, createPublicKey } from "node:crypto";
 import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { getCACertificates, setDefaultCACertificates } from "node:tls";
 import { fileURLToPath } from "node:url";
 import { type BridgeEnvironment, createBridge } from "./bridge.ts";
-import { GeneralApi } from "./general-api.ts";
-import { KeyFile, type SessionKey } from "./key-file.ts";
-
-// The server's certificate, made once for the test file, which this process
-// trusts the way NODE_EXTRA_CA_CERTS makes a bridge trust a private authority.
-export const certificate = testCertificate();
-setDefaultCACertificates([...getCACertificates("default"), certificate.cert]);
+import { KeyFile } from "./key-file.ts";
+import { sessionCredential } from "./session-credential.ts";
 
 // The names the bridges propose unless a test says otherwise.
 export const agent = "builder";
@@ -41,16 +22,6 @@ export const session = "main";
 
 // The bridge's entry point in this source tree, which Node runs directly.
 export const sourceEntry = fileURLToPath(new URL("main.ts", import.meta.url));
-
-// serverJson answers a request in place of the server, as this release's
-// server would: with the JSON given, stating the general API version it
-// speaks.
-export function serverJson(body: unknown, status = 200): Response {
-  return Response.json(body, {
-    status,
-    headers: { [generalApiHeader]: String(generalApi.version) },
-  });
-}
 
 // What a tool answered: its text, the JSON it holds if any, whether it is an
 // error, and every content block, the text's first.
@@ -60,6 +31,8 @@ export interface Answer {
   json: unknown;
   content: Record<string, unknown>[];
 }
+
+export { certificate, serverJson } from "@wayfarerlabs/agention-client/test-server";
 
 export class TestBridge {
   readonly client: Client;
@@ -108,94 +81,16 @@ export class TestBridge {
   }
 }
 
-export class BridgeHarness {
-  // The operator's side: the server's store, with a signed-in browser, which
-  // starts with another session's threads unless options.otherThreads says
-  // otherwise (the server's Fixture).
-  readonly server: Harness;
+export class BridgeHarness extends TestServer {
   readonly home = realpathSync(mkdtempSync(path.join(tmpdir(), "agention-bridge-")));
   readonly bridges: TestBridge[] = [];
-  readonly logged: string[] = [];
-  // Runs before the server handles each request on the TLS listener, which
-  // waits for it; a response it returns answers the request instead.
-  beforeRequest: ((request: Request) => Response | void | Promise<Response | void>) | undefined;
-  // Runs once the server has answered each request on the TLS listener,
-  // before the answer goes out, which waits for it.
-  afterAnswer: ((request: Request) => void | Promise<void>) | undefined;
-  #listening: Listening | undefined;
-  #origin = "";
-
-  constructor(options: { otherThreads?: number } = {}) {
-    this.server = new Harness(
-      options.otherThreads === undefined ? {} : { otherThreads: options.otherThreads },
-    );
-  }
-
-  // threadId finds a session's thread by its number within the session, the
-  // nth thread the session holds, and answers its id, the number its tools
-  // name it by, as the server's Harness.threadId does. It throws when there
-  // is no such thread.
-  threadId(agent: string, session: string, number: number): number {
-    return this.server.threadId(agent, session, number);
-  }
-
-  // start runs the server on 127.0.0.1 with the certificate for localhost, at
-  // https://localhost and the port it listens on, unless options give another
-  // certificate and origin. That origin names the port the listener is given,
-  // so the server's app is made once it listens, behind a front that hands it
-  // each request.
-  async start(options: { origin?: string; certificate?: TestCertificate } = {}): Promise<this> {
-    const tls = options.certificate ?? certificate;
-    let app: Hono | undefined;
-    const front = new Hono().all("*", async (c) => {
-      const answer = await this.beforeRequest?.(c.req.raw);
-      if (answer !== undefined) {
-        return answer;
-      }
-      if (app === undefined) {
-        throw new Error("the server is not ready");
-      }
-      const response = await app.fetch(c.req.raw, c.env);
-      await this.afterAnswer?.(c.req.raw);
-      return response;
-    });
-    this.#listening = await listen(
-      front,
-      { host: "127.0.0.1", port: 0 },
-      { cert: Buffer.from(tls.cert), key: Buffer.from(tls.key) },
-      () => securityHeaderValues(this.#origin),
-    );
-    this.#origin = options.origin ?? `https://localhost:${this.#listening.address.port}`;
-    app = createApp({
-      store: this.server.fixture.store,
-      origin: this.#origin,
-      name: "Agention",
-      webRoot: undefined,
-      // The fixture's clock stands still, so no budget refills; these tests
-      // are not about budgets.
-      rates: { ...defaultRates, key: { burst: 10_000, interval: 1000 } },
-      shutdown: this.server.shutdown.signal,
-      log: (message) => this.logged.push(message),
-      pushPublicKey: this.server.pushKey.publicKey,
-    });
-    return this;
-  }
-
-  get origin(): string {
-    return this.#origin;
-  }
-
-  // The port the server listens on, on 127.0.0.1.
-  get port(): number {
-    return this.#listening?.address.port ?? 0;
-  }
 
   // bridge starts a bridge with the environment an agent host would give it,
   // signing with the server's clock, and connects a client to it.
   async bridge(environment: BridgeEnvironment = {}, home = this.home): Promise<TestBridge> {
     const server = createBridge({
       environment: {
-        AGENTION_URL: this.#origin,
+        AGENTION_URL: this.origin,
         AGENTION_AGENT: agent,
         AGENTION_SESSION: session,
         ...environment,
@@ -234,7 +129,7 @@ export class BridgeHarness {
         HOME: this.home,
         // The run's own temporary directory, as an agent host passes its own.
         TMPDIR: tmpdir(),
-        AGENTION_URL: this.#origin,
+        AGENTION_URL: this.origin,
         // Both pairs of names, since released bridges read only the
         // AGENTWORKS_ pair.
         AGENTION_AGENT: agent,
@@ -256,7 +151,7 @@ export class BridgeHarness {
 
   // keyFile is where the bridges keep a session's key.
   keyFile(names: { agent: string; session: string } = { agent, session }): string {
-    const server = new URL(this.#origin).host;
+    const server = new URL(this.origin).host;
     return path.join(
       this.home,
       ".config",
@@ -308,15 +203,15 @@ export class BridgeHarness {
   }
 
   // asAgent acts as the agent of the session without a bridge: the general
-  // API, signing with the key the bridges keep on disk for it and the
-  // server's clock.
-  asAgent(): { api: GeneralApi; key: SessionKey } {
-    const key = new KeyFile(this.home, this.#origin, { agent, session }).read();
+  // API, with the credential of the key the bridges keep on disk for it and
+  // the server's clock.
+  asAgent(): { api: GeneralApi; credential: Credential } {
+    const key = new KeyFile(this.home, this.origin, { agent, session }).read();
     if (key === undefined) {
       throw new Error("the session has no key on disk");
     }
-    const api = new GeneralApi({ origin: this.#origin, clock: () => this.server.fixture.now });
-    return { api, key };
+    const api = new GeneralApi({ origin: this.origin });
+    return { api, credential: sessionCredential(key, () => this.server.fixture.now) };
   }
 
   // operatorUploads uploads a file as the operator, through the web API, to
@@ -365,12 +260,9 @@ export class BridgeHarness {
     return deliverDueTests(this.server.fixture.store, (message) => this.logged.push(message));
   }
 
-  async close(): Promise<void> {
+  override async close(): Promise<void> {
     await Promise.all(this.bridges.map((bridge) => bridge.close()));
-    // Shutting down ends the long polls, so the listener can close.
-    this.server.shutdown.abort();
-    await this.#listening?.close();
-    this.server.close();
+    await super.close();
     rmSync(this.home, { recursive: true, force: true });
   }
 }

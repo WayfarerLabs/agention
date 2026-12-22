@@ -42,6 +42,7 @@ TypeScript, Vitest, esbuild, Prettier, markdownlint-cli2 and cspell.
 | ------------------------ | ------------------------------------------------ | ----------------------------------------------------- |
 | `packages/api`           | `@wayfarerlabs/agention-api` (private)           | The API contract: request and response schemas        |
 | `packages/build`         | `@wayfarerlabs/agention-build` (private)         | The bundle build the published packages use           |
+| `packages/client`        | `@wayfarerlabs/agention-client` (private)        | The general API's client, which the bridge bundles    |
 | `packages/private-files` | `@wayfarerlabs/agention-private-files` (private) | The private-file rule the server and the bridge share |
 | `apps/server`            | `@wayfarerlabs/agention`                         | The server and the `agention` operator CLI            |
 | `apps/bridge`            | `@wayfarerlabs/agention-mcp`                     | The agent bridge, the `agention-mcp` command          |
@@ -224,12 +225,12 @@ npm run -w apps/server typecheck   # tsc --noEmit, for any workspace
 npm run -w apps/web test:browser   # the browser tests, against the server's last build
 ```
 
-The server's and the bridge's tests each run in a `TMPDIR` of their own, and the run fails if they
-leave anything in it (`apps/server/src/test-tmpdir.ts`). A server test takes a temporary directory
-from `testDirectory` (`apps/server/src/test-directory.ts`), which removes it once the test finishes,
-pass or fail, and a test that makes a store or server fixture closes it in `afterEach`, as a bridge
-test closes its `BridgeHarness`. A run that is killed, or a watch session until it exits, leaves its
-`agention-tests-*` directory in the outer `TMPDIR`.
+The server's, the client's, and the bridge's tests each run in a `TMPDIR` of their own, and the run
+fails if they leave anything in it (`apps/server/src/test-tmpdir.ts`). A server test takes a
+temporary directory from `testDirectory` (`apps/server/src/test-directory.ts`), which removes it
+once the test finishes, pass or fail, and a test that makes a store or server fixture closes it in
+`afterEach`, as a bridge test closes its `BridgeHarness`. A run that is killed, or a watch session
+until it exits, leaves its `agention-tests-*` directory in the outer `TMPDIR`.
 
 A store or server fixture's database is a copy of one that each test file's process migrates once
 (`apps/server/src/database/test-database.ts`), so a test pays for no migrations of its own. A test

@@ -1,7 +1,7 @@
 import { quoted } from "@wayfarerlabs/agention-api";
 import { isIP } from "node:net";
 
-// Where the bridge opens its connections to the server: a host name or IP
+// Where a program opens its connections to the server: a host name or IP
 // address, IPv6 without its brackets, and a port.
 export interface ConnectAddress {
   host: string;
@@ -13,7 +13,7 @@ export interface ConnectAddress {
 // in brackets, or anything without a colon, slash, at sign, white space or
 // bracket, so a URL is refused: the scheme, the server's name and everything
 // after the connection opens come from AGENTION_URL. The certificate is
-// checked against the origin's host wherever the bridge connects, so the host
+// checked against the origin's host wherever the connection opens, so the host
 // needs no more checking here; one that names nothing fails to connect. The
 // port is decimal, without leading zeros, so it reads as it is written.
 export function parseConnectAddress(value: string): ConnectAddress {

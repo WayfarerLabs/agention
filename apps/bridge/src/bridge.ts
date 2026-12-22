@@ -1,25 +1,23 @@
 import { McpServer } from "@modelcontextprotocol/server";
 import { StdioServerTransport } from "@modelcontextprotocol/server/stdio";
-import { canonicalOrigin } from "@wayfarerlabs/agention-api";
+import {
+  ClientError,
+  GeneralApi,
+  type ServerEnvironment,
+  serverSettings,
+  type ServerSettings,
+} from "@wayfarerlabs/agention-client";
 import { homedir } from "node:os";
 import path from "node:path";
 import packageJson from "../package.json" with { type: "json" };
-import { GeneralApi } from "./general-api.ts";
-import { type ConnectAddress, parseConnectAddress } from "./connect-address.ts";
-import { settingProblem } from "./errors.ts";
+import { bridgeErrorOf, settingProblem } from "./errors.ts";
 import { Session, type SessionEnvironment } from "./session.ts";
 import { StatusReminder } from "./status-reminder.ts";
 import { type Connection, registerTools } from "./tools.ts";
 
-// The variables the bridge reads: the server's origin and where to open
-// connections to it, the names of the session an agent host runs, which
-// register's arguments override, and Node's switch for skipping certificate
-// checks, which the bridge refuses.
-export interface BridgeEnvironment extends SessionEnvironment {
-  AGENTION_URL?: string | undefined;
-  AGENTION_CONNECT?: string | undefined;
-  NODE_TLS_REJECT_UNAUTHORIZED?: string | undefined;
-}
+// The variables the bridge reads: how to reach the server, and the names of
+// the session an agent host runs, which register's arguments override.
+export interface BridgeEnvironment extends ServerEnvironment, SessionEnvironment {}
 
 export interface BridgeOptions {
   environment: BridgeEnvironment;
@@ -53,16 +51,6 @@ export function createBridge(options: BridgeOptions): McpServer {
 
 function connect(options: BridgeOptions): Connection {
   const { environment, home } = options;
-  // Tokens and message text never cross TLS the bridge has not verified.
-  if (environment.NODE_TLS_REJECT_UNAUTHORIZED === "0") {
-    return {
-      problem: settingProblem(
-        "NODE_TLS_REJECT_UNAUTHORIZED is 0, and the bridge sends its tokens and message text " +
-          "only over TLS whose certificate Node has verified",
-        "unset NODE_TLS_REJECT_UNAUTHORIZED",
-      ),
-    };
-  }
   // The key file's path appears in messages, so a home no file system would
   // take is refused before it can make one long.
   if (home === "" || !path.isAbsolute(home) || Buffer.byteLength(home) > 4096) {
@@ -74,48 +62,20 @@ function connect(options: BridgeOptions): Connection {
       ),
     };
   }
-  const url = environment.AGENTION_URL;
-  if (url === undefined || url === "") {
-    return {
-      problem: settingProblem(
-        "AGENTION_URL is not set",
-        "set AGENTION_URL to the Agention server's origin, such as https://agention.example.com",
-      ),
-    };
-  }
-  let origin: string;
+  let settings: ServerSettings;
   try {
-    origin = canonicalOrigin(url);
+    settings = serverSettings(environment);
   } catch (error) {
-    return {
-      problem: settingProblem(
-        `AGENTION_URL ${(error as Error).message}`,
-        "set AGENTION_URL to the Agention server's origin",
-      ),
-    };
-  }
-  // An empty AGENTION_CONNECT counts as unset, as an empty AGENTION_URL
-  // does, so one passed along empty connects at the origin's host.
-  const connectSetting = environment.AGENTION_CONNECT;
-  let connectAddress: ConnectAddress | undefined;
-  if (connectSetting !== undefined && connectSetting !== "") {
-    try {
-      connectAddress = parseConnectAddress(connectSetting);
-    } catch (error) {
-      return {
-        problem: settingProblem(
-          `AGENTION_CONNECT ${(error as Error).message}`,
-          "set AGENTION_CONNECT to the host and port the bridge connects to in place of the " +
-            "origin's, such as a tunnel's 127.0.0.1:8443, or unset it",
-        ),
-      };
+    if (error instanceof ClientError) {
+      return { problem: bridgeErrorOf(error) };
     }
+    throw error;
   }
   const clock = options.clock ?? Date.now;
-  const api = new GeneralApi({ origin, connectAddress, clock });
+  const api = new GeneralApi(settings);
   return {
     api,
-    session: new Session({ api, home, environment }),
+    session: new Session({ api, home, environment, clock }),
     home,
     statusReminder: new StatusReminder(clock),
   };

@@ -63,6 +63,7 @@ Agention is TypeScript on Node, in npm workspaces with one lockfile.
 | ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `packages/api`           | The API contract: zod schemas for every route's requests and responses, which are also their bounds, the error codes and the scopes, and their JSON Schema for the API's documentation.                                                             |
 | `packages/build`         | The bundle build the server and the bridge use, one esbuild file each, and the build of the web UI's diagram frame script, with the license notices of the npm packages each includes.                                                              |
+| `packages/client`        | The general API's client: the transport, the address it connects at, the settings that say where the server is, and what can go wrong. The bridge bundles it.                                                                                       |
 | `packages/private-files` | The private-file rule the server's database and the bridge's key files obey, which both bundle.                                                                                                                                                     |
 | `apps/server`            | The `agention` CLI: `serve` runs the HTTP API, with agent, passkey and API key authentication, over the database, identity and store, and delivers the audit log; `backup` copies the database; `audit` forgets a sink's cursor, or skips an event. |
 | `apps/bridge`            | The `agention-mcp` agent bridge: a stdio MCP server whose tools make requests on the general API, signed with the session's key.                                                                                                                    |
@@ -2736,6 +2737,13 @@ the agent loads the tools, so they stay within that.
 [SECURITY.md](../SECURITY.md#the-agent-bridge) states what the bridge holds and sends: its key file,
 its tokens and where its requests may go.
 
+`packages/client` makes the bridge's requests: it holds the connections, their time limits, and the
+checks on what comes back, while the bridge holds the session's key and the tools. The client takes
+the request's credential as one function that gives the `Authorization` value for a method and URL,
+which for the bridge mints a token (`apps/bridge/src/session-credential.ts`). A failure of its own
+is a `ClientError`, which carries what kind of problem it is, the problem, and the fix, and leaves
+the sentence around them, and any release it names, to the program.
+
 ### Configuration
 
 `AGENTION_URL` is read through `canonicalOrigin`, and `AGENTION_CONNECT`, when set and not empty, as
@@ -2886,7 +2894,8 @@ reports the session's status; and the two file tools, `file_upload` and `file_ge
 - **The bridge's own problems.** A problem the bridge finds itself, such as its configuration, an
   unreachable server, missing names or a cancelled call, is an error result in plain text, worded
   for the agent: what to do, or, for what only the operator can fix, to tell them at the terminal
-  what to change and whether the session must restart. `apps/bridge/src/errors.ts` words those.
+  what to change and whether the session must restart. `apps/bridge/src/errors.ts` words those, the
+  client's included.
 - **Errors of a wait.** `message_wait` gives every error but `invalid_input` no sooner than its
   `wait_seconds` would have ended, counted from the call's start, so an agent that waits again at
   once does not call a server it cannot use in a tight loop.
@@ -2976,9 +2985,10 @@ in and every field it may leave out. Each tool also declares the result size to 
 
 The bridge's tests run the server from `apps/server` in process, over TLS with a certificate made at
 test time, and drive bridges through the MCP SDK's client, in memory or as a process over stdio
-(`apps/bridge/src/test-harness.ts`). The agent compatibility gate runs each released bridge's
-published bundle the same way against the server at HEAD, a release calling the agent API refused
-with the fix and nothing recorded, and one calling the general API driven through every tool
+(`apps/bridge/src/test-harness.ts`, over the server of `packages/client/src/test-server.ts`). The
+agent compatibility gate runs each released bridge's published bundle the same way against the
+server at HEAD, a release calling the agent API refused with the fix and nothing recorded, and one
+calling the general API driven through every tool
 ([CONTRIBUTING.md](../CONTRIBUTING.md#the-agent-api) "The agent API").
 
 ## Web UI

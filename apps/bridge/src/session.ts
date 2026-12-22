@@ -7,9 +7,10 @@ import {
   registrationState,
   type RegistrationStatus,
 } from "@wayfarerlabs/agention-api";
-import type { GeneralApi } from "./general-api.ts";
-import { ApiFailure, BridgeError, settingProblem } from "./errors.ts";
+import { ApiFailure, type Credential, type GeneralApi } from "@wayfarerlabs/agention-client";
+import { BridgeError, settingProblem } from "./errors.ts";
 import { KeyFile, type SessionKey } from "./key-file.ts";
+import { sessionCredential } from "./session-credential.ts";
 
 // An agent and session by name.
 export interface SessionNames {
@@ -40,6 +41,8 @@ export interface SessionOptions {
   api: GeneralApi;
   home: string;
   environment: SessionEnvironment;
+  // The clock tokens are minted by, in Unix milliseconds.
+  clock: () => number;
 }
 
 // The statuses of a registration that can never be approved, after which
@@ -84,6 +87,7 @@ export class Session {
   readonly #api: GeneralApi;
   readonly #home: string;
   readonly #environment: SessionEnvironment;
+  readonly #clock: () => number;
   #proposed: { names: SessionNames; keyFile: KeyFile } | undefined;
   // The names the operator granted, and the key they were granted to. Another
   // bridge sharing the session may replace the key, so names learned for one
@@ -94,6 +98,7 @@ export class Session {
     this.#api = options.api;
     this.#home = options.home;
     this.#environment = options.environment;
+    this.#clock = options.clock;
   }
 
   // register submits the session's key, or reports the state of its
@@ -139,26 +144,32 @@ export class Session {
     };
   }
 
-  // credential returns the key to sign a thread request with and the names of
+  // credential returns what authorizes a thread request and the names of
   // the session the request acts in, as the operator granted them. When the
   // bridge does not know the names granted to the key on disk, it asks with
   // the request register makes, which for a key the server knows creates
   // nothing. It never creates or replaces a key.
-  async credential(signal?: AbortSignal): Promise<{ key: SessionKey; granted: SessionNames }> {
+  async credential(
+    signal?: AbortSignal,
+  ): Promise<{ credential: Credential; granted: SessionNames }> {
     const { names, keyFile } = this.#fix({});
     const key = keyFile.read();
     if (key === undefined) {
       throw ApiFailure.of("unauthenticated", "This session has no key yet; call register.");
     }
     if (this.#granted?.key === key.publicKey) {
-      return { key, granted: this.#granted.names };
+      return { credential: this.#credentialOf(key), granted: this.#granted.names };
     }
     const { state } = await this.#submit(key, names, signal);
     const granted = this.#learn(key, state);
     if (granted === undefined) {
       throw ApiFailure.of("unauthenticated", this.#notApproved(names, state));
     }
-    return { key, granted };
+    return { credential: this.#credentialOf(key), granted };
+  }
+
+  #credentialOf(key: SessionKey): Credential {
+    return sessionCredential(key, this.#clock);
   }
 
   // fix returns the session's names, fixing them on first use from the names
@@ -220,7 +231,7 @@ export class Session {
   }
 
   async #submit(key: SessionKey, names: SessionNames, signal?: AbortSignal): Promise<Submitted> {
-    const { body, serverVersion } = await this.#api.answered(key, {
+    const { body, serverVersion } = await this.#api.answered(this.#credentialOf(key), {
       method: "POST",
       path: "/registrations",
       body: names,

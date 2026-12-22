@@ -32,11 +32,17 @@ import {
   type WriteStatus,
 } from "@wayfarerlabs/agention-api";
 import { z } from "zod";
-import { ApiFailure, BridgeError } from "./errors.ts";
+import {
+  ApiFailure,
+  type ApiRequest,
+  answerTimeout,
+  ClientError,
+  type Credential,
+  type GeneralApi,
+} from "@wayfarerlabs/agention-client";
+import { BridgeError, bridgeErrorOf } from "./errors.ts";
 import { registerFileTools } from "./file-tools.ts";
 import { answerThatFits, maxResultBytes, trimMissed } from "./fit.ts";
-import { type ApiRequest, answerTimeout, type GeneralApi } from "./general-api.ts";
-import type { SessionKey } from "./key-file.ts";
 import { unknownField, unknownFieldBody } from "./known-fields.ts";
 import type { Session } from "./session.ts";
 import { maxReminderBytes, type StatusReminder } from "./status-reminder.ts";
@@ -49,12 +55,12 @@ export type Connection =
   | { problem: BridgeError };
 export type Connected = Exclude<Connection, { problem: BridgeError }>;
 
-// What a tool makes its requests in the session with: the API, the key on
-// disk, and the path of the session the operator granted it, below which the
+// What a tool makes its requests in the session with: the API, the credential
+// of the key on disk, and the path of the session the operator granted it, below which the
 // session's routes are.
 export interface InSession {
   api: GeneralApi;
-  key: SessionKey;
+  credential: Credential;
   sessionPath: string;
 }
 
@@ -191,6 +197,9 @@ export function registerTools(server: McpServer, connection: Connection): void {
           if (error instanceof ApiFailure) {
             return failed(JSON.stringify(trimMissed(error.body)));
           }
+          if (error instanceof ClientError) {
+            return failed(bridgeErrorOf(error).message);
+          }
           if (error instanceof BridgeError) {
             return failed(error.message);
           }
@@ -211,8 +220,8 @@ export function registerTools(server: McpServer, connection: Connection): void {
   // operator granted, and the key now on disk to sign it.
   const inSession = async (signal: AbortSignal): Promise<InSession> => {
     const { api, session } = connected();
-    const { key, granted } = await session.credential(signal);
-    return { api, key, sessionPath: `/s/${granted.agent}/${granted.session}` };
+    const { credential, granted } = await session.credential(signal);
+    return { api, credential, sessionPath: `/s/${granted.agent}/${granted.session}` };
   };
 
   // The calls under way that report the session's status or may change it,
@@ -234,8 +243,8 @@ export function registerTools(server: McpServer, connection: Connection): void {
     signal: AbortSignal,
     request: (sessionPath: string) => ApiRequest,
   ): Promise<unknown> => {
-    const { api, key, sessionPath } = await inSession(signal);
-    return api.request(key, { ...request(sessionPath), signal });
+    const { api, credential, sessionPath } = await inSession(signal);
+    return api.request(credential, { ...request(sessionPath), signal });
   };
 
   // writeInSession makes a write to a thread of the session, in status order,

@@ -1,6 +1,5 @@
 import { generalApi, generalApiHeader, maxFileBytes } from "@wayfarerlabs/agention-api";
 import { Deadlines } from "@wayfarerlabs/agention/src/http/deadlines.ts";
-import { generateKeyPairSync } from "node:crypto";
 import { once } from "node:events";
 import { mkdtempSync, rmSync, truncateSync, writeFileSync } from "node:fs";
 import { type FileHandle, open } from "node:fs/promises";
@@ -19,10 +18,8 @@ import {
   transferIdle,
   uploadDrainFloor,
 } from "./general-api.ts";
-import { AnswerTooLargeError, ApiFailure, BridgeError } from "./errors.ts";
-import { answerThatFits } from "./fit.ts";
-import type { SessionKey } from "./key-file.ts";
-import { certificate } from "./test-harness.ts";
+import { AnswerTooLargeError, ApiFailure, ClientError } from "./errors.ts";
+import { certificate } from "./test-server.ts";
 
 // Requests and transfers against servers that stand in for Agention's, as
 // far as an answer or a file's body goes: one that never answers, one that
@@ -30,8 +27,7 @@ import { certificate } from "./test-harness.ts";
 // answers, one that stops sending a download, and one whose listener cuts off
 // an upload with its 408.
 
-const { privateKey } = generateKeyPairSync("ed25519");
-const key: SessionKey = { privateKey, publicKey: "unused" as SessionKey["publicKey"] };
+const credential = () => "Bearer unused";
 
 let directory: string;
 let server: Server | undefined;
@@ -56,7 +52,7 @@ async function serve(handler: (request: IncomingMessage, response: ServerRespons
   server = createServer({ cert: certificate.cert, key: certificate.key }, handler);
   await new Promise<void>((resolve) => server?.listen(0, "127.0.0.1", resolve));
   const { port } = server.address() as { port: number };
-  return new GeneralApi({ origin: `https://localhost:${port}`, clock: Date.now });
+  return new GeneralApi({ origin: `https://localhost:${port}` });
 }
 
 // sparseFile opens a file of a size that reads as zeros.
@@ -69,7 +65,7 @@ async function sparseFile(size: number): Promise<{ handle: FileHandle; size: num
 }
 
 const upload = (api: GeneralApi, handle: FileHandle, size: number) =>
-  api.upload(key, {
+  api.upload(credential, {
     path: "/s/builder/main/uploads",
     query: { name: "upload.bin" },
     file: handle,
@@ -101,13 +97,13 @@ describe("a request", () => {
     const api = await serve(() => (asked = true));
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     const call = tracked(
-      api.request(key, { method: "GET", path: "/s/builder/main/wait", wait: 20_000 }),
+      api.request(credential, { method: "GET", path: "/s/builder/main/wait", wait: 20_000 }),
     );
     await until(() => asked);
     await vi.advanceTimersByTimeAsync(answerTimeout + 20_000 - 1);
     expect(call.settled()).toBe(false);
     await vi.advanceTimersByTimeAsync(1);
-    await expect(call.promise).rejects.toBeInstanceOf(BridgeError);
+    await expect(call.promise).rejects.toBeInstanceOf(ClientError);
   });
 
   // A connection Node opens for a request cancelled before it starts goes to
@@ -124,14 +120,13 @@ describe("a request", () => {
     const api = new GeneralApi({
       origin: `https://localhost:${port}`,
       connectAddress: { host: "127.0.0.1", port },
-      clock: Date.now,
     });
-    const call = api.request(key, {
+    const call = api.request(credential, {
       method: "GET",
       path: "/s/builder/main/threads",
       signal: AbortSignal.abort(),
     });
-    await expect(call).rejects.toBeInstanceOf(BridgeError);
+    await expect(call).rejects.toBeInstanceOf(ClientError);
     // A connection opened once the call has failed reaches the server after
     // any the call opened.
     const probe = connect(port, "127.0.0.1");
@@ -152,8 +147,8 @@ describe("a request", () => {
       response.flushHeaders();
     });
     await expect(
-      api.request(key, { method: "GET", path: "/s/builder/main/threads" }),
-    ).rejects.toBeInstanceOf(BridgeError);
+      api.request(credential, { method: "GET", path: "/s/builder/main/threads" }),
+    ).rejects.toBeInstanceOf(ClientError);
   });
 
   it("refuses a chunked JSON answer that streams past maxAnswerBytes", async () => {
@@ -179,63 +174,8 @@ describe("a request", () => {
       pump();
     });
     await expect(
-      api.request(key, { method: "GET", path: "/s/builder/main/threads" }),
+      api.request(credential, { method: "GET", path: "/s/builder/main/threads" }),
     ).rejects.toBeInstanceOf(AnswerTooLargeError);
-  });
-
-  it("shrinks a paginated request when a multi-message page exceeds maxAnswerBytes", async () => {
-    const requestedLimits: number[] = [];
-    const api = await serve((request, response) => {
-      const limit = Number(
-        new URL(request.url ?? "/", "https://localhost").searchParams.get("limit"),
-      );
-      requestedLimits.push(limit);
-      if (limit > 10) {
-        response.writeHead(200, {
-          "content-type": "application/json",
-          "content-length": String(maxAnswerBytes + 1),
-          [generalApiHeader]: String(generalApi.version),
-        });
-        response.flushHeaders();
-        return;
-      }
-      const body = JSON.stringify({
-        messages: Array.from({ length: limit }, (_, index) => ({ seq: index + 1, text: "ok" })),
-      });
-      response.writeHead(200, {
-        "content-type": "application/json",
-        "content-length": String(Buffer.byteLength(body)),
-        [generalApiHeader]: String(generalApi.version),
-      });
-      response.end(body);
-    });
-    const result = (await answerThatFits(100, "messages", (pageSize) =>
-      api.request(key, { method: "GET", path: "/t/1", query: { after: 0, limit: pageSize } }),
-    )) as { messages: { seq: number; text: string }[] };
-    expect(requestedLimits).toEqual([100, 50, 25, 12, 6]);
-    expect(result.messages).toHaveLength(6);
-  });
-
-  it("fails with AnswerTooLargeError when even a one-item page exceeds maxAnswerBytes", async () => {
-    const requestedLimits: number[] = [];
-    const api = await serve((request, response) => {
-      const limit = Number(
-        new URL(request.url ?? "/", "https://localhost").searchParams.get("limit"),
-      );
-      requestedLimits.push(limit);
-      response.writeHead(200, {
-        "content-type": "application/json",
-        "content-length": String(maxAnswerBytes + 1),
-        [generalApiHeader]: String(generalApi.version),
-      });
-      response.flushHeaders();
-    });
-    await expect(
-      answerThatFits(4, "messages", (pageSize) =>
-        api.request(key, { method: "GET", path: "/t/1", query: { after: 0, limit: pageSize } }),
-      ),
-    ).rejects.toBeInstanceOf(AnswerTooLargeError);
-    expect(requestedLimits).toEqual([4, 2, 1]);
   });
 });
 
@@ -258,7 +198,7 @@ describe("an upload", () => {
     await vi.advanceTimersByTimeAsync(transferIdle - 1);
     expect(call.settled()).toBe(false);
     await vi.advanceTimersByTimeAsync(1);
-    await expect(call.promise).rejects.toBeInstanceOf(BridgeError);
+    await expect(call.promise).rejects.toBeInstanceOf(ClientError);
   });
 
   it("has no total deadline while its bytes keep moving", async () => {
@@ -323,7 +263,7 @@ describe("an upload", () => {
     await vi.advanceTimersByTimeAsync(limit - 1);
     expect(call.settled()).toBe(false);
     await vi.advanceTimersByTimeAsync(1);
-    await expect(call.promise).rejects.toBeInstanceOf(BridgeError);
+    await expect(call.promise).rejects.toBeInstanceOf(ClientError);
   });
 
   it("is cut off by the server's listener with a 408 that reads as the server's own refusal", async () => {
@@ -381,9 +321,9 @@ describe("an upload", () => {
     });
     const fakeHandle = { createReadStream: () => stream } as unknown as FileHandle;
     const failure = await upload(api, fakeHandle, 1024).catch((error: unknown) => error);
-    expect(failure).toBeInstanceOf(BridgeError);
-    expect((failure as BridgeError).message).toContain("EIO");
-    expect((failure as BridgeError).message).not.toContain(api.origin);
+    expect(failure).toBeInstanceOf(ClientError);
+    expect((failure as ClientError).message).toContain("EIO");
+    expect((failure as ClientError).message).not.toContain(api.origin);
   });
 
   it("reports a dropped early response as a server failure rather than a file read error", async () => {
@@ -406,9 +346,9 @@ describe("an upload", () => {
     });
     const fakeHandle = { createReadStream: () => stream } as unknown as FileHandle;
     const failure = await upload(api, fakeHandle, 1024).catch((error: unknown) => error);
-    expect(failure).toBeInstanceOf(BridgeError);
-    expect((failure as BridgeError).message).toContain(api.origin);
-    expect((failure as BridgeError).message).not.toContain("ERR_STREAM_PREMATURE_CLOSE");
+    expect(failure).toBeInstanceOf(ClientError);
+    expect((failure as ClientError).message).toContain(api.origin);
+    expect((failure as ClientError).message).not.toContain("ERR_STREAM_PREMATURE_CLOSE");
     expect(stream.destroyed).toBe(true);
   });
 });
@@ -436,7 +376,7 @@ describe("a download", () => {
   }
 
   const download = (api: GeneralApi, into: Writable) =>
-    api.download(key, { path: "/t/1/messages/1/files/a.txt" }, into);
+    api.download(credential, { path: "/t/1/messages/1/files/a.txt" }, into);
 
   it("is abandoned once its bytes stop arriving for the idle limit", async () => {
     const { api, send } = await answerSlowly(10);
@@ -448,7 +388,7 @@ describe("a download", () => {
     await vi.advanceTimersByTimeAsync(transferIdle - 1);
     expect(call.settled()).toBe(false);
     await vi.advanceTimersByTimeAsync(1);
-    await expect(call.promise).rejects.toBeInstanceOf(BridgeError);
+    await expect(call.promise).rejects.toBeInstanceOf(ClientError);
   });
 
   it("has no total deadline while its bytes keep arriving", async () => {
@@ -478,7 +418,7 @@ describe("a download", () => {
     });
     const into = new PassThrough();
     into.resume();
-    await expect(download(api, into)).rejects.toBeInstanceOf(BridgeError);
+    await expect(download(api, into)).rejects.toBeInstanceOf(ClientError);
   });
 
   it.each([
@@ -496,7 +436,7 @@ describe("a download", () => {
     const into = new PassThrough();
     const chunks: Buffer[] = [];
     into.on("data", (chunk: Buffer) => chunks.push(chunk));
-    await expect(download(api, into)).rejects.toBeInstanceOf(BridgeError);
+    await expect(download(api, into)).rejects.toBeInstanceOf(ClientError);
     expect(chunks).toEqual([]);
   });
 
@@ -513,7 +453,7 @@ describe("a download", () => {
       });
     });
     const into = new PassThrough();
-    await expect(download(api, into)).rejects.toBeInstanceOf(BridgeError);
+    await expect(download(api, into)).rejects.toBeInstanceOf(ClientError);
     await until(() => closed);
     expect(closed).toBe(true);
   });

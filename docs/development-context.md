@@ -146,11 +146,12 @@ index of those docs.
   in-process HTTP harness, `apps/server/src/http/test-harness.ts`, which also creates API keys and
   calls the general API with them and with signed requests, with
   `apps/server/src/auth/test-authenticator.ts`, a software passkey authenticator; the bridge's
-  harness, `apps/bridge/src/test-harness.ts`, which runs the server in process over TLS and bridges
-  in process or as processes, released bundles among them (`docs/architecture.md` "Agent bridge");
-  the browser tests in `apps/web/e2e/`, which drive the built server in Chromium with virtual
-  authenticators and Chromium's fake microphone (`docs/architecture.md` "Web UI"; `CONTRIBUTING.md`
-  "Working on one component", which says how they reach it); the local stub transcription provider,
+  harness, `apps/bridge/src/test-harness.ts`, which adds to the server
+  `packages/client/src/test-server.ts` runs in process over TLS bridges in process or as processes,
+  released bundles among them (`docs/architecture.md` "Agent bridge"); the browser tests in
+  `apps/web/e2e/`, which drive the built server in Chromium with virtual authenticators and
+  Chromium's fake microphone (`docs/architecture.md` "Web UI"; `CONTRIBUTING.md` "Working on one
+  component", which says how they reach it); the local stub transcription provider,
   `apps/server/src/transcription/test-provider.ts`, which the server's and the browser tests share;
   and `scripts/check-sdd.test.sh`
 - Test environment setup and snapshot commands: disposable state only (temporary data directories,
