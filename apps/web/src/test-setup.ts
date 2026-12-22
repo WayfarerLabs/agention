@@ -21,11 +21,20 @@ window.matchMedia = (query: string) =>
   }) as unknown as MediaQueryList;
 
 // Each test starts with nothing kept in the browser's storage, nor held by
-// the page in its place, and with Web Locks no page holds yet.
-beforeEach(() => {
+// the page in its place, with Web Locks no page holds yet, and with no
+// Markdown parsed off the page yet, by parse workers that answer.
+beforeEach(async () => {
   window.localStorage.clear();
   forgetHeldNotifications();
   forgetHeldFolds();
   installLocks();
+  // Imported here, once the test file has loaded, so a test's mock of the
+  // parser reaches the modules these import.
+  const [{ forgetParses }, { installParseWorkers }] = await Promise.all([
+    import("./markdown/parse.ts"),
+    import("./markdown/fake-parse-worker.ts"),
+  ]);
+  forgetParses();
+  installParseWorkers();
   clearScreen();
 });

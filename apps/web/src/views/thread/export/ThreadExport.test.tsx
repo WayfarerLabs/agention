@@ -10,6 +10,8 @@ import {
   renderAt,
   threadSummary,
 } from "../../../test-support.tsx";
+import { fakeParseWorkers } from "../../../markdown/fake-parse-worker.ts";
+import { pageParseLimit } from "../../../markdown/parse.ts";
 import { path, range, type State, ThreadPageTest } from "../thread-test-support.tsx";
 import { unzip } from "./zip-test-support.ts";
 
@@ -259,6 +261,26 @@ describe("printing a thread", () => {
     await waitFor(() => expect(print).toHaveBeenCalledTimes(2));
     expect(printed()).not.toBe(copy);
     expect(within(printed() as HTMLElement).getAllByRole("article")).toHaveLength(119);
+  });
+
+  it("prints a long detail once it is parsed, rendered", async () => {
+    const workers = fakeParseWorkers();
+    workers.behave("hang");
+    const page = new ThreadPageTest();
+    const state = longThread();
+    const detail = `## Findings\n\n${"The **whole** story. ".repeat(pageParseLimit / 20)}`;
+    state.messages[0] = message(1, { text: "Message 1", detail });
+    await page.open(state);
+    choose("Print or save as PDF");
+    await waitFor(() => expect(workers.texts).toContain(detail));
+    const copy = printed() as HTMLElement;
+    // Well past the page's checks of whether the copy is ready.
+    await act(() => new Promise((resolve) => setTimeout(resolve, 500)));
+    expect(print).not.toHaveBeenCalled();
+    act(() => workers.release());
+    await waitFor(() => expect(print).toHaveBeenCalledTimes(1));
+    expect(within(copy).getByRole("heading", { name: "Findings" })).toBeDefined();
+    expect(copy.querySelector("[aria-busy]")).toBeNull();
   });
 
   it("ends a print still being prepared when the browser prints on its own, and never prints it later", async () => {

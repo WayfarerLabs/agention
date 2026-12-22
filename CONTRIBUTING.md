@@ -449,6 +449,14 @@ which needs the network.
   the seven-day wait when it was added (2026-11-27), MIT-licensed, with no dependencies of its own,
   a verified registry signature, no provenance attestation, and no known advisories. Only the tests
   import it, so the server's bundle never includes it.
+- The web UI pins `decode-named-character-reference`, which the Markdown parser imports, as a
+  dependency of its own at 1.3.0, the version the lockfile already held when it was added
+  (2026-12-21) and the newest release, published 2026-01-19, MIT-licensed, with one dependency,
+  `character-entities`, a verified registry signature, no provenance attestation, and no known
+  advisories. The pin makes the alias in `apps/web/vite.config.ts`, which gives the page and the
+  parse worker its build without the DOM, name a copy the web UI declares rather than one hoisting
+  happens to place. Keep it at the version the parser resolves: an update of the parser that takes
+  another version moves this pin with it.
 - Every package a bundle includes ships with its license text, and the build fails for one whose
   notice would carry none. When a package's own files do not give the build what its notice needs,
   `suppliedNotices` in `packages/build/src/supplied-notices.ts` holds that text for its version,

@@ -1,12 +1,27 @@
-import { cleanup, render } from "@testing-library/react";
+import { cleanup, render, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import type { BlockContent, Nodes, PhrasingContent, Root, RootContent } from "mdast";
-import { collectDefinitions, Markdown, maxNesting, plainText } from "./Markdown.tsx";
+import { collectDefinitions, Markdown, plainText } from "./Markdown.tsx";
+import { pageParseLimit } from "./parse.ts";
+import { maxNesting } from "./parser.ts";
 
 afterEach(cleanup);
 
 function renderMarkdown(text: string): HTMLElement {
   const { container } = render(<Markdown text={text} />);
+  const root = container.firstElementChild;
+  if (!(root instanceof HTMLElement)) {
+    throw new Error("nothing rendered");
+  }
+  return root;
+}
+
+// renderLongMarkdown renders text too long to parse on the page, once the
+// parse worker has parsed it.
+async function renderLongMarkdown(text: string): Promise<HTMLElement> {
+  expect(text.length).toBeGreaterThan(pageParseLimit);
+  const { container } = render(<Markdown text={text} />);
+  await waitFor(() => expect(container.querySelector("[aria-busy]")).toBeNull());
   const root = container.firstElementChild;
   if (!(root instanceof HTMLElement)) {
     throw new Error("nothing rendered");
@@ -147,8 +162,9 @@ describe("links", () => {
     // cspell:disable-next-line
     ["a space in the URL", "[x](<https://exa mple.com>)"],
     ["a URL over 2,048 characters", `[x](https://example.com/${"a".repeat(2030)})`],
-  ])("are text with %s", (_, text) => {
-    const root = renderMarkdown(text);
+  ])("are text with %s", async (_, text) => {
+    const root =
+      text.length > pageParseLimit ? await renderLongMarkdown(text) : renderMarkdown(text);
     expectInert(root);
     expect(root.querySelectorAll("a")).toHaveLength(0);
     expect(root.textContent).toBe("x");
@@ -416,17 +432,17 @@ describe("text that could take the page down", () => {
     expect(root.textContent).toBe("one\ntwo");
   });
 
-  it("stops descending where lines nest deeper than 32", () => {
+  it("stops descending where lines nest deeper than 32", async () => {
     const text = Array.from({ length: 40 }, (_, level) => `${"  ".repeat(level)}- x${level}`).join(
       "\n",
     );
-    const root = renderMarkdown(text);
+    const root = await renderLongMarkdown(text);
     expect(root.querySelectorAll("li")).toHaveLength(16);
     expect(root.textContent).toContain("x39");
   });
 
   it("stops descending through deeply nested emphasis", () => {
-    const root = renderMarkdown(`${"*".repeat(3000)}x${"*".repeat(3000)}`);
+    const root = renderMarkdown(`${"*".repeat(700)}x${"*".repeat(700)}`);
     expect(root.querySelector("p.plain")).toBeNull();
     const formatted = root.querySelectorAll("em, strong").length;
     expect(formatted).toBeGreaterThan(0);

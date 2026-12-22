@@ -78,6 +78,8 @@ describe("a code block's copy button", () => {
     const writeText = clipboard();
     const source = `flowchart LR\n  A --> B\n%%${"x".repeat(maxDiagramSource)}`;
     render(<Markdown text={["```mermaid", source, "```"].join("\n")} />);
+    // Text this long parses off the page.
+    await waitFor(() => expect(copyButtons()).toHaveLength(1));
     const [button] = copyButtons();
     fireEvent.click(button as HTMLElement);
     await waitFor(() => expect(writeText).toHaveBeenCalledWith(source));

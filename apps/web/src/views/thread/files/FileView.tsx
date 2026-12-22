@@ -22,8 +22,9 @@ export const inlineImageBytes = 2 * 1024 * 1024;
 export const textPreviewBytes = 256 * 1024;
 
 // How much of a Markdown file its preview renders, in code points: as much
-// as a message's detail holds, since the renderer parses in the page and
-// its cost grows faster than the text.
+// as a message's detail holds, since the parser's cost grows faster than the
+// text, and a parse that runs over its time shows the preview as text
+// (markdown/parse.ts).
 export const previewCodePoints = maxMessageDetail;
 
 // codePointsStart is the start of text, up to count code points.

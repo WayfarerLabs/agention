@@ -480,7 +480,8 @@ test("Send stays on a short phone's screen while the message box is at its foot,
 
 test("text written to take the page down shows as text, and the page stays up", async () => {
   // A text whose one line opens hundreds of block quotes, and a detail nested
-  // a thousand emphases deep.
+  // a thousand emphases deep, then a line the parser takes most of a second
+  // over, which it parses off the page.
   const created = await agent.send<WriteResult>("POST", threads, {
     request_id: "create-deep",
     title: "Deep text",
@@ -491,7 +492,7 @@ test("text written to take the page down shows as text, and the page stays up", 
     request_id: "deep-message",
     seen_through: 1,
     text: "Nested emphasis.",
-    detail: `${"*".repeat(1000)}emphasized too deep${"*".repeat(1000)}`,
+    detail: `${"*".repeat(1000)}emphasized too deep${"*".repeat(1000)}\n\n${"* _".repeat(4000)}`,
   });
   expect(deep.status).toBe(200);
 
@@ -500,9 +501,29 @@ test("text written to take the page down shows as text, and the page stays up", 
   const first = page.getByRole("article", { name: "Message 1 by builder/main" });
   await expect(first.locator(".plain")).toContainText("quoted too deep");
   await expect(first.locator("blockquote")).toHaveCount(0);
-  await page.getByRole("button", { name: "Details of message 2" }).click();
+  // The longest task the page's thread runs from here on.
+  await page.evaluate(() => {
+    const longest = window as unknown as { longestTask: number };
+    longest.longestTask = 0;
+    new PerformanceObserver((tasks) => {
+      for (const task of tasks.getEntries()) {
+        longest.longestTask = Math.max(longest.longestTask, task.duration);
+      }
+    }).observe({ type: "longtask" });
+  });
+  const details = page.getByRole("button", { name: "Details of message 2" });
+  await details.click();
+  const detail = page.locator(`[id="${await details.getAttribute("aria-controls")}"]`);
+  // Parsed in the worker, which loaded under the page's policy, and shown
+  // as Markdown, nested deeper than the renderer goes as words.
+  await expect(detail.locator(".markdown li")).toHaveCount(1);
+  await expect(detail.locator('[aria-busy="true"]')).toHaveCount(0);
   await expect(page.getByText("emphasized too deep")).toBeVisible();
   await expect(page.getByRole("heading", { name: "Reply" })).toBeVisible();
+  // Parsed on the page, the detail would hold it for most of a second.
+  expect(
+    await page.evaluate(() => (window as unknown as { longestTask: number }).longestTask),
+  ).toBeLessThan(250);
   await expect(tab("Threads")).toBeVisible();
 });
 

@@ -1632,8 +1632,9 @@ server cannot reach it, and no forwarded header is read.
 Every response carries the security headers: a content security policy that allows only the server's
 own scripts, styles, images, media, web app manifest, workers, and connections, `blob:` images and
 the diagram frame as its only frame, and no framing of its own pages, HSTS, `nosniff`, `DENY`
-framing, no referrer, and `no-store`. `worker-src 'self'` states what `script-src 'self'` already
-implies for workers, so a later change to scripts cannot widen them.
+framing, no referrer, and `no-store`. `worker-src 'self'`, under which the web UI starts its
+Markdown parse worker from its own assets, states what `script-src 'self'` already implies for
+workers, so a later change to scripts cannot widen them.
 
 The security headers middleware sets every one of them after the route has run, replacing what the
 route set, except those the route declared its own for its response with `ownHeaders`
@@ -2965,7 +2966,7 @@ that file does and why.
 | `src/voice/`              | Dictation, which records, has the server transcribe and puts the text in a message's boxes, and reading aloud through the browser's speech synthesis                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | `src/drafts/`             | The operator's drafts as a page holds them: saving to the server, the copy kept on the device until it confirms, the retry, and the list's marks, beside the reader of drafts browsers kept before the server did (`legacy.ts`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | `src/attach/`             | Attaching files to a message as the operator writes it: Attach, the files' list and their uploads, which a thread's composer and the new-thread sheet share                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
-| `src/markdown/`           | The inert Markdown renderer, and diagrams: the page's diagram frame, the image it makes from the frame's answer, and the viewer                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| `src/markdown/`           | The inert Markdown renderer, its parsing, on the page or in a worker, and diagrams: the page's diagram frame, the image it makes from the frame's answer, and the viewer                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | `src/diagram-frame/`      | The diagram frame's script, which only the frame runs, and the messages it exchanges with the page                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | `src/service-worker/`     | The service worker's script, push-only, which shows a notification and opens its thread, closes a thread's notifications on a close push, keeping each close, and its hand checks of what it reads                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | `src/push/`               | This device's push subscription, turned on, refreshed and stopped, stating whether its worker closes notifications, the page's side of opening a notification's thread, and its clearing of this device's notifications                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
@@ -3445,6 +3446,44 @@ lasts from the pick through the writing, refreshing as views do, so the sheet fo
 picked as the sessions view's does, warning once it stops or loses its last credential. Where that
 reading leaves agents out, or an agent's sessions, past the most a list holds, the picker says so,
 and says a session it does not find is not among those listed, rather than that none matches.
+
+### Parsing Markdown
+
+Everything that shows or reads a message's Markdown, the renderer, the export and printing, and read
+aloud, parses it through `src/markdown/parse.ts`
+([ADR 0024](adrs/0024-parsing-long-markdown-off-the-page.md)), with `mdast-util-from-markdown` and
+the three GFM extensions (`src/markdown/parser.ts`), since the parser's cost grows faster than the
+text.
+
+Its comments give each limit's value and the measurements behind it.
+
+- **Short text**, of up to `pageParseLimit` code points, every message's text among it, parses on
+  the page, as it renders. A line that opens more nested blocks than the renderer goes
+  (`maxNesting`) is never parsed, and shows as text, at any length.
+- **Long text** parses in a module worker, `src/markdown/parse.worker.ts`, which the build emits as
+  a hashed asset under `/assets/`, recording the license notices of what it includes for the server
+  package (`vite.config.ts`). The page starts it for the first long text and sends it one text at a
+  time, giving it `workerLoadLimit` to say it loaded and `parseTimeLimit` for each parse from when
+  it is sent. A worker that fails, does not load, or runs over is terminated, and the next text
+  starts a new one. A text whose parse ran over, whose worker failed while parsing it, or that the
+  parser failed on, shows as text, and is kept so; one whose worker did not load shows as text
+  without that being kept, so it is parsed again when next asked for.
+- **Waiting.** Each text has one entry, which everything waiting for it shares: the renderer, the
+  export, and read aloud each wait with an `AbortSignal`, aborted as a field leaves the page (a
+  detail folded again, a preview closed, the thread left), an export ends, or a reading stops. A
+  text nobody waits for any more is dropped from the queue if its parse has not started; one under
+  way runs to its end or its limit.
+- **The tree** comes back by structured cloning, as the parser made it. One nested too deep to
+  clone, which only text written to be slow makes, comes back as no tree, and its text shows as
+  text.
+- **Kept results.** The page keeps the worker's last `keptParses` results, the least recently used
+  dropped first, so a field rendered again, such as a detail opened again, takes its tree at once.
+- **While it parses**, `Markdown` shows the field as its text in a region marked `aria-busy`, which
+  the stylesheet keeps hidden for its first 300 milliseconds, so a quick parse never shows the
+  markup.
+- **Character references** are decoded by `decode-named-character-reference`'s build with its own
+  table, which `vite.config.ts` gives the page and the worker alike, since its browser build uses
+  the DOM, which a worker lacks.
 
 ### Diagrams
 
@@ -4023,11 +4062,11 @@ file's bytes are present; an image is a lazily loaded `<img>`; video and audio p
 it as UTF-8 with replacement, saying when there is more; a Markdown file's **Preview**
 (`isMarkdown`: declared `text/markdown` or named `.md` or `.markdown`, since a type inferred from a
 name is `text/plain`) reads the same start and renders its first 20,000 code points,
-`maxMessageDetail`, with the message's `Markdown` and its file links, since the renderer parses in
-the page at a cost that grows faster than the text
-([ADR 0023](adrs/0023-previewing-a-markdown-file.md)); and a PDF's **Open** is a link to a new tab,
-since Chromium shows no PDF in a frame. The attachments' archive a thread exports holds files'
-bytes, but only downloads, never showing one ([Exporting a thread](#exporting-a-thread)).
+`maxMessageDetail`, with the message's `Markdown` and its file links, since the parser's cost grows
+faster than the text ([ADR 0023](adrs/0023-previewing-a-markdown-file.md)); and a PDF's **Open** is
+a link to a new tab, since Chromium shows no PDF in a frame. The attachments' archive a thread
+exports holds files' bytes, but only downloads, never showing one
+([Exporting a thread](#exporting-a-thread)).
 
 A Markdown link whose destination is `attachment:` and a name, percent-encoded or in angle brackets,
 is live when the name, decoded and NFC-normalized, is one of that message's own files, and opens it
@@ -4053,16 +4092,17 @@ the page stays usable and shows how far it is.
   `writeMarkdown` holds, so a title or an answer's words are escaped as a message's text is, and
   every link leaving Agention, a reference's or a pull request's too, is followed by its host where
   its text is not its URL. A message's text and detail go through `inert-markdown.ts`, which parses
-  them with the web UI's parser, changes the tree as the renderer treats each node (raw HTML to
-  text, images to links or text, links other than `https` to their text, a link whose text is not
-  its URL followed by its host as `ExternalLink` shows it, references resolved against the message's
-  own definitions, which are dropped, headings three levels down, code blocks without a language, so
-  no viewer runs or draws one, and what nests deeper than the renderer goes as its words,
-  `fallbackText`), and writes it out again with `mdast-util-to-markdown` and the GFM extensions'
-  writers, escaping `$`, `%%`, and what viewers would make a link of as a bare URL, `www.` address
-  or email address, as `mdast-util-gfm-autolink-literal`'s writer does. Writing a tree closes every
-  block it opens, so a message never runs on into the file after it. Text that opens more blocks
-  than the renderer parses is fenced whole, as the renderer shows it as text.
+  them as the renderer does ([Parsing Markdown](#parsing-markdown)), changes the tree as the
+  renderer treats each node (raw HTML to text, images to links or text, links other than `https` to
+  their text, a link whose text is not its URL followed by its host as `ExternalLink` shows it,
+  references resolved against the message's own definitions, which are dropped, headings three
+  levels down, code blocks without a language, so no viewer runs or draws one, and what nests deeper
+  than the renderer goes as its words, `fallbackText`), and writes it out again with
+  `mdast-util-to-markdown` and the GFM extensions' writers, escaping `$`, `%%`, and what viewers
+  would make a link of as a bare URL, `www.` address or email address, as
+  `mdast-util-gfm-autolink-literal`'s writer does. Writing a tree closes every block it opens, so a
+  message never runs on into the file after it. Text the renderer shows as text, one that opens more
+  blocks than it parses or whose parse runs over its time, is fenced whole.
 - **File names.** `file-names.ts` places each live message's files in a folder of its number at the
   archive's root, so extracting the archive into a folder named after it, as Windows' Extract All
   does by default, puts them where the Markdown links: `attachments-<n>/<seq>/<name>`. Each name is
@@ -4088,13 +4128,14 @@ the page stays usable and shows how far it is.
 - **Printing.** Printing renders a copy of the thread's live messages, read-only and in full, hidden
   on screen, adding one message a task, its diagrams drawn in Mermaid's light theme
   (`LightDiagrams`, `src/markdown/Diagram.tsx`), and opens the print dialog once its diagrams are
-  drawn or 20 seconds pass. The copy stays until the next print or until the page goes, since
-  Android's Chrome may report the dialog closed before it has printed; a print the export did not
-  start drops it at `beforeprint`, so the browser's own print prints the page, and ends a print
-  still being prepared, from the press through reading the thread and building the copy, without
-  opening the dialog. The print stylesheet, at the end of `src/styles.css`, leaves the page's
-  controls and chrome off paper and, while the copy is there, prints it under the thread's head in
-  place of the page's messages. The dark scheme's colors apply on screen alone.
+  drawn and its long text parsed, nothing in it left `aria-busy`, or 20 seconds pass. The copy stays
+  until the next print or until the page goes, since Android's Chrome may report the dialog closed
+  before it has printed; a print the export did not start drops it at `beforeprint`, so the
+  browser's own print prints the page, and ends a print still being prepared, from the press through
+  reading the thread and building the copy, without opening the dialog. The print stylesheet, at the
+  end of `src/styles.css`, leaves the page's controls and chrome off paper and, while the copy is
+  there, prints it under the thread's head in place of the page's messages. The dark scheme's colors
+  apply on screen alone.
 
 ### Dictation
 
@@ -4123,9 +4164,10 @@ comments its controls and where focus goes, and its callers' what each shows of 
 Read aloud (`src/voice/speech.ts`) speaks one message at a time through `speechSynthesis`, as
 [A thread](web-ui.md#a-thread) describes. Its comments say how a message becomes the sentences it
 speaks: its text and detail block by block, as the Markdown renderer parses them, naming code blocks
-and diagrams instead of reading them, then its asks and answers. An utterance that fails other than
-by being cut off says once, under the message, that the device could not read it, until anything is
-read or stopped.
+and diagrams instead of reading them, then its asks and answers. It speaks at once when their parses
+are at hand, as a short text's always is, and otherwise once they are parsed, offering **Stop**
+meanwhile. An utterance that fails other than by being cut off says once, under the message, that
+the device could not read it, until anything is read or stopped.
 
 ### Browser tests
 

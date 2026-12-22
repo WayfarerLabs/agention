@@ -1135,6 +1135,10 @@ link whose text is not its own address shows the address's host after it. Titles
 suggested answers, the own words of an answer and other fields show exactly as written, as plain
 text.
 
+A long text, such as a long detail or a Markdown file's preview, is formatted a moment after it
+appears, and shows as written meanwhile if that takes more than a moment. One that takes too long to
+format, which only text written to be slow does on a fast device, stays as written.
+
 Each code block, a diagram's source included, has a copy button at its top right, beside the code
 rather than over it, so it stays in place while a long line scrolls sideways. It copies exactly the
 block's text, without the fences, and shows a check for a moment once copied. Where the browser

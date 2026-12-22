@@ -4,17 +4,20 @@ import path from "node:path";
 import { brotliCompressSync } from "node:zlib";
 
 // The package ships the web UI's build in web/, which the server serves,
-// so its notices cover the third-party packages in both: those of the Vite build,
-// those of the diagram frame's script and of the service worker's, which the
-// web UI's build makes in passes of their own, and the Material Symbols the
-// web UI's icons copy
+// so its notices cover the third-party packages in both: those of the Vite
+// build, those of the diagram frame's script and of the service worker's,
+// which the web UI's build makes in passes of their own, those of the
+// Markdown parse worker, which the Vite build records
+// (apps/web/vite.config.ts), and the Material Symbols the web UI's icons copy
 // (apps/web/src/icons.tsx). The package's build script runs the web build
 // first.
 const webBuild = "../web/dist";
 const webLicenses = path.join(webBuild, ".vite", "license.json");
-const passNotices = ["diagram-frame-notices.json", "service-worker-notices.json"].map((file) =>
-  path.join(webBuild, ".vite", file),
-);
+const passNotices = [
+  "diagram-frame-notices.json",
+  "service-worker-notices.json",
+  "parse-worker-notices.json",
+].map((file) => path.join(webBuild, ".vite", file));
 if (
   !existsSync(path.join(webBuild, "index.html")) ||
   !existsSync(webLicenses) ||

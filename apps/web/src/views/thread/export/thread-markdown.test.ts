@@ -1,7 +1,10 @@
 import type { Message } from "@wayfarerlabs/agention-api";
 import type { Heading, Link, List, Nodes, Root, RootContent } from "mdast";
-import { describe, expect, it } from "vitest";
-import { parseMarkdown, plainText } from "../../../markdown/Markdown.tsx";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { fakeParseWorkers } from "../../../markdown/fake-parse-worker.ts";
+import { plainText } from "../../../markdown/Markdown.tsx";
+import { pageParseLimit, parseMarkdown, parseTimeLimit } from "../../../markdown/parse.ts";
+import { parseTree } from "../../../markdown/parser.ts";
 import { answerTo, ask, message, operatorMessage, threadSummary } from "../../../test-support.tsx";
 import { attachmentsFileName, markdownFileName, threadMarkdown } from "./thread-markdown.ts";
 
@@ -46,7 +49,7 @@ const markdownOf = (messages: Message[], overrides = {}) =>
   );
 
 const exported = async (messages: Message[], overrides = {}) =>
-  parseMarkdown(await markdownOf(messages, overrides));
+  parseTree(await markdownOf(messages, overrides));
 
 describe("a thread exported as Markdown", () => {
   it("is named for the thread, and its attachments' archive too", async () => {
@@ -376,7 +379,7 @@ describe("a message's own Markdown in the export", () => {
     expect(body).not.toMatch(/[Ww]\.[-.\w]/);
     expect(body).not.toMatch(/[+\-.\w]@[-.\w]/);
     expect(
-      links(parseMarkdown(text)).every((link) => link.url.startsWith("https://agention.test")),
+      links(parseTree(text)).every((link) => link.url.startsWith("https://agention.test")),
     ).toBe(true);
   });
 
@@ -421,6 +424,77 @@ describe("a message's own Markdown in the export", () => {
       node.type === "tableCell" ? [plainText(node)] : [],
     );
     expect(cells).toEqual(["a", "b", "c", "d"]);
+  });
+});
+
+describe("a message's long Markdown in the export", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  // A detail past what parses on the page.
+  const longDetail = [
+    "## Findings",
+    "",
+    "| Check | Result |",
+    "| --- | --- |",
+    "| tests | pass |",
+    "",
+    "See [the notes](https://example.com/notes).",
+    "",
+    "Padding. ".repeat(pageParseLimit / 9),
+  ].join("\n");
+
+  it("is parsed off the page and written as Markdown, as a short one is", async () => {
+    expect(longDetail.length).toBeGreaterThan(pageParseLimit);
+    const root = await exported([message(1, { text: "Summary", detail: longDetail })]);
+    expect(fakeParseWorkers().texts).toEqual([longDetail]);
+    expect(headings(root, 5).map((heading) => plainText(heading))).toEqual(["Findings"]);
+    expect(nodesOf(root).some((node) => node.type === "table")).toBe(true);
+    expect(links(root).map((link) => link.url)).toContain("https://example.com/notes");
+    expect(nodesOf(root).some((node) => node.type === "code")).toBe(false);
+  });
+
+  it("leaves the worker no text of an export that ended while it waited", async () => {
+    const workers = fakeParseWorkers();
+    workers.behave("hang");
+    // The worker is busy with another text, so the export's details wait.
+    const other = `Another *text*. ${"x".repeat(pageParseLimit)}`;
+    void parseMarkdown(other);
+    const ending = new AbortController();
+    const writing = threadMarkdown(
+      threadSummary({ last_seq: 2 }),
+      [
+        message(1, { text: "First", detail: longDetail }),
+        message(2, { text: "Second", detail: `${longDetail} Again.` }),
+      ],
+      origin,
+      async () => {},
+      ending.signal,
+    );
+    // The export waits for its first detail.
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(workers.texts).toEqual([other]);
+    ending.abort();
+    workers.release();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(workers.texts).toEqual([other]);
+    await writing;
+  });
+
+  it("is kept whole in a code block when its parse runs over its time, and the messages after it stay structured", async () => {
+    vi.useFakeTimers();
+    fakeParseWorkers().behave("hang");
+    const writing = exported([
+      message(1, { text: "Summary", detail: longDetail }),
+      message(2, { text: "Next **step**" }),
+    ]);
+    await vi.advanceTimersByTimeAsync(parseTimeLimit);
+    const root = await writing;
+    const code = nodesOf(root).find((node) => node.type === "code");
+    expect(code !== undefined && "value" in code ? code.value : undefined).toBe(longDetail);
+    expect(headings(root, 2)).toHaveLength(2);
+    expect(nodesOf(root).some((node) => node.type === "strong")).toBe(true);
   });
 });
 
@@ -475,7 +549,7 @@ describe("the export's plain fields and links, under the same rules as a message
     expect(shown).not.toMatch(/(?<!\\)%%/);
     expect(shown).not.toMatch(/(?<!\\)\$/);
     expect(shown).not.toMatch(/[+\-.\w]@[-.\w]/);
-    expect(plainText(headings(parseMarkdown(text), 1)[0] as Heading)).toBe(`#41 ${risky} #`);
+    expect(plainText(headings(parseTree(text), 1)[0] as Heading)).toBe(`#41 ${risky} #`);
   });
 
   it("follows a reference's or a pull request's link with its host, but not a thread's", async () => {
