@@ -103,4 +103,4 @@ export {
   transcriptionConfig,
   type VoiceEnvironment,
 } from "./voice-settings.ts";
-export { waitForEverySession, waitForThreads } from "./wait.ts";
+export { checkReadMarkWait, waitForEverySession, waitForThreads } from "./wait.ts";

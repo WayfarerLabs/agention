@@ -11,8 +11,10 @@ import {
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { Database } from "../database/database.ts";
+import { identityForApiKey } from "../identity.ts";
 import {
   type Channel,
+  checkReadMarkWait,
   createStore,
   deliverDueTests,
   everySession,
@@ -332,26 +334,29 @@ describe("what one answer holds", () => {
       harness.fixture.advance(60_000);
       await said(threads[i % 2] ?? 0, { detail });
     }
-    const delivered: string[] = [];
+    // Every message in the order it arrived: the threads' first, then the
+    // others by turns.
+    const arrived = Array.from({ length: 42 }, (_, index) => ({
+      thread: threads[index % 2] ?? 0,
+      seq: Math.floor(index / 2) + 1,
+    }));
     let answers = 0;
     for (let more = true; more; answers += 1) {
       const response = await wait("limit=100");
       const answer = answerOf(response);
       const messages = answer.threads.flatMap((thread) => thread.messages);
       expect(Buffer.byteLength(JSON.stringify(messages))).toBeLessThan(maxDeliveredBytes + 1024);
+      // The answer holds the next that arrived, under their threads.
       expect(messages.length).toBeGreaterThan(0);
-      for (const thread of answer.threads) {
-        delivered.push(...thread.messages.map((each) => `${thread.id}.${each.seq}`));
-      }
+      const next = Map.groupBy(arrived.splice(0, messages.length), (each) => each.thread);
+      expect(heldBy(response)).toEqual(
+        [...next].map(([id, each]) => [id, each.map(({ seq }) => seq), each.at(-1)?.seq]),
+      );
       expect(codeOf(await ack(pairsOf(response)))).toBe("ok");
       more = answer.more;
     }
     expect(answers).toBeGreaterThan(2);
-    expect(delivered.toSorted()).toEqual(
-      threads
-        .flatMap((id) => Array.from({ length: 21 }, (_, index) => `${id}.${index + 1}`))
-        .toSorted(),
-    );
+    expect(arrived).toEqual([]);
     expect(heldBy(await wait())).toEqual([]);
   });
 });
@@ -461,6 +466,15 @@ describe("a session's deliveries", () => {
     expect(heldBy(await sessionWait())).toEqual([[thread, [3], 3]]);
   });
 
+  it("stop as it archives the thread, and resume with a later message", async () => {
+    const thread = await started();
+    await answered(thread);
+    await harness.signed(builder, "POST", `/t/${thread}/archive`, { through: 2 });
+    expect(heldBy(await sessionWait())).toEqual([]);
+    await answered(thread);
+    expect(heldBy(await sessionWait())).toEqual([[thread, [3], 3]]);
+  });
+
   it("are its test messages too, once they are due", async () => {
     const pending = sessionWait("wait=25");
     await waiting(sessionId(builder));
@@ -513,6 +527,34 @@ describe("the version of the general API", () => {
     expect(codeOf(await harness.web("GET", "/wait"))).toBe("ok");
   });
 
+  it("refuses a key that wait for what is wrong with the key first, whatever it holds", async () => {
+    const refusalOf = async (key: string) =>
+      codeOf(await harness.operator(key, "GET", "/wait?wait=25"));
+    const { key, secret: held } = await harness.createKey(["threads:read"]);
+    const pending = Array.from({ length: maxOperatorWaits }, () => wait("wait=25", held));
+    await waiting(everySession, maxOperatorWaits);
+    expect(await refusalOf(held)).toBe("invalid_input");
+    // The store asks again, since the key can end once the request is
+    // authenticated.
+    const identity = identityForApiKey({
+      id: key.id,
+      actor: harness.fixture.operator.actor,
+      scopes: ["threads:read"],
+      origin: harness.fixture.operator.origin,
+    });
+    const { store } = harness.fixture;
+    const unscoped = { ...identity, grants: { ...identity.grants, scopes: [] } };
+    expect(() => checkReadMarkWait(store, unscoped)).toThrow(
+      expect.objectContaining({ code: "insufficient_scope" }),
+    );
+    await harness.web("POST", `/keys/${key.id}/revoke`);
+    await Promise.all(pending);
+    expect(() => checkReadMarkWait(store, identity)).toThrow(
+      expect.objectContaining({ code: "unauthenticated" }),
+    );
+    expect(await refusalOf(held)).toBe("unauthenticated");
+  });
+
   it("leaves deliveries and acknowledging out of an older one", async () => {
     const thread = await started();
     const body = acksOf([[thread, 1]]);
@@ -547,6 +589,8 @@ describe("the version of the general API", () => {
       ];
       expect(sent.map(codeOf)).toEqual(["ok", "ok"]);
       expect(await marksOf(thread)).toEqual({ requester, audience });
+      const rows = harness.fixture.db.all("SELECT 1 FROM thread_marks WHERE thread_id = ?", thread);
+      expect(rows).toHaveLength(headers === older ? 2 : 0);
     }
   });
 

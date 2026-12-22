@@ -334,12 +334,12 @@ const messageFields = z.object({
     .optional()
     .describe(
       "New in version 13 of the general API. How far the writer has read the thread, at most " +
-        "seen_through: their read mark rises to it rather than through the new message, and " +
-        "never lowers, so the messages after it they have not read stay unread. It rises at " +
-        "least through each message whose asks the write answers or declines, since answering " +
-        "reads them. Stating seen_through itself, everything, reads through the new message " +
-        "too, but in a request stating version 13. Absent, it rises only for those asks; in a request stating version 13 it rises " +
-        "through the new message. Their own message is never unread to them either way.",
+        "seen_through: their read mark rises to it, never lowering, so the messages after it " +
+        "stay unread. It rises at least through each message whose asks the write answers or " +
+        "declines, since answering reads them. From version 14 on, stating seen_through itself " +
+        "reads through the new message too, and a write without this field raises the mark only " +
+        "for the asks it answers. In a request stating version 13 or older, a write without it " +
+        "reads the thread through the new message. Their own message is never unread to them.",
     ),
   ...messageParts,
   answers: answerList.optional(),

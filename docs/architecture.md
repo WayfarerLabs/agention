@@ -1439,7 +1439,7 @@ which takes none.
 - **The query** goes thread by thread, in an order its `CROSS JOIN`s hold. A thread's latest
   position and the mark pass over it first; in the rest it walks the positions past the mark, about
   0.1 ms for each 1,000, before it reads a message. With 20,000 threads, all acknowledged, a poll
-  takes 12 to 16 ms.
+  takes about 8 ms.
 - **The answer** takes messages in `message_positions` order, which each thread's sequences follow,
   and stops at `limit` or `maxDeliveredBytes`, but never before the first, so an `ack` covers
   nothing left out.

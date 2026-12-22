@@ -413,6 +413,8 @@ guide's "Audit log" lists what it records.
 - **Drafts are not recorded.** Saving or discarding a draft changes nothing anyone else sees, and
   saves come every few seconds as the operator types, so they record nothing; the message a draft
   becomes is recorded as any message is.
+- **Acknowledgments are not recorded,** nor are the read marks: acknowledging a delivery changes no
+  content and nobody's access, and a program does it for every message it handles.
 - **Files.** `--audit-dir` follows the [private-file rule](#private-files): the directory 0700 and
   its files 0600, readable by the server's user alone. `--audit-group` shares them with one group,
   for a collector that runs as its own user: the directory 0750 and its files 0640, in that group,

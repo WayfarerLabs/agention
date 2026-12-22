@@ -79,7 +79,7 @@ function waitingFor(
      CROSS JOIN message_positions p
        ON p.thread_id = t.id AND p.seq > ${mark.through} AND +p.pos > :start
      CROSS JOIN live_messages l ON l.thread_id = p.thread_id AND l.seq = p.seq
-     WHERE ${reached} ${threadId === undefined ? "" : "AND t.id = :thread"}
+     WHERE t.last_seq > ${mark.through} AND ${reached} ${threadId === undefined ? "" : "AND t.id = :thread"}
        AND l.actor_id <> :viewer
        AND (NOT ${testThread("t")} OR t.requester_actor_id = :viewer)
      ORDER BY p.pos LIMIT :limit`,
@@ -107,6 +107,9 @@ function readDeliveries(
 ): DeliveriesResult {
   const { db } = store;
   const found = waitingFor(db, identity, query.thread_id, query.limit + 1);
+  if (found.length === 0) {
+    return { threads: [], more: false };
+  }
   const held = new Map<number, { messages: Message[]; ack: number }>();
   let count = 0;
   let bytes = 0;

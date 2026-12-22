@@ -426,7 +426,10 @@ export function appendMessage(
     write.readThrough === undefined
       ? seq
       : Math.max(write.readThrough, answeredThrough(db, thread.id, parts));
-  raiseReadMark(store, writer.actor, thread.id, readTo);
+  // A write that reads nothing leaves its writer's marks as they were.
+  if (readTo > 0) {
+    raiseReadMark(store, writer.actor, thread.id, readTo);
+  }
   keepArchived(db, writer.actor, thread.id, seq);
   return asked;
 }

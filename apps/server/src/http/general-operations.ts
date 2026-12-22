@@ -56,6 +56,7 @@ import {
   approveRegistration,
   bulkArchive,
   bulkRead,
+  checkReadMarkWait,
   countAttention,
   countThreads,
   createSavedView,
@@ -282,10 +283,12 @@ export const generalOperationsFor = <SB, SR, TB, TR>(
     scope: "threads:read",
     query: operatorWaitQuery,
     response: operatorWaitResult,
-    handler: ({ store, identity, query, signal }) =>
-      inWaitPlace(store, identity, query.wait, () =>
+    handler: ({ store, identity, query, signal }) => {
+      checkReadMarkWait(store, identity);
+      return inWaitPlace(store, identity, query.wait, () =>
         waitForEverySession(store, identity, query, signal),
-      ),
+      );
+    },
   }),
   ...threadOperationsWith(writes.send),
   // A session starts a thread with the operator, its requester; the operator

@@ -974,8 +974,9 @@ collector or a vendor, for the log pipeline or security tooling you already run.
   whether each message settles its thread, archiving, snoozing and unsnoozing, files uploaded and
   removed, groups and tags and their assignment, saved views and which of them notify, the devices
   that receive notifications, a session's status updates, voice settings set and cleared, and the
-  decisions on agents' registrations. Marking threads read or unread, marking a session's log read,
-  saving or discarding a draft, and an agent's test messages to itself are not recorded.
+  decisions on agents' registrations. Marking threads read or unread, acknowledging deliveries,
+  marking a session's log read, saving or discarding a draft, and an agent's test messages to itself
+  are not recorded.
 - **Sign-ins**: a passkey's sign-in, a sign-out, and a passkey link's use, with the browser sessions
   each ended. A failed sign-in or link is recorded with no one as its actor.
 - **Credentials**: an API key created, revoked, or revoked by a passkey link, and its first use; a

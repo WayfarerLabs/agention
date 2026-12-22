@@ -185,24 +185,32 @@ export function pollEverySession(
   });
 }
 
+// checkReadMarkWait refuses the wait across sessions to an API key stating a
+// version of the general API with deliveries: this wait goes by the operator's
+// read mark, so it would lose the key what the operator read first. A key that
+// is no longer live, or lacks the scope, is refused as that first. It is asked
+// before the wait takes one of its credential's places.
+export function checkReadMarkWait(store: Store, identity: Identity): void {
+  if (identity.method !== "api_key" || !speaksAcknowledgments(identity)) {
+    return;
+  }
+  store.db.readTransaction(() => authorizeScope(store.db, identity, "threads:read", store.clock()));
+  throw invalidInput(
+    undefined,
+    `an API key waits at GET /api/deliveries from version ${generalApiAddedIn.acknowledgments} ` +
+      "of the general API on, and acknowledges what it is given at POST /api/acks",
+  );
+}
+
 // waitForEverySession is the operator's long poll across every session, over
 // pollEverySession, woken by every session's notifications and by the end of
-// a credential that reaches them all. An API key stating a version of the
-// general API with deliveries is refused: this wait goes by the operator's read
-// mark, so it would lose the key what the operator read first.
+// a credential that reaches them all. Its caller asks checkReadMarkWait first.
 export async function waitForEverySession(
   store: Store,
   identity: Identity,
   query: OperatorWaitQuery,
   signal?: AbortSignal,
 ): Promise<OperatorWaitResult> {
-  if (identity.method === "api_key" && speaksAcknowledgments(identity)) {
-    throw invalidInput(
-      undefined,
-      `an API key waits at GET /api/deliveries from version ${generalApiAddedIn.acknowledgments} ` +
-        "of the general API on, and acknowledges what it is given at POST /api/acks",
-    );
-  }
   const [since] =
     query.since === undefined
       ? [0]
