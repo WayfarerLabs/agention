@@ -167,14 +167,14 @@ index of those docs.
   acceptance, and dictation with a real transcription provider, by the operator; Codex used only for
   basic plugin-integration prompts (an operator bound); Grok Build and Antigravity on the operator's
   own machine, signed in, by the steps in `docs/live-testing.md`; private inventory location: none
-- Known acceptance gaps and standing issues not to re-report: the residual `fast-uri` and `katex`
-  advisories recorded in `CONTRIBUTING.md` "Dependencies"; live Codex checks need an authenticated
-  Codex session; the macOS launchd setup is untested (`docs/operator-guide.md` "macOS: a launchd
-  agent"); installing the plugins from the repository's marketplace is in daily use on Claude Code,
-  and on Codex is verified only as far as `docs/architecture.md` "Generated plugins" says; Grok
-  Build and Antigravity are verified by the operator's smoke test on their own machine; dictation
-  runs in no automated browser but Chromium, the only one with a fake microphone, so dictation in
-  Apple browsers is untested; a PDF attachment's safety in Firefox's viewer and in Apple browsers is
+- Known acceptance gaps and standing issues not to re-report: the residual `katex` advisory recorded
+  in `CONTRIBUTING.md` "Dependencies"; live Codex checks need an authenticated Codex session; the
+  macOS launchd setup is untested (`docs/operator-guide.md` "macOS: a launchd agent"); installing
+  the plugins from the repository's marketplace is in daily use on Claude Code, and on Codex is
+  verified only as far as `docs/architecture.md` "Generated plugins" says; Grok Build and
+  Antigravity are verified by the operator's smoke test on their own machine; dictation runs in no
+  automated browser but Chromium, the only one with a fake microphone, so dictation in Apple
+  browsers is untested; a PDF attachment's safety in Firefox's viewer and in Apple browsers is
   untested (`SECURITY.md` "Attachments"); Web Push in Apple browsers is untested, the operator
   having no Apple device; and the browser tests stub the page's push subscription and the
   notifications it lists, and record what the service worker shows and list and close that, since

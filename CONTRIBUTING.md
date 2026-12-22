@@ -440,15 +440,12 @@ which needs the network.
   bridge's own `ajv` pin, at the version the MCP SDK carries inlined, stays where it is, so the tree
   holds a copy of each. Dependabot's ignore for the bridge's pin also covers the server's, so a
   deliberate update moves the server's by hand, under the same wait. Only the tests run it, on the
-  schemas in their fixtures, so the residual `fast-uri` advisories below reach nothing through it
-  either.
+  schemas in their fixtures.
 - The server's tests decrypt what the server sends as Web Push with `http_ece`, Martin Thomson's
   implementation of the encrypted content coding (RFC 8188) and Web Push's keying (RFC 8291), an
   implementation independent of ours that derives its keys through its own HMAC rather than Node's
-  HKDF. It is pinned under the server's `devDependencies` at 1.2.1, the newest release and well past
-  the seven-day wait when it was added (2026-11-27), MIT-licensed, with no dependencies of its own,
-  a verified registry signature, no provenance attestation, and no known advisories. Only the tests
-  import it, so the server's bundle never includes it.
+  HKDF. It is a MIT-licensed development dependency with no dependencies of its own, and only the
+  tests import it, so the server's bundle never includes it.
 - The web UI pins `decode-named-character-reference`, which the Markdown parser imports, as a
   dependency of its own at 1.3.0, the version the lockfile already held when it was added
   (2026-12-21) and the newest release, published 2026-01-19, MIT-licensed, with one dependency,
@@ -503,11 +500,6 @@ which needs the network.
   storage library) gets an ADR recording the choice and its alternatives.
 - Dependabot proposes weekly updates. Review them like any other change.
 - Advisories below the vulnerability gate's threshold that remain, and why:
-  - `fast-uri` (`GHSA-w74x-v6f9-j3xg` and `GHSA-wjr9-j795-jxcr`, moderate; `GHSA-xhq7-xmqj-769h` and
-    `GHSA-333x-w4r6-6crp`, low), in the copy inlined in `@modelcontextprotocol/server`, which the
-    bridge bundles. The bridge registers no output schemas and uses no elicitation, so nothing
-    reaches the affected code. It moves with that package, once a release carries a fixed
-    `fast-uri`.
   - `katex` (`GHSA-238p-pmpm-9mq7`, low), reached through markdownlint-cli2, which only reads this
     repository's own Markdown. Every fixed release is outside micromark-extension-math's `^0.16.0`
     range, so it stays until markdownlint takes the fix.

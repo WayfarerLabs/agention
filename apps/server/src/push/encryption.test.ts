@@ -1,5 +1,5 @@
 import { type PushPayload, pushPayload } from "@wayfarerlabs/agention-api";
-import ece from "http_ece";
+import * as ece from "http_ece";
 import { createECDH } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { encryptPush, encryptRecord, maxDataLength } from "./encryption.ts";
