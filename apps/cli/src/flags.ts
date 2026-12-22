@@ -1,4 +1,4 @@
-import { requestId, sequence, threadId } from "@wayfarerlabs/agention-api";
+import { cursor, requestId, sequence, threadId } from "@wayfarerlabs/agention-api";
 import { randomUUID } from "node:crypto";
 import type { z } from "zod";
 import type { Io } from "./command.ts";
@@ -43,8 +43,20 @@ export class Flags {
     return value === undefined ? undefined : wholeNumber(`--${name}`, value);
   }
 
-  requiredNumber(name: string): number {
-    return wholeNumber(`--${name}`, this.required(name));
+  requiredNumber(name: string, schema: z.ZodType<number> = sequence): number {
+    return checked(name, schema, wholeNumber(`--${name}`, this.required(name)));
+  }
+
+  // numbers gives the whole numbers of an option that repeats, once the
+  // schema accepts them together.
+  numbers<T extends z.ZodType>(name: string, schema: T): z.output<T> | undefined {
+    const values = this.all(name).map((value) => wholeNumber(`--${name}`, value));
+    return values.length === 0 ? undefined : checked(name, schema, values);
+  }
+
+  // cursor is where a list goes on from.
+  cursor(): string | undefined {
+    return this.checked("cursor", cursor);
   }
 
   // checked gives an option's value once the API's own schema for it accepts
@@ -61,8 +73,9 @@ export class Flags {
   }
 
   // written gives the text of options that take "-" for standard input, which
-  // only one of them can read, each checked by its schema. The line break that
-  // ends a piped text is not part of it.
+  // only one of them can read, each checked by its schema, the piped one last,
+  // so a mistake in another is told before anything is read. The line break
+  // that ends a piped text is not part of it.
   async written<S extends Record<string, z.ZodType<string>>>(
     io: Io,
     schemas: S,
@@ -75,7 +88,7 @@ export class Flags {
       );
     }
     const texts: { [name in keyof S]?: string } = {};
-    for (const name of names) {
+    for (const name of [...names.filter((name) => !piped.includes(name)), ...piped]) {
       const value = this.text(name);
       if (value === undefined) {
         continue;
@@ -105,13 +118,14 @@ export async function readAll({ stdin, interrupted }: Io): Promise<string> {
     }
     return Buffer.concat(chunks).toString("utf8");
   };
-  return Promise.race([
-    read(),
-    new Promise<never>((_, reject) => {
-      const stop = () => reject(interrupted.reason as Error);
-      interrupted.addEventListener("abort", stop, { once: true });
-    }),
-  ]);
+  const stopped = Promise.withResolvers<never>();
+  const stop = () => stopped.reject(interrupted.reason as Error);
+  interrupted.addEventListener("abort", stop);
+  try {
+    return await Promise.race([read(), stopped.promise]);
+  } finally {
+    interrupted.removeEventListener("abort", stop);
+  }
 }
 
 export function wholeNumber(what: string, value: string): number {

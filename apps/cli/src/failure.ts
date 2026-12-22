@@ -13,15 +13,11 @@ export function worded(error: unknown, about?: string): string {
     }
     return `${message} (${field === undefined ? code : `${code}, ${field}`}).`;
   }
-  if (error instanceof ClientError) {
-    if (error.kind === "server_older") {
-      return (
-        `${error.problem}, since it is older than agention-cli ${packageJson.version}; upgrade ` +
-        `the server to ${packageJson.version} or later, or run agention-cli at the server's ` +
-        "release."
-      );
-    }
-    return `${error.message}.`;
+  if (error instanceof ClientError && error.kind === "server_older") {
+    return (
+      `${error.problem}, since it is older than agention-cli ${packageJson.version}; upgrade ` +
+      `the server to ${packageJson.version} or later, or run agention-cli at the server's release.`
+    );
   }
   return `${(error as Error).message}.`;
 }

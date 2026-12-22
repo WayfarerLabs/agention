@@ -80,6 +80,29 @@ describe("download", () => {
     expect(readdirSync(here)).toEqual([]);
   });
 
+  it("leaves nothing behind when the file stops partway", async () => {
+    const args = await carried("build.log");
+    let sent = false;
+    harness.beforeRequest = () =>
+      new Response(
+        new ReadableStream({
+          pull(controller) {
+            if (sent) {
+              controller.error(new Error("cut"));
+            } else {
+              sent = true;
+              controller.enqueue(new TextEncoder().encode("fail"));
+            }
+          },
+        }),
+        { headers: { "Agention-API": "14", "Content-Length": "1000" } },
+      );
+    const ran = await harness.cli([...args, "--output", path.join(here, "build.log")]);
+    expect(ran).toMatchObject({ code: 1, stdout: "" });
+    expect(sent).toBe(true);
+    expect(readdirSync(here)).toEqual([]);
+  });
+
   it("leaves nothing behind when there is no such file", async () => {
     const args = await carried("build.log");
     const missing = [...args.slice(0, 3), "other.log", "--output", path.join(here, "other.log")];

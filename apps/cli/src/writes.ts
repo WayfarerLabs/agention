@@ -1,5 +1,7 @@
 import {
+  answer as answerSchema,
   answerText,
+  askNumber,
   messageDetail,
   messageText,
   sessionPath as sessionPathSchema,
@@ -7,9 +9,9 @@ import {
   type WriteResult,
 } from "@wayfarerlabs/agention-api";
 import { ApiFailure, mayHaveLanded } from "@wayfarerlabs/agention-client";
-import { attached, sessionPathOf } from "./attach.ts";
+import { attached, checkFiles, sessionPathOf } from "./attach.ts";
 import { call, type Command, type Context, jsonHelp, jsonOption, print, tell } from "./command.ts";
-import { type Flags, threadNumber, UsageError, wholeNumber } from "./flags.ts";
+import { type Flags, threadNumber, UsageError } from "./flags.ts";
 
 const writeOptions = { "request-id": { type: "string" }, ...jsonOption } as const;
 const requestIdHelp = `  --request-id ID     Name this write, so repeating it with the same ID lands once;
@@ -94,6 +96,7 @@ async function partsOf(
       throw new UsageError("a message needs --text or --attach");
     }
   }
+  checkFiles(files);
   const words = await flags.written(context.io, { text: messageText, detail: messageDetail });
   return { ...words, ...(await attached(context, files, sessionPath)) };
 }
@@ -173,17 +176,17 @@ ${requestIdHelp}${jsonHelp}`,
   names: namesThread,
   async run(context, [id = ""], flags) {
     const thread = threadNumber(id);
-    const ask = flags.requiredNumber("ask");
+    const ask = flags.requiredNumber("ask", askNumber);
     const seen = flags.requiredNumber("seen-through");
-    const picks = flags.all("pick").map((pick) => wholeNumber("--pick", pick));
-    if (picks.length === 0 && flags.text("text") === undefined) {
+    const picks = flags.numbers("pick", answerSchema.shape.picks);
+    if (picks === undefined && flags.text("text") === undefined) {
       throw new UsageError("an answer needs --pick or --text; decline declines an ask");
     }
     const requestId = flags.requestId();
     const words = await flags.written(context.io, { text: answerText });
     await write(context, flags, `/t/${thread}/messages`, requestId, {
       seen_through: seen,
-      answers: [{ ask, ...(picks.length === 0 ? {} : { picks }), ...words }],
+      answers: [{ ask, ...(picks === undefined ? {} : { picks }), ...words }],
     });
   },
 };
@@ -200,7 +203,7 @@ ${askHelp}${seenHelp}${requestIdHelp}${jsonHelp}`,
   names: namesThread,
   async run(context, [id = ""], flags) {
     const thread = threadNumber(id);
-    const ask = flags.requiredNumber("ask");
+    const ask = flags.requiredNumber("ask", askNumber);
     const seen = flags.requiredNumber("seen-through");
     await write(context, flags, `/t/${thread}/messages`, flags.requestId(), {
       seen_through: seen,

@@ -54,17 +54,18 @@ index of those docs.
   `docs/architecture.md` "Store"; `docs/operator-guide.md` "Approving agents"); persisted state and
   its source-of-truth layer: one SQLite database, which the store owns (ADR 0001 "One Node server
   and one SQLite database"; `docs/architecture.md` "Database" and "Store"); user and machine
-  interfaces and their clients: the `agention` CLI (`docs/operator-guide.md` "Commands"), the agent
-  bridge's MCP tools, which agent hosts run (`docs/architecture.md` "Agent bridge"), the HTTP API's
-  web mount and the versioned general API, whose clients are programs the operator runs with API
-  keys and agents' sessions with signed requests (`docs/architecture.md` "HTTP API";
-  `docs/operator-api.md`; ADR 0011), and the web UI in the operator's browsers (`docs/web-ui.md`);
-  supported environment matrix: a Linux server with Node.js 24 or later (`docs/operator-guide.md`,
-  its opening and "Linux: a systemd user unit"; the macOS launchd setup is documented as untested in
-  "macOS: a launchd agent"), mobile and desktop browsers with WebAuthn's JSON helpers
-  (`docs/operator-guide.md` "Signing in"; `docs/web-ui.md`), and Claude Code, Codex, Antigravity and
-  Grok Build as agent hosts, with Node.js 24 or later for the bridge (`docs/operator-guide.md`
-  "Agents" and "Installing the plugins")
+  interfaces and their clients: the `agention` CLI (`docs/operator-guide.md` "Commands"), the
+  `agention-cli` command line client, which programs and people run with an API key
+  (`docs/architecture.md` "Command line client"), the agent bridge's MCP tools, which agent hosts
+  run (`docs/architecture.md` "Agent bridge"), the HTTP API's web mount and the versioned general
+  API, whose clients are programs the operator runs with API keys and agents' sessions with signed
+  requests (`docs/architecture.md` "HTTP API"; `docs/operator-api.md`; ADR 0011), and the web UI in
+  the operator's browsers (`docs/web-ui.md`); supported environment matrix: a Linux server with
+  Node.js 24 or later (`docs/operator-guide.md`, its opening and "Linux: a systemd user unit"; the
+  macOS launchd setup is documented as untested in "macOS: a launchd agent"), mobile and desktop
+  browsers with WebAuthn's JSON helpers (`docs/operator-guide.md` "Signing in"; `docs/web-ui.md`),
+  and Claude Code, Codex, Antigravity and Grok Build as agent hosts, with Node.js 24 or later for
+  the bridge (`docs/operator-guide.md` "Agents" and "Installing the plugins")
 
 ## Contribution and gates
 
@@ -159,10 +160,11 @@ index of those docs.
   `apps/server/src/transcription/test-provider.ts`, which the server's and the browser tests share;
   and `scripts/check-sdd.test.sh`
 - Test environment setup and snapshot commands: disposable state only (temporary data directories,
-  homes and `TMPDIR`), with the server's and the bridge's tests each in a `TMPDIR` of their own that
-  must be empty when they finish (`CONTRIBUTING.md` "Working on one component"); setup is the locked
-  install and Chromium's headless shell (`CONTRIBUTING.md` "Prerequisites"), and the release tags
-  for the agent compatibility gate (`CONTRIBUTING.md` "Checks")
+  homes and `TMPDIR`), with the tests of the server, `packages/client`, the bridge, and the command
+  line client each in a `TMPDIR` of their own that must be empty when they finish (`CONTRIBUTING.md`
+  "Working on one component"); setup is the locked install and Chromium's headless shell
+  (`CONTRIBUTING.md` "Prerequisites"), and the release tags for the agent compatibility gate
+  (`CONTRIBUTING.md` "Checks")
 - Integration test selection or markers: none; the bridge's in-process integration tests run in its
   Vitest suite, and the browser tests run with `npm run -w apps/web test:browser` against the
   server's last build, which `scripts/check.sh --fast` skips with the builds; the agent

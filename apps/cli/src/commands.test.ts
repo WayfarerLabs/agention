@@ -323,6 +323,21 @@ describe("api", () => {
     "/web",
     "/we\tb/session",
     "/%",
+    "/",
+    "/api",
+    "/api/",
+    "/api?x=1",
+    "/web%2F1",
+    "/%2F/web/1",
+    "/WEB%5C1",
+    "/%5C/web/1",
+    "/api//web/session",
+    "/t/1/..#",
+    "/threads#top",
+    "/web ",
+    "/.. ",
+    "/t/1/.\t./2",
+    "/threads\n",
   ])("refuses the path %j", (given) => {
     expect(() => operationPath(given)).toThrow();
   });
@@ -355,6 +370,30 @@ describe("a command line", () => {
     ["a limit past the API's", ["threads", "--limit", "101"]],
     ["an empty output", ["download", "1", "1", "a.txt", "--output", ""]],
     ["no acknowledgment", ["ack"]],
+    ["more acknowledgments than the API takes", ["ack", Array(101).fill("1:1").join(",")]],
+    ["an ask numbered 0", ["decline", "1", "--ask", "0", "--seen-through", "1"]],
+    ["a pick past the last", ["answer", "1", "--ask", "1", "--pick", "10", "--seen-through", "1"]],
+    ["an empty cursor", ["threads", "--cursor", ""]],
+    ["a file under no name", ["api", "POST", "/threads", "--data", "@"]],
+    ["a download from message 0", ["download", "1", "0", "a.txt", "--output", "-"]],
+    ["a download of no file's name", ["download", "1", "1", "..", "--output", "-"]],
+    [
+      "too many files",
+      [
+        "send",
+        "1",
+        "--seen-through",
+        "1",
+        ...Array.from({ length: 11 }, (_, n) => `--attach=${n}`),
+      ],
+    ],
+    [
+      "two files of one name",
+      [
+        ...["send", "1", "--seen-through", "1"],
+        ...["--attach", "a/caf\u00e9.log", "--attach", "b/cafe\u0301.log"],
+      ],
+    ],
     ["a method the API does not use", ["api", "DELETE", "/threads"]],
     ["a body that is not JSON", ["api", "POST", "/threads", "--data", "{"]],
   ])("with %s is a usage error that sends nothing", async (_, args) => {
@@ -366,6 +405,22 @@ describe("a command line", () => {
     expect(requests).toBe(0);
   });
 
+  it("tells its mistakes before it reads standard input", async () => {
+    let read = false;
+    const stdin = () => {
+      read = true;
+      return "Hello.";
+    };
+    for (const args of [
+      ["answer", "1", "--ask", "0", "--seen-through", "1", "--text", "-"],
+      ["send", "1", "--seen-through", "1", "--text", "-", "--detail", ""],
+      ["send", "1", "--seen-through", "1", "--text", "-", "--attach", "a", "--attach", "b/a"],
+    ]) {
+      expect(await harness.cli(args, { stdin })).toMatchObject({ code: 2, stdout: "" });
+    }
+    expect(read).toBe(false);
+  });
+
   it("prints a command's help without settings", async () => {
     for (const name of ["threads", "wait", "api"]) {
       const ran = await harness.cli([name, "--help"], {
@@ -373,7 +428,9 @@ describe("a command line", () => {
       });
       expect(ran).toMatchObject({ code: 0, stderr: "" });
       expect(ran.stdout).not.toBe("");
+      expect(await harness.cli(["--help", name])).toEqual(ran);
     }
+    expect((await harness.cli(["--help", "nothing"])).code).toBe(2);
   });
 });
 
@@ -410,6 +467,14 @@ describe("the API key", () => {
       () => ({ AGENTION_API_KEY_FILE: keyFile({ directory: 0o755 }) }),
     ],
     ["a file that is not there", () => ({ AGENTION_API_KEY_FILE: "/nonexistent/key" })],
+    [
+      "a file too large to be a key",
+      () => {
+        const file = keyFile();
+        writeFileSync(file, `${harness.secret}${" ".repeat(5000)}`);
+        return { AGENTION_API_KEY_FILE: file };
+      },
+    ],
     ["neither variable", () => ({})],
     [
       "both variables",

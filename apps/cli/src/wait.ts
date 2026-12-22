@@ -9,7 +9,7 @@ import { performance } from "node:perf_hooks";
 import { setTimeout as delay } from "node:timers/promises";
 import { call, type Command, type Context, jsonHelp, jsonOption, print, tell } from "./command.ts";
 import { worded } from "./failure.ts";
-import { threadNumber, UsageError, wholeNumber } from "./flags.ts";
+import { threadNumber, UsageError } from "./flags.ts";
 import { renderThread } from "./render.ts";
 
 // The longest the server lets one request wait, in seconds.
@@ -56,7 +56,10 @@ ${jsonHelp}`,
     ...jsonOption,
   },
   takes: 0,
-  names: () => "the thread --thread names",
+  names: (_args, flags) => {
+    const thread = flags.text("thread");
+    return thread === undefined ? undefined : `thread ${thread}`;
+  },
   async run(context, _args, flags) {
     const given = flags.all("ack");
     const acks = given.length === 0 ? undefined : acksOf(given);
@@ -121,23 +124,20 @@ const ackArgument = (thread: { id: number; ack: number }) => `${thread.id}:${thr
 // acksOf reads acknowledgments from the command line, each argument one or
 // several joined by commas.
 function acksOf(given: readonly string[]): AckInput {
-  const threads = given
-    .flatMap((each) => each.split(","))
-    .map((each) => {
-      const match = /^#?(\d+):(\d+)$/.exec(each);
-      if (match === null) {
-        throw new UsageError("an acknowledgment is a thread and a message, such as 432:7");
-      }
-      return {
-        thread_id: wholeNumber("a thread", match[1] as string),
-        through: wholeNumber("a message", match[2] as string),
-      };
-    });
+  const pairs = given.flatMap((each) => each.split(","));
+  const threads = pairs.map((pair) => {
+    const match = /^#?(\d+):(\d+)$/.exec(pair);
+    if (match === null) {
+      throw new UsageError("an acknowledgment is a thread and a message, such as 432:7");
+    }
+    return { thread_id: Number(match[1]), through: Number(match[2]) };
+  });
   const parsed = ackInput.safeParse({ threads });
   if (!parsed.success) {
+    // The issue's path names the pair at fault, or the list when it is long.
+    const issue = parsed.error.issues[0];
     throw new UsageError(
-      `${threads.length} acknowledgments were given, and one command takes 1 to 100, each of a ` +
-        "thread and a message counted from 1",
+      `${pairs[Number(issue?.path[1])] ?? `${pairs.length} acknowledgments`}: ${issue?.message}`,
     );
   }
   return parsed.data;

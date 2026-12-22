@@ -42,7 +42,7 @@ export interface Command {
   help: string;
   options: ParseArgsOptionsConfig;
   takes: number | "any";
-  names?: (args: string[]) => string;
+  names?: (args: string[], flags: Flags) => string | undefined;
   run(context: Context, args: string[], flags: Flags): Promise<void>;
 }
 

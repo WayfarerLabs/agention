@@ -29,7 +29,8 @@ export interface Running {
 
 export interface RunOptions {
   environment?: NodeJS.ProcessEnv;
-  stdin?: string;
+  // What standard input holds, or what gives it once it is read.
+  stdin?: string | (() => string);
   // The code of the error standard output fails every write with.
   unwritable?: string;
 }
@@ -70,7 +71,7 @@ export class CliHarness extends TestServer {
     const interrupted = new AbortController();
     const ended = run(args, {
       stdin: (async function* () {
-        yield options.stdin ?? "";
+        yield typeof options.stdin === "function" ? options.stdin() : (options.stdin ?? "");
       })(),
       stdout: output("stdout"),
       stderr: output("stderr"),

@@ -47,32 +47,41 @@ Options:
   },
 };
 
-// operationPath gives a general API path below /api, with its query, or
-// refuses one that would take the key anywhere else: one with dot segments,
-// which a server on the way may resolve even when they are encoded, one that
-// ends up outside /api/, or the web UI's own mount below it.
+// operationPath gives a general API path below /api, with its query, or refuses
+// one that would take the key anywhere else. It allows only what goes out as it
+// was given: no fragment, control character, backslash in the path, or space at
+// the end, which a URL drops or changes. Then it judges the path's segments as
+// a server on the way might read them, decoded and split at either slash: none
+// may climb, and the first may not be the web UI's own mount.
 export function operationPath(given: string): string {
   const refused = new UsageError(
-    "the path is one of the general API's, such as /threads, without . or .. segments",
+    "the path is one of the general API's, such as /threads, without . or .. segments, a " +
+      "backslash, a fragment, or a space at the end",
   );
+  const below = given.replace(/^\/api(?=[/?]|$)/, "");
+  const asked = below.split("?")[0] as string;
+  if (!given.startsWith("/") || /[\p{Cc}#]| $/u.test(given) || asked.includes("\\")) {
+    throw refused;
+  }
   let segments: string[];
-  let url: URL;
   try {
-    segments = decodeURIComponent(given.split("?")[0] as string).split(/[/\\]/);
-    url = new URL(given.startsWith("/api/") ? given : `/api${given}`, "https://agention.invalid");
+    segments = decodeURIComponent(asked)
+      .split(/[/\\]/)
+      .filter((each) => each !== "");
   } catch {
     throw refused;
   }
-  if (!given.startsWith("/") || segments.some((each) => each === "." || each === "..")) {
+  const climbs = segments.some((each) => each === "." || each === "..");
+  if (climbs || segments[0] === undefined || segments[0].toLowerCase() === "web") {
     throw refused;
   }
-  if (!url.pathname.startsWith("/api/") || /^\/api\/+web(\/|$)/i.test(decodeURI(url.pathname))) {
-    throw refused;
-  }
-  return url.pathname.slice("/api".length) + url.search;
+  return below;
 }
 
 async function bodyOf(io: Io, data: string): Promise<unknown> {
+  if (data === "@") {
+    throw new UsageError("--data @ names no file");
+  }
   let text = data;
   if (data === "-") {
     text = await readAll(io);

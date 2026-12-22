@@ -19,7 +19,7 @@ const joined = (parts: (string | undefined | false)[], separator = ", "): string
 
 const counted = (count: number, what: string) => `${count} ${what}${count === 1 ? "" : "s"}`;
 
-export function authorName(author: Author): string {
+function authorName(author: Author): string {
   switch (author.kind) {
     case "session":
       return `${author.agent}/${author.session}`;

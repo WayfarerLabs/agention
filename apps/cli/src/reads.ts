@@ -30,7 +30,7 @@ export const sessions: Command = {
     const page = await call<SessionsPage>(context, {
       method: "GET",
       path: "/sessions",
-      query: { limit: limitOf(flags), cursor: flags.text("cursor") },
+      query: { limit: limitOf(flags), cursor: flags.cursor() },
     });
     await print(context, flags, page, () => renderSessions(page));
   },
@@ -70,7 +70,7 @@ ${pageHelp}${jsonHelp}`,
         unread: flags.on("unread") ? true : undefined,
         search: flags.checked("search", messageSearchFilter),
         limit: limitOf(flags),
-        cursor: flags.text("cursor"),
+        cursor: flags.cursor(),
       },
     });
     await print(context, flags, page, () => renderThreads(page));

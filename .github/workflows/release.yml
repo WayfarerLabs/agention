@@ -86,16 +86,18 @@ jobs:
           name: packages
           path: ${{ runner.temp }}/packages
 
-      # Every tarball is checked before any is published. The bridge goes
-      # first, since the plugins on main already pin this version of it. A
-      # version already on npm, published by an earlier run that failed part
-      # way, is skipped, so a rerun finishes the release; the registry refuses
-      # a version twice whatever this check says. --provenance makes a publish
-      # that cannot carry provenance fail rather than go out without it.
+      # Every tarball is checked before any is published. The command line
+      # client goes first, so no bridge names a client that is not on npm, and
+      # then the bridge, since the plugins on main already pin this version of
+      # it. A version already on npm, published by an earlier run that failed
+      # part way, is skipped, so a rerun finishes the release; the registry
+      # refuses a version twice whatever this check says. --provenance makes a
+      # publish that cannot carry provenance fail rather than go out without
+      # it.
       - name: Publish to npm
         run: |
           version="${GITHUB_REF_NAME#v}"
-          names=(@wayfarerlabs/agention-mcp @wayfarerlabs/agention-cli @wayfarerlabs/agention)
+          names=(@wayfarerlabs/agention-cli @wayfarerlabs/agention-mcp @wayfarerlabs/agention)
           # npm packs @scope/name at a version as scope-name-version.tgz.
           tarball() { echo "$RUNNER_TEMP/packages/$(tr / - <<<"${1#@}")-$version.tgz"; }
           for name in "${names[@]}"; do

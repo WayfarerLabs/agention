@@ -2,6 +2,7 @@ import {
   apiKeyPrefix,
   type Attachment,
   fileName,
+  fileNameKey,
   maxAttachments,
   maxFileBytes,
   type ThreadGetResult,
@@ -22,6 +23,26 @@ interface Opened {
   size: number;
 }
 
+// checkFiles refuses files one message cannot carry together, by their paths
+// alone: too many, one under a name the API does not take, or two under the
+// same name, as the API compares names.
+export function checkFiles(files: readonly string[]): void {
+  if (files.length > maxAttachments) {
+    throw new UsageError(`--attach can repeat at most ${maxAttachments} times`);
+  }
+  const names = new Set<string>();
+  for (const file of files) {
+    const name = path.basename(file);
+    if (!fileName.safeParse(name).success) {
+      throw new UsageError(`${file} has a name a file cannot be attached under; rename it`);
+    }
+    if (names.has(fileNameKey(name))) {
+      throw new UsageError(`two files are named ${name}, and a message carries a name once`);
+    }
+    names.add(fileNameKey(name));
+  }
+}
+
 // attached uploads files for a message to a session and gives the message's
 // attachments. Every file is opened and checked before any is uploaded, so a
 // mistyped path uploads nothing.
@@ -32,9 +53,6 @@ export async function attached(
 ): Promise<{ attachments?: Attachment[] }> {
   if (files.length === 0) {
     return {};
-  }
-  if (files.length > maxAttachments) {
-    throw new UsageError(`--attach can repeat at most ${maxAttachments} times`);
   }
   const { environment, interrupted } = context.io;
   const home = environment.HOME || homedir();
@@ -101,10 +119,6 @@ async function holdsCredential(
 // openFile opens a file without waiting, so a FIFO in its place cannot hold
 // the command up, and refuses what cannot be attached.
 async function openFile(file: string, home: string): Promise<Opened> {
-  const name = path.basename(file);
-  if (!fileName.safeParse(name).success) {
-    throw new Error(`${file} has a name a file cannot be attached under; rename it`);
-  }
   let handle: FileHandle;
   try {
     handle = await open(file, constants.O_RDONLY | constants.O_NONBLOCK | constants.O_NOCTTY);
@@ -124,7 +138,7 @@ async function openFile(file: string, home: string): Promise<Opened> {
         `${file} is larger than ${maxFileBytes / 1024 ** 2} MiB, the most a file may be`,
       );
     }
-    return { handle, name, size: stats.size };
+    return { handle, name: path.basename(file), size: stats.size };
   } catch (error) {
     await handle.close();
     throw error;

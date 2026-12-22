@@ -567,7 +567,7 @@ Maintainers release from `main`, and only CI publishes:
    is not the version of every package and of the plugin definition, runs
    `scripts/check.sh --packages DIR`, and uploads the tarballs it checked and kept in `DIR` as the
    run's artifact. Its publish job, the only one that can publish, runs no repository code: it
-   publishes those tarballs, `@wayfarerlabs/agention-mcp` first, then `@wayfarerlabs/agention-cli`,
+   publishes those tarballs, `@wayfarerlabs/agention-cli` first, then `@wayfarerlabs/agention-mcp`,
    and then `@wayfarerlabs/agention`, through npm's trusted publishing, with provenance and no
    token. A version already on npm is skipped, so a run that failed part way finishes with **Re-run
    failed jobs**, which reuses the build's artifact while the repository keeps it, 90 days by

@@ -59,16 +59,22 @@ const exitUsage = 2;
 
 const helpOption = { help: { type: "boolean", short: "h" } } as const;
 
+const isCommand = (name: string | undefined): name is string =>
+  name !== undefined && Object.hasOwn(commands, name);
+
 // run handles a command line and returns the process exit code. Data goes to
 // stdout; everything else goes to stderr. No credential is ever printed.
 export async function run(args: readonly string[], io: Io): Promise<number> {
   const [name, ...rest] = args;
-  const command = name !== undefined && Object.hasOwn(commands, name) ? commands[name] : undefined;
+  if ((name === "--help" || name === "-h") && isCommand(rest[0])) {
+    return run([rest[0], "--help"], io);
+  }
+  const command = isCommand(name) ? commands[name] : undefined;
   if (command === undefined) {
     return runAlone(args, io);
   }
   const commandUsage = `Usage: agention-cli ${name} ${command.synopsis}\n\n`;
-  let given: string[] = [];
+  let about: string | undefined;
   try {
     const { values, positionals } = parseArgs({
       args: rest,
@@ -86,7 +92,7 @@ export async function run(args: readonly string[], io: Io): Promise<number> {
     if (command.takes !== "any" && positionals.length > command.takes) {
       throw new UsageError("there is an extra argument");
     }
-    given = positionals;
+    about = command.names?.(positionals, flags);
     const settings = serverSettings(io.environment);
     const credential = apiKeyCredential(io.environment);
     await command.run({ api: new GeneralApi(settings), credential, io }, positionals, flags);
@@ -96,7 +102,7 @@ export async function run(args: readonly string[], io: Io): Promise<number> {
       tell(io, `${(error as Error).message}\n\n${commandUsage}See agention-cli ${name} --help.`);
       return exitUsage;
     }
-    return failed(io, error, command.names?.(given));
+    return failed(io, error, about);
   }
 }
 

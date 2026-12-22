@@ -5,7 +5,7 @@ import {
   PrivateFileError,
   shellQuoted,
 } from "@wayfarerlabs/agention-private-files";
-import { closeSync, readFileSync } from "node:fs";
+import { closeSync, fstatSync, readFileSync } from "node:fs";
 
 // apiKeyCredential reads the API key a run acts with, from the environment or
 // from the private file it names. An empty variable counts as unset.
@@ -31,6 +31,9 @@ export function apiKeyCredential(environment: NodeJS.ProcessEnv): Credential {
   return () => authorization;
 }
 
+// The largest file read for a key, in bytes: a key and white space around it.
+const largestKeyFile = 4096;
+
 function readKeyFile(file: string): string {
   let fd: number | undefined;
   try {
@@ -39,6 +42,9 @@ function readKeyFile(file: string): string {
       throw new Error(
         `AGENTION_API_KEY_FILE names ${file}, which does not exist; create it with the key in it`,
       );
+    }
+    if (fstatSync(fd).size > largestKeyFile) {
+      throw new Error(`AGENTION_API_KEY_FILE names ${file}, which is too large to be a key alone`);
     }
     return readFileSync(fd, "utf8").trim();
   } catch (error) {
