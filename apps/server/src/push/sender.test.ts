@@ -4,7 +4,7 @@ import {
   type PushPayload,
   type PushSubscriptionInput,
 } from "@wayfarerlabs/agention-api";
-import ece from "http_ece";
+import * as ece from "http_ece";
 import { createECDH, type ECDH, randomBytes } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { markRead } from "../store/marks.ts";
