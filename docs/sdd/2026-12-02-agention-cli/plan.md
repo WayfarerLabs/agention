@@ -8,8 +8,9 @@
 
 - [ ] Version 14 of the general API: `GET /api/deliveries`, `POST /api/acks`, acknowledgments by key
       with the migration, and writes that raise no read mark unless told to
-- [ ] `docs/operator-api.md`, `docs/architecture.md`, `docs/operator-guide.md` "API keys", the
-      OpenAPI document, and an ADR
+- [ ] `docs/operator-api.md`, `docs/architecture.md`, `docs/operator-guide.md` "API keys",
+      `SECURITY.md`, `docs/review-checklist.md`, `docs/live-testing.md`, the scope descriptions, the
+      OpenAPI document, and an ADR amending ADR 0022
 
 Done when: a message handed to a key that never acknowledges it is handed out again after a restart
 of the client and of the server, whatever the operator reads meanwhile.
@@ -20,8 +21,9 @@ of the client and of the server, whatever the operator reads meanwhile.
 - [ ] `apps/cli`: credentials, the reading and writing commands, `api`, and `wait` with an API key
 - [ ] The package in `scripts/check.sh`, `release.yml`, and `release-please-config.json`
 - [ ] Docs: `docs/operator-api.md`, `docs/operator-guide.md`, `docs/architecture.md`, `SECURITY.md`,
-      `README.md`, `CONTRIBUTING.md`, `docs/review-checklist.md`, the development contract, the
-      package's README, and an ADR for the client and the package it shares with the bridge
+      `README.md`, `CONTRIBUTING.md`, `docs/live-testing.md`, `docs/review-checklist.md`, the
+      development contract, the package's README, and an ADR for the client and the package it
+      shares with the bridge
 - [ ] Live run: the packed client, installed alone, against a disposable server
 
 Done when: the FRD's first definition of done holds.
@@ -35,7 +37,9 @@ Done when: the FRD's first definition of done holds.
 - [ ] The bridge's writes acknowledge nothing unless the agent says how far it has handled
 - [ ] Docs: `docs/operator-guide.md` "Agents", `docs/architecture.md`, `SECURITY.md`, and an ADR for
       one client with two kinds of credential
-- [ ] Live run on Claude Code: a background wait ended by an answer
+- [ ] `npx` checked where `min-release-age` holds a release back, and in this repository's checkout
+- [ ] Live run on Claude Code, with the packages not yet published: a background wait ended by an
+      answer
 
 Done when: the FRD's second definition of done holds.
 

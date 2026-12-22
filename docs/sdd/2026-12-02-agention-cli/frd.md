@@ -1,6 +1,6 @@
 # Agention CLI: Functional Requirements
 
-- Status: Directed by the operator on 2026-12-22 (rulings 2 to 5), who asked for it to be built
+- Status: Directed by the operator on 2026-12-22 (rulings 2 to 6), who asked for it to be built
 - Date: 2026-12-02, rewritten 2026-12-22
 - Repository: `WayfarerLabs/agention`, which holds this SDD; paths below are relative to its root
 - Ownership: the operator owns these requirements. The effort lead owns the HLA, plan, and LLDs and
@@ -98,9 +98,10 @@ not change.
 - **W3.** One answer is bounded in size, says when more is waiting, and gives the oldest first, so
   handling and acknowledging it moves on through a backlog of any size.
 - **W4.** It can be narrowed to one thread.
-- **W5.** Once a wait has reached the server, a brief loss of it does not end the wait. A wait that
-  cannot reach it at first, or a refusal that waiting cannot mend, such as a revoked credential,
-  ends it at once with a failure.
+- **W5.** Once a wait has reached the server, a brief loss of it does not end the wait. A wait given
+  an acknowledgment has reached it before, since the server handed the messages out, so a restart
+  between two waits does not end a loop. Any other wait that cannot reach the server at first ends
+  at once with a failure, as does one refused for good, such as by a revoked credential.
 
 ### Output
 
@@ -118,8 +119,11 @@ not change.
 - **A1.** Once a session is approved, the bridge's `register` answer gives the exact command that
   waits for that session, at the bridge's own release.
 - **A2.** The usage skill tells an agent to run it in the background where its host can and wakes it
-  when the command ends, and to use `message_wait` otherwise. Every other step stays on the MCP
-  tools, which keep their names and meaning.
+  when the command ends, and to use `message_wait` otherwise. The agent acknowledges what it handled
+  by running the command again with the acknowledgment it printed. Every other step stays on the MCP
+  tools, which keep their names.
+- **A3.** An agent's writes through the tools acknowledge nothing it has not said it handled, as
+  ruling 6 asks of every client. A bridge already released keeps its meaning.
 
 ## Out of scope
 

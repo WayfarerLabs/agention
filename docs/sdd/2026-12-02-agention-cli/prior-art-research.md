@@ -14,17 +14,17 @@
 - Claude Code puts a plugin's `bin/` on the Bash tool's `PATH` while the plugin is enabled, after
   the user's own entries
   ([plugin components](https://code.claude.com/docs/en/plugins/components.md), "Executables"). The
-  version that introduced it is not stated. Decision: HLA "Reaching the pinned release".
+  version that introduced it is not stated. Earlier draft: HLA "Reaching the pinned release".
 - `CLAUDE_PLUGIN_ROOT` and `CLAUDE_PLUGIN_DATA` do not reach Bash commands, and a plugin's `env`
-  reaches only its MCP and LSP servers (manifest reference, "Environment variables"). Decision: the
-  commands read the operator's variables from the shell.
+  reaches only its MCP and LSP servers (manifest reference, "Environment variables"). Earlier draft:
+  the commands read the operator's variables from the shell.
 - `CLAUDE_CODE_SESSION_ID` is set for Bash and changes on `/clear` and `--resume`
-  ([environment variables](https://code.claude.com/docs/en/env-vars.md)). Decision: HLA "Names and
-  keys".
+  ([environment variables](https://code.claude.com/docs/en/env-vars.md)). Earlier draft: HLA "Names
+  and keys".
 - Plugin monitors (`monitors/monitors.json`) start at session start or on a skill's first use and
-  turn output lines into notifications; not in `-p` mode. Decision: HLA's record, not used yet.
+  turn output lines into notifications; not in `-p` mode. Earlier draft: HLA's record, not used yet.
 - Codex's [plugin docs](https://developers.openai.com/codex/plugins/build) name no `bin/` or `PATH`
-  mechanism. Decision: the Codex skill names the `npx` command.
+  mechanism. Earlier draft: the Codex skill names the `npx` command.
 
 ## 1. CLI versus MCP for agent tools
 

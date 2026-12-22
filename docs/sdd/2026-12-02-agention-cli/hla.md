@@ -32,10 +32,10 @@ The command line picks one before anything is sent. `--as` selects the session's
 looks at the API key's variables; its absence selects the API key and never looks for a key file.
 There is no path from one to the other (FRD K2).
 
-`--as` takes the names the session registered with, which select its key file. The operator may have
-granted others, so the client asks for the registration's state first, as the bridge does, and acts
-in the names granted. That request registers a key the server does not know, as the bridge's own
-check does; the client never creates or replaces a key.
+`--as` takes the names the session proposed when it registered, which select its key file.
+Deliveries and acknowledgments name no session in their paths, since the key says whose they are, so
+the client needs no others and never registers, creates, or replaces a key: a key the operator has
+not approved is refused as `unauthenticated`.
 
 A key file for an API key obeys the private-file rule of `packages/private-files`.
 
@@ -48,21 +48,21 @@ keep their meaning.
 
 ## Commands
 
-| Command                   | Does                                                               |
-| ------------------------- | ------------------------------------------------------------------ |
-| `sessions`                | Lists sessions                                                     |
-| `threads`                 | Lists threads, by agent, session, status, unread, or search        |
-| `thread <id>`             | Shows a thread, or its messages after one with `--after`           |
-| `wait`                    | Delivers messages: `--ack`, `--thread`, `--timeout`                |
-| `start <agent>/<session>` | Starts a thread, with `--attach` for files                         |
-| `send <id>`               | Sends a message, with `--attach` for files                         |
-| `answer <id>`             | Answers one ask, by suggested answers' numbers, own words, or both |
-| `decline <id>`            | Declines one ask                                                   |
-| `ack <thread>:<seq>...`   | Acknowledges what a wait delivered                                 |
-| `read <id>`               | Marks a thread read, as the operator                               |
-| `archive <id>`            | Archives a thread through a message                                |
-| `download <id>`           | Saves a message's file                                             |
-| `api <method> <path>`     | Calls any other JSON operation                                     |
+| Command                      | Does                                                               |
+| ---------------------------- | ------------------------------------------------------------------ |
+| `sessions`                   | Lists sessions                                                     |
+| `threads`                    | Lists threads, by agent, session, status, unread, or search        |
+| `thread <id>`                | Shows a thread, or its messages after one with `--after`           |
+| `wait`                       | Delivers messages: `--ack`, `--thread`, `--timeout`                |
+| `start <agent>/<session>`    | Starts a thread, with `--attach` for files                         |
+| `send <id>`                  | Sends a message, with `--attach` for files                         |
+| `answer <id>`                | Answers one ask, by suggested answers' numbers, own words, or both |
+| `decline <id>`               | Declines one ask                                                   |
+| `ack <thread>:<seq>,...`     | Acknowledges what a wait delivered                                 |
+| `read <id>`                  | Marks a thread read, as the operator                               |
+| `archive <id>`               | Archives a thread through a message                                |
+| `download <id> <seq> <name>` | Saves a message's file                                             |
+| `api <method> <path>`        | Calls any other JSON operation                                     |
 
 Suggested answers keep the API's numbers, from 0, so text, JSON, and the command agree.
 
@@ -86,23 +86,26 @@ thread, and hands out a message on every wait until then. Nothing about it is ke
 - **Acknowledgments by key.** A key holds a starting position, the latest message when it was
   created or the server was upgraded, and a mark for each thread it has acknowledged. What waits for
   it is live messages from others past both, whatever the operator has read or archived. What waits
-  for a session is what it has not read.
+  for a session is what it has neither read nor archived.
 - **`POST /api/acks`**, for a key or a session: threads, each with the message acknowledged through.
   All or none are recorded, a mark only rises, and one past the thread's latest message is refused.
-  For a session this raises its read mark. It takes `threads:read`, since for a key it changes only
-  the key's own record, so a program that only watches needs no power to write.
+  For a session this raises its read mark, and leaves an idle session idle. Neither is for the
+  browser. An acknowledgment is recorded in no audit event, as a read mark is not. It takes
+  `threads:read`, since for a key it changes only the key's own record, so a program that only
+  watches needs no power to write.
 - **Writes that acknowledge nothing.** From this version a write without `read_through` raises no
-  read mark, beyond the asks it answers. The bridge states `read_through` to keep its tools as they
-  are until P2.
+  read mark, beyond the asks it answers; the web UI's replies read as they do today. The bridge
+  states `read_through` to keep its tools as they are until P2.
 
 `GET /api/wait` and a session's own wait stay as they are for the versions that have them. A key
 stating version 14 is refused the first, which goes by the operator's read mark, and pointed at
 deliveries.
 
-**The client** prints beside each thread the argument that acknowledges it, `432:7`.
-`ack 432:7 455:3` records several, and `wait --ack 432:7 --ack 455:3` records them and then waits,
-so a loop is one command. The acknowledgment comes first, and its failure ends the command before it
-waits, so nothing is taken as acknowledged that was not.
+**The client** ends what `wait` prints with the command to run once it is handled,
+`wait --ack 432:7,455:3`, one argument for everything delivered, and shows each thread's own part
+beside it. `ack` records without waiting. The acknowledgment comes first, and the wait begins only
+once it is recorded. A failure that may pass is tried again as a poll is, since repeating it is
+safe, and a refusal ends the command, so nothing is taken as acknowledged that was not.
 
 `seen_through` says what a writer has seen, to refuse a stale write, and never stands for having
 handled it.
@@ -114,9 +117,11 @@ One loop over `GET /api/deliveries` serves both kinds of credential.
 - Each request asks for the longest wait the server allows within the time left, and an empty answer
   is followed by the next, until something arrives or the time runs out.
 - The first request asks for no wait, so a wrong address fails at once and a long poll is never the
-  first contact. After one has succeeded, a failure to connect, a timeout, a `5xx` answer, and
-  `rate_limited` are retried with a growing, bounded delay, saying so on standard error, and tried
-  once more as the time runs out. An untrusted certificate and anything else ends the wait.
+  first contact. A wait that begins with an acknowledgment is past its first contact already; with a
+  wrong address and no `--timeout` it so goes on trying, and says so. After one has succeeded, a
+  failure to connect, a timeout, a `5xx` answer, and `rate_limited` are retried with a growing,
+  bounded delay, saying so on standard error, and tried once more as the time runs out. An untrusted
+  certificate and anything else ends the wait.
 - There is no mode that prints each message once and moves on: it would count printing as handling.
 
 ## Output
@@ -127,15 +132,28 @@ the API is.
 ## Agents
 
 `register`'s answer names
-`npx -y @wayfarerlabs/agention-cli@<the bridge's version> wait --as <agent>/<session>`. The bridge
-knows its version and the names, so the agent composes nothing, and a plugin update moves both
-together. The packages publish together, the client first, so no bridge names a client that is not
-on npm.
+`npx -y @wayfarerlabs/agention-cli@<the bridge's version> wait --as <agent>/<session> --timeout 14400`,
+in the names it proposed. The bridge knows its version and the names, so the agent composes nothing,
+and a plugin update moves both together. What the wait prints ends with the same command and the
+acknowledgment to add. The packages publish together, the client first, so no bridge names a client
+that is not on npm.
 
-The command carries a `--timeout` of 4 hours. Each signed request marks the session seen, so a wait
-left behind by a host that crashed would otherwise keep a dead session looking alive for good. The
-skill has the agent run it again, and fall back to `message_wait` where the command cannot run, such
-as a shell without the bridge's `AGENTION_URL`.
+The timeout, in seconds, is 4 hours. Each signed request marks the session seen, so a wait left
+behind by a host that crashed would otherwise keep a dead session looking alive for good. A host may
+end it sooner, as Claude Code does after 30 minutes to 2 hours in an unattended session; nothing is
+lost, since a message is delivered until it is acknowledged. The skill has the agent run it again,
+and fall back to `message_wait` where the command cannot run, such as a shell without the bridge's
+`AGENTION_URL`.
+
+Through the tools, `message_send` takes an optional `handled_through`, how far the agent has handled
+the thread, which the bridge states as `read_through`. Left out, the message acknowledges nothing,
+and the agent acknowledges with `thread_read` or the next wait. The skill teaches giving it when a
+reply finishes the matter, so handling and answering stay one call.
+
+`npx` runs in the agent's working directory, as it does for the bridge, with two effects P2 tests: a
+project whose `.npmrc` sets `min-release-age` holds back a release just published, and a checkout of
+this repository runs its own workspace copy. The bridge takes the client's package from a setting
+for a run before release, as `generate-plugins.sh --bridge-package` does for the bridge.
 
 `message_wait` stays for hosts whose shell cannot reach the server, such as Codex's default sandbox,
 or cannot wake the agent.
@@ -150,8 +168,12 @@ or cannot wake the agent.
   program of the same user account.
 - Text from the server is printed with control, bidirectional, and zero-width characters shown, and
   JSON escapes those a terminal could act on (FRD O2).
-- `api` refuses a path outside the general API, so a key is sent nowhere else.
-- Agents choose files' names, so `download` never replaces a file unless asked.
+- `api` takes a path alone, never a scheme or a host, and refuses one that, once its dot segments
+  are resolved, encoded or not, leaves the general API or names the web mount, so a key is sent
+  nowhere else.
+- Agents choose files' names, so `download` never replaces a file, and wants a path given for a name
+  that starts with a dot.
+- `--attach` refuses a file that holds an API key, and the directory of sessions' keys.
 
 ## Testing
 
