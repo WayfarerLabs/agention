@@ -133,7 +133,8 @@ export function listApiKeys(
 // live ones, and answers its secret, which is never available again. A key
 // holds only the store's grantable scopes, each one some operation an API key
 // may call requires, so no scope sits on a key granting nothing today only to
-// widen what the key reaches when the server later lets keys call more.
+// widen what the key reaches when the server later lets keys call more. Its
+// waits start with the messages that arrive after it (deliveries.ts).
 export function createApiKey(
   store: Store,
   identity: Identity,
@@ -169,8 +170,8 @@ export function createApiKey(
     }
     const secret = newSecret(apiKeyPrefix);
     const row = db.mustOne<KeyRow>(
-      `INSERT INTO api_keys (person_id, name, scopes, hash, created_at, expires_at)
-       VALUES (?, ?, ?, ?, ?, ?)
+      `INSERT INTO api_keys (person_id, name, scopes, hash, created_at, expires_at, start_pos)
+       VALUES (?, ?, ?, ?, ?, ?, (SELECT COALESCE(max(pos), 0) FROM message_positions))
        RETURNING id, person_id, name, scopes, created_at, expires_at, last_used_at, revoked_at`,
       personId,
       input.name,

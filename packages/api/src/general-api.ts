@@ -11,7 +11,7 @@ import { z } from "zod";
 // operator ruled, ADR 0018); oldest moves only by a maintainer's
 // decision. The general API continues the agent API's line, which ended at 9.
 export const generalApi: { readonly version: number; readonly oldest: number } = {
-  version: 13,
+  version: 14,
   oldest: 10,
 };
 
@@ -29,7 +29,10 @@ export const generalApi: { readonly version: number; readonly oldest: number } =
 // snoozed threads and the snoozed filter, the sessions view's counts leaving
 // them out, and snoozed_until on a thread's summary and its participants.
 // Read through: a message's read_through, which raises its writer's read mark
-// only as far as they read.
+// only as far as they read. Acknowledgments: deliveries and
+// acknowledging them, which a key's wait across sessions is refused for, and a
+// message without read_through raising no read mark but for the asks it
+// answers.
 export const generalApiAddedIn = {
   testMessages: 11,
   otlpSink: 12,
@@ -38,6 +41,7 @@ export const generalApiAddedIn = {
   neighborsAsSeen: 12,
   snooze: 12,
   readThrough: 13,
+  acknowledgments: 14,
 } as const;
 
 export const generalApiHeader = "Agention-API";

@@ -1192,4 +1192,20 @@ export const migrations: readonly string[] = [
   -- same message (ADR 0020).
   ALTER TABLE thread_marks ADD COLUMN wakes INTEGER NOT NULL DEFAULT 0 CHECK (wakes >= 0);
   `,
+  `
+  -- Where each API key's wait stands. start_pos is its starting position, the
+  -- latest message in message_positions when it was created, so it is handed
+  -- what arrives after that; every key from before starts at the latest
+  -- message now. api_key_acks holds how far it has acknowledged each thread,
+  -- apart from the operator's own marks and every other key's, and goes with
+  -- the key's row.
+  ALTER TABLE api_keys ADD COLUMN start_pos INTEGER NOT NULL DEFAULT 0 CHECK (start_pos >= 0);
+  UPDATE api_keys SET start_pos = (SELECT COALESCE(max(pos), 0) FROM message_positions);
+  CREATE TABLE api_key_acks (
+    key_id INTEGER NOT NULL REFERENCES api_keys (id) ON DELETE CASCADE,
+    thread_id INTEGER NOT NULL REFERENCES threads (id),
+    seq INTEGER NOT NULL CHECK (seq >= 1),
+    PRIMARY KEY (key_id, thread_id)
+  ) STRICT, WITHOUT ROWID;
+  `,
 ];

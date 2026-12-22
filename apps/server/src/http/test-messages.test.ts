@@ -88,13 +88,14 @@ describe("scheduling a test message", () => {
   });
 
   it("is hidden from the operator's key", async () => {
+    // Created first, so its deliveries start before the test message.
+    const { secret } = await harness.createKey(["threads:read", "threads:write"]);
     const { thread_id } = await schedule();
     deliver();
-    const { secret } = await harness.createKey(["threads:read", "threads:write"]);
     expect(codeOf(await harness.operator(secret, "GET", `/t/${thread_id}`))).toBe("not_found");
     const listed = await harness.operator(secret, "GET", "/threads?include_archived=true");
     expect((listed.body as ThreadPage).threads.map((each) => each.id)).not.toContain(thread_id);
-    const waited = await harness.operator(secret, "GET", "/wait?wait=0");
+    const waited = await harness.operator(secret, "GET", "/deliveries?wait=0");
     expect((waited.body as WaitResult).threads.map((each) => each.id)).not.toContain(thread_id);
   });
 });

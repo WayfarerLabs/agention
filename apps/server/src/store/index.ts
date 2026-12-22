@@ -30,6 +30,7 @@ export {
   setSessionGroup,
   setSessionTags,
 } from "./groups-and-tags.ts";
+export { deliver } from "./deliveries.ts";
 export {
   discardNewThreadDraft,
   discardThreadDraft,
@@ -39,7 +40,14 @@ export {
   saveNewThreadDraft,
   saveThreadDraft,
 } from "./drafts.ts";
-export { archiveThread, bulkArchive, bulkRead, markRead, markUnread } from "./marks.ts";
+export {
+  acknowledge,
+  archiveThread,
+  bulkArchive,
+  bulkRead,
+  markRead,
+  markUnread,
+} from "./marks.ts";
 export {
   notifyView,
   readNotifications,

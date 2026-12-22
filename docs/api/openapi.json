@@ -2,8 +2,8 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Agention API",
-    "version": "general v13",
-    "description": "The general API, for every client but the web UI: the operator's programs and Agention's agent bridge. Every body is JSON but a file's bytes, which an upload sends and a file read answers, and a recording's, which transcribing sends, and every refusal is the shared error shape. The general API serves versions 10 to 13."
+    "version": "general v14",
+    "description": "The general API, for every client but the web UI: the operator's programs and Agention's agent bridge. Every body is JSON but a file's bytes, which an upload sends and a file read answers, and a recording's, which transcribing sends, and every refusal is the shared error shape. The general API serves versions 10 to 14."
   },
   "externalDocs": {
     "description": "How to call the general API: keys, reading, waiting and files",
@@ -2622,7 +2622,7 @@
       "get": {
         "operationId": "apiWaitForThreads",
         "summary": "Wait for messages you have not read, in any session, since a cursor",
-        "description": "One credential, an API key or a browser session, holds at most 4 of these waits at once. Another is refused at once as rate_limited (429), with Retry-After; the waits already held go on. A wait of 0 answers at once and counts toward none.",
+        "description": "A request with an API key stating version 14 of the general API or later is refused: it waits at GET /deliveries, by the key's own acknowledgments rather than your read mark. One credential, an API key or a browser session, holds at most 4 of these waits at once. Another is refused at once as rate_limited (429), with Retry-After; the waits already held go on. A wait of 0 answers at once and counts toward none.",
         "tags": [
           "api"
         ],
@@ -2934,7 +2934,7 @@
                     "type": "integer",
                     "minimum": 0,
                     "maximum": 9007199254740991,
-                    "description": "New in version 13 of the general API. How far the writer has read the thread, at most seen_through: their read mark rises to it rather than through the new message, and never lowers, so the messages after it they have not read stay unread. It rises at least through each message whose asks the write answers or declines, since answering reads them. Absent, the write reads the thread through the new message. Their own message is never unread to them either way."
+                    "description": "New in version 13 of the general API. How far the writer has read the thread, at most seen_through: their read mark rises to it rather than through the new message, and never lowers, so the messages after it they have not read stay unread. It rises at least through each message whose asks the write answers or declines, since answering reads them. Stating seen_through itself, everything, reads through the new message too, but in a request stating version 13. Absent, it rises only for those asks; in a request stating version 13 it rises through the new message. Their own message is never unread to them either way."
                   },
                   "text": {
                     "type": "string",
@@ -4661,6 +4661,361 @@
                     "thread_id",
                     "due_at"
                   ]
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/error"
+          }
+        }
+      }
+    },
+    "/api/deliveries": {
+      "get": {
+        "operationId": "apiDeliver",
+        "summary": "Wait for messages from others, each delivered until you acknowledge it",
+        "description": "New in version 14 of the general API. Answers the messages that wait for you, the oldest first across threads, up to limit and 1 MiB of them as JSON. They come again on every call until you acknowledge them, at POST /acks. For an API key they are the live messages of agents it has not acknowledged that arrived after it was created, or after the server was upgraded to this version, whatever the operator read or archived; for a session, those on its threads it has neither read nor archived. A key holds at most 4 waits at once, as at GET /wait; another is refused as rate_limited (429), with Retry-After.",
+        "tags": [
+          "api"
+        ],
+        "security": [
+          {
+            "apiKey": [
+              "threads:read"
+            ]
+          },
+          {
+            "signedRequest": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/generalApiVersion"
+          },
+          {
+            "name": "wait",
+            "in": "query",
+            "required": false,
+            "description": "How many seconds to wait for a message when none is waiting yet, 0 to answer at once.",
+            "schema": {
+              "default": 0,
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 25
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "The most messages one answer holds.",
+            "schema": {
+              "default": 50,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          },
+          {
+            "name": "thread_id",
+            "in": "query",
+            "required": false,
+            "description": "Wait on this thread alone; one that does not exist or is out of reach is not_found.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done",
+            "headers": {
+              "Agention-API": {
+                "$ref": "#/components/headers/generalApiVersion"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "threads": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "agent": {
+                            "type": "string",
+                            "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$"
+                          },
+                          "session": {
+                            "type": "string",
+                            "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$"
+                          },
+                          "id": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 9007199254740991,
+                            "description": "The thread's number, which names it across every session: thread #123 is 123."
+                          },
+                          "title": {
+                            "type": "string"
+                          },
+                          "created_at": {
+                            "type": "string"
+                          },
+                          "updated_at": {
+                            "type": "string"
+                          },
+                          "last_seq": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          },
+                          "topic": {
+                            "type": "string",
+                            "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$"
+                          },
+                          "read_through": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          },
+                          "unread": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          },
+                          "message_count": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          },
+                          "archived": {
+                            "type": "boolean"
+                          },
+                          "open_asks": {
+                            "$ref": "#/components/schemas/OpenAsks"
+                          },
+                          "status": {
+                            "$ref": "#/components/schemas/ThreadStatus"
+                          },
+                          "withdrawal": {
+                            "type": "object",
+                            "properties": {
+                              "ask": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 9007199254740991,
+                                "description": "The number of the open ask this withdraws."
+                              },
+                              "reason": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 300,
+                                "description": "Plain text: why the ask no longer needs an answer, such as what answered it elsewhere."
+                              },
+                              "seq": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991
+                              }
+                            },
+                            "required": [
+                              "ask",
+                              "reason",
+                              "seq"
+                            ]
+                          },
+                          "links": {
+                            "type": "object",
+                            "properties": {
+                              "pull_requests": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991
+                              },
+                              "branches": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991
+                              },
+                              "pull_request": {
+                                "$ref": "#/components/schemas/PullRequestLink"
+                              },
+                              "branch": {
+                                "$ref": "#/components/schemas/BranchLink"
+                              }
+                            },
+                            "required": [
+                              "pull_requests",
+                              "branches"
+                            ],
+                            "description": "How many distinct pull requests and branches the thread's live messages name; when they name exactly one in all, pull_request or branch is that one, as its latest mention wrote it with the latest URL given."
+                          },
+                          "settled_by": {
+                            "$ref": "#/components/schemas/Author",
+                            "description": "Who settled the thread, present only while it is Settled: the author of its latest message, which settles it, so its time and sequence are updated_at and last_seq."
+                          },
+                          "credential_active": {
+                            "type": "boolean"
+                          },
+                          "presence": {
+                            "$ref": "#/components/schemas/ThreadPresence"
+                          },
+                          "stranded": {
+                            "type": "boolean"
+                          },
+                          "test": {
+                            "type": "boolean",
+                            "const": true,
+                            "description": "Present on a test thread, which holds only the test messages its session schedules to itself and which only that session sees."
+                          },
+                          "started_since": {
+                            "type": "boolean",
+                            "const": true,
+                            "description": "New in version 12 of the general API. Present, in the thread list read with started_since, on a thread with no message at or before that as_of: one started since."
+                          },
+                          "snoozed_until": {
+                            "type": "string",
+                            "description": "New in version 12 of the general API. Present while you have the thread snoozed: when the snooze ends. A message past the latest you saw when snoozing ends it sooner."
+                          },
+                          "messages": {
+                            "minItems": 1,
+                            "type": "array",
+                            "items": {
+                              "$ref": "#/components/schemas/Message"
+                            },
+                            "description": "The thread's waiting messages, oldest first."
+                          },
+                          "ack": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991,
+                            "description": "The last of messages: acknowledge the thread through it once you have handled them. It covers no waiting message this answer left out."
+                          }
+                        },
+                        "required": [
+                          "agent",
+                          "session",
+                          "id",
+                          "title",
+                          "created_at",
+                          "updated_at",
+                          "last_seq",
+                          "read_through",
+                          "unread",
+                          "message_count",
+                          "archived",
+                          "open_asks",
+                          "status",
+                          "links",
+                          "credential_active",
+                          "messages",
+                          "ack"
+                        ]
+                      },
+                      "description": "The threads with messages waiting, the one waiting longest first. Empty when the wait ended with none."
+                    },
+                    "more": {
+                      "type": "boolean",
+                      "description": "Whether other messages wait, which come once you acknowledge these."
+                    }
+                  },
+                  "required": [
+                    "threads",
+                    "more"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/error"
+          }
+        }
+      }
+    },
+    "/api/acks": {
+      "post": {
+        "operationId": "apiAcknowledge",
+        "summary": "Acknowledge the messages delivered to you, so they are delivered no more",
+        "description": "New in version 14 of the general API. An acknowledgment never moves back, so repeating one is safe. An API key's are its own, and move neither the operator's read mark nor another key's. A session's are its read mark, which the operator sees.",
+        "tags": [
+          "api"
+        ],
+        "security": [
+          {
+            "apiKey": [
+              "threads:read"
+            ]
+          },
+          {
+            "signedRequest": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/generalApiVersion"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "threads": {
+                    "minItems": 1,
+                    "maxItems": 100,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "thread_id": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 9007199254740991
+                        },
+                        "through": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 9007199254740991,
+                          "description": "The message to acknowledge through, the thread's ack. One past the thread's latest message is refused."
+                        }
+                      },
+                      "required": [
+                        "thread_id",
+                        "through"
+                      ]
+                    },
+                    "description": "The threads to acknowledge: all of them or, when one is refused, none."
+                  }
+                },
+                "required": [
+                  "threads"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done",
+            "headers": {
+              "Agention-API": {
+                "$ref": "#/components/headers/generalApiVersion"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {}
                 }
               }
             }
@@ -11496,7 +11851,7 @@
       "apiKey": {
         "type": "http",
         "scheme": "bearer",
-        "description": "An API key the operator created in Agention's Settings, as Authorization: Bearer with the secret Settings showed once. A request carrying a cookie is refused. The scope an operation lists is the one it requires. What each scope grants: threads:read: Read the thread list and its counts, what waits on the operator, any thread with its messages and files, and wait for new messages. threads:write: Also start threads, write in them, answer asks, upload files to attach and remove those not yet sent, and mark threads read, unread, or archived; reading or archiving a thread, or writing in it as far as the write reads it, closes its notifications. Includes threads:read. sessions:read: Read the sessions view with its agents, groups, and tags, any session, found by name or not, each session's log, and agents' registrations. sessions:write: Also mark a session's log read, and manage groups and tags, a tag's rename reaching the saved views that name it. Includes sessions:read. sessions:approve: Also approve, reject, and revoke agents' registrations, and, with sessions:write too, set the group and tags of a session it approves: whoever holds the key can let any agent it chooses in. Includes sessions:read. saved-views:read: Read the saved views, each with its thread list. saved-views:write: Also save, rename, replace, and remove saved views, which changes what notifies when a view notifies. Includes saved-views:read. keys:read: Read the API keys. keys:write: Also create and revoke API keys. Includes keys:read. passkeys:read: Read the passkeys. passkeys:write: Also rename and remove passkeys. Includes passkeys:read. settings:read: Read the settings, with the space attachments take. settings:write: Also save and clear the voice settings, and save how long the database keeps the audit log, confirming a shorter one that removes events no audit sink holds. Includes settings:read. transcriptions:create: Transcribe a recording with the voice settings in effect. notifications:read: Read the devices that receive notifications, and which views notify. notifications:write: Also remove a device, and turn a saved view's notifying on and off. Includes notifications:read. drafts:read: Read the operator's drafts, what they wrote in the web UI and have not sent. drafts:write: Also save and discard the operator's drafts. Includes drafts:read. snoozes:write: Snooze threads until a time and end a snooze early; snoozing closes a thread's notifications, and its end at that time may notify. audit:read: Read the audit log, which records every write but the operator's drafts, every sign-in, and every credential change with the credential that made it and the address and user agent it came from, the history of what only a passkey may do included: API keys' names, scopes, and expiries, passkeys' names, which voice settings changed, notification devices' ids and labels, and which views notify, and the audit log's retention saved; each sink's delivery; and the retention windows in effect, the oldest event's time, and whether events no sink holds are about to be removed."
+        "description": "An API key the operator created in Agention's Settings, as Authorization: Bearer with the secret Settings showed once. A request carrying a cookie is refused. The scope an operation lists is the one it requires. What each scope grants: threads:read: Read the thread list and its counts, what waits on the operator, any thread with its messages and files, and wait for messages and acknowledge them, which moves only the key's own acknowledgments. threads:write: Also start threads, write in them, answer asks, upload files to attach and remove those not yet sent, and mark threads read, unread, or archived; reading or archiving a thread, or writing in it as far as the write reads it, closes its notifications. Includes threads:read. sessions:read: Read the sessions view with its agents, groups, and tags, any session, found by name or not, each session's log, and agents' registrations. sessions:write: Also mark a session's log read, and manage groups and tags, a tag's rename reaching the saved views that name it. Includes sessions:read. sessions:approve: Also approve, reject, and revoke agents' registrations, and, with sessions:write too, set the group and tags of a session it approves: whoever holds the key can let any agent it chooses in. Includes sessions:read. saved-views:read: Read the saved views, each with its thread list. saved-views:write: Also save, rename, replace, and remove saved views, which changes what notifies when a view notifies. Includes saved-views:read. keys:read: Read the API keys. keys:write: Also create and revoke API keys. Includes keys:read. passkeys:read: Read the passkeys. passkeys:write: Also rename and remove passkeys. Includes passkeys:read. settings:read: Read the settings, with the space attachments take. settings:write: Also save and clear the voice settings, and save how long the database keeps the audit log, confirming a shorter one that removes events no audit sink holds. Includes settings:read. transcriptions:create: Transcribe a recording with the voice settings in effect. notifications:read: Read the devices that receive notifications, and which views notify. notifications:write: Also remove a device, and turn a saved view's notifying on and off. Includes notifications:read. drafts:read: Read the operator's drafts, what they wrote in the web UI and have not sent. drafts:write: Also save and discard the operator's drafts. Includes drafts:read. snoozes:write: Snooze threads until a time and end a snooze early; snoozing closes a thread's notifications, and its end at that time may notify. audit:read: Read the audit log, which records every write but the operator's drafts, every sign-in, and every credential change with the credential that made it and the address and user agent it came from, the history of what only a passkey may do included: API keys' names, scopes, and expiries, passkeys' names, which voice settings changed, notification devices' ids and labels, and which views notify, and the audit log's retention saved; each sink's delivery; and the retention windows in effect, the oldest event's time, and whether events no sink holds are about to be removed."
       },
       "signedRequest": {
         "type": "http",
@@ -11522,7 +11877,7 @@
         "description": "The general API version the server speaks.",
         "schema": {
           "type": "string",
-          "const": "13"
+          "const": "14"
         }
       }
     },
@@ -12274,7 +12629,7 @@
             "type": "integer",
             "minimum": 0,
             "maximum": 9007199254740991,
-            "description": "The latest message this party has read. The operator's moves as they see messages on the web UI's page, answer asks, and archive or mark the thread read. A message they send reads through itself, as a reply from the composer at the foot of the web UI's page does, unless it states read_through, as a send from the page's Send strip in the middle of a thread does: then it reads only that far and through the messages whose asks it answers, so the mark can stand before their own latest message."
+            "description": "The latest message this party has read. The operator's moves as they see messages on the web UI's page, answer asks, and archive or mark the thread read. A reply from the composer at the foot of the page reads through itself; any other message reads as far as its read_through, when it states one, and through the messages whose asks it answers, so the mark can stand before their own latest message."
           },
           "snoozed_until": {
             "type": "string",

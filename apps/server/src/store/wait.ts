@@ -1,11 +1,13 @@
-import type {
-  OperatorWaitQuery,
-  OperatorWaitResult,
-  WaitQuery,
-  WaitResult,
+import {
+  generalApiAddedIn,
+  type OperatorWaitQuery,
+  type OperatorWaitResult,
+  type WaitQuery,
+  type WaitResult,
 } from "@wayfarerlabs/agention-api";
 import { performance } from "node:perf_hooks";
-import { authorizeScope, type Identity, sessionScope } from "../identity.ts";
+import { invalidInput } from "../errors.ts";
+import { authorizeScope, type Identity, sessionScope, speaksAcknowledgments } from "../identity.ts";
 import { type Channel, everySession } from "./notifier.ts";
 import { decodeCursor, encodeCursor } from "./opaque-cursors.ts";
 import type { Store } from "./store.ts";
@@ -84,7 +86,7 @@ interface Polled<R> {
 // It also polls again once the credential expires, so an expiry ends the wait
 // as a revocation does. Every poll authorizes, so a credential revoked while
 // waiting ends the wait with its refusal as soon as revocation wakes it.
-async function longPoll<R extends { threads: readonly unknown[] }>(
+export async function longPoll<R extends { threads: readonly unknown[] }>(
   store: Store,
   waitSeconds: number,
   poll: () => Polled<R>,
@@ -185,13 +187,22 @@ export function pollEverySession(
 
 // waitForEverySession is the operator's long poll across every session, over
 // pollEverySession, woken by every session's notifications and by the end of
-// a credential that reaches them all.
+// a credential that reaches them all. An API key stating a version of the
+// general API with deliveries is refused: this wait goes by the operator's read
+// mark, so it would lose the key what the operator read first.
 export async function waitForEverySession(
   store: Store,
   identity: Identity,
   query: OperatorWaitQuery,
   signal?: AbortSignal,
 ): Promise<OperatorWaitResult> {
+  if (identity.method === "api_key" && speaksAcknowledgments(identity)) {
+    throw invalidInput(
+      undefined,
+      `an API key waits at GET /api/deliveries from version ${generalApiAddedIn.acknowledgments} ` +
+        "of the general API on, and acknowledges what it is given at POST /api/acks",
+    );
+  }
   const [since] =
     query.since === undefined
       ? [0]

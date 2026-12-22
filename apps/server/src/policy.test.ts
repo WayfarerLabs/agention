@@ -3,6 +3,7 @@ import { generalOperations } from "./http/general-operations.ts";
 import {
   agent,
   browser,
+  client,
   type Caller,
   decideCall,
   grantableScopes,
@@ -58,8 +59,8 @@ describe("the rules", () => {
     expect(namesOf("general")).toEqual(generalOperations.map((each) => each.name).sort());
   });
 
-  it("name five kinds of caller", () => {
-    expect([agent, operator, browser, recentBrowser, participant]).toEqual([
+  it("name six kinds of caller", () => {
+    expect([agent, operator, browser, recentBrowser, participant, client]).toEqual([
       { actors: ["session"], methods: ["signed_request"], recentSignIn: false },
       { actors: ["person"], methods: ["passkey", "api_key"], recentSignIn: false },
       { actors: ["person"], methods: ["passkey"], recentSignIn: false },
@@ -69,6 +70,11 @@ describe("the rules", () => {
         methods: ["passkey", "api_key", "signed_request"],
         recentSignIn: false,
       },
+      {
+        actors: ["person", "session"],
+        methods: ["api_key", "signed_request"],
+        recentSignIn: false,
+      },
     ]);
   });
 
@@ -76,6 +82,7 @@ describe("the rules", () => {
     // A thread's parties, of either kind, reach the thread and start one; the
     // session alone reports its status, reads its own list and wait, and
     // schedules its test messages; the
+    // clients that take delivery, a key or a session, acknowledge it; the
     // operator's browser alone manages keys, passkeys, Settings and
     // notifications, transcribes, reads and writes the drafts, and snoozes; the
     // operator alone the rest, the audit log included.
@@ -104,14 +111,16 @@ describe("the rules", () => {
           ? participant
           : session.has(name)
             ? agent
-            : recent.includes(name)
-              ? recentBrowser
-              : passkeyOnly.includes(name)
-                ? browser
-                : operator,
+            : name === "deliver" || name === "acknowledge"
+              ? client
+              : recent.includes(name)
+                ? recentBrowser
+                : passkeyOnly.includes(name)
+                  ? browser
+                  : operator,
       ]);
     }
-    expect(Object.keys(rules.general)).toHaveLength(77);
+    expect(Object.keys(rules.general)).toHaveLength(79);
     for (const [name, rule] of Object.entries(rules.web)) {
       expect([name, rule]).toEqual([name, recent.includes(name) ? recentBrowser : browser]);
     }

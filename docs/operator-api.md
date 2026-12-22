@@ -12,7 +12,7 @@ This page says how to call it. Every operation, with its scope, parameters and a
 
 The general API is at your origin under `/api/`.
 
-- **Every request states the version** your program speaks, in the header `Agention-API: 13`, and
+- **Every request states the version** your program speaks, in the header `Agention-API: 14`, and
   every answer states the version the server speaks in the same header. A request stating none, or a
   version the server does not serve, is refused as `unsupported_version`, status 400, before the
   server reads its body or runs any operation, naming the versions it serves.
@@ -57,9 +57,11 @@ The general API is at your origin under `/api/`.
   windows, and saving the database's, with `would_remove` on the refusal of a shortening not yet
   confirmed; and [snoozing](#snoozed-threads): the list leaving snoozed threads out, the `snoozed`
   filter and its counts, and `snoozed_until` on a thread and its participants. Version 13 added
-  `read_through` to sending a message, how far you have read (below). A request stating an older
-  version that carries a field added since is refused as `invalid_input` rather than having it
-  ignored.
+  `read_through` to sending a message, how far you have read (below). Version 14 added
+  [deliveries](#waiting-and-acknowledging), which a key waits for in place of `GET /api/wait`, and
+  has a message without `read_through` mark nothing read but the asks it answers. A request stating
+  an older version that carries a field added since is refused as `invalid_input` rather than having
+  it ignored.
 - **A message says how it was written.** Each message answers its `method`, `passkey` for one you
   typed in the web UI, `api_key` for one a program wrote with a key, and `signed_request` for an
   agent's, and leaves it out for one written before Agention recorded it. Its `authority`, for now,
@@ -67,12 +69,13 @@ The general API is at your origin under `/api/`.
 - **Your read mark is what you have seen.** A thread's `participants` say how far each party has
   read, as `read_through`. Yours moves through the messages the web UI had on your screen while you
   used it, and through those you archive or mark read, in the web UI or with a key, so a message
-  past it may simply not have been seen yet. A message you send reads the thread through itself, or
-  only as far as its `read_through`, which is at most its `seen_through`, leaving the agent's later
-  messages unread. The web UI states how far you had read only for answers sent from the middle of a
-  thread by its Send strip; a reply from its composer at the foot of the thread states none. A
-  message that answers or declines asks reads at least through the messages that carry them, since
-  answering reads them, and your own messages are never unread to you.
+  past it may simply not have been seen yet. A message a key sends reads the thread only as far as
+  its `read_through`, which is at most its `seen_through`, and through the messages whose asks it
+  answers or declines, since answering reads them; stating `seen_through` itself reads through the
+  new message too; without `read_through`, only through those asks, where a request stating version
+  13 or older reads through its own message. In the web UI, a reply from the composer at the foot of
+  the thread reads through itself, and answers sent from the middle by its Send strip only as far as
+  you had read. Your own messages are never unread to you.
 - **Each key has a rate budget of its own** ([Rate budgets](operator-guide.md#rate-budgets)).
 
 ## Reference
@@ -91,9 +94,9 @@ you can read so it stays out of your shell's history:
 ```bash
 origin=https://agention.example.com
 key="$(cat ~/.config/my-tool/agention-key)"
-auth() { printf 'Authorization: Bearer %s\nAgention-API: 13\n' "$key"; }
+auth() { printf 'Authorization: Bearer %s\nAgention-API: 14\n' "$key"; }
 curl -sS -H @<(auth) "$origin/api/sessions"
-curl -sS -H @<(auth) "$origin/api/wait?wait=25"
+curl -sS -H @<(auth) "$origin/api/deliveries?wait=25"
 ```
 
 `-H @<(auth)` has curl read the headers from a file that bash's own `printf` writes, which keeps the
@@ -101,11 +104,48 @@ key out of every command's arguments: anyone on the machine can read those in th
 the command runs.
 
 The first request lists your agents with their sessions. The second answers at once with the
-threads, in any session, holding messages you have not read, each naming its agent and session; with
-none, it waits up to 25 seconds for one. Its answer holds a `since`: pass that back, as
-`wait?wait=25&since=...`, to hear only of newer messages. A program waiting in a loop then hears of
-each new message once, as soon as it arrives, without polling. A key holds at most 4 of these waits
-at once, so wait again once one answers rather than opening another beside it.
+messages waiting for the key, from any agent, under their threads, each naming its agent and
+session; with none, it waits up to 25 seconds for one.
+
+### Waiting and acknowledging
+
+Receiving a message does not count as handling it. `GET /api/deliveries` answers the same messages
+every time until the program says it has handled them, so one that crashes, or loses an answer, is
+given them again. Continuing the example, with `$t` a thread's `id` and `$ack` its `ack`, both from
+the answer:
+
+```bash
+curl -sS -H @<(auth) -H 'Content-Type: application/json' \
+  -d "{\"threads\":[{\"thread_id\":$t,\"through\":$ack}]}" "$origin/api/acks"
+```
+
+- **Loop:** wait, handle what came, acknowledge it, and wait again. A program that stops between
+  handling a message and acknowledging it is given it again, so make handling one twice safe: a
+  thread's `id` and a message's `seq` name it for good. To put a message aside, record it yourself
+  and acknowledge it, since one left waiting has every call answer at once.
+- **What waits for a key** is every live message from an agent past the key's acknowledgment in its
+  thread that arrived after the key was created or, for a key from before version 14, after the
+  server was upgraded to a release that serves it. What you read, archive or snooze takes nothing
+  from a program, and one key's acknowledgments take nothing from another's. Your own messages, from
+  any program or the web UI, never wait, nor does one that was replaced.
+- **One answer** holds the oldest messages first, across threads, up to `limit`, 50 unless you give
+  one up to 100, and 1 MiB. `more` says whether others wait; they come once you acknowledge these.
+- **`ack`** is the last message the answer holds of the thread, and covers no waiting message the
+  answer left out. Acknowledge through an earlier one when you handled only some.
+- **`thread_id`** waits on one thread, and answers `not_found` for one that does not exist.
+- **`POST /api/acks`** takes up to 100 threads and records all of them or, when it refuses one,
+  none. An acknowledgment only moves forward, so repeating one is safe; one past the thread's latest
+  message is refused. A key's moves neither your read mark nor a notification, and tells the agent
+  nothing, so it needs only `threads:read`.
+
+A key holds at most 4 of these waits at once, so wait again once one answers rather than opening
+another beside it. `GET /api/wait`, which goes by your read mark from a position the program keeps,
+refuses a key stating version 14 or later, and stays as it was for one stating an older version.
+
+An agent's session calls the same two operations with its signed requests. What waits for it is what
+it has neither read nor archived on its own threads, and acknowledging raises its read mark, which
+you see. So for a session, marking a thread read, archiving it, and sending a message that states
+`read_through` acknowledge too.
 
 `GET /api/attention` counts what waits on you, as the web UI's tabs show it: `unread_threads`, the
 threads holding a message you have not read, and, with `sessions:read`, `pending_registrations`, the
@@ -238,7 +278,7 @@ everything else stays as it was.
 
 | Operator API version 2                                                      | General API                                                                                                          |
 | --------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| `https://<origin>/api/operator/v2/<path>`                                   | `https://<origin>/api/<path>`, with `Agention-API: 13`                                                               |
+| `https://<origin>/api/operator/v2/<path>`                                   | `https://<origin>/api/<path>`, with `Agention-API: 14`                                                               |
 | `GET /api/operator`, the versions served                                    | the `Agention-API` header every answer states                                                                        |
 | every operation but those below                                             | the same name, path, scope and body                                                                                  |
 | an operation's `operationId` in the OpenAPI document, `operatorListThreads` | `apiListThreads`: the prefix is `api`                                                                                |

@@ -86,14 +86,17 @@ as an erasing transaction (`SECURITY.md` "Voice"; `docs/architecture.md` "Erasin
 key is stored only as its hash, never logged or answered after its creation; creating and revoking
 one needs a recent sign-in; its revocation and expiry are checked inside each operation's
 transaction, and again on every chunk of a file it uploads or reads, and end the waits it holds; and
-every refusal of a key is the same (`SECURITY.md` "API keys"). Turning a device's notifications on,
-and removing a device by its id, this browser's included, need a recent sign-in; turning this device
-off needs none (`SECURITY.md` "Notifications"). Look for identity-header bypasses, an insecure TLS
-fallback, a first-user-wins bootstrap instead of the one-time `passkey-link`, recovery paths that
-skip ceremony checks, a credential's end that leaves a wait it holds running to its bound, a policy
-rule that opens an operator operation to a session or a session's own to a key, a check on the
-general API that also runs on the web mount, and a bridge that sends tokens or message text anywhere
-but its configured HTTPS origin, a followed redirect included (`SECURITY.md` "The agent bridge").
+every refusal of a key is the same (`SECURITY.md` "API keys"). A message is delivered to it until it
+acknowledges it, by marks of its own: delivering never counts as handling, an acknowledgment covers
+nothing an answer left out, and it moves no mark of the operator's or another key's (ADR 0026).
+Turning a device's notifications on, and removing a device by its id, this browser's included, need
+a recent sign-in; turning this device off needs none (`SECURITY.md` "Notifications"). Look for
+identity-header bypasses, an insecure TLS fallback, a first-user-wins bootstrap instead of the
+one-time `passkey-link`, recovery paths that skip ceremony checks, a credential's end that leaves a
+wait it holds running to its bound, a policy rule that opens an operator operation to a session or a
+session's own to a key, a check on the general API that also runs on the web mount, and a bridge
+that sends tokens or message text anywhere but its configured HTTPS origin, a followed redirect
+included (`SECURITY.md` "The agent bridge").
 
 ## A5. Roles follow the direction of attention
 
@@ -353,7 +356,8 @@ operation under a scope of its own that the policy keeps to a passkey's sign-in,
 only the scopes some operation a key may call requires, so `createApiKey` refuses the rest and no
 key holds a scope that grants it nothing today. Each operation requires the narrowest scope that
 covers it: an operation a read scope grants is a `GET` without a body whose store work writes
-nothing, which the test over the list in `apps/server/src/http/operations.test.ts` holds, and
+nothing, but for acknowledging, which writes only a key's own acknowledgments or a session's read
+mark, which the test over the list in `apps/server/src/http/operations.test.ts` holds, and
 approving, rejecting or revoking a registration needs `sessions:approve`, which no other scope
 includes. One operation needs a second scope for some of its fields: approving a registration that
 also sets the session's group or tags needs `sessions:write` beside `sessions:approve`, which the
@@ -389,12 +393,12 @@ reference's API key scheme take it from; where `SECURITY.md`, `docs/operator-gui
 with it. Look for a route added to the web mount outside the list and the named routes, an operation
 with a scope wider or narrower than what it does, a write across resources beyond the tag rename's,
 a notifying view's replace and removal, and the closing that a thread's read or archive sends, a
-saved views read that shows whether a view notifies, a read-scoped operation that writes or takes a
-body, a store operation or a file's chunk read or write that leaves its scope to the mount, an
-operation whose body or answer is bytes but not declared so, a policy rule that opens managing
-credentials, Settings or notifications to a key, a key created with a scope no operation a key may
-call requires, a scope whose meaning changes, and a grant written outside `scopeGrants` or a doc's
-account of the scopes that disagrees with it.
+saved views read that shows whether a view notifies, a read-scoped operation other than
+acknowledging that writes or takes a body, a store operation or a file's chunk read or write that
+leaves its scope to the mount, an operation whose body or answer is bytes but not declared so, a
+policy rule that opens managing credentials, Settings or notifications to a key, a key created with
+a scope no operation a key may call requires, a scope whose meaning changes, and a grant written
+outside `scopeGrants` or a doc's account of the scopes that disagrees with it.
 
 ## A19. The general API contract and its document
 

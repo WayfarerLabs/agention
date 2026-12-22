@@ -29,6 +29,7 @@ import {
   impact,
   marks,
   maxAnswers,
+  message,
   participants,
   type Priority,
   priority,
@@ -623,6 +624,64 @@ export const operatorWaitResult = z.object({
 export type OperatorWaitResult = z.infer<typeof operatorWaitResult>;
 
 const threadTarget = z.object({ thread_id: threadId });
+
+// Deliveries: the long poll that answers messages themselves, each until its
+// client acknowledges it.
+export const deliveriesQuery = z.object({
+  wait: queryNumber(waitSeconds).describe(
+    "How many seconds to wait for a message when none is waiting yet, 0 to answer at once.",
+  ),
+  limit: queryNumber(pageLimit).describe("The most messages one answer holds."),
+  thread_id: queryNumber(threadId.optional()).describe(
+    "Wait on this thread alone; one that does not exist or is out of reach is not_found.",
+  ),
+});
+export type DeliveriesQuery = z.infer<typeof deliveriesQuery>;
+
+// The most bytes of messages, as JSON, one answer holds past the first, which
+// it holds whatever its size. No message the API takes reaches it, so an
+// answer, its threads' summaries included, stays well under the 32 MiB a
+// client reads (maxAnswerBytes in the bridge).
+export const maxDeliveredBytes = 1024 * 1024;
+
+export const deliveriesResult = z.object({
+  threads: z
+    .array(
+      threadSummary.extend({
+        messages: z.array(message).min(1).describe("The thread's waiting messages, oldest first."),
+        ack: sequence.describe(
+          "The last of messages: acknowledge the thread through it once you have handled them. " +
+            "It covers no waiting message this answer left out.",
+        ),
+      }),
+    )
+    .describe(
+      "The threads with messages waiting, the one waiting longest first. Empty when the wait " +
+        "ended with none.",
+    ),
+  more: z.boolean().describe("Whether other messages wait, which come once you acknowledge these."),
+});
+export type DeliveriesResult = z.infer<typeof deliveriesResult>;
+
+// Acknowledging deliveries: threads, each through the ack it was answered
+// with. As many as one answer can hold.
+export const ackInput = z.object({
+  threads: z
+    .array(
+      threadTarget.extend({
+        through: sequence
+          .min(1)
+          .describe(
+            "The message to acknowledge through, the thread's ack. One past the thread's latest " +
+              "message is refused.",
+          ),
+      }),
+    )
+    .min(1)
+    .max(100)
+    .describe("The threads to acknowledge: all of them or, when one is refused, none."),
+});
+export type AckInput = z.infer<typeof ackInput>;
 
 // Many threads marked at once, each through the message the list showed, so a
 // message that arrived since stays unread and keeps its thread out of the archive.

@@ -6,11 +6,11 @@
 
 ## P0: Delivery with acknowledgment
 
-- [ ] Version 14 of the general API: `GET /api/deliveries`, `POST /api/acks`, acknowledgments by key
-      with the migration, and writes that raise no read mark unless told to
-- [ ] `docs/operator-api.md`, `docs/architecture.md`, `docs/operator-guide.md` "API keys",
+- [x] Version 14 of the general API: `GET /api/deliveries`, `POST /api/acks`, acknowledgments by key
+      with the migration, and writes that raise no read mark unless told to (agention#366)
+- [x] `docs/operator-api.md`, `docs/architecture.md`, `docs/operator-guide.md` "API keys",
       `SECURITY.md`, `docs/review-checklist.md`, `docs/live-testing.md`, the scope descriptions, the
-      OpenAPI document, and an ADR amending ADR 0022
+      OpenAPI document, and an ADR amending ADR 0022 (agention#366)
 
 Done when: a message handed to a key that never acknowledges it is handed out again after a restart
 of the client and of the server, whatever the operator reads meanwhile.

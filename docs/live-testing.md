@@ -110,35 +110,41 @@ disagreement is the finding.
   the general API, and the API key budget; a session's signed requests on the general API, a token
   refused on another method or path and one made for the server's origin alone refused, a message
   each method wrote answering its `method`, and the web UI marking a key's message as the
-  operator's, by program; the operator's wait across sessions, answering at once, woken by a message
-  in another session, never woken twice for one message when its `since` is passed back, continuing
-  a full page, and ending at once with its refusal when its key is revoked or expires and when the
-  browser session holding it on the web mount signs out or loses its passkey; and `--api-docs`: the
-  page at `/docs/api/` and `/docs/api/openapi.json` without sign-in, `/docs/api` leading to the
-  page, the page running no script, the document equal to `docs/api/openapi.json` at the head, and
-  without the flag every path under `/docs/api` the JSON `not_found` (`docs/architecture.md` "HTTP
-  API", "API documentation" and "Authentication"; `docs/operator-api.md`). The general API's
-  `saved-views` operations with a key of each scope: `saved-views:read` listing the views,
-  `saved-views:write` saving, renaming, replacing and removing them, a name another view has refused
-  as `conflict`, a list the thread list refuses as `invalid_input` naming the part, and each refused
-  as `insufficient_scope` to a key without its scope; a tag renamed with `sessions:write` renaming
-  it in the views naming it (`docs/architecture.md` "Saved views"); and a `saved-views:write` key's
-  replace of Blocking asks, which notifies, with a list that has search on ending its notifying,
-  which Settings' Notify switch then shows off, a replace with a list that has none keeping it, and
-  its removal of a notifying view ending it, the listed views carrying no sign of which notify
-  (`docs/architecture.md` "Notifications"). The file routes on every mount, the general API with a
-  key of each threads scope among them: an upload's answer, each of its refusals by its code and
-  status (chunked, over 100 MiB, the pending limits by count and bytes, `storage_full` with the disk
-  filled, a length that does not match), a message naming another writer's, another session's, an
-  expired or an attached upload refused alike, `keep` on a replacement; a file read with each single
-  range, several ranges answered whole, a range outside the file answered 416 with `Content-Range`,
-  `HEAD`, and a `file` reference that is not the file's, and another session's thread, `not_found`;
-  on the general API, an upload or its removal refused to a key without `threads:write` and a list
-  or read refused to one without `threads:read`, as `insufficient_scope`, removing an attached file
-  refused, and the file still reading, and a revoked key's transfer stopped within a chunk; and the
-  listener's deadlines, an idle body cut at 30 seconds with a 408 carrying the security headers and,
-  on the general API, the version, a request body cut at 30 seconds whole, and an upload trickling
-  past that finishing (`docs/architecture.md` "HTTP API" and "Serving").
+  operator's, by program; the operator's wait across sessions, on the web mount and with a key
+  stating `Agention-API: 13`, answering at once, woken by a message in another session, never woken
+  twice for one message when its `since` is passed back, continuing a full page, and ending at once
+  with its refusal when its key is revoked or expires and when the browser session holding it on the
+  web mount signs out or loses its passkey; `GET /api/wait` refused to a key stating the current
+  version, naming deliveries; a key's and a session's deliveries, answering the same messages again
+  until acknowledged, after the client and then the server restart and whatever the operator reads
+  or archives meanwhile, woken by a new message, draining a backlog longer than one answer, and,
+  acknowledged by one key, still answered to another, the operator's read mark unmoved; and
+  `--api-docs`: the page at `/docs/api/` and `/docs/api/openapi.json` without sign-in, `/docs/api`
+  leading to the page, the page running no script, the document equal to `docs/api/openapi.json` at
+  the head, and without the flag every path under `/docs/api` the JSON `not_found`
+  (`docs/architecture.md` "HTTP API", "API documentation" and "Authentication";
+  `docs/operator-api.md`). The general API's `saved-views` operations with a key of each scope:
+  `saved-views:read` listing the views, `saved-views:write` saving, renaming, replacing and removing
+  them, a name another view has refused as `conflict`, a list the thread list refuses as
+  `invalid_input` naming the part, and each refused as `insufficient_scope` to a key without its
+  scope; a tag renamed with `sessions:write` renaming it in the views naming it
+  (`docs/architecture.md` "Saved views"); and a `saved-views:write` key's replace of Blocking asks,
+  which notifies, with a list that has search on ending its notifying, which Settings' Notify switch
+  then shows off, a replace with a list that has none keeping it, and its removal of a notifying
+  view ending it, the listed views carrying no sign of which notify (`docs/architecture.md`
+  "Notifications"). The file routes on every mount, the general API with a key of each threads scope
+  among them: an upload's answer, each of its refusals by its code and status (chunked, over 100
+  MiB, the pending limits by count and bytes, `storage_full` with the disk filled, a length that
+  does not match), a message naming another writer's, another session's, an expired or an attached
+  upload refused alike, `keep` on a replacement; a file read with each single range, several ranges
+  answered whole, a range outside the file answered 416 with `Content-Range`, `HEAD`, and a `file`
+  reference that is not the file's, and another session's thread, `not_found`; on the general API,
+  an upload or its removal refused to a key without `threads:write` and a list or read refused to
+  one without `threads:read`, as `insufficient_scope`, removing an attached file refused, and the
+  file still reading, and a revoked key's transfer stopped within a chunk; and the listener's
+  deadlines, an idle body cut at 30 seconds with a 408 carrying the security headers and, on the
+  general API, the version, a request body cut at 30 seconds whole, and an upload trickling past
+  that finishing (`docs/architecture.md` "HTTP API" and "Serving").
 - **Agent bridge**, started the way the plugin declares it: for the head under test, the plugins
   rendered against its packed bridge (`CONTRIBUTING.md` "Generated plugins"), whose entry is
   `npx -y --package=<tarball> agention-mcp`; the published bridge from npm only when the charter

@@ -916,7 +916,7 @@ keys**. **Create an API key** asks for:
 
   | Scope               | What it grants                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
   | ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-  | `threads:read`      | Reading the thread list and its counts, what waits on you, the threads above and below one in it, any thread with its messages and its files, and waiting for new messages in any session                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+  | `threads:read`      | Reading the thread list and its counts, what waits on you, the threads above and below one in it, any thread with its messages and its files, and waiting for messages in any session and acknowledging them, which moves only the key's own acknowledgments                                                                                                                                                                                                                                                                                                                                                                                          |
   | `threads:write`     | Also starting threads, writing in them, answering asks, uploading files to attach and removing those not yet sent, and marking threads read, unread or archived, one at a time or in bulk; reading or archiving a thread, or writing in it as far as the write reads it, closes its notifications on your devices                                                                                                                                                                                                                                                                                                                                     |
   | `sessions:read`     | Reading the sessions view with its agents, groups and tags, finding any agent or session by name and reading the session, each session's log, and agents' registrations                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
   | `sessions:write`    | Also marking a session's log read, and managing groups and tags: creating, renaming, recoloring, ordering and removing groups, creating, renaming, recoloring and removing tags, a tag's rename reaching the saved views naming it, and setting a session's group and an agent's or a session's tags                                                                                                                                                                                                                                                                                                                                                  |
@@ -950,6 +950,10 @@ expiry. A revoked or expired key stays listed, marked so, until you next create 
 wait it holds. Creating and revoking a key need a sign-in within the last 10 minutes. You can hold
 up to 20 keys that are neither revoked nor expired. Replacing your passkeys with a new passkey link
 revokes every key ([Signing in](#signing-in)).
+
+A program waiting for messages is given each one until it says it has handled it, whatever you read
+or archive meanwhile, and what it handled stays unread for you
+([Waiting and acknowledging](operator-api.md#waiting-and-acknowledging)).
 
 A message a program writes with a key is yours, and the web UI, programs reading the general API and
 your agents can tell it from one you typed: the web UI says **by program** beside your name. Your
@@ -1700,9 +1704,10 @@ A key's budget counts every request its session makes, each upload, each file fe
 a tool makes on the way included: a message of ten files is at least eleven requests.
 
 Apart from these rates, an API key or a browser session holds at most 4 of the waits across sessions
-(`GET /wait`) at once, however fast it starts them: one more is refused as `rate_limited`, with a
-`Retry-After` of a second, and no held wait ends to make room for it. A wait gives its place back as
-it ends, however it ends, and one of `wait=0`, which answers at once, is not counted.
+at once (`GET /wait`, or `GET /deliveries` for a key), however fast it starts them: one more is
+refused as `rate_limited`, with a `Retry-After` of a second, and no held wait ends to make room for
+it. A wait gives its place back as it ends, however it ends, and one of `wait=0`, which answers at
+once, is not counted.
 
 A request refused for the API version it states is answered the same whatever its budget: past it,
 the server only stops recording that version for the sessions view.

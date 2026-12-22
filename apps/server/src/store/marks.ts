@@ -1,4 +1,5 @@
 import type {
+  AckInput,
   BulkArchiveResult,
   BulkMarkInput,
   BulkReadResult,
@@ -13,7 +14,7 @@ import type { ArchivedThread } from "../audit/actions.ts";
 import { recordAudit } from "../audit/record.ts";
 import type { Database } from "../database/database.ts";
 import { invalidInput } from "../errors.ts";
-import { authorizeScope, type Identity, seesSnoozes } from "../identity.ts";
+import { authorizeScope, type Identity, requireDeliveries, seesSnoozes } from "../identity.ts";
 import { clearsNotified } from "./notified.ts";
 import { statusOnWrite } from "./sessions.ts";
 import type { Store } from "./store.ts";
@@ -227,6 +228,34 @@ export function archiveThread(
       });
     }
     return outcome;
+  });
+}
+
+// acknowledge records in one transaction that the caller has handled each
+// thread's messages through the one given, so they are delivered no more
+// (deliveries.ts): every thread's or, when any is refused, none. An API key
+// raises its own mark, which only it sees and which moves nothing of the
+// operator's; a session raises its read mark. Unlike marking read, it leaves an
+// idle session idle, since a session acknowledges as it goes on waiting.
+export function acknowledge(store: Store, identity: Identity, input: AckInput): void {
+  const { db } = store;
+  db.transaction(() => {
+    const now = store.clock();
+    authorizeScope(db, identity, "threads:read", now);
+    requireDeliveries(identity);
+    input.threads.forEach(({ thread_id: id, through }, index) => {
+      const field = `threads.${index}`;
+      const thread = authorizeThread(db, identity, "threads:read", id, now, field);
+      checkThrough(thread, through, field);
+      if (identity.credential.kind === "api_key") {
+        db.prepare(
+          `INSERT INTO api_key_acks (key_id, thread_id, seq) VALUES (?, ?, ?)
+           ON CONFLICT (key_id, thread_id) DO UPDATE SET seq = max(seq, excluded.seq)`,
+        ).run(identity.credential.id, id, through);
+      } else {
+        raiseReadMark(store, identity.actor, id, through);
+      }
+    });
   });
 }
 

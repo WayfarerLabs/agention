@@ -9,6 +9,9 @@ operator's own message reads the thread, and so clears its notified mark, only a
 says its writer read. Adds version 13 of the general API under
 [ADR 0013](0013-general-api-versions-change-only-between-releases.md).
 
+Amended by [ADR 0026](0026-delivery-until-acknowledged.md) for the general API from version 14 on: a
+write without `read_through` reads only the asks it answers, and the bridge states the field.
+
 ## Context
 
 Writing a message raised the writer's read mark through it. The web UI otherwise reads only what the

@@ -539,6 +539,23 @@ describe("the thread tools", () => {
     expect(conflict.code).toBe("request_id_conflict");
   });
 
+  it("read the thread through the message the agent sends", async () => {
+    const bridge = await approvedBridge();
+    await bridge.ok("thread_create", newThread("r1"));
+    await harness.operatorWrites(1, { text: "Look at this." });
+    const thread = { thread_id: harness.threadId("builder", "main", 1) };
+    expect((await bridge.ok("message_wait")).threads).toHaveLength(1);
+    await bridge.ok("message_send", {
+      ...thread,
+      request_id: "r2",
+      seen_through: 2,
+      text: "Done.",
+    });
+    expect((await bridge.ok("message_wait")).threads).toEqual([]);
+    const { participants } = await bridge.ok("thread_get", thread);
+    expect(participants).toMatchObject([{ role: "requester", read_through: 3 }, {}]);
+  });
+
   it("number the asks of a message as they are written", async () => {
     const bridge = await approvedBridge();
     await bridge.ok("thread_create", newThread("r1", { asks: [ask, ask] }));
@@ -789,6 +806,7 @@ describe("the thread tools", () => {
     const written = await harness.server.operator(secret, "POST", `/t/${id}/messages`, {
       request_id: "program-1",
       seen_through: 2,
+      read_through: 2,
       text: "From a program.",
     });
     expect(written.status).toBe(200);
