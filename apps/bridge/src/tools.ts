@@ -126,6 +126,13 @@ const registerInput = z.object({
       "This session's name, unique to the agent; by default AGENTION_SESSION, else " +
         "AGENTWORKS_SESSION.",
     ),
+  ask_again: z
+    .boolean()
+    .optional()
+    .describe(
+      "Whether to send the operator a new request after they rejected or revoked this session's " +
+        "key; by default false. Give true only when they told you to ask again.",
+    ),
 });
 
 const priorityText = `Priority: ${priority.description ?? ""}`;
@@ -286,9 +293,10 @@ export function registerTools(server: McpServer, connection: Connection): void {
       "this bridge uses fix its session for as long as it runs. Until the operator approves, " +
       "the answer gives a code: relay it to the operator, who approves the session by " +
       "matching it. Once approved, the answer names the agent and session the operator " +
-      "granted, which every other tool acts in. If the registration can never be approved, " +
-      "because the operator rejected or revoked the session's key or the registration expired " +
-      "before approval, register makes a new key and registers it, and replaced says why. " +
+      "granted, which every other tool acts in. If the registration expired before approval, " +
+      "register makes a new key and registers it, and replaced says why. If the operator " +
+      "rejected or revoked the session's key, status says so and nothing is sent, unless they " +
+      "told you to ask again and you give ask_again. " +
       "message says what to do next, including the names to pass when you come back and, " +
       "once approved, how answers reach you. wait_command is the shell command that waits: for " +
       "the operator's approval while it is pending, and then for messages.",

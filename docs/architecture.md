@@ -2782,12 +2782,15 @@ sign with the key now on disk, and every operation applies the private-file rule
 must exist: the bridge creates only the directories below it.
 
 Only `register` creates a key, and bridges starting together share the first. Only `register`
-replaces one, once the server answers that its registration was rejected, revoked or expired, and
-only while the file still holds the refused key; it then reports the registration of whatever key is
-now on disk. A registration left behind when another bridge's key is found there was never relayed,
-and expires unapproved. Only two replacements interleaving within one round trip can relay a code
-whose key was overwritten; if the operator approves it, the session's next `register` shows the key
-on disk still pending, and the operator revokes the stray registration.
+replaces one, once the server answers that its registration expired, or that the operator rejected
+or revoked it and the agent gives `ask_again`, to say that they told it to. The bridge cannot check
+the agent's word, and approving the new request stays the operator's. An expired request may only
+have been missed, so asking again needs no word from them. The key is replaced only while the file
+still holds the refused one; `register` then reports the registration of whatever key is now on
+disk. A registration left behind when another bridge's key is found there was never relayed, and
+expires unapproved. Only two replacements interleaving within one round trip can relay a code whose
+key was overwritten; if the operator approves it, the session's next `register` shows the key on
+disk still pending, and the operator revokes the stray registration.
 
 ### Tokens and bodies
 
@@ -3046,8 +3049,8 @@ with it.
   failed agent authentication ([Rate budgets](#rate-budgets)). The first request the server takes
   ends it, so an approval that came before the command started counts too, and the approval itself
   wakes the agent, which registers again to learn the names it was granted. Any other status fails
-  it, as every status does a wait without `--approval`; a rejection's message has the agent register
-  again only if the operator asks, since that makes a new key and a new request.
+  it, as every status does a wait without `--approval`, and sends the agent to `register`, which
+  says what to do next.
 - **Writes** are sent once. When one may have landed all the same (`mayHaveLanded`), or its answer
   cannot be printed, the client prints the request id to repeat it with. A repeat that attaches
   files uploads them again, which makes it another write to the server, refused as

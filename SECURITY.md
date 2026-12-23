@@ -595,7 +595,8 @@ sends only what its tools are given.
   `~/.config/agention/<server>/<agent>/<session>/key.pem`, in PKCS #8 PEM, a
   [private file](#private-files) that the bridge checks on every use and never sends anywhere. It
   replaces a key only after the server says its registration was rejected, revoked or expired, so it
-  never discards an approved key.
+  never discards an approved key, and after a rejection or a revocation only when the agent says the
+  operator told it to ask again.
 - **Tokens.** Each request carries a token made for it: signed with the session's key, naming that
   key, for the general API's audience, `<origin>/api/`, bound to that one request's method and path,
   and valid for at most two minutes. The bridge writes no token or key to any log or answer.

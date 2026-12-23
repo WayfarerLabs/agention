@@ -356,10 +356,10 @@ The bridge gives the agent a command that waits, which runs `agention-cli`,
 for your approval, ending within seconds of your decision, and once you approve, for your messages.
 On a host that can run a command in the background and wakes the agent when it ends, such as Claude
 Code, the agent waits by it: it costs no model tokens while it blocks, and ends within seconds of
-your answer. An agent the command tells of your rejection registers again only if you ask it to.
-Elsewhere, or when the command fails for another reason, the agent tells you why and registers again
-later to learn of your decision. Once approved, it checks with the bridge's `message_wait` tool; if
-you rejected it, or its request expired, registering again sends you a new request. The command
+your answer. An agent you reject is told so, and sends you a new request only if you tell it to ask
+again. Elsewhere, or when the command fails for another reason, the agent tells you why and
+registers again later to learn of your decision. Once approved, it checks with the bridge's
+`message_wait` tool; if its request expired, registering again sends you a new request. The command
 needs what the bridge does, npx, `AGENTION_URL`, and the network, in the shell the agent's commands
 run in. It ends by itself after 4 hours, and the agent runs it again.
 
@@ -514,8 +514,9 @@ An agent's first call to Agention registers its session, with the bridge's `regi
 first time, the bridge makes a key for the session, keeps it in
 `~/.config/agention/<server>/<agent>/<session>/key.pem`, and gives the agent a code, such as
 `7KQ2M-X9D4R`, to relay to you. The session then waits for you to [approve it](#approving-agents) by
-that code. After you reject or revoke a session's key, its next `register` call makes a new key with
-a new code.
+that code. After you reject or revoke a session's key, its `register` call says so and sends you
+nothing. To let the session ask again, tell the agent to: it then registers with a new key and a new
+code.
 
 The key file must be private to the agent's user, under the same
 [rule](../SECURITY.md#private-files) as the server's database. That user's home directory must

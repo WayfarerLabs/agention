@@ -194,7 +194,8 @@ disagreement is the finding.
   `wait_command` it gets while pending, and the operator's approval wakes it with nothing else to
   do, whether it comes after the command starts or before (`docs/operator-guide.md` "Agents waiting
   for your messages"). For a client not yet published, the session runs in a project with its
-  tarball installed (`CONTRIBUTING.md` "Generated plugins").
+  tarball installed (`CONTRIBUTING.md` "Generated plugins"). A session its operator rejected or
+  revoked sends a new request only once they tell the agent to ask again.
 - **Generated plugins** on Claude Code and Codex, and the usage skill as an agent actually follows
   it. Codex runs only basic plugin-integration prompts, an operator bound. Grok Build and
   Antigravity run on the operator's machine, signed in to them, by the steps below.

@@ -344,8 +344,6 @@ describe("the general API version", () => {
   ])(
     "adds a sentence to %s register answer from a newer server, and nothing else",
     async (_, body) => {
-      // A rejected key is replaced and registered again, which the same
-      // answer reports once more.
       const bridge = await harness.bridge();
       answerWith(200, body, String(generalApi.version));
       const { message: own, ...fields } = await bridge.ok("register");
