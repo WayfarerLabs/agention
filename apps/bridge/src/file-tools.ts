@@ -30,9 +30,14 @@ import {
 import { type FileHandle, open } from "node:fs/promises";
 import path from "node:path";
 import { z } from "zod";
-import { ApiFailure, ClientError, detailOf, type Downloaded } from "@wayfarerlabs/agention-client";
+import {
+  ApiFailure,
+  ClientError,
+  detailOf,
+  type Downloaded,
+  keyDirectory,
+} from "@wayfarerlabs/agention-client";
 import { BridgeError, settingProblem } from "./errors.ts";
-import { keyDirectory } from "./key-file.ts";
 import { type Connected, type DefineTool, type InSession, WithContent } from "./tools.ts";
 
 // The tools that move files between this machine and the server: file_upload

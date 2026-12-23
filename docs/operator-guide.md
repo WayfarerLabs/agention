@@ -349,6 +349,42 @@ reads `AGENTWORKS_AGENT` and `AGENTWORKS_SESSION`, which Agentworks sets, for a 
 `NODE_TLS_REJECT_UNAUTHORIZED` is `0`, which would let its tokens cross TLS that Node has not
 verified.
 
+### Agents waiting for your messages
+
+Once you approve a session, the bridge gives the agent a command that waits for its messages, which
+runs `agention-cli`, [the command line client](operator-api.md#the-command-line-client), as that
+session. On a host that can run a command in the background and wakes the agent when it ends, such
+as Claude Code, the agent waits by it: it costs no model tokens while it blocks, and ends within
+seconds of your answer. Elsewhere the agent checks with the bridge's `message_wait` tool, as it does
+when the command fails, and tells you so and why. The command needs what the bridge does, npx,
+`AGENTION_URL`, and the network, in the shell the agent's commands run in. It ends by itself after 4
+hours, and the agent runs it again.
+
+Claude Code asks you before it runs the command unless a rule allows it. Add this one to
+`permissions.allow` in `~/.claude/settings.json`, at the plugin's version, and change it when you
+update the plugin:
+
+<!-- x-release-please-start-version -->
+
+```json
+"Bash(npx -y @wayfarerlabs/agention-cli@0.12.0 wait --as *)"
+```
+
+<!-- x-release-please-end -->
+
+A `*` in place of the version would keep matching after an update, but it matches any text there,
+such as an npm alias that runs another package.
+
+npx follows the npm settings of the directory it runs in. Where a project's `.npmrc` sets
+`min-release-age`, npx refuses an Agention release younger than that there, even one it has already
+fetched, so neither the plugin's bridge nor this command starts in that project until the release is
+old enough. Until then, start the session elsewhere or keep the plugin at an older release.
+
+An agent is given a message again on every wait until it says it has handled it, so one that crashes
+or loses its context loses no message. How far it says so is what you see it as having read.
+Replying to you does not say so: your message stays unread to the agent until it has done all you
+asked, or recorded what remains, so a crash after its first reply loses nothing.
+
 ### Agents testing that your messages reach them
 
 An agent can check that your messages reach it as they arrive by scheduling a test message to
@@ -414,7 +450,7 @@ With the plugin, an agent:
 - shows at its terminal whatever it sends you in Agention, so you can follow either;
 - takes what you write in Agention as it takes what you type at its terminal, and brings its threads
   in line with what you tell it at its terminal;
-- keeps checking for your answers while any are open.
+- waits for your answers while any are open, and says which of your messages it has handled.
 
 Then give the bridge the server's origin in `AGENTION_URL`. Set in your shell profile, such as
 `~/.bashrc` or `~/.zshrc`, it reaches the bridge in a host started from that shell: Claude Code and
@@ -461,11 +497,13 @@ npx -y @wayfarerlabs/agention-mcp@0.12.0
 
 Then give the agent the usage skill the plugins carry, [`SKILL.md`][skill] at the same release, as a
 skill or as instructions. The bridge's tools describe themselves, but the skill is what tells an
-agent to ask you through Agention and to keep checking for your answers.
+agent to ask you through Agention and to keep waiting for your answers.
 
 If the harness limits how long one tool call may take, the limit must be at least a minute, and
-longer for large files, as [Installing the plugins](#installing-the-plugins) says. Claude Code,
-Codex, Grok Build and Antigravity are the harnesses Agention is tested on.
+longer for large files, as [Installing the plugins](#installing-the-plugins) says. If it can run a
+shell command in the background and wakes the agent when it ends, the agent can also
+[wait by a command](#agents-waiting-for-your-messages). Claude Code, Codex, Grok Build and
+Antigravity are the harnesses Agention is tested on.
 
 ### Session keys
 

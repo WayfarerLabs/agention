@@ -35,6 +35,12 @@ export class StatusReminder {
     this.#clock = clock;
   }
 
+  // state is what the session last said it is doing through this bridge, or
+  // undefined while it has said nothing.
+  get state(): SessionStatus["state"] | undefined {
+    return this.#status?.state;
+  }
+
   // reported records a successful session_update: the note it gave, if any,
   // and the status it answered with. The server logs an update with a note,
   // or one that changes the status, and only those restart the count, so an

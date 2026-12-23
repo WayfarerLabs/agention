@@ -19,14 +19,12 @@ afterEach(() => {
   fixture.close();
 });
 
-function wait(query: Record<string, string> = {}, signal?: AbortSignal): Promise<WaitResult> {
-  return waitForThreads(
-    fixture.store,
-    agent.identity,
-    agent.target,
-    waitQuery.parse(query),
-    signal,
-  );
+function wait(
+  query: Record<string, string> = {},
+  signal?: AbortSignal,
+  identity = agent.identity,
+): Promise<WaitResult> {
+  return waitForThreads(fixture.store, identity, agent.target, waitQuery.parse(query), signal);
 }
 
 function numbers(result: WaitResult): number[] {
@@ -73,6 +71,51 @@ describe("waitForThreads", () => {
     fixture.write(fixture.operator, fixture.threadTarget(agent, 2), { text: "new" });
     expect(numbers(await pending)).toEqual([2]);
     expect(fixture.store.notifier.waiting(agent.sessionId)).toBe(0);
+  });
+
+  it("is not woken by the agent's own message in a thread it left unread", async () => {
+    fixture.createThread(agent);
+    const thread = fixture.threadTarget(agent, 1);
+    fixture.write(fixture.operator, thread, { text: "left unread" });
+    const first = await wait();
+    fixture.write(agent.identity, thread, { text: "a reply before the wait", read_through: 1 });
+    const pending = wait({ since: first.since, wait: "20" });
+    expect(await settled(pending)).toBe(false);
+    fixture.write(agent.identity, thread, { text: "and one during it", read_through: 1 });
+    expect(await settled(pending)).toBe(false);
+    expect((await wait()).threads).toMatchObject([{ unread: 1 }]);
+    fixture.write(fixture.operator, thread, { text: "new" });
+    expect((await pending).threads).toMatchObject([{ unread: 2 }]);
+  });
+
+  it("is woken by the agent's own message there before version 14, as released", async () => {
+    fixture.createThread(agent);
+    const thread = fixture.threadTarget(agent, 1);
+    fixture.write(fixture.operator, thread, { text: "left unread" });
+    const older = {
+      ...agent.identity,
+      origin: { ...agent.identity.origin, generalApiVersion: 13 },
+    };
+    const { since } = await wait({}, undefined, older);
+    fixture.write(agent.identity, thread, { text: "a reply", read_through: 1 });
+    expect(numbers(await wait({ since }, undefined, older))).toEqual([1]);
+    expect(numbers(await wait({ since }))).toEqual([]);
+  });
+
+  it("pages by what is unread, losing no thread the agent wrote in later", async () => {
+    for (let i = 0; i < 3; i++) {
+      fixture.createThread(agent);
+    }
+    for (const number of [1, 2, 3]) {
+      fixture.write(fixture.operator, fixture.threadTarget(agent, number), { text: "news" });
+    }
+    fixture.write(agent.identity, fixture.threadTarget(agent, 1), {
+      text: "a reply",
+      read_through: 1,
+    });
+    const first = await wait({ limit: "1" });
+    expect(numbers(first)).toEqual([1]);
+    expect(numbers(await wait({ since: first.since }))).toEqual([2, 3]);
   });
 
   it("is not woken by the operator reading, marking unread or archiving", async () => {

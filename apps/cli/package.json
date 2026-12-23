@@ -32,6 +32,7 @@
     "@wayfarerlabs/agention-build": "*",
     "@wayfarerlabs/agention-client": "*",
     "@wayfarerlabs/agention-private-files": "*",
+    "jose": "6.3.1",
     "zod": "4.6.7"
   }
 }

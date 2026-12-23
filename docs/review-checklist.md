@@ -89,16 +89,18 @@ needs a recent sign-in; its revocation and expiry are checked inside each operat
 and again on every chunk of a file it uploads or reads, and end the waits it holds; and every
 refusal of a key is the same (`SECURITY.md` "API keys"). A message is delivered to it until it
 acknowledges it, by marks of its own: delivering never counts as handling, an acknowledgment covers
-nothing an answer left out, and it moves no mark of the operator's or another key's (ADR 0026).
-Turning a device's notifications on, and removing a device by its id, this browser's included, need
-a recent sign-in; turning this device off needs none (`SECURITY.md` "Notifications"). Look for
-identity-header bypasses, an insecure TLS fallback, a first-user-wins bootstrap instead of the
-one-time `passkey-link`, recovery paths that skip ceremony checks, a credential's end that leaves a
-wait it holds running to its bound, a policy rule that opens an operator operation to a session or a
-session's own to a key, a check on the general API that also runs on the web mount, and a bridge or
-command line client that sends credentials or message text anywhere but its configured HTTPS origin,
-a followed redirect included, or prints a credential (`SECURITY.md` "The agent bridge" and "The
-command line client").
+nothing an answer left out, and it moves no mark of the operator's or another key's (ADR 0026). The
+command line client acts with the one kind of credential its command line names, an API key or with
+`--as` a session's key, never falls back from one to the other, and never makes, registers, or
+replaces a session's key (ADR 0027). Turning a device's notifications on, and removing a device by
+its id, this browser's included, need a recent sign-in; turning this device off needs none
+(`SECURITY.md` "Notifications"). Look for identity-header bypasses, an insecure TLS fallback, a
+first-user-wins bootstrap instead of the one-time `passkey-link`, recovery paths that skip ceremony
+checks, a credential's end that leaves a wait it holds running to its bound, a policy rule that
+opens an operator operation to a session or a session's own to a key, a check on the general API
+that also runs on the web mount, and a bridge or command line client that sends credentials or
+message text anywhere but its configured HTTPS origin, a followed redirect included, or prints a
+credential (`SECURITY.md` "The agent bridge" and "The command line client").
 
 ## A5. Roles follow the direction of attention
 

@@ -63,11 +63,11 @@ Agention is TypeScript on Node, in npm workspaces with one lockfile.
 | ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `packages/api`           | The API contract: zod schemas for every route's requests and responses, which are also their bounds, the error codes and the scopes, and their JSON Schema for the API's documentation.                                                             |
 | `packages/build`         | The bundle build the published packages use, one esbuild file each, and the build of the web UI's diagram frame script, with the license notices of the npm packages each includes.                                                                 |
-| `packages/client`        | The general API's client: the transport, the address it connects at, the settings that say where the server is, and what can go wrong. The bridge and the command line client each bundle it.                                                       |
-| `packages/private-files` | The private-file rule that the server's database, the bridge's key files, and the command line client's key file obey. Each published package bundles it.                                                                                           |
+| `packages/client`        | The general API's client: the transport, the address it connects at, the settings that say where the server is, sessions' key files and the tokens they sign, and what can go wrong. The bridge and the command line client each bundle it.         |
+| `packages/private-files` | The private-file rule that the server's database, sessions' key files, and an API key's file obey. Each published package bundles it.                                                                                                               |
 | `apps/server`            | The `agention` CLI: `serve` runs the HTTP API, with agent, passkey and API key authentication, over the database, identity and store, and delivers the audit log; `backup` copies the database; `audit` forgets a sink's cursor, or skips an event. |
 | `apps/bridge`            | The `agention-mcp` agent bridge: a stdio MCP server whose tools make requests on the general API, signed with the session's key.                                                                                                                    |
-| `apps/cli`               | The `agention-cli` command line client: commands that read, wait for, and answer threads through the general API with an API key.                                                                                                                   |
+| `apps/cli`               | The `agention-cli` command line client: commands that read, wait for, and answer threads through the general API with an API key, and `wait` for a session with its own.                                                                            |
 | `apps/web`               | The React web UI, built with Vite, which the server package ships and serves: passkey sign-in and the operator's views.                                                                                                                             |
 | `apps/agent-plugin`      | The canonical plugin definition and usage skill, and the generator that renders the Claude Code, Codex and Antigravity plugins.                                                                                                                     |
 | `scripts/`               | The checks CI runs, file linting, plugin generation, the generation of the API's OpenAPI document, and the retaking of the README's screenshots.                                                                                                    |
@@ -663,7 +663,7 @@ version, as the web mount's does. The writer's own message is never unread to th
 unread counts only the other party's messages, so a write stating less leaves the other party's
 later messages unread ([ADR 0022](adrs/0022-a-write-reads-only-as-far-as-its-writer-read.md)). From
 version 14 on, stating `seen_through` itself, everything the writer could have read, reads through
-the new message too, which the bridge's `message_send` does for its agent. A writer for whom the
+the new message too. The bridge's `message_send` never states `read_through`. A writer for whom the
 thread is archived keeps it archived, its archive mark moving to its own message.
 
 A write answers with the thread's number, `thread_id`, and the message's sequence. A retry of the
@@ -1407,6 +1407,11 @@ An in-process notifier wakes them once a change commits:
 A session's long poll counts from a position among the session's own messages. The operator's needs
 `threads:read` and counts from a position in `message_positions`, in an opaque cursor of a kind no
 session's wait gives out, so neither takes the other's.
+
+A session's wait answers its threads whose latest unread message, live and not its own, is past
+`since`, the oldest such message first, so its own message in a thread it left unread does not wake
+it. Before version 14 of the general API it goes by each thread's latest message, as the operator's
+does.
 
 The operator's wait answers the threads of every session the identity reaches that hold messages the
 viewer has not read and whose latest message is past `since`, oldest activity first, each naming its
@@ -2739,11 +2744,13 @@ the agent loads the tools, so they stay within that.
 its tokens and where its requests may go.
 
 `packages/client` makes the bridge's requests: it holds the connections, their time limits, and the
-checks on what comes back, while the bridge holds the session's key and the tools. The client takes
-the request's credential as one function that gives the `Authorization` value for a method and URL,
-which for the bridge mints a token (`apps/bridge/src/session-credential.ts`). A failure of its own
-is a `ClientError`, which carries what kind of problem it is, the problem, and the fix, and leaves
-the sentence around them, and any release it names, to the program.
+checks on what comes back, and reads and writes the session's key file, while the bridge registers
+the session and holds the tools. The client takes the request's credential as one function that
+gives the `Authorization` value for a method and URL, which for a session mints a token
+(`packages/client/src/session-credential.ts`). A failure of its own is a `ClientError`, which
+carries what kind of problem it is, the problem, and the fix, or, for a key file, a `KeyFileError`,
+which carries why it cannot be used, and leaves the sentence around them, and any release it names,
+to the program.
 
 ### Configuration
 
@@ -2765,11 +2772,11 @@ naming another afterwards is `invalid_input`.
 
 ### Key file
 
-`apps/bridge/src/key-file.ts` keeps one key per server, agent and session, selected by the proposed
-names, and is the bridge's only state; its comments say how a key is written and replaced safely
-between bridges that share it. Every request reads the file, so bridges sharing a session sign with
-the key now on disk, and every operation applies the private-file rule. The home directory must
-exist: the bridge creates only the directories below it.
+`packages/client/src/key-file.ts` keeps one key per server, agent and session, selected by the
+proposed names, and is the bridge's only state; its comments say how a key is written and replaced
+safely between bridges that share it. Every request reads the file, so bridges sharing a session
+sign with the key now on disk, and every operation applies the private-file rule. The home directory
+must exist: the bridge creates only the directories below it.
 
 Only `register` creates a key, and bridges starting together share the first. Only `register`
 replaces one, once the server answers that its registration was rejected, revoked or expired, and
@@ -2849,8 +2856,11 @@ a bridge whose host has gone exits even while a call waits.
 nothing and reports its state. It answers with that state, keeping its `expires_at` only while the
 registration is pending, so an agent never reads it as the credential's; `replaced` when it replaced
 the key; and a `message` saying what to do next: the code to relay, to carry on meanwhile with work
-that does not need Agention, and the names to pass when the agent calls again. Once the server has
-pruned a key's expired pending registration, the same key is registered afresh and keeps its code.
+that does not need Agention, and the names to pass when the agent calls again. Once approved, it
+also answers `wait_command`, the shell command that waits for the session's messages
+([Command line client](#command-line-client)): npx running `agention-cli` at the bridge's own
+version, as the session by its proposed names. Once the server has pruned a key's expired pending
+registration, the same key is registered afresh and keeps its code.
 
 The bridge keeps the names the operator granted, with the key they were granted to. A thread tool
 that does not know them for the key on disk first makes the request `register` makes, and answers
@@ -2872,12 +2882,15 @@ reports the session's status; and the two file tools, `file_upload` and `file_ge
   `note`, which report its status with the write, refusing an outcome apart from `stopped` as
   `session_update` does. A session never answers an ask, so `message_send` takes no answers; it
   takes the withdrawals of the session's own open asks, and `settles`, refusing it without text as
-  the server does. `thread_create` takes no `settles`, since a thread's first message never settles
-  it.
+  the server does. It takes no `read_through`, since a message sent midway through a task would
+  acknowledge the rest of it. `thread_create` takes no `settles`, since a thread's first message
+  never settles it.
 - **Waiting.** `message_wait` waits for nothing by default and answers at once, which is how an
-  agent checks for answers as it works; a longer wait is for an agent with no other work and open
-  asks or unread messages, or for a waiter of its own. `register`'s answer, once approved, says how
-  answers reach the agent: when it checks.
+  agent checks for answers as it works; the waiting itself is for `wait_command`. Without `since`,
+  it answers with what the agent has not marked read or archived every time. `register`'s answer,
+  once approved, says how answers reach the agent: preferably through `wait_command`, or, where its
+  host cannot run that in the background and wake it, or the command fails, by calling
+  `message_wait` again and again, telling the operator so and why.
 - **Marking unread.** No tool marks a thread unread, which agents have no use for, though the agent
   API offers it as the web API does.
 - **Arguments.** The SDK advertises each tool's JSON Schema, generated from the shared schemas, but
@@ -2926,6 +2939,17 @@ sends the calls that carry a status one at a time.
   session with another bridge does not see that bridge's updates, and a key revoked and approved
   again keeps the count it had.
 
+### Wait reminder
+
+An answer that leaves the agent something to wait for ends with one more text block, before a status
+reminder: `register`'s `wait_command`, that answers reach the agent only while it waits, to
+acknowledge with the command what is already handled, and to call `message_wait` where the command
+cannot run (`apps/bridge/src/wait-reminder.ts`). It follows a write that carries asks, a status
+reported as idle, beside a write or alone, and a `message_wait` that ends with nothing, never twice
+in an answer. A write that itself reports `stopped` carries none, nor does an empty `message_wait`
+once the session last reported it, and in a row of empty `message_wait`s only the first does. The
+bridge cannot see whether the command runs, so it also reminds an agent that has it running.
+
 ### File tools
 
 The file tools are in `apps/bridge/src/file-tools.ts`, whose comments say how a file is opened,
@@ -2963,7 +2987,7 @@ declares the type `typeOfName` gives the name, reading nothing of the file to ch
 `apps/bridge/src/fit.ts` keeps a result within 40,000 bytes of UTF-8 JSON, and separately an error's
 text within 10,000, sizes both hosts pass to the model whole; its comments give the order it works
 in and every field it may leave out. Each tool also declares the result size to Claude Code in its
-`_meta`: the cap, and 500 bytes more for the status reminder.
+`_meta`: the cap, and 500 bytes more for each of the wait and status reminders.
 
 - **Smaller pages.** An answer over the limit first leaves out the thread's roll-up, `pull_requests`
   and `branches`, each that lists any entry, naming them in `omitted`. A page of messages or threads
@@ -2998,13 +3022,20 @@ calling the general API driven through every tool
 requests, and prints the answer. It keeps no state.
 [ADR 0025](adrs/0025-a-command-line-client-for-the-general-api.md) says why it is a package of its
 own, and [SECURITY.md](../SECURITY.md#the-command-line-client) what it holds, sends, and prints.
+[ADR 0027](adrs/0027-agents-wait-with-the-command-line-client.md) says why an agent's session waits
+with it.
 
+- **Credentials** (`src/credentials.ts`). A run acts with an API key or, by `wait --as`, with a
+  session's key, never one for want of the other
+  ([SECURITY.md](../SECURITY.md#the-command-line-client)).
 - **Waiting** (`src/wait.ts`) long polls `GET /api/deliveries` until something is waiting or the
   time runs out. Its first request asks for no wait, so a wrong address fails at once, and a server
   that breaks a request after it is one lost. From then on a lost connection, a timeout, a 5xx
   answer, or `rate_limited` (`isTransient` in `packages/client`) is tried again after a second, then
   longer, up to 30, and once more as the time runs out. `--ack` is sent first and is tried again
-  from the start, since the server handed out what it acknowledges.
+  from the start, since the server handed out what it acknowledges. What it prints ends with the
+  command that acknowledges it and waits again, started as this run was, with npx or without
+  (`src/invocation.ts`).
 - **Writes** are sent once. When one may have landed all the same (`mayHaveLanded`), or its answer
   cannot be printed, the client prints the request id to repeat it with. A repeat that attaches
   files uploads them again, which makes it another write to the server, refused as

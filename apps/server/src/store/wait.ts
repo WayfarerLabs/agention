@@ -22,16 +22,29 @@ import {
 } from "./thread-reads.ts";
 import { authorizeSession, type SessionTarget } from "./threads.ts";
 
-// pollThreads reads, in one transaction, the session's threads with unread
-// messages whose latest message is past `since`, oldest activity first, and
-// the position the result covers: the latest message of the last thread
-// returned when the page is full, else the session's latest position. Passing
-// that position back waits only for newer messages, so an agent that leaves a
-// thread unread is not woken for it again, and a full page continues with the
-// threads it left out. A since beyond the session's latest position is not one
-// this session gave out, so it counts as none and everything unread is
-// delivered again rather than silently skipped. Its test threads are among
-// them when the identity sees them (seesTests).
+// latestUnread is the sequence of the latest message of a thread of seen that
+// waits for the viewer: live, another actor's, and past the viewer's marks, as
+// unread counts them, or null with none.
+const latestUnread = `(
+  SELECT l.seq FROM live_messages l
+  WHERE l.thread_id = seen.id AND l.actor_id <> :viewer
+    AND l.seq > max(seen.read_seq, seen.archived_seq)
+  ORDER BY l.seq DESC LIMIT 1
+)`;
+
+// pollThreads reads, in one transaction, the session's threads whose latest
+// unread message is past `since`, the oldest such message first, and the
+// position the result covers: that message of the last thread returned when the
+// page is full, else the session's latest position. Going by that message, not
+// the thread's latest, the session's own message in a thread it left unread
+// wakes no wait. A version of the general API from before acknowledgments, whose
+// writes read what they follow, goes by the thread's latest, as its server did.
+// Passing the position back waits only for newer messages, so an agent that
+// leaves a thread unread is not woken for it again, and a full page continues
+// with the threads it left out. A since beyond the session's latest position is
+// not one this session gave out, so it counts as none and everything unread is
+// delivered again rather than silently skipped. Its test threads are among them
+// when the identity sees them (seesTests).
 export function pollThreads(
   store: Store,
   identity: Identity,
@@ -47,10 +60,15 @@ export function pollThreads(
       "SELECT last_pos FROM sessions WHERE id = ?",
       sessionId,
     );
-    const rows = db.all<ThreadRow>(
-      `${threadsSeen(inSession(identity))}
-       SELECT * FROM seen WHERE unread > 0 AND latest_pos > :since
-       ORDER BY latest_pos LIMIT :limit`,
+    const waited = speaksAcknowledgments(identity) ? latestUnread : "seen.last_seq";
+    // A thread's latest message is never before its latest unread one, so
+    // latest_pos passes over most threads before the rest of them is read.
+    const rows = db.all<ThreadRow & { position: number }>(
+      `${threadsSeen(inSession(identity), undefined, "th.latest_pos > :since")}
+       SELECT seen.*, m.session_pos AS position FROM seen
+       JOIN messages m ON m.thread_id = seen.id AND m.seq = ${waited}
+       WHERE seen.unread > 0 AND m.session_pos > :since
+       ORDER BY m.session_pos LIMIT :limit`,
       {
         session_id: sessionId,
         since: since > latest ? 0 : since,
@@ -60,7 +78,7 @@ export function pollThreads(
     );
     const page = pageOf(rows, limit);
     const last = page.rows.at(-1);
-    const covered = page.more && last !== undefined ? last.latest_pos : latest;
+    const covered = page.more && last !== undefined ? last.position : latest;
     return {
       sessionId,
       result: {
@@ -135,15 +153,15 @@ export async function waitForThreads(
 // session's own since is never taken for one.
 const everySessionSince = "every_session_since";
 
-// pollEverySession reads, in one transaction, the threads of every session
-// the identity reaches that hold messages the viewer has not read and whose
-// latest message is past since, oldest activity first, as pollThreads reads
-// one session's. Here since is a position among every session's messages at
-// once, from message_positions. The position the result covers is that of
-// the last thread's latest message when the page is full, else the latest
-// message's outside a test thread (latestPosition), and a since beyond the
-// latest counts as none, as pollThreads
-// counts its own. It answers too when the credential expires.
+// pollEverySession reads, in one transaction, the threads of every session the
+// identity reaches that hold messages the viewer has not read and whose latest
+// message is past since, oldest activity first, as a session's wait did before
+// version 14. Here since is a position among every session's messages at once,
+// from message_positions. The position the result covers is that of the last
+// thread's latest message when the page is full, else the latest message's
+// outside a test thread (latestPosition), and a since beyond the latest counts
+// as none, as pollThreads counts its own. It answers too when the credential
+// expires.
 export function pollEverySession(
   store: Store,
   identity: Identity,

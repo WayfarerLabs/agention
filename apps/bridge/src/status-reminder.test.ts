@@ -22,10 +22,10 @@ function advance(milliseconds: number): void {
 }
 
 // reminded says whether an answer ends with a reminder: a text block after
-// the answer's own.
+// the answer's own, and other than a wait reminder, which holds a command.
 function reminded(answer: Answer): boolean {
   const last = answer.content.at(-1);
-  return answer.content.length > 1 && last?.type === "text";
+  return answer.content.length > 1 && last?.type === "text" && !String(last.text).includes("npx");
 }
 
 // approvedBridge starts a bridge whose session the operator has approved,

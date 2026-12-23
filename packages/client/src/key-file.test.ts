@@ -14,8 +14,7 @@ import {
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { BridgeError } from "./errors.ts";
-import { KeyFile } from "./key-file.ts";
+import { KeyFile, KeyFileError } from "./key-file.ts";
 
 // The file system calls the key file makes, in order, and a write that fails
 // on demand.
@@ -75,7 +74,7 @@ describe("a key file", () => {
     ["a session", { agent: "builder", session: "." }],
     ["a separator", { agent: "a/b", session: "main" }],
   ])("refuses names that would leave that directory, such as %s", (_, given) => {
-    expect(() => new KeyFile("/home/agent", origin, given)).toThrow(BridgeError);
+    expect(() => new KeyFile("/home/agent", origin, given)).toThrow(KeyFileError);
   });
 
   it("is replaced with nothing but the rename after checking it holds the refused key", () => {
@@ -89,7 +88,12 @@ describe("a key file", () => {
       (call, i) => i < rename && call.name === "openSync" && call.target === file.path,
     );
     expect(check).toBeGreaterThan(-1);
-    expect(calls.slice(check + 1, rename)).toEqual(["fstatSync", "readFileSync", "closeSync"]);
+    expect(calls.slice(check + 1, rename)).toEqual([
+      "fstatSync",
+      "fstatSync",
+      "readFileSync",
+      "closeSync",
+    ]);
   });
 
   it("leaves no temporary file when writing a new key fails", () => {
@@ -101,8 +105,8 @@ describe("a key file", () => {
     } catch (error) {
       refusal = error;
     }
-    expect(refusal).toBeInstanceOf(BridgeError);
-    expect((refusal as Error).message).toContain(file.path);
+    expect(refusal).toBeInstanceOf(KeyFileError);
+    expect(refusal).toMatchObject({ reason: "unusable", path: file.path, detail: "ENOSPC" });
     expect(watch.calls.some((call) => call.name === "writeSync")).toBe(true);
     expect(readdirSync(path.dirname(file.path))).toEqual([]);
   });
@@ -117,28 +121,24 @@ describe("a key file below a home that is not a directory", () => {
     make(notHome);
     const file = new KeyFile(notHome, origin, names);
     expect(file.read()).toBeUndefined();
-    expect(() => file.create()).toThrow(BridgeError);
+    expect(() => file.create()).toThrow(KeyFileError);
     expect(readdirSync(home)).toEqual(left);
   });
 });
 
-// The private-file reason a key file operation was refused for, which the
-// BridgeError it throws keeps as its cause.
+// The private-file reason a key file operation was refused for.
 function refusalOf(operation: () => unknown): PrivateFileReason | undefined {
   try {
     operation();
   } catch (error) {
-    expect(error).toBeInstanceOf(BridgeError);
-    const cause = (error as BridgeError).cause;
-    expect(cause).toBeInstanceOf(PrivateFileError);
-    return (cause as PrivateFileError).reason;
+    expect(error).toBeInstanceOf(PrivateFileError);
+    return (error as PrivateFileError).reason;
   }
   return undefined;
 }
 
 // The private-file rule is the package's to test; here, each path the key
-// file's operations open is refused once, as a BridgeError that keeps the
-// rule's refusal as its cause.
+// file's operations open is refused once, with the rule's own refusal.
 describe("a key file that is not private to the user", () => {
   it("is refused when it is a symlink, even to a private key", () => {
     const file = new KeyFile(home, origin, names);

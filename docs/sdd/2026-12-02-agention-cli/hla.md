@@ -142,18 +142,20 @@ The timeout, in seconds, is 4 hours. Each signed request marks the session seen,
 behind by a host that crashed would otherwise keep a dead session looking alive for good. A host may
 end it sooner, as Claude Code does after 30 minutes to 2 hours in an unattended session; nothing is
 lost, since a message is delivered until it is acknowledged. The skill has the agent run it again,
-and fall back to `message_wait` where the command cannot run, such as a shell without the bridge's
-`AGENTION_URL`.
+and fall back to `message_wait` where the command cannot run or fails, such as in a shell without
+the bridge's `AGENTION_URL`, telling the operator so and why.
 
-Through the tools, `message_send` takes an optional `handled_through`, how far the agent has handled
-the thread, which the bridge states as `read_through`. Left out, the message acknowledges nothing,
-and the agent acknowledges with `thread_read` or the next wait. The skill teaches giving it when a
-reply finishes the matter, so handling and answering stay one call.
+Through the tools, a message acknowledges nothing, and the agent acknowledges with the next wait or
+`thread_read`. An agent that could acknowledge with a message did so on the first of several steps,
+and lost the rest to a crash. The bridge's answers to a write that asks, a report of idle, and a
+`message_wait` that ends with nothing repeat the wait command, since agents otherwise ended their
+turns with nothing waiting.
 
-`npx` runs in the agent's working directory, as it does for the bridge, with two effects P2 tests: a
-project whose `.npmrc` sets `min-release-age` holds back a release just published, and a checkout of
-this repository runs its own workspace copy. The bridge takes the client's package from a setting
-for a run before release, as `generate-plugins.sh --bridge-package` does for the bridge.
+`npx` runs in the agent's working directory, as it does for the bridge, with two effects: a project
+whose `.npmrc` sets `min-release-age` holds back a release just published, the bridge itself
+included and whether or not npx has it cached, and a checkout of this repository runs its own
+workspace copy. For a run before release, the packed client is installed in the project, where npx
+runs a copy of the version named in place of the published one.
 
 `message_wait` stays for hosts whose shell cannot reach the server, such as Codex's default sandbox,
 or cannot wake the agent.

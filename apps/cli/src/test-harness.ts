@@ -1,9 +1,11 @@
 // The client run against a real Agention server over TLS, in this process,
 // with an API key of its operator's, for the client's tests.
 import type { Message, Scope, ThreadSummary, WriteResult } from "@wayfarerlabs/agention-api";
+import { KeyFile } from "@wayfarerlabs/agention-client";
 import { TestServer } from "@wayfarerlabs/agention-client/test-server";
 import type { AgentKey } from "@wayfarerlabs/agention/src/http/test-harness.ts";
-import { mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { deliverDueTests } from "@wayfarerlabs/agention/src/store/test-messages.ts";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { run } from "./cli.ts";
@@ -127,6 +129,53 @@ export class CliHarness extends TestServer {
       ...fields,
     });
     return written.seq;
+  }
+
+  // keepKey puts a session's key where the bridge would keep it for the names
+  // it proposed, by default the approved agent's, and gives the file's path.
+  // The client signs with the real clock, so the server's is set to it.
+  keepKey(key = this.#agentKey as AgentKey, names = { agent, session }): string {
+    this.server.fixture.now = Date.now();
+    this.server.signIn();
+    const file = new KeyFile(this.directory, this.origin, names).path;
+    mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
+    writeFileSync(file, key.privateKey.export({ type: "pkcs8", format: "pem" }), { mode: 0o600 });
+    return file;
+  }
+
+  // decide has the operator reject or revoke the session's registration.
+  async decide(decision: "reject" | "revoke", key = this.#agentKey as AgentKey): Promise<void> {
+    const id = this.server.registrationId(key.publicKey);
+    const { status } = await this.server.web("POST", `/registrations/${id}/${decision}`);
+    if (status !== 200) {
+      throw new Error(`the operator's ${decision} answered ${status}`);
+    }
+  }
+
+  // testArrives schedules a test message as the agent, delivers it, as the
+  // server's delivery pass would, and answers its thread.
+  async testArrives(text: string): Promise<number> {
+    const { thread_id: thread } = await this.#agentWrites(`/s/${agent}/${session}/tests`, {
+      delay_seconds: 0,
+      text,
+    });
+    if (deliverDueTests(this.server.fixture.store, () => undefined) !== 1) {
+      throw new Error("the test message was not delivered");
+    }
+    return thread;
+  }
+
+  // operatorSends sends a message to a thread as the operator, in the web UI.
+  async operatorSends(thread: number, text: string): Promise<void> {
+    const { last_seq: seen } = (await this.asOperator(thread)).thread;
+    const { status } = await this.server.web("POST", `/t/${thread}/messages`, {
+      request_id: `operator-${thread}-${seen}`,
+      seen_through: seen,
+      text,
+    });
+    if (status !== 200) {
+      throw new Error(`the operator's write answered ${status}`);
+    }
   }
 
   // asOperator reads a thread as the web UI does.

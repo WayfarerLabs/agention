@@ -10,6 +10,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { call, type Command, type Context, jsonHelp, jsonOption, print, tell } from "./command.ts";
 import { worded } from "./failure.ts";
 import { threadNumber, UsageError } from "./flags.ts";
+import { invocation } from "./invocation.ts";
 import { renderThread } from "./render.ts";
 
 // The longest the server lets one request wait, in seconds.
@@ -27,22 +28,26 @@ const longestDelay = 30_000;
 
 export const wait: Command = {
   synopsis: "[options]",
-  summary: "Wait for messages from agents, and print them",
-  help: `Prints the agents' messages this API key has not acknowledged, at once when
-there are any, else when one arrives, however long that takes. Seeing a message
-does not count as handling it: it comes again on every wait until you
-acknowledge it. So loop:
+  summary: "Wait for messages, and print them",
+  help: `Prints the messages waiting for you, at once when there are any, else when one
+arrives, however long that takes: with an API key, those from agents, and with
+--as, those to the session. Seeing a message does not count as handling it: it
+comes again on every wait until you acknowledge it. So loop:
 
   agention-cli wait
   (handle what it printed)
   agention-cli wait --ack 432:7,455:3
 
-A wait ends by printing that last command for all it printed. Each thread's
-heading has its own THREAD:SEQ, to acknowledge some of them. A message you do
-not acknowledge comes back at once, so to put one off, record it yourself and
-then acknowledge it.
+A wait ends by printing that last command, with the options it was given, for
+all it printed. Each thread's heading has its own THREAD:SEQ, to acknowledge
+some of them. A message you do not acknowledge comes back at once, so to put one
+off, record it yourself and then acknowledge it.
 
 Options:
+  --as AGENT/SESSION  Wait as an agent's session, by the names it registered
+                      with, using the key Agention's bridge keeps for it on this
+                      machine and no API key. What it acknowledges, the operator
+                      sees as read
   --ack THREAD:SEQ    First acknowledge a thread through a message, or several,
                       joined by commas; may repeat. If that is refused, the
                       command ends without waiting
@@ -50,6 +55,7 @@ Options:
   --timeout SECONDS   Stop waiting after this long, which is a success
 ${jsonHelp}`,
   options: {
+    as: { type: "string" },
     ack: { type: "string", multiple: true },
     thread: { type: "string" },
     timeout: { type: "string" },
@@ -66,6 +72,8 @@ ${jsonHelp}`,
     const thread = flags.text("thread");
     const only = thread === undefined ? undefined : threadNumber(thread);
     const timeout = flags.number("timeout");
+    // Which credential the run acts with is settled before this (cli.ts).
+    const as = flags.text("as");
     // The server handed out what is acknowledged, so it has been reached, and
     // a loop goes on when it is away between one wait and the next.
     const server = new PatientServer(context, timeout, acks !== undefined);
@@ -81,7 +89,14 @@ ${jsonHelp}`,
         deliveryRequest(Math.min(longest, Math.ceil(left / 1000)), only),
       );
       if (delivery.threads.length > 0 || server.left() === 0) {
-        await print(context, flags, delivery, () => renderDelivery(delivery, only, timeout));
+        await print(context, flags, delivery, () =>
+          renderDelivery(delivery, as !== undefined, [
+            `${invocation(context.io.environment)} wait`,
+            ...(as === undefined ? [] : [`--as ${as}`]),
+            ...(only === undefined ? [] : [`--thread ${only}`]),
+            ...(timeout === undefined ? [] : [`--timeout ${timeout}`]),
+          ]),
+        );
         return;
       }
       longest = longestWait;
@@ -222,23 +237,23 @@ class PatientServer {
 }
 
 // renderDelivery ends with the command that acknowledges all it shows and
-// waits again as this one did.
+// waits again as this one did, by the command given, which a session runs in the
+// background to be woken when it ends.
 function renderDelivery(
   { threads, more }: DeliveriesResult,
-  only: number | undefined,
-  timeout: number | undefined,
+  session: boolean,
+  again: string[],
 ): string {
+  const how = session ? " in the background" : "";
   if (threads.length === 0) {
-    return "Nothing arrived.\n";
+    return `Nothing arrived. To go on waiting, run this again${how}:\n  ${again.join(" ")}\n`;
   }
-  const next = [
-    "agention-cli wait",
-    ...(only === undefined ? [] : [`--thread ${only}`]),
-    ...(timeout === undefined ? [] : [`--timeout ${timeout}`]),
-    `--ack ${threads.map(ackArgument).join(",")}`,
-  ].join(" ");
+  const next = [...again, `--ack ${threads.map(ackArgument).join(",")}`].join(" ");
   return [
-    ...threads.map((thread) => renderThread(thread, thread.messages, `ack ${ackArgument(thread)}`)),
-    `Once handled${more ? ", for the rest that is waiting" : ""}:\n  ${next}\n`,
+    ...threads.map((thread) =>
+      renderThread(thread, thread.messages, `--ack ${ackArgument(thread)}`),
+    ),
+    `Run this${how} once all these messages ask is done, or written down where a restart would not ` +
+      `lose it. Until then they come back on every wait${more ? ", before the rest that is waiting" : ""}:\n  ${next}\n`,
   ].join("\n");
 }

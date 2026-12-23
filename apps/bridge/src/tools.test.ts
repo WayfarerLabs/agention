@@ -87,12 +87,12 @@ describe("the tool list", () => {
     for (const tool of listed) {
       expect([tool.name, tool._meta]).toEqual([
         tool.name,
-        { "anthropic/maxResultSizeChars": 40_500 },
+        { "anthropic/maxResultSizeChars": 41_000 },
       ]);
     }
   });
 
-  it("advertises the API's own schemas and bounds, and no way to answer or to read short of its own message", async () => {
+  it("advertises the API's own schemas and bounds, and no way to answer or to state what was read", async () => {
     const bridge = await harness.bridge();
     const { tools: listed } = await bridge.client.listTools();
     const schema = (name: string) => listed.find((tool) => tool.name === name)?.inputSchema;
@@ -539,21 +539,18 @@ describe("the thread tools", () => {
     expect(conflict.code).toBe("request_id_conflict");
   });
 
-  it("read the thread through the message the agent sends", async () => {
+  it("acknowledge nothing: what the agent replied to waits until it is marked read", async () => {
     const bridge = await approvedBridge();
-    await bridge.ok("thread_create", newThread("r1"));
-    await harness.operatorWrites(1, { text: "Look at this." });
-    const thread = { thread_id: harness.threadId("builder", "main", 1) };
-    expect((await bridge.ok("message_wait")).threads).toHaveLength(1);
-    await bridge.ok("message_send", {
-      ...thread,
-      request_id: "r2",
-      seen_through: 2,
-      text: "Done.",
-    });
+    await bridge.ok("thread_create", newThread("r1", { asks: [ask] }));
+    await harness.operatorWrites(1, { answers: [{ ask: 1, picks: [0] }] });
+    const id = harness.threadId("builder", "main", 1);
+    const reply = { thread_id: id, seen_through: 2, text: "Part 1 of 2." };
+    await bridge.ok("message_send", { ...reply, request_id: "r2" });
+    expect((await bridge.ok("message_wait", { wait_seconds: 20 })).threads).toMatchObject([
+      { id, unread: 1, read_through: 1 },
+    ]);
+    await bridge.ok("thread_read", { thread_id: id, through: 2 });
     expect((await bridge.ok("message_wait")).threads).toEqual([]);
-    const { participants } = await bridge.ok("thread_get", thread);
-    expect(participants).toMatchObject([{ role: "requester", read_through: 3 }, {}]);
   });
 
   it("number the asks of a message as they are written", async () => {

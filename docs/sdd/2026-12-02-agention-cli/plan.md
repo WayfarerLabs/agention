@@ -33,16 +33,17 @@ Done when: the FRD's first definition of done holds.
 
 ## P2: An agent's wait (agention#231)
 
-- [ ] The session's key file moved to `packages/client`; `wait --as`; and `register`'s answer naming
-      the command
-- [ ] The usage skill and generated plugins teaching the background wait and acknowledging what was
-      handled
-- [ ] The bridge's writes acknowledge nothing unless the agent says how far it has handled
-- [ ] Docs: `docs/operator-guide.md` "Agents", `docs/architecture.md`, `SECURITY.md`, and an ADR for
-      one client with two kinds of credential
-- [ ] `npx` checked where `min-release-age` holds a release back, and in this repository's checkout
-- [ ] Live run on Claude Code, with the packages not yet published: a background wait ended by an
-      answer
+- [x] The session's key file moved to `packages/client`; `wait --as`; and `register`'s answer naming
+      the command (agention#368)
+- [x] The usage skill and generated plugins teaching the background wait and acknowledging what was
+      handled (agention#368)
+- [x] The bridge's writes acknowledge nothing (agention#368)
+- [x] Docs: `docs/operator-guide.md` "Agents", `docs/architecture.md`, `SECURITY.md`, and an ADR for
+      one client with two kinds of credential (agention#368)
+- [x] `npx` checked where `min-release-age` holds a release back, and in this repository's checkout
+      (agention#368)
+- [x] Live run on Claude Code, with the packages not yet published: a background wait ended by an
+      answer. Run through its stream-json interface, not its interactive terminal (agention#368)
 
 Done when: the FRD's second definition of done holds.
 

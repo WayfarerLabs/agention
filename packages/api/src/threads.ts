@@ -321,12 +321,11 @@ export type ThreadCreateInput = z.infer<typeof threadCreateInput>;
 // answers and the requester's withdrawals, whether it settles the thread,
 // which a thread's first message never does, and what it replaces.
 // messageSendFields adds writeStatusFields for the general API, message_send's
-// tool takes them without answers or read_through, which the bridge states
-// itself, and messageSendInput adds the rules they share
-// (needsText, needsAPart, and outcomeGoesWithStopped). The store refuses a
-// read_through past seen_through once the write is not stale, so an
-// overtaken write always fails as stale first, and reads at least through
-// the messages whose asks the write answers.
+// tool takes them without answers or read_through, and messageSendInput adds
+// the rules they share (needsText, needsAPart, and outcomeGoesWithStopped).
+// The store refuses a read_through past seen_through once the write is not
+// stale, so an overtaken write always fails as stale first, and reads at least
+// through the messages whose asks the write answers.
 const messageFields = z.object({
   request_id: requestId,
   seen_through: sequence.describe("The latest message sequence the writer has seen."),

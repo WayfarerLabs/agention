@@ -13,10 +13,12 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@wayfarerlabs/agention-api": "*"
+    "@wayfarerlabs/agention-api": "*",
+    "@wayfarerlabs/agention-private-files": "*",
+    "jose": "6.3.1"
   },
   "devDependencies": {
     "@wayfarerlabs/agention": "*",
-    "hono": "4.13.23"
+    "hono": "5.0.3"
   }
 }
