@@ -1,3 +1,4 @@
+import { type ErrorBody, generalApi, generalApiHeader } from "@wayfarerlabs/agention-api";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   type AgentKey,
@@ -163,19 +164,31 @@ describe("authorization over HTTP", () => {
   });
 
   it("takes the actor from the token, never from the request", async () => {
-    const response = await harness.signed(
-      mine,
-      "POST",
-      `/t/${harness.threadId("builder", "main", 1)}/messages`,
-      {
-        request_id: "r-4",
-        seen_through: 1,
-        text: "from me",
-        actor: { kind: "person", name: "operator" },
-      },
-    );
-    expect(response.status).toBe(200);
-    const thread = await harness.web("GET", `/t/${harness.threadId("builder", "main", 1)}`);
+    const id = harness.threadId("builder", "main", 1);
+    const body = {
+      request_id: "r-4",
+      seen_through: 1,
+      text: "from me",
+      actor: { kind: "person", name: "operator" },
+    };
+    for (const version of [generalApi.version, generalApi.oldest]) {
+      const refused = await harness.signed(mine, "POST", `/t/${id}/messages`, body, {
+        headers: { [generalApiHeader]: String(version) },
+      });
+      expect([
+        version,
+        refused.status,
+        codeOf(refused),
+        (refused.body as ErrorBody).error.field,
+      ]).toEqual([version, 400, "invalid_input", "actor"]);
+    }
+    const valid = await harness.signed(mine, "POST", `/t/${id}/messages`, {
+      request_id: "r-4",
+      seen_through: 1,
+      text: "from me",
+    });
+    expect(valid.status).toBe(200);
+    const thread = await harness.web("GET", `/t/${id}`);
     expect(thread.body).toMatchObject({
       messages: [{}, { author: { kind: "session", agent: "builder", session: "main" } }],
     });

@@ -8,6 +8,7 @@ import type {
 import {
   branchFilter,
   cursor,
+  type ErrorBody,
   needsText,
   includeArchivedFilter,
   invalidInputBody,
@@ -27,6 +28,7 @@ import {
   threadId,
   titleSearchFilter,
   topic,
+  unknownField,
   unreadFilter,
   waitSeconds,
   type WriteStatus,
@@ -43,7 +45,6 @@ import {
 import { BridgeError, bridgeErrorOf } from "./errors.ts";
 import { registerFileTools } from "./file-tools.ts";
 import { answerThatFits, maxResultBytes, trimMissed } from "./fit.ts";
-import { unknownField, unknownFieldBody } from "./known-fields.ts";
 import type { Session } from "./session.ts";
 import { maxReminderBytes, type StatusReminder } from "./status-reminder.ts";
 import { maxWaitReminderBytes, waitReminder, writeNeedsWait } from "./wait-reminder.ts";
@@ -649,6 +650,16 @@ function pause(milliseconds: number, signal: AbortSignal): Promise<void> {
 
 function failed(text: string): CallToolResult {
   return { content: [{ type: "text", text }], isError: true };
+}
+
+function unknownFieldBody(field: string): ErrorBody {
+  return {
+    error: {
+      code: "invalid_input",
+      message: field === "" ? "unknown field" : "is not a field this tool takes",
+      ...(field === "" ? {} : { field }),
+    },
+  };
 }
 
 // advertised hands the SDK a tool's JSON Schema, generated from the shared

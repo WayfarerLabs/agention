@@ -10,7 +10,10 @@ joins that version in place, and the first change after a release bumps it. The 
 stands. Its "A released version never changes" is amended in part by
 [ADR 0018](0018-insufficient-scope-for-a-call-the-credential-cannot-make.md): by the operator's
 ruling, a call outside the caller's scopes, or one the authorization policy refuses, is answered
-`insufficient_scope`, 403, in every version served, 10 and 11 included, rather than `not_found`.
+`insufficient_scope`, 403, in every version served, 10 and 11 included, rather than `not_found`; and
+by [ADR 0028](0028-refuse-unknown-general-api-inputs.md): by the operator's ruling, every version
+served refuses unknown query parameters, unknown JSON request body fields at any depth, and
+non-empty bodies on operations that take none as `invalid_input`, 400.
 
 ## Context
 
@@ -28,9 +31,10 @@ that course: "we've been modifying in place between releases."
 - **A released version never changes.** Once a release serves a version, its contract is fixed: the
   first change to the contract after that release, a new operation, a new field, or a change in what
   a field or value means, bumps the version by one (amended in part by
-  [ADR 0018](0018-insufficient-scope-for-a-call-the-credential-cannot-make.md): a call the
-  credential cannot make answers `insufficient_scope` in every version served, released ones
-  included).
+  [ADR 0018](0018-insufficient-scope-for-a-call-the-credential-cannot-make.md), answering a call the
+  credential cannot make `insufficient_scope`, and by
+  [ADR 0028](0028-refuse-unknown-general-api-inputs.md), refusing unknown inputs as `invalid_input`,
+  in every version served, released ones included).
 - **An unreleased version changes in place.** Later changes before the next release join the version
   that first change made, or, while no release has the general API, its first version.
 - **The rest stands.** The server serves every version from `oldest`, which only a maintainer's

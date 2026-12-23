@@ -25,6 +25,9 @@ function subscription(endpoint = "https://fcm.googleapis.com/fcm/send/device-1")
   ecdh.generateKeys();
   return {
     endpoint,
+    // Browser PushSubscription.toJSON() includes expirationTime; push routes
+    // keep browser-owned members lenient (ADR 0028).
+    expirationTime: null,
     keys: {
       p256dh: ecdh.getPublicKey().toString("base64url"),
       auth: randomBytes(16).toString("base64url"),

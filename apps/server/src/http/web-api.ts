@@ -171,7 +171,7 @@ export function webApi(options: WebApiOptions): Hono<IdentityEnv> {
   api.post("/auth/signin/begin", async (c) => started(c, await beginSignIn(store, rp)));
   api.post("/auth/signin/finish", async (c) => {
     const sealed = takeChallengeCookie(c);
-    const input = await parseBody(c, signInFinishInput);
+    const input = await parseBody(c, signInFinishInput, { allowUnknown: true });
     const previous = getCookie(c, sessionCookie);
     const result = await budgets.spendOnFailure(
       "failedSignIn",
@@ -193,7 +193,7 @@ export function webApi(options: WebApiOptions): Hono<IdentityEnv> {
   });
   api.post("/auth/link/finish", async (c) => {
     const sealed = takeChallengeCookie(c);
-    const input = await parseBody(c, newPasskeyInput);
+    const input = await parseBody(c, newPasskeyInput, { allowUnknown: true });
     return opened(
       c,
       await budgets.spendOnFailure(
@@ -218,7 +218,7 @@ export function webApi(options: WebApiOptions): Hono<IdentityEnv> {
   });
   api.post("/passkeys/register/finish", admitBrowser("finishAddingPasskey"), async (c) => {
     const sealed = takeChallengeCookie(c);
-    const input = await parseBody(c, newPasskeyInput);
+    const input = await parseBody(c, newPasskeyInput, { allowUnknown: true });
     await finishAdding(store, rp, sealed, c.var.identity, input);
     return c.json({});
   });
@@ -226,10 +226,22 @@ export function webApi(options: WebApiOptions): Hono<IdentityEnv> {
   // This browser's device: turning it on needs a recent sign-in, as API keys
   // do; refreshing its subscription and turning it off need none.
   api.post("/notifications/devices", admitBrowser("turnOnDevice"), async (c) =>
-    c.json(turnOnDevice(store, c.var.identity, await parseBody(c, pushSubscriptionInput))),
+    c.json(
+      turnOnDevice(
+        store,
+        c.var.identity,
+        await parseBody(c, pushSubscriptionInput, { allowUnknown: true }),
+      ),
+    ),
   );
   api.post("/notifications/devices/refresh", admitBrowser("refreshDevice"), async (c) =>
-    c.json(refreshDevice(store, c.var.identity, await parseBody(c, pushSubscriptionInput))),
+    c.json(
+      refreshDevice(
+        store,
+        c.var.identity,
+        await parseBody(c, pushSubscriptionInput, { allowUnknown: true }),
+      ),
+    ),
   );
   api.post("/notifications/devices/off", admitBrowser("turnOffDevice"), (c) => {
     turnOffDevice(store, c.var.identity);

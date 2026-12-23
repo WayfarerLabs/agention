@@ -167,11 +167,16 @@ describe("saving the settings", () => {
     expect(lastSeq(harness.fixture.db)).toBe(before);
   });
 
-  it("saves nothing of the files' keep, ignoring it as any field it does not name", async () => {
+  it("saves nothing of the files' keep, refusing it as any field it does not name", async () => {
     start({ sinks: ["file", "otlp", "stdout"] });
     const before = lastSeq(harness.fixture.db);
-    for (const body of [{ keep_days: 30 }, { keep_days: 0 }, { retention: 30 }]) {
-      expect((await saved(body)).keep_days).toEqual({ value: 0, source: "default" });
+    for (const [body, field] of [
+      [{ keep_days: 30 }, "keep_days"],
+      [{ keep_days: 0 }, "keep_days"],
+      [{ retention: 30 }, "retention"],
+    ] as const) {
+      const refused = await save(body);
+      expect([codeOf(refused), fieldOf(refused)]).toEqual(["invalid_input", field]);
     }
     expect(row()).toEqual([]);
     expect(lastSeq(harness.fixture.db)).toBe(before);

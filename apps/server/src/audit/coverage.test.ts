@@ -176,16 +176,21 @@ const declarations: Record<string, Driver[]> = {
       ],
       events: ["sendMessage"],
     }),
-    // From the operator's draft, which the web mount ends with the message,
-    // recording nothing more; the other mounts drop the revision.
-    async ({ harness }) => {
+    // From the operator's draft, which only the web mount takes and ends with
+    // the message, recording nothing more.
+    async ({ harness, caller }) => {
       const id = threadId(harness, 2);
       await harness.web("POST", `/t/${id}/draft`, { revision: 0, draft: replyDraft("m") });
       return {
         call: [
           "POST",
           `/t/${id}/messages`,
-          { request_id: requestId(), seen_through: thread2(harness), text: "m", draft_revision: 1 },
+          {
+            request_id: requestId(),
+            seen_through: thread2(harness),
+            text: "m",
+            ...(caller.credential === "browser_session" ? { draft_revision: 1 } : {}),
+          },
         ],
         events: ["sendMessage"],
       };
@@ -247,7 +252,7 @@ const declarations: Record<string, Driver[]> = {
       call: ["POST", "/s/builder/main/threads", { request_id: requestId(), title: "t", text: "x" }],
       events: ["startThread"],
     }),
-    async ({ harness }) => {
+    async ({ harness, caller }) => {
       await harness.web("POST", "/s/builder/main/draft", {
         revision: 0,
         draft: newThreadDraft("t"),
@@ -256,7 +261,12 @@ const declarations: Record<string, Driver[]> = {
         call: [
           "POST",
           "/s/builder/main/threads",
-          { request_id: requestId(), title: "t", text: "x", draft_revision: 1 },
+          {
+            request_id: requestId(),
+            title: "t",
+            text: "x",
+            ...(caller.credential === "browser_session" ? { draft_revision: 1 } : {}),
+          },
         ],
         events: ["startThread"],
       };

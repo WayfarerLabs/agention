@@ -61,9 +61,11 @@ const mounts: readonly Mount[] = [
       "naming in error.scope and a WWW-Authenticate challenge the scope that would grant it, " +
       "if one would. Every request states in " +
       `${generalApiHeader} the version its client speaks, and every answer the version the ` +
-      "server speaks; apart from that refusal, which changed in every version at once, a " +
-      "released version's contract never changes, a later change being a new version, and an " +
-      "answer leaves out the fields added after the version the request states.",
+      "server speaks; apart from that refusal and refusing unknown query parameters, unknown " +
+      "JSON body fields at any depth, and bodies on operations that take none as " +
+      "invalid_input, both of which changed in every version at once, a released version's " +
+      "contract never changes, a later change being a new version, and an answer leaves out " +
+      "the fields added after the version the request states.",
     prefix: "/api",
     declarations: [registration, ...generalOperations],
   },

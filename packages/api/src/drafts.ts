@@ -106,13 +106,30 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 // the draft had no lists. They move into the draft's lists, from which the
 // composer sends them now, as the replacement's loaded links.
 function linksIntoLists(draft: unknown): unknown {
-  if (!isRecord(draft) || !isRecord(draft.staged) || !isRecord(draft.staged.kept)) {
+  if (
+    !isRecord(draft) ||
+    !isRecord(draft.staged) ||
+    !isRecord(draft.staged.kept) ||
+    draft.staged.loaded !== undefined ||
+    draft.pull_requests !== undefined ||
+    draft.branches !== undefined
+  ) {
     return draft;
   }
   const { pull_requests: pullRequests, branches, ...kept } = draft.staged.kept;
   if (pullRequests === undefined && branches === undefined) {
     return draft;
   }
+  const withoutUrl = (items: unknown): unknown =>
+    Array.isArray(items)
+      ? items.map((item) => {
+          if (!isRecord(item)) {
+            return item;
+          }
+          const { url: _, ...rest } = item;
+          return rest;
+        })
+      : items;
   return {
     ...draft,
     pull_requests: draft.pull_requests ?? pullRequests,
@@ -120,7 +137,10 @@ function linksIntoLists(draft: unknown): unknown {
     staged: {
       ...draft.staged,
       kept,
-      loaded: { pull_requests: pullRequests ?? [], branches: branches ?? [] },
+      loaded: {
+        pull_requests: pullRequests === undefined ? [] : withoutUrl(pullRequests),
+        branches: branches === undefined ? [] : withoutUrl(branches),
+      },
     },
   };
 }

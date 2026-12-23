@@ -167,6 +167,15 @@ describe("a thread's draft", () => {
       pull_requests: [pull],
       branches: [branch],
     });
+    // Saving such a legacy draft over HTTP migrates it cleanly under strict checking too.
+    const savedLegacy = await harness.web("POST", `/t/${thread}/draft`, {
+      revision: 3,
+      draft: {
+        ...before,
+        staged: { ...edit, kept: { references, pull_requests: [pull], branches: [branch] } },
+      },
+    });
+    expect(codeOf(savedLegacy)).toBe("ok");
   });
 
   it("reads a draft saved without waiting words as holding none", async () => {
@@ -570,22 +579,40 @@ describe("privacy", () => {
     const reads = async () => [
       (await harness.signed(agent, "GET", `/t/${thread}`)).body,
       (await harness.signed(agent, "GET", "/s/builder/main/threads")).body,
-      (await harness.signed(agent, "GET", "/s/builder/main/threads?draft=only")).body,
       (await harness.signed(agent, "GET", "/s/builder/main/wait")).body,
     ];
     const before = await reads();
     await saved(thread, 0, draftOf({ text: "private" }));
     expect(await reads()).toEqual(before);
+    const draftQuery = await harness.signed(agent, "GET", "/s/builder/main/threads?draft=only");
+    expect([draftQuery.status, codeOf(draftQuery), fieldOf(draftQuery)]).toEqual([
+      400,
+      "invalid_input",
+      "draft",
+    ]);
   });
 
   it("leaves the draft when an API key sends, whatever it states", async () => {
     await saved(thread, 0, draftOf({ text: "mine" }));
     const { secret } = await harness.createKey(["threads:write"]);
-    const sent = await harness.operator(secret, "POST", `/t/${thread}/messages`, {
+    const seenThrough = await lastSeq(thread);
+    const refused = await harness.operator(secret, "POST", `/t/${thread}/messages`, {
       request_id: "key-1",
-      seen_through: await lastSeq(thread),
+      seen_through: seenThrough,
       text: "From a program.",
       draft_revision: 1,
+    });
+    expect([refused.status, codeOf(refused), fieldOf(refused)]).toEqual([
+      400,
+      "invalid_input",
+      "draft_revision",
+    ]);
+    expect(await read(thread)).toMatchObject({ revision: 1, live: true });
+
+    const sent = await harness.operator(secret, "POST", `/t/${thread}/messages`, {
+      request_id: "key-1",
+      seen_through: seenThrough,
+      text: "From a program.",
     });
     expect(sent.body).toEqual({ thread_id: thread, seq: 2 });
     expect(await read(thread)).toMatchObject({ revision: 1, live: true });

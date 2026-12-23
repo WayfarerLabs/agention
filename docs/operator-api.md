@@ -42,24 +42,28 @@ for you.
   thread beside those whose messages mention it.
 - **A released version never changes**, except that every version answers a call the credential
   cannot make as `insufficient_scope`
-  ([ADR 0018](adrs/0018-insufficient-scope-for-a-call-the-credential-cannot-make.md)). Otherwise a
-  change after a release, what a field or value means included, is a new version, and the server
-  serves every version from its oldest, which moves only by a maintainer's decision, leaving out of
-  an older version's answers the fields added after it. A program written against version 10 so
-  keeps working when the server is upgraded, for as long as the server serves version 10. Version 11
-  added the test messages an agent's session schedules to itself, which no key ever sees. Version 12
-  added the audit log's OTLP sink and the class and status of each sink's failure; `except` to
-  acting on every thread that matches, the threads to leave out, and `unmatched` to its `stale`
-  error, naming each thread excepted that the filters no longer keep; and `started_since` to the
-  thread list, which marks the threads started since an `as_of` it answered and counts them in each
-  roll-up and in the whole list; `folds` and `folds_except` to finding the threads above and below
-  one, the folds of a grouped list to skip, whose answer also places the groups of a thread the
-  filters would leave out as the list placed them while it kept the thread, where an older version
-  places them by the threads the list keeps; and reading the audit log's settings, its retention
-  windows, and saving the database's, with `would_remove` on the refusal of a shortening not yet
-  confirmed; and [snoozing](#snoozed-threads): the list leaving snoozed threads out, the `snoozed`
-  filter and its counts, and `snoozed_until` on a thread and its participants. Version 13 added
-  `read_through` to sending a message, how far you have read (below). Version 14 added
+  ([ADR 0018](adrs/0018-insufficient-scope-for-a-call-the-credential-cannot-make.md)) and refuses
+  unknown query parameters (including any query parameter on an operation that takes none), unknown
+  JSON request body fields at any depth (naming the parameter or dotted field path), and non-empty
+  bodies on operations that take none as `invalid_input`
+  ([ADR 0028](adrs/0028-refuse-unknown-general-api-inputs.md)). Otherwise a change after a release,
+  what a field or value means included, is a new version, and the server serves every version from
+  its oldest, which moves only by a maintainer's decision, leaving out of an older version's answers
+  the fields added after it. A program written against version 10 so keeps working when the server
+  is upgraded, for as long as the server serves version 10. Version 11 added the test messages an
+  agent's session schedules to itself, which no key ever sees. Version 12 added the audit log's OTLP
+  sink and the class and status of each sink's failure; `except` to acting on every thread that
+  matches, the threads to leave out, and `unmatched` to its `stale` error, naming each thread
+  excepted that the filters no longer keep; and `started_since` to the thread list, which marks the
+  threads started since an `as_of` it answered and counts them in each roll-up and in the whole
+  list; `folds` and `folds_except` to finding the threads above and below one, the folds of a
+  grouped list to skip, whose answer also places the groups of a thread the filters would leave out
+  as the list placed them while it kept the thread, where an older version places them by the
+  threads the list keeps; and reading the audit log's settings, its retention windows, and saving
+  the database's, with `would_remove` on the refusal of a shortening not yet confirmed; and
+  [snoozing](#snoozed-threads): the list leaving snoozed threads out, the `snoozed` filter and its
+  counts, and `snoozed_until` on a thread and its participants. Version 13 added `read_through` to
+  sending a message, how far you have read (below). Version 14 added
   [deliveries](#waiting-and-acknowledging), which a key waits for in place of `GET /api/wait`, and
   has a message without `read_through` mark nothing read but the asks it answers; its refusal of an
   agent's key that is not approved also says how the key's registration stands. A request stating an
