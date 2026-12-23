@@ -35,7 +35,8 @@ There is no path from one to the other (FRD K2).
 `--as` takes the names the session proposed when it registered, which select its key file.
 Deliveries and acknowledgments name no session in their paths, since the key says whose they are, so
 the client needs no others and never registers, creates, or replaces a key: a key the operator has
-not approved is refused as `unauthenticated`.
+not approved is refused as `unauthenticated`, except that a wait for its approval goes on while the
+registration is pending (Agents, below).
 
 A key file for an API key obeys the private-file rule of `packages/private-files`.
 
@@ -97,6 +98,10 @@ thread, and hands out a message on every wait until then. Nothing about it is ke
   read mark, beyond the asks it answers; the web UI's replies read as they do today. The bridge
   states `read_through` to keep its tools as they are until P2.
 
+- **Why a session's key is refused.** The refusal of a key that is not approved carries its
+  registration's status, so a program can tell a session still to be approved from one that never
+  will be. Only a request the key signed is told.
+
 `GET /api/wait` and a session's own wait stay as they are for the versions that have them. A key
 stating version 14 is refused the first, which goes by the operator's read mark, and pointed at
 deliveries.
@@ -144,6 +149,13 @@ end it sooner, as Claude Code does after 30 minutes to 2 hours in an unattended 
 lost, since a message is delivered until it is acknowledged. The skill has the agent run it again,
 and fall back to `message_wait` where the command cannot run or fails, such as in a shell without
 the bridge's `AGENTION_URL`, telling the operator so and why.
+
+While the session is pending, `register` gives the command with `--approval`, which waits for the
+operator to approve it instead of for messages. It asks every 5 seconds, and ends once a request is
+taken, telling the agent to register again: the approval is what the agent was waiting for, and
+`register` gives the names it was granted. A rejection or an expiry ends it as a failure. The flag
+tells the client that its caller has not heard of the approval, which may come before the command
+starts; without it, such a wait would go on in silence for messages.
 
 Through the tools, a message acknowledges nothing, and the agent acknowledges with the next wait or
 `thread_read`. An agent that could acknowledge with a message did so on the first of several steps,

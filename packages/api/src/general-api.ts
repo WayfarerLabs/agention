@@ -33,7 +33,8 @@ export const generalApi: { readonly version: number; readonly oldest: number } =
 // acknowledging them, which a key's wait across sessions is refused for, and a
 // message without read_through raising no read mark but for the asks it
 // answers, and a session's wait going by each thread's latest unread message
-// rather than its latest.
+// rather than its latest. Refused registration: the refusal of a key that is
+// not approved stating its registration's status.
 export const generalApiAddedIn = {
   testMessages: 11,
   otlpSink: 12,
@@ -43,6 +44,7 @@ export const generalApiAddedIn = {
   snooze: 12,
   readThrough: 13,
   acknowledgments: 14,
+  refusedRegistration: 14,
 } as const;
 
 export const generalApiHeader = "Agention-API";

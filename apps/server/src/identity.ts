@@ -2,6 +2,7 @@ import {
   generalApi,
   generalApiAddedIn,
   holdsScope,
+  type RegistrationStatus,
   type Scope,
   scopes,
 } from "@wayfarerlabs/agention-api";
@@ -230,12 +231,14 @@ export function ownPerson(db: Database, identity: Identity): number {
 export function checkCredential(db: Database, identity: Identity, now: number): number | undefined {
   const { credential } = identity;
   if (credential.kind === "registration") {
-    const registration = db.one<{ status: string }>(
+    const registration = db.one<{ status: RegistrationStatus }>(
       "SELECT status FROM registrations WHERE id = ?",
       credential.registrationId,
     );
     if (registration?.status !== "approved") {
-      throw agentUnauthenticated(unapprovedKey(registration?.status));
+      throw agentUnauthenticated(
+        unapprovedKey(registration?.status, identity.origin.generalApiVersion),
+      );
     }
     return undefined;
   }

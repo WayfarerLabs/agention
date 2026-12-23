@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { threadId } from "./bounds.ts";
+import { registrationStatus } from "./registrations.ts";
 import { scope } from "./scopes.ts";
 import { message } from "./threads.ts";
 
@@ -72,7 +73,9 @@ export const errorCode = z.enum(Object.keys(statusByErrorCode) as [ErrorCode, ..
 // too, is on the refusal of an unconfirmed shortening of the audit log's
 // retention alone: how many events the shorter window would remove. scope is
 // on an insufficient_scope refusal for a missing scope: the one that would
-// grant the call.
+// grant the call. registration, new in version 14, is on the unauthenticated
+// refusal of an agent's key the server knows but has not approved, and only
+// once the request proved that it holds the key.
 export const errorBody = z.object({
   error: z.object({
     code: errorCode,
@@ -105,6 +108,13 @@ export const errorBody = z.object({
         "On an insufficient_scope refusal for a missing scope, the scope that would grant " +
           "the call; absent when the authorization policy refuses the caller whatever its " +
           "scopes.",
+      ),
+    registration: registrationStatus
+      .optional()
+      .describe(
+        "New in version 14 of the general API. On an unauthenticated refusal of a request " +
+          "signed by a session's key, the status of the key's registration, which is not " +
+          "approved; absent when the server knows no such key or the request does not verify.",
       ),
   }),
 });

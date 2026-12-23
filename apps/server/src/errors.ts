@@ -1,4 +1,12 @@
-import type { ErrorBody, ErrorCode, Message, Scope } from "@wayfarerlabs/agention-api";
+import {
+  type ErrorBody,
+  type ErrorCode,
+  generalApi,
+  generalApiAddedIn,
+  type Message,
+  type RegistrationStatus,
+  type Scope,
+} from "@wayfarerlabs/agention-api";
 
 // A refusal of an API key the server found, which the audit log records under
 // the key and a fixed code: revoked, expired, lacking a scope, or refused by
@@ -16,7 +24,8 @@ export interface KeyRefusal {
 // refusing except, the threads it names that the filters do not keep. The
 // refusal of an unconfirmed shortening of the audit log's retention carries
 // how many events it would remove, and an insufficient_scope refusal for a
-// missing scope carries the scope.
+// missing scope carries the scope. The refusal of an agent's key that is not
+// approved carries its registration's status.
 export class ApiError extends Error {
   override name = "ApiError";
   readonly code: ErrorCode;
@@ -25,6 +34,7 @@ export class ApiError extends Error {
   readonly unmatched: number[] | undefined;
   readonly wouldRemove: number | undefined;
   readonly scope: Scope | undefined;
+  readonly registration: RegistrationStatus | undefined;
   readonly refusal: KeyRefusal | undefined;
 
   constructor(
@@ -36,6 +46,7 @@ export class ApiError extends Error {
       unmatched?: number[];
       wouldRemove?: number;
       scope?: Scope | undefined;
+      registration?: RegistrationStatus | undefined;
       refusal?: KeyRefusal | undefined;
     } = {},
   ) {
@@ -46,6 +57,7 @@ export class ApiError extends Error {
     this.unmatched = details.unmatched;
     this.wouldRemove = details.wouldRemove;
     this.scope = details.scope;
+    this.registration = details.registration;
     this.refusal = details.refusal;
   }
 
@@ -59,6 +71,7 @@ export class ApiError extends Error {
         ...(this.unmatched === undefined ? {} : { unmatched: this.unmatched }),
         ...(this.wouldRemove === undefined ? {} : { would_remove: this.wouldRemove }),
         ...(this.scope === undefined ? {} : { scope: this.scope }),
+        ...(this.registration === undefined ? {} : { registration: this.registration }),
       },
     };
   }
@@ -104,13 +117,21 @@ export function unauthenticated(
   return new ApiError("unauthenticated", message, { refusal });
 }
 
-// unapprovedKey says why an agent's key acts for no session: no registration
-// has it, or its registration has a status other than approved. Both places
-// that refuse such a key say it this way.
-export function unapprovedKey(status: string | undefined): string {
-  return status === undefined
-    ? "the agent token's key is not registered"
-    : `the key's registration is ${status}, not approved`;
+// unapprovedKey refuses an agent's key that acts for no session: no
+// registration has it, or its registration has a status other than approved,
+// which the refusal carries for a request whose version of the general API has
+// it (generalApiAddedIn). Both places that refuse such a key do it this way.
+export function unapprovedKey(
+  status: RegistrationStatus | undefined,
+  version: number = generalApi.version,
+): ApiError {
+  return new ApiError(
+    "unauthenticated",
+    status === undefined
+      ? "the agent token's key is not registered"
+      : `the key's registration is ${status}, not approved`,
+    version >= generalApiAddedIn.refusedRegistration ? { registration: status } : {},
+  );
 }
 
 // apiKeyUnauthenticated refuses a bearer of an API key's form, whatever is
@@ -128,8 +149,12 @@ export function apiKeyUnauthenticated(
   );
 }
 
-// agentUnauthenticated refuses an agent's credential, telling the agent to
-// call register, which reports what the operator still has to do.
-export function agentUnauthenticated(reason: string): ApiError {
-  return unauthenticated(`${reason}; call register to check this session's registration`);
+// agentUnauthenticated is a refusal of an agent's credential that also tells
+// the agent to call register, which reports what the operator still has to do.
+export function agentUnauthenticated({ message, registration }: ApiError): ApiError {
+  return new ApiError(
+    "unauthenticated",
+    `${message}; call register to check this session's registration`,
+    { registration },
+  );
 }

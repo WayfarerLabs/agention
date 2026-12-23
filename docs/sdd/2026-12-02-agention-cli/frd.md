@@ -177,3 +177,7 @@ the command ends within seconds and its output shows the answer.
    > would be very fragile against crashes and lost data. Instead we should require the client to
    > ack what they've read and then make that as easy as possible. If that requires some api
    > changes, now is the time.
+
+7. 2026-12-22, on agention#369, waking a waiting agent when its session is approved:
+
+   > Yeah, I think 369 makes sense. Let's knock that out real quick.

@@ -132,9 +132,9 @@ function toState(row: RegistrationRow): RegistrationState {
 export function findRegistrationByKey(
   db: Database,
   publicKey: PublicKey,
-): { id: number; status: StoredStatus } | undefined {
-  return db.one<{ id: number; status: StoredStatus }>(
-    "SELECT id, status FROM registrations WHERE public_key = ?",
+): { id: number; status: StoredStatus; expires_at: number } | undefined {
+  return db.one<{ id: number; status: StoredStatus; expires_at: number }>(
+    "SELECT id, status, expires_at FROM registrations WHERE public_key = ?",
     publicKey,
   );
 }
