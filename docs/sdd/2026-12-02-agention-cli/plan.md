@@ -1,0 +1,55 @@
+# Agention CLI: Plan
+
+- Status: Active, with the [FRD](frd.md)
+- Date: 2026-12-02, rewritten 2026-12-22
+- Delivery: this design, then P0, P1, and P2 as one pull request each, stacked in order
+
+## P0: Delivery with acknowledgment
+
+- [ ] Version 14 of the general API: `GET /api/deliveries`, `POST /api/acks`, acknowledgments by key
+      with the migration, and writes that raise no read mark unless told to
+- [ ] `docs/operator-api.md`, `docs/architecture.md`, `docs/operator-guide.md` "API keys",
+      `SECURITY.md`, `docs/review-checklist.md`, `docs/live-testing.md`, the scope descriptions, the
+      OpenAPI document, and an ADR amending ADR 0022
+
+Done when: a message handed to a key that never acknowledges it is handed out again after a restart
+of the client and of the server, whatever the operator reads meanwhile.
+
+## P1: The client for API keys (agention#339)
+
+- [ ] `packages/client` extracted from the bridge, whose suite and the released-bridge gate pass
+- [ ] `apps/cli`: credentials, the reading and writing commands, `api`, and `wait` with an API key
+- [ ] The package in `scripts/check.sh`, `release.yml`, and `release-please-config.json`
+- [ ] Docs: `docs/operator-api.md`, `docs/operator-guide.md`, `docs/architecture.md`, `SECURITY.md`,
+      `README.md`, `CONTRIBUTING.md`, `docs/live-testing.md`, `docs/review-checklist.md`, the
+      development contract, the package's README, and an ADR for the client and the package it
+      shares with the bridge
+- [ ] Live run: the packed client, installed alone, against a disposable server
+
+Done when: the FRD's first definition of done holds.
+
+## P2: An agent's wait (agention#231)
+
+- [ ] The session's key file moved to `packages/client`; `wait --as`; and `register`'s answer naming
+      the command
+- [ ] The usage skill and generated plugins teaching the background wait and acknowledging what was
+      handled
+- [ ] The bridge's writes acknowledge nothing unless the agent says how far it has handled
+- [ ] Docs: `docs/operator-guide.md` "Agents", `docs/architecture.md`, `SECURITY.md`, and an ADR for
+      one client with two kinds of credential
+- [ ] `npx` checked where `min-release-age` holds a release back, and in this repository's checkout
+- [ ] Live run on Claude Code, with the packages not yet published: a background wait ended by an
+      answer
+
+Done when: the FRD's second definition of done holds.
+
+## Before the release that first publishes the package
+
+No release pull request merges after P1 until this is done, or the release stops before the bridge
+and the server are published. The operator publishes and deprecates the name's placeholder and adds
+its trusted publisher, as `CONTRIBUTING.md` "One-time setup" says.
+
+## Closeout
+
+- [ ] Permanent docs carry everything the codebase relies on; `locked.md` written; the development
+      contract no longer lists this effort as active
