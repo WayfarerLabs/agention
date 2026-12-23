@@ -1,5 +1,26 @@
 # Changelog
 
+## [0.13.0](https://github.com/WayfarerLabs/agention/compare/v0.12.0...v0.13.0) (2026-12-23)
+
+
+### Features
+
+* **api:** deliver messages to a client until it acknowledges them ([37a72f4](https://github.com/WayfarerLabs/agention/commit/37a72f4b66b4f8209cdeb20c4f11119aa74d417d))
+* **api:** keep a session's wait waiting through its own messages ([a8403e8](https://github.com/WayfarerLabs/agention/commit/a8403e8dafe7d5af0bbc78c12e9769af20c9b452))
+* **bridge:** acknowledge nothing by sending a message ([a8403e8](https://github.com/WayfarerLabs/agention/commit/a8403e8dafe7d5af0bbc78c12e9769af20c9b452))
+* **bridge:** remind an agent to keep a wait running ([a8403e8](https://github.com/WayfarerLabs/agention/commit/a8403e8dafe7d5af0bbc78c12e9769af20c9b452))
+* **cli:** add agention-cli, a command line client for the general API ([ea70492](https://github.com/WayfarerLabs/agention/commit/ea7049257efb28ffed89205ac5be160dd20d349f))
+* **cli:** let an agent's session wait with agention-cli ([a8403e8](https://github.com/WayfarerLabs/agention/commit/a8403e8dafe7d5af0bbc78c12e9769af20c9b452))
+* **cli:** wake a waiting agent when its session is approved ([09f7234](https://github.com/WayfarerLabs/agention/commit/09f7234b2e85ba12d374c47de241f69143bdbfbe))
+
+
+### Bug Fixes
+
+* **api:** refuse a key's old wait for the key's own fault first ([acaba44](https://github.com/WayfarerLabs/agention/commit/acaba449e6b4b0011cfb61ee0e35ad2b50283d98))
+* **cli:** name the likely cause first when a session has no key ([b4ae8c5](https://github.com/WayfarerLabs/agention/commit/b4ae8c54055baaa7075da0e0138f708943074ed2))
+* **cli:** refuse more mistakes before sending, and publish the client first ([d76b26d](https://github.com/WayfarerLabs/agention/commit/d76b26dfbd1593c950aafda4f220be5e5e2af435))
+* **web:** parse long Markdown off the page ([40e6b51](https://github.com/WayfarerLabs/agention/commit/40e6b5161c64f06a7f8a2d065f483b689ebc2935))
+
 ## [0.12.0](https://github.com/WayfarerLabs/agention/compare/v0.11.0...v0.12.0) (2026-12-18)
 
 
