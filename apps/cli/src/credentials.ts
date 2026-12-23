@@ -67,10 +67,9 @@ export function sessionKeyCredential(
   }
   if (key === undefined) {
     throw new Error(
-      `${as} has no key at ${file.path}. If Agention's register tool says the session is approved, ` +
-        "this shell's HOME or AGENTION_URL is not the bridge's: set it to the bridge's, or wait " +
-        `with the message_wait tool instead. Otherwise call register with agent "${agent}" and ` +
-        `session "${session}" first`,
+      `this shell's HOME or AGENTION_URL is probably not the bridge's: ${as} has no key at ` +
+        `${file.path}. Set both to the bridge's, or wait with the message_wait tool instead. If ` +
+        `they already match, call register with agent "${agent}" and session "${session}" first`,
     );
   }
   return sessionCredential(key, Date.now);
