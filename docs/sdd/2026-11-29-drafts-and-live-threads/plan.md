@@ -85,13 +85,14 @@ Done when: every box above is checked, the named tests pass, and gates and CI pa
 
 ## The kept draft's notice (D2, ruling 9)
 
-- [ ] Closing the new-thread sheet by **Close**, Escape, or a phone's back gesture while its draft
+- [x] Closing the new-thread sheet by **Close**, Escape, or a phone's back gesture while its draft
       holds anything leaves a short notice on the page beneath, saying the draft is kept for the
       session, with **Discard draft**, which drops the draft and its files at once as the sheet's
       does (ruling 10), then says so alone for a few seconds and goes (ruling 11); it takes no
       focus, announces politely, stays clear of the foot bars, and goes by itself unless hovered or
       focused, when dismissed, on navigation, or as the sheet opens again; with unit and browser
-      tests and the web UI guide, architecture, and live-testing collateral.
+      tests and the web UI guide, architecture, and live-testing collateral (#292, #307, #312,
+      #316).
 
 Done when: the box above is checked, the named tests pass, and gates and CI pass.
 
@@ -100,7 +101,8 @@ Done when: the box above is checked, the named tests pass, and gates and CI pass
 - [ ] The operator's acceptance on real devices, per `docs/live-testing.md`: a reply with answers,
       notes, and a file started on the phone and finished on the desktop, found by the filter;
       messages held and shown while writing; words kept when an ask changes; reading by the rule.
-- [ ] Permanent docs describe drafts, holding, and reading with no reference to this SDD.
+- [x] Permanent docs describe drafts, holding, and reading with no reference to this SDD (#220,
+      #223, #292, #307, #312, #316).
 - [x] The effort ships in a release (v0.9.0, #216).
 - [ ] The reader of browser drafts kept under `agention.draft.<id>` removed in the first release
       more than 30 days after the one that ships P1.
