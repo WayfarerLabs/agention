@@ -12,9 +12,10 @@ export const maxWaitReminderBytes = 500;
 // command comes last, so it copies whole.
 export function waitReminder(command: string): string {
   return (
-    "Answers wake you only while this command runs in the background. If it is not running, " +
-    "start it before you end your turn, adding --ack THREAD:SEQ for what you have already " +
-    "handled, which otherwise ends it at once. If you cannot run it, keep calling message_wait: " +
+    "Answers reach you only while you wait. If you wait with this command and it is not running, " +
+    "start it in the background before you end your turn, with --ack THREAD:SEQ for what you " +
+    "have handled, or it ends at once. If you cannot run it, or it fails, keep calling " +
+    "message_wait and tell the operator why: " +
     command
   );
 }

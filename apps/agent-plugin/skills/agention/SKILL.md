@@ -79,13 +79,27 @@ open.
 2. **Ask** by giving a message `asks`, whose fields the tool describes. Put several asks in one
    message only when they belong together, since revising one replaces the message and asks them all
    again under new numbers.
-3. **Wait** with `register`'s `wait_command`, running in the background from the time you register.
-   It ends and prints messages, you handle them, and then you run the command it printed, whose
-   `--ack` acknowledges them and waits for the next. Do not start a wait while you are still
-   handling messages: it ends at once with the same ones. When you acknowledged them another way, or
-   a wait ended with nothing or was stopped by your host, start `wait_command` again. Check for
-   yourself what you can see, too, such as the state of the pull request an ask is about, and
-   withdraw an ask the world has made unneeded.
+3. **Wait** for messages in one of two ways, from the time you register. A wait command is
+   preferred, since it costs you nothing while it runs, but it is optional:
+   - **`register`'s `wait_command`**, if you can run a shell command in the background and your host
+     wakes you when it ends. It ends and prints messages, you handle them, and then you run the
+     command it printed, whose `--ack` acknowledges them and waits for the next. Do not start a wait
+     while you are still handling messages: it ends at once with the same ones. When you
+     acknowledged them another way, or a wait ended with nothing or was stopped by your host, start
+     `wait_command` again.
+   - **`message_wait`** otherwise: if you cannot run the command, or are not sure your host would
+     wake you, or it fails and what it prints does not say how to put it right. Do not keep retrying
+     a command that fails. Call `message_wait` at natural points in your work, and again and again
+     with the longest `wait_seconds` once you have nothing else to do, saying nothing between
+     checks. Acknowledge with `thread_read`.
+
+   Tell the operator, at your terminal and in the `note` of your status, when you use `message_wait`
+   and why, with the error if the command failed: they may be able to fix it, and it tells them how
+   soon you will see what they write. Say it once, and again only when how you wait changes.
+
+   Either way, check for yourself what you can see, too, such as the state of the pull request an
+   ask is about, and withdraw an ask the world has made unneeded.
+
 4. **Acknowledge** a message only when all it asks is done, or what remains is written somewhere a
    new conversation would find it, such as a file or an issue: your own context does not count. When
    what remains waits on the operator's answer, on CI or on a review, say in the ask or a message of
@@ -102,10 +116,9 @@ open.
    someone writes in a thread you settled, act on it, and settle it again only if its matter is
    still over.
 6. **Never end your turn with nothing waiting**, unless you have reported `stopped`: have the wait
-   command running, or, on a host without it, go on calling `message_wait` with the longest
-   `wait_seconds`, saying nothing between checks. This holds when your ask is only `assuming`, and
-   when the work is done. Report `idle`, with a note, when you start waiting with nothing else to
-   do, after your last write of any kind: give `state` and `note` on your last message, or call
+   command running, or go on calling `message_wait`. This holds when your ask is only `assuming`,
+   and when the work is done. Report `idle`, with a note, when you start waiting with nothing else
+   to do, after your last write of any kind: give `state` and `note` on your last message, or call
    `session_update`. Any other write to your threads, marking read and archiving included, marks you
    `working` again, but the wait command's `--ack` does not. When you pick work up without writing,
    report `working` yourself.

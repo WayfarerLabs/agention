@@ -356,9 +356,9 @@ runs `agention-cli`, [the command line client](operator-api.md#the-command-line-
 session. On a host that can run a command in the background and wakes the agent when it ends, such
 as Claude Code, the agent waits by it: it costs no model tokens while it blocks, and ends within
 seconds of your answer. Elsewhere the agent checks with the bridge's `message_wait` tool, as it does
-when the command fails. The command needs what the bridge does, npx, `AGENTION_URL`, and the
-network, in the shell the agent's commands run in. It ends by itself after 4 hours, and the agent
-runs it again.
+when the command fails, and tells you so and why. The command needs what the bridge does, npx,
+`AGENTION_URL`, and the network, in the shell the agent's commands run in. It ends by itself after 4
+hours, and the agent runs it again.
 
 Claude Code asks you before it runs the command unless a rule allows it. Add this one to
 `permissions.allow` in `~/.claude/settings.json`, at the plugin's version, and change it when you

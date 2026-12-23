@@ -304,12 +304,12 @@ export class Session {
       return (
         `${why}Registered as ${state.agent}/${state.session}, where every Agention tool now ` +
         `acts; to come back to this session later, ${again}. Answers reach you only while ` +
-        "you wait for them. Wait with wait_command: run it as a shell command in the background, " +
-        "now, and have it running whenever you end your turn. It ends when messages arrive, " +
-        "which wakes you, and prints them with the command to run once you have handled them. " +
-        "One message_wait does not replace it. Only if your host cannot run a command in the " +
-        "background or wake you when it ends, or the command fails, call message_wait instead, " +
-        "again and again, for as long as you have open asks or the operator may write."
+        "you wait for them. If you can run a shell command in the background and your host wakes " +
+        "you when it ends, prefer wait_command: run it now, and have it running whenever you " +
+        "end your turn. It ends when messages arrive and prints them with the command to run " +
+        "once you have handled them. If you cannot, or it fails, call message_wait instead, " +
+        "again and again, for as long as you have open asks or the operator may write, and " +
+        "tell the operator that you do and why."
       );
     }
     if (state.status === "pending") {

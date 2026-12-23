@@ -2888,8 +2888,9 @@ reports the session's status; and the two file tools, `file_upload` and `file_ge
 - **Waiting.** `message_wait` waits for nothing by default and answers at once, which is how an
   agent checks for answers as it works; the waiting itself is for `wait_command`. Without `since`,
   it answers with what the agent has not marked read or archived every time. `register`'s answer,
-  once approved, says how answers reach the agent: through `wait_command`, or, only where its host
-  cannot run that in the background and wake it, by calling `message_wait` again and again.
+  once approved, says how answers reach the agent: preferably through `wait_command`, or, where its
+  host cannot run that in the background and wake it, or the command fails, by calling
+  `message_wait` again and again, telling the operator so and why.
 - **Marking unread.** No tool marks a thread unread, which agents have no use for, though the agent
   API offers it as the web API does.
 - **Arguments.** The SDK advertises each tool's JSON Schema, generated from the shared schemas, but
@@ -2941,13 +2942,13 @@ sends the calls that carry a status one at a time.
 ### Wait reminder
 
 An answer that leaves the agent something to wait for ends with one more text block, before a status
-reminder: `register`'s `wait_command`, that answers wake the agent only while it runs, and to
-acknowledge with it what is already handled (`apps/bridge/src/wait-reminder.ts`). It follows a write
-that carries asks, a status reported as idle, beside a write or alone, and a `message_wait` that
-ends with nothing, never twice in an answer. A write that itself reports `stopped` carries none, nor
-does an empty `message_wait` once the session last reported it, and in a row of empty
-`message_wait`s only the first does. The bridge cannot see whether the command runs, so it also
-reminds an agent that has it running.
+reminder: `register`'s `wait_command`, that answers reach the agent only while it waits, to
+acknowledge with the command what is already handled, and to call `message_wait` where the command
+cannot run (`apps/bridge/src/wait-reminder.ts`). It follows a write that carries asks, a status
+reported as idle, beside a write or alone, and a `message_wait` that ends with nothing, never twice
+in an answer. A write that itself reports `stopped` carries none, nor does an empty `message_wait`
+once the session last reported it, and in a row of empty `message_wait`s only the first does. The
+bridge cannot see whether the command runs, so it also reminds an agent that has it running.
 
 ### File tools
 

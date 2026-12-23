@@ -142,8 +142,8 @@ The timeout, in seconds, is 4 hours. Each signed request marks the session seen,
 behind by a host that crashed would otherwise keep a dead session looking alive for good. A host may
 end it sooner, as Claude Code does after 30 minutes to 2 hours in an unattended session; nothing is
 lost, since a message is delivered until it is acknowledged. The skill has the agent run it again,
-and fall back to `message_wait` where the command cannot run, such as a shell without the bridge's
-`AGENTION_URL`.
+and fall back to `message_wait` where the command cannot run or fails, such as in a shell without
+the bridge's `AGENTION_URL`, telling the operator so and why.
 
 Through the tools, a message acknowledges nothing, and the agent acknowledges with the next wait or
 `thread_read`. An agent that could acknowledge with a message did so on the first of several steps,
