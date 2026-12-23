@@ -157,8 +157,7 @@ ${jsonHelp}`,
 
 // untilApproved returns true once the server takes a request of the session's,
 // so an approval that came before the first one counts, and false when the time
-// runs out before the operator decides. It throws any other refusal, and says
-// of a rejection to leave it there: registering again asks the operator again.
+// runs out before the operator decides. It throws any other refusal.
 async function untilApproved(context: Context, server: PatientServer): Promise<boolean> {
   const { io } = context;
   for (let told = false; ; told = true) {
@@ -166,12 +165,6 @@ async function untilApproved(context: Context, server: PatientServer): Promise<b
       await server.ask(() => deliveryRequest(0, undefined));
       return true;
     } catch (error) {
-      if (error instanceof ApiFailure && error.body.error.registration === "rejected") {
-        throw new Error(
-          "the operator rejected this session. Tell them that you are not registered, and call " +
-            "Agention's register tool again only if they ask you to, since that asks them again",
-        );
-      }
       if (!isPending(error)) {
         throw error;
       }

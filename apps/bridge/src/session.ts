@@ -27,6 +27,12 @@ export interface GivenNames {
   session?: string | undefined;
 }
 
+// What a register call gives: names, and whether the operator told the agent
+// to ask again after they rejected or revoked its key.
+export interface RegisterInput extends GivenNames {
+  ask_again?: boolean | undefined;
+}
+
 // The variables an agent host may set to name the session it runs, for each
 // name in the order the bridge reads them: the AGENTION_ variable, then the
 // AGENTWORKS_ one, still read for hosts that set it. An empty variable counts
@@ -54,7 +60,10 @@ export interface SessionOptions {
 const waitCommandTimeout = 4 * 60 * 60;
 
 // The statuses of a registration that can never be approved, after which
-// register replaces the key. A server deletes a pending registration that
+// only a new key can be. register replaces an expired one's by itself, since
+// the operator may have missed the request. One the operator refused it
+// replaces only when told to ask again, since that sends them a request they
+// have already decided. A server deletes a pending registration that
 // expired once another registration or a decision writes its table, after
 // which the same key registers afresh instead.
 type RefusedStatus = Exclude<RegistrationStatus, "pending" | "approved">;
@@ -112,19 +121,23 @@ export class Session {
   // register submits the session's key, or reports the state of its
   // registration if the server knows the key already, and answers with that
   // state and what the agent should do next. It creates the key if there is
-  // none, and replaces it once the server says its registration can never be
-  // approved. It is the only call that creates or replaces a key. When the
-  // answer it reports states a newer general API version than the bridge's,
-  // the message also asks the agent to have the operator update the bridge,
-  // whatever the registration's state. wait_command is the shell command that
-  // waits for the session's messages, or, while the registration is pending,
-  // for the operator to approve it.
-  async register(given: GivenNames, signal?: AbortSignal): Promise<object> {
+  // none, and replaces it once the server says its registration expired, or,
+  // given ask_again, that the operator rejected or revoked it. It is the only
+  // call that creates or replaces a key. When the answer it reports states a
+  // newer general API version than the bridge's, the message also asks the
+  // agent to have the operator update the bridge, whatever the registration's
+  // state. wait_command is the shell command that waits for the session's
+  // messages, or, while the registration is pending, for the operator to
+  // approve it.
+  async register(given: RegisterInput, signal?: AbortSignal): Promise<object> {
     const { names, keyFile } = this.#fix(given);
     let key = withKeyFile(() => keyFile.read() ?? keyFile.create());
     let submitted = await this.#submit(key, names, signal);
     let replaced: RefusedStatus | undefined;
-    if (isRefused(submitted.state.status)) {
+    if (
+      submitted.state.status === "expired" ||
+      (isRefused(submitted.state.status) && given.ask_again === true)
+    ) {
       replaced = submitted.state.status;
       const refused = key.publicKey;
       key = withKeyFile(() => keyFile.replace(refused));
@@ -141,10 +154,14 @@ export class Session {
     const { state, serverVersion } = submitted;
     this.#learn(key, state);
     // The expiry is the pending registration's. Passed on once the
-    // registration is decided, it could be read as the credential's.
+    // registration is decided, it could be read as the credential's. A
+    // refused key's code can never be approved, so there is none to relay.
     const answer: Partial<RegistrationState> = { ...state };
     if (state.status !== "pending") {
       delete answer.expires_at;
+    }
+    if (isRefused(state.status)) {
+      delete answer.code;
     }
     return {
       ...answer,
@@ -324,7 +341,12 @@ export class Session {
         `reason, do not run it again: tell the operator why, and later ${again}.`
       );
     }
-    return `${why}${refusals[state.status]}; ${again} to make a new key.`;
+    return (
+      `${refusals[state.status]}, so this session is not registered. Tell the operator so at your ` +
+      "terminal, and that you can ask again if they tell you to; carry on with work that does " +
+      `not need Agention. Only once they tell you, ${again}, and ask_again true, which sends ` +
+      "them a new request with a new code."
+    );
   }
 
   #notApproved(names: SessionNames, state: RegistrationState): string {
@@ -336,7 +358,7 @@ export class Session {
       );
     }
     if (isRefused(state.status)) {
-      return `${refusals[state.status]}; call register to make a new key and register it.`;
+      return `${refusals[state.status]}; call register, which says what to do next.`;
     }
     return "This session's registration is not approved; call register.";
   }

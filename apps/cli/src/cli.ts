@@ -116,7 +116,7 @@ export async function run(args: readonly string[], io: Io): Promise<number> {
 
 // failed says why a run failed, unless it was told to stop, or the reader of
 // its output is gone. A session whose key was refused is also sent to register,
-// which alone says what the operator has to do.
+// which alone says what to do next.
 function failed(io: Io, error: unknown, about?: string, as?: string): number {
   if (!io.interrupted.aborted && !(error instanceof OutputError && error.closed)) {
     const refused =
@@ -124,8 +124,8 @@ function failed(io: Io, error: unknown, about?: string, as?: string): number {
       error instanceof ApiFailure &&
       error.body.error.code === "unauthenticated";
     const next = refused
-      ? ` The register tool's answer for ${as} says what the operator has to do, if anything; ` +
-        "tell them, and run this again once it says the session is approved."
+      ? ` The register tool's answer for ${as} says what to do next, and gives the command to ` +
+        "wait with when there is something to wait for."
       : "";
     tell(io, `${worded(error, about)}${missed(error)}${next}`);
   }

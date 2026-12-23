@@ -90,12 +90,21 @@ describe("register", () => {
         await harness.revoke(key);
       },
     ],
-  ])("replaces a %s key and registers the new one", async (status, refuse) => {
+  ])("replaces a %s key only when told to ask again", async (status, refuse) => {
     const bridge = await harness.bridge();
     await bridge.ok("register");
     const refused = harness.keyOnDisk();
     await refuse(refused);
-    const answer = await bridge.ok("register");
+    for (const input of [{}, { ask_again: false }]) {
+      const told = await bridge.ok("register", input);
+      expect(told).toMatchObject({ status });
+      for (const field of ["replaced", "wait_command", "code", "expires_at"]) {
+        expect(told).not.toHaveProperty(field);
+      }
+      expect(harness.keyOnDisk()).toBe(refused);
+      expect(harness.registrations()).toMatchObject([{ public_key: refused, status }]);
+    }
+    const answer = await bridge.ok("register", { ask_again: true });
     const replacement = harness.keyOnDisk();
     expect(replacement).not.toBe(refused);
     expect(answer).toMatchObject({
@@ -109,12 +118,27 @@ describe("register", () => {
     ]);
   });
 
-  it("replaces a key whose pending registration expired", async () => {
+  it.each(["pending", "approved"])("keeps a %s key when told to ask again", async (status) => {
+    const bridge = await harness.bridge();
+    await bridge.ok("register");
+    const key = harness.keyOnDisk();
+    if (status === "approved") {
+      await harness.approve(key);
+    }
+    expect(await bridge.ok("register", { ask_again: true })).toMatchObject({ status });
+    expect(harness.keyOnDisk()).toBe(key);
+    expect(harness.registrations()).toHaveLength(1);
+  });
+
+  it.each([
+    ["not told to ask again", {}],
+    ["told to ask again", { ask_again: true }],
+  ])("replaces a key whose pending registration expired, %s", async (_, input) => {
     const bridge = await harness.bridge();
     await bridge.ok("register");
     const expired = harness.keyOnDisk();
     harness.server.fixture.advance(hour + 1);
-    const answer = await bridge.ok("register");
+    const answer = await bridge.ok("register", input);
     const replacement = harness.keyOnDisk();
     expect(replacement).not.toBe(expired);
     expect(answer).toMatchObject({
@@ -359,7 +383,10 @@ describe("bridges sharing a session", () => {
     await first.ok("register");
     const refused = harness.keyOnDisk();
     await harness.reject(refused);
-    const answers = await Promise.all([first.ok("register"), second.ok("register")]);
+    const answers = await Promise.all([
+      first.ok("register", { ask_again: true }),
+      second.ok("register", { ask_again: true }),
+    ]);
     const replacement = harness.keyOnDisk();
     expect(answers).toMatchObject([
       { status: "pending", code: registrationCode(replacement), replaced: "rejected" },
@@ -382,7 +409,7 @@ describe("bridges sharing a session", () => {
         writeFileSync(harness.keyFile(), other.export({ type: "pkcs8", format: "pem" }));
       }
     };
-    const answer = await bridge.ok("register");
+    const answer = await bridge.ok("register", { ask_again: true });
     const onDisk = harness.keyOnDisk();
     expect(planted).toBe(true);
     expect(answer).toMatchObject({ status: "pending", code: registrationCode(onDisk) });
@@ -395,7 +422,9 @@ describe("bridges sharing a session", () => {
     await harness.approve(harness.keyOnDisk());
     await first.ok("thread_list");
     await harness.revoke(harness.keyOnDisk());
-    expect(await second.ok("register")).toMatchObject({ replaced: "revoked" });
+    expect(await second.ok("register", { ask_again: true })).toMatchObject({
+      replaced: "revoked",
+    });
     const replacement = harness.keyOnDisk();
     await harness.approve(replacement);
     const keys: (string | undefined)[] = [];
