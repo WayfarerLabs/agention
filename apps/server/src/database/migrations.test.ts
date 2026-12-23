@@ -62,6 +62,8 @@ const frozen = [
   // 24, the operator's snooze on a thread, and the count of the wakes that
   // notified of it.
   "039c8d4fac7115155849f850b5df12a77582d787cbce3ef0b4b557acc9ab364b",
+  // 25, where each API key's wait starts and what it has acknowledged.
+  "c4d9a9342f00f489afde3df19eb76f1dfb2e642eadb13ca4c8913c968a3f8f01",
 ];
 
 const sha256 = (text: string) => createHash("sha256").update(text).digest("hex");

@@ -59,6 +59,11 @@ export const participant = rule(
   false,
 );
 
+// A client that takes delivery of messages, each until it
+// acknowledges it: a program with an API key or a session. The browser marks
+// read what its operator sees instead.
+export const client = rule(["person", "session"], ["api_key", "signed_request"], false);
+
 // The web mount's own routes, the browser's mechanics, each named for the
 // store function it calls.
 const web = {
@@ -96,6 +101,8 @@ export const rules = Object.freeze({
     listThreadFiles: participant,
     readFile: participant,
     startThread: participant,
+    deliver: client,
+    acknowledge: client,
     bulkRead: operator,
     bulkArchive: operator,
     actOnThreads: operator,

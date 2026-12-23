@@ -1,11 +1,15 @@
 import {
+  ackInput,
   approveInput,
   attentionCounts,
   bulkArchiveResult,
   bulkMarkInput,
   bulkReadResult,
+  deliveriesQuery,
+  deliveriesResult,
   done,
   matchingThreadActionInput,
+  maxDeliveredBytes,
   messageSendInput,
   operatorWaitQuery,
   operatorWaitResult,
@@ -46,15 +50,18 @@ import {
 import type { Identity } from "../identity.ts";
 import { grantableScopes, rules } from "../policy.ts";
 import {
+  acknowledge,
   actOnMatchingThreads,
   actOnThreads,
   approveRegistration,
   bulkArchive,
   bulkRead,
+  checkReadMarkWait,
   countAttention,
   countThreads,
   createSavedView,
   createThread,
+  deliver,
   findThreadNeighbors,
   listRegistrations,
   listSavedViews,
@@ -87,6 +94,32 @@ import { type SendDeclaration, threadOperationsWith } from "./thread-operations.
 // milliseconds: a held wait answers within its own wait, and a client polling
 // in a loop frees its place between waits.
 const operatorWaitRetry = 1000;
+
+// inWaitPlace runs a wait of the seconds given in one of the places its
+// credential has for waits across sessions, and gives the place back however it
+// ends. A wait of 0 answers at once, holding nothing.
+async function inWaitPlace<R>(
+  store: Store,
+  identity: Identity,
+  seconds: number,
+  run: () => Promise<R>,
+): Promise<R> {
+  if (seconds === 0) {
+    return run();
+  }
+  const release = store.operatorWaits.take(identity.credential);
+  if (release === undefined) {
+    throw new RateLimitedError(
+      operatorWaitRetry,
+      `this credential holds ${maxOperatorWaits} waits already`,
+    );
+  }
+  try {
+    return await run();
+  } finally {
+    release();
+  }
+}
 
 // The session's own operations, which only the session reaches: reporting
 // its status, its own list of threads, its own wait, and its scheduled tests.
@@ -241,6 +274,8 @@ export const generalOperationsFor = <SB, SR, TB, TR>(
     path: "/wait",
     summary: "Wait for messages you have not read, in any session, since a cursor",
     description:
+      "A request with an API key stating version 14 of the general API or later is refused: it " +
+      "waits at GET /deliveries, by the key's own acknowledgments rather than your read mark. " +
       `One credential, an API key or a browser session, holds at most ${maxOperatorWaits} ` +
       "of these waits at once. Another is refused at once as rate_limited (429), with " +
       "Retry-After; the waits already held go on. A wait of 0 answers at once and counts " +
@@ -248,23 +283,11 @@ export const generalOperationsFor = <SB, SR, TB, TR>(
     scope: "threads:read",
     query: operatorWaitQuery,
     response: operatorWaitResult,
-    handler: async ({ store, identity, query, signal }) => {
-      // A wait of 0 answers at once, holding nothing.
-      if (query.wait === 0) {
-        return waitForEverySession(store, identity, query, signal);
-      }
-      const release = store.operatorWaits.take(identity.credential);
-      if (release === undefined) {
-        throw new RateLimitedError(
-          operatorWaitRetry,
-          `this credential holds ${maxOperatorWaits} waits already`,
-        );
-      }
-      try {
-        return await waitForEverySession(store, identity, query, signal);
-      } finally {
-        release();
-      }
+    handler: ({ store, identity, query, signal }) => {
+      checkReadMarkWait(store, identity);
+      return inWaitPlace(store, identity, query.wait, () =>
+        waitForEverySession(store, identity, query, signal),
+      );
     },
   }),
   ...threadOperationsWith(writes.send),
@@ -290,6 +313,46 @@ export const generalOperationsFor = <SB, SR, TB, TR>(
       writes.start.write(store, identity, params, body),
   }),
   ...sessionOperations,
+  // Deliveries, a key's and a session's alike, end as the waits do.
+  operation({
+    name: "deliver",
+    method: "GET",
+    path: "/deliveries",
+    summary: "Wait for messages from others, each delivered until you acknowledge it",
+    description:
+      "New in version 14 of the general API. Answers the messages that wait for you, the oldest " +
+      `first across threads, up to limit and ${maxDeliveredBytes / 1024 ** 2} MiB of them as ` +
+      "JSON. They come again on every call until you acknowledge them, at POST /acks. For an " +
+      "API key they are the live messages of agents it has not acknowledged that arrived after " +
+      "it was created, or after the server was upgraded to this version, whatever the operator " +
+      "read or archived; for a session, those on its threads it has neither read nor archived. " +
+      `A key holds at most ${maxOperatorWaits} waits at once, as at GET /wait; another is ` +
+      "refused as rate_limited (429), with Retry-After.",
+    scope: "threads:read",
+    query: deliveriesQuery,
+    response: deliveriesResult,
+    handler: ({ store, identity, query, signal }) => {
+      const run = () => deliver(store, identity, query, signal);
+      return identity.method === "api_key" ? inWaitPlace(store, identity, query.wait, run) : run();
+    },
+  }),
+  operation({
+    name: "acknowledge",
+    method: "POST",
+    path: "/acks",
+    summary: "Acknowledge the messages delivered to you, so they are delivered no more",
+    description:
+      "New in version 14 of the general API. An acknowledgment never moves back, so repeating " +
+      "one is safe. An API key's are its own, and move neither the operator's read mark nor " +
+      "another key's. A session's are its read mark, which the operator sees.",
+    scope: "threads:read",
+    body: ackInput,
+    response: done,
+    handler: ({ store, identity, body }) => {
+      acknowledge(store, identity, body);
+      return {};
+    },
+  }),
   operation({
     name: "bulkRead",
     method: "POST",

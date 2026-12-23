@@ -10,8 +10,9 @@ import { createECDH, createHash, randomBytes } from "node:crypto";
 import { createApiKey } from "../auth/api-keys.ts";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ApiError } from "../errors.ts";
-import type { Identity } from "../identity.ts";
+import { type Identity, identityForApiKey } from "../identity.ts";
 import {
+  acknowledge,
   beginUpload,
   completeUpload,
   createGroup,
@@ -126,7 +127,30 @@ const requestFor = (operation: Operation): Request =>
 
 const log = () => undefined;
 
-const reads = generalOperations.filter((each) => each.scope.endsWith(":read"));
+// Acknowledging is the one operation a read scope grants that writes, and it
+// writes nothing but the key's own acknowledgments, which its test below holds.
+const reads = generalOperations.filter(
+  (each) => each.scope.endsWith(":read") && each.name !== "acknowledge",
+);
+
+// Whether an operation is one of deliveries', which a key or a session calls
+// and never the browser.
+const takesDeliveries = ({ name }: Operation) => name === "deliver" || name === "acknowledge";
+
+// keyIdentity creates an API key and answers the identity it acts with.
+function keyIdentity(): Identity {
+  const { key } = createApiKey(fixture.store, fixture.operator, {
+    name: "watcher",
+    scopes: ["threads:read"],
+    expiry: { kind: "none" },
+  });
+  return identityForApiKey({
+    id: key.id,
+    actor: fixture.operator.actor,
+    scopes: ["threads:read"],
+    origin: testOrigin,
+  });
+}
 
 describe("an operation a read scope grants", () => {
   it.each(reads.map((each) => [each.name, each] as const))(
@@ -134,12 +158,13 @@ describe("an operation a read scope grants", () => {
     async (_, operation) => {
       expect(operation.method).toBe("GET");
       expect(operation.body).toBeUndefined();
+      const identity = takesDeliveries(operation) ? keyIdentity() : fixture.operator;
       const before = changes();
       const path = pathOf(operation.name);
       await operation.handler({
         store: fixture.store,
         services: testServices,
-        identity: fixture.operator,
+        identity,
         params: operation.params === undefined ? undefined : parse(operation.params, path),
         query: operation.query === undefined ? undefined : parse(operation.query, {}),
         body: undefined,
@@ -152,6 +177,23 @@ describe("an operation a read scope grants", () => {
       expect(changes()).toBe(before);
     },
   );
+});
+
+describe("acknowledging, under a read scope", () => {
+  it("writes only the key's own acknowledgment", () => {
+    const watcher = keyIdentity();
+    const { id } = fixture.threadTarget(agent, 1);
+    const before = changes();
+    acknowledge(fixture.store, watcher, { threads: [{ thread_id: id, through: 1 }] });
+    expect(changes()).toBe(before + 1);
+    expect(fixture.db.all("SELECT * FROM api_key_acks")).toEqual([
+      {
+        key_id: watcher.credential.kind === "api_key" && watcher.credential.id,
+        thread_id: id,
+        seq: 1,
+      },
+    ]);
+  });
 });
 
 describe("the declarations", () => {
@@ -188,6 +230,9 @@ const bodies: Record<string, unknown> = {
     return { seen_through: 1, until: new Date(fixture.now + 60 * 60 * 1000).toISOString() };
   },
   // The thread targets name the agent's thread 1, read as the operation runs.
+  get acknowledge() {
+    return { threads: [{ thread_id: fixture.threadTarget(agent, 1).id, through: 1 }] };
+  },
   get bulkRead() {
     return { threads: [{ thread_id: fixture.threadTarget(agent, 1).id, through: 1 }] };
   },
@@ -345,11 +390,13 @@ describe("the store work of an operation", () => {
     "%s refuses an identity without its scope",
     async (_, operation) => {
       const { scope } = operation;
-      // The session's own operations are the session's to call; the rest, the
-      // operator's.
+      // The session's own operations are the session's to call, and
+      // deliveries and acknowledging a key's; the rest, the operator's.
       const identity = sessionOperations.some((each) => each.name === operation.name)
         ? agent.identity
-        : fixture.operator;
+        : takesDeliveries(operation)
+          ? keyIdentity()
+          : fixture.operator;
       const before = changes();
       const lacking = scopes.filter((each) => !holdsScope([each], scope));
       expect(await run(operation, holding(identity, lacking))).toBe("insufficient_scope");

@@ -1,15 +1,13 @@
-import type { ErrorBody, OperatorWaitResult } from "@wayfarerlabs/agention-api";
+import {
+  type ErrorBody,
+  generalApiAddedIn,
+  generalApiHeader,
+  type OperatorWaitResult,
+} from "@wayfarerlabs/agention-api";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { everySession, maxOperatorWaits } from "../store/index.ts";
 import { hour } from "../store/test-fixture.ts";
-import {
-  type AgentKey,
-  codeOf,
-  generalHeaders,
-  Harness,
-  newThread,
-  type Response,
-} from "./test-harness.ts";
+import { type AgentKey, codeOf, Harness, newThread, type Response } from "./test-harness.ts";
 
 let harness: Harness;
 let builder: AgentKey;
@@ -27,7 +25,12 @@ afterEach(() => {
   harness.close();
 });
 
-const wait = (query = "", key = secret) => harness.operator(key, "GET", `/wait?${query}`);
+// The version of the general API these calls with a key state: the last with
+// this wait for one. A key from then on takes deliveries
+// (acknowledgments.test.ts), and the web UI keeps this wait.
+const byReadMark = { [generalApiHeader]: String(generalApiAddedIn.acknowledgments - 1) };
+const wait = (query = "", key = secret) =>
+  harness.operator(key, "GET", `/wait?${query}`, undefined, byReadMark);
 
 // threadsOf names the threads an answer reports, each with its session.
 function threadsOf(response: Response): string[] {
@@ -208,7 +211,7 @@ describe("the waits one credential holds", () => {
     const pending = await holdAll((index) =>
       harness
         .request("GET", `/api/wait?wait=${index === 0 ? 1 : 25}`, {
-          headers: { authorization: `Bearer ${held}`, ...generalHeaders },
+          headers: { authorization: `Bearer ${held}`, ...byReadMark },
           ...(index === 1 ? { signal: leaving.signal } : {}),
         })
         .catch(() => undefined),

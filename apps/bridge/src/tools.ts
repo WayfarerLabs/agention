@@ -317,8 +317,9 @@ export function registerTools(server: McpServer, connection: Connection): void {
       "message fails as stale and lists what you missed, so read it and decide again. " +
       `${linkingText} ${attachingText} ${priorityText} ${writeStatusText} ${requestIdText} ` +
       "Answers with the new message's sequence.",
-    // An agent reads through its own message, as a write without
-    // read_through does, so the tool leaves it out, as it leaves out answers.
+    // An agent replies having read all it has seen, which the bridge states
+    // for it as read_through, reading the thread through the new message, so
+    // the tool leaves that out, as it leaves out answers.
     messageSendFields
       .omit({ answers: true, read_through: true })
       .extend({ thread_id: threadInput })
@@ -329,7 +330,7 @@ export function registerTools(server: McpServer, connection: Connection): void {
       writeInSession(signal, body, () => ({
         method: "POST",
         path: `${threadPath(id)}/messages`,
-        body,
+        body: { ...body, read_through: body.seen_through },
       })),
   );
 

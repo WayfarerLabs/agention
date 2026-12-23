@@ -297,6 +297,12 @@ const declarations: Record<string, Driver[]> = {
       return { call: ["POST", "/s/builder/main/status", { state: "idle" }], events: [] };
     },
   ],
+  acknowledge: [
+    async ({ harness }) => ({
+      call: ["POST", "/acks", { threads: [target(harness, 2, 1)] }],
+      events: [],
+    }),
+  ],
   bulkRead: [
     async ({ harness }) => ({
       call: ["POST", "/reads", { threads: [target(harness, 2, 1)] }],

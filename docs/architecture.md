@@ -418,7 +418,13 @@ of its secret, which is unique, and when it was created, when it expires (null f
 expiry, and otherwise after its creation), when it was last used, kept to the hour, and when it was
 revoked. A revoked or expired key keeps its row, so the operator's list can show it, until the
 cleanup [Browser sessions, stored secrets and cleanup](#browser-sessions-stored-secrets-and-cleanup)
-describes. Ids never repeat, so an id names one key for good.
+describes. Ids never repeat, so an id names one key for good. `start_pos` is the position, in
+`message_positions`, of the latest message when the key was created, or when the migration that
+added the column ran: none at or before it is delivered to the key.
+
+`api_key_acks` holds how far each key has acknowledged each thread, one row for a pair, apart from
+`thread_marks`, which holds the operator's and the agents' own marks. A key's rows are deleted with
+the key's ([Deliveries](#deliveries)).
 
 ### Audit tables
 
@@ -555,8 +561,9 @@ work runs after it is refused; the work behind the others confirms that the cred
 and, for an operation, that it holds the operation's scope. The rules give, of the general API's
 operations, a thread's operations and starting one to either party through any method, the session's
 own status, thread list and wait and scheduling its test messages to a session's signed requests,
-the operator's keys, passkeys, Settings, notifications, transcribing and drafts to a passkey alone,
-and the rest to the operator through a passkey or an API key; and the web mount's own routes, the
+deliveries and acknowledging them to an API key or a session's signed request, never a passkey, the
+operator's keys, passkeys, Settings, notifications, transcribing and drafts to a passkey alone, and
+the rest to the operator through a passkey or an API key; and the web mount's own routes, the
 browser's mechanics, to a passkey alone. A change to who can act as the operator or where their
 voice goes, and turning a device on or removing one, need a recent sign-in. A caller the rules
 refuse is answered as [Refusing a call](#refusing-a-call) says, and an API key so refused is
@@ -648,12 +655,14 @@ replaces.
 The write appends the message with its asks and answers and raises the writer's read mark in the
 same transaction, never lowering it: to the message the write says its writer read through
 (`read_through`, at most `seen_through`), and at least through each message whose asks the write
-answers or declines, since answering reads them, or, without it, through the new message. The
-writer's own message is never unread to them either way, since unread counts only the other party's
-messages, so a write stating less leaves the other party's later messages unread
-([ADR 0022](adrs/0022-a-write-reads-only-as-far-as-its-writer-read.md)). The bridge's `message_send`
-leaves the field out, so an agent's message reads through itself. A writer for whom the thread is
-archived keeps it archived, its archive mark moving to its own message.
+answers or declines, since answering reads them. Without `read_through`, a message on the general
+API raises it only for those asks from version 14 on, and through the new message in an older
+version, as the web mount's does. The writer's own message is never unread to them either way, since
+unread counts only the other party's messages, so a write stating less leaves the other party's
+later messages unread ([ADR 0022](adrs/0022-a-write-reads-only-as-far-as-its-writer-read.md)). From
+version 14 on, stating `seen_through` itself, everything the writer could have read, reads through
+the new message too, which the bridge's `message_send` does for its agent. A writer for whom the
+thread is archived keeps it archived, its archive mark moving to its own message.
 
 A write answers with the thread's number, `thread_id`, and the message's sequence. A retry of the
 same request id gets that same answer, while a retry with any part changed, its detail or its
@@ -1406,13 +1415,37 @@ past the latest position counts as none, as a session's own does. It also polls 
 credential expires, so an expiry ends the wait with the credential's refusal, as a revocation does.
 
 Every message wakes every such wait to poll again, so one credential, an API key or a browser
-session, holds at most 4 at once, which the store's `OperatorWaits`
-(`apps/server/src/store/operator-waits.ts`) counts in the server process, as the notifier holds the
-waits. The operation takes a place once the request is authenticated and its input read, for a wait
-longer than 0, which answers at once and takes none, and gives it back however the wait ends:
-answered, run out, left by its client, ended by its credential's end or failed. One past the limit
-is refused at once as `rate_limited`, with a `Retry-After` of a second, and no held wait ends to
-make room.
+session, holds at most 4 at once, a key's [deliveries](#deliveries) counted with them, which the
+store's `OperatorWaits` (`apps/server/src/store/operator-waits.ts`) counts in the server process, as
+the notifier holds the waits. The operation takes a place once the request is authenticated and its
+input read, for a wait longer than 0, which answers at once and takes none, and gives it back
+however the wait ends: answered, run out, left by its client, ended by its credential's end or
+failed. One past the limit is refused at once as `rate_limited`, with a `Retry-After` of a second,
+and no held wait ends to make room.
+
+### Deliveries
+
+`GET /deliveries` (`deliver` in `apps/server/src/store/deliveries.ts`) is the long poll that answers
+messages until their client acknowledges them, by `POST /acks` (`acknowledge` in
+`apps/server/src/store/marks.ts`).
+[The general API's guide](operator-api.md#waiting-and-acknowledging) gives its rules, and
+[ADR 0026](adrs/0026-delivery-until-acknowledged.md) the reasons. It runs in the waits' loop, a
+key's on every session's channel, in one of the key's 4 places, and a session's on its own channel,
+which takes none.
+
+- **The caller's mark** is a key's row in `api_key_acks`, and nothing at or before its `start_pos`
+  waits for it; for a session, it is the row in `thread_marks`, by the further of its read and
+  archive marks, as `unread` counts.
+- **The query** goes thread by thread, in an order its `CROSS JOIN`s hold. A thread's latest
+  position and the mark pass over it first; in the rest it walks the positions past the mark, about
+  0.1 ms for each 1,000, before it reads a message. With 20,000 threads, all acknowledged, a poll
+  takes about 8 ms.
+- **The answer** takes messages in `message_positions` order, which each thread's sequences follow,
+  and stops at `limit` or `maxDeliveredBytes`, but never before the first, so an `ack` covers
+  nothing left out.
+- **Acknowledging** writes the key's row, or raises the session's read mark, leaving an idle session
+  idle, unlike marking read, since a session acknowledges as it goes on waiting. It wakes no wait
+  and, like the read marks, records nothing in the audit log.
 
 ## HTTP API
 
@@ -1505,7 +1538,8 @@ refuses the session's own operations to the browser ([Refusing a call](#refusing
   `problems`, which it leaves out otherwise. It is the operator's, through a passkey or an API key.
 - **Two waits.** The session's own, `waitForSessionThreads` on `GET /s/:agent/:session/wait`, beside
   its thread list, and the operator's across sessions, `waitForThreads` on `GET /wait`, each answer
-  what their own caller reads, so each stays an operation of its own.
+  what their own caller reads, so each stays an operation of its own. The second refuses an API key
+  from version 14 on, which takes [deliveries](#deliveries) instead, as a session may.
 - **A thread's participants.** Reading a thread, marking it read or unread, snoozing and unsnoozing
   it, and bulk read answer its `participants`, each with its actor, its role and its read mark, and
   the operator's with `snoozed_until` while they have it snoozed ([Marks](#marks)).
@@ -1536,7 +1570,7 @@ refuses the session's own operations to the browser ([Refusing a call](#refusing
 
 | Scope                   | Grants                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `threads:read`          | The thread list (`GET /threads`), its counts (`GET /threads/counts`), the threads above and below one in it (`GET /t/:id/neighbors`), the wait across sessions (`GET /wait`), what waits on the operator (`GET /attention`), a thread with its messages, a thread's files and the file a message carries                                                                                                                                                                                                      |
+| `threads:read`          | The thread list (`GET /threads`), its counts (`GET /threads/counts`), the threads above and below one in it (`GET /t/:id/neighbors`), the wait across sessions (`GET /wait`), deliveries (`GET /deliveries`) and acknowledging them (`POST /acks`), what waits on the operator (`GET /attention`), a thread with its messages, a thread's files and the file a message carries                                                                                                                                |
 | `threads:write`         | Starting a thread on a session, sending a message, marking a thread read or unread and archiving it, bulk read and archive (`POST /reads` and `POST /archives`), the actions on many threads, named (`POST /threads/actions`) or matching the list's filters (`POST /threads/actions/matching`), and uploading a file and removing a pending upload; reading or archiving a thread, and writing in it as far as the write reads it, close its notifications ([Closing notifications](#closing-notifications)) |
 | `sessions:read`         | The sessions view (`GET /sessions`), a session (`GET /s/:agent/:session`), finding agents and sessions by name (`GET /sessions/names`), a session's log (`GET /s/:agent/:session/updates`), the groups and tags (`GET /groups-and-tags`) and the registrations (`GET /registrations`)                                                                                                                                                                                                                         |
 | `sessions:write`        | The log's read mark and the groups' and tags' writes, each a POST naming its action (`/groups`, `/groups/order`, `/groups/:id/name`, `/groups/:id/color`, `/groups/:id/remove`, `/tags`, `/tags/:tag/name`, `/tags/:tag/color`, `/tags/:tag/remove`, `/s/:agent/:session/group`, `/s/:agent/:session/tags` and `/agents/:agent/tags`)                                                                                                                                                                         |
@@ -1564,7 +1598,8 @@ holds every scope. Two writes reach across resources, as intended: renaming a ta
 replacing or removing a view that notifies, under `saved-views:write`, changes what notifies, ending
 its notifying when the new list has a filter on that a notifying view refuses or the view goes
 ([Notifications](#notifications)). A test over the list holds every operation a read scope grants to
-a `GET` without a body whose store work writes nothing.
+a `GET` without a body whose store work writes nothing, but for acknowledging, which writes only a
+key's own acknowledgments or a session's read mark.
 
 ### Agent operations
 
@@ -1656,7 +1691,7 @@ version ([CONTRIBUTING.md](../CONTRIBUTING.md#the-general-api)). The one excepti
 a call outside the caller's scopes or the authorization policy, which every version answers
 `insufficient_scope` ([Refusing a call](#refusing-a-call)).
 
-The general API speaks `generalApi` in `packages/api`, version 13, and serves versions 10 to 12 too,
+The general API speaks `generalApi` in `packages/api`, version 14, and serves versions 10 to 13 too,
 10 the oldest.
 
 - **Answers.** Every answer on the general API, the refusals of the checks before it and `not_found`
@@ -1700,7 +1735,11 @@ The general API speaks `generalApi` in `packages/api`, version 13, and serves ve
   from it. A saved view the operator gave the filter still carries it when listed. Snoozing and
   unsnoozing are the browser's alone, which an older client never reaches. Version 13 added
   `read_through` to sending a message, which the store refuses from a request stating an earlier
-  version, whose server would read the thread through the new message.
+  version, whose server would read the thread through the new message. Version 14 added deliveries
+  and acknowledging them, which the store answers an earlier version as not found; refuses an API
+  key the wait across sessions; and has a message without `read_through` raise its writer's mark
+  only for the asks it answers, and one stating its `seen_through` as `read_through` raise it
+  through itself.
 - **Refusals.** A request stating a version above the server's or below its oldest is refused as
   `unsupported_version`, status 400, before its body is read or the call's own authentication,
   naming the versions the server serves, never its release. Before refusing, the server reads only
@@ -2397,7 +2436,7 @@ no shared budget, and an approved key's token spends that key's budget for refus
 its own ([Presence, quiet and stranded](#presence-quiet-and-stranded)).
 
 An exhausted budget answers `rate_limited`, with a `Retry-After` header, as does a wait across
-sessions past its credential's limit ([Waits](#waits)). The
+sessions, or a key's for deliveries, past its credential's limit ([Waits](#waits)). The
 [operator guide](operator-guide.md#rate-budgets) lists the rates.
 
 ## Audit log

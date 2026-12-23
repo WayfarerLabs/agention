@@ -249,7 +249,7 @@ describe("a refused API key", () => {
     const { key, secret } = await harness.createKey(["threads:read"]);
     await harness.operator(secret, "GET", "/threads");
     const before = lastSeq(harness.fixture.db);
-    const pending = harness.operator(secret, "GET", "/wait?wait=25");
+    const pending = harness.operator(secret, "GET", "/deliveries?wait=25");
     const { notifier } = harness.fixture.store;
     for (let i = 0; i < 100 && notifier.waiting(everySession) < 1; i++) {
       await new Promise((resolve) => setTimeout(resolve, 5));

@@ -1202,6 +1202,7 @@ describe("a database an earlier release wrote", () => {
           "file_chunks",
           "files",
           "api_keys",
+          "api_key_acks",
           "message_positions",
           "tags",
           "message_links",

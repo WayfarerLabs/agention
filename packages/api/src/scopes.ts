@@ -37,7 +37,8 @@ export const scopes: readonly Scope[] = scope.options;
 const scopeGrants: Record<Scope, string> = {
   "threads:read":
     "Read the thread list and its counts, what waits on the operator, any thread with its " +
-    "messages and files, and wait for new messages.",
+    "messages and files, and wait for messages and acknowledge them, which moves only the key's " +
+    "own acknowledgments.",
   "threads:write":
     "Also start threads, write in them, answer asks, upload files to attach and remove those " +
     "not yet sent, and mark threads read, unread, or archived; reading or archiving a thread, " +

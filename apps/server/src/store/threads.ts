@@ -426,9 +426,21 @@ export function appendMessage(
     write.readThrough === undefined
       ? seq
       : Math.max(write.readThrough, answeredThrough(db, thread.id, parts));
-  raiseReadMark(store, writer.actor, thread.id, readTo);
+  // A write that reads nothing leaves its writer's marks as they were.
+  if (readTo > 0) {
+    raiseReadMark(store, writer.actor, thread.id, readTo);
+  }
   keepArchived(db, writer.actor, thread.id, seq);
   return asked;
+}
+
+// readingStated gives how far a message that reads only what it states reads
+// the thread, undefined for through itself, as appendMessage takes it: nothing
+// when it states nothing, and through itself when it states all its writer has
+// seen, which a write that is not stale has as the thread's latest message, so
+// its writer has read everything before it.
+function readingStated(readThrough: number | undefined, seenThrough: number): number | undefined {
+  return readThrough === seenThrough ? undefined : (readThrough ?? 0);
 }
 
 // answeredThrough gives the latest message carrying an ask the parts answer
@@ -942,7 +954,11 @@ export function sendDraftedMessage(
 // writeMessage appends a message, and, for a write sent from a draft, ends
 // the draft (Drafted). read_through is new in version 13 of the general API,
 // and refused from a request stating an older one, whose server would ignore
-// it and read the thread through the new message.
+// it and read the thread through the new message. From the version with
+// acknowledgments on, a message without it raises no mark but for the asks it
+// answers, so a client that writes says nothing of what it has handled; an
+// older version's, and the web UI's, still reads through itself.
+// readingStated gives how far such a message reads.
 function writeMessage(
   store: Store,
   identity: Identity,
@@ -971,6 +987,8 @@ function writeMessage(
         "state that version to read the thread only as far as given",
     );
   }
+  const statesReading =
+    (identity.origin.generalApiVersion ?? 0) >= generalApiAddedIn.acknowledgments;
   const report = { state, outcome: stoppedWith, note };
   const outcome = db.transaction((): Written => {
     const now = store.clock();
@@ -1049,7 +1067,7 @@ function writeMessage(
       parts,
       attachments,
       now,
-      readThrough,
+      readThrough: statesReading ? readingStated(readThrough, seenThrough) : readThrough,
     });
     if (parts.settles === true) {
       checkNothingWaiting(db, thread.id, requester);

@@ -93,7 +93,14 @@ async function requests(): Promise<Record<string, Call>> {
       `/t/${harness.threadId("builder", "main", 1)}/neighbors`,
       undefined,
     ],
-    waitForThreads: ["GET", "/wait", undefined],
+    // An API key's from before deliveries, which refuse it to a key.
+    waitForThreads: [
+      "GET",
+      "/wait",
+      undefined,
+      { [generalApiHeader]: String(generalApiAddedIn.acknowledgments - 1) },
+    ],
+    deliver: ["GET", "/deliveries", undefined],
     getThread: ["GET", `/t/${harness.threadId("builder", "main", 1)}`, undefined],
     sendMessage: [
       "POST",
@@ -113,6 +120,11 @@ async function requests(): Promise<Record<string, Call>> {
     ],
     unsnoozeThread: ["POST", `/t/${harness.threadId("builder", "main", 1)}/unsnooze`, undefined],
     startThread: ["POST", "/s/builder/main/threads", { request_id: "o-2", title: "t", text: "x" }],
+    acknowledge: [
+      "POST",
+      "/acks",
+      { threads: [{ thread_id: harness.threadId("builder", "main", 1), through: 1 }] },
+    ],
     bulkRead: [
       "POST",
       "/reads",

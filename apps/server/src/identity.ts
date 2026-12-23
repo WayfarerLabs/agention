@@ -384,6 +384,24 @@ export function seesSnoozes(identity: Identity): boolean {
   return (identity.origin.generalApiVersion ?? generalApi.version) >= generalApiAddedIn.snooze;
 }
 
+// speaksAcknowledgments says whether the identity's request states a
+// version of the general API with acknowledgments (generalApiAddedIn).
+export function speaksAcknowledgments(identity: Identity): boolean {
+  return (
+    (identity.origin.generalApiVersion ?? generalApi.version) >= generalApiAddedIn.acknowledgments
+  );
+}
+
+// requireDeliveries refuses, as not_found, a caller that takes no deliveries
+// and acknowledges none: the browser, which marks read what its operator sees
+// and which the authorization policy refuses first, and a request stating a
+// version of the general API from before them.
+export function requireDeliveries(identity: Identity): void {
+  if (identity.method === "passkey" || !speaksAcknowledgments(identity)) {
+    throw notFound();
+  }
+}
+
 // seesTests says whether the identity sees test threads and their messages:
 // only a session does, and only its own, which authorization holds, through
 // a version of the general API that has them (generalApiAddedIn). The
