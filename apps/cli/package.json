@@ -1,6 +1,6 @@
 {
   "name": "@wayfarerlabs/agention-cli",
-  "version": "0.12.0",
+  "version": "0.13.0",
   "description": "The Agention command line client: read, wait for, and answer your agents' threads from a script or a terminal.",
   "license": "MIT",
   "repository": {
