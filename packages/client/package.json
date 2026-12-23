@@ -17,6 +17,6 @@
   },
   "devDependencies": {
     "@wayfarerlabs/agention": "*",
-    "hono": "4.13.23"
+    "hono": "4.13.26"
   }
 }
