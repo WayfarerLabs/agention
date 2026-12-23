@@ -290,13 +290,15 @@ async function driveEveryTool(
       asks: [{ question: "Announce it today?", suggestions: [{ label: "Yes" }, { label: "No" }] }],
     }),
   ).toEqual({ thread_id: id(1), seq: 5 });
-  // Each message the release sends reads the thread through itself, as it
-  // did when the release was made.
+  // Before version 14 of the general API, each message a release sends reads
+  // the thread through itself. From then on one reads only the asks it
+  // answers, so the mark stays where thread_read left it.
+  const readThrough = (stated(harness) ?? 0) < 14 ? 5 : 2;
   expect(await call("thread_get", { thread_id: id(1), after: 4 })).toMatchObject({
     thread: { topic: "shipping", open_asks: { asks: [{ number: 3, seq: 5 }] } },
     messages: [{ seq: 5, ...later, topic: "shipping", asks: [{ number: 3, open: true }] }],
     participants: [
-      { role: "requester", read_through: 5 },
+      { role: "requester", read_through: readThrough },
       { role: "audience", read_through: 2 },
     ],
   });
@@ -325,7 +327,7 @@ async function driveEveryTool(
 
   // Archiving, and a wait for nothing newer than the last one saw.
   expect(await call("thread_archive", { thread_id: id(1), through: 5 })).toEqual({
-    marks: { read_through: 5, archived_through: 5 },
+    marks: { read_through: readThrough, archived_through: 5 },
   });
   expect(await numbers({})).toEqual([2]);
   expect(await numbers({ include_archived: true })).toEqual([1, 2]);
