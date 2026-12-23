@@ -29,7 +29,7 @@ export function parse<T>(schema: Schema<T>, value: unknown, prefix?: string): T 
 export function parseQuery<T>(c: Context, schema: Schema<T>): T {
   const values = Object.entries(c.req.queries()).map(([key, all]) => [
     key,
-    all.length === 1 ? all[0] : all,
+    all?.length === 1 ? all[0] : all,
   ]);
   return parse(schema, Object.fromEntries(values));
 }

@@ -34,7 +34,7 @@
     "@wayfarerlabs/agention-build": "*",
     "@wayfarerlabs/agention-private-files": "*",
     "ajv": "8.20.0",
-    "hono": "4.13.23",
+    "hono": "5.0.3",
     "http_ece": "1.2.2",
     "jose": "6.3.1"
   }
