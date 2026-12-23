@@ -1,0 +1,22 @@
+{
+  "name": "@wayfarerlabs/agention-client",
+  "private": true,
+  "description": "The general API's client, which the agent bridge and the command line client share.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./node-version": "./src/node-version.ts",
+    "./test-server": "./src/test-server.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@wayfarerlabs/agention-api": "*"
+  },
+  "devDependencies": {
+    "@wayfarerlabs/agention": "*",
+    "hono": "4.13.23"
+  }
+}

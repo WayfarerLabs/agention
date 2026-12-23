@@ -62,10 +62,12 @@ Agention is TypeScript on Node, in npm workspaces with one lockfile.
 | Component                | State                                                                                                                                                                                                                                               |
 | ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `packages/api`           | The API contract: zod schemas for every route's requests and responses, which are also their bounds, the error codes and the scopes, and their JSON Schema for the API's documentation.                                                             |
-| `packages/build`         | The bundle build the server and the bridge use, one esbuild file each, and the build of the web UI's diagram frame script, with the license notices of the npm packages each includes.                                                              |
-| `packages/private-files` | The private-file rule the server's database and the bridge's key files obey, which both bundle.                                                                                                                                                     |
+| `packages/build`         | The bundle build the published packages use, one esbuild file each, and the build of the web UI's diagram frame script, with the license notices of the npm packages each includes.                                                                 |
+| `packages/client`        | The general API's client: the transport, the address it connects at, the settings that say where the server is, and what can go wrong. The bridge and the command line client each bundle it.                                                       |
+| `packages/private-files` | The private-file rule that the server's database, the bridge's key files, and the command line client's key file obey. Each published package bundles it.                                                                                           |
 | `apps/server`            | The `agention` CLI: `serve` runs the HTTP API, with agent, passkey and API key authentication, over the database, identity and store, and delivers the audit log; `backup` copies the database; `audit` forgets a sink's cursor, or skips an event. |
 | `apps/bridge`            | The `agention-mcp` agent bridge: a stdio MCP server whose tools make requests on the general API, signed with the session's key.                                                                                                                    |
+| `apps/cli`               | The `agention-cli` command line client: commands that read, wait for, and answer threads through the general API with an API key.                                                                                                                   |
 | `apps/web`               | The React web UI, built with Vite, which the server package ships and serves: passkey sign-in and the operator's views.                                                                                                                             |
 | `apps/agent-plugin`      | The canonical plugin definition and usage skill, and the generator that renders the Claude Code, Codex and Antigravity plugins.                                                                                                                     |
 | `scripts/`               | The checks CI runs, file linting, plugin generation, the generation of the API's OpenAPI document, and the retaking of the README's screenshots.                                                                                                    |
@@ -76,11 +78,11 @@ Node runs the TypeScript sources directly, by stripping their types, so developm
 generator need no build step; Vitest compiles the sources for the tests. `packages/api` needs no
 build either: its `exports` point at its source.
 
-The server and the bridge each build into one esbuild bundle, which is what their npm packages
-contain. The packages declare no dependencies, so installing either resolves nothing beyond what the
-repository's lockfile built. Each bundle embeds its package's `package.json` at build time and
-reports that version. Each package carries a copy of the repository's `LICENSE` and a `README.md` of
-its own for its npm page.
+The server, the bridge, and the command line client each build into one esbuild bundle, which is
+what their npm packages contain. The packages declare no dependencies, so installing either resolves
+nothing beyond what the repository's lockfile built. Each bundle embeds its package's `package.json`
+at build time and reports that version. Each package carries a copy of the repository's `LICENSE`
+and a `README.md` of its own for its npm page.
 
 The server's build first runs the web UI's build and copies it into the package's `web/` directory.
 The web UI's build is Vite's, followed by a pass of its own that builds the diagram frame's script
@@ -222,10 +224,10 @@ string, so both ends must spell it alike.
 ## Private files
 
 [SECURITY.md](../SECURITY.md#private-files) states the private-file rule that the server's data
-directory and database, the audit log's directory and files, and the bridge's key files obey.
-`packages/private-files` holds the functions that apply it, private or shared with a reading group,
-and the `PrivateFileError` they refuse with, which each caller words in its own error; the server
-and the bridge bundle it.
+directory and database, the audit log's directory and files, the bridge's key files, and an API
+key's file obey. `packages/private-files` holds the functions that apply it, private or shared with
+a reading group, and the `PrivateFileError` they refuse with, which each caller words in its own
+error; every published package bundles it.
 
 ## Database
 
@@ -2736,6 +2738,13 @@ the agent loads the tools, so they stay within that.
 [SECURITY.md](../SECURITY.md#the-agent-bridge) states what the bridge holds and sends: its key file,
 its tokens and where its requests may go.
 
+`packages/client` makes the bridge's requests: it holds the connections, their time limits, and the
+checks on what comes back, while the bridge holds the session's key and the tools. The client takes
+the request's credential as one function that gives the `Authorization` value for a method and URL,
+which for the bridge mints a token (`apps/bridge/src/session-credential.ts`). A failure of its own
+is a `ClientError`, which carries what kind of problem it is, the problem, and the fix, and leaves
+the sentence around them, and any release it names, to the program.
+
 ### Configuration
 
 `AGENTION_URL` is read through `canonicalOrigin`, and `AGENTION_CONNECT`, when set and not empty, as
@@ -2886,7 +2895,8 @@ reports the session's status; and the two file tools, `file_upload` and `file_ge
 - **The bridge's own problems.** A problem the bridge finds itself, such as its configuration, an
   unreachable server, missing names or a cancelled call, is an error result in plain text, worded
   for the agent: what to do, or, for what only the operator can fix, to tell them at the terminal
-  what to change and whether the session must restart. `apps/bridge/src/errors.ts` words those.
+  what to change and whether the session must restart. `apps/bridge/src/errors.ts` words those, the
+  client's included.
 - **Errors of a wait.** `message_wait` gives every error but `invalid_input` no sooner than its
   `wait_seconds` would have ended, counted from the call's start, so an agent that waits again at
   once does not call a server it cannot use in a tight loop.
@@ -2976,10 +2986,35 @@ in and every field it may leave out. Each tool also declares the result size to 
 
 The bridge's tests run the server from `apps/server` in process, over TLS with a certificate made at
 test time, and drive bridges through the MCP SDK's client, in memory or as a process over stdio
-(`apps/bridge/src/test-harness.ts`). The agent compatibility gate runs each released bridge's
-published bundle the same way against the server at HEAD, a release calling the agent API refused
-with the fix and nothing recorded, and one calling the general API driven through every tool
+(`apps/bridge/src/test-harness.ts`, over the server of `packages/client/src/test-server.ts`). The
+agent compatibility gate runs each released bridge's published bundle the same way against the
+server at HEAD, a release calling the agent API refused with the fix and nothing recorded, and one
+calling the general API driven through every tool
 ([CONTRIBUTING.md](../CONTRIBUTING.md#the-agent-api) "The agent API").
+
+## Command line client
+
+`apps/cli/` is a thin layer over `packages/client`: each command parses its arguments, makes its
+requests, and prints the answer. It keeps no state.
+[ADR 0025](adrs/0025-a-command-line-client-for-the-general-api.md) says why it is a package of its
+own, and [SECURITY.md](../SECURITY.md#the-command-line-client) what it holds, sends, and prints.
+
+- **Waiting** (`src/wait.ts`) long polls `GET /api/deliveries` until something is waiting or the
+  time runs out. Its first request asks for no wait, so a wrong address fails at once, and a server
+  that breaks a request after it is one lost. From then on a lost connection, a timeout, a 5xx
+  answer, or `rate_limited` (`isTransient` in `packages/client`) is tried again after a second, then
+  longer, up to 30, and once more as the time runs out. `--ack` is sent first and is tried again
+  from the start, since the server handed out what it acknowledges.
+- **Writes** are sent once. When one may have landed all the same (`mayHaveLanded`), or its answer
+  cannot be printed, the client prints the request id to repeat it with. A repeat that attaches
+  files uploads them again, which makes it another write to the server, refused as
+  `request_id_conflict`.
+- **Interrupted** by a signal, a command ends its requests, removes a file it had begun, and then
+  ends by that signal.
+- **Output** passes one function that escapes what a terminal would act on (`src/text.ts`), and a
+  message's text is indented, so no line of it passes for one of the client's own.
+
+Its tests run it against the same server in process as the bridge's, and as a process of its own.
 
 ## Web UI
 
@@ -4247,11 +4282,11 @@ new directory that it creates, so they cannot overwrite the committed plugins or
 
 ## Versions
 
-One version covers the server, the bridge and the plugins. A release sets it, in the same pull
-request, in the root and published `package.json` files, the lockfile, the plugin definition and
-every generated manifest, and in the bridge's package spec in every generated MCP declaration, so
-the generated outputs stay current without regeneration. A `v*` tag runs
-`.github/workflows/release.yml`, which publishes both packages through npm's trusted publishing, as
+One version covers the server, the bridge, the command line client, and the plugins. A release sets
+it, in the same pull request, in the root and published `package.json` files, the lockfile, the
+plugin definition and every generated manifest, and in the bridge's package spec in every generated
+MCP declaration, so the generated outputs stay current without regeneration. A `v*` tag runs
+`.github/workflows/release.yml`, which publishes every package through npm's trusted publishing, as
 [CONTRIBUTING.md](../CONTRIBUTING.md#releasing) describes.
 
 The server reports the version in its own `package.json`, which its bundle embeds

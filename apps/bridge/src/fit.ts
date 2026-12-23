@@ -1,5 +1,5 @@
 import type { ErrorBody } from "@wayfarerlabs/agention-api";
-import { AnswerTooLargeError } from "./errors.ts";
+import { AnswerTooLargeError } from "@wayfarerlabs/agention-client";
 
 // The most a tool's text may take, in bytes of UTF-8 JSON, so that every
 // agent host passes it to the model whole: Codex keeps about 48,000 bytes of

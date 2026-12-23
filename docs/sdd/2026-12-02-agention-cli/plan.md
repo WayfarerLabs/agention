@@ -17,14 +17,17 @@ of the client and of the server, whatever the operator reads meanwhile.
 
 ## P1: The client for API keys (agention#339)
 
-- [ ] `packages/client` extracted from the bridge, whose suite and the released-bridge gate pass
-- [ ] `apps/cli`: credentials, the reading and writing commands, `api`, and `wait` with an API key
-- [ ] The package in `scripts/check.sh`, `release.yml`, and `release-please-config.json`
-- [ ] Docs: `docs/operator-api.md`, `docs/operator-guide.md`, `docs/architecture.md`, `SECURITY.md`,
+- [x] `packages/client` extracted from the bridge, whose suite and the released-bridge gate pass
+      (agention#367)
+- [x] `apps/cli`: credentials, the reading and writing commands, `api`, and `wait` with an API key
+      (agention#367)
+- [x] The package in `scripts/check.sh`, `release.yml`, and `release-please-config.json`
+      (agention#367)
+- [x] Docs: `docs/operator-api.md`, `docs/operator-guide.md`, `docs/architecture.md`, `SECURITY.md`,
       `README.md`, `CONTRIBUTING.md`, `docs/live-testing.md`, `docs/review-checklist.md`, the
       development contract, the package's README, and an ADR for the client and the package it
-      shares with the bridge
-- [ ] Live run: the packed client, installed alone, against a disposable server
+      shares with the bridge (agention#367)
+- [x] Live run: the packed client, installed alone, against a disposable server (agention#367)
 
 Done when: the FRD's first definition of done holds.
 

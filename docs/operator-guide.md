@@ -958,7 +958,9 @@ or archive meanwhile, and what it handled stays unread for you
 A message a program writes with a key is yours, and the web UI, programs reading the general API and
 your agents can tell it from one you typed: the web UI says **by program** beside your name. Your
 agents take it as yours, written by your program, with the same weight as one you typed.
-[The general API](operator-api.md) says how a program calls it, and where its reference is.
+[The general API](operator-api.md) says how a program calls it, and where its reference is. From a
+script or a terminal, use [the command line client](operator-api.md#the-command-line-client),
+`agention-cli`.
 
 ## Audit log
 
@@ -1476,8 +1478,9 @@ recorded. An agent never reads it.
 
 ## Upgrading
 
-One version covers the server, the bridge and the plugins. Upgrade the server first, then the
-plugins.
+One version covers the server, the bridge, the plugins, and the
+[command line client](operator-api.md#the-command-line-client). Upgrade the server first, then the
+others.
 
 [Back up](#backing-up) before upgrading the server. It migrates its database forward when it starts,
 and refuses a database a newer release wrote, so going back means installing the earlier release and
@@ -1731,4 +1734,5 @@ registered.
 | `agention audit forget-sink` | Removes an audit sink's place, so retention no longer waits for it     |
 | `agention audit skip-event`  | Moves a paused OTLP sink past the one event its destination refused    |
 
-Every command takes `--help`.
+Every command takes `--help`. `agention-cli`, the client your programs call Agention with, is
+[a package of its own](operator-api.md#the-command-line-client).

@@ -30,8 +30,8 @@ import {
 import { type FileHandle, open } from "node:fs/promises";
 import path from "node:path";
 import { z } from "zod";
-import type { Downloaded } from "./general-api.ts";
-import { ApiFailure, BridgeError, detailOf, settingProblem } from "./errors.ts";
+import { ApiFailure, ClientError, detailOf, type Downloaded } from "@wayfarerlabs/agention-client";
+import { BridgeError, settingProblem } from "./errors.ts";
 import { keyDirectory } from "./key-file.ts";
 import { type Connected, type DefineTool, type InSession, WithContent } from "./tools.ts";
 
@@ -132,8 +132,8 @@ export function registerFileTools(
       const file = await openForUpload(input.path);
       try {
         const { size } = await checkForUpload(file, input.path, home);
-        const { api, key, sessionPath } = await inSession(signal);
-        const result = (await api.upload(key, {
+        const { api, credential, sessionPath } = await inSession(signal);
+        const result = (await api.upload(credential, {
           path: `${sessionPath}/uploads`,
           query: { name },
           file,
@@ -164,11 +164,11 @@ export function registerFileTools(
     fileGetInput,
     async (input, signal) => {
       const { home } = connected();
-      const { api, key } = await inSession(signal);
+      const { api, credential } = await inSession(signal);
       const thread = `/t/${input.thread_id}`;
       // The message's list of files gives the file's reference, which names
       // what is fetched and the file it is written to.
-      const page = await api.request(key, {
+      const page = await api.request(credential, {
         method: "GET",
         path: thread,
         query: { after: input.seq - 1, limit: 1 },
@@ -186,7 +186,7 @@ export function registerFileTools(
       let fetched: string;
       try {
         downloaded = await api.download(
-          key,
+          credential,
           {
             path: `${thread}/messages/${input.seq}/files/${encodeURIComponent(carried.name)}`,
             query: { file: carried.file },
@@ -203,7 +203,7 @@ export function registerFileTools(
       } catch (error) {
         into.destroy();
         rmSync(part, { force: true });
-        if (error instanceof ApiFailure || error instanceof BridgeError) {
+        if (error instanceof ApiFailure || error instanceof ClientError) {
           throw error;
         }
         throw new BridgeError(

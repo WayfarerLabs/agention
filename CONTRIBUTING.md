@@ -38,15 +38,17 @@ Every component is an npm workspace, listed in the root `package.json`, and one 
 `package-lock.json` locks them all. The root `package.json` also holds the repository's own tools:
 TypeScript, Vitest, esbuild, Prettier, markdownlint-cli2 and cspell.
 
-| Workspace                | Package                                          | What it is                                            |
-| ------------------------ | ------------------------------------------------ | ----------------------------------------------------- |
-| `packages/api`           | `@wayfarerlabs/agention-api` (private)           | The API contract: request and response schemas        |
-| `packages/build`         | `@wayfarerlabs/agention-build` (private)         | The bundle build the published packages use           |
-| `packages/private-files` | `@wayfarerlabs/agention-private-files` (private) | The private-file rule the server and the bridge share |
-| `apps/server`            | `@wayfarerlabs/agention`                         | The server and the `agention` operator CLI            |
-| `apps/bridge`            | `@wayfarerlabs/agention-mcp`                     | The agent bridge, the `agention-mcp` command          |
-| `apps/web`               | `@wayfarerlabs/agention-web` (private)           | The React web UI, built with Vite                     |
-| `apps/agent-plugin`      | `@wayfarerlabs/agention-agent-plugin` (private)  | The canonical plugin definition and its generator     |
+| Workspace                | Package                                          | What it is                                                                      |
+| ------------------------ | ------------------------------------------------ | ------------------------------------------------------------------------------- |
+| `packages/api`           | `@wayfarerlabs/agention-api` (private)           | The API contract: request and response schemas                                  |
+| `packages/build`         | `@wayfarerlabs/agention-build` (private)         | The bundle build the published packages use                                     |
+| `packages/client`        | `@wayfarerlabs/agention-client` (private)        | The general API's client, which the bridge and the command line client bundle   |
+| `packages/private-files` | `@wayfarerlabs/agention-private-files` (private) | The private-file rule the server, the bridge, and the command line client share |
+| `apps/server`            | `@wayfarerlabs/agention`                         | The server and the `agention` operator CLI                                      |
+| `apps/bridge`            | `@wayfarerlabs/agention-mcp`                     | The agent bridge, the `agention-mcp` command                                    |
+| `apps/cli`               | `@wayfarerlabs/agention-cli`                     | The command line client, the `agention-cli` command                             |
+| `apps/web`               | `@wayfarerlabs/agention-web` (private)           | The React web UI, built with Vite                                               |
+| `apps/agent-plugin`      | `@wayfarerlabs/agention-agent-plugin` (private)  | The canonical plugin definition and its generator                               |
 
 `@wayfarerlabs/agention-api` has no build step: its `exports` point at its TypeScript source, so a
 workspace that imports it type-checks against the contract itself, and a change to the contract
@@ -71,13 +73,14 @@ The base configuration is strict, including `noUncheckedIndexedAccess` and
 
 ## Building
 
-The server and the bridge each build into a single-file esbuild bundle, which is what their npm
-packages contain, through `packages/build`. The server's build first builds the web UI, with Vite
-and then, through `packages/build`, the diagram frame's script and the service worker's, and copies
-it into `apps/server/web/`, which the server package ships and serves. Beside each bundle the build
-writes `THIRD-PARTY-NOTICES.txt`, the license of every npm package the bundle includes and, for the
-server, of every package in the web UI's build and of the Material Symbols its icons copy. Each
-bundle also includes its package's `package.json`, so it reports the version it was built at:
+The server, the bridge, and the command line client each build into a single-file esbuild bundle,
+which is what their npm packages contain, through `packages/build`. The server's build first builds
+the web UI, with Vite and then, through `packages/build`, the diagram frame's script and the service
+worker's, and copies it into `apps/server/web/`, which the server package ships and serves. Beside
+each bundle the build writes `THIRD-PARTY-NOTICES.txt`, the license of every npm package the bundle
+includes and, for the server, of every package in the web UI's build and of the Material Symbols its
+icons copy. Each bundle also includes its package's `package.json`, so it reports the version it was
+built at:
 
 ```bash
 npm run -w apps/server build      # apps/web/dist/, apps/server/web/, apps/server/dist/agention.js
@@ -85,6 +88,9 @@ node apps/server/dist/agention.js version
 
 npm run -w apps/bridge build      # apps/bridge/dist/agention-mcp.js
 node apps/bridge/dist/agention-mcp.js --version
+
+npm run -w apps/cli build         # apps/cli/dist/agention-cli.js
+node apps/cli/dist/agention-cli.js --version
 
 npm run -w apps/web build         # apps/web/dist/ alone
 ```
@@ -118,7 +124,7 @@ scripts/check.sh --packages DIR   # only the install and the build, keeping the 
   provenance checked, is refused with the fix if it calls the agent API, recording only its version
   once its key is approved, or drives every tool it has against the server at HEAD if it calls the
   general API (`scripts/check-agent-compatibility.sh`)
-- **Build**: Both bundles, the server's with the web UI; each package, installed from its tarball,
+- **Build**: Every bundle, the server's with the web UI; each package, installed from its tarball,
   runs and prints its version, and the server serves its web UI and begins a passkey sign-in
 - **Browser**: The web UI, served by the built server over TLS, in Chromium with virtual passkey
   authenticators: the server's name, the web app manifest as Chromium reads it and its icons,
@@ -224,11 +230,12 @@ npm run -w apps/server typecheck   # tsc --noEmit, for any workspace
 npm run -w apps/web test:browser   # the browser tests, against the server's last build
 ```
 
-The server's and the bridge's tests each run in a `TMPDIR` of their own, and the run fails if they
-leave anything in it (`apps/server/src/test-tmpdir.ts`). A server test takes a temporary directory
-from `testDirectory` (`apps/server/src/test-directory.ts`), which removes it once the test finishes,
-pass or fail, and a test that makes a store or server fixture closes it in `afterEach`, as a bridge
-test closes its `BridgeHarness`. A run that is killed, or a watch session until it exits, leaves its
+The tests of the server, `packages/client`, the bridge, and the command line client each run in a
+`TMPDIR` of their own, and the run fails if they leave anything in it
+(`apps/server/src/test-tmpdir.ts`). A server test takes a temporary directory from `testDirectory`
+(`apps/server/src/test-directory.ts`), which removes it once the test finishes, pass or fail, and a
+test that makes a store or server fixture closes it in `afterEach`, as a bridge test closes its
+`BridgeHarness`. A run that is killed, or a watch session until it exits, leaves its
 `agention-tests-*` directory in the outer `TMPDIR`.
 
 A store or server fixture's database is a copy of one that each test file's process migrates once
@@ -520,13 +527,13 @@ Agention is pre-1.0. Releases start at 0.1.0; until 1.0.0, `feat` and breaking c
 minor version and `fix` bumps the patch version, so no change bumps the major version on its own. A
 maintainer cuts 1.0.0 deliberately, with a `Release-As: 1.0.0` footer on a commit to `main`.
 
-One version covers the server, the bridge and the plugins. The release pull request writes it
-everywhere it appears (the root and published `package.json` files, the lockfile, the plugin
-definition and generated plugins, including the bridge's package spec, and the operator guide's
-pinned commands), so never change a version by hand. In `docs/operator-guide.md` it rewrites the
-first version on each line between a `x-release-please-start-version` comment and the next
-`x-release-please-end`, so a pinned example goes in a code block or a link definition inside such a
-pair, one version to a line, and never in wrapped prose, which a longer version would rewrap.
+One version covers the server, the bridge, the command line client, and the plugins. The release
+pull request writes it everywhere it appears (the root and published `package.json` files, the
+lockfile, the plugin definition and generated plugins, including the bridge's package spec, and the
+operator guide's pinned commands), so never change a version by hand. In `docs/operator-guide.md` it
+rewrites the first version on each line between a `x-release-please-start-version` comment and the
+next `x-release-please-end`, so a pinned example goes in a code block or a link definition inside
+such a pair, one version to a line, and never in wrapped prose, which a longer version would rewrap.
 
 A pull request should:
 
@@ -549,32 +556,35 @@ Maintainers release from `main`, and only CI publishes:
 2. Merging the release pull request tags its commit `vX.Y.Z` and publishes the GitHub release. That
    merge is a release's human approval; CI publishes with no further step.
 3. The tag starts [`release.yml`](.github/workflows/release.yml). Its build job refuses a tag that
-   is not the version of both packages and of the plugin definition, runs
+   is not the version of every package and of the plugin definition, runs
    `scripts/check.sh --packages DIR`, and uploads the tarballs it checked and kept in `DIR` as the
    run's artifact. Its publish job, the only one that can publish, runs no repository code: it
-   publishes those tarballs, `@wayfarerlabs/agention-mcp` first and then `@wayfarerlabs/agention`,
-   through npm's trusted publishing, with provenance and no token. A version already on npm is
-   skipped, so a run that failed part way finishes with **Re-run failed jobs**, which reuses the
-   build's artifact while the repository keeps it, 90 days by default. **Re-run all jobs** would
-   upload the artifact again, which collides with the one the first build uploaded.
+   publishes those tarballs, `@wayfarerlabs/agention-cli` first, then `@wayfarerlabs/agention-mcp`,
+   and then `@wayfarerlabs/agention`, through npm's trusted publishing, with provenance and no
+   token. A version already on npm is skipped, so a run that failed part way finishes with **Re-run
+   failed jobs**, which reuses the build's artifact while the repository keeps it, 90 days by
+   default. **Re-run all jobs** would upload the artifact again, which collides with the one the
+   first build uploaded.
 4. The committed plugins already pin the new bridge, since the release pull request updated them
    with everything else. Until the release workflow has published it, a plugin installed from `main`
    names a bridge version npm does not have yet, so fix a failed release promptly.
 
 ### Checking a release
 
-Run these outside a checkout of this repository, where the last would run the workspace's bridge
-instead of the published one.
+Run these outside a checkout of this repository, where the last two would run the workspace's
+commands instead of the published ones.
 
 ```bash
 npm view @wayfarerlabs/agention@X.Y.Z dist.attestations.provenance.predicateType
 npm view @wayfarerlabs/agention-mcp@X.Y.Z dist.attestations.provenance.predicateType
+npm view @wayfarerlabs/agention-cli@X.Y.Z dist.attestations.provenance.predicateType
 npx -y @wayfarerlabs/agention-mcp@X.Y.Z --version
+npx -y @wayfarerlabs/agention-cli@X.Y.Z --version
 ```
 
 Each package's provenance names `https://slsa.dev/provenance/v1`, and its version's page on
-npmjs.com shows the provenance, with the commit and the workflow run that built it. The bridge
-prints `agention-mcp X.Y.Z`.
+npmjs.com shows the provenance, with the commit and the workflow run that built it. The commands
+print `agention-mcp X.Y.Z` and `agention-cli X.Y.Z`.
 
 ### One-time setup
 
@@ -627,16 +637,17 @@ first publishes it, and disallow tokens once that release is out.
 A package's placeholder is version `0.0.0-placeholder`, never `0.0.0`, which the committed plugins
 pin before the first release. It holds only a `package.json`. Signed in to npm (`npm login`) as a
 member of the `@wayfarerlabs` organization who may publish, run this once for each package, with
-`name` set to the package's name:
+`name` set to the package's name and `first` to the version of its first release:
 
 ```bash
-name=@wayfarerlabs/agention   # then @wayfarerlabs/agention-mcp
+name=@wayfarerlabs/agention   # then @wayfarerlabs/agention-mcp and @wayfarerlabs/agention-cli
+first=0.1.0                   # the next release, for a package added later
 dir="$(mktemp -d)"
 cat >"$dir/package.json" <<EOF
 {
   "name": "$name",
   "version": "0.0.0-placeholder",
-  "description": "Reserves this name for Agention, whose releases start at 0.1.0.",
+  "description": "Reserves this name for Agention. Its first release is $first.",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -646,15 +657,15 @@ cat >"$dir/package.json" <<EOF
 EOF
 npm publish "$dir" --tag placeholder --access public --dry-run
 npm publish "$dir" --tag placeholder --access public
-npm deprecate "$name@0.0.0-placeholder" "This version only reserves the name. Install 0.1.0 or later."
+npm deprecate "$name@0.0.0-placeholder" "This version only reserves the name. Install $first or later."
 npm view "$name" dist-tags
 rm -r "$dir"
 ```
 
 The dry run shows what will be published. npm publishes a prerelease version only under a tag named
-with `--tag`. A new package's first version takes `latest` as well, so until 0.1.0 is published,
-`latest` names the deprecated placeholder, which installs no command; 0.1.0 then takes `latest`, as
-every release does.
+with `--tag`. A new package's first version takes `latest` as well, so until its first release is
+published, `latest` names the deprecated placeholder, which installs no command; that release then
+takes `latest`, as every release does.
 
 ## Architecture decision records
 

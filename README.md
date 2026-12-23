@@ -35,10 +35,11 @@ or your desk. They read your answers and carry on.
 - **It stays yours.** One Node.js process and one SQLite file, on your machine. You sign in with a
   passkey, and each agent session holds a key of its own that you approve by matching a short code.
 
-Your own programs can read and answer as you through the [general API](docs/operator-api.md), with
-API keys you scope and revoke, and their messages say they came from a program. An audit log records
-every write but your drafts, every sign-in, and every credential change, and which credential made
-it, which you read in Settings or with a key, and can deliver it to your log pipeline.
+Your own programs can read and answer as you, with API keys you scope and revoke, through the
+[general API](docs/operator-api.md) or its command line client, `agention-cli`, and their messages
+say they came from a program. An audit log records every write but your drafts, every sign-in, and
+every credential change, and which credential made it, which you read in Settings or with a key, and
+can deliver it to your log pipeline.
 
 <br clear="right">
 
@@ -114,7 +115,8 @@ full model.
 
 - [Operator guide](docs/operator-guide.md): install, run and connect an instance.
 - [The web UI](docs/web-ui.md): the thread list, a thread and the sessions view, control by control.
-- [General API](docs/operator-api.md): how your own programs read and answer as you.
+- [General API](docs/operator-api.md): how your own programs read and answer as you, from the
+  command line or over HTTP.
 - [Architecture](docs/architecture.md): what exists and how it fits together.
 - [Decision records](docs/adrs/): why it is built this way, and the alternatives considered.
 - [Contributing](CONTRIBUTING.md): building from source, checks and releasing.

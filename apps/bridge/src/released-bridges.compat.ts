@@ -135,9 +135,13 @@ function stated(harness: BridgeHarness): number | null | undefined {
 // API version it states, none reading as 1, and nothing else, so the sessions
 // view marks its bridge too old.
 async function recordsItsVersion(harness: BridgeHarness, bridge: TestBridge): Promise<void> {
-  const { api, key } = harness.asAgent();
-  await api.request(key, { method: "POST", path: "/registrations", body: { agent, session } });
-  await harness.approve(key.publicKey);
+  const { api, credential } = harness.asAgent();
+  await api.request(credential, {
+    method: "POST",
+    path: "/registrations",
+    body: { agent, session },
+  });
+  await harness.approve(harness.keyOnDisk());
   const approved = recorded(harness);
   const sent: string[] = [];
   harness.beforeRequest = (request) => {
@@ -558,8 +562,8 @@ async function testMessages(
     expect(scheduled).toMatchObject({ thread_id: expect.any(Number) });
     thread = scheduled.thread_id as number;
   } else {
-    const { api, key } = harness.asAgent();
-    const scheduled = (await api.request(key, {
+    const { api, credential } = harness.asAgent();
+    const scheduled = (await api.request(credential, {
       method: "POST",
       path: `/s/${agent}/${session}/tests`,
       body: { delay_seconds: 0, text: "Testing." },

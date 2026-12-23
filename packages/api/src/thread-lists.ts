@@ -641,7 +641,7 @@ export type DeliveriesQuery = z.infer<typeof deliveriesQuery>;
 // The most bytes of messages, as JSON, one answer holds past the first, which
 // it holds whatever its size. No message the API takes reaches it, so an
 // answer, its threads' summaries included, stays well under the 32 MiB a
-// client reads (maxAnswerBytes in the bridge).
+// client reads (maxAnswerBytes in packages/client).
 export const maxDeliveredBytes = 1024 * 1024;
 
 export const deliveriesResult = z.object({

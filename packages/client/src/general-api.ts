@@ -5,8 +5,6 @@ import {
   generalApiVersion,
   maxFileBytes,
 } from "@wayfarerlabs/agention-api";
-import { SignJWT } from "jose";
-import packageJson from "../package.json" with { type: "json" };
 import type { FileHandle } from "node:fs/promises";
 import type { ClientRequest, IncomingMessage, OutgoingHttpHeaders } from "node:http";
 import { Agent, request as httpsRequest, type RequestOptions } from "node:https";
@@ -14,21 +12,8 @@ import { type Duplex, type Readable, Transform, type Writable } from "node:strea
 import { pipeline } from "node:stream/promises";
 import type { TLSSocket } from "node:tls";
 import { type ConnectAddress, formatAddress } from "./connect-address.ts";
-import {
-  AnswerTooLargeError,
-  ApiFailure,
-  BridgeError,
-  detailOf,
-  operatorProblem,
-  settingProblem,
-} from "./errors.ts";
-import type { SessionKey } from "./key-file.ts";
-
-// How long a token the bridge mints stays valid. The server accepts a token
-// until it expires and refuses one expiring more than five minutes ahead of
-// its clock, so the agent machine's clock may be up to 120 seconds behind the
-// server's or 180 seconds ahead.
-export const tokenLifetimeSeconds = 120;
+import { AnswerTooLargeError, ApiFailure, ClientError, detailOf } from "./errors.ts";
+import type { ServerSettings } from "./server-settings.ts";
 
 // How long the server has to answer, beyond any time the request asks it to
 // wait.
@@ -38,20 +23,20 @@ export const answerTimeout = 30_000;
 export const connectTimeout = 10_000;
 
 // How long a file's bytes may stop moving, sent or received, before the
-// bridge gives up on the transfer. A file's transfer has no total deadline,
+// client gives up on the transfer. A file's transfer has no total deadline,
 // so a large file on a slow link finishes.
 export const transferIdle = 30_000;
 
-// The slowest rate, in bytes a second, at which the bytes of an upload the
-// bridge has written are taken to reach the server. Writing ends once the
+// The slowest rate, in bytes a second, at which the bytes of an upload
+// already written are taken to reach the server. Writing ends once the
 // local socket's buffers and those on the way, a proxy's or a tunnel's, have
 // taken the bytes, which may be megabytes the server has still to receive.
 // So an upload's answer has answerTimeout and the file's size at this rate.
 export const uploadDrainFloor = 64 * 1024;
 
-// The most bytes one non-file HTTP answer may take, bounding bridge memory if
+// The most bytes one non-file HTTP answer may take, bounding memory if
 // AGENTION_URL points elsewhere or a large multi-message page exceeds it;
-// paginated reads (answerThatFits) retry with a smaller page size when hit.
+// paginated reads can retry with a smaller page size when hit.
 export const maxAnswerBytes = 32 * 1024 * 1024;
 
 // uploadAnswerTimeout is how long an upload's answer has to arrive once its
@@ -60,30 +45,16 @@ function uploadAnswerTimeout(size: number): number {
   return answerTimeout + Math.ceil((size / uploadDrainFloor) * 1000);
 }
 
-// requestToken mints the token for one request: a compact JWS signed with
-// the session's key, naming the key, made for the general API at the server's
-// origin and for this request alone, its method as htm and its URL without
-// the query as htu, the path exactly as the request sends it, for two
-// minutes.
-export async function requestToken(
-  key: SessionKey,
-  origin: string,
-  method: string,
-  url: URL,
-  now: number,
-): Promise<string> {
-  return new SignJWT({ htm: method, htu: `${origin}${url.pathname}` })
-    .setProtectedHeader({ alg: "EdDSA", kid: key.publicKey })
-    .setAudience(`${origin}/api/`)
-    .setExpirationTime(Math.floor(now / 1000) + tokenLifetimeSeconds)
-    .sign(key.privateKey);
-}
+// A Credential gives the Authorization header's value for one request, by its
+// method and its URL as sent, whichever kind of credential is behind it.
+export type Credential = (request: { method: string; url: URL }) => string | Promise<string>;
 
 export interface ApiRequest {
   method: "GET" | "POST";
   // The path below /api.
   path: string;
-  query?: Record<string, string | number | boolean | undefined>;
+  // A list repeats the parameter, once for each value.
+  query?: Record<string, string | number | boolean | readonly string[] | undefined>;
   body?: unknown;
   // How long the server may wait before answering, in milliseconds.
   wait?: number;
@@ -113,7 +84,7 @@ export interface DownloadRequest {
 }
 
 // A successful answer in Agention's JSON: its body, and the general API
-// version the server stated on it, at least the bridge's own.
+// version the server stated on it, at least the client's own.
 export interface Answered {
   body: unknown;
   serverVersion: bigint;
@@ -125,53 +96,43 @@ export interface Downloaded {
   servedType: string;
 }
 
-export interface GeneralApiOptions {
-  // The server's canonical origin.
-  origin: string;
-  // Where the bridge opens its connections when that is not the origin's own
-  // host and port, as AGENTION_CONNECT sets it, such as a tunnel's port.
-  connectAddress?: ConnectAddress | undefined;
-  clock: () => number;
-}
-
-// GeneralApi makes requests on the server's general API, each signed by a
-// token minted for it and stating the general API version the bridge speaks.
+// GeneralApi makes requests on the server's general API, each carrying
+// the credential given for it and stating the general API version this release
+// speaks.
 // Requests go only to the origin: a redirect is answered as an error, never
-// followed, and nothing the bridge writes includes a token. Every body states
+// followed, and no error includes the credential. Every body states
 // its length, so Node never sends one chunked: a JSON body is sent whole, as
 // a string, and a file's bytes stream with the length its upload declares.
 export class GeneralApi {
   readonly origin: string;
   readonly #connectAddress: ConnectAddress | undefined;
   readonly #agent: OriginAgent;
-  readonly #clock: () => number;
 
-  constructor(options: GeneralApiOptions) {
-    this.origin = options.origin;
-    this.#connectAddress = options.connectAddress;
-    const { hostname, port } = new URL(options.origin);
+  constructor(settings: ServerSettings) {
+    this.origin = settings.origin;
+    this.#connectAddress = settings.connectAddress;
+    const { hostname, port } = new URL(settings.origin);
     this.#agent = new OriginAgent(
       hostname,
-      options.connectAddress ?? { host: hostname, port: Number(port || 443) },
+      settings.connectAddress ?? { host: hostname, port: Number(port || 443) },
     );
-    this.#clock = options.clock;
   }
 
   // request returns the body of a successful answer, failing as answered
   // does.
-  async request(key: SessionKey, request: ApiRequest): Promise<unknown> {
-    return (await this.answered(key, request)).body;
+  async request(credential: Credential, request: ApiRequest): Promise<unknown> {
+    return (await this.answered(credential, request)).body;
   }
 
   // answered returns a successful answer's body and the version its server
   // stated. It throws ApiFailure for an answer in the API's error shape, and
-  // BridgeError when the server cannot be reached, is older than the bridge or
+  // ClientError when the server cannot be reached, is older than the client or
   // answers with something else.
-  async answered(key: SessionKey, request: ApiRequest): Promise<Answered> {
+  async answered(credential: Credential, request: ApiRequest): Promise<Answered> {
     const url = this.#url(request.path, request.query);
     const sent = request.body === undefined ? undefined : JSON.stringify(request.body);
     const headers = await this.#headers(
-      key,
+      credential,
       request.method,
       url,
       sent === undefined ? {} : { "content-type": "application/json" },
@@ -188,7 +149,7 @@ export class GeneralApi {
         (response) => this.#answerOf(response),
       );
     } catch (error) {
-      if (error instanceof BridgeError) {
+      if (error instanceof ClientError) {
         throw error;
       }
       throw this.#unreachable(error, request.signal, watchdog.expired);
@@ -201,9 +162,9 @@ export class GeneralApi {
   // upload sends a file's bytes and returns the body of a successful answer,
   // failing as request does. The bytes stream under the transfer's idle
   // limit, and its answer then has uploadAnswerTimeout to arrive.
-  async upload(key: SessionKey, upload: UploadRequest): Promise<unknown> {
+  async upload(credential: Credential, upload: UploadRequest): Promise<unknown> {
     const url = this.#url(upload.path, upload.query);
-    const headers = await this.#headers(key, "POST", url, {
+    const headers = await this.#headers(credential, "POST", url, {
       "content-type": upload.type,
       "content-length": String(upload.size),
     });
@@ -262,18 +223,20 @@ export class GeneralApi {
       );
     } catch (error) {
       if (changed) {
-        throw new BridgeError(
-          "The file changed while it was read, so nothing was uploaded; call file_upload again " +
-            "once it stops changing.",
+        throw new ClientError(
+          "retry",
+          "The file changed while it was read, so nothing was uploaded",
+          "upload it again once it stops changing",
         );
       }
-      if (error instanceof BridgeError) {
+      if (error instanceof ClientError) {
         throw error;
       }
       if (readFailure !== undefined) {
-        throw new BridgeError(
-          `The file could not be read (${detailOf(readFailure)}); check that it is still ` +
-            "readable and try again.",
+        throw new ClientError(
+          "retry",
+          `The file could not be read (${detailOf(readFailure)})`,
+          "check that it is still readable and try again",
         );
       }
       throw this.#unreachable(error, upload.signal, watchdog.expired);
@@ -288,9 +251,13 @@ export class GeneralApi {
   // download writes the bytes of a successful answer into a stream and
   // returns their size and served type, failing as request does. The bytes
   // stream under the transfer's idle limit.
-  async download(key: SessionKey, request: DownloadRequest, into: Writable): Promise<Downloaded> {
+  async download(
+    credential: Credential,
+    request: DownloadRequest,
+    into: Writable,
+  ): Promise<Downloaded> {
     const url = this.#url(request.path, request.query);
-    const headers = await this.#headers(key, "GET", url, { accept: "*/*" });
+    const headers = await this.#headers(credential, "GET", url, { accept: "*/*" });
     const watchdog = new Watchdog();
     const signals = [watchdog.signal, ...(request.signal === undefined ? [] : [request.signal])];
     let receiving = false;
@@ -323,12 +290,14 @@ export class GeneralApi {
       const statedBytes = stated !== undefined && /^\d+$/.test(stated) ? Number(stated) : undefined;
       if (statedBytes === undefined || statedBytes > maxFileBytes) {
         response.destroy();
-        throw operatorProblem(
+        throw new ClientError(
+          "server",
           `The server at ${this.origin} answered with a file ` +
             `${statedBytes === undefined ? "without stating a valid length" : "larger than a file may be"}, ` +
             "which an Agention server never does",
           "check that AGENTION_URL is the Agention server's origin and that nothing on the way " +
-            `changes its answers, ${restartAfterURL}`,
+            "changes its answers",
+          { setting: "AGENTION_URL" },
         );
       }
       receiving = true;
@@ -355,15 +324,17 @@ export class GeneralApi {
         receive,
       );
     } catch (error) {
-      if (error instanceof BridgeError || writeFailure !== undefined) {
+      if (error instanceof ClientError || writeFailure !== undefined) {
         throw writeFailure ?? error;
       }
       const cancelled = request.signal?.aborted === true;
       if (receiving && watchdog.expired === undefined && !cancelled) {
-        throw new BridgeError(
+        throw new ClientError(
+          "retry",
           `The file stopped arriving from the Agention server at ${this.origin} before it ` +
-            `finished (${detailOf(error)}); try again, and tell the operator at your terminal ` +
-            "if it keeps happening.",
+            `finished (${detailOf(error)})`,
+          "try again",
+          { transient: true },
         );
       }
       throw this.#unreachable(error, request.signal, watchdog.expired);
@@ -380,25 +351,26 @@ export class GeneralApi {
   #url(path: string, query: ApiRequest["query"]): URL {
     const url = new URL(`/api${path}`, this.origin);
     for (const [name, value] of Object.entries(query ?? {})) {
-      if (value !== undefined) {
-        url.searchParams.set(name, String(value));
+      for (const each of Array.isArray(value) ? value : [value]) {
+        if (each !== undefined) {
+          url.searchParams.append(name, String(each));
+        }
       }
     }
     return url;
   }
 
-  // headers are a request's headers: a token minted for it, the general API
-  // version, and those given.
+  // headers are a request's headers: its credential, the general API version,
+  // and those given.
   async #headers(
-    key: SessionKey,
+    credential: Credential,
     method: string,
     url: URL,
     given: OutgoingHttpHeaders,
   ): Promise<OutgoingHttpHeaders> {
-    const token = await requestToken(key, this.origin, method, url, this.#clock());
     return {
       accept: "application/json",
-      authorization: `Bearer ${token}`,
+      authorization: await credential({ method, url }),
       [generalApiHeader]: String(generalApi.version),
       ...given,
     };
@@ -417,51 +389,54 @@ export class GeneralApi {
   // failure throws what an answer that is not a success means.
   #failure({ status, version }: Answer, body: unknown): never {
     if (status >= 300 && status < 400) {
-      throw settingProblem(
-        `The server at ${this.origin} redirected the bridge's request, and the bridge sends its ` +
-          "requests to that origin alone",
+      throw new ClientError(
+        "setting",
+        `The server at ${this.origin} redirected the request, and requests go to that origin alone`,
         "set AGENTION_URL to the Agention server's own origin",
       );
     }
     if (isErrorBody(body)) {
-      this.#requireVersion(version);
-      throw new ApiFailure(body);
+      this.#requireVersion(version, status < 500);
+      throw new ApiFailure(body, status);
     }
     // Agention answers its own failures in its JSON, so a server error
     // without it comes from a proxy, such as tailscale serve while the server
     // behind it is stopped, or one AGENTION_URL names by mistake.
     if (status >= 500) {
-      throw operatorProblem(
+      throw new ClientError(
+        "server",
         `The server at ${this.origin} answered ${status} without Agention's JSON, as a proxy ` +
           "does when the server behind it is not running",
-        `check that the Agention server is running and that AGENTION_URL is its origin, ` +
-          restartAfterURL,
+        "check that the Agention server is running and that AGENTION_URL is its origin",
+        { setting: "AGENTION_URL", transient: true },
       );
     }
-    throw settingProblem(
+    throw new ClientError(
+      "setting",
       `The server at ${this.origin} answered ${status} with something other than Agention's JSON`,
       "set AGENTION_URL to the Agention server's origin",
     );
   }
 
   // requireVersion refuses an answer in Agention's JSON from a server that
-  // states an older general API version than the bridge's, or none, as every
+  // states an older general API version than the client's, or none, as every
   // server from before the general API does, before anything uses the answer:
-  // such a server does not serve what the bridge asks for, or ignores what it
-  // does not know of a request, so a field the bridge sent could go missing
+  // such a server does not serve what the client asks for, or ignores what it
+  // does not know of a request, so a field the client sent could go missing
   // without a word. A newer server's answers are used: it serves this
-  // bridge's version, or refuses it in words of its own. It returns the
-  // version accepted.
-  #requireVersion(version: string | undefined): bigint {
+  // client's version, or refuses it in words of its own. It returns the
+  // version accepted. refused says that the server refused the request.
+  #requireVersion(version: string | undefined, refused = false): bigint {
     const stated = generalApiVersion.safeParse(version);
     if (stated.success && stated.data >= generalApi.version) {
       return stated.data;
     }
-    throw operatorProblem(
-      `The Agention server at ${this.origin} is older than this bridge, ` +
-        `${packageJson.version}, and does not serve its version of the general API`,
-      `upgrade the server to ${packageJson.version} or later, or pin the Agention plugin to ` +
-        "the server's release and restart this session, resuming it to keep this conversation",
+    throw new ClientError(
+      "server_older",
+      `The Agention server at ${this.origin} does not serve the version of the general API that ` +
+        "this program speaks",
+      "",
+      { notActedOn: refused },
     );
   }
 
@@ -496,38 +471,44 @@ export class GeneralApi {
     error: unknown,
     cancel: AbortSignal | undefined,
     expired: Limit | undefined,
-  ): BridgeError {
+  ): ClientError {
     const timedOut =
       expired === "answer" || (cancel?.reason as Error | undefined)?.name === "TimeoutError";
     if (cancel?.aborted && !timedOut) {
-      return new BridgeError(
-        "The tool call was cancelled; call the tool again if you still need it.",
-      );
+      return new ClientError("cancelled", "The call was cancelled", "");
     }
     if (expired === "stalled") {
-      return new BridgeError(
-        `The transfer stalled for ${transferIdle / 1000} seconds; try again, and tell the ` +
-          "operator at your terminal if it keeps happening.",
+      return new ClientError(
+        "retry",
+        `The transfer stalled for ${transferIdle / 1000} seconds`,
+        "try again",
+        { transient: true },
       );
     }
     if (timedOut) {
-      return new BridgeError(
-        `Try again later, since the Agention server at ${this.origin} did not answer in time, ` +
-          "and tell the operator at your terminal if it keeps happening.",
+      return new ClientError(
+        "retry",
+        `The Agention server at ${this.origin} did not answer in time`,
+        "try again later",
+        { transient: true },
       );
     }
     const failure = error as { message?: unknown };
     const detail = detailOf(error);
-    // Where the bridge connects, when AGENTION_CONNECT sets it.
+    const transient = connectionFailures.has(detail);
+    const notActedOn = neverSent.has(detail);
+    // Where the connection was to open, when AGENTION_CONNECT sets it.
     const through =
       this.#connectAddress === undefined
         ? ""
         : ` through ${formatAddress(this.#connectAddress)}, the address in AGENTION_CONNECT`;
     if (untrustedCertificate.has(detail)) {
-      return settingProblem(
+      return new ClientError(
+        "setting",
         `Node does not trust the certificate of the Agention server at ${this.origin}` +
           `${through} (${detail})`,
         "set NODE_EXTRA_CA_CERTS to a file with the certificate of the authority that issued it",
+        { notActedOn: true },
       );
     }
     if (this.#connectAddress !== undefined) {
@@ -537,36 +518,42 @@ export class GeneralApi {
       // the server's own port behind a proxy that holds its certificate.
       if (/wrong version number/.test(String(failure.message))) {
         const { hostname, port } = new URL(this.origin);
-        return operatorProblem(
+        return new ClientError(
+          "server",
           `${problem}: the address answers without TLS`,
           `make the tunnel or other forward lead to ${hostname}:${port || 443}, ` +
             "the server's HTTPS origin, not to the port the server itself listens on",
+          { notActedOn: true },
         );
       }
-      return operatorProblem(
+      return new ClientError(
+        "server",
         problem,
         "check that the tunnel or other forward at that address is up and reaches the server, " +
-          `and that AGENTION_CONNECT names it, ${restartAfter("AGENTION_CONNECT")}`,
+          "and that AGENTION_CONNECT names it",
+        { setting: "AGENTION_CONNECT", transient, notActedOn },
       );
     }
-    return operatorProblem(
+    return new ClientError(
+      "server",
       `The Agention server at ${this.origin} cannot be reached (${detail})`,
-      `check that it is running and that AGENTION_URL is its origin, ${restartAfterURL}`,
+      "check that it is running and that AGENTION_URL is its origin",
+      { setting: "AGENTION_URL", transient, notActedOn },
     );
   }
 
   // answerOf reads a non-file response body up to maxAnswerBytes so a
-  // misconfigured origin, proxy, or oversized page cannot exhaust bridge
-  // memory. Paginated reads catch AnswerTooLargeError to shrink the page.
+  // misconfigured origin, proxy, or oversized page cannot exhaust
+  // memory. Paginated reads can catch AnswerTooLargeError to shrink the page.
   async #answerOf(response: IncomingMessage): Promise<Answer> {
     const tooLarge = () =>
       new AnswerTooLargeError(
-        operatorProblem(
-          `The server at ${this.origin} answered with a body larger than ` +
-            `${maxAnswerBytes / 1024 ** 2} MiB`,
-          "check that AGENTION_URL is the Agention server's origin and that nothing on the way " +
-            `changes its answers, ${restartAfterURL}`,
-        ).message,
+        "server",
+        `The server at ${this.origin} answered with a body larger than ` +
+          `${maxAnswerBytes / 1024 ** 2} MiB`,
+        "check that AGENTION_URL is the Agention server's origin and that nothing on the way " +
+          "changes its answers",
+        { setting: "AGENTION_URL" },
       );
     const stated = response.headers["content-length"];
     if (stated !== undefined && /^\d+$/.test(stated) && Number(stated) > maxAnswerBytes) {
@@ -649,10 +636,6 @@ class Watchdog {
   }
 }
 
-// A changed setting takes effect once the session restarts.
-const restartAfter = (setting: string) => `restarting the session after changing ${setting}`;
-const restartAfterURL = restartAfter("AGENTION_URL");
-
 // OriginAgent is the HTTPS agent for requests to the origin. It opens each
 // connection at the connect address, which is the origin's own host and port
 // unless AGENTION_CONNECT names another, and checks the server's certificate
@@ -696,6 +679,36 @@ class OriginAgent extends Agent {
   }
 }
 
+// The codes of a connection that did not open or was lost, which the network
+// or the server may recover from by itself, unlike a certificate or a
+// protocol that does not match.
+const connectionFailures = new Set([
+  "EADDRNOTAVAIL",
+  "EAI_AGAIN",
+  "ECONNABORTED",
+  "ECONNREFUSED",
+  "ECONNRESET",
+  "EHOSTDOWN",
+  "EHOSTUNREACH",
+  "ENETDOWN",
+  "ENETUNREACH",
+  "ENOTFOUND",
+  "EPIPE",
+  "ERR_STREAM_PREMATURE_CLOSE",
+  "ETIMEDOUT",
+]);
+
+// The codes of a connection that cannot have opened, so no request went out
+// on it: no address, a refusal, or a certificate that is not the server's.
+const neverSent = new Set([
+  "CERT_HAS_EXPIRED",
+  "CERT_NOT_YET_VALID",
+  "EAI_AGAIN",
+  "ECONNREFUSED",
+  "ENOTFOUND",
+  "ERR_TLS_CERT_ALTNAME_INVALID",
+]);
+
 // The TLS errors of a certificate whose authority Node does not trust.
 const untrustedCertificate = new Set([
   "DEPTH_ZERO_SELF_SIGNED_CERT",
@@ -705,8 +718,8 @@ const untrustedCertificate = new Set([
   "UNABLE_TO_VERIFY_LEAF_SIGNATURE",
 ]);
 
-// isErrorBody checks only what the bridge relies on, so an error a newer
-// server adds reaches the agent as the server wrote it.
+// isErrorBody checks only what the client relies on, so an error a newer
+// server adds reaches the caller as the server wrote it.
 function isErrorBody(value: unknown): value is ErrorBody {
   const error = (value as { error?: { code?: unknown; message?: unknown } } | null)?.error;
   return typeof error?.code === "string" && typeof error.message === "string";

@@ -14,7 +14,7 @@ permissions:
   contents: read
 
 jobs:
-  # Builds and checks both packages, and uploads the tarballs it checked for
+  # Builds and checks every package, and uploads the tarballs it checked for
   # the publish job. It holds no OIDC token, so nothing it runs, the
   # dependencies included, can publish.
   build:
@@ -42,7 +42,8 @@ jobs:
       # plugins pin, which the publish job's order relies on.
       - name: Refuse a tag the versions do not match
         run: |
-          for manifest in apps/server/package.json apps/bridge/package.json apps/agent-plugin/plugin.json; do
+          for manifest in apps/server/package.json apps/bridge/package.json apps/cli/package.json \
+              apps/agent-plugin/plugin.json; do
             version="$(node -p 'require(process.argv[1]).version' "$PWD/$manifest")"
             if [[ "$version" != "${GITHUB_REF_NAME#v}" ]]; then
               echo "::error::$manifest is version $version, which is not the tag $GITHUB_REF_NAME."
@@ -50,7 +51,7 @@ jobs:
             fi
           done
 
-      # Installs the locked dependencies, builds both packages, proves each
+      # Installs the locked dependencies, builds every package, proves each
       # packed package's command prints its package.json version, which the
       # step above matched to the tag, and keeps the tarballs it checked.
       - name: scripts/check.sh --packages
@@ -85,16 +86,18 @@ jobs:
           name: packages
           path: ${{ runner.temp }}/packages
 
-      # Both tarballs are checked before either is published. The bridge goes
-      # first, since the plugins on main already pin this version of it. A
-      # version already on npm, published by an earlier run that failed part
-      # way, is skipped, so a rerun finishes the release; the registry refuses
-      # a version twice whatever this check says. --provenance makes a publish
-      # that cannot carry provenance fail rather than go out without it.
+      # Every tarball is checked before any is published. The command line
+      # client goes first, so no bridge names a client that is not on npm, and
+      # then the bridge, since the plugins on main already pin this version of
+      # it. A version already on npm, published by an earlier run that failed
+      # part way, is skipped, so a rerun finishes the release; the registry
+      # refuses a version twice whatever this check says. --provenance makes a
+      # publish that cannot carry provenance fail rather than go out without
+      # it.
       - name: Publish to npm
         run: |
           version="${GITHUB_REF_NAME#v}"
-          names=(@wayfarerlabs/agention-mcp @wayfarerlabs/agention)
+          names=(@wayfarerlabs/agention-cli @wayfarerlabs/agention-mcp @wayfarerlabs/agention)
           # npm packs @scope/name at a version as scope-name-version.tgz.
           tarball() { echo "$RUNNER_TEMP/packages/$(tr / - <<<"${1#@}")-$version.tgz"; }
           for name in "${names[@]}"; do

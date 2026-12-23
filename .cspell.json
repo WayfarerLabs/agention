@@ -20,6 +20,8 @@
     "ctap",
     "Descr",
     "distroless",
+    "EADDRNOTAVAIL",
+    "EHOSTDOWN",
     "elkjs",
     "errcode",
     "fastdom",

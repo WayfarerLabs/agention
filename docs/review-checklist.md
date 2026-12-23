@@ -95,9 +95,10 @@ a recent sign-in; turning this device off needs none (`SECURITY.md` "Notificatio
 identity-header bypasses, an insecure TLS fallback, a first-user-wins bootstrap instead of the
 one-time `passkey-link`, recovery paths that skip ceremony checks, a credential's end that leaves a
 wait it holds running to its bound, a policy rule that opens an operator operation to a session or a
-session's own to a key, a check on the general API that also runs on the web mount, and a bridge
-that sends tokens or message text anywhere but its configured HTTPS origin, a followed redirect
-included (`SECURITY.md` "The agent bridge").
+session's own to a key, a check on the general API that also runs on the web mount, and a bridge or
+command line client that sends credentials or message text anywhere but its configured HTTPS origin,
+a followed redirect included, or prints a credential (`SECURITY.md` "The agent bridge" and "The
+command line client").
 
 ## A5. Roles follow the direction of attention
 
