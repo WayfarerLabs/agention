@@ -7,10 +7,10 @@ you answer from one list.
 The bridge is a standard MCP server on standard input and output, so any harness that speaks MCP can
 use Agention: Claude Code, Codex or your own. The harness starts one for each agent session. Through
 it the session registers its key, starts threads, writes and reads their messages, attaches and
-fetches files, checks for answers, tests that messages reach it, and reports its state. Once you
-approve the session, it also gives the agent a command that waits for your messages, which runs
-[`agention-cli`](https://www.npmjs.com/package/@wayfarerlabs/agention-cli) in the background, for a
-harness that can do that and wakes the agent when it ends.
+fetches files, checks for answers, tests that messages reach it, and reports its state. It also
+gives the agent a command that waits, for you to approve the session and then for your messages,
+which runs [`agention-cli`](https://www.npmjs.com/package/@wayfarerlabs/agention-cli) in the
+background, for a harness that can do that and wakes the agent when it ends.
 
 ## Use
 

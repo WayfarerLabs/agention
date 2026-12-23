@@ -351,14 +351,15 @@ verified.
 
 ### Agents waiting for your messages
 
-Once you approve a session, the bridge gives the agent a command that waits for its messages, which
-runs `agention-cli`, [the command line client](operator-api.md#the-command-line-client), as that
-session. On a host that can run a command in the background and wakes the agent when it ends, such
-as Claude Code, the agent waits by it: it costs no model tokens while it blocks, and ends within
-seconds of your answer. Elsewhere the agent checks with the bridge's `message_wait` tool, as it does
-when the command fails, and tells you so and why. The command needs what the bridge does, npx,
-`AGENTION_URL`, and the network, in the shell the agent's commands run in. It ends by itself after 4
-hours, and the agent runs it again.
+The bridge gives the agent a command that waits, which runs `agention-cli`,
+[the command line client](operator-api.md#the-command-line-client), as the agent's session: first
+for your approval, ending within seconds of your decision, and once you approve, for your messages.
+On a host that can run a command in the background and wakes the agent when it ends, such as Claude
+Code, the agent waits by it: it costs no model tokens while it blocks, and ends within seconds of
+your answer. Elsewhere, or when the command fails, the agent registers again later to learn of your
+approval, and from then on checks with the bridge's `message_wait` tool, and tells you so and why.
+The command needs what the bridge does, npx, `AGENTION_URL`, and the network, in the shell the
+agent's commands run in. It ends by itself after 4 hours, and the agent runs it again.
 
 Claude Code asks you before it runs the command unless a rule allows it. Add this one to
 `permissions.allow` in `~/.claude/settings.json`, at the plugin's version, and change it when you

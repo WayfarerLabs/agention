@@ -1746,7 +1746,8 @@ The general API speaks `generalApi` in `packages/api`, version 14, and serves ve
   and acknowledging them, which the store answers an earlier version as not found; refuses an API
   key the wait across sessions; and has a message without `read_through` raise its writer's mark
   only for the asks it answers, and one stating its `seen_through` as `read_through` raise it
-  through itself.
+  through itself. It also added the error's `registration`, which a refusal leaves out for an
+  earlier version.
 - **Refusals.** A request stating a version above the server's or below its oldest is refused as
   `unsupported_version`, status 400, before its body is read or the call's own authentication,
   naming the versions the server serves, never its release. Before refusing, the server reads only
@@ -1992,7 +1993,9 @@ Each request carries a compact JWS signed with the session's Ed25519 key. Its he
 as `kid` and the algorithm as `EdDSA`, the only one accepted; its claims bind it to its audience
 (`aud`), the general API's own, `<origin>/api/`, and to its request, and expire within 300 seconds
 of the server's clock (`exp`). The server finds the registration by key, verifies the signature
-against the key, checks the claims, and admits only an approved registration.
+against the key, checks the claims, and admits only an approved registration. Its refusal of one
+that is not approved states the status in the error's `registration`, `expired` for one pending past
+its hour. That comes after the signature is verified, so only the key's holder learns it.
 
 - **Its request.** `htm` is its method as sent, `HEAD` included, and `htu` its URL without the
   query, its path as sent, percent-encoding included and dot segments resolved as a URL parser
@@ -2856,11 +2859,12 @@ a bridge whose host has gone exits even while a call waits.
 nothing and reports its state. It answers with that state, keeping its `expires_at` only while the
 registration is pending, so an agent never reads it as the credential's; `replaced` when it replaced
 the key; and a `message` saying what to do next: the code to relay, to carry on meanwhile with work
-that does not need Agention, and the names to pass when the agent calls again. Once approved, it
-also answers `wait_command`, the shell command that waits for the session's messages
-([Command line client](#command-line-client)): npx running `agention-cli` at the bridge's own
-version, as the session by its proposed names. Once the server has pruned a key's expired pending
-registration, the same key is registered afresh and keeps its code.
+that does not need Agention, and the names to pass when the agent calls again. It also answers
+`wait_command`, the shell command that waits: while the session is pending, for the operator to
+approve it, and once approved, for its messages ([Command line client](#command-line-client)): npx
+running `agention-cli` at the bridge's own version, as the session by its proposed names. Once the
+server has pruned a key's expired pending registration, the same key is registered afresh and keeps
+its code.
 
 The bridge keeps the names the operator granted, with the key they were granted to. A thread tool
 that does not know them for the key on disk first makes the request `register` makes, and answers
@@ -3036,6 +3040,14 @@ with it.
   from the start, since the server handed out what it acknowledges. What it prints ends with the
   command that acknowledges it and waits again, started as this run was, with npx or without
   (`src/invocation.ts`).
+- **Waiting for approval,** by `wait --as` with `--approval`, which `register` gives while the
+  session is pending. The client asks for deliveries without waiting, and again every 5 seconds
+  while the refusal's `registration` is `pending`, each refusal spending the shared budget for
+  failed agent authentication ([Rate budgets](#rate-budgets)). The first request the server takes
+  ends it, so an approval that came before the command started counts too, and the approval itself
+  wakes the agent, which registers again to learn the names it was granted. Any other status fails
+  it, as every status does a wait without `--approval`; a rejection's message has the agent register
+  again only if the operator asks, since that makes a new key and a new request.
 - **Writes** are sent once. When one may have landed all the same (`mayHaveLanded`), or its answer
   cannot be printed, the client prints the request id to repeat it with. A repeat that attaches
   files uploads them again, which makes it another write to the server, refused as

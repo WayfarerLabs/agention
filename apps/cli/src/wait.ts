@@ -7,7 +7,16 @@ import {
 } from "@wayfarerlabs/agention-client";
 import { performance } from "node:perf_hooks";
 import { setTimeout as delay } from "node:timers/promises";
-import { call, type Command, type Context, jsonHelp, jsonOption, print, tell } from "./command.ts";
+import {
+  call,
+  type Command,
+  type Context,
+  emit,
+  jsonHelp,
+  jsonOption,
+  print,
+  tell,
+} from "./command.ts";
 import { worded } from "./failure.ts";
 import { threadNumber, UsageError } from "./flags.ts";
 import { invocation } from "./invocation.ts";
@@ -25,6 +34,11 @@ const grace = 5_000;
 // The delays between tries while the server is away, in milliseconds.
 const firstDelay = 1_000;
 const longestDelay = 30_000;
+
+// How often a wait asks whether the operator has approved its session, in
+// milliseconds. Every refusal spends the server's budget for failed agent
+// requests, which all agents share.
+const approvalDelay = 5_000;
 
 export const wait: Command = {
   synopsis: "[options]",
@@ -48,6 +62,9 @@ Options:
                       with, using the key Agention's bridge keeps for it on this
                       machine and no API key. What it acknowledges, the operator
                       sees as read
+  --approval          With --as, wait for the operator to approve the session
+                      instead of for messages. Fails if they reject it, or the
+                      registration expires
   --ack THREAD:SEQ    First acknowledge a thread through a message, or several,
                       joined by commas; may repeat. If that is refused, the
                       command ends without waiting
@@ -56,6 +73,7 @@ Options:
 ${jsonHelp}`,
   options: {
     as: { type: "string" },
+    approval: { type: "boolean" },
     ack: { type: "string", multiple: true },
     thread: { type: "string" },
     timeout: { type: "string" },
@@ -74,6 +92,20 @@ ${jsonHelp}`,
     const timeout = flags.number("timeout");
     // Which credential the run acts with is settled before this (cli.ts).
     const as = flags.text("as");
+    if (flags.on("approval")) {
+      if (as === undefined || acks !== undefined || only !== undefined || flags.on("json")) {
+        throw new UsageError("--approval goes with --as, and takes only --timeout beside it");
+      }
+      const approved = await untilApproved(context, new PatientServer(context, timeout, false));
+      await emit(
+        context.io,
+        approved
+          ? "The operator approved this session. Call Agention's register tool again now, which " +
+              "says under which names, and what to do next.\n"
+          : "The operator has not decided on this session yet. To go on waiting, run this again.\n",
+      );
+      return;
+    }
     // The server handed out what is acknowledged, so it has been reached, and
     // a loop goes on when it is away between one wait and the next.
     const server = new PatientServer(context, timeout, acks !== undefined);
@@ -122,6 +154,43 @@ ${jsonHelp}`,
     await print(context, flags, answer, () => renderAcks(acks));
   },
 };
+
+// untilApproved returns true once the server takes a request of the session's,
+// so an approval that came before the first one counts, and false when the time
+// runs out before the operator decides. It throws any other refusal, and says
+// of a rejection to leave it there: registering again asks the operator again.
+async function untilApproved(context: Context, server: PatientServer): Promise<boolean> {
+  const { io } = context;
+  for (let told = false; ; told = true) {
+    try {
+      await server.ask(() => deliveryRequest(0, undefined));
+      return true;
+    } catch (error) {
+      if (error instanceof ApiFailure && error.body.error.registration === "rejected") {
+        throw new Error(
+          "the operator rejected this session. Tell them that you are not registered, and call " +
+            "Agention's register tool again only if they ask you to, since that asks them again",
+        );
+      }
+      if (!isPending(error)) {
+        throw error;
+      }
+    }
+    if (server.left() === 0) {
+      return false;
+    }
+    if (!told) {
+      tell(io, "The operator has not approved this session yet. Waiting until they do.");
+    }
+    await delay(Math.min(approvalDelay, server.left()), undefined, { signal: io.interrupted });
+  }
+}
+
+// isPending says whether a request was refused only because the operator has
+// not decided on the session's registration yet.
+function isPending(error: unknown): boolean {
+  return error instanceof ApiFailure && error.body.error.registration === "pending";
+}
 
 // deliveryRequest asks for the waiting messages, waiting up to some seconds
 // for one, on one thread when it is named.
@@ -221,8 +290,11 @@ class PatientServer {
         this.#reached = true;
         return answer;
       } catch (error) {
-        // A server that asks for fewer requests has been reached.
-        this.#reached ||= error instanceof ApiFailure && error.body.error.code === "rate_limited";
+        // A server that asks for fewer requests, or for the operator's decision,
+        // has been reached.
+        this.#reached ||=
+          isPending(error) ||
+          (error instanceof ApiFailure && error.body.error.code === "rate_limited");
         if (!this.#reached || !isTransient(error) || this.left() === 0) {
           throw error;
         }

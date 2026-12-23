@@ -147,7 +147,7 @@ export async function authenticateAgent(
     const { token, kid } = keyIdOf(authorization);
     const registration = findRegistrationByKey(db, kid);
     if (registration === undefined) {
-      throw unauthenticated(unapprovedKey(undefined));
+      throw unapprovedKey(undefined);
     }
     await verifySignedBy(token, kid, binding, now);
     const identity =
@@ -155,12 +155,14 @@ export async function authenticateAgent(
         ? identityForRegistration(db, registration.id, request)
         : undefined;
     if (identity === undefined) {
-      throw unauthenticated(unapprovedKey(registration.status));
+      // One past its expiry is expired, which its row does not say.
+      const expired = registration.status === "pending" && registration.expires_at <= now;
+      throw unapprovedKey(expired ? "expired" : registration.status, request.generalApiVersion);
     }
     return { identity, publicKey: kid };
   } catch (error) {
     if (error instanceof ApiError && error.code === "unauthenticated") {
-      throw agentUnauthenticated(error.message);
+      throw agentUnauthenticated(error);
     }
     throw error;
   }

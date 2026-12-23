@@ -290,8 +290,8 @@ export function registerTools(server: McpServer, connection: Connection): void {
       "because the operator rejected or revoked the session's key or the registration expired " +
       "before approval, register makes a new key and registers it, and replaced says why. " +
       "message says what to do next, including the names to pass when you come back and, " +
-      "once approved, how answers reach you, with wait_command, the shell command that waits " +
-      "for them.",
+      "once approved, how answers reach you. wait_command is the shell command that waits: for " +
+      "the operator's approval while it is pending, and then for messages.",
     registerInput,
     (input, signal) => connected().session.register(input, signal),
   );

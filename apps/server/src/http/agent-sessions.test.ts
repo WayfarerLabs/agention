@@ -1,6 +1,8 @@
 import {
   type ErrorBody,
   formatTimestamp,
+  generalApiAddedIn,
+  generalApiHeader,
   type ThreadGetResult,
   type ThreadPage,
   type WaitResult,
@@ -152,6 +154,25 @@ describe("agent tokens", () => {
 
     harness.fixture.advance(hour);
     expect(codeOf(await list(pending))).toBe("unauthenticated");
+  });
+
+  it("say in a refusal how the key's registration stands, to whoever holds the key", async () => {
+    const statusOf = (response: Response) => (response.body as ErrorBody).error.registration;
+    const pending = newAgentKey();
+    await harness.register(pending, "builder", "main");
+    expect(statusOf(await list(pending))).toBe("pending");
+    expect(statusOf(await list(pending, { signWith: newAgentKey().privateKey }))).toBeUndefined();
+    expect(statusOf(await list(newAgentKey()))).toBeUndefined();
+    const older = { [generalApiHeader]: String(generalApiAddedIn.refusedRegistration - 1) };
+    expect(statusOf(await list(pending, { headers: older }))).toBeUndefined();
+
+    const rejected = newAgentKey();
+    await harness.register(rejected, "builder", "main");
+    await harness.web("POST", `/registrations/${harness.registrationId(rejected)}/reject`);
+    expect(statusOf(await list(rejected))).toBe("rejected");
+
+    harness.fixture.advance(hour);
+    expect(statusOf(await list(pending))).toBe("expired");
   });
 
   it("refuse cookies, even beside a valid token", async () => {

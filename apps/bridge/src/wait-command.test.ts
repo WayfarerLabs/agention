@@ -76,9 +76,11 @@ async function shell(command: string): Promise<{ code: number; stdout: string; s
 
 it("waits as the session, whatever names the operator granted, and goes on by what it prints", async () => {
   const bridge = await harness.bridge();
-  expect(await bridge.ok("register")).not.toHaveProperty("wait_command");
+  const pending = await bridge.ok("register");
   await harness.approve(harness.keyOnDisk(), { agent: "reviewer", session: "nightly" });
   const { wait_command: command } = await bridge.ok("register");
+  // The command given while pending ends for an approval that came first.
+  expect(await shell(pending.wait_command as string)).toMatchObject({ code: 0, stderr: "" });
   const { thread_id: id } = await bridge.ok("thread_create", { request_id: "r1", title: "Go?" });
   const names = { agent: "reviewer", session: "nightly" };
   await harness.operatorWrites(1, { text: "Go." }, names);

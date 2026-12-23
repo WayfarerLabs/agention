@@ -1,5 +1,5 @@
 import type { DeliveriesResult } from "@wayfarerlabs/agention-api";
-import { newAgentKey } from "@wayfarerlabs/agention/src/http/test-harness.ts";
+import { type AgentKey, newAgentKey } from "@wayfarerlabs/agention/src/http/test-harness.ts";
 import {
   appendFileSync,
   chmodSync,
@@ -17,13 +17,17 @@ import { CliHarness, until } from "./test-harness.ts";
 let harness: CliHarness;
 let keyFile: string;
 let bearers: string[];
+// Which request the server fails, counting from 1, if any.
+let failing: number | undefined;
 
 beforeEach(async () => {
   harness = await new CliHarness().begin();
   keyFile = harness.keepKey();
   bearers = [];
+  failing = undefined;
   harness.beforeRequest = (request) => {
     bearers.push(request.headers.get("authorization") ?? "");
+    return bearers.length === failing ? new Response("", { status: 503 }) : undefined;
   };
 });
 
@@ -162,6 +166,87 @@ describe("wait --as", () => {
   it("is wait's alone", async () => {
     for (const args of [["threads"], ["ack", "1:1"], ["api", "GET", "/threads"]]) {
       expect(await harness.cli([...args, "--as", "builder/main"])).toMatchObject({ code: 2 });
+    }
+    expect(bearers).toEqual([]);
+  });
+});
+
+describe("wait --as --approval", () => {
+  const forApproval = [...as, "--approval"];
+  let key: AgentKey;
+
+  beforeEach(async () => {
+    key = newAgentKey();
+    harness.keepKey(key);
+    await harness.server.register(key, "builder", "main");
+  });
+
+  const approve = (session = "main") =>
+    harness.server.approveKey(key.publicKey, { agent: "builder", session });
+
+  // refusedOnce starts a wait, which the server has refused once.
+  async function refusedOnce(...args: string[]) {
+    const waiting = harness.running([...forApproval, ...args], { environment: noApiKey });
+    await until(() => waiting.stderr !== "");
+    expect(bearers).toHaveLength(1);
+    return waiting;
+  }
+
+  it("ends once the operator approves the session, under whatever name", async () => {
+    const waiting = await refusedOnce();
+    await approve("fresh");
+    const ran = await waiting.ended;
+    expect(ran.code).toBe(0);
+    expect(bearers).toHaveLength(2);
+  }, 15_000);
+
+  it("goes on when the server fails a request in between", async () => {
+    failing = 2;
+    const waiting = await refusedOnce();
+    await approve();
+    expect((await waiting.ended).code).toBe(0);
+    expect(bearers).toHaveLength(3);
+  }, 15_000);
+
+  it("ends at once for a session approved before it began, though nothing waits", async () => {
+    await approve();
+    const ran = await harness.cli(forApproval, { environment: noApiKey });
+    expect(ran).toMatchObject({ code: 0, stderr: "" });
+    expect(bearers).toHaveLength(1);
+  });
+
+  it("fails once the operator rejects the session", async () => {
+    const waiting = await refusedOnce();
+    await harness.decide("reject", key);
+    expect(await waiting.ended).toMatchObject({ code: 1, stdout: "" });
+    expect(bearers).toHaveLength(2);
+  }, 15_000);
+
+  it("fails once the registration expires", async () => {
+    const waiting = await refusedOnce();
+    // The client signs with the real clock, so the expiry moves instead.
+    harness.server.fixture.db
+      .prepare("UPDATE registrations SET expires_at = 1 WHERE status = 'pending'")
+      .run();
+    const ran = await waiting.ended;
+    expect(ran).toMatchObject({ code: 1, stdout: "" });
+    expect(ran.stderr).toContain("unauthenticated");
+  }, 15_000);
+
+  it("succeeds when its time runs out before the operator decides, without an approval", async () => {
+    const ran = await (await refusedOnce("--timeout", "1")).ended;
+    expect(ran.code).toBe(0);
+    expect(bearers).toHaveLength(2);
+  });
+
+  it("takes only --as and --timeout beside it", async () => {
+    for (const args of [
+      ["wait", "--approval"],
+      [...forApproval, "--ack", "1:1"],
+      [...forApproval, "--thread", "1"],
+      [...forApproval, "--json"],
+    ]) {
+      expect(await harness.cli(args)).toMatchObject({ code: 2 });
     }
     expect(bearers).toEqual([]);
   });

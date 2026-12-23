@@ -64,11 +64,15 @@ specific than this skill, they decide.
 
 **Register** with `register` at the start of every conversation and do what its answer says. If it
 asks for names, give an `agent` name that stays the same for you and a `session` name that stays the
-same for this line of work. Once registered, start the wait first: it brings every message you have
-not acknowledged, those of earlier conversations included. Only then ask what to do. Report
-`working` with `session_update`, with a `title` for this line of work and the `goal` if the operator
-gave you one. In a new conversation, `thread_list` with `status: "open"` shows the asks you left
-open.
+same for this line of work. While the operator has yet to approve you, run the answer's
+`wait_command` in the background if you can (step 3 below): it ends once they decide. If they
+approve, register again; if they reject you, register again only when they ask you to, since that
+asks them again. If it fails for another reason, tell the operator and register again later;
+`message_wait` works only once you are approved. Once registered, start the wait first: it brings
+every message you have not acknowledged, those of earlier conversations included. Only then ask what
+to do. Report `working` with `session_update`, with a `title` for this line of work and the `goal`
+if the operator gave you one. In a new conversation, `thread_list` with `status: "open"` shows the
+asks you left open.
 
 ## The loop
 

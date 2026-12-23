@@ -2,7 +2,7 @@
 
 - Status: Active, with the [FRD](frd.md)
 - Date: 2026-12-02, rewritten 2026-12-22
-- Delivery: this design, then P0, P1, and P2 as one pull request each, stacked in order
+- Delivery: this design, then P0 to P3 as one pull request each, in order
 
 ## P0: Delivery with acknowledgment
 
@@ -46,6 +46,14 @@ Done when: the FRD's first definition of done holds.
       answer. Run through its stream-json interface, not its interactive terminal (agention#368)
 
 Done when: the FRD's second definition of done holds.
+
+## P3: An agent woken by its approval (agention#369)
+
+- [x] The refusal of an unapproved key stating its registration's status; `wait --as` with
+      `--approval`, ending on approval; `register` giving it while pending; docs and the usage skill
+      (agention#371)
+
+Done when: an agent whose session is pending, with nothing else to do, is woken by the approval.
 
 ## Before the release that first publishes the package
 

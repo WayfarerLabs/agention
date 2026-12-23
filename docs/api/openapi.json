@@ -12349,6 +12349,17 @@
                   "audit:read"
                 ],
                 "description": "On an insufficient_scope refusal for a missing scope, the scope that would grant the call; absent when the authorization policy refuses the caller whatever its scopes."
+              },
+              "registration": {
+                "type": "string",
+                "enum": [
+                  "pending",
+                  "expired",
+                  "approved",
+                  "rejected",
+                  "revoked"
+                ],
+                "description": "New in version 14 of the general API. On an unauthenticated refusal of a request signed by a session's key, the status of the key's registration, which is not approved; absent when the server knows no such key or the request does not verify."
               }
             },
             "required": [

@@ -116,8 +116,9 @@ export class Session {
   // approved. It is the only call that creates or replaces a key. When the
   // answer it reports states a newer general API version than the bridge's,
   // the message also asks the agent to have the operator update the bridge,
-  // whatever the registration's state. Once approved, wait_command is the shell
-  // command that waits for the session's messages.
+  // whatever the registration's state. wait_command is the shell command that
+  // waits for the session's messages, or, while the registration is pending,
+  // for the operator to approve it.
   async register(given: GivenNames, signal?: AbortSignal): Promise<object> {
     const { names, keyFile } = this.#fix(given);
     let key = withKeyFile(() => keyFile.read() ?? keyFile.create());
@@ -148,7 +149,9 @@ export class Session {
     return {
       ...answer,
       ...(replaced === undefined ? {} : { replaced }),
-      ...(state.status === "approved" ? { wait_command: this.waitCommand() } : {}),
+      ...(isRefused(state.status)
+        ? {}
+        : { wait_command: this.waitCommand(state.status === "pending") }),
       message:
         this.#nextStep(names, state, replaced) +
         (serverVersion > generalApi.version ? ` ${bridgeBehind}` : ""),
@@ -274,12 +277,12 @@ export class Session {
   // waitCommand is the shell command that waits for the session's messages. It
   // runs the command line client released with this bridge, so the two always
   // agree, by the names that select the session's key: those it proposed,
-  // whatever the operator granted.
-  waitCommand(): string {
+  // whatever the operator granted. For approval, it waits for that instead.
+  waitCommand(forApproval = false): string {
     const { agent, session } = this.#fix({}).names;
     return (
       `${npxCommand(packageJson.version)} wait --as ${agent}/${session} ` +
-      `--timeout ${waitCommandTimeout}`
+      `${forApproval ? "--approval " : ""}--timeout ${waitCommandTimeout}`
     );
   }
 
@@ -314,8 +317,11 @@ export class Session {
     }
     if (state.status === "pending") {
       return (
-        `${why}Tell the operator to approve ${this.#approval(names, state)}, carry on with ` +
-        `work that does not need Agention, and ${again} later.`
+        `${why}Tell the operator to approve ${this.#approval(names, state)}, and carry on with ` +
+        "work that does not need Agention. If you can run a shell command in the background and " +
+        "your host wakes you when it ends, run wait_command now: it ends once the operator " +
+        "decides, and says what to do then. If you cannot run it, or it fails for another " +
+        `reason, do not run it again: tell the operator why, and later ${again}.`
       );
     }
     return `${why}${refusals[state.status]}; ${again} to make a new key.`;

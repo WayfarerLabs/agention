@@ -190,9 +190,11 @@ disagreement is the finding.
   agent, which acts on the answer and only then runs the command it printed, the web UI then showing
   how far the agent has read; and a message left unhandled when the session is killed reaching it
   once it resumes. In a shell of its own: ending as the session's registration is revoked, refusing
-  a session with no key, and an API key set as well playing no part (`docs/operator-guide.md`
-  "Agents waiting for your messages"). For a client not yet published, the session runs in a project
-  with its tarball installed (`CONTRIBUTING.md` "Generated plugins").
+  a session with no key, and an API key set as well playing no part. Before that, the agent runs the
+  `wait_command` it gets while pending, and the operator's approval wakes it with nothing else to
+  do, whether it comes after the command starts or before (`docs/operator-guide.md` "Agents waiting
+  for your messages"). For a client not yet published, the session runs in a project with its
+  tarball installed (`CONTRIBUTING.md` "Generated plugins").
 - **Generated plugins** on Claude Code and Codex, and the usage skill as an agent actually follows
   it. Codex runs only basic plugin-integration prompts, an operator bound. Grok Build and
   Antigravity run on the operator's machine, signed in to them, by the steps below.
