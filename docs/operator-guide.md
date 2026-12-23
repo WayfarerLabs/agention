@@ -356,10 +356,12 @@ The bridge gives the agent a command that waits, which runs `agention-cli`,
 for your approval, ending within seconds of your decision, and once you approve, for your messages.
 On a host that can run a command in the background and wakes the agent when it ends, such as Claude
 Code, the agent waits by it: it costs no model tokens while it blocks, and ends within seconds of
-your answer. Elsewhere, or when the command fails, the agent registers again later to learn of your
-approval, and from then on checks with the bridge's `message_wait` tool, and tells you so and why.
-The command needs what the bridge does, npx, `AGENTION_URL`, and the network, in the shell the
-agent's commands run in. It ends by itself after 4 hours, and the agent runs it again.
+your answer. An agent the command tells of your rejection registers again only if you ask it to.
+Elsewhere, or when the command fails for another reason, the agent tells you why and registers again
+later to learn of your decision. Once approved, it checks with the bridge's `message_wait` tool; if
+you rejected it, or its request expired, registering again sends you a new request. The command
+needs what the bridge does, npx, `AGENTION_URL`, and the network, in the shell the agent's commands
+run in. It ends by itself after 4 hours, and the agent runs it again.
 
 Claude Code asks you before it runs the command unless a rule allows it. Add this one to
 `permissions.allow` in `~/.claude/settings.json`, at the plugin's version, and change it when you

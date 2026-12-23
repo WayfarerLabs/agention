@@ -1,6 +1,6 @@
 # Agention CLI: Plan
 
-- Status: Active, with the [FRD](frd.md)
+- Status: Built, with the [FRD](frd.md)
 - Date: 2026-12-02, rewritten 2026-12-22
 - Delivery: this design, then P0 to P3 as one pull request each, in order
 
@@ -63,5 +63,5 @@ its trusted publisher, as `CONTRIBUTING.md` "One-time setup" says.
 
 ## Closeout
 
-- [ ] Permanent docs carry everything the codebase relies on; `locked.md` written; the development
-      contract no longer lists this effort as active
+- [x] Permanent docs carry everything the codebase relies on; `locked.md` written; the development
+      contract no longer lists this effort as active (agention#373)
