@@ -572,7 +572,7 @@ export function checkThread(store: Store, threadId: number): Notification | unde
     `INSERT INTO thread_marks (actor_id, thread_id, notified_seq) VALUES (?, ?, ?)
      ON CONFLICT (actor_id, thread_id) DO UPDATE SET notified_seq = excluded.notified_seq`,
   ).run(operator, threadId, seq);
-  const thread = readThread(store, threadId, viewerAndCutoff(store, operator, now, true), now);
+  const thread = readThread(store, threadId, viewerAndCutoff(store, operator, now), now);
   return {
     threadId,
     seq,

@@ -16,7 +16,7 @@ import {
 } from "@wayfarerlabs/agention-api";
 import type { Database, SqlRow } from "../database/database.ts";
 import { invalidInput } from "../errors.ts";
-import { type Identity, seesSnoozes, seesTests, sessionScope } from "../identity.ts";
+import { type Identity, seesAskTypes, seesSnoozes, seesTests, sessionScope } from "../identity.ts";
 import { type LinkKind, liveLinks } from "./code-links.ts";
 import type { Store } from "./store.ts";
 import {
@@ -206,13 +206,13 @@ const sessionParts: Parts = {
   search: { keeps: titleSearch, on: searching, narrowsBase: true },
 };
 
-// checkFiltersVersion refuses the snoozed filter from a request stating a
-// version of the general API from before snooze, whose server would ignore
-// it (generalApiAddedIn). field names where the request carries the filters,
-// when they are not its own fields.
+// checkFiltersVersion refuses the snoozed and ask_type filters from a request
+// stating a version of the general API from before each, whose server would
+// ignore it (generalApiAddedIn). field names where the request carries the
+// filters, when they are not its own fields.
 export function checkFiltersVersion(
   identity: Identity,
-  filters: Pick<ThreadFilters, "snoozed">,
+  filters: Pick<ThreadFilters, "snoozed" | "ask_type">,
   field?: string,
 ): void {
   if (filters.snoozed !== undefined && !seesSnoozes(identity)) {
@@ -222,11 +222,20 @@ export function checkFiltersVersion(
         "state that version to list snoozed threads",
     );
   }
+  if (filters.ask_type !== undefined && !seesAskTypes(identity)) {
+    throw invalidInput(
+      field === undefined ? "ask_type" : `${field}.ask_type`,
+      `is new in version ${generalApiAddedIn.askTypes} of the general API; ` +
+        "state that version to list threads by the type of their open asks",
+    );
+  }
 }
 
 // What each filter on asks keeps of open asks, over open_asks as o, at the
-// value the query binds for it: priority binds its set as a JSON array.
+// value the query binds for it: ask_type and priority each bind their set as a
+// JSON array.
 const askKeeps: Record<AskFilter, string> = {
+  ask_type: "o.type IN (SELECT value FROM json_each(:ask_type))",
   priority: "o.priority IN (SELECT value FROM json_each(:priority))",
   impact: "o.impact = :impact",
   overdue: "o.answer_by < :now",
@@ -396,6 +405,7 @@ export function parametersOf(
     settled: query.settled ?? null,
     draft: query.draft ?? null,
     agent_read: query.agent_read ?? null,
+    ask_type: JSON.stringify(query.ask_type ?? []),
     priority: JSON.stringify(query.priority ?? []),
     impact: query.impact ?? null,
     effort: query.effort ?? null,
@@ -475,7 +485,7 @@ export function threadKept(
 ): boolean {
   const reach = {
     db: store.db,
-    viewing: viewerAndCutoff(store, viewer, now, true),
+    viewing: viewerAndCutoff(store, viewer, now),
     now,
     scope: { thread: threadId },
   };

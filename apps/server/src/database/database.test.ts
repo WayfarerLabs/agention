@@ -628,6 +628,13 @@ describe("messages, asks, answers and withdrawals", () => {
     expect(database.prepare("SELECT count(*) AS count FROM messages").get()).toEqual({ count: 4 });
   });
 
+  it("hold an ask's type to the four, a decision unless given", () => {
+    expect(database.prepare("SELECT type FROM asks").all()).toEqual([{ type: "decision" }]);
+    expect(() => insert("asks", { ...asked, number: 2, type: "approval" })).toThrow();
+    // The same ask with a type it may have is written, so the refusal was for the type.
+    insert("asks", { ...asked, number: 2, type: "merge" });
+  });
+
   it("are replaced at most once each", () => {
     insertMessage(3, { replaces_seq: 1 });
     expect(() => insertMessage(4, { replaces_seq: 1 })).toThrow();
@@ -952,14 +959,16 @@ describe("a database an earlier release wrote", () => {
   // method it was written with, which no earlier message records, the API
   // version a session's bridge stated and when one was refused, which no
   // earlier session records, the session whose test actor an actor is, which
-  // no earlier actor is, and the operator's snooze and wake count on a thread,
-  // which snooze-schema.test.ts checks.
+  // no earlier actor is, the operator's snooze and wake count on a thread,
+  // which snooze-schema.test.ts checks, and an ask's type, a decision for
+  // every earlier ask.
   const laterColumns: Readonly<Record<string, readonly string[]>> = {
     actors: ["test_session_id"],
     instance: ["uid", "vapid_private_key"],
     browser_sessions: ["id"],
     thread_marks: ["notified_seq", "snooze_seq", "snooze_until", "wakes"],
     messages: ["settles", "method"],
+    asks: ["type"],
     sessions: ["api_version", "refused_at_seq"],
   };
 
@@ -1019,7 +1028,7 @@ describe("a database an earlier release wrote", () => {
         INSERT INTO asks (thread_id, number, seq, question, suggestions, multiple, impact,
             priority)
           VALUES (1, 1, 1, 'Ship it?', '[{"label":"Yes","description":""}]', 0, 'blocking',
-            'high');
+            'high'), (1, 2, 1, 'And announce it?', '[]', 0, 'none', 'low');
         INSERT INTO answers (thread_id, seq, ask, declined, picks) VALUES (1, 2, 1, 0, '[0]');
         INSERT INTO thread_marks (actor_id, thread_id, read_seq, archived_seq)
           VALUES (1, 1, 2, 0), (2, 1, 3, 3);
@@ -1039,6 +1048,10 @@ describe("a database an earlier release wrote", () => {
       expect(database.prepare("SELECT DISTINCT settles, method FROM messages").all()).toEqual([
         { settles: 0, method: null },
       ]);
+      // Ask 1 is answered, and ask 2 open.
+      const types = (from: string) => database.prepare(`SELECT number, type FROM ${from}`).all();
+      const [first, second] = [1, 2].map((number) => ({ number, type: "decision" }));
+      expect([types("asks"), types("open_asks")]).toEqual([[first, second], [second]]);
       expect(
         database.prepare("SELECT rowid FROM thread_titles WHERE thread_titles MATCH 'ship*'").all(),
       ).toEqual([{ rowid: 1 }]);

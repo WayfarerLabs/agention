@@ -1208,4 +1208,11 @@ export const migrations: readonly string[] = [
     PRIMARY KEY (key_id, thread_id)
   ) STRICT, WITHOUT ROWID;
   `,
+  `
+  -- What an ask wants the audience to do: decide or tell something, review
+  -- something, merge a pull request, or do anything else outside Agention.
+  -- Asks from before types are decisions.
+  ALTER TABLE asks ADD COLUMN type TEXT NOT NULL DEFAULT 'decision'
+    CHECK (type IN ('decision', 'review', 'merge', 'action'));
+  `,
 ];

@@ -1241,6 +1241,7 @@ describe("open asks", () => {
         number: 2,
         seq: 2,
         question: "b",
+        type: "decision",
         impact: "none",
         priority: "high",
         effort: "under_15m",

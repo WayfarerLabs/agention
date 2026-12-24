@@ -3,6 +3,7 @@ import { fromMarkdown } from "mdast-util-from-markdown";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   absoluteTime,
+  askTypeLabel,
   effortLabel,
   impactLabel,
   otherLabel,
@@ -171,6 +172,21 @@ describe("the thread page", () => {
     expect(document.querySelector(".thread-header ~ .notice")?.textContent).toContain(
       "builder/main",
     );
+  });
+
+  it("says a card's ask is a review, merge, or action before the rest, and nothing for a decision", async () => {
+    const types = ["decision", "review", "merge", "action"] as const;
+    await page.openWith([
+      message(1, { asks: types.map((type, index) => ask({ number: index + 1, type })) }),
+    ]);
+    types.forEach((type, index) => {
+      const details = askCard(index + 1).querySelector(".ask-details")?.textContent ?? "";
+      if (type === "decision") {
+        expect(details).not.toContain(askTypeLabel.decision);
+      } else {
+        expect(details.startsWith(askTypeLabel[type])).toBe(true);
+      }
+    });
   });
 
   it("marks a message the operator's program wrote with a key as theirs, by program", async () => {

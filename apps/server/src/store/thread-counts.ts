@@ -1,6 +1,7 @@
 import {
   agentReadFilter,
   asksOff,
+  askType,
   defaultSort,
   draftFilter,
   effortFilter,
@@ -188,6 +189,10 @@ export function countThreads(store: Store, identity: Identity, query: ThreadFilt
       settled: {
         any: total({ settled: undefined }),
         ...each(settledFilter.options, (settled) => ({ settled })),
+      },
+      ask_type: {
+        any: total({ ask_type: undefined }),
+        ...each(askType.options, (type) => askChosen({ ask_type: [type] })),
       },
       priority: {
         any: total({ priority: undefined }),

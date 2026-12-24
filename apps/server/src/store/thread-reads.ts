@@ -2,6 +2,7 @@ import {
   type AnswerRead,
   type AskRead,
   type AskSummary,
+  type AskType,
   type Participant,
   type Participants,
   type Effort,
@@ -23,7 +24,7 @@ import {
   type WorkState,
 } from "@wayfarerlabs/agention-api";
 import type { Database } from "../database/database.ts";
-import { type Identity, type Method, seesSnoozes } from "../identity.ts";
+import { type Identity, type Method, seesAskTypes, seesSnoozes } from "../identity.ts";
 import { readAttachments } from "./attachments.ts";
 import { readLinks, summaryLinksFor } from "./code-links.ts";
 import { authorFrom, authorOf } from "./directory.ts";
@@ -72,30 +73,40 @@ const mostPressing: Lead = { keeps: "1", order: askOrder };
 
 // The parameters every query threadsSeen starts binds: the viewer's actor,
 // the quiet cut-off, the time before which a session last seen is quiet, and
-// whether the viewer's snoozes are read, 1 or 0.
+// whether the viewer's snoozes, and the types of asks, are read, 1 or 0.
 export interface ViewerAndCutoff {
   viewer: number;
   quiet_before: number;
   sees_snoozes: number;
+  sees_ask_types: number;
 }
 
-// viewerAndCutoff gives the viewer and the quiet cut-off now, and whether the
-// viewer's snoozes are read: false for a request stating a version of the
-// general API from before snooze (seesSnoozes), which reads every thread as
-// not snoozed. A session is quiet once unseen for the server's threshold and
-// the step its stamp may lag by, so a session that keeps calling never is.
+// viewerAndCutoff gives the viewer and the quiet cut-off now, and what is read
+// for them of what a version of the general API added, everything unless a
+// request states an older one: their snoozes, without which every thread reads
+// as not snoozed (seesSnoozes), and the types of asks (seesAskTypes). A session
+// is quiet once unseen for the server's threshold and the step its stamp may
+// lag by, so a session that keeps calling never is.
 export function viewerAndCutoff(
   store: Store,
   viewer: number,
   now: number,
-  snoozes: boolean,
+  sees: { snoozes: boolean; askTypes: boolean } = { snoozes: true, askTypes: true },
 ): ViewerAndCutoff {
-  return { viewer, quiet_before: now - store.quietAfter - seenStep, sees_snoozes: Number(snoozes) };
+  return {
+    viewer,
+    quiet_before: now - store.quietAfter - seenStep,
+    sees_snoozes: Number(sees.snoozes),
+    sees_ask_types: Number(sees.askTypes),
+  };
 }
 
 // viewingOf gives what viewerAndCutoff does for the identity viewing.
 export function viewingOf(store: Store, identity: Identity, now: number): ViewerAndCutoff {
-  return viewerAndCutoff(store, identity.actor, now, seesSnoozes(identity));
+  return viewerAndCutoff(store, identity.actor, now, {
+    snoozes: seesSnoozes(identity),
+    askTypes: seesAskTypes(identity),
+  });
 }
 
 // snoozedBy says whether a thread, read as thread, is snoozed by the mark
@@ -241,8 +252,8 @@ export function threadsSeen(scope: string, lead: Lead = mostPressing, narrows = 
         max(IIF(o.lead, ${effortRank("o.effort")}, NULL)) AS lead_effort_rank,
         max(IIF(o.lead, o.asked_at, NULL)) AS lead_since,
         max(IIF(o.lead, json_object('number', o.number, 'seq', o.seq, 'question', o.question,
-          'impact', o.impact, 'priority', o.priority, 'effort', o.effort,
-          'answer_by', o.answer_by), NULL)) AS lead_ask
+          'type', IIF(:sees_ask_types, o.type, NULL), 'impact', o.impact,
+          'priority', o.priority, 'effort', o.effort, 'answer_by', o.answer_by), NULL)) AS lead_ask
       FROM (SELECT placed.*, kept AND kept_place = 1 AS lead FROM placed) o
       GROUP BY o.thread_id
     ),
@@ -368,11 +379,20 @@ export interface ThreadRow {
   test: number;
 }
 
+// typeOf gives an ask's type as a read carries it: on every ask, or on none,
+// as null, for a request stating a version of the general API from before types
+// (seesAskTypes). The contract's types describe the server's own version, so
+// the answer to an older one is held to them here.
+function typeOf(type: AskType | null): { type: AskType } {
+  return (type === null ? {} : { type }) as { type: AskType };
+}
+
 function askSummaryOf(json: string, now: number): AskSummary {
   const ask = JSON.parse(json) as {
     number: number;
     seq: number;
     question: string;
+    type: AskType | null;
     impact: Impact;
     priority: Priority;
     effort: Effort | null;
@@ -382,6 +402,7 @@ function askSummaryOf(json: string, now: number): AskSummary {
     number: ask.number,
     seq: ask.seq,
     question: ask.question,
+    ...typeOf(ask.type),
     impact: ask.impact,
     priority: ask.priority,
     ...(ask.effort === null ? {} : { effort: ask.effort }),
@@ -561,6 +582,7 @@ interface AskRow {
   question: string;
   suggestions: string;
   multiple: number;
+  type: AskType;
   impact: Impact;
   priority: Priority;
   effort: Effort | null;
@@ -606,12 +628,13 @@ function answerParts(
   };
 }
 
-function toAsk(row: AskRow): AskRead {
+function toAsk(row: AskRow, askTypes: boolean): AskRead {
   return {
     number: row.number,
     question: row.question,
     suggestions: JSON.parse(row.suggestions) as Suggestion[],
     multiple: row.multiple === 1,
+    ...typeOf(askTypes ? row.type : null),
     impact: row.impact,
     priority: row.priority,
     ...(row.effort === null ? {} : { effort: row.effort }),
@@ -666,11 +689,13 @@ function groupBySeq<T extends { seq: number }>(rows: T[]): Map<number, T[]> {
 // each withdrawal, all as the two views define them. An ask has at most one
 // live answer or live withdrawal, and never both, since each needs an open
 // ask and a replacement answers or withdraws again the asks its message did.
+// askTypes says whether its reader sees the asks' types (seesAskTypes).
 export function readMessages(
   db: Database,
   threadId: number,
   after: number,
   limit: number,
+  askTypes: boolean,
 ): Message[] {
   const rows = db.all<MessageRow>(
     `SELECT m.seq, m.actor_id, m.method, m.created_at, m.text, m.detail, m.message_references,
@@ -759,7 +784,7 @@ export function readMessages(
       ...links.get(row.seq),
       ...(attached === undefined ? {} : { attachments: attached }),
       ...(row.topic === null ? {} : { topic: row.topic }),
-      ...(own === undefined ? {} : { asks: own.map(toAsk) }),
+      ...(own === undefined ? {} : { asks: own.map((ask) => toAsk(ask, askTypes)) }),
       ...(answered === undefined ? {} : { answers: answered.map(toAnswer) }),
       ...(withdrew === undefined
         ? {}

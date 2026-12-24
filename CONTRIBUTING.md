@@ -169,37 +169,39 @@ scripts/check.sh --packages DIR   # only the install and the build, keeping the 
   the page closing the notifications of threads read or settled while it is open, keeping an unread
   thread's, turning a device on stating that its worker closes notifications, and a close push
   closing the thread's notification of its message or older, leaving a newer one, keeping one that
-  arrives after it closed, and keeping the highest of two closes; settled threads, a Settled
-  thread's row and head naming who settled it down to 320 pixels, the row's and the head's Settled
-  flag at a phone's width and a desktop's, at contrast in both themes, and a session's and an
-  agent's counts of them opening them, and clearing them by the Settled filter, select all, and read
-  and archive beside a thread; sessions whose bridge is behind the server, served, or too old or too
-  new for it, refused on a call, each marked in its problem's tone on its row and counted on its
-  agent's header, said in full only open beside the rows, and its errors alone counted on the
-  Sessions tab, and none of it once each calls at the server's version; diagrams drawn in their
-  sandboxed frame against hostile sources, falling back to their source, and in the viewer at a
-  phone's width; Settings in sections, at a desktop's width and a phone's, with the groups ordered
-  by their buttons and by dragging, with voice set up and tried, dictation through Chromium's fake
-  microphone and a stub transcription provider, at a phone's width too, reading a message aloud,
-  storage shown, and an API key created, its secret shown once and copied, used on the general API
-  within its scope and refused once revoked, at a phone's width too; the audit log in Settings
-  (`apps/web/e2e/audit-log.spec.ts`), its sink shown as configured, a key's writes found by
-  narrowing to the key and in its Recent activity, and an event opened at a phone's width; and
-  attachments: a file attached and an image pasted, Attach's menu on a touch device at a phone's
-  width, each item its own picker, arriving with the message and in the thread's files, images,
-  video, audio and text shown in place, a PDF opening in a tab, a missing file marked, every file
-  downloading under its name, and HTML and script bytes declared as each served type running nothing
-  in the page or opened on their own, a file left unsent kept with the draft as the page is left;
-  drafts on the server: a reply with an answer, notes, and a file finished in another browser, two
-  pages of one draft offering the newer, words written offline saved once back online, the Draft
-  filter finding an archived thread, drafts a browser kept before the server did moved from two
-  browsers, a new thread's draft found on another browser, and a copy not yet saved forgotten at
-  sign-out; a thread holding still while the operator writes, messages that arrive waiting until
-  shown, and an ask revised meanwhile keeping the operator's notes to move to the new ask; reading
-  as seen, opening a thread and a jump the page makes reading nothing, a scroll that never brings a
-  new message on screen leaving it unread, scrolling to it and pausing reading it, and Mark read on
-  the thread; and Send and the Send row's checkbox taking the first press while typing, with the
-  thread's bar resting
+  arrives after it closed, and keeping the highest of two closes; ask types, a merge and a review
+  said on the row and the card at a phone's width and a decision not, the Type filter with its
+  counts narrowing the list to merges, one answered leaving it, and a view of merges saved and
+  opened with its filter; settled threads, a Settled thread's row and head naming who settled it
+  down to 320 pixels, the row's and the head's Settled flag at a phone's width and a desktop's, at
+  contrast in both themes, and a session's and an agent's counts of them opening them, and clearing
+  them by the Settled filter, select all, and read and archive beside a thread; sessions whose
+  bridge is behind the server, served, or too old or too new for it, refused on a call, each marked
+  in its problem's tone on its row and counted on its agent's header, said in full only open beside
+  the rows, and its errors alone counted on the Sessions tab, and none of it once each calls at the
+  server's version; diagrams drawn in their sandboxed frame against hostile sources, falling back to
+  their source, and in the viewer at a phone's width; Settings in sections, at a desktop's width and
+  a phone's, with the groups ordered by their buttons and by dragging, with voice set up and tried,
+  dictation through Chromium's fake microphone and a stub transcription provider, at a phone's width
+  too, reading a message aloud, storage shown, and an API key created, its secret shown once and
+  copied, used on the general API within its scope and refused once revoked, at a phone's width too;
+  the audit log in Settings (`apps/web/e2e/audit-log.spec.ts`), its sink shown as configured, a
+  key's writes found by narrowing to the key and in its Recent activity, and an event opened at a
+  phone's width; and attachments: a file attached and an image pasted, Attach's menu on a touch
+  device at a phone's width, each item its own picker, arriving with the message and in the thread's
+  files, images, video, audio and text shown in place, a PDF opening in a tab, a missing file
+  marked, every file downloading under its name, and HTML and script bytes declared as each served
+  type running nothing in the page or opened on their own, a file left unsent kept with the draft as
+  the page is left; drafts on the server: a reply with an answer, notes, and a file finished in
+  another browser, two pages of one draft offering the newer, words written offline saved once back
+  online, the Draft filter finding an archived thread, drafts a browser kept before the server did
+  moved from two browsers, a new thread's draft found on another browser, and a copy not yet saved
+  forgotten at sign-out; a thread holding still while the operator writes, messages that arrive
+  waiting until shown, and an ask revised meanwhile keeping the operator's notes to move to the new
+  ask; reading as seen, opening a thread and a jump the page makes reading nothing, a scroll that
+  never brings a new message on screen leaving it unread, scrolling to it and pausing reading it,
+  and Mark read on the thread; and Send and the Send row's checkbox taking the first press while
+  typing, with the thread's bar resting
 
 Read [`scripts/check.sh`](scripts/check.sh) for the exact commands; it is the single definition of
 the gates.
@@ -377,9 +379,10 @@ operator's programs and agents' bridges alike run whatever they were written aga
 whatever bridge their plugin pins; [ADR 0005](docs/adrs/0005-operator-api-meaning-before-1-0.md)'s
 change of meaning in place does not apply to it. `oldest` moves only by a maintainer's decision, and
 a field added while an older version is still served is left out of an answer to a request stating
-that version, which the operation answering it declares as its `olderAnswer`
-(`apps/server/src/http/operations.ts`), naming the version that added the field. Rows added rather
-than fields, as test threads are, the store leaves out instead, keyed on the version
+that version, which the operation answering it declares as its `olderAnswer` (`OlderAnswer` in
+`apps/server/src/http/operations.ts` says how). A field that many operations' answers carry, or that
+a refusal carries, which `olderAnswer` does not reach, the store leaves out instead, as an ask's
+`type`, and so it does rows added rather than fields, as test threads are, keyed on the version
 `generalApiAddedIn` (`packages/api/src/general-api.ts`) names; and a field added to a request, as
 `except` on acting on every thread that matches is, the store refuses from a request stating an
 older version, keyed the same way, since a server of that version would ignore it. Two exceptions to
@@ -430,11 +433,13 @@ of a thread naming one pull request, which the operator settles, from a thread r
 wait, with its `links` and `settled_by`, and the settling message's `settles`; it settles a thread
 of its own, which the operator's reply ends. A release with `message_test` schedules a test message,
 which reaches its wait marked as a test; a release from before test messages never sees the test
-thread its session's current bridge starts, in its wait, its list or a read. Any refusal of valid
-input fails it, and so does any answer the release cannot read. A tag whose version npm does not
-have yet, as for a minute after a release, fails it too, named with npm's own error, and so does a
-clone without tags. A new tool or field joins the suite. `scripts/check.sh --fast` skips the gate,
-which needs the network.
+thread its session's current bridge starts, in its wait, its list or a read. A release from ask
+types on states a type, which reads back; one from before them asks for a decision, and reads no
+type on a message's ask, on the ask a thread leads with, or in the messages a stale write missed.
+Any refusal of valid input fails it, and so does any answer the release cannot read. A tag whose
+version npm does not have yet, as for a minute after a release, fails it too, named with npm's own
+error, and so does a clone without tags. A new tool or field joins the suite.
+`scripts/check.sh --fast` skips the gate, which needs the network.
 
 ## Dependencies
 

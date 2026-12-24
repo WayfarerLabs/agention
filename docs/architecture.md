@@ -257,7 +257,11 @@ Messages are append-only, with their asks, answers and withdrawals, enforced by 
 catch `REPLACE`. A message's asks, answers and withdrawals are rows of their own:
 
 - **An ask** is numbered within its thread, from 1 in the order asks are written and a message's own
-  in the order given, and is never renumbered.
+  in the order given, and is never renumbered. Its `type`, what it wants of the audience, is one of
+  four, which a check holds: `decision`, `review`, `merge`, or `action`. An ask whose request stated
+  none is stored as a decision, and so is every ask from before types. It is one more field beside
+  its impact, priority, effort, and answer-by: the operator's list can filter by it, and no other
+  rule or order reads it ([ADR 0029](adrs/0029-ask-types.md)).
 - **An answer** belongs to its message and names the number of the ask it answers, and reads back
   with that ask's question, so a reader knows what it answers.
 - **A withdrawal** belongs to its message and names the number of the ask it withdraws, with the
@@ -1218,6 +1222,7 @@ The operator's list also takes these:
 | `settled`                   | `only`: Settled ([Derived state](#derived-state)). `hide`: not Settled. Absent, both                                                                               |
 | `draft`                     | `only`: with a live draft of the operator's ([Drafts](#drafts)), archived ones included. `hide`: without one. Absent, both                                         |
 | `snoozed`                   | `only`: snoozed for the operator ([Marks](#marks)), archived ones included. Absent, the list leaves them out                                                       |
+| `ask_type`                  | With an open ask of one of the types given, each named once                                                                                                        |
 | `priority`                  | With an open ask at one of the priorities given, each named once and matched exactly                                                                               |
 | `impact`                    | With an open ask blocking, or assuming                                                                                                                             |
 | `overdue`                   | With an open ask past its answer-by                                                                                                                                |
@@ -1238,10 +1243,10 @@ them, follows. A request stating a version from before snooze that names `snooze
 (`checkFiltersVersion`). Agents never reach it, and an API key's list reads the drafts of the
 operator the key belongs to.
 
-`priority`, `impact`, `overdue` and `effort` are the filters on the properties of open asks.
-Together they keep the threads holding one open ask that meets them all, so any of them keeps only
-open threads. One definition of each filter's condition serves the list, its total, its counts and
-its roll-ups.
+`ask_type`, `priority`, `impact`, `overdue` and `effort` are the filters on the properties of open
+asks. Together they keep the threads holding one open ask that meets them all, so any of them keeps
+only open threads. One definition of each filter's condition serves the list, its total, its counts
+and its roll-ups.
 
 Every filter keeps a thread by that thread alone, so a list can leave threads out before building
 them. Filters needing nothing rolled up from a thread's messages and asks narrow the threads first
@@ -1378,11 +1383,11 @@ are and last seen when the latest was.
 The operator's counts take the list's filters and say, for each value of each filter but search, how
 many threads it keeps with every other filter as it is.
 
-- **A filter taking one value, and priorities.** Each value is counted by running the list's own
-  total with that value chosen, a priority chosen alone whatever the priorities chosen, so one rule
-  says what the list keeps: any status, and every status but `open`, with the filters on asks off,
-  as choosing it turns them off, and each value of a filter on asks with `open` chosen, as choosing
-  it chooses `open`.
+- **A filter taking one value, and ask types and priorities.** Each value is counted by running the
+  list's own total with that value chosen, an ask type or a priority chosen alone whatever that
+  filter's own choices, so one rule says what the list keeps: any status, and every status but
+  `open`, with the filters on asks off, as choosing it turns them off, and each value of a filter on
+  asks with `open` chosen, as choosing it chooses `open`.
 - **Agents, sessions and topics.** Each one holding a thread has its own count, whatever that
   filter's own choices are, each kind counted in one statement grouped by it with that filter's
   condition off.
@@ -1731,15 +1736,15 @@ The general API speaks `generalApi` in `packages/api`, version 15, and serves ve
   ([Presence, quiet and stranded](#presence-quiet-and-stranded)).
 - **Older versions.** When a version adds a field while an older one is still served, an answer to a
   request stating the older version leaves the field out, so a bridge never has to fit a field it
-  does not know within its answer cap. An operation whose answer a later version added to declares,
-  with the version that added to it, what an older answer leaves out (`olderAnswer` in
-  `apps/server/src/http/operations.ts`), and the mount applies it to a request stating a version
-  below that one; the web mount's answers are always at the server's own version, since the server
+  does not know within its answer cap. An operation whose answer a later version added to declares
+  what an older answer leaves out (`olderAnswer` in `apps/server/src/http/operations.ts`), and the
+  mount applies it; the web mount's answers are always at the server's own version, since the server
   serves its own web UI. Version 11 added each session's `problems` to `listSessions`,
   `failing_sessions` to `countAttention`, reading the audit log, its two operations and the
   `audit:read` scope, and reading one session and finding sessions by name, operations an older
-  client never calls or reads. An addition of whole rows rather than fields leaves them out in the
-  store instead, where the version a request states reaches it on its identity's origin:
+  client never calls or reads. The store leaves out instead an addition of whole rows rather than
+  fields, and a field that many operations' answers carry, or that a refusal carries, which no
+  `olderAnswer` reaches. The version a request states reaches the store on its identity's origin:
   `generalApiAddedIn` in `packages/api` names the version that added each. Version 11 added test
   messages, so a request stating version 10 is answered without test threads, never meets a `test`
   mark or author, and finds no `scheduleTest`. Version 12 added the audit log's OTLP sink, whose row
@@ -1766,7 +1771,13 @@ The general API speaks `generalApi` in `packages/api`, version 15, and serves ve
   only for the asks it answers, and one stating its `seen_through` as `read_through` raise it
   through itself. It also added the error's `registration`, which a refusal leaves out for an
   earlier version. Version 15 refuses a stopped session's message that gives no state, which the
-  store takes from an earlier version, leaving the session stopped.
+  store takes from an earlier version, leaving the session stopped. Version 15 also added ask types.
+  The store leaves `type` out of every ask it answers an earlier version (`seesAskTypes`), those of
+  the messages a stale write missed included: `:sees_ask_types`, bound in every read of threads,
+  governs a thread's lead ask, and `readMessages` is told for a message's asks. It refuses an ask
+  stating a `type` from an earlier version, and the `ask_type` filter in a list's query or a saved
+  view's, and `countThreads` leaves out that filter's counts by its `olderAnswer`. A saved view the
+  operator gave the filter still carries it when listed.
 - **Refusals.** A request stating a version above the server's or below its oldest is refused as
   `unsupported_version`, status 400, before its body is read or the call's own authentication,
   naming the versions the server serves, never its release. Before refusing, the server reads only

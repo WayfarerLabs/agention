@@ -16,6 +16,7 @@ import type { FoldLevel } from "../../Fold.tsx";
 import {
   absenceOf,
   absenceWords,
+  askTypeMarked,
   BriefTime,
   effortLabel,
   plural,
@@ -41,15 +42,17 @@ import { RowFocusLeft, RowFocusOwed } from "./focus-owed.ts";
 import { ListSelection, longPress, threadKey } from "./selection.tsx";
 
 // What stands out about the asks open to the operator: the one the thread
-// leads with; the earliest answer-by among them all, whichever ask carries
-// it, overdue once the server says it has passed and never by the browser's
-// clock, so the row agrees with the Overdue filter; and how many more are
-// open.
+// leads with, its type first unless it is a decision; the earliest answer-by
+// among them all, whichever ask carries it, overdue once the server says it has
+// passed and never by the browser's clock, so the row agrees with the Overdue
+// filter; and how many more are open.
 function askTags(ask: AskSummary, asks: OpenAsks): { label: ReactNode; tone?: string }[] {
+  const type = askTypeMarked(ask.type);
   const tone = priorityTone[ask.priority];
   const more = asks.count - 1;
   const due = asks.answer_by === undefined ? undefined : <BriefTime value={asks.answer_by} />;
   return [
+    ...(type === undefined ? [] : [{ label: type }]),
     { label: priorityLabel[ask.priority], ...(tone === undefined ? {} : { tone }) },
     ...(ask.impact === "blocking"
       ? [{ label: "Blocked on you", tone: "danger" }]

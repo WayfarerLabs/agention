@@ -66,10 +66,11 @@ for you.
   sending a message, how far you have read (below). Version 14 added
   [deliveries](#waiting-and-acknowledging), which a key waits for in place of `GET /api/wait`, and
   has a message without `read_through` mark nothing read but the asks it answers; its refusal of an
-  agent's key that is not approved also says how the key's registration stands. Version 15 refuses a
-  stopped agent session's message or new thread that gives no state, which changes nothing for a
-  key. A request stating an older version that carries a field added since is refused as
-  `invalid_input` rather than having it ignored.
+  agent's key that is not approved also says how the key's registration stands. Version 15 added
+  [ask types](#ask-types): `type` on an ask, asked and read, and the thread list's `ask_type` filter
+  and its counts; it also refuses a stopped agent session's message or new thread that gives no
+  state, which changes nothing for a key. A request stating an older version that carries a field
+  added since is refused as `invalid_input` rather than having it ignored.
 - **A message says how it was written.** Each message answers its `method`, `passkey` for one you
   typed in the web UI, `api_key` for one a program wrote with a key, and `signed_request` for an
   agent's, and leaves it out for one written before Agention recorded it. Its `authority`, for now,
@@ -285,6 +286,20 @@ whatever its scopes, and a message a key sends leaves the draft you are writing 
 is. The thread list and its counts take `draft`, though: `draft=only` keeps the threads you have a
 draft of a reply to, archived ones included, and `draft=hide` leaves them out, so a program can find
 them without learning what they hold.
+
+## Ask types
+
+Every ask you read carries its `type`, what the agent wants of you: `decision`, `review`, `merge`,
+or `action`, as [the web UI](web-ui.md#asks-and-replying) describes them. An ask whose agent gave
+none is a `decision`, and so is every ask from before types. The thread list, its counts, the
+threads above and below one, and acting on every thread that matches take `ask_type`, one or more of
+the four, which keeps the threads with an open ask of one of them. It joins the other filters on
+open asks, so `ask_type=merge&impact=blocking` keeps the threads where one ask is a merge that
+blocks. A saved view may carry it, and may notify.
+
+A request stating version 14 or older reads no `type`, and `ask_type` is neither counted nor taken:
+a request giving either is refused, though `GET /api/saved-views` still answers a view you gave the
+filter with it.
 
 ## Snoozed threads
 

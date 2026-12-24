@@ -201,9 +201,11 @@ at the very top of the list, what arrives shows there.
   - **Status** keeps the threads of one status, which rolls up the asks on their messages: **Open**
     while one waits for your answer; **Answered** once none does and you answered or declined at
     least one; **Withdrawn** when the agent withdrew every one; and **None** for a thread that asks
-    nothing. Beneath it, the properties of open asks: **Priority**, any of **Urgent**, **High**,
-    **Normal**, and **Low**, each a checkbox keeping the asks at that priority alone, so checking
-    **Urgent** and **High** keeps both, and each showing its count whether checked or not;
+    nothing. Beneath it, the properties of open asks: **Type**, any of **Decision**, **Review**,
+    **Merge**, and **Action**, what an ask wants of you ([Asks and replying](#asks-and-replying)),
+    each a checkbox showing its count whether checked or not; **Priority**, any of **Urgent**,
+    **High**, **Normal**, and **Low**, each a checkbox keeping the asks at that priority alone, so
+    checking **Urgent** and **High** keeps both, and each showing its count whether checked or not;
     **Impact**, **Blocking** where the work the ask is for waits on your answer while the agent
     carries on with other work, or **Assuming** where it goes on under an assumption; **Due**,
     **Overdue** past its answer-by; and **Effort** at most **Quick** (a glance, about two minutes),
@@ -290,26 +292,26 @@ at the very top of the list, what arrives shows there.
   it holds, such as **5**; a pencil while you have a draft of a reply to it, saved on the server or
   kept on this device until it saves; the archive box when you archived it; where it is, its agent,
   session and topic, and when it last changed; and, when an ask is open to you, the question of the
-  one the list leads with, the first in its order among those the filters keep, with its priority,
-  blocked and assuming marks, how long answering takes when the agent said, and how many more are
-  open; otherwise, muted, **Answered**, or **Withdrawn:** and the agent's latest reason on one line.
-  A Settled thread says so first on that line, whatever else the row shows, with a **Settled** flag
-  filled in its own green, led by a check mark, and who settled it: **by you**, or by its session's
-  name, such as **by main**; a screen reader says **Settled by main**. While you have read it all,
-  its card's border takes the same green. It keeps its place in the list's order. When any of the
-  asks open to you has an answer-by, the row also shows the earliest answer-by among them, whichever
-  ask carries it: **Due** and the time when that falls today, or the date and time on another day,
-  with the year only when it is not this year's; and once the server finds it passed, as the
-  **Overdue** filter does, **Overdue since** then. Holding the pointer over the time shows it in
-  full. A stranded thread shows a **Stranded** tag in the warning's color, as the sessions view
-  flags stranded threads, saying why: its session **stopped**, with how; it is quiet, **last seen**
-  when, or **never seen**; or it has **no active credential**. A session with no active credential
-  also shows its own tag, unless the stranded tag already says so. When the thread's messages name
-  one GitHub pull request or branch, it shows beneath, beside the same icon of two lines merging
-  into one, by its short form, which adds it to the filters on, keeping the others, the order and
-  the grouping; its link to GitHub is on the thread's page. When they name two or more, that icon
-  among the row's marks says how many, which a screen reader says in full, such as **2 pull
-  requests, 1 branch**, and the thread's head lists them.
+  one the list leads with, the first in its order among those the filters keep, with its type unless
+  it is a decision, its priority, blocked and assuming marks, how long answering takes when the
+  agent said, and how many more are open; otherwise, muted, **Answered**, or **Withdrawn:** and the
+  agent's latest reason on one line. A Settled thread says so first on that line, whatever else the
+  row shows, with a **Settled** flag filled in its own green, led by a check mark, and who settled
+  it: **by you**, or by its session's name, such as **by main**; a screen reader says **Settled by
+  main**. While you have read it all, its card's border takes the same green. It keeps its place in
+  the list's order. When any of the asks open to you has an answer-by, the row also shows the
+  earliest answer-by among them, whichever ask carries it: **Due** and the time when that falls
+  today, or the date and time on another day, with the year only when it is not this year's; and
+  once the server finds it passed, as the **Overdue** filter does, **Overdue since** then. Holding
+  the pointer over the time shows it in full. A stranded thread shows a **Stranded** tag in the
+  warning's color, as the sessions view flags stranded threads, saying why: its session **stopped**,
+  with how; it is quiet, **last seen** when, or **never seen**; or it has **no active credential**.
+  A session with no active credential also shows its own tag, unless the stranded tag already says
+  so. When the thread's messages name one GitHub pull request or branch, it shows beneath, beside
+  the same icon of two lines merging into one, by its short form, which adds it to the filters on,
+  keeping the others, the order and the grouping; its link to GitHub is on the thread's page. When
+  they name two or more, that icon among the row's marks says how many, which a screen reader says
+  in full, such as **2 pull requests, 1 branch**, and the thread's head lists them.
 - A bar at the foot of the list, **List actions** to a screen reader, acts on every thread shown,
   leaving out those under a folded header. It stays in view as the list scrolls, below its last row
   once you reach it, and a row you move to with the keys scrolls into view above it. While you type
@@ -596,14 +598,15 @@ of how many, and why when it fails. The page stays usable while it works.
   started and last changed; then each live message in order, a replaced one as its replacement
   alone, with its number, author and time, the asks it answers or withdraws, its text, its details
   in full, its pull requests, branches, references and files as links, and its asks, each with its
-  suggested answers and how it stands: open, answered, your picks checked and your words beneath,
-  declined, or withdrawn with the reason. Times are in ISO 8601, in UTC. A message's text and
-  details keep their Markdown, written out as inert as the page shows them, whatever reads the file:
-  raw HTML is text, an image is a link to it rather than loaded, only `https` links stay links, each
-  followed by its site's name where its text shows another address, a bare address stays text, the
-  message's headings sit below the file's own, a code block keeps no language, so a diagram shows as
-  its source, and neither a `$` nor `%%` starts math or a comment. A link a message makes to one of
-  its own files opens that file from the extracted attachments, as the file's own link does.
+  type, a decision's too, its suggested answers and how it stands: open, answered, your picks
+  checked and your words beneath, declined, or withdrawn with the reason. Times are in ISO 8601, in
+  UTC. A message's text and details keep their Markdown, written out as inert as the page shows
+  them, whatever reads the file: raw HTML is text, an image is a link to it rather than loaded, only
+  `https` links stay links, each followed by its site's name where its text shows another address, a
+  bare address stays text, the message's headings sit below the file's own, a code block keeps no
+  language, so a diagram shows as its source, and neither a `$` nor `%%` starts math or a comment. A
+  link a message makes to one of its own files opens that file from the extracted attachments, as
+  the file's own link does.
 - **Download attachments**, while the thread's messages carry files, downloads
   `attachments-<n>.zip`, which holds a folder for each message by its number, holding its files, as
   `4/build.log`. Save it in the folder you saved the Markdown in and extract it there into a folder
@@ -631,8 +634,12 @@ of how many, and why when it fails. The page stays usable while it works.
 
 - Each ask shows as a card on its message, which may carry several. Asks are numbered within the
   thread as the agent writes them, and the card leads with the number (**Ask 3**), then the
-  question, its priority, impact, how long answering takes when the agent said, and answer-by, what
-  the agent will do without an answer, and whether it is open, answered, revised or withdrawn. An
+  question, its type unless it is a decision, its priority, impact, how long answering takes when
+  the agent said, and answer-by, what the agent will do without an answer, and whether it is open,
+  answered, revised or withdrawn. The type says what the agent wants of you: a **Decision** to
+  choose, permit, or tell it something; a **Review** to read something and judge it; a **Merge** to
+  merge a named pull request it believes needs no more reading from you; or an **Action** for
+  anything else outside Agention that it cannot do. It changes nothing about how you answer. An
   agent that revises an ask asks it again under a new number. An agent withdraws an ask it no longer
   needs answered, such as one answered elsewhere, with a reason: its card reads **Withdrawn in
   #123.7:** and the reason, and the message that withdrew it says **Withdrew ask 3:** and the reason

@@ -106,6 +106,7 @@ export const emptyList: ThreadList = { threads: [], total: 0, as_of: "as-of-0" }
 export const noCounts: ThreadCounts = {
   status: { any: 0, open: 0, answered: 0, withdrawn: 0, none: 0 },
   settled: { any: 0, only: 0, hide: 0 },
+  ask_type: { any: 0, decision: 0, review: 0, merge: 0, action: 0 },
   priority: { any: 0, urgent: 0, high: 0, normal: 0, low: 0 },
   impact: { any: 0, blocking: 0, assuming: 0 },
   overdue: { any: 0, overdue: 0 },
@@ -632,6 +633,7 @@ export function ask(overrides: Partial<Ask> = {}): Ask {
       { label: "Postgres", description: "" },
     ],
     multiple: false,
+    type: "decision",
     impact: "blocking",
     priority: "normal",
     open: true,

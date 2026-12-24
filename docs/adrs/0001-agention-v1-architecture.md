@@ -42,7 +42,9 @@ operator saw. Its "does not build enforcement around reporting behavior" has one
 stopped session's message that gives no state is refused until it gives one, which the server then
 takes on trust. Sessions started again often did not say so, and the operator saw their threads as
 stranded. The operator preferred that the agent say which it is rather than the server infer it is
-working, and an agent can pass over a reminder.
+working, and an agent can pass over a reminder. Its rejected alternative "Kinds instead of
+independent dimensions" is amended by [ADR 0029](0029-ask-types.md): an ask has a type, one more
+independent field, which fixes none of the others.
 
 ## Context
 

@@ -411,7 +411,8 @@ const sessionColumns = `s.id, s.agent_id, s.name, s.created_at, s.last_seen_at,
   COALESCE(m.read_seq, 0) AS read_seq`;
 
 // What the sessions' own rows bind of the viewing: the viewer and the quiet
-// cut-off, but not whether snoozes are read, which only threads' rows do.
+// cut-off, but not whether snoozes and the types of asks are read, which only
+// threads' rows do.
 const sessionViewing = ({ viewer, quiet_before }: ViewerAndCutoff) => ({ viewer, quiet_before });
 
 const sessionSources = `FROM sessions s

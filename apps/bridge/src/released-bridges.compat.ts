@@ -1,6 +1,11 @@
 import { readdirSync, realpathSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { maxLinks, maxUrlLength, type SessionsPage } from "@wayfarerlabs/agention-api";
+import {
+  generalApiAddedIn,
+  maxLinks,
+  maxUrlLength,
+  type SessionsPage,
+} from "@wayfarerlabs/agention-api";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { maxResultBytes } from "./fit.ts";
 import { agent, BridgeHarness, session, type TestBridge } from "./test-harness.ts";
@@ -533,6 +538,8 @@ async function driveEveryTool(
   await harness.operatorWrites(2, { text: "Thanks." });
   expect((await call("thread_get", { thread_id: id(2) })).thread).not.toHaveProperty("settled_by");
 
+  await askTypes(harness, bridge, call);
+
   await testMessages(
     harness,
     bridge,
@@ -544,6 +551,64 @@ async function driveEveryTool(
     await call("session_update", { state: "stopped", outcome: "completed", note: "Shipped." }),
   ).toMatchObject({ state: "stopped", outcome: "completed" });
   expect([...called].sort()).toEqual(tools.map((tool) => tool.name).sort());
+}
+
+// askTypes checks ask types, which version 15 of the general API added. A
+// release stating it, or a later version, states one, which reads back. One
+// stating an earlier version asks for a decision, and is answered with no type:
+// on a message's asks, on the ask a thread leads with, or in the messages a
+// stale write missed.
+async function askTypes(
+  harness: BridgeHarness,
+  bridge: TestBridge,
+  call: (tool: string, args?: Record<string, unknown>) => Promise<Record<string, unknown>>,
+): Promise<void> {
+  const typed = (stated(harness) ?? 0) >= generalApiAddedIn.askTypes;
+  const created = await call("thread_create", {
+    request_id: "compat-16",
+    title: "To merge",
+    asks: [{ question: "Merge it?", suggestions: [], ...(typed ? { type: "merge" } : {}) }],
+  });
+  const id = created.thread_id as number;
+  await call("message_send", {
+    thread_id: id,
+    request_id: "compat-17",
+    seen_through: 1,
+    text: "Its checks passed.",
+  });
+  const read = (await call("thread_get", { thread_id: id })) as unknown as Asking;
+  const listed = (await call("thread_list", { limit: 100 })) as unknown as {
+    threads: (Asking["thread"] & { id: number })[];
+  };
+  const stale = (await bridge.error("message_send", {
+    thread_id: id,
+    request_id: "compat-18",
+    seen_through: 0,
+    text: "Late.",
+  })) as { code: string; missed: Asking["messages"] };
+  expect(stale.code).toBe("stale");
+  const answered = [
+    read.messages[0]?.asks?.[0],
+    read.thread.open_asks.lead,
+    listed.threads.find((thread) => thread.id === id)?.open_asks.lead,
+    stale.missed[0]?.asks?.[0],
+  ];
+  for (const ask of answered) {
+    expect(ask).toMatchObject({ number: 1, question: "Merge it?" });
+    if (typed) {
+      expect(ask).toHaveProperty("type", "merge");
+    } else {
+      expect(ask).not.toHaveProperty("type");
+    }
+  }
+  const shown = (await harness.server.web("GET", `/t/${id}`)).body as Asking;
+  expect(shown.messages[0]?.asks?.[0]?.type).toBe(typed ? "merge" : "decision");
+}
+
+// What askTypes reads of an answer carrying asks.
+interface Asking {
+  thread: { open_asks: { lead?: { type?: string } } };
+  messages: { asks?: { type?: string }[] }[];
 }
 
 // testMessages checks test messages, which version 11 of the general API

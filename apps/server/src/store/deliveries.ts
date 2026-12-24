@@ -5,7 +5,13 @@ import {
   type Message,
 } from "@wayfarerlabs/agention-api";
 import type { Database } from "../database/database.ts";
-import { authorizeScope, type Identity, requireDeliveries, sessionScope } from "../identity.ts";
+import {
+  authorizeScope,
+  type Identity,
+  requireDeliveries,
+  seesAskTypes,
+  sessionScope,
+} from "../identity.ts";
 import { type Channel, everySession } from "./notifier.ts";
 import type { Store } from "./store.ts";
 import { reached } from "./thread-filters.ts";
@@ -116,7 +122,7 @@ function readDeliveries(
   // Each message is read as it is taken, so no more than one is read past the
   // bound.
   for (const { thread_id: id, seq } of found.slice(0, query.limit)) {
-    const read = readMessages(db, id, seq - 1, 1);
+    const read = readMessages(db, id, seq - 1, 1, seesAskTypes(identity));
     bytes += Buffer.byteLength(JSON.stringify(read));
     if (count > 0 && bytes > maxDeliveredBytes) {
       break;

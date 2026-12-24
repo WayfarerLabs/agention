@@ -154,6 +154,7 @@ function renderAsk(ask: AskRead): string {
     [
       `  Ask ${ask.number} (${joined([
         state,
+        ask.type,
         ask.priority !== "normal" && ask.priority,
         ask.impact !== "none" && ask.impact,
         ask.multiple && "several picks allowed",
