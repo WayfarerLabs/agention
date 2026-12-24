@@ -114,7 +114,8 @@ keep what they keep today.
 ### Engineering
 
 **E1. A version of the general API.** The type and its filter are a change to the general API under
-ADR 0013. A client stating an older version meets neither.
+ADR 0013. A client stating an older version meets neither, but for a saved view filtered by type,
+which still carries the filter when listed (ruling 3).
 
 **E2. Tests** cover R1's default, R3 and R7 with an ask of each type, R6 with one ask meeting
 several filters, counts, and a saved view that notifies, R9, and E1's older version, by the
@@ -171,3 +172,7 @@ acceptance covers them:
    types requirements in #380?", the operator picked "Accept", described as "I record it in the
    document, then design and plan the work. I'll ask you to merge once that's recorded.", over
    "Accept, and add hiding a type". Answered on 2026-12-24 (message 2).
+3. **A saved view keeps its type filter for older clients.** Asked in Agention (thread 708,
+   message 3) "Let older programs still see the type filter on a saved view, as they do for
+   snooze?", the operator picked "Yes, same as snooze". Answered on 2026-12-24 (message 4). E1 as
+   accepted said only that an older client meets neither. (E1)
