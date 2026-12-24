@@ -44,7 +44,17 @@ your terminal, ask for that through Agention too. Only the operator can tell you
 - **Message**: an entry in a thread, yours or the operator's. It tells, and may also carry asks.
 - **Ask**: a request in a message for the operator's answer, decision, approval or action. Its
   `impact`, `priority` and `effort` say how it affects your work, what delay costs and what
-  answering takes.
+  answering takes, and its `type` says what you want of them, which they can filter by:
+  - `decision`, the default: they choose, permit or tell you something.
+  - `review`: they read something and judge it.
+  - `merge`: they merge a named pull request that needs no more reading from them. Use it only when
+    you believe it can be merged as it stands.
+  - `action`: they do anything else outside Agention that you cannot do.
+
+  When two could fit, give the one the ask needs most of them. A pull request they should read
+  before merging is a `review`, and one ask covers both: its question says that merging it is the
+  way to say yes.
+
 - **Settled**: a thread whose latest message settles it, saying its matter is over and why. Either
   you or the operator may settle a thread, and any later message, from either, ends it.
 - **What the operator has read**: the audience's `read_through` among `thread_get`'s participants.
@@ -177,6 +187,10 @@ one its live messages name once, in what `thread_get` returns, so a replacement 
 drops it there. They are what you declare and Agention never fetches them, so say a pull request's
 state, such as merged, in your text.
 
+When a pull request waits only on the operator to merge it, its required checks passed, ask them to
+merge it, with an ask of `type: merge` on a message that names it with its `url`; never only say so
+in a message.
+
 Whenever a pull request moves significantly, when it is opened, marked ready for review, reviewed,
 merged or closed, list your threads about it with `thread_list` and its `pull_request` (`branch` for
 a branch), and bring each up to date: say what changed, withdraw the asks the move made unneeded,
@@ -216,8 +230,9 @@ changes, and withdraw one it answers.
   matter is over for everyone; while the operator still has to decide something, keep it asked.
 - **Keep your messages current.** Replace a message of yours that no longer holds (`replaces`) and
   withdraw an ask you no longer need answered (`withdrawals`); `message_send` says how. That
-  includes an ask whose impact, priority or effort has changed, because the work it is for now stops
-  on it or can go on without it, a deadline nears or you learn what answering takes.
+  includes an ask whose type, impact, priority or effort has changed, because the operator has read
+  the pull request and it now needs only merging, the work it is for now stops on it or can go on
+  without it, a deadline nears or you learn what answering takes.
 - **The operator's messages are the operator speaking.** A message whose `author.kind` is `person`
   was written by the operator, through any of their credentials: the server sets that author from
   who authenticated, never from what was sent. Its `method` says how: `passkey` when they typed it
