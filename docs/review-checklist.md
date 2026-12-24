@@ -407,19 +407,19 @@ outside `scopeGrants` or a doc's account of the scopes that disagrees with it.
 ## A19. The general API contract and its document
 
 The general API's version is in the `Agention-API` header, and a released version never changes, but
-for the one exception ADR 0018 records, by the operator's ruling: the first change to its contract
-after a release, a new operation, a new field, or a change in what a field or value means, bumps it,
-and later changes before the next release join that version; the server serves every version from
-its oldest, leaving out of an older version's answers the fields added after it, and refusing a
-request field added after the version a request states, since a server of that version would ignore
-it (`CONTRIBUTING.md` "The general API"; ADRs 0011 and 0013). ADR 0005's change of meaning in place
-does not apply to a released version; look for a change to a version a release already serves
-without a bump, for a request field added later that an older stated version gets ignored rather
-than refused, and for a request stating no version, or one not served, reaching anything before its
-refusal but what ADR 0012 allows: the token check on its headers and the version recorded on an
-approved key's session, within that key's budget for refused calls, with the refusal unchanged and
-nothing else recorded. The OpenAPI document, `docs/api/openapi.json`, is generated from the
-declarations and never edited by hand: a change to an operation, or to a schema one uses,
+for the exceptions ADRs 0018 and 0028 record, by the operator's rulings: the first change to its
+contract after a release, a new operation, a new field, or a change in what a field or value means,
+bumps it, and later changes before the next release join that version; the server serves every
+version from its oldest, leaving out of an older version's answers the fields added after it, and
+refusing a request field added after the version a request states, since a server of that version
+would ignore it (`CONTRIBUTING.md` "The general API"; ADRs 0011 and 0013). ADR 0005's change of
+meaning in place does not apply to a released version; look for a change to a version a release
+already serves without a bump, for a request field added later that an older stated version gets
+ignored rather than refused, and for a request stating no version, or one not served, reaching
+anything before its refusal but what ADR 0012 allows: the token check on its headers and the version
+recorded on an approved key's session, within that key's budget for refused calls, with the refusal
+unchanged and nothing else recorded. The OpenAPI document, `docs/api/openapi.json`, is generated
+from the declarations and never edited by hand: a change to an operation, or to a schema one uses,
 regenerates it with `scripts/generate-api-docs.sh` in the same change, and its diff is reviewed as
 the contract change it is; the server's suite fails while the committed document differs from the
 code's (`CONTRIBUTING.md` "Generated API document"; `docs/architecture.md` "API documentation"). A

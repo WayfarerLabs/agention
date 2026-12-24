@@ -155,10 +155,17 @@ export class CliHarness extends TestServer {
   // testArrives schedules a test message as the agent, delivers it, as the
   // server's delivery pass would, and answers its thread.
   async testArrives(text: string): Promise<number> {
-    const { thread_id: thread } = await this.#agentWrites(`/s/${agent}/${session}/tests`, {
-      delay_seconds: 0,
-      text,
-    });
+    this.server.fixture.now += 1000;
+    const response = await this.server.signed(
+      this.#agentKey as AgentKey,
+      "POST",
+      `/s/${agent}/${session}/tests`,
+      { delay_seconds: 0, text },
+    );
+    if (response.status !== 200) {
+      throw new Error(`the agent's write failed: ${JSON.stringify(response.body)}`);
+    }
+    const { thread_id: thread } = response.body as { thread_id: number };
     if (deliverDueTests(this.server.fixture.store, () => undefined) !== 1) {
       throw new Error("the test message was not delivered");
     }

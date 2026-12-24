@@ -182,8 +182,11 @@ its parameter, once for each, and a parameter repeated where one value is taken 
 `invalidInputBody` turns a schema failure into the error shape, naming the field at fault as a
 dotted path.
 
-Request schemas ignore fields they do not know, so a server still reads what an older bridge sends.
-A newer bridge never relies on that ([General API version](#general-api-version)).
+The Zod request schemas stay non-strict so browser-owned WebAuthn and PushSubscription payloads keep
+their extra members and shared schemas remain composable, while the general API (in every served
+version, [ADR 0028](adrs/0028-refuse-unknown-general-api-inputs.md)), the web mount's shared
+operations, and the bridge's tools refuse unknown fields through `unknownField`
+([General API version](#general-api-version)).
 
 ### Entry points of their own
 
@@ -1653,9 +1656,14 @@ authorization policy, under the route's own name, before reading any input
 
 Every route reads its path, query and body through the shared schemas, so input outside a bound
 fails as `invalid_input` before any operation runs, and maps failures to the shared error shape and
-its statuses. Anything that is not an API error is logged and answered as `internal`, with no
-details. Unknown API routes answer `not_found`; on the general API, a request must first state a
-version the server serves ([Versions of the APIs](#versions-of-the-apis)).
+its statuses. Across every served general API version (and on the web mount's shared operations,
+leaving browser-owned passkey and push-subscription ceremony payloads lenient), operations also
+refuse unknown query parameters, unknown JSON request body fields at any depth through
+`unknownField` in `packages/api` (naming the parameter or dotted field path), and non-empty bodies
+on operations that take none ([ADR 0028](adrs/0028-refuse-unknown-general-api-inputs.md)). Anything
+that is not an API error is logged and answered as `internal`, with no details. Unknown API routes
+answer `not_found`; on the general API, a request must first state a version the server serves
+([Versions of the APIs](#versions-of-the-apis)).
 
 A request body on an API route must declare its length, so its size is known before anything is read
 or authenticated: a chunked body is answered with status 411, and one over its bound with
@@ -1694,9 +1702,11 @@ The general API continues the line of versions the agent API began: the agent AP
 the general API's starts at 10. It serves every version from its `oldest`, which only a maintainer's
 decision moves, and a released version never changes: the first change to its contract after a
 release, a change in meaning included, bumps it, and later changes before the next release join that
-version ([CONTRIBUTING.md](../CONTRIBUTING.md#the-general-api)). The one exception is the refusal of
-a call outside the caller's scopes or the authorization policy, which every version answers
-`insufficient_scope` ([Refusing a call](#refusing-a-call)).
+version ([CONTRIBUTING.md](../CONTRIBUTING.md#the-general-api)). Two exceptions apply across every
+served version by the operator's rulings: a call outside the caller's scopes or the authorization
+policy answers `insufficient_scope` ([Refusing a call](#refusing-a-call), ADR 0018), and unknown
+query parameters, unknown JSON body fields at any depth, and bodies on operations that take none
+answer `invalid_input` ([ADR 0028](adrs/0028-refuse-unknown-general-api-inputs.md)).
 
 The general API speaks `generalApi` in `packages/api`, version 14, and serves versions 10 to 13 too,
 10 the oldest.
@@ -2903,9 +2913,9 @@ reports the session's status; and the two file tools, `file_upload` and `file_ge
 - **Arguments.** The SDK advertises each tool's JSON Schema, generated from the shared schemas, but
   the bridge parses the arguments itself, so input outside a bound is `invalid_input` naming the
   field, as the server would answer it. A tool also refuses a field it does not know, at any depth,
-  as `invalid_input` naming it, so a misspelled field never drops silently, while the server's
-  request schemas ignore unknown fields ([General API version](#general-api-version) keeps a newer
-  bridge from relying on that against an older server).
+  through `unknownField` in `packages/api`, as `invalid_input` naming it, so a misspelled field
+  fails before leaving the bridge (the server enforces the same check across every general API
+  version, [ADR 0028](adrs/0028-refuse-unknown-general-api-inputs.md)).
 - **Answers.** An answer is the API's JSON as text, followed by the status reminder when one is due,
   and a call the server refuses is an error result holding the API's error JSON. Each is the general
   API's shape as it is: `thread_get` and `thread_read` answer the thread's participants, the

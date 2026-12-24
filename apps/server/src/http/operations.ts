@@ -10,7 +10,7 @@ import { holds, type Identity, scopeRefused } from "../identity.ts";
 import { admitCall } from "../policy.ts";
 import type { Store, VoiceEnvironment } from "../store/index.ts";
 import type { TranscriptionProvider } from "../transcription/provider.ts";
-import { parse, parseBody, parseQuery, type Schema } from "./input.ts";
+import { parse, parseBody, parseQuery, refuseBody, refuseQuery, type Schema } from "./input.ts";
 
 // An operation is a route declared once, with its schemas, so that both the
 // route and the API's documentation are built from the declaration: a mount
@@ -255,9 +255,18 @@ async function answer<E extends IdentityEnv>(
     throw scopeRefused(identity, each.scope);
   }
   const params = each.params === undefined ? undefined : parse(each.params, c.req.param());
-  const query = each.query === undefined ? undefined : parseQuery(c, each.query);
-  const body =
-    each.body === undefined || isBytes(each.body) ? undefined : await parseBody(c, each.body);
+  let query: unknown;
+  if (each.query === undefined) {
+    refuseQuery(c);
+  } else {
+    query = parseQuery(c, each.query);
+  }
+  let body: unknown;
+  if (each.body === undefined) {
+    await refuseBody(c);
+  } else if (!isBytes(each.body)) {
+    body = await parseBody(c, each.body);
+  }
   // The adapter's bindings, which the app has only when the listener
   // serves it.
   const outgoing = (c.env as HttpBindings | undefined)?.outgoing;

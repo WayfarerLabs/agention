@@ -1142,3 +1142,251 @@ describe("rate budgets", () => {
     expect(codeOf(await harness.signed(agent, "GET", "/s/builder/main/threads"))).toBe("ok");
   });
 });
+
+describe("unknown query parameters and request body fields", () => {
+  const fieldOf = (response: { body: unknown }) => (response.body as ErrorBody).error.field;
+  const oldestHeaders = { [generalApiHeader]: String(generalApi.oldest) };
+
+  it("refuses unknown query parameters in every served version, including on operations taking none", async () => {
+    const { secret } = await harness.createKey(["threads:read", "threads:write"]);
+    const id = harness.threadId("builder", "main", 1);
+
+    const cases: [string, string, string, unknown, Record<string, string> | undefined][] = [
+      ["query schema", "GET", "/threads?q=deploy", undefined, undefined],
+      [
+        "query schema with known param",
+        "GET",
+        "/threads?status=open&q=deploy",
+        undefined,
+        undefined,
+      ],
+      ["query schema on single thread", "GET", `/t/${id}?extra=1`, undefined, undefined],
+      ["operation without query schema", "GET", "/attention?foo=1", undefined, undefined],
+      ["POST without query schema", "POST", `/t/${id}/read?foo=1`, { through: 1 }, undefined],
+      [
+        "upload with unknown query param",
+        "POST",
+        "/s/builder/main/uploads?name=notes.txt&extra=1",
+        Buffer.from("notes"),
+        { "content-type": "text/plain", "content-length": "5" },
+      ],
+    ];
+    for (const [label, method, path, body, headers] of cases) {
+      const expectedField = path.includes("q=") ? "q" : path.includes("foo=") ? "foo" : "extra";
+      for (const [versionLabel, extra] of [
+        ["current", {}],
+        ["oldest", oldestHeaders],
+      ] as const) {
+        const refused = await harness.operator(secret, method, path, body, {
+          ...headers,
+          ...extra,
+        });
+        expect([label, versionLabel, refused.status, codeOf(refused), fieldOf(refused)]).toEqual([
+          label,
+          versionLabel,
+          400,
+          "invalid_input",
+          expectedField,
+        ]);
+      }
+    }
+
+    // Unnamed query parameters (?=1) are refused on routes with or without a query schema.
+    for (const path of ["/attention?=1", "/threads?status=open&=1"]) {
+      const unnamed = await harness.operator(secret, "GET", path);
+      expect([path, unnamed.status, codeOf(unnamed), fieldOf(unnamed)]).toEqual([
+        path,
+        400,
+        "invalid_input",
+        undefined,
+      ]);
+    }
+
+    // Prototype-named query parameters are refused as unknown fields too.
+    for (const key of ["toString", "constructor", "__proto__"]) {
+      const refused = await harness.operator(secret, "GET", `/threads?${key}=1`);
+      expect([key, refused.status, codeOf(refused), fieldOf(refused)]).toEqual([
+        key,
+        400,
+        "invalid_input",
+        key,
+      ]);
+    }
+  });
+
+  it("refuses unknown JSON body fields at any depth and bodies on operations taking none in every served version", async () => {
+    const { secret } = await harness.createKey([
+      "threads:read",
+      "threads:write",
+      "saved-views:write",
+    ]);
+    const id = harness.threadId("builder", "main", 1);
+    const list = (await harness.operator(secret, "GET", "/threads")).body as {
+      as_of: string;
+      total: number;
+    };
+
+    // Top-level unknown field in current and oldest served versions.
+    for (const extra of [{}, oldestHeaders]) {
+      const top = await harness.operator(
+        secret,
+        "POST",
+        `/t/${id}/read`,
+        { through: 1, extra: true },
+        extra,
+      );
+      expect([top.status, codeOf(top), fieldOf(top)]).toEqual([400, "invalid_input", "extra"]);
+    }
+
+    // Nested filter typo on bulk action refuses without mutating any thread.
+    const nested = await harness.operator(secret, "POST", "/threads/actions/matching", {
+      action: "read_and_archive",
+      filters: { q: "deploy" },
+      as_of: list.as_of,
+      expected: list.total,
+    });
+    expect([nested.status, codeOf(nested), fieldOf(nested)]).toEqual([
+      400,
+      "invalid_input",
+      "filters.q",
+    ]);
+    expect(
+      ((await harness.operator(secret, "GET", "/threads")).body as { total: number }).total,
+    ).toBe(list.total);
+
+    // A POST operation taking no body refuses a non-empty body in every served version.
+    const pendingKey = newAgentKey();
+    await harness.register(pendingKey, "builder", "reject-me");
+    const pendingId = harness.registrationId(pendingKey);
+    const { secret: approveSecret } = await harness.createKey(["sessions:approve"]);
+    for (const extra of [{}, oldestHeaders]) {
+      const noBody = await harness.operator(
+        approveSecret,
+        "POST",
+        `/registrations/${pendingId}/reject`,
+        { reason: "wrong key" },
+        extra,
+      );
+      expect([noBody.status, codeOf(noBody), fieldOf(noBody)]).toEqual([
+        400,
+        "invalid_input",
+        undefined,
+      ]);
+    }
+    const validReject = await harness.operator(
+      approveSecret,
+      "POST",
+      `/registrations/${pendingId}/reject`,
+    );
+    expect(codeOf(validReject)).toBe("ok");
+
+    // Nested field inside a saved view.
+    const viewRefused = await harness.operator(secret, "POST", "/saved-views", {
+      name: "Deploy",
+      view: { q: "deploy" },
+    });
+    expect([viewRefused.status, codeOf(viewRefused), fieldOf(viewRefused)]).toEqual([
+      400,
+      "invalid_input",
+      "view.q",
+    ]);
+
+    // Nested field inside an array element on a signed session write.
+    const arrayRefused = await harness.signed(agent, "POST", `/t/${id}/messages`, {
+      request_id: "r-extra",
+      seen_through: 1,
+      text: "Hello",
+      asks: [{ question: "Q?", typo: 1 }],
+    });
+    expect([arrayRefused.status, codeOf(arrayRefused), fieldOf(arrayRefused)]).toEqual([
+      400,
+      "invalid_input",
+      "asks.0.typo",
+    ]);
+
+    // Prototype-named body fields are refused.
+    const protoRefused = await harness.operator(
+      secret,
+      "POST",
+      `/t/${id}/read`,
+      '{"through":1,"__proto__":{}}',
+    );
+    expect([protoRefused.status, codeOf(protoRefused), fieldOf(protoRefused)]).toEqual([
+      400,
+      "invalid_input",
+      "__proto__",
+    ]);
+  });
+
+  it("refuses unknown query parameters and body fields on POST /api/registrations in every served version", async () => {
+    const fresh = newAgentKey();
+    const call = async (path: string, body: unknown, headers: Record<string, string> = {}) =>
+      harness.request("POST", `/api${path}`, {
+        headers: {
+          ...(await harness.signedHeaders(fresh, "POST", `/api${path}`)),
+          ...headers,
+        },
+        body,
+      });
+
+    for (const extra of [{}, oldestHeaders]) {
+      const queryRefused = await call("/registrations?foo=1", { agent: "a", session: "b" }, extra);
+      expect([queryRefused.status, codeOf(queryRefused), fieldOf(queryRefused)]).toEqual([
+        400,
+        "invalid_input",
+        "foo",
+      ]);
+
+      const bodyRefused = await call(
+        "/registrations",
+        { agent: "a", session: "b", extra: 1 },
+        extra,
+      );
+      expect([bodyRefused.status, codeOf(bodyRefused), fieldOf(bodyRefused)]).toEqual([
+        400,
+        "invalid_input",
+        "extra",
+      ]);
+    }
+  });
+
+  it("checks discriminated union branches on web operations and keeps scope checks before input checks", async () => {
+    const wrongBranchField = await harness.web("POST", "/keys", {
+      name: "ci",
+      scopes: ["threads:read"],
+      expiry: { kind: "none", days: 7 },
+    });
+    expect([wrongBranchField.status, codeOf(wrongBranchField), fieldOf(wrongBranchField)]).toEqual([
+      400,
+      "invalid_input",
+      "expiry.days",
+    ]);
+
+    const extraBranchField = await harness.web("POST", "/keys", {
+      name: "ci",
+      scopes: ["threads:read"],
+      expiry: { kind: "days", days: 7, extra: 1 },
+    });
+    expect([extraBranchField.status, codeOf(extraBranchField), fieldOf(extraBranchField)]).toEqual([
+      400,
+      "invalid_input",
+      "expiry.extra",
+    ]);
+
+    const bogusDiscriminant = await harness.web("POST", "/keys", {
+      name: "ci",
+      scopes: ["threads:read"],
+      expiry: { kind: "bogus", extra: 1 },
+    });
+    expect([
+      bogusDiscriminant.status,
+      codeOf(bogusDiscriminant),
+      fieldOf(bogusDiscriminant),
+    ]).toEqual([400, "invalid_input", "expiry.kind"]);
+
+    // Scope refusal still precedes unknown-query refusal.
+    const { secret } = await harness.createKey(["sessions:read"]);
+    const scopeFirst = await harness.operator(secret, "GET", "/attention?foo=1");
+    expect([scopeFirst.status, codeOf(scopeFirst)]).toEqual([403, "insufficient_scope"]);
+  });
+});

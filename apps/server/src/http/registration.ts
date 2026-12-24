@@ -3,7 +3,7 @@ import type { Hono } from "hono";
 import { verifyRegistrationToken } from "../auth/agent-tokens.ts";
 import { findRegistrationByKey, markSeen, type Store, submitRegistration } from "../store/index.ts";
 import { registration } from "./general-operations.ts";
-import { parseBody } from "./input.ts";
+import { parseBody, refuseQuery } from "./input.ts";
 import type { GeneralApiEnv } from "./general-api-version.ts";
 import type { IdentityEnv } from "./operations.ts";
 import { requestOrigin } from "./origin.ts";
@@ -80,6 +80,7 @@ export function addRegistration(
       budgets.spendForKey(key);
       seen(known.id, c.get("generalApiVersion"));
     }
+    refuseQuery(c);
     const input = await parseBody(c, registration.body);
     const state: RegistrationState = submitRegistration(
       store,

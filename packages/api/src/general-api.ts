@@ -7,8 +7,8 @@ import { z } from "zod";
 // was keeps working when the server is upgraded. A released version never
 // changes: the first change to the general API's contract after a release
 // bumps version by one, and later changes before the next release join it
-// (CONTRIBUTING.md "The general API", which names the one exception the
-// operator ruled, ADR 0018); oldest moves only by a maintainer's
+// (CONTRIBUTING.md "The general API", which names the exceptions the operator
+// ruled, ADRs 0018 and 0028); oldest moves only by a maintainer's
 // decision. The general API continues the agent API's line, which ended at 9.
 export const generalApi: { readonly version: number; readonly oldest: number } = {
   version: 14,
@@ -16,10 +16,10 @@ export const generalApi: { readonly version: number; readonly oldest: number } =
 };
 
 // The version of the general API each addition the store, rather than an
-// operation's olderAnswer, handles apart arrived in: rows it leaves out of
-// answers to an earlier version, so a client written against that version
-// never meets them, and request fields it refuses from one, since a server of
-// that version would ignore them. Test messages: the scheduleTest operation,
+// operation's olderAnswer, handles apart arrived in: rows it leaves out
+// of answers to an earlier version, so a client written against that version
+// never meets them, and request fields it refuses from an earlier version. Test
+// messages: the scheduleTest operation,
 // test threads, test on a thread's summary and the test author kind. The OTLP
 // audit sink: its row in the sinks' delivery. Matching except: the threads an
 // action on every thread that matches leaves out. Started since: the thread

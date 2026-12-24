@@ -696,7 +696,7 @@ describe("addresses from before threads were numbered across the system", () => 
     });
     expect([codeOf(old), (old.body as ErrorBody).error.field]).toEqual([
       "invalid_input",
-      "threads.0.thread_id",
+      "threads.0.agent",
     ]);
   });
 });

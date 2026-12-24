@@ -84,10 +84,10 @@ describe("request bodies", () => {
     await harness.signed(agent, "POST", "/s/builder/main/threads", newThread("r-1"));
   });
 
-  // A JSON mark padded with an unknown field to the given size.
+  // A JSON mark padded with whitespace to the given size.
   function paddedMark(bytes: number): string {
-    const start = '{"through":1,"pad":"';
-    return `${start}${"x".repeat(bytes - start.length - 2)}"}`;
+    const start = '{"through":1';
+    return `${start}${" ".repeat(bytes - start.length - 1)}}`;
   }
 
   it("are accepted up to 2 MiB", async () => {
