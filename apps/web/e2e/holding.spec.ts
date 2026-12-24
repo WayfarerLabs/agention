@@ -494,10 +494,14 @@ test("the Send strip sends with more messages after the ask than the page first 
 });
 
 test("a send from the Send strip states the run the operator saw, never a message whose end it covers", async () => {
+  const reads = "**/api/web/t/*/read";
   const wide = page.viewportSize() ?? { width: 1280, height: 800 };
   try {
     await resize(page, { width: 1280, height: 1100 });
     const id = await askMidway("Read up to the strip", 12);
+    // The page reads what it shows by itself, and once the strip goes, the ends
+    // it covered too. Its reads never leave, so what is read is the send's.
+    await page.route(reads, () => undefined);
     await page.goto(`/t/${id}.2`);
     await expect(article(2)).toBeFocused();
     await askCard().getByRole("radio", { name: "Hold" }).check();
@@ -525,11 +529,13 @@ test("a send from the Send strip states the run the operator saw, never a messag
     // Long enough for the ends on screen to count as seen, then input.
     await page.waitForTimeout(pause);
     await page.keyboard.press("Shift");
+    expect(await audience(id)).toBe(0);
     const sent = sends(id);
     await stripOf().getByRole("button", { name: "Send answers" }).click();
     expect((await sent).postDataJSON()).toMatchObject({ read_through: 5 });
     await expect.poll(() => audience(id)).toBe(5);
   } finally {
+    await page.unroute(reads);
     await resize(page, wide);
   }
 });
