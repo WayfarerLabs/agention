@@ -60,16 +60,18 @@ export const sessionDirectoryOperations = [
     response: sessionsPage,
     handler: ({ store, identity, query }) => listSessions(store, identity, query),
     // Version 11 added each session's problems.
-    olderAnswer: {
-      added: 11,
-      answer: (page) => ({
-        ...page,
-        agents: page.agents.map((agent) => ({
-          ...agent,
-          sessions: agent.sessions.map(({ problems: _, ...session }) => session),
-        })),
-      }),
-    },
+    olderAnswer: [
+      {
+        added: 11,
+        answer: (page) => ({
+          ...page,
+          agents: page.agents.map((agent) => ({
+            ...agent,
+            sessions: agent.sessions.map(({ problems: _, ...session }) => session),
+          })),
+        }),
+      },
+    ],
   }),
   operation({
     name: "findSessionNames",
