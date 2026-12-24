@@ -175,7 +175,7 @@ async function untilApproved(context: Context, server: PatientServer): Promise<b
     if (!told) {
       tell(io, "The operator has not approved this session yet. Waiting until they do.");
     }
-    await delay(Math.min(approvalDelay, server.left()), undefined, { signal: io.interrupted });
+    await server.pause(approvalDelay);
   }
 }
 
@@ -268,6 +268,16 @@ class PatientServer {
     return Math.max(0, this.#deadline - performance.now());
   }
 
+  // pause waits some milliseconds, or the time left if that is less. A timer can
+  // fire a little early, which would leave time for one request too many, so it
+  // sleeps again until the clock says the pause is over.
+  async pause(milliseconds: number): Promise<void> {
+    const end = Math.min(performance.now() + milliseconds, this.#deadline);
+    for (let rest = end - performance.now(); rest > 0; rest = end - performance.now()) {
+      await delay(Math.ceil(rest), undefined, { signal: this.#context.io.interrupted });
+    }
+  }
+
   // ask makes the request given for the time left at each try.
   async ask<T>(request: (left: number) => ApiRequest): Promise<T> {
     const { io } = this.#context;
@@ -294,8 +304,7 @@ class PatientServer {
         if (tries === 0) {
           tell(io, `${worded(error)} Still waiting, and trying again.`);
         }
-        const pause = Math.min(longestDelay, firstDelay * 2 ** tries, this.left());
-        await delay(pause, undefined, { signal: io.interrupted });
+        await this.pause(Math.min(longestDelay, firstDelay * 2 ** tries));
       }
     }
   }
