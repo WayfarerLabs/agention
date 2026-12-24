@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.13.1](https://github.com/WayfarerLabs/agention/compare/v0.13.0...v0.13.1) (2026-12-24)
+
+
+### Bug Fixes
+
+* **api:** refuse unknown query parameters and body fields ([202331c](https://github.com/WayfarerLabs/agention/commit/202331c71922c9be4980bea11194288e87a7882f)), closes [#265](https://github.com/WayfarerLabs/agention/issues/265)
+* **bridge:** ask the operator again after a rejection only when they say so ([57207b7](https://github.com/WayfarerLabs/agention/commit/57207b72dc9ca8aa987fd6069f6b21ca8efd624e))
+* **cli:** let a wait's time run out before its last request ([1262d71](https://github.com/WayfarerLabs/agention/commit/1262d71a50749a459e7c74c6cd77771692f3be8b))
+
 ## [0.13.0](https://github.com/WayfarerLabs/agention/compare/v0.12.0...v0.13.0) (2026-12-23)
 
 
