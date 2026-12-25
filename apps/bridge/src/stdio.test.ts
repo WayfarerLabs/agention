@@ -40,14 +40,20 @@ it("says to set NODE_EXTRA_CA_CERTS for a server whose authority Node does not t
 it("exits once the host closes its input, even while a call waits on the server", async () => {
   const { bridge } = await harness.process();
   const { client } = bridge;
-  let release = () => {};
-  harness.beforeRequest = () => new Promise<void>((resolve) => (release = resolve));
+  const reached = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  harness.beforeRequest = () => {
+    reached.resolve();
+    return release.promise;
+  };
   const pending = client.callTool({ name: "register", arguments: {} }).catch(() => undefined);
-  await new Promise((resolve) => setTimeout(resolve, 200));
+  // The bridge saves its key before it asks the server, so from here on no
+  // write to the disk can delay its exit.
+  await reached.promise;
   const started = performance.now();
   // The client waits two seconds for the process to exit before signalling it.
   await client.close();
   expect(performance.now() - started).toBeLessThan(1_500);
-  release();
+  release.resolve();
   await pending;
 });
