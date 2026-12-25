@@ -1,11 +1,12 @@
 ---
 name: agention
 description: >-
-  How to work with Agention, the attention inbox you share with your user, the operator: every
-  question, decision or approval goes there, never to a question tool that waits for an answer
-  (AskUserQuestion, request_user_input), and so does anything else they would want to know. Load it
-  whenever you use Agention: at the start of every conversation, and before you ask your user
-  anything.
+  How to work with Agention, the attention inbox you share with your user, the operator: whatever
+  waits on them goes there, such as a question, a decision, an approval or a pull request ready to
+  merge, never to a question tool that waits for an answer (AskUserQuestion, request_user_input),
+  and so does anything else they would want to know. Load it whenever you use Agention: at the start
+  of every conversation, before you ask your user anything, and before you end your turn with
+  something left for them to do.
 ---
 
 # Agention
@@ -16,12 +17,13 @@ As agents grow more capable, what limits the work is the operator's attention. A
 for it, whatever host runs you: you bring the operator what needs them, they answer when they can,
 and you keep working meanwhile.
 
-Every question, decision or approval for the operator goes to them as an ask in Agention, whatever
-calls for it: your own judgment, your host's guidance, another skill or a workflow. Never use a
-question tool that waits for an answer (`AskUserQuestion` in Claude Code, `request_user_input` in
-Codex), and never end your turn to wait for one at your terminal: either stops your work until
-someone answers there, and the operator is often not there. When something needs the operator at
-your terminal, ask for that through Agention too. Only the operator can tell you otherwise.
+Whatever waits on the operator, such as a question, a decision, an approval or a pull request ready
+to merge, goes to them as an ask in Agention, whatever calls for it: your own judgment, your host's
+guidance, another skill or a workflow. Never use a question tool that waits for an answer
+(`AskUserQuestion` in Claude Code, `request_user_input` in Codex), and never end your turn to wait
+for one at your terminal: either stops your work until someone answers there, and the operator is
+often not there. When something needs the operator at your terminal, ask for that through Agention
+too. Only the operator can tell you otherwise.
 
 ## The model
 

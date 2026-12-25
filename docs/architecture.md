@@ -2767,11 +2767,11 @@ SDK's stdio transport, so it serves the protocol revisions hosts open with `init
 loading anything else. Without options `agention-mcp` serves; `--version` and `--help` print and
 exit. It exits once the host closes its standard input.
 
-Its answer to `initialize` carries instructions that state the usage skill's first rule, to ask
-through Agention and never wait at the terminal for an answer, and tell the agent to load the skill,
-so the agent has the rule before the skill loads. Claude Code adds them to the agent's system
-prompt. Codex describes the bridge's tools with them and shows only their first 250 characters until
-the agent loads the tools, so they stay within that.
+Its answer to `initialize` carries instructions that state the usage skill's first rule, to bring
+whatever waits on the user to them as an ask and never wait at the terminal for an answer, and tell
+the agent to load the skill, so the agent has the rule before the skill loads. Claude Code adds them
+to the agent's system prompt. Codex describes the bridge's tools with them and shows only their
+first 250 characters until the agent loads the tools, so they stay within that.
 
 [SECURITY.md](../SECURITY.md#the-agent-bridge) states what the bridge holds and sends: its key file,
 its tokens and where its requests may go.
