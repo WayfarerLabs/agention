@@ -224,7 +224,7 @@ describe("Mark read", () => {
     await waitFor(() => expect(markRead()).toBeNull());
   });
 
-  it("holds a message's Mark unread from here while it is under way, so that read lands first", async () => {
+  it("lands before a Mark unread from here chosen while it is under way", async () => {
     await page.open(log(3, 2));
     let release = () => {};
     const held = new Promise<void>((resolve) => (release = resolve));
@@ -232,13 +232,16 @@ describe("Mark read", () => {
       await held;
       return { body: { participants: participants(3, 3) } };
     });
+    page.api.on("POST", `${path}/unread`, { body: { participants: participants(3, 1) } });
+    const unreadCalls = () => page.api.callsTo("POST", `${path}/unread`).map((call) => call.body);
     fireEvent.click(markRead() as HTMLElement);
     await waitFor(() => expect(page.reads()).toEqual([3]));
     fireEvent.click(screen.getByRole("button", { name: "Options for message 2" }));
-    const unread = screen.getByRole("button", { name: markUnreadName });
-    expect(unread).toHaveProperty("disabled", true);
+    fireEvent.click(screen.getByRole("button", { name: markUnreadName }));
+    await pause();
+    expect(unreadCalls()).toEqual([]);
     release();
-    await waitFor(() => expect(unread).toHaveProperty("disabled", false));
+    await waitFor(() => expect(unreadCalls()).toEqual([{ from: 2 }]));
   });
 
   it("reads through the point while messages wait after it, with I as with its button", async () => {

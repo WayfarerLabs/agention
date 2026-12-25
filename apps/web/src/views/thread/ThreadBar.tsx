@@ -20,21 +20,19 @@ const sayAgainAfter = 100;
 
 // ThreadBar is the bar at the foot of a thread's page, last in it, after the
 // composer: the ways off the page, Threads, back to the list as the operator
-// left it (origin), and Above and Below, the threads beside it in that list,
-// held back while the page is busy leaving; and at its end Snooze, which asks
-// until when (onSnooze), and Archive all, whose press the page decides
-// (onArchive), as it does e's, both disabled while the page is leaving, and
-// each then going where finishing a thread goes (finishTo), as its arrow, its
-// name, and its tooltip say. While an ask
-// is open to the operator (asksOpen) Archive all waits: it is unavailable,
-// though it keeps focus, and once the operator has asked why, as whyAsked
-// counts, the bar's caption says so, and its status region announces it on
-// each asking. bar is the page's hold on it, since it floats over the
+// left it (origin), and Above and Below, the threads beside it in that list;
+// and at its end Snooze, which asks until when (onSnooze), and Archive all,
+// whose press the page decides (onArchive), as it does e's, each then going
+// where finishing a thread goes (finishTo), as its arrow, its name, and its
+// tooltip say. All but Threads are held back while the page is busy leaving.
+// While an ask is open to the operator (asksOpen) Archive all waits: it is
+// unavailable, though it keeps focus, and once the operator has asked why, as
+// whyAsked counts, the bar's caption says so, and its status region announces
+// it on each asking. bar is the page's hold on it, since it floats over the
 // messages, hiding what it covers.
 export function ThreadBar({
   origin,
   busy,
-  leaving,
   asksOpen,
   openNeighbor,
   finishTo,
@@ -45,7 +43,6 @@ export function ThreadBar({
 }: {
   origin: ThreadsView;
   busy: boolean;
-  leaving: boolean;
   asksOpen: boolean;
   openNeighbor: (direction: "above" | "below") => void;
   finishTo: FinishDestination;
@@ -104,7 +101,7 @@ export function ThreadBar({
           label="Snooze"
           name={`Snooze, then ${finishPlace[finishTo]}`}
           trailing
-          disabled={leaving}
+          disabled={busy}
           onClick={onSnooze}
         />
         <BarButton
@@ -112,7 +109,7 @@ export function ThreadBar({
           then={finishArrow[finishTo]}
           label="Archive all"
           name={`Archive all, then ${finishPlace[finishTo]}`}
-          disabled={leaving}
+          disabled={busy}
           waitsOn={asksOpen ? why : undefined}
           onClick={onArchive}
         />
