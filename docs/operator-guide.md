@@ -370,7 +370,7 @@ update the plugin:
 <!-- x-release-please-start-version -->
 
 ```json
-"Bash(npx -y @wayfarerlabs/agention-cli@0.13.1 wait --as *)"
+"Bash(npx -y @wayfarerlabs/agention-cli@0.13.2 wait --as *)"
 ```
 
 <!-- x-release-please-end -->
@@ -413,14 +413,14 @@ To pin it to a release, the latest in this example, in Claude Code:
 <!-- x-release-please-start-version -->
 
 ```bash
-claude plugin marketplace add WayfarerLabs/agention#v0.13.1
+claude plugin marketplace add WayfarerLabs/agention#v0.13.2
 claude plugin install agention@agention
 ```
 
 In Codex:
 
 ```bash
-codex plugin marketplace add WayfarerLabs/agention --ref v0.13.1
+codex plugin marketplace add WayfarerLabs/agention --ref v0.13.2
 codex plugin add agention@agention
 ```
 
@@ -428,16 +428,16 @@ In Grok Build, which installs Claude Code plugins as they are, `--trust` letting
 plugin's MCP server, the bridge, which it otherwise holds back:
 
 ```bash
-grok plugin install WayfarerLabs/agention@v0.13.1#out/claude-plugin --trust
+grok plugin install WayfarerLabs/agention@v0.13.2#out/claude-plugin --trust
 ```
 
 In Antigravity, which installs a plugin from a directory, from a checkout of the release, in a
 directory named after it:
 
 ```bash
-git clone --depth 1 --branch v0.13.1 \
-  https://github.com/WayfarerLabs/agention.git agention-v0.13.1
-agy plugin install ./agention-v0.13.1/out/antigravity-plugin
+git clone --depth 1 --branch v0.13.2 \
+  https://github.com/WayfarerLabs/agention.git agention-v0.13.2
+agy plugin install ./agention-v0.13.2/out/antigravity-plugin
 ```
 
 <!-- x-release-please-end -->
@@ -490,11 +490,11 @@ server over standard input and output, one process for each agent session, on a 
 <!-- x-release-please-start-version -->
 
 ```bash
-npx -y @wayfarerlabs/agention-mcp@0.13.1
+npx -y @wayfarerlabs/agention-mcp@0.13.2
 ```
 
 [skill]:
-  https://github.com/WayfarerLabs/agention/blob/v0.13.1/apps/agent-plugin/skills/agention/SKILL.md
+  https://github.com/WayfarerLabs/agention/blob/v0.13.2/apps/agent-plugin/skills/agention/SKILL.md
 
 <!-- x-release-please-end -->
 
@@ -1601,7 +1601,7 @@ uninstalls the plugin, then add it and install the plugin again:
 
 ```bash
 claude plugin marketplace remove agention
-claude plugin marketplace add WayfarerLabs/agention#v0.13.1
+claude plugin marketplace add WayfarerLabs/agention#v0.13.2
 claude plugin install agention@agention
 ```
 
@@ -1609,7 +1609,7 @@ In Codex:
 
 ```bash
 codex plugin marketplace remove agention
-codex plugin marketplace add WayfarerLabs/agention --ref v0.13.1
+codex plugin marketplace add WayfarerLabs/agention --ref v0.13.2
 codex plugin add agention@agention
 ```
 
@@ -1618,7 +1618,7 @@ installing it again from another tag is refused until the plugin is uninstalled:
 
 ```bash
 grok plugin uninstall agention
-grok plugin install WayfarerLabs/agention@v0.13.1#out/claude-plugin --trust
+grok plugin install WayfarerLabs/agention@v0.13.2#out/claude-plugin --trust
 ```
 
 In Antigravity, install it again from a checkout of that release, in a directory named after it.
@@ -1626,9 +1626,9 @@ Once Antigravity lists the new release, the older release's checkout can be dele
 lists the older one, remove the plugin in its plugin settings and install it again:
 
 ```bash
-git clone --depth 1 --branch v0.13.1 \
-  https://github.com/WayfarerLabs/agention.git agention-v0.13.1
-agy plugin install ./agention-v0.13.1/out/antigravity-plugin
+git clone --depth 1 --branch v0.13.2 \
+  https://github.com/WayfarerLabs/agention.git agention-v0.13.2
+agy plugin install ./agention-v0.13.2/out/antigravity-plugin
 ```
 
 <!-- x-release-please-end -->

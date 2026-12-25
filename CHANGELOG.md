@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.13.2](https://github.com/WayfarerLabs/agention/compare/v0.13.1...v0.13.2) (2026-12-25)
+
+
+### Bug Fixes
+
+* **web:** keep a press made while a thread's page reads ([804328a](https://github.com/WayfarerLabs/agention/commit/804328a3d81508471c4581d64c547666f56c0bb6)), closes [#384](https://github.com/WayfarerLabs/agention/issues/384)
+
 ## [0.13.1](https://github.com/WayfarerLabs/agention/compare/v0.13.0...v0.13.1) (2026-12-24)
 
 
