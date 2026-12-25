@@ -1,6 +1,6 @@
 {
   "name": "agention-repository",
-  "version": "0.13.1",
+  "version": "0.13.2",
   "private": true,
   "description": "Repository tooling for Agention; each component is an npm workspace.",
   "license": "MIT",
