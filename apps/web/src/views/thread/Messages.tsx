@@ -90,9 +90,9 @@ interface MessageActions {
   archiveHint(message: Message): string | undefined;
   // How far the operator has archived the thread.
   archivedThrough: number;
-  // Whether marking unread or archiving waits: on reading, or on another
-  // mark.
-  markingHeld: boolean;
+  // Whether the page is on its way elsewhere, as while a mark is under way,
+  // which holds marking unread and archiving.
+  leaving: boolean;
   // Which mark from a message failed, and why, shown by that message.
   markFailure?: { seq: number; action: string; failure: unknown } | undefined;
 }
@@ -320,14 +320,14 @@ function optionsOf(message: Message, actions: MessageActions): Option[] {
           {
             label: "Mark unread from here",
             finishes: actions.finishTo,
-            disabled: actions.markingHeld,
+            disabled: actions.leaving,
             replaces: false,
             choose: () => actions.markUnread(message),
           },
           {
             label: "Archive through here",
             finishes: message.seq >= actions.finishesThrough ? actions.finishTo : undefined,
-            disabled: actions.markingHeld || archiveHint !== undefined,
+            disabled: actions.leaving || archiveHint !== undefined,
             replaces: false,
             hint: archiveHint,
             choose: () => actions.archiveThrough(message),

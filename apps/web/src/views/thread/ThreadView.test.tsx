@@ -668,6 +668,30 @@ describe("reading", () => {
     expect(marked()).toEqual([3]);
   });
 
+  // Pressing either is input, which can start the page reading, so a read that
+  // held them would lose the press that began it.
+  it("holds no archiving or snoozing while a read is on its way", async () => {
+    let release: (reply: Reply) => void = () => {};
+    page.serve({
+      thread: threadSummary({ last_seq: 2, unread: 1 }),
+      messages: [message(1), message(2)],
+    });
+    page.api.on("POST", `${path}/read`, () => new Promise<Reply>((resolve) => (release = resolve)));
+    renderAt(path);
+    await screen.findByRole("heading", { level: 1 });
+    see(1, 2);
+    await waitFor(() => expect(page.reads()).toEqual([2]));
+    expect(option(1, archiveThroughName).disabled).toBe(false);
+    expect(screen.getByRole("button", { name: /^Snooze, then / })).toHaveProperty(
+      "disabled",
+      false,
+    );
+    fireEvent.click(screen.getByRole("button", { name: /^Archive all, then / }));
+    await waitFor(() => expect(page.archives().map((call) => call.body)).toEqual([{ through: 2 }]));
+    await waitFor(() => expect(window.location.pathname).toBe("/"));
+    release({ body: { participants: participants(2, 2) } });
+  });
+
   it("reads nothing while the page is hidden, and reads once it is visible", async () => {
     let visibility = "hidden";
     Object.defineProperty(document, "visibilityState", {
@@ -1432,7 +1456,7 @@ describe("a message's options", () => {
     },
   );
 
-  it("hold marking unread while the page is still reading", async () => {
+  it("keep a choice made while the page is still reading, marking unread once that read lands", async () => {
     let release: (reply: Reply) => void = () => {};
     page.serve({
       thread: threadSummary({ last_seq: 2, unread: 1 }),
@@ -1442,10 +1466,14 @@ describe("a message's options", () => {
     renderAt(path);
     await screen.findByRole("heading", { level: 1 });
     see(1, 2);
+    page.api.on("POST", `${path}/unread`, { body: { participants: participants(2, 1) } });
+    const unreadCalls = () => page.api.callsTo("POST", `${path}/unread`).map((call) => call.body);
     await waitFor(() => expect(page.reads()).toEqual([2]));
-    expect(option(2, markUnreadName).disabled).toBe(true);
+    fireEvent.click(option(2, markUnreadName));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(unreadCalls()).toEqual([]);
     release({ body: { participants: participants(2, 2) } });
-    await waitFor(() => expect(option(2, markUnreadName).disabled).toBe(false));
+    await waitFor(() => expect(unreadCalls()).toEqual([{ from: 2 }]));
   });
 });
 

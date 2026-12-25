@@ -497,7 +497,6 @@ function ThreadPage({
   // Every read the page started, as it reads what the operator saw and by
   // Mark read, which a mark unread landing first would see undone.
   const readsPending = reading.pending || marking.pending;
-  const leaving = busy || readsPending;
 
   // focusOn shows a message, loading its page when needed and unfolding the
   // messages archived when it is among them, which leaves the archive mark as
@@ -663,19 +662,16 @@ function ThreadPage({
       ways.finish,
     );
   };
-  // U marks the thread unread from the message that holds focus; with none,
-  // from the first live one the page marks unread, so the thread is unread
-  // again as it was on opening; or with none, from the agent's latest
-  // loaded; and only while that message offers Mark unread from here, by its
-  // sequence.
-  // It waits until every read mark the page started has settled, since one
-  // landing after it would undo it, then looks again at the message as the
-  // page shows it then, and starts nothing while the page is on its way
-  // elsewhere (busy), as while a mark from a message or Archive all is under
-  // way. It is held from the press, so a second press before the page
-  // renders again starts no other. The page reads on until the mark goes
-  // ahead, which stops it, so one that does not, as when the message was
-  // replaced meanwhile, leaves the page reading what it shows.
+  // askUnread marks the thread unread from a message, chosen in its menu or by
+  // U, while that message offers Mark unread from here. It waits until every
+  // read mark the page started has settled, since one landing after it would
+  // undo it, and the press asking for it can itself start one; then it looks
+  // again at the message as the page shows it then, and starts nothing while
+  // the page is on its way elsewhere (busy), as while a mark from a message or
+  // Archive all is under way. It is held from the press, so a second press
+  // before the page renders again starts no other. The page reads on until the
+  // mark goes ahead, which stops it, so one that does not, as when the message
+  // was replaced meanwhile, leaves the page reading what it shows.
   const [unreadAsked, setUnreadAsked] = useState<number>();
   const unreadHeld = useRef(false);
   useEffect(() => {
@@ -693,19 +689,24 @@ function ThreadPage({
       markUnread(from);
     }
   }, [unreadAsked, readsPending]);
-  const markUnreadByKey = () => {
-    if (unreadHeld.current || busy) {
-      return;
+  const askUnread = (message: Message) => {
+    if (!unreadHeld.current && !busy && offersMarks(message, archivedThrough)) {
+      unreadHeld.current = true;
+      setUnreadAsked(message.seq);
     }
+  };
+  // U asks it from the message that holds focus; with none, from the first
+  // live one the page marks unread, so the thread is unread again as it was on
+  // opening; or with none, from the agent's latest loaded.
+  const markUnreadByKey = () => {
     const focused = focusedMessage();
     const from =
       focused !== undefined
         ? find(focused)
         : (messages.find((message) => message.live && markedNew.has(message.seq)) ??
           messages.findLast((message) => message.live && !mine(message)));
-    if (from !== undefined && offersMarks(from, archivedThrough)) {
-      unreadHeld.current = true;
-      setUnreadAsked(from.seq);
+    if (from !== undefined) {
+      askUnread(from);
     }
   };
   const { drafting, loading, changeAnswers, edit, unstage } = useReplacementStaging({
@@ -752,13 +753,13 @@ function ThreadPage({
         }),
       changeAnswers,
       edit,
-      markUnread,
+      markUnread: askUnread,
       archiveThrough: (message) => void archiveThrough(message),
       finishTo,
       finishesThrough,
       archiveHint: (message) => archiveHint(message.seq),
       archivedThrough,
-      markingHeld: leaving,
+      leaving: busy,
       markFailure:
         markedFrom === undefined || markFailure === undefined
           ? undefined
@@ -803,9 +804,11 @@ function ThreadPage({
   };
 
   // Archive all, by its button or e: nothing while the page is leaving,
-  // and while an ask is open to the operator, why it waits.
+  // and while an ask is open to the operator, why it waits. A read under way
+  // never holds it: a press is input, so it can itself start the page reading,
+  // which archiving reads through anyway.
   const pressArchive = () => {
-    if (leaving) {
+    if (busy) {
       return;
     }
     if (archiveWaits) {
@@ -875,7 +878,7 @@ function ThreadPage({
         {thread.snoozed_until !== undefined && (
           <SnoozedLine
             until={thread.snoozed_until}
-            waiting={unsnoozing.pending || leaving}
+            waiting={unsnoozing.pending || busy}
             unsnooze={() => void unsnooze()}
           />
         )}
@@ -1001,12 +1004,11 @@ function ThreadPage({
       <ThreadBar
         origin={origin}
         busy={busy}
-        leaving={leaving}
         asksOpen={archiveWaits}
         openNeighbor={(direction) => void openNeighbor(direction)}
         finishTo={finishTo}
         onSnooze={() => {
-          if (!leaving) {
+          if (!busy) {
             setSnoozeFrom(hold.newest);
           }
         }}
