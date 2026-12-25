@@ -66,7 +66,7 @@ Done when: gates and CI pass, and the private review loop's findings are dispose
 
 ## P2: acceptance and closeout
 
-- [ ] A live run: an agent with the new plugin brings a pull request ready to merge as a merge ask,
+- [x] A live run: an agent with the new plugin brings a pull request ready to merge as a merge ask,
       unprompted, and one to read first as a review.
 - [ ] The operator filters to merges on their phone, merges one, and answers it, and saves a view of
       reviews.
