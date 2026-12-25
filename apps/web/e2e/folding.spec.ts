@@ -355,7 +355,7 @@ test("Fold all and Unfold all stand side by side at the end of the head's row wh
     await resize(page, { width: 320, height: 844 });
     expect(await foldFit(head)).toBe("below");
     // Ungrouped, none.
-    await page.goto("/");
+    await page.goto("/?sort=priority");
     await expect(head.locator(".icon-control").first()).toBeVisible();
     await expect(one()).toHaveCount(0);
 
@@ -437,7 +437,7 @@ test("the Sessions tab folds whole, and opens again down to a session's row, by 
   await press("l");
   await expect(lead("builder/main")).toBeFocused();
   await press("o");
-  await expect(page).toHaveURL(/\/sessions\/builder\/main$/);
+  await expect(page).toHaveURL(/\/sessions\/builder\/main\?group=session_group$/);
   await expect(pane.getByRole("heading", { level: 1 })).toContainText("builder/main");
 
   // Folding back up to the top from the session's row.

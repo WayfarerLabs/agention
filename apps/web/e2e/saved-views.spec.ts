@@ -184,7 +184,7 @@ test("a list saved as a view opens in another browser, its link, Back and a relo
     await viewLink("Builder, by session", other).click();
     await expect(other).toHaveURL(address);
     await other.goBack();
-    await expect(other).toHaveURL("/");
+    await expect(other).toHaveURL("/?sort=priority");
     await expect(rowTitles(other)).toHaveCount(3);
   } finally {
     await elsewhere.close();
@@ -240,8 +240,9 @@ test("g v opens the sheet from a thread, beside the list and on a phone, where s
   await page.keyboard.press("v");
   await expect(viewLink("Both agents")).toBeVisible();
   await withinTheScreen(sheet());
-  // On a phone the list comes first, the one the thread returns to.
-  expect(here()).toBe("/");
+  // On a phone the list comes first, the one the thread returns to, arranged
+  // as last chosen.
+  expect(here()).toBe("/?sort=created&group=session");
   // Saving and replacing fit the phone's screen too.
   await sheet().getByRole("button", { name: "Save as new view" }).click();
   const name = sheet().getByLabel("New view's name");
@@ -280,9 +281,12 @@ test("a view naming a renamed tag keeps its threads, and one naming a removed gr
   );
   await page.goto("/");
   await savedViews().click();
-  await expect(viewLink("Billing")).toHaveAttribute("href", "/?tag=payments");
+  await expect(viewLink("Billing")).toHaveAttribute(
+    "href",
+    "/?tag=payments&sort=created&group=session",
+  );
   await viewLink("Billing").click();
-  await expect(page).toHaveURL("/?tag=payments");
+  await expect(page).toHaveURL("/?tag=payments&sort=created&group=session");
   await expect(rowTitles()).toHaveCount(2);
 
   // Removed, the group and the tag keep the views narrow, their chips saying so.

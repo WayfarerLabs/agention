@@ -3124,10 +3124,13 @@ method, by which it marks a message the operator's program wrote with an API key
 ### The thread list
 
 The thread list's page address is the API's own list query without its page, read part by part with
-the API's schemas (`listViewOf` in `src/router.tsx`), and the web UI and the server share one rule,
-from `packages/api`, for the filters on open asks and the status they keep.
-[The thread list](web-ui.md#the-thread-list) describes its head, filters, rows, selection and bar,
-which the files of `src/views/list/` implement.
+the API's schemas (`listViewOf` in `src/router.tsx`). It always names how the list is arranged, the
+order at least (`listHref`); one that names neither order, direction, nor grouping leaves that
+unspecified, and the page fills it in from the arrangement this browser keeps as it goes there
+(`settled`), as it does for the sessions' addresses and for the list a thread returns to. The web UI
+and the server share one rule, from `packages/api`, for the filters on open asks and the status they
+keep. [The thread list](web-ui.md#the-thread-list) describes its head, filters, rows, selection and
+bar, which the files of `src/views/list/` implement.
 
 - **Grouped loading.** A grouped list's own request (`ListBody` in `src/views/ThreadList.tsx`) asks
   for a page of one thread, which it does not show, for the roll-ups, the total, and `as_of`; the
@@ -3494,8 +3497,8 @@ Settings' lists.
   label and beside the fold's button, the link always standing beside the other control so neither
   holds the other; the thread page's notice of a session without a credential links the session's
   name. These carry no arrangement, since another view's query is not the tab's, and the rows open
-  as by default. Within the view, a registration's existing session links by name, carrying the
-  arrangement as every link in the view does (`useArranged` in `arrangement.ts`).
+  as last arranged. Within the view, a registration's existing session links by name, carrying the
+  arrangement as every link in the view does (`useArranged` in `src/router.tsx`).
 - **Loading.** It loads the agents whole, at most 500 in pages of 100, since the approval form
   chooses among them, and a session's log only while the session is open, one entry more than it
   shows, so what the oldest entry shown changed can be read against the one before it.
@@ -3504,10 +3507,11 @@ Settings' lists.
   for its messages (`useReading` in `src/data.ts`).
 - **Arrangement.** The view arranges what it loaded in the browser (`arrangement.ts`, whose header
   comment gives the groupings and the sorts). The arrangement lives in the address, as
-  `/sessions?group=agent&sort=registered&reverse=true`, each part left out at its default, and a
-  part the view cannot take, such as manual grouped by agent, reads as its default. Choosing
-  replaces the address, as the thread list's head does, sharing its controls
-  (`src/views/list-head.tsx`).
+  `/sessions?group=agent&sort=registered&reverse=true`, the grouping always named and each other
+  part left out at its default; one naming no part is filled in from the arrangement this browser
+  keeps, as [the thread list](#the-thread-list)'s is. A part the view cannot take, such as manual
+  grouped by agent, reads as its default. Choosing replaces the address, as the thread list's head
+  does, sharing its controls (`src/views/list-head.tsx`).
 - **Problems.** A session with problems is marked by the problem mark, Material's warning triangle,
   filled, in the danger's tone while any is an error and the warning's otherwise, beside the heading
   of its row and of its open pane, naming each problem as its tooltip and for assistive technology.
@@ -3885,6 +3889,12 @@ signing out leaves them, since they name nothing but threads the device was alre
   above on a device holding any key of the web UI and the list on one new to it; Move on is off only
   where After sending, or before it the choice to go back, stayed. The earlier choices stay kept, so
   an earlier release run again finds them.
+- **Arrangements:** the order and grouping last chosen on the thread list (`keepArrangement` in
+  `src/router.tsx`) and in the sessions view (`keepSessionsView` in
+  `src/views/sessions/arrangement.ts`), each as its address's query. The defaults, once chosen, are
+  kept too, so they differ from nothing chosen. Only choosing keeps one: opening an address or a
+  saved view does not. The thread list keeps the part chosen alone, the order with its direction or
+  the grouping, so sorting within a saved view leaves the grouping kept as it was.
 - **Folds:** the thread list's headers, under a key for each way of grouping, and the sessions
   view's groups and agents, each under a key of its own across its groupings. A group's fold is kept
   by the group's id, and an agent's under a group by the group's id and the agent's name, and by its

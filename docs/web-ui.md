@@ -18,10 +18,18 @@ The tabs, **Threads**, **Sessions**, and **Settings**, take you between the view
 you stay signed in on the page: the thread list with its filters, order, grouping, and search, and
 any thread open from it, or the sessions as you arranged them, and any session open. From a thread
 or a session they go to the list it was opened from, as `u` does, and on the list itself they open
-it afresh, the thread list with no filter on or the sessions as they first show. A thread you open
-in the page, from the list, a link in a message, **New thread**, or a notification, keeps the thread
-list you were last on; one you open by its address, or in a new window, returns to the list with no
+it afresh, the thread list with no filter on, each as you last arranged it. A thread you open in the
+page, from the list, a link in a message, **New thread**, or a notification, keeps the thread list
+you were last on; one you open by its address, or in a new window, returns to the list with no
 filters. Reloading the page keeps the view on screen as it is.
+
+This browser remembers the order and grouping you last chose, in **Threads** and in **Sessions**
+apart, the defaults included once you choose them, and uses them whenever an address names neither:
+as you open Agention, in a new window, from the server's name in the top bar, and by links between
+the two views. The page's address then names them, so it stays as it is while another window chooses
+otherwise. An address that names an order or a grouping, as a bookmark or a saved view does, shows
+what it names, any part it leaves out at its default, and changes nothing the browser remembers.
+Each browser remembers its own, so your phone and your computer can differ.
 
 On a screen at least 1024 pixels wide at the browser's usual text size, a desktop's, **Threads**
 shows the thread list and the thread you open side by side across the window, the list on the left;
@@ -1045,30 +1053,30 @@ on choosing a session.
   **Send** does, as [Keyboard shortcuts](#keyboard-shortcuts) describes.
 
 - Above the agents, as on the thread list, **Sort** and **Group** choose how they show, and the
-  page's address keeps your choice, so going back to the view or a link to it shows it the same.
-  **Group** folds them by **Group**, the default, as above; by **Agent**, each agent over its
-  sessions, whether or not any is in a group; or by **Session**, each session's row on its own,
-  named with its agent, such as **builder/main**, with no agent's header, so an agent's tags, its
-  roll-up and its **Tags** option show only grouped by **Group** or **Agent**. **Sort** puts every
-  level in order: **Alphabetic** by name; **Registration time** by when each session was first
-  approved, a group or an agent by its earliest session; or **Manual**, offered only grouped by
-  **Group**, which keeps your groups in your order and their agents and sessions in name order. The
-  checkbox beside **Sort** reverses it, as on the thread list, named for what turning it on gives,
-  **Z to A** or **Oldest first**; **Manual** has no direction, and **No group** comes last whichever
-  way. Choosing another sort starts it in its own direction, and grouping by **Agent** or
-  **Session** while sorted **Manual** sorts **Alphabetic**. In **Manual**, each group's head ends in
-  **Move up** and **Move down**, and, with a mouse, a handle to drag it onto another group's head
-  and put it in that one's place, which changes your groups' order everywhere, as
-  [Groups and tags](#groups-and-tags) does in Settings. While a move is under way, the groups take
-  no other; one another browser made stale is refused, and the groups show as they are. Grouped by
-  **Group** or **Agent**, **Fold all** and **Unfold all** at the right end of its head fold or
-  unfold every group and agent at once, those that arrive afterwards included, and fit the room the
-  head leaves them as the thread list's do: as one button where it has room for only one, **Fold
-  all** while any group or agent the arrangement shows is expanded, and **Unfold all** once all are
-  folded. Its head gives focus back to the rows as the thread list's does: `Esc` on its controls,
-  and a pick of **Sort** or **Group**, put focus on the session or header that last had focus there.
-  This browser keeps what it did with the folds, whichever way you group. **Waiting for approval**,
-  which holds what needs you now, keeps its own fold.
+  page's address keeps your choice, so going back to the view or a link to it shows it the same, and
+  this browser remembers it for when an address names none. **Group** folds them by **Group**, the
+  default, as above; by **Agent**, each agent over its sessions, whether or not any is in a group;
+  or by **Session**, each session's row on its own, named with its agent, such as **builder/main**,
+  with no agent's header, so an agent's tags, its roll-up and its **Tags** option show only grouped
+  by **Group** or **Agent**. **Sort** puts every level in order: **Alphabetic** by name;
+  **Registration time** by when each session was first approved, a group or an agent by its earliest
+  session; or **Manual**, offered only grouped by **Group**, which keeps your groups in your order
+  and their agents and sessions in name order. The checkbox beside **Sort** reverses it, as on the
+  thread list, named for what turning it on gives, **Z to A** or **Oldest first**; **Manual** has no
+  direction, and **No group** comes last whichever way. Choosing another sort starts it in its own
+  direction, and grouping by **Agent** or **Session** while sorted **Manual** sorts **Alphabetic**.
+  In **Manual**, each group's head ends in **Move up** and **Move down**, and, with a mouse, a
+  handle to drag it onto another group's head and put it in that one's place, which changes your
+  groups' order everywhere, as [Groups and tags](#groups-and-tags) does in Settings. While a move is
+  under way, the groups take no other; one another browser made stale is refused, and the groups
+  show as they are. Grouped by **Group** or **Agent**, **Fold all** and **Unfold all** at the right
+  end of its head fold or unfold every group and agent at once, those that arrive afterwards
+  included, and fit the room the head leaves them as the thread list's do: as one button where it
+  has room for only one, **Fold all** while any group or agent the arrangement shows is expanded,
+  and **Unfold all** once all are folded. Its head gives focus back to the rows as the thread list's
+  does: `Esc` on its controls, and a pick of **Sort** or **Group**, put focus on the session or
+  header that last had focus there. This browser keeps what it did with the folds, whichever way you
+  group. **Waiting for approval**, which holds what needs you now, keeps its own fold.
 
 ## Settings
 

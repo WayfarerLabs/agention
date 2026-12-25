@@ -8,7 +8,7 @@ import { Link, sessionHref } from "../router.tsx";
 // session from its row. It goes as any link does, so Back returns to the
 // place it was followed from. The tab's arrangement, which
 // its address carries as a query, is the tab's own, so the link carries none
-// and the rows show as they do by default.
+// and the rows show as the operator last arranged them.
 export function SessionPageLink({
   agent,
   session,

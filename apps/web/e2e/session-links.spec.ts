@@ -62,7 +62,7 @@ test("the chip naming one session leads to its page from a link Tab reaches afte
   await page.keyboard.press("Tab");
   await expect(page.getByRole("link", { name: "Open session builder/main" })).toBeFocused();
   await page.keyboard.press("Enter");
-  await expect(page).toHaveURL(/\/sessions\/builder\/main$/);
+  await expect(page).toHaveURL(/\/sessions\/builder\/main\?group=session_group$/);
   await expect(sessionHeading()).toContainText("builder/main");
 });
 
@@ -74,7 +74,7 @@ test("a session's header leads to its page, its link reached over the header's f
     .locator(".group-head", { has: fold })
     .getByRole("link", { name: "Open session builder/main" })
     .click();
-  await expect(page).toHaveURL(/\/sessions\/builder\/main$/);
+  await expect(page).toHaveURL(/\/sessions\/builder\/main\?group=session_group$/);
   await expect(sessionHeading()).toContainText("builder/main");
 });
 
@@ -94,7 +94,7 @@ test("the Sessions tab's search, from /, narrows to an agent picked as a chip an
   await page.keyboard.type("quarterly");
   await expect(options).toHaveText([`SSession builder/${longName}`]);
   await page.keyboard.press("Enter");
-  await expect(page).toHaveURL(new RegExp(`/sessions/builder/${longName}$`));
+  await expect(page).toHaveURL(new RegExp(`/sessions/builder/${longName}\\?group=session_group$`));
   await expect(sessionHeading()).toContainText(longName);
 });
 

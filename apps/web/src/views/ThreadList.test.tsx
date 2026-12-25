@@ -571,7 +571,7 @@ describe("the thread list", () => {
     expect(chips().map(chipText)).toEqual(["Unread"]);
     expect(filtersButton().getAttribute("aria-label")).toBe("Filters, 1 on");
     fireEvent.change(sortSelect(), { target: { value: "priority" } });
-    await waitFor(() => expect(address()).toBe("?unread=true"));
+    await waitFor(() => expect(address()).toBe("?unread=true&sort=priority"));
     await waitFor(() => expect(lastQuery()?.has("sort")).toBe(false));
     expect(window.history.length).toBe(length);
   });
@@ -664,7 +664,7 @@ describe("the thread list", () => {
     await waitFor(() => expect(show()).toBe(`Show ${total} threads`));
     held.holding = true;
     fireEvent.click(segment("Read", "Unread"));
-    await waitFor(() => expect(address()).toBe("?unread=true"));
+    await waitFor(() => expect(address()).toBe("?unread=true&sort=priority"));
     expect(show()).toBe("Show threads");
     held.release();
     await waitFor(() => expect(show()).toBe(`Show ${total} threads`));
@@ -993,13 +993,13 @@ describe("the filter sheet", () => {
       renderAt("/");
       await openSheet();
       fireEvent.click(segment(legend, name));
-      await waitFor(() => expect(address()).toBe(`?${set}`));
+      await waitFor(() => expect(address()).toBe(`?${set}&sort=priority`));
       await waitFor(() => expect(lastQuery()?.get(key)).toBe(value));
       expect(segment(legend, name).checked).toBe(true);
       expect(isOpen()).toBe(true);
       // Its first value turns it off again.
       fireEvent.click(within(group(legend)).getAllByRole("radio")[0] as HTMLElement);
-      await waitFor(() => expect(address()).toBe(""));
+      await waitFor(() => expect(address()).toBe("?sort=priority"));
     },
   );
 
@@ -1009,13 +1009,15 @@ describe("the filter sheet", () => {
     renderAt("/");
     await openSheet();
     fireEvent.click(box("Priority", "High"));
-    await waitFor(() => expect(address()).toBe("?priority=high"));
+    await waitFor(() => expect(address()).toBe("?priority=high&sort=priority"));
     await waitFor(() => expect(lastQuery()?.getAll("priority")).toEqual(["high"]));
     expect(box("Priority", "Any").checked).toBe(false);
     // Others join it.
     fireEvent.click(box("Priority", "Low"));
     fireEvent.click(box("Priority", "Urgent"));
-    await waitFor(() => expect(address()).toBe("?priority=high&priority=low&priority=urgent"));
+    await waitFor(() =>
+      expect(address()).toBe("?priority=high&priority=low&priority=urgent&sort=priority"),
+    );
     await waitFor(() => expect(lastQuery()?.getAll("priority")).toEqual(["high", "low", "urgent"]));
     // Every priority shows its count, chosen or not, and Any its own.
     expect(box("Priority", "Urgent").closest("label")?.textContent).toContain("(6)");
@@ -1024,9 +1026,9 @@ describe("the filter sheet", () => {
     expect(box("Priority", "Any").closest("label")?.textContent).toContain("(29)");
     // Unchecking one leaves the others, and Any unchecks every one.
     fireEvent.click(box("Priority", "High"));
-    await waitFor(() => expect(address()).toBe("?priority=low&priority=urgent"));
+    await waitFor(() => expect(address()).toBe("?priority=low&priority=urgent&sort=priority"));
     fireEvent.click(box("Priority", "Any"));
-    await waitFor(() => expect(address()).toBe(""));
+    await waitFor(() => expect(address()).toBe("?sort=priority"));
     expect(box("Priority", "Any").checked).toBe(true);
     expect(box("Priority", "Urgent").checked).toBe(false);
   });
@@ -1038,24 +1040,28 @@ describe("the filter sheet", () => {
     expect(checked("Status")).toContain("Open");
     expect(box("Priority", "High").checked).toBe(true);
     fireEvent.click(segment("Status", "Answered"));
-    await waitFor(() => expect(address()).toBe("?status=answered&unread=true"));
+    await waitFor(() => expect(address()).toBe("?status=answered&unread=true&sort=priority"));
     expect(checked("Effort")).toContain("Any");
     // Open keeps a property chosen beside it, and another status turns it off.
     fireEvent.click(segment("Status", "Open"));
-    await waitFor(() => expect(address()).toBe("?status=open&unread=true"));
+    await waitFor(() => expect(address()).toBe("?status=open&unread=true&sort=priority"));
     fireEvent.click(box("Priority", "High"));
-    await waitFor(() => expect(address()).toBe("?status=open&priority=high&unread=true"));
+    await waitFor(() =>
+      expect(address()).toBe("?status=open&priority=high&unread=true&sort=priority"),
+    );
     fireEvent.click(segment("Status", "No asks"));
-    await waitFor(() => expect(address()).toBe("?status=none&unread=true"));
+    await waitFor(() => expect(address()).toBe("?status=none&unread=true&sort=priority"));
     fireEvent.click(segment("Status", "Any"));
-    await waitFor(() => expect(address()).toBe("?unread=true"));
+    await waitFor(() => expect(address()).toBe("?unread=true&sort=priority"));
     expect(checked("Status")).toContain("Any");
     expect(box("Priority", "Any").checked).toBe(true);
     // A property chosen under another status chooses Open.
     fireEvent.click(segment("Status", "Withdrawn"));
-    await waitFor(() => expect(address()).toBe("?status=withdrawn&unread=true"));
+    await waitFor(() => expect(address()).toBe("?status=withdrawn&unread=true&sort=priority"));
     fireEvent.click(segment("Effort", "Quick"));
-    await waitFor(() => expect(address()).toBe("?status=open&effort=quick&unread=true"));
+    await waitFor(() =>
+      expect(address()).toBe("?status=open&effort=quick&unread=true&sort=priority"),
+    );
     expect(checked("Status")).toContain("Open");
   });
 
@@ -1064,9 +1070,9 @@ describe("the filter sheet", () => {
     renderAt("/?agent_read=unread");
     await openSheet();
     fireEvent.click(segment("Read by agent", "Stranded"));
-    await waitFor(() => expect(address()).toBe("?agent_read=stranded"));
+    await waitFor(() => expect(address()).toBe("?agent_read=stranded&sort=priority"));
     fireEvent.click(segment("Read by agent", "Unread"));
-    await waitFor(() => expect(address()).toBe("?agent_read=unread"));
+    await waitFor(() => expect(address()).toBe("?agent_read=unread&sort=priority"));
   });
 
   it("takes Only and Hide for Settled, and Show turns it off", async () => {
@@ -1075,17 +1081,17 @@ describe("the filter sheet", () => {
     await openSheet();
     expect(checked("Settled")).toContain("Show");
     fireEvent.click(segment("Settled", "Only"));
-    await waitFor(() => expect(address()).toBe("?settled=only"));
+    await waitFor(() => expect(address()).toBe("?settled=only&sort=priority"));
     expect(lastQuery()?.get("settled")).toBe("only");
     // Each value on shows a chip of its own.
     expect(chips()).toHaveLength(1);
     const only = chipText(chips()[0] as HTMLElement);
     fireEvent.click(segment("Settled", "Hide"));
-    await waitFor(() => expect(address()).toBe("?settled=hide"));
+    await waitFor(() => expect(address()).toBe("?settled=hide&sort=priority"));
     expect(chips()).toHaveLength(1);
     expect(chipText(chips()[0] as HTMLElement)).not.toBe(only);
     fireEvent.click(segment("Settled", "Show"));
-    await waitFor(() => expect(address()).toBe(""));
+    await waitFor(() => expect(address()).toBe("?sort=priority"));
     expect(chips()).toHaveLength(0);
   });
 
@@ -1095,18 +1101,18 @@ describe("the filter sheet", () => {
     await openSheet();
     expect(checked("Draft")).toContain("Show");
     fireEvent.click(segment("Draft", "Only"));
-    await waitFor(() => expect(address()).toBe("?draft=only"));
+    await waitFor(() => expect(address()).toBe("?draft=only&sort=priority"));
     expect(lastQuery()?.get("draft")).toBe("only");
     expect(lastQuery()?.get("include_archived")).toBeNull();
     expect(checked("Archived")).toContain("Show");
     expect((group("Archived") as HTMLFieldSetElement).disabled).toBe(true);
     expect(chips()).toHaveLength(1);
     fireEvent.click(segment("Draft", "Hide"));
-    await waitFor(() => expect(address()).toBe("?draft=hide"));
+    await waitFor(() => expect(address()).toBe("?draft=hide&sort=priority"));
     expect((group("Archived") as HTMLFieldSetElement).disabled).toBe(false);
     expect(checked("Archived")).toContain("Hide");
     fireEvent.click(segment("Draft", "Show"));
-    await waitFor(() => expect(address()).toBe(""));
+    await waitFor(() => expect(address()).toBe("?sort=priority"));
     expect(chips()).toHaveLength(0);
   });
 
@@ -1116,14 +1122,14 @@ describe("the filter sheet", () => {
     await openSheet();
     expect(checked("Snoozed")).toContain("Hide");
     fireEvent.click(segment("Snoozed", "Only"));
-    await waitFor(() => expect(address()).toBe("?snoozed=only"));
+    await waitFor(() => expect(address()).toBe("?snoozed=only&sort=priority"));
     expect(lastQuery()?.get("snoozed")).toBe("only");
     expect(lastQuery()?.get("include_archived")).toBeNull();
     expect(checked("Archived")).toContain("Show");
     expect((group("Archived") as HTMLFieldSetElement).disabled).toBe(true);
     expect(chips()).toHaveLength(1);
     fireEvent.click(segment("Snoozed", "Hide"));
-    await waitFor(() => expect(address()).toBe(""));
+    await waitFor(() => expect(address()).toBe("?sort=priority"));
     expect((group("Archived") as HTMLFieldSetElement).disabled).toBe(false);
     expect(chips()).toHaveLength(0);
   });
@@ -1221,9 +1227,9 @@ describe("the filter sheet", () => {
       target: { value: "release" },
     });
     fireEvent.click(segment("Read", "Unread"));
-    expect(address()).toBe("?search=release&unread=true");
+    expect(address()).toBe("?search=release&unread=true&sort=priority");
     await pause();
-    expect(address()).toBe("?search=release&unread=true");
+    expect(address()).toBe("?search=release&unread=true&sort=priority");
   });
 
   it("leaves the search off while the box holds only white space", async () => {
@@ -1234,7 +1240,7 @@ describe("the filter sheet", () => {
       target: { value: " \t " },
     });
     await pause();
-    expect(address()).toBe("?unread=true");
+    expect(address()).toBe("?unread=true&sort=priority");
     expect(api.callsTo("GET", "/threads").some((call) => call.url.searchParams.has("search"))).toBe(
       false,
     );
@@ -1253,7 +1259,7 @@ describe("the filter sheet", () => {
       const box = within(open).getByRole<HTMLInputElement>("searchbox", { name: "Search" });
       fireEvent.change(box, { target: { value: text } });
       await pause();
-      expect(address()).toBe("?search=notes");
+      expect(address()).toBe("?search=notes&sort=priority");
       expect(box.value).toBe(text);
       expect(box.getAttribute("aria-invalid")).toBe("true");
       const error = document.getElementById(box.getAttribute("aria-describedby") ?? "");
@@ -1264,7 +1270,7 @@ describe("the filter sheet", () => {
       // Text the API takes clears the mark, and applies.
       fireEvent.change(box, { target: { value: "notes and more" } });
       expect(box.hasAttribute("aria-invalid")).toBe(false);
-      await waitFor(() => expect(address()).toBe("?search=notes+and+more"));
+      await waitFor(() => expect(address()).toBe("?search=notes+and+more&sort=priority"));
     },
   );
 
@@ -1276,12 +1282,12 @@ describe("the filter sheet", () => {
     fireEvent.change(box, { target: { value: "notes and more" } });
     fireEvent.click(screen.getByRole("button", { name: /^Remove filter: Search/ }));
     await pause();
-    expect(address()).toBe("");
+    expect(address()).toBe("?sort=priority");
     expect(box.value).toBe("");
     fireEvent.change(box, { target: { value: "release" } });
     fireEvent.click(within(open).getByRole("button", { name: /^Reset filters/ }));
     await pause();
-    expect(address()).toBe("");
+    expect(address()).toBe("?sort=priority");
     expect(box.value).toBe("");
   });
 });
@@ -1294,7 +1300,7 @@ describe("the search boxes", () => {
     // Typing in either shows in the other, and applies once typing pauses.
     fireEvent.change(searchBox(), { target: { value: "release" } });
     expect(sheetSearch().value).toBe("release");
-    await waitFor(() => expect(address()).toBe("?search=release&unread=true"));
+    await waitFor(() => expect(address()).toBe("?search=release&unread=true&sort=priority"));
     // Text the API would refuse marks both.
     fireEvent.change(searchBox(), { target: { value: "no\u200btes" } });
     for (const box of [searchBox(), sheetSearch()]) {
@@ -1306,16 +1312,16 @@ describe("the search boxes", () => {
     fireEvent.click(closeSearch());
     const open = await openSheet();
     fireEvent.change(sheetSearch(), { target: { value: "notes" } });
-    await waitFor(() => expect(address()).toBe("?search=notes&unread=true"));
+    await waitFor(() => expect(address()).toBe("?search=notes&unread=true&sort=priority"));
     // The chip clears the search, and so does Reset filters, which the head's
     // box shows once opened.
     fireEvent.click(screen.getByRole("button", { name: /^Remove filter: Search/ }));
-    await waitFor(() => expect(address()).toBe("?unread=true"));
+    await waitFor(() => expect(address()).toBe("?unread=true&sort=priority"));
     expect(sheetSearch().value).toBe("");
     fireEvent.change(sheetSearch(), { target: { value: "release" } });
-    await waitFor(() => expect(address()).toBe("?search=release&unread=true"));
+    await waitFor(() => expect(address()).toBe("?search=release&unread=true&sort=priority"));
     fireEvent.click(within(open).getByRole("button", { name: /^Reset filters/ }));
-    await waitFor(() => expect(address()).toBe(""));
+    await waitFor(() => expect(address()).toBe("?sort=priority"));
     sheet().close();
     expect((await openSearch()).value).toBe("");
   });
@@ -1327,14 +1333,14 @@ describe("the search boxes", () => {
     fireEvent.change(searchBox(), { target: { value: "no\u200btes" } });
     fireEvent.keyDown(searchBox(), { key: "Enter" });
     await pause();
-    expect(address()).toBe("");
+    expect(address()).toBe("?sort=priority");
     fireEvent.change(searchBox(), { target: { value: "release" } });
     fireEvent.keyDown(searchBox(), { key: "Enter" });
-    expect(address()).toBe("?search=release");
+    expect(address()).toBe("?search=release&sort=priority");
     await openSheet();
     fireEvent.change(sheetSearch(), { target: { value: "notes" } });
     fireEvent.keyDown(sheetSearch(), { key: "Enter" });
-    expect(address()).toBe("?search=notes");
+    expect(address()).toBe("?search=notes&sort=priority");
     // Enter leaves the sheet open on its filters.
     expect(isOpen()).toBe(true);
   });
@@ -1346,13 +1352,13 @@ describe("the search boxes", () => {
     fireEvent.change(searchBox(), { target: { value: "release" } });
     act(() => navigate("/?unread=true"));
     await pause();
-    expect(address()).toBe("?unread=true");
+    expect(address()).toBe("?unread=true&sort=priority");
     expect(searchBox().value).toBe("");
     fireEvent.change(searchBox(), { target: { value: "notes" } });
     window.history.back();
-    await waitFor(() => expect(address()).toBe(""));
+    await waitFor(() => expect(address()).toBe("?sort=priority"));
     await pause();
-    expect(address()).toBe("");
+    expect(address()).toBe("?sort=priority");
     expect(searchBox().value).toBe("");
     expect(api.callsTo("GET", "/threads").some((call) => call.url.searchParams.has("search"))).toBe(
       false,
@@ -1369,10 +1375,12 @@ describe("the search boxes", () => {
     // Enter, which ends a composition, applies nothing during it.
     fireEvent.keyDown(searchBox(), { key: "Enter", isComposing: true });
     await pause();
-    expect(address()).toBe("");
+    expect(address()).toBe("?sort=priority");
     fireEvent.input(searchBox(), { target: { value: "日本" }, isComposing: true });
     fireEvent.compositionEnd(searchBox());
-    await waitFor(() => expect(address()).toBe(`?search=${encodeURIComponent("日本")}`));
+    await waitFor(() =>
+      expect(address()).toBe(`?search=${encodeURIComponent("日本")}&sort=priority`),
+    );
   });
 });
 
@@ -1465,7 +1473,7 @@ describe("the agent, session and topic choices", () => {
     fireEvent.click(
       within(popupOf("Topic")).getByRole("checkbox", { name: /^builder\/side\/gone/ }),
     );
-    await waitFor(() => expect(address()).toBe("?topic=builder/main/auth"));
+    await waitFor(() => expect(address()).toBe("?topic=builder/main/auth&sort=priority"));
   });
 
   it("offer Topic always, as Agent and Session, saying when it offers none", async () => {
@@ -1522,10 +1530,14 @@ describe("the agent, session and topic choices", () => {
     await waitFor(() => expect(countCalls()).toHaveLength(1));
     fireEvent.click(picker("Agent"));
     fireEvent.click(within(popupOf("Agent")).getByRole("checkbox", { name: /^builder/ }));
-    await waitFor(() => expect(address()).toBe(`?agent=builder&session=reviewer/main&${topic}`));
+    await waitFor(() =>
+      expect(address()).toBe(`?agent=builder&session=reviewer/main&${topic}&sort=priority`),
+    );
     fireEvent.click(within(popupOf("Agent")).getByRole("checkbox", { name: /^reviewer/ }));
     await waitFor(() =>
-      expect(address()).toBe(`?agent=builder&agent=reviewer&session=reviewer/main&${topic}`),
+      expect(address()).toBe(
+        `?agent=builder&agent=reviewer&session=reviewer/main&${topic}&sort=priority`,
+      ),
     );
     expect(picker("Agent").textContent).toBe("2 chosen");
     fireEvent.click(picker("Session"));
@@ -1533,7 +1545,7 @@ describe("the agent, session and topic choices", () => {
     fireEvent.click(within(popupOf("Session")).getByRole("checkbox", { name: /^builder\/side,/ }));
     await waitFor(() =>
       expect(address()).toBe(
-        `?agent=builder&agent=reviewer&session=reviewer/main&session=builder/side&${topic}`,
+        `?agent=builder&agent=reviewer&session=reviewer/main&session=builder/side&${topic}&sort=priority`,
       ),
     );
     await waitFor(() =>
@@ -1541,7 +1553,9 @@ describe("the agent, session and topic choices", () => {
     );
     fireEvent.click(within(popupOf("Session")).getByRole("checkbox", { name: /^reviewer\/main,/ }));
     await waitFor(() =>
-      expect(address()).toBe(`?agent=builder&agent=reviewer&session=builder/side&${topic}`),
+      expect(address()).toBe(
+        `?agent=builder&agent=reviewer&session=builder/side&${topic}&sort=priority`,
+      ),
     );
   });
 
@@ -1627,12 +1641,12 @@ describe("the agent, session and topic choices", () => {
     fireEvent.click(
       within(popupOf("Topic")).getByRole("checkbox", { name: /^reviewer\/main\/billing/ }),
     );
-    await waitFor(() => expect(address()).toBe("?topic=reviewer/main/billing"));
+    await waitFor(() => expect(address()).toBe("?topic=reviewer/main/billing&sort=priority"));
     fireEvent.click(
       within(popupOf("Topic")).getByRole("checkbox", { name: /^builder\/main\/auth/ }),
     );
     await waitFor(() =>
-      expect(address()).toBe("?topic=reviewer/main/billing&topic=builder/main/auth"),
+      expect(address()).toBe("?topic=reviewer/main/billing&topic=builder/main/auth&sort=priority"),
     );
     await waitFor(() =>
       expect(lastQuery()?.getAll("topic")).toEqual(["reviewer/main/billing", "builder/main/auth"]),
@@ -1679,13 +1693,17 @@ describe("the group and tag choices", () => {
     await waitFor(() => expect(countCalls()).toHaveLength(1));
     fireEvent.click(picker("Group"));
     fireEvent.click(within(popupOf("Group")).getByRole("checkbox", { name: /^Billing/ }));
-    await waitFor(() => expect(address()).toBe("?session_group=4"));
+    await waitFor(() => expect(address()).toBe("?session_group=4&sort=priority"));
     fireEvent.click(within(popupOf("Group")).getByRole("checkbox", { name: /^No group/ }));
-    await waitFor(() => expect(address()).toBe("?session_group=4&session_group=none"));
+    await waitFor(() =>
+      expect(address()).toBe("?session_group=4&session_group=none&sort=priority"),
+    );
     expect(picker("Group").textContent).toBe("2 chosen");
     fireEvent.click(picker("Tag"));
     fireEvent.click(within(popupOf("Tag")).getByRole("checkbox", { name: /^infra/ }));
-    await waitFor(() => expect(address()).toBe("?session_group=4&session_group=none&tag=infra"));
+    await waitFor(() =>
+      expect(address()).toBe("?session_group=4&session_group=none&tag=infra&sort=priority"),
+    );
     await waitFor(() => expect(lastQuery()?.getAll("session_group")).toEqual(["4", "none"]));
     expect(lastQuery()?.get("tag")).toBe("infra");
   });
@@ -1720,7 +1738,7 @@ describe("the group and tag choices", () => {
       ]),
     );
     fireEvent.click(chips()[0] as HTMLElement);
-    await waitFor(() => expect(address()).toBe("?tag=gone&tag=infra"));
+    await waitFor(() => expect(address()).toBe("?tag=gone&tag=infra&sort=priority"));
   });
 
   it("show a group named removed by its name, as a group that is there", async () => {
@@ -1760,7 +1778,7 @@ describe("the head's search field", () => {
     fireEvent.change(box, { target: { value: "release" } });
     fireEvent.click(closeSearch());
     // Closing applies the text at once, without waiting for the pause.
-    expect(address()).toBe("?search=release&unread=true");
+    expect(address()).toBe("?search=release&unread=true&sort=priority");
     expect(screen.queryByRole("searchbox", { name: "Search threads" })).toBeNull();
     expect(document.activeElement).toBe(searchButton());
     expect(screen.getByRole("button", { name: 'Remove filter: Search "release"' })).toBeTruthy();
@@ -1776,11 +1794,11 @@ describe("the head's search field", () => {
     expect(escape).toBe(false);
     expect(screen.queryByRole("searchbox", { name: "Search threads" })).toBeNull();
     expect(document.activeElement).toBe(searchButton());
-    expect(address()).toBe("?search=notes");
+    expect(address()).toBe("?search=notes&sort=priority");
     box = await openSearch();
     fireEvent.change(box, { target: { value: "release" } });
     fireEvent.keyDown(box, { key: "Enter" });
-    expect(address()).toBe("?search=release");
+    expect(address()).toBe("?search=release&sort=priority");
     expect(screen.queryByRole("searchbox", { name: "Search threads" })).toBeNull();
     // Text the search cannot take keeps the field open on Enter, and is put
     // back on closing.
@@ -1790,7 +1808,7 @@ describe("the head's search field", () => {
     expect(searchBox()).toBe(box);
     fireEvent.click(closeSearch());
     await pause();
-    expect(address()).toBe("?search=release");
+    expect(address()).toBe("?search=release&sort=priority");
     expect((await openSearch()).value).toBe("release");
   });
 
@@ -1804,7 +1822,7 @@ describe("the head's search field", () => {
     expect(remove.getAttribute("title")).toBe('Search "Release Notes"');
     remove.focus();
     fireEvent.click(remove);
-    await waitFor(() => expect(address()).toBe("?unread=true"));
+    await waitFor(() => expect(address()).toBe("?unread=true&sort=priority"));
     expect(document.activeElement).toBe(filtersButton());
     expect(searchButton().getAttribute("aria-label")).toBe("Search");
     expect(searchButton().querySelector(".set-mark")).toBeNull();
@@ -1816,10 +1834,10 @@ describe("the head's search field", () => {
     const box = await openSearch();
     fireEvent.change(box, { target: { value: "release" } });
     fireEvent.keyDown(box, { key: "Enter", keyCode: 229 });
-    expect(address()).toBe("");
+    expect(address()).toBe("?sort=priority");
     expect(searchBox()).toBe(box);
     fireEvent.keyDown(box, { key: "Enter" });
-    expect(address()).toBe("?search=release");
+    expect(address()).toBe("?search=release&sort=priority");
   });
 
   it("says why the text cannot search in a polite live region, there before the text goes wrong", async () => {
@@ -1841,7 +1859,7 @@ describe("the head's search field", () => {
     const unread = screen.getByRole("button", { name: "Remove filter: Unread" });
     unread.focus();
     fireEvent.click(unread);
-    await waitFor(() => expect(address()).toBe(""));
+    await waitFor(() => expect(address()).toBe("?sort=priority"));
     expect(document.activeElement).toBe(box);
   });
 });

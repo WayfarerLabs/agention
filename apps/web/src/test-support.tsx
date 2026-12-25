@@ -30,6 +30,7 @@ import {
 import { act, fireEvent, render, waitFor } from "@testing-library/react";
 import { expect, vi } from "vitest";
 import { App } from "./App.tsx";
+import { settleEntry } from "./router.tsx";
 import {
   type DeviceCopy,
   type DraftKey,
@@ -555,6 +556,7 @@ export function stubWidth(wide = true): (toWide: boolean) => void {
 // more as it first mounts.
 export function renderAt(path: string, state: unknown = null, { strict = false } = {}) {
   window.history.replaceState(state, "", path);
+  settleEntry();
   return render(<App />, { reactStrictMode: strict });
 }
 

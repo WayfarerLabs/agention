@@ -136,7 +136,7 @@ describe("signing in", () => {
     renderAt(`/sign-in?next=${encodeURIComponent("/?unread=true")}`);
     fireEvent.click(await screen.findByRole("button", { name: "Sign in with a passkey" }));
     await screen.findByRole("heading", { name: "Threads" });
-    expect(window.location.pathname + window.location.search).toBe("/?unread=true");
+    expect(window.location.pathname + window.location.search).toBe("/?unread=true&sort=priority");
     expect(FakePublicKeyCredential.parseRequestOptionsFromJSON).toHaveBeenCalledWith({
       challenge: "abc",
       rpId: "agention.test",
@@ -173,7 +173,9 @@ describe("signing in", () => {
       .on("GET", "/threads", failure("unauthenticated", "sign in first"));
     renderAt("/?unread=true");
     await screen.findByRole("heading", { name: "Sign in" });
-    expect(new URL(window.location.href).searchParams.get("next")).toBe("/?unread=true");
+    expect(new URL(window.location.href).searchParams.get("next")).toBe(
+      "/?unread=true&sort=priority",
+    );
   });
 
   it("keeps the view and takes the new CSRF token when the session is still live", async () => {
@@ -197,7 +199,7 @@ describe("signing in", () => {
     await waitFor(() => expect(sessionAnswers).toBe(2));
     fireEvent.click(screen.getByRole("button", { name: "Mark all read" }));
     await screen.findByRole("status");
-    expect(window.location.search).toBe("?unread=true");
+    expect(window.location.search).toBe("?unread=true&sort=priority");
   });
 
   // A copy of a thread's draft this browser keeps, which the server has not
@@ -627,7 +629,7 @@ describe("the shell", () => {
     // have.
     press("g");
     press("t");
-    await waitFor(() => expect(here()).toBe("/"));
+    await waitFor(() => expect(here()).toBe("/?sort=priority"));
     expect(tab("Sessions").getAttribute("href")).toBe("/sessions?group=agent");
   });
 
@@ -663,14 +665,14 @@ describe("the shell", () => {
     // Another list chosen beside the thread changes only the entry's state,
     // which the link's address follows.
     act(() => showList({ ...listViewOf(new URLSearchParams()), unread: true }));
-    expect(tab("Threads").getAttribute("href")).toBe("/?unread=true");
+    expect(tab("Threads").getAttribute("href")).toBe("/?unread=true&sort=priority");
     act(() => showList(listViewOf(new URLSearchParams("group=agent"))));
     fireEvent.click(tab("Threads"));
     await waitFor(() => expect(here()).toBe("/?group=agent"));
     // On the list, the tab opens the list afresh.
     expect(tab("Threads").getAttribute("href")).toBe("/");
     fireEvent.click(tab("Threads"));
-    await waitFor(() => expect(here()).toBe("/"));
+    await waitFor(() => expect(here()).toBe("/?sort=priority"));
     // From a registration's page, to the rows as it arranges them.
     act(() => navigate(`/registrations/${registration().id}?group=agent`));
     await waitFor(() => expect(tab("Sessions").getAttribute("href")).toBe("/sessions?group=agent"));
@@ -762,7 +764,7 @@ describe("the shell", () => {
     await screen.findByRole("heading", { level: 1, name: "Sessions" });
     const tab = (name: string) =>
       within(screen.getByRole("navigation", { name: "Views" })).getByRole("link", { name });
-    expect(tab("Threads").getAttribute("href")).toBe("/?unread=true");
+    expect(tab("Threads").getAttribute("href")).toBe("/?unread=true&sort=priority");
   });
 
   it("says when the server cannot be reached, and tries again", async () => {

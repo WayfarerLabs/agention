@@ -258,7 +258,9 @@ describe("side by side, at a desktop's width", () => {
     expect(logShown()).toBe(false);
     expect(within(sessionPane()).queryByRole("button")).toBeNull();
     const bar = within(sessionPane()).getByRole("region", { name: "Session actions" });
-    expect(within(bar).getByRole("link").getAttribute("href")).toBe("/sessions");
+    expect(within(bar).getByRole("link").getAttribute("href")).toBe(
+      "/sessions?group=session_group",
+    );
     expect(api.callsTo("GET", "/s/builder/gone/updates")).toEqual([]);
   });
 

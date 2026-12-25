@@ -35,7 +35,7 @@ const pull = {
 const long = { repo: "acme/agention", branch: `feat_${"x".repeat(200)}` };
 
 // The list a message's pull request 135 leads to.
-const pullList = "/?pull_request=acme/agention%23135";
+const pullList = "/?pull_request=acme/agention%23135&sort=priority";
 
 const phone = { width: 390, height: 844 };
 
@@ -150,7 +150,7 @@ test("the list narrows to one pull request from the sheet, from a copied address
   const sheet = page.getByRole("dialog", { name: "Filters" });
   await sheet.getByRole("button", { name: /^Pull request / }).click();
   await sheet.getByRole("checkbox", { name: /^Acme\/Agention#135, 2 threads$/ }).check();
-  await expect(page).toHaveURL(/\/\?pull_request=Acme\/Agention%23135$/);
+  await expect(page).toHaveURL(/\/\?pull_request=Acme\/Agention%23135&sort=priority$/);
   await sheet.getByRole("button", { name: "Done" }).click();
   await page.keyboard.press("Escape");
   await expect(sheet).toBeHidden();
@@ -191,7 +191,7 @@ test("a row shows its one pull request, or counts several, at a phone's width", 
   await expect(review.getByRole("link")).toHaveCount(1);
   await expect(review.getByRole("link")).toHaveAttribute(
     "href",
-    "/?pull_request=Acme/Agention%23135",
+    "/?pull_request=Acme/Agention%23135&sort=priority",
   );
   // Links names two pull requests and a branch: one mark counting them among
   // the row's marks, within its link, and no entry.
@@ -212,7 +212,7 @@ test("a row shows its one pull request, or counts several, at a phone's width", 
   expect(await fitsTheWidth()).toBe(true);
   // Following a row's entry narrows the list on screen.
   await review.getByRole("link").click();
-  await expect(page).toHaveURL(/\/\?pull_request=Acme\/Agention%23135$/);
+  await expect(page).toHaveURL(/\/\?pull_request=Acme\/Agention%23135&sort=priority$/);
   await expect(page.getByRole("heading", { level: 2 })).toHaveCount(2);
 });
 
@@ -318,7 +318,10 @@ test("the operator pastes a pull request's URL into the composer's form, and the
 
   const entry = message(2).locator(".code-links").getByRole("link");
   await expect(entry).toHaveCount(2);
-  await expect(entry.first()).toHaveAttribute("href", "/?pull_request=acme/agention%23140");
+  await expect(entry.first()).toHaveAttribute(
+    "href",
+    "/?pull_request=acme/agention%23140&sort=priority",
+  );
   await expect(entry.nth(1)).toHaveAttribute("href", written.url);
   await expect(listed).toHaveCount(0);
   await page.getByRole("button", { name: "Pull requests and branches (1)" }).click();
@@ -348,6 +351,9 @@ test("the New Thread sheet starts a thread naming a pull request alone", async (
   await sheet.getByRole("button", { name: "Send" }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(/Review it$/);
   const entry = message(1).locator(".code-links").getByRole("link");
-  await expect(entry.first()).toHaveAttribute("href", "/?pull_request=acme/agention%23141");
+  await expect(entry.first()).toHaveAttribute(
+    "href",
+    "/?pull_request=acme/agention%23141&sort=priority",
+  );
   await expect(page.getByRole("button", { name: "Pull requests and branches (1)" })).toBeVisible();
 });

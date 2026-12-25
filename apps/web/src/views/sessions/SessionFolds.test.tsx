@@ -120,7 +120,7 @@ describe("the sessions view's arrangement", () => {
     expect(direction()).toBeNull();
     expect(heads("groups")).toEqual(["Group Billing", "Group archive", "No group"]);
     expect(heads("agents", inGroup("Group Billing"))).toEqual(["Agent builder", "Agent reviewer"]);
-    expect(address()).toBe("/sessions");
+    expect(address()).toBe("/sessions?group=session_group");
   });
 
   it("lists an agent's sessions in a group A to Z by default", async () => {
@@ -141,13 +141,13 @@ describe("the sessions view's arrangement", () => {
     await waitFor(() =>
       expect(heads("groups")).toEqual(["Group archive", "Group Billing", "No group"]),
     );
-    expect(address()).toBe("/sessions?sort=alphabetic");
+    expect(address()).toBe("/sessions?group=session_group&sort=alphabetic");
     fireEvent.click(direction() as HTMLElement);
     await waitFor(() =>
       expect(heads("groups")).toEqual(["Group Billing", "Group archive", "No group"]),
     );
     expect(heads("agents", inGroup("Group Billing"))).toEqual(["Agent reviewer", "Agent builder"]);
-    expect(address()).toBe("/sessions?sort=alphabetic&reverse=true");
+    expect(address()).toBe("/sessions?group=session_group&sort=alphabetic&reverse=true");
     expect(direction()?.checked).toBe(true);
   });
 
@@ -195,7 +195,7 @@ describe("the sessions view's arrangement", () => {
     await waitFor(() =>
       expect(heads("groups")).toEqual(["Group Billing", "Group archive", "No group"]),
     );
-    expect(address()).toBe("/sessions?sort=registered");
+    expect(address()).toBe("/sessions?group=session_group&sort=registered");
   });
 
   it("lists the sessions alone, grouped by session, each naming its agent", async () => {
@@ -219,7 +219,7 @@ describe("the sessions view's arrangement", () => {
     // Each still links to its threads.
     expect(
       screen.getByRole("link", { name: "Threads of session builder/old" }).getAttribute("href"),
-    ).toBe("/?session=builder/old");
+    ).toBe("/?session=builder/old&sort=priority");
   });
 
   it("reads its arrangement from the address, a sort the grouping does not offer at its default", async () => {
