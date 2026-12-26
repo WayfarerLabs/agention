@@ -444,16 +444,25 @@ function MessageOptions({
 }
 
 // MessageReadMark says, in the head of a live message of the agent's,
-// whether the operator had read it when the page first showed it: the closed
-// envelope, accented, if not. It says nothing where the page does not know.
-function MessageReadMark({ message, unread }: { message: Message; unread: boolean | undefined }) {
+// whether the operator has read it: the closed envelope, accented, if not. Of
+// one read since the page showed it, it says so in words, as the bar and the
+// dot do to the eye. It says nothing where the page does not know.
+function MessageReadMark({
+  message,
+  fresh,
+  unread,
+}: {
+  message: Message;
+  fresh: boolean | undefined;
+  unread: boolean | undefined;
+}) {
   if (!message.live || mine(message) || unread === undefined) {
     return null;
   }
   return unread ? (
     <Mark icon="unread" label="Unread" tone="accent" />
   ) : (
-    <Mark icon="read" label="Read" />
+    <Mark icon="read" label={fresh ? "Read since you opened this" : "Read"} />
   );
 }
 
@@ -486,11 +495,13 @@ function AgentReadMark({
 export function MessageBody({
   message,
   context,
+  fresh,
   unread,
   menu,
 }: {
   message: Message;
   context: MessageContext;
+  fresh?: boolean | undefined;
   unread?: boolean | undefined;
   menu?: OpenMenu | undefined;
 }) {
@@ -523,7 +534,7 @@ export function MessageBody({
     <>
       <div className="message-head">
         <p>
-          <MessageReadMark message={message} unread={unread} />{" "}
+          <MessageReadMark message={message} fresh={fresh} unread={unread} />{" "}
           <span className="author">{authorName(message.author)}</span>
           {/* The operator's program wrote it, with one of their API keys. */}
           {message.method === "api_key" && (
@@ -605,13 +616,16 @@ export function MessageBody({
 function MessageView({
   message,
   context,
+  fresh,
   unread,
   menu,
 }: {
   message: Message;
   context: MessageContext;
-  // Whether the message was unread when the page showed it.
-  unread?: boolean | undefined;
+  // Whether the message was unread when the page showed it, and whether it
+  // still is.
+  fresh: boolean;
+  unread: boolean;
   menu?: OpenMenu | undefined;
 }) {
   const label = `Message ${message.seq} by ${authorName(message.author)}`;
@@ -660,11 +674,11 @@ function MessageView({
       id={`message-${message.seq}`}
       data-seq={message.seq}
       tabIndex={-1}
-      className={unread ? "message unread" : "message"}
+      className={`message${fresh ? " fresh" : ""}${unread ? " unread" : ""}`}
       aria-label={label}
       aria-current={current}
     >
-      <MessageBody message={message} context={context} unread={unread} menu={menu} />
+      <MessageBody message={message} context={context} fresh={fresh} unread={unread} menu={menu} />
     </article>
   );
 }
@@ -681,20 +695,22 @@ function ArchivedDivider() {
   );
 }
 
-// MessageList lists messages in order, marking unread those the page counts
-// unread. Each live message has its options menu, one open at a time. The
-// archived divider leads the first message after the archive mark, where the
-// page divides the two. Each message ends with an empty marker, after any
-// folded part of it, which the page watches to know the message was seen
-// (endOf).
+// MessageList lists messages in order, marking those that were unread when the
+// page showed them (fresh) and those still unread. Each live message has its
+// options menu, one open at a time. The archived divider leads the first
+// message after the archive mark, where the page divides the two. Each message
+// ends with an empty marker, after any folded part of it, which the page
+// watches to know the message was seen (endOf).
 export function MessageList({
   messages,
+  fresh,
   unread,
   context,
   firstAfterArchived,
   endOf,
 }: {
   messages: Message[];
+  fresh: ReadonlySet<number>;
   unread: ReadonlySet<number>;
   context: MessageContext;
   firstAfterArchived?: number | undefined;
@@ -712,6 +728,7 @@ export function MessageList({
           <MessageView
             message={message}
             context={context}
+            fresh={fresh.has(message.seq)}
             unread={unread.has(message.seq)}
             menu={menu}
           />

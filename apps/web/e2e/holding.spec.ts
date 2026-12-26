@@ -7,7 +7,8 @@
 // acting on the page, or acted on: opening a thread and waiting reads
 // nothing, nor does a jump the page makes, a scroll that never brings a new
 // message's end on screen leaves it unread, and scrolling to it and pausing
-// reads it. Mark read, and each way of archiving, read the thread from its
+// reads it, after which it looks read, still marked new, with nothing in it
+// moving. Mark read, and each way of archiving, read the thread from its
 // page. An answer sent from the Send strip in the middle of a long thread,
 // at a desktop's width and a phone's, reads the asking message and leaves
 // the messages after it unread, the page staying where it was; the strip
@@ -140,11 +141,31 @@ test("a scroll that never brings a new message on screen leaves it unread, and s
   await page.goto(`/t/${id}`);
   await expect(article(4)).toBeVisible();
   // All four are on screen; a little scroll while they are there, and a
-  // pause, reads them.
+  // pause, reads them. Each then looks read, still marked new, and nothing in
+  // it moves.
+  const look = () =>
+    article(4).evaluate((message) => {
+      const from = message.getBoundingClientRect();
+      const author = message.querySelector(".author")?.getBoundingClientRect();
+      const style = getComputedStyle(message);
+      return {
+        // The author's width includes the dot before it.
+        layout: [from.height, (author?.x ?? 0) - from.x, author?.width],
+        background: style.backgroundColor,
+        bar: `${style.borderLeftWidth} ${style.borderLeftColor}`,
+      };
+    });
+  await expect(article(4).getByTitle("Unread")).toBeVisible();
+  const unread = await look();
   await page.mouse.move(640, 300);
   await page.waitForTimeout(pause);
   await page.mouse.wheel(0, 40);
   await expect.poll(() => audience(id)).toBe(4);
+  await expect(article(4).getByTitle(/^Read/)).toBeVisible();
+  await expect.poll(async () => (await look()).background).not.toBe(unread.background);
+  const readNow = await look();
+  expect(readNow.layout).toEqual(unread.layout);
+  expect(readNow.bar).toBe(unread.bar);
   // A long message lands, its end below the screen; a scroll that never
   // brings its end on screen leaves it unread.
   const last = await write(id, { text: long("The newest, its end off screen.") });

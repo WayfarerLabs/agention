@@ -82,12 +82,14 @@ function answerRead(pathname: string): Promise<void> {
 const messageArticle = (seq: number) =>
   screen.getByRole("article", { name: new RegExp(`^Message ${seq} by`) });
 
-// unreadCards lists the messages whose cards are marked unread, as they were
-// when they appeared.
-const unreadCards = () =>
-  Array.from(document.querySelectorAll("article.message.unread")).map((article) =>
+// unreadCards lists the messages whose cards look unread, and freshCards
+// those marked as unread when they appeared, read since or not.
+const cardsMarked = (mark: string) =>
+  Array.from(document.querySelectorAll(`article.message.${mark}`)).map((article) =>
     Number(/^Message (\d+)/.exec(article.getAttribute("aria-label") ?? "")?.[1]),
   );
+const unreadCards = () => cardsMarked("unread");
+const freshCards = () => cardsMarked("fresh");
 
 // threadHeader is the thread page's head, where a failed action on the
 // thread shows.
@@ -564,7 +566,7 @@ describe("a message's detail", () => {
 
 describe("reading", () => {
   // marked lists the messages shown with the closed envelope, accented, that
-  // says they were unread when they appeared.
+  // says they are unread.
   const marked = () =>
     screen
       .getAllByRole("article", { name: /^Message/ })
@@ -573,17 +575,30 @@ describe("reading", () => {
         Number(/^Message (\d+)/.exec(article.getAttribute("aria-label") ?? "")?.[1]),
       );
 
-  it("reads nothing on opening, then what the operator has seen, keeping the messages that were unread marked", async () => {
+  it("reads nothing on opening, then what the operator has seen, which looks read and stays marked new", async () => {
     const state = await page.openWith([message(1), message(2), message(3)], { unread: 2 });
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(page.reads()).toEqual([]);
-    see(1, 2, 3);
-    await waitFor(() => expect(page.reads()).toEqual([3]));
+    expect(marked()).toEqual([2, 3]);
+    expect(unreadCards()).toEqual([2, 3]);
+    see(1, 2);
+    await waitFor(() => expect(page.reads()).toEqual([2]));
+    await waitFor(() => expect(marked()).toEqual([3]));
+    expect(unreadCards()).toEqual([3]);
+    expect(freshCards()).toEqual([2, 3]);
+    see(3);
+    await waitFor(() => expect(page.reads()).toEqual([2, 3]));
     expect(page.api.callsTo("POST", `${path}/read`)[0]?.headers["x-csrf-token"]).toBe(csrf);
     await waitFor(() => expect(page.api.callsTo("GET", path).length).toBeGreaterThan(2));
     expect(state.thread.unread).toBe(0);
-    expect(marked()).toEqual([2, 3]);
-    expect(unreadCards()).toEqual([2, 3]);
+    await waitFor(() => expect(marked()).toEqual([]));
+    expect(unreadCards()).toEqual([]);
+    expect(freshCards()).toEqual([2, 3]);
+    // What the bar and the dot show is said in words too.
+    const said = (seq: number) =>
+      messageArticle(seq).querySelector(".message-head .mark")?.getAttribute("title");
+    expect(said(3)).toBe(said(2));
+    expect(said(3)).not.toBe(said(1));
   });
 
   it("marks no replaced message unread", async () => {
@@ -663,9 +678,11 @@ describe("reading", () => {
     state.messages = [...state.messages, message(3, { text: "Agent note" })];
     fireEvent.focus(window);
     await screen.findByText("Agent note");
+    expect(marked()).toEqual([3]);
     see(1, 2, 3);
     await waitFor(() => expect(page.reads()).toEqual([3]));
-    expect(marked()).toEqual([3]);
+    await waitFor(() => expect(marked()).toEqual([]));
+    expect(freshCards()).toEqual([3]);
   });
 
   // Pressing either is input, which can start the page reading, so a read that
@@ -1525,6 +1542,7 @@ describe("archiving through a message", () => {
     }
     expect(messageArticle(3).classList.contains("unread")).toBe(true);
     expect(within(messageArticle(3)).getByTitle("Unread")).toBeTruthy();
+    expect(freshCards()).toEqual([3]);
   });
 
   it("archives the thread through a message followed only by the operator's reply, head and messages agreeing", async () => {
