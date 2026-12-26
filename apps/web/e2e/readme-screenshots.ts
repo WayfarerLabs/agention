@@ -17,6 +17,8 @@ test("the README's screenshots", async ({ browser, screenshotsServer: server }) 
     baseURL: server.origin,
     viewport: { width: 1100, height: 700 },
     deviceScaleFactor: 2,
+    // So no color is still fading when its picture is taken.
+    reducedMotion: "reduce",
   });
   const page = await context.newPage();
   const cdp = await context.newCDPSession(page);
@@ -200,7 +202,7 @@ test("the README's screenshots", async ({ browser, screenshotsServer: server }) 
   // The same thread at a phone's width, with the first ask in view.
   await resize(page, { width: 390, height: 640 });
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Retiring");
-  await page.getByText("Ask 1", { exact: true }).evaluate((ask) => {
+  await page.getByRole("region", { name: /^Ask 1: / }).evaluate((ask) => {
     window.scrollTo(0, ask.getBoundingClientRect().top + window.scrollY - 150);
   });
   await shoot("phone-thread");
