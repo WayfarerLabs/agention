@@ -1,6 +1,6 @@
 # Audit log: Locked
 
-- Locked: 2026-12-15
+- Locked: 2026-12-26
 - Shipped in: agention#123 (requirements, architecture, and plan); P1 in agention#187, released in
   0.8.0; P2 in agention#245, released in 0.10.0 as general API version 11; P3 in agention#318,
   agention#328, and agention#331, and P4 in agention#335, released together in 0.11.0 as general API
@@ -43,10 +43,10 @@
 The operator accepted the requirements on 2026-11-25 and ruled on later questions through
 2026-12-14, each recorded in the FRD, which carries R8 as accepted on 2026-12-14.
 
-Three of the definition of done's four items hold: every requirement is built, tested at its
-boundary, and documented in permanent docs, as the plan's checked boxes record; the coverage test
-drives every write and finds its event or none; and each phase merged and shipped in a release, as
-above. The fourth asks that the operator see a key's writes in a file read by a collector, in the
+The definition of done has four items, and all hold. For three, every requirement is built, tested
+at its boundary, and documented in permanent docs, as the plan's checked boxes record; the coverage
+test drives every write and finds its event or none; and each phase merged and shipped in a release,
+as above. The fourth asks that the operator see a key's writes in a file read by a collector, in the
 web UI, and in an OpenTelemetry collector, and each phase's "Done when" names a live run; no plan
 box records one.
 
@@ -80,8 +80,7 @@ API key's Recent activity. The effort's one earlier live run, against an OpenTel
 during agention#331, corrected the operator guide on when a failing sink is named again and on the
 Collector's answer to a request over its size limit.
 
-These runs were the tester's, so the fourth item holds only if the operator accepts them in place of
-their own look; until the operator rules, it stays open.
+The operator accepted these runs on 2026-12-26 in place of their own look, so the fourth item holds.
 
 ## Where it lives now
 
