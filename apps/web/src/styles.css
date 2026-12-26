@@ -3904,8 +3904,9 @@ a.session-name:hover {
 }
 
 /* The log, newest first, beside a rule: each line's time, then what it
-   changed; a line unread when shown is bold and tinted, its time in the
-   accent. */
+   changed. A line unread when shown (.fresh) keeps a bar over the rule and its
+   time in the accent, as a message keeps its bar; while still unread it is
+   tinted too. Nothing in it moves when it is read. */
 .session-log {
   margin: 0;
   padding: 0 0 0 var(--space-3);
@@ -3917,7 +3918,9 @@ a.session-name:hover {
   display: grid;
   grid-template-columns: 5.5rem minmax(0, 1fr);
   gap: var(--space-2);
-  margin-bottom: var(--space-2);
+  margin: 0 0 var(--space-2) calc(-1 * var(--space-3) - 2px);
+  padding-left: calc(var(--space-3) - 2px);
+  border-left: 4px solid transparent;
 }
 
 .session-log time {
@@ -3925,16 +3928,28 @@ a.session-name:hover {
   font-variant-numeric: tabular-nums;
 }
 
-.session-log li.unread {
-  margin-left: calc(-1 * var(--space-1));
-  padding: 0 var(--space-1);
-  border-radius: var(--radius-small);
-  background: var(--color-accent-bg);
-  font-weight: 700;
+.session-log li.fresh {
+  border-left-color: var(--color-accent);
 }
 
-.session-log li.unread time {
+.session-log li.unread {
+  background: var(--color-accent-bg);
+}
+
+.session-log li.fresh time {
   color: var(--color-accent);
+}
+
+/* Showing the log reads it at once, so the tint holds a second before it
+   goes, about as long as a message takes to be read. */
+.session-log li {
+  transition: background-color 0s 1s;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .session-log li {
+    transition-duration: 0.6s;
+  }
 }
 
 .log-what {

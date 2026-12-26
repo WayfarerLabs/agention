@@ -1013,8 +1013,9 @@ on choosing a session.
   its credentials and its log: what each update changed, newest first, with its note, and **inferred
   from a write** on one the server logged when the idle session wrote. Consecutive updates that
   changed only the percent show as one line, such as **Progress 20% → 60%**, and **Older** shows the
-  updates before. Opening it reads the updates it shows, which stay marked unread until you close it
-  or open another. This browser keeps the agents you fold, under each group apart.
+  updates before. Opening it reads the updates it shows: as in a thread, the blue background of
+  those you had not read fades, and the blue bar at their start stays until you close it or open
+  another. This browser keeps the agents you fold, under each group apart.
 
   A row's **⋯** button opens its options: **New thread**; **Group** and **Tags**, each naming what
   the session has now; and **Revoke** for each of the session's credentials, which asks once more.
