@@ -9,7 +9,7 @@ import { query, request, sessionPath } from "../../api.ts";
 import { Loadable } from "../../components.tsx";
 import { useFresh, useReading, useResource } from "../../data.ts";
 import { plural, Since, Spoken, workStateWords } from "../../format.tsx";
-import { Mark } from "../../icons.tsx";
+import { ReadMark } from "../../icons.tsx";
 import { type Change, type LogLine, logLines } from "./log.ts";
 
 // What a session shows beneath its head: its goal, its credentials and its
@@ -125,9 +125,9 @@ async function loadLog(
 // changed, consecutive progress-only entries collapsed into one, and Older
 // for the entries before. It refreshes as the view does, and each refresh
 // reloads every entry shown, as many pages as Older has asked for. Showing
-// the log reads it, as opening an email does, and the entries that were
-// unread when shown stay marked until the row folds or the pane shows
-// another session.
+// the log reads it, as opening an email does, and then reloads it, so its
+// entries look read; those that were unread when shown stay marked new until
+// the row folds or the pane shows another session.
 function SessionLog({
   agent,
   session,
@@ -154,14 +154,16 @@ function SessionLog({
         csrf,
         body: { through },
       }),
-    onRead,
+    () => {
+      onRead();
+      void refresh();
+    },
   );
-  const fresh = useFresh(
-    useMemo(
-      () => data?.shown.filter((entry) => entry.seq > data.read_through).map((entry) => entry.seq),
-      [data],
-    ),
+  const unread = useMemo(
+    () => data?.shown.filter((entry) => entry.seq > data.read_through).map((entry) => entry.seq),
+    [data],
   );
+  const fresh = useFresh(unread);
   // While the entries the operator asked for with Older load, Older says so
   // and takes no more presses, staying in the tab order so focus stays on it,
   // which the refreshes in between leave alone. Once the first entry shows,
@@ -197,7 +199,8 @@ function SessionLog({
                   key={line.entries[0]?.seq}
                   ref={index === lines.length - 1 ? oldest : undefined}
                   line={line}
-                  unread={line.entries.some((entry) => fresh.has(entry.seq))}
+                  fresh={line.entries.some((entry) => fresh.has(entry.seq))}
+                  unread={line.entries.some((entry) => unread?.includes(entry.seq))}
                 />
               ))}
             </ol>
@@ -225,14 +228,17 @@ function SessionLog({
 
 // LogEntry is one line of the log: when its newest entry was written, and
 // what its entries changed, with the note, or, for an entry the server
-// inferred, that it did, marked while it was unread when shown. It takes
-// focus only from script, as when Older goes.
+// inferred, that it did. A line with an entry that was unread when shown is
+// marked new, and says whether one still is. It takes focus only from script,
+// as when Older goes.
 function LogEntry({
   line,
+  fresh,
   unread,
   ref,
 }: {
   line: LogLine;
+  fresh: boolean;
   unread: boolean;
   ref?: Ref<HTMLLIElement> | undefined;
 }) {
@@ -248,10 +254,14 @@ function LogEntry({
     parts.push(<span className="muted log-inferred">inferred from a write</span>);
   }
   return (
-    <li ref={ref} tabIndex={-1} className={unread ? "unread" : undefined}>
+    <li
+      ref={ref}
+      tabIndex={-1}
+      className={`${fresh ? "fresh" : ""}${unread ? " unread" : ""}` || undefined}
+    >
       <Since value={newest.created_at} />
       <span className="log-what">
-        {unread && <Mark icon="unread" label="Unread" tone="accent" />}
+        {fresh && <ReadMark fresh unread={unread} />}
         {parts.map((part, index) => (
           <span key={index}>
             {index > 0 && " · "}

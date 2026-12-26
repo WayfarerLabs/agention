@@ -158,6 +158,18 @@ export function Mark({
   );
 }
 
+// ReadMark says whether the operator has read something the page shows, such
+// as an agent's message: the closed envelope, accented, if not. One read
+// since the page showed it (fresh) says so, since the page still marks it as
+// new.
+export function ReadMark({ fresh, unread }: { fresh: boolean | undefined; unread: boolean }) {
+  return unread ? (
+    <Mark icon="unread" label="Unread" tone="accent" />
+  ) : (
+    <Mark icon="read" label={fresh ? "Read since you opened this" : "Read"} />
+  );
+}
+
 // SettledFlag is Settled's flag, filled in its own color, which no other
 // flag takes, and led by its icon, so it reads as Settled without the color:
 // the word alone in a thread's row, or with a count on a session's facts.

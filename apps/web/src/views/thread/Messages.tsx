@@ -16,7 +16,7 @@ import { describeFailure } from "../../api.ts";
 import { Status, ThreadTitle } from "../../components.tsx";
 import { MenuItem, OptionsMenu } from "../../OptionsMenu.tsx";
 import { CopyButton, useCopy } from "../../copy.tsx";
-import { Icon, Mark } from "../../icons.tsx";
+import { Icon, Mark, ReadMark } from "../../icons.tsx";
 import { authorName, messageName, otherLabel, quoted, Time } from "../../format.tsx";
 import { ExternalLink, type FileLinks, liveUrl, Markdown } from "../../markdown/Markdown.tsx";
 import { ThreadLink } from "../../opening-threads.tsx";
@@ -444,9 +444,8 @@ function MessageOptions({
 }
 
 // MessageReadMark says, in the head of a live message of the agent's,
-// whether the operator has read it: the closed envelope, accented, if not. Of
-// one read since the page showed it, it says so in words, as the bar and the
-// dot do to the eye. It says nothing where the page does not know.
+// whether the operator has read it. It says nothing where the page does not
+// know.
 function MessageReadMark({
   message,
   fresh,
@@ -459,11 +458,7 @@ function MessageReadMark({
   if (!message.live || mine(message) || unread === undefined) {
     return null;
   }
-  return unread ? (
-    <Mark icon="unread" label="Unread" tone="accent" />
-  ) : (
-    <Mark icon="read" label={fresh ? "Read since you opened this" : "Read"} />
-  );
+  return <ReadMark fresh={fresh} unread={unread} />;
 }
 
 // AgentReadMark says, at the foot of a live message of the operator's,

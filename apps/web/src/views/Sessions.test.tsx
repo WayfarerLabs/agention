@@ -121,8 +121,13 @@ function entry(seq: number, fields: Partial<SessionUpdate> = {}): SessionUpdate 
 // serveLog answers a session's log from its entries, oldest first, as the
 // server pages it: newest first, before a sequence when asked.
 function serveLog(entries: SessionUpdate[], readThrough: number, path = "/s/builder/main") {
-  // While gate is set, the log answers once it resolves.
-  const state: { readThrough: number; gate?: Promise<void> | undefined } = { readThrough };
+  // While gate is set, the log answers once it resolves, and while markGate
+  // is, a mark.
+  const state: {
+    readThrough: number;
+    gate?: Promise<void> | undefined;
+    markGate?: Promise<void> | undefined;
+  } = { readThrough };
   api.on("GET", `${path}/updates`, async (call) => {
     await state.gate;
     const before = Number(call.url.searchParams.get("before") ?? Infinity);
@@ -134,7 +139,8 @@ function serveLog(entries: SessionUpdate[], readThrough: number, path = "/s/buil
     const log: SessionLog = { updates, read_through: state.readThrough };
     return { body: log };
   });
-  api.on("POST", `${path}/updates/read`, (call) => {
+  api.on("POST", `${path}/updates/read`, async (call) => {
+    await state.markGate;
     state.readThrough = (call.body as { through: number }).through;
     return { body: { read_through: state.readThrough } };
   });
@@ -816,7 +822,10 @@ describe("a session opened", () => {
   });
 
   it("shows its goal, how far it has come, its credentials and its log", async () => {
-    serveLog(life, 5);
+    const state = serveLog(life, 5);
+    // The mark's answer waits, so the log shows unread first.
+    let release = () => {};
+    state.markGate = new Promise((resolve) => (release = resolve));
     await open([agent("builder", [reported])]);
     await openMain();
     const detail = page().querySelector(".session-detail");
@@ -840,14 +849,15 @@ describe("a session opened", () => {
     expect(lines[0]?.textContent).toContain("CI passed");
     expect(lines[2]?.textContent).toMatch(/10%.*62%/);
     expect(lines[4]?.textContent).toContain("Retire invoices");
-    // The unread entries are marked, and stay marked once read.
-    expect(lines.map((line) => within(line).queryByTitle("Unread") !== null)).toEqual([
-      true,
-      true,
-      false,
-      false,
-      false,
-    ]);
+    // The unread entries are marked.
+    const marked = (name: string) =>
+      within(log)
+        .getAllByRole("listitem")
+        .map((line) => line.classList.contains(name));
+    expect(marked("unread")).toEqual([true, true, false, false, false]);
+    expect(marked("fresh")).toEqual([true, true, false, false, false]);
+    expect(within(log).getAllByTitle("Unread")).toHaveLength(2);
+    release();
     await waitFor(() =>
       expect(api.callsTo("POST", "/s/builder/main/updates/read").map((call) => call.body)).toEqual([
         { through: 7 },
@@ -858,9 +868,12 @@ describe("a session opened", () => {
     );
     // Reading it reloads the view, for the counts it changed.
     await waitFor(() => expect(api.callsTo("GET", "/sessions").length).toBeGreaterThan(1));
-    expect(within(log).getAllByRole("listitem")[0]?.querySelector("[title='Unread']")).not.toBe(
-      null,
-    );
+    // Once read they look read, without waiting for a poll, but stay marked
+    // new, to a screen reader too.
+    await waitFor(() => expect(marked("unread")).not.toContain(true));
+    expect(within(log).getAllByTitle("Read since you opened this")).toHaveLength(2);
+    expect(marked("fresh")).toEqual([true, true, false, false, false]);
+    expect(within(log).queryAllByTitle("Unread")).toEqual([]);
   });
 
   it("collapses a run of progress from the first percent the session gave", async () => {
