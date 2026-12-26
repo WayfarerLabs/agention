@@ -476,7 +476,8 @@ guide's "Audit log" lists what it records.
   passes an event its destination did not take only for a partial success's rejected events, and by
   `agention audit skip-event`, which needs the data directory, as writing the database does, and
   skips only the single event the destination refused, recording the skip as an event of its own,
-  which the destination then receives.
+  which the destination then receives
+  ([ADR 0021](docs/adrs/0021-audit-otlp-sink-pauses-on-a-refusal.md)).
 
 ### Attachments
 

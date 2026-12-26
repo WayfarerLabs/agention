@@ -10,7 +10,11 @@ after their retention, and "No push" in "Not doing", since the server delivers t
 the operator configures. "Retention by age, after every sink has delivered" is superseded in part by
 [ADR 0017](0017-audit-retention-under-settings.md): 30 days by default, the window saved in Settings
 where no option sets it, and with no sink's cursor nothing removed until a warning has shown for 5
-days.
+days. The OTLP sink "Pluggable sinks" leaves to follow is decided by
+[ADR 0021](0021-audit-otlp-sink-pauses-on-a-refusal.md), which supersedes in part "receives every
+event at least once, in order", for that sink alone: records an OTLP destination rejects in a
+partial success are final, and `agention audit skip-event` moves a sink past one event its
+destination refuses for good.
 
 ## Context
 
@@ -33,12 +37,13 @@ cloud platform or in a homelab, in a form that tooling can query.
   they have spent their rate budget, coalesced to one event per kind, and per key, each minute with
   a count, since anyone who can reach the server can cause them. The answer stays the same.
 - **OCSF 1.9.0 JSON.** Each event is one object of the Open Cybersecurity Schema Framework: API
-  Activity for writes, Authentication for sign-ins and refused keys, and Entity Management for API
-  keys, passkeys, registrations and links. It is the open security taxonomy most SIEMs read natively
-  or translate, and any collector can query it as JSON. 1.9.0 was chosen over 1.10.0, which changes
-  nothing these events use, for consumers' lag: those that read OCSF natively target older versions.
-  Events use only long-lived classes and attributes, so a later version is a change of the version
-  string and the test fixtures.
+  Activity for writes and for a key's call refused for its scope or by the authorization policy,
+  Authentication for sign-ins, links, and keys refused as revoked or expired, and Entity Management
+  for API keys, passkeys, registrations, and links. It is the open security taxonomy most SIEMs read
+  natively or translate, and any collector can query it as JSON. 1.9.0 was chosen over 1.10.0, which
+  changes nothing these events use, for consumers' lag: those that read OCSF natively target older
+  versions. Events use only long-lived classes and attributes, so a later version is a change of the
+  version string and the test fixtures.
 - **Metadata only.** An event names its credential by ids that are not secret, a browser session
   gaining a random id of its own for it, and what it acted on by id, with the names the operator and
   agents chose. No event holds message or answer text, a thread's title, a file's name or bytes, or
@@ -81,6 +86,9 @@ cloud platform or in a homelab, in a form that tooling can query.
 - **A flat object of Agention's own**, about half the size and read as plain JSON by every tool;
   **ECS**, native to Elastic only; **CEF or LEEF**, flat key-value with fragile escaping that cannot
   carry nested actors and resources.
+- **User Management (3007)** for API keys and passkeys, the class that superseded Account Change,
+  rather than Entity Management (3004), which is older and more generic, so older parsers know it,
+  and which fits registrations too.
 - **Marking messages with their credential**, which answers "which key wrote this" for messages
   alone, and leaves sign-ins, credential changes and every other write unrecorded.
 - **Log lines only**, which lose events in any outage and cannot back a viewer; **an in-memory
@@ -88,7 +96,11 @@ cloud platform or in a homelab, in a form that tooling can query.
 - **A hash chain over the stored events**, with or without signed checkpoints sent to the sinks:
   whoever can write the database can recompute it, so it catches only accidents and naive edits, and
   never the removal of the oldest events, which looks like retention.
+- **A repeatable sink option with names**, for several sinks of one kind, which no setting needs;
+  and **a configuration file**, which would be the server's first.
 - **A sink that refuses the operator's writes while it is down**, as some audit systems do, which
   would let a log destination block the product.
+- **A fixed daily cap on failure events**, rather than counting them per minute, which hides an
+  attack's later failures entirely.
 - **Pruning regardless of the sinks**, recording a gap event; or **a grace period** for a sink no
   longer configured, which still prunes after a long enough mistake.

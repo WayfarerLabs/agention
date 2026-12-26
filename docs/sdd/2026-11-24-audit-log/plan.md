@@ -390,5 +390,6 @@ ships in a release.
 
 ## Closeout
 
-- [ ] Permanent docs carry everything the codebase relies on; nothing points into this directory.
-- [ ] `locked.md` records what shipped.
+- [x] Permanent docs carry everything the codebase relies on; nothing points into this directory.
+      (#349)
+- [x] `locked.md` records what shipped. (#349)
