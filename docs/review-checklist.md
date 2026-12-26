@@ -131,19 +131,20 @@ signals, such as overdue, quiet and stranded, inform and never trigger actions o
 accuracy of impact, priority, effort, progress, and session state is the honor system's, not
 something to police with enforcement ladders. The server infers one thing a session did not report:
 its own write to a thread while idle, reporting no status, makes it working, logged as inferred, and
-a stopped session stays stopped (ADR 0001 "Sessions report what they are doing"). Notifications
-inform the operator and never act on an agent's work: a saved view that notifies may match on open
-asks, a derived signal, because a notification only tells the operator, and only an agent's message
-sets one off, never time passing (ADR 0008), but for the wake pass below. Two timers change threads.
-The delivery pass writes only the test messages a session scheduled to itself, into its own hidden
-test thread ([ADR 0015](adrs/0015-test-messages.md), A23). The wake pass ends the snoozes the
-operator set, at the wake time they chose, writing only their own snooze, notified, and wake marks,
-and for a snooze still in effect runs the check an agent's message would, so it notifies only as the
-operator's notifying views would then; it writes no message, ask, read or archive mark, or status
-([ADR 0020](adrs/0020-snoozing-a-thread.md)). Look for any other timers or jobs that change threads
-or a session's status, inferred goals, progress or any other state, automatic withdrawals, archives,
-or escalations, a notification that changes a thread or a session or is sent on a timer, and
-validation that second-guesses what the agent reports.
+a stopped session stays stopped (ADR 0001 "Sessions report what they are doing"). It refuses one
+thing for a session's state: a stopped session's message that does not say its state, which it then
+takes on trust. Notifications inform the operator and never act on an agent's work: a saved view
+that notifies may match on open asks, a derived signal, because a notification only tells the
+operator, and only an agent's message sets one off, never time passing (ADR 0008), but for the wake
+pass below. Two timers change threads. The delivery pass writes only the test messages a session
+scheduled to itself, into its own hidden test thread ([ADR 0015](adrs/0015-test-messages.md), A23).
+The wake pass ends the snoozes the operator set, at the wake time they chose, writing only their own
+snooze, notified, and wake marks, and for a snooze still in effect runs the check an agent's message
+would, so it notifies only as the operator's notifying views would then; it writes no message, ask,
+read or archive mark, or status ([ADR 0020](adrs/0020-snoozing-a-thread.md)). Look for any other
+timers or jobs that change threads or a session's status, inferred goals, progress or any other
+state, automatic withdrawals, archives, or escalations, a notification that changes a thread or a
+session or is sent on a timer, and validation that second-guesses what the agent reports.
 
 ## A7. Stale writes, request ids, and read cursors
 

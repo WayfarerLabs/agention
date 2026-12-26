@@ -38,7 +38,7 @@ import { findOperator, resolveSession, sessionActorId } from "./directory.ts";
 import { writeDigest } from "./digest.ts";
 import { checkUnspent, type DraftKey, draftRow, endDraft, standingOf } from "./draft-rows.ts";
 import { clearsNotified } from "./notified.ts";
-import { checkWriteStatus, statusOnWrite } from "./sessions.ts";
+import { checkMessageStatus, statusOnWrite } from "./sessions.ts";
 import type { AgentMessage, Store } from "./store.ts";
 import {
   marksOf,
@@ -791,7 +791,7 @@ function addThread(
     if (drafted !== undefined) {
       checkUnspent(db, identity.actor, { session: sessionId }, requestId, drafted.revision);
     }
-    checkWriteStatus(db, identity, sessionId, report);
+    checkMessageStatus(db, identity, sessionId, report);
     const { requester, audience } = roles(db, sessionId);
     const attachments = checkAttachments(
       db,
@@ -1039,7 +1039,7 @@ function writeMessage(
     if (parts.withdrawals !== undefined && !requester) {
       throw notAllowed("withdrawals", "only the requester withdraws asks");
     }
-    checkWriteStatus(db, identity, sessionId, report);
+    checkMessageStatus(db, identity, sessionId, report);
 
     // Staleness, before the message rules, so a write another message
     // overtook always fails as stale and its writer sees what it missed.

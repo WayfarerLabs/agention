@@ -162,18 +162,19 @@ disagreement is the finding.
   `thread_list`, `thread_read`, `thread_archive` and `message_wait`, and `session_update` through a
   session's life: working once registered, idle, stopped with each outcome, working again on
   resuming, a goal changed without a percent, and a note alone; a state and note beside
-  `thread_create` and `message_send`, an idle session's write without one marking it working, and
-  reads and waits changing nothing; and the status reminder a host's model sees once the status goes
-  unreported past its threshold, a write that ended an idle status included (`docs/architecture.md`
-  "Agent bridge" and "Store"). `file_upload` with a file, an empty one, one at 100 MiB, and each
-  refusal: a relative path, a directory, a FIFO, which must not hang, a file over 100 MiB, and a key
-  file named directly and through a symlink; `file_get` of each served type, its file's name and
-  mode, and its image block; attachments on `thread_create` and `message_send`, and a replacement
-  keeping a file. The bridge at the head against a server of an earlier release, which it refuses
-  with what the operator upgrades, and a bridge an earlier release published against the server at
-  the head, which it serves at or above the oldest version and otherwise refuses with the answer to
-  update the plugin, a bridge from before the general API refused on its first call with that answer
-  and nothing recorded but, once its key is approved, its version, where the charter names those
+  `thread_create` and `message_send`, an idle session's write without one marking it working, a
+  stopped session's message without one refused and then taken with one, and reads and waits
+  changing nothing; and the status reminder a host's model sees once the status goes unreported past
+  its threshold, a write that ended an idle status included (`docs/architecture.md` "Agent bridge"
+  and "Store"). `file_upload` with a file, an empty one, one at 100 MiB, and each refusal: a
+  relative path, a directory, a FIFO, which must not hang, a file over 100 MiB, and a key file named
+  directly and through a symlink; `file_get` of each served type, its file's name and mode, and its
+  image block; attachments on `thread_create` and `message_send`, and a replacement keeping a file.
+  The bridge at the head against a server of an earlier release, which it refuses with what the
+  operator upgrades, and a bridge an earlier release published against the server at the head, which
+  it serves at or above the oldest version and otherwise refuses with the answer to update the
+  plugin, a bridge from before the general API refused on its first call with that answer and
+  nothing recorded but, once its key is approved, its version, where the charter names those
   releases; the agent compatibility gate covers the latter on every change (`CONTRIBUTING.md` "The
   agent API"). The bridge at the head against a server whose general API version is newer, its
   `register` message at every status asking the agent to have the operator update the plugin and

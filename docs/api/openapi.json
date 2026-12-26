@@ -2,8 +2,8 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Agention API",
-    "version": "general v14",
-    "description": "The general API, for every client but the web UI: the operator's programs and Agention's agent bridge. Every body is JSON but a file's bytes, which an upload sends and a file read answers, and a recording's, which transcribing sends, and every refusal is the shared error shape. The general API serves versions 10 to 14."
+    "version": "general v15",
+    "description": "The general API, for every client but the web UI: the operator's programs and Agention's agent bridge. Every body is JSON but a file's bytes, which an upload sends and a file read answers, and a recording's, which transcribing sends, and every refusal is the shared error shape. The general API serves versions 10 to 15."
   },
   "externalDocs": {
     "description": "How to call the general API: keys, reading, waiting and files",
@@ -3046,7 +3046,7 @@
                   },
                   "state": {
                     "$ref": "#/components/schemas/WorkState",
-                    "description": "Your session's state from this write on, as session_update reports it, such as idle on the last message before you wait. A write that reports no status at all marks an idle session working and leaves any other state as it was."
+                    "description": "Your session's state from this write on, as session_update reports it, such as idle on the last message before you wait. A write that reports no status at all marks an idle session working. While your session is stopped, a message or a new thread must give it (new in version 15 of the general API)."
                   },
                   "outcome": {
                     "$ref": "#/components/schemas/WorkOutcome"
@@ -4135,7 +4135,7 @@
                   },
                   "state": {
                     "$ref": "#/components/schemas/WorkState",
-                    "description": "Your session's state from this write on, as session_update reports it, such as idle on the last message before you wait. A write that reports no status at all marks an idle session working and leaves any other state as it was."
+                    "description": "Your session's state from this write on, as session_update reports it, such as idle on the last message before you wait. A write that reports no status at all marks an idle session working. While your session is stopped, a message or a new thread must give it (new in version 15 of the general API)."
                   },
                   "outcome": {
                     "$ref": "#/components/schemas/WorkOutcome"
@@ -11877,7 +11877,7 @@
         "description": "The general API version the server speaks.",
         "schema": {
           "type": "string",
-          "const": "14"
+          "const": "15"
         }
       }
     },

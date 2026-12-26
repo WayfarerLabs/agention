@@ -81,10 +81,8 @@ describe("the wait reminder", () => {
     const stopped = { state: "stopped", outcome: "completed" };
     expect(reminders(await send({ asks, ...stopped }))).toEqual([]);
     expect(reminders(await bridge.call("message_wait"))).toEqual([]);
-    // An ask made since, by a session that has not said it started again, is
-    // still something to wait for.
-    expect(reminders(await create({ asks }))).toHaveLength(1);
-    await bridge.call("session_update", { state: "working" });
+    // Started again, it has an ask to wait for once more.
+    expect(reminders(await create({ asks, state: "working" }))).toHaveLength(1);
     expect(reminders(await bridge.call("message_wait"))).toHaveLength(1);
   });
 

@@ -1,6 +1,8 @@
 import {
   type BridgeVersion,
   formatTimestamp,
+  generalApi,
+  generalApiAddedIn,
   maxListed,
   type PublicKey,
   type Scope,
@@ -217,7 +219,7 @@ function hasStatus(report: WriteStatus): boolean {
 // checkWriteStatus verifies that only the session itself reports status fields
 // alongside a write, so role checks run before staleness and persistence. It
 // answers the session's registration id when the identity is the session's own.
-export function checkWriteStatus(
+function checkWriteStatus(
   db: Database,
   identity: Identity,
   sessionId: number,
@@ -230,16 +232,43 @@ export function checkWriteStatus(
   return registrationId;
 }
 
+// checkMessageStatus checks the status beside a message, a new thread's first
+// included, as checkWriteStatus does, and refuses the session's own when it
+// gives no state while the session is stopped: one that writes was started
+// again, or is not done yet, and only it can say which. An older version's
+// message (generalApiAddedIn) leaves the session stopped.
+export function checkMessageStatus(
+  db: Database,
+  identity: Identity,
+  sessionId: number,
+  report: WriteStatus,
+): void {
+  const registrationId = checkWriteStatus(db, identity, sessionId, report);
+  if (
+    registrationId !== undefined &&
+    report.state === undefined &&
+    (identity.origin.generalApiVersion ?? generalApi.version) >= generalApiAddedIn.resumeStated &&
+    latestUpdate(db, sessionId)?.state === "stopped"
+  ) {
+    throw invalidInput(
+      "state",
+      "must be given: this session last reported that it stopped. Nothing was written. Send " +
+        "this again with state working if you are at work again, idle if you only wait for " +
+        "messages, or stopped, with an outcome, if you are still stopping",
+    );
+  }
+}
+
 // statusOnWrite applies what a write to one of a session's threads says of the
 // session's status, inside the write's transaction once the write has passed
 // its checks, so the two land together or not at all. The session's own write
 // that reports a state, an outcome or a note applies them exactly as an update
 // with them would. One that reports nothing marks an idle session working,
 // since a session that writes is doing something, and logs that change as an
-// inferred entry; a stopped session stays stopped, since one that writes was
-// started again and says so itself. The operator's writes say nothing of the
-// session's status, and may report none. It answers the status it logged, for
-// the write's audit event, or null when it logged none.
+// inferred entry; a stopped session stays stopped until it says otherwise,
+// which checkMessageStatus has its messages do. The operator's writes say
+// nothing of the session's status, and may report none. It answers the status
+// it logged, for the write's audit event, or null when it logged none.
 export function statusOnWrite(
   db: Database,
   identity: Identity,

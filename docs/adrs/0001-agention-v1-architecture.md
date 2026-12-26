@@ -38,7 +38,11 @@ server's delivery pass writes the test messages the session scheduled to itself,
 id the server makes. Its "Read and archive marks, and optimistic concurrency" gains a third mark in
 [ADR 0020](0020-snoozing-a-thread.md): the operator's snooze, through a message and until a time,
 which the other party sees, and the one mark refused as stale, since its watermark states what the
-operator saw.
+operator saw. Its "does not build enforcement around reporting behavior" has one exception: a
+stopped session's message that gives no state is refused until it gives one, which the server then
+takes on trust. Sessions started again often did not say so, and the operator saw their threads as
+stranded. The operator preferred that the agent say which it is rather than the server infer it is
+working, and an agent can pass over a reminder.
 
 ## Context
 

@@ -11,7 +11,7 @@ import { z } from "zod";
 // ruled, ADRs 0018 and 0028); oldest moves only by a maintainer's
 // decision. The general API continues the agent API's line, which ended at 9.
 export const generalApi: { readonly version: number; readonly oldest: number } = {
-  version: 14,
+  version: 15,
   oldest: 10,
 };
 
@@ -34,7 +34,8 @@ export const generalApi: { readonly version: number; readonly oldest: number } =
 // message without read_through raising no read mark but for the asks it
 // answers, and a session's wait going by each thread's latest unread message
 // rather than its latest. Refused registration: the refusal of a key that is
-// not approved stating its registration's status.
+// not approved stating its registration's status. Resume stated: the refusal of
+// a stopped session's message that gives no state.
 export const generalApiAddedIn = {
   testMessages: 11,
   otlpSink: 12,
@@ -45,6 +46,7 @@ export const generalApiAddedIn = {
   readThrough: 13,
   acknowledgments: 14,
   refusedRegistration: 14,
+  resumeStated: 15,
 } as const;
 
 export const generalApiHeader = "Agention-API";

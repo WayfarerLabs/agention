@@ -224,6 +224,15 @@ describe("the status reminder", () => {
     expect(await remindsPastThreshold(bridge)).toBe(false);
   });
 
+  it("has a stopped session give its state with a message, sent again once refused", async () => {
+    const bridge = await approvedBridge();
+    await bridge.ok("session_update", { state: "stopped", outcome: "completed" });
+    const thread = { request_id: "r1", title: "Release" };
+    expect((await bridge.call("thread_create", thread)).isError).toBe(true);
+    await bridge.ok("thread_create", { ...thread, state: "working" });
+    expect(await remindsPastThreshold(bridge)).toBe(true);
+  });
+
   it("keeps counting through a write that reports nothing while working", async () => {
     const bridge = await approvedBridge();
     await bridge.ok("session_update", { state: "working" });
