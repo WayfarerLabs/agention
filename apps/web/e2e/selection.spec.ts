@@ -162,7 +162,7 @@ test("with a mouse, checkboxes select threads, beside a thread too, and the bar 
   await expect(tooMany).not.toBeChecked();
   await expect(selected()).toBeHidden();
   await expect(page.locator(".select-all .list-shown")).toBeVisible();
-  await totalAtRight(page.locator(".filter-row"), page.locator(".select-all"));
+  await totalAtRight(page.locator(".filter-row"), "level");
   await checkboxOf(1, "Notes").check();
   await expect(page.getByRole("group", { name: "1 selected" })).toBeVisible();
 
@@ -201,7 +201,7 @@ test("on a phone, the header checkbox shows with nothing selected, labelled with
     // thread shown, each row then showing its checkbox, until it is cleared.
     const selectAll = page.getByRole("checkbox", { name: /^\d+ threads?, select all$/ });
     const row = page.locator(".filter-row");
-    await totalAtRight(row, row.locator(".select-all"));
+    await totalAtRight(row, "level");
     await selectAll.check();
     const rows = page.locator("ul.threads > li");
     await expect(page.locator("input.row-select")).toHaveCount(await rows.count());

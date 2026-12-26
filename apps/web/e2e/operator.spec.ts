@@ -894,7 +894,7 @@ test("at a phone's width, down to the narrowest, the list's head holds its icons
     // The header checkbox, labelled with the count, stands at the right end
     // of the chips' row, wrapping to a line of its own where the chips leave
     // it no room.
-    await totalAtRight(page.locator(".filter-row"), page.locator(".filter-row .select-all"));
+    await totalAtRight(page.locator(".filter-row"), "level");
     await fitsAcross(head, page.locator("main"));
     await onOneRow(head);
     await expect(head.locator(".set-mark")).toHaveCount(3);
@@ -1147,7 +1147,7 @@ test("at a desktop's width the list stands beside the thread open, kept as chose
     await expect(pane).toBeVisible();
     // With a pointer too, the header checkbox and its count stand at the
     // right end of the chips' row.
-    await totalAtRight(list.locator(".filter-row"), list.locator(".select-all"));
+    await totalAtRight(list.locator(".filter-row"), "level");
     await fitsAcross(head, list);
     await onOneRow(head);
   }
