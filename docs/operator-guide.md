@@ -48,7 +48,8 @@ it.
   give it a name, such as a DNS record pointing at it; the address may be private.
 - **Choose it once.** Passkeys belong to the origin's host and agent tokens name the origin, so
   changing the host later needs new passkeys, and changing the origin at all needs every agent's
-  `AGENTION_URL` changed to match.
+  `AGENTION_URL` changed to match, after which each session registers again, with a new key, for you
+  to [approve](#approving-agents).
 
 Serve it in either of two ways:
 
@@ -152,7 +153,8 @@ until it reports working or idle. While it is stopped, Agention refuses a messag
 from it that does not say its state, so an agent started again says so. An idle session that writes
 to its threads without reporting a state or note, by a message, a new thread, or marking one read,
 unread or archived, is working from then on: the server marks it so itself and logs that it did,
-with no note. Checking for your answers changes nothing, and neither does anything you write.
+with no note. Checking for your answers changes nothing, nor does acknowledging them as it waits,
+and neither does anything you write.
 
 The data directory and the database must be private to the user running Agention, under the rule in
 [SECURITY.md](../SECURITY.md#private-files). `agention serve` creates a missing data directory, and
@@ -314,14 +316,14 @@ You can hold up to 20 passkeys, one for each device. In **Settings**, under **Pa
 - **Rename a passkey** at any time.
 - **Remove any passkey but your last**, which signs out every browser it signed in.
 
-Adding or removing a passkey needs a sign-in within the last 10 minutes, as do changes to API keys
-and voice. While yours is older, Settings offers to sign in again right under each control that
-needs it, and signing in there unlocks every such change for the next 10 minutes.
+Adding or removing a passkey needs a sign-in within the last 10 minutes, as do some other changes in
+Settings. While yours is older, Settings offers to sign in again right under each control that needs
+it, and signing in there unlocks every such change for the next 10 minutes.
 
 To replace your passkeys, after losing your devices for example, run `agention passkey-link` again.
-Using the new link replaces all your passkeys with the one it registers, signs out every browser and
-revokes every API key, since whoever held the old passkeys could have created keys. Create again the
-keys your programs still need.
+Using the new link replaces all your passkeys with the one it registers, signs out every browser,
+ends every device's notifications, and revokes every API key, since whoever held the old passkeys
+could have created keys. Create again the keys your programs still need.
 
 Passkeys must verify you, with a PIN or biometric, and be stored by the authenticator, so signing in
 asks for no name: open the origin and choose **Sign in with a passkey**. A browser session lasts 30
@@ -363,8 +365,9 @@ your answer. An agent you reject is told so, and sends you a new request only if
 again. Elsewhere, or when the command fails for another reason, the agent tells you why and
 registers again later to learn of your decision. Once approved, it checks with the bridge's
 `message_wait` tool; if its request expired, registering again sends you a new request. The command
-needs what the bridge does, npx, `AGENTION_URL`, and the network, in the shell the agent's commands
-run in. It ends by itself after 4 hours, and the agent runs it again.
+needs what the bridge does, npx, `AGENTION_URL`, `AGENTION_CONNECT` and `NODE_EXTRA_CA_CERTS` where
+the bridge has them, and the network, in the shell the agent's commands run in. It ends by itself
+after 4 hours, and the agent runs it again.
 
 Claude Code asks you before it runs the command unless a rule allows it. Add this one to
 `permissions.allow` in `~/.claude/settings.json`, at the plugin's version, and change it when you
@@ -601,10 +604,12 @@ The web UI has four views:
   files, pull requests, or branches; **New thread** in the top bar starts one on any session from
   wherever you are. On a desktop's screen the sessions' rows stay beside the session you open, as
   wide as you drag them.
-- **Settings** holds your passkeys, [API keys](#api-keys), your
-  [groups and tags](web-ui.md#groups-and-tags), your [saved views](web-ui.md#saved-views),
-  [notifications](#notifications), [voice](#voice), storage and the
-  [keyboard shortcuts](web-ui.md#keyboard-shortcuts).
+- **Settings** holds your passkeys, [API keys](#api-keys), the [audit log](#audit-log), the choice
+  of where finishing a thread takes you, your [groups and tags](web-ui.md#groups-and-tags), your
+  [saved views](web-ui.md#saved-views), [notifications](#notifications), [voice](#voice), storage,
+  the [keyboard shortcuts](web-ui.md#keyboard-shortcuts), and **Sign out**.
+
+[The web UI](web-ui.md) describes all four control by control, with the keyboard shortcuts.
 
 When a thread's matter is over, such as the pull request a report covers having merged, its agent
 settles it with a message saying why, and the thread's row and head say who settled it; you can
@@ -634,8 +639,6 @@ agent's message in it would, whether you had read it or not; unsnoozing, or writ
 of nothing. A snooze due while the server was down ends within a minute of its next start. Snoozing
 works only in the web UI: no API key or agent can snooze. The [audit log](#audit-log) records your
 snoozing and unsnoozing, and nothing of a snooze ending by itself.
-
-[The web UI](web-ui.md) describes the first three control by control, and the keyboard shortcuts.
 
 ### Adding it to a phone or a desktop
 
@@ -667,7 +670,8 @@ then allow notifications when the browser asks. Turning a device on needs a sign
 10 minutes: while yours is older, the switch is unavailable, with **Sign in again** right under it.
 The section lists every device that receives notifications, with when it was turned on and when the
 server last sent to it, and **Remove** on each: removing this device turns it off, and removing
-another needs a recent sign-in, as revoking an API key does.
+another needs a recent sign-in, as revoking an API key does. Up to 10 devices can receive
+notifications.
 
 - **Android, in Chrome:** notifications arrive with or without Agention
   [added to the home screen](#adding-it-to-a-phone-or-a-desktop), and with the screen off.
@@ -675,13 +679,14 @@ another needs a recent sign-in, as revoking an API key does.
 - **Apple's browsers** deliver them only to Agention added to the Home Screen, opened from there;
   this is built to Apple's documented rules and untested.
 
-A device's notifications end when you turn them off, sign that browser out, or remove the passkey
-that signed it in, or when you remove it from another device. They do not end when the browser's
-sign-in expires, so a phone left alone for a week still notifies. When they stop on their own, as
-when the browser dropped them or you removed the device elsewhere, the device's **Settings** say
-**Stopped** and why, and turning them on again needs a recent sign-in, as the first time did. If the
-browser blocks them, its state says **Blocked by the browser**: allow notifications for the server's
-origin in the browser's site settings, then turn them on again.
+A device's notifications end when you turn them off, sign that browser out, or remove or replace the
+passkey that signed it in, or when you remove it from another device. They do not end when the
+browser's sign-in expires, so a phone left alone for a week still notifies. When they stop on their
+own, as when the browser dropped them or you removed the device elsewhere, the device's **Settings**
+say **Stopped** and why, and turning them on again needs a recent sign-in, as the first time did. If
+the browser blocks them while they are off, its state says **Blocked by the browser**: allow
+notifications for the server's origin in the browser's site settings, then turn them on. Blocked
+while they were on, they show as **Stopped** once Agention finds that the browser dropped them.
 
 ### Which saved views notify
 
@@ -734,18 +739,9 @@ away: browsers allow a site only a few pushes a day that leave nothing on screen
 you use often. Firefox allows 16, refilled as you visit Agention, and past them ends the device's
 notifications, which its **Settings** then show as **Stopped**; turn them on again there.
 
-A device closes notifications this way from the first time you open Agention there after every
-Agention window on it has closed since the update that added closing; until then it is sent nothing
-new, and keeps its notifications until you open or dismiss them, as before. While Agention is open
-on a device, it also closes that device's notifications of threads you have read, archived, or
-snoozed, or that an agent settled, as it starts, every 10 seconds while it is on screen, when you
-come back to it, and after each change you make. A notification an earlier version of Agention
-showed, which it may still do after an update until every Agention window on the device closes, may
-stay until you open or dismiss it or a later one of its thread replaces it. A device whose Agention
-has not opened since the update that added snoozing may not show the notification at a snooze's end
-for a thread whose notification it closed or showed at the same message within the past day; the
-thread is back in its list all the same, and the device shows them from the next time Agention opens
-there.
+While Agention is open on a device, it also closes that device's notifications of threads you have
+read, archived, or snoozed, or that an agent settled, as it starts, every 10 seconds while it is on
+screen, when you come back to it, and after each change you make.
 
 There are no quiet hours in Agention: use your phone's **Do Not Disturb**. On Android, find **Do Not
 Disturb** in the phone's settings (under **Notifications** on most phones, **Sounds** on some), set
@@ -849,7 +845,8 @@ the server sends it each recording, with a key it holds, and returns only the te
   their terms.
 - **Agention keeps neither the recording nor the text**, and agents never see either: they read only
   what you send.
-- **Reading a message aloud needs none of this**: the browser speaks on your device.
+- **Reading a message aloud needs none of this**: the browser speaks it, in some browsers through a
+  service of the browser's maker ([SECURITY.md](../SECURITY.md#voice)).
 
 **Set up** shows the form:
 
@@ -1010,11 +1007,12 @@ script or a terminal, use [the command line client](operator-api.md#the-command-
 
 ## Audit log
 
-The server records every change made to it in an audit log: each write, sign-in and credential
-change, which credential made it, from where, and when. The log lives in the database, written with
-each change in the same transaction, so a change is never saved without its event. The server can
-also deliver it to standard output, to files, and over OpenTelemetry's protocol (OTLP) to a
-collector or a vendor, for the log pipeline or security tooling you already run.
+The server records the changes made to it in an audit log: each write but the few below, sign-in,
+and credential change, which credential made it, from where, and when. The log lives in the
+database, written with each change in the same transaction, so a change is never saved without its
+event. The server can also deliver it to standard output, to files, and over OpenTelemetry's
+protocol (OTLP) to a collector or a vendor, for the log pipeline or security tooling you already
+run.
 
 ### What it records
 
@@ -1030,7 +1028,8 @@ collector or a vendor, for the log pipeline or security tooling you already run.
   each ended. A failed sign-in or link is recorded with no one as its actor.
 - **Credentials**: an API key created, revoked, or revoked by a passkey link, and its first use; a
   passkey added, renamed, removed, or replaced by a link; an agent's registration submitted,
-  approved, rejected, or revoked; and a link issued by `agention passkey-link`.
+  approved, rejected, or revoked; a link issued by `agention passkey-link`; and the operator,
+  created by the first link.
 - **Sinks**, from the command line: a sink forgotten by `agention audit forget-sink`, or moved past
   an event by `agention audit skip-event`.
 - **Refused API keys**: a key the server knows, refused as revoked or expired, for lacking an
@@ -1137,7 +1136,12 @@ For example, an API key archiving a thread, on one line in a file:
   },
   "api": { "operation": "archiveThread", "service": { "name": "api" } },
   "resources": [
-    { "type": "thread", "uid": "thread:118", "name": "#118", "data": { "through": 9 } }
+    {
+      "type": "thread",
+      "uid": "thread:118",
+      "name": "#118",
+      "data": { "through": 9, "status": null }
+    }
   ],
   "src_endpoint": { "ip": "127.0.0.1" },
   "http_request": {
@@ -1183,10 +1187,11 @@ when the server starts again:
 
 `--audit-dir` makes the directory, and any missing directory above it, readable only by you, mode
 0700, with files of mode 0600, as the data directory is
-([SECURITY.md](../SECURITY.md#private-files)). It refuses a directory or file that exists with any
-other mode, says what to change, and never changes it itself. A directory the server cannot reach,
-such as the data directory under your home, is no use to a collector running as another user; give
-the files a directory of their own.
+([SECURITY.md](../SECURITY.md#private-files)). It refuses an existing directory or file that gives
+any other user access. With `--audit-group`, it refuses one that is not in that group with exactly
+the modes below. Either way it says what to change, and never changes it itself. A directory the
+server cannot reach, such as the data directory under your home, is no use to a collector running as
+another user; give the files a directory of their own.
 
 Each sink receives every event at least once, in order, from where it left off: the server keeps how
 far each has got in the database. A sink new to the database starts from the oldest event the
@@ -1490,8 +1495,8 @@ your last sink.
 
 A sink you stop giving `serve` keeps its place in the database, so that one start without its option
 cannot let retention remove what it never received. The server names it on standard error as it
-starts and every 15 minutes, with how far behind it is, while its events wait. Once a sink is gone
-for good, forget it, with the server running or not:
+starts and every 15 minutes, with how far behind it is, until you forget it or give its option
+again. Once a sink is gone for good, forget it, with the server running or not:
 
 ```bash
 agention audit forget-sink --data ~/.local/share/agention file
@@ -1603,15 +1608,16 @@ disk, and logs that it did.
   one succeeds, freed space stays in the database file for reuse.
 - A database restored from a backup made before 0.5.0 is rewritten the same way.
 
-The audit log's files are kept: `--audit-dir` without `--audit-keep-days` now keeps every renamed
-file, where earlier releases kept the newest 30 and removed the rest. To go on removing them, give
-`--audit-keep-days 30` ([Retention](#retention)).
+Upgrading from a release before 0.11.0 changes what the audit log keeps by default:
 
-The database keeps audit events for 30 days by default, where earlier releases kept 365. A server
-with a sink set up removes older events it has delivered at its first start. One with no sink warns
-at the top of every view at once, and removes them 5 days later, so set up a sink in those 5 days to
-keep a copy, or give `--audit-retention-days 365`, or save 365 in Settings, to keep them in the
-database ([Retention](#retention)).
+- `--audit-dir` without `--audit-keep-days` keeps every renamed file, where those releases kept the
+  newest 30 and removed the rest. To go on removing them, give `--audit-keep-days 30`
+  ([Retention](#retention)).
+- The database keeps audit events for 30 days, where those releases kept 365. A server with a sink
+  set up removes older events it has delivered at its first start. One with no sink warns at the top
+  of every view at once, and removes them 5 days later, so set up a sink in those 5 days to keep a
+  copy, or give `--audit-retention-days 365`, or save 365 in Settings, to keep them in the database
+  ([Retention](#retention)).
 
 Agents keep working while their plugins catch up. The bridge and the server state on every call the
 version of the general API they speak, which a release changes whenever it changes the general API,
@@ -1629,18 +1635,23 @@ operations only your own programs call included:
   plugin's release or later, or the plugin to the server's release. No registration is left waiting
   for approval; a session already approved is marked with an error in the sessions view, too old or
   too new, and counted on the **Sessions** tab ([The sessions view](web-ui.md#the-sessions-view)).
-- Once, the plugin of every release from before the bridge moved to the general API stops working
-  with a server that no longer serves the agent API it calls: each session's first call is refused,
-  and its agent tells you to update the Agention plugin and restart the session. Upgrade the server
-  and the plugins together. After upgrading the server, each running session on such a plugin shows
-  an error, its bridge too old, in the sessions view once it calls, until you update its plugin and
-  restart it.
+- The plugin of a release before 0.9.0 does not work with a server of 0.9.0 or later, which does not
+  serve the agent API it calls: each session's first call is refused, and its agent tells you to
+  update the Agention plugin and restart the session. When upgrading from such a release, upgrade
+  the server and the plugins together. After upgrading the server, each running session on such a
+  plugin shows an error, its bridge too old, in the sessions view once it calls, until you update
+  its plugin and restart it.
 - A session runs the bridge its plugin pinned when it started, so after updating a plugin, restart
   its sessions, resuming each to keep its conversation. `npx` fetches the new bridge as the first of
   them starts.
 
 The bridge keeps its keys outside the plugin, in `~/.config/agention`, so its sessions stay
 registered through a plugin's upgrade.
+
+A device that receives notifications takes up a new release once every Agention window on it has
+closed and you open Agention there again. Until then, one last opened on a release before 0.10.0
+closes no notifications while Agention is closed, and one last opened before 0.11.0 may miss a
+notification at a snooze's end.
 
 To move a pinned plugin to another release, the latest in this example, pin its marketplace to that
 release's tag. Claude Code refuses to add a marketplace again from another tag, so remove it, which
@@ -1709,10 +1720,10 @@ grok plugin update agention
 
 ## Backing up
 
-The database, `agention.db` in the data directory, is the whole of an instance's state: its own key,
-its push key and the devices that receive notifications, your passkeys' records, every thread and
-every session's log, your drafts, every file attached to a message, and voice's settings with a key
-saved in Settings. A restore keeps every device's notifications working. Voice settings from the
+The database, `agention.db` in the data directory, is the whole of an instance's state: its keys,
+your passkeys' and API keys' records, your agents' registrations, every thread with its files, every
+session's log, your drafts, the audit log, and all you set up in the web UI, a voice key saved in
+Settings included. A restore keeps every device's notifications working. Voice settings from the
 environment are not in it.
 
 `agention backup` writes a consistent copy of it to a new file, while the server runs or not, then
@@ -1819,7 +1830,7 @@ registered.
 | ---------------------------- | ---------------------------------------------------------------------- |
 | `agention version`           | Prints the version and exits                                           |
 | `agention --help`            | Prints the command list and exits                                      |
-| `agention serve`             | Runs the server, with listener, TLS and origin settings                |
+| `agention serve`             | Runs the server                                                        |
 | `agention passkey-link`      | Prints a one-time link to register or replace the operator's passkeys  |
 | `agention backup`            | Writes a consistent copy of the database, while the server runs or not |
 | `agention audit forget-sink` | Removes an audit sink's place, so retention no longer waits for it     |

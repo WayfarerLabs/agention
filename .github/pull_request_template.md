@@ -14,6 +14,8 @@
 - [ ] Generated plugin outputs regenerated and committed, if their sources changed
 - [ ] `docs/api/openapi.json` regenerated with `scripts/generate-api-docs.sh` and committed, if an
       operation or a schema it uses changed
+- [ ] Screenshots (`scripts/generate-screenshots.sh`) and app icons (`scripts/generate-icons.sh`)
+      regenerated and committed, if a view they show or an icon's source changed
 - [ ] Documentation and ADRs updated for any change in behavior or decisions
 - [ ] Other verification (describe below)
 

@@ -8,8 +8,9 @@ Accepted. Qualifies two points of [ADR 0001](0001-agention-v1-architecture.md), 
 bounded exception, set out under [Bounded exceptions](#bounded-exceptions) below: in "Roles follow
 the direction of attention", that the operator is always a thread's audience; and in "Read and
 archive marks, and optimistic concurrency", that the operator's declines are the one write whose
-request id the server makes. It also makes the one exception to the review checklist's rule that no
-timer or job changes a thread (A6).
+request id the server makes. It also makes the first exception to the review checklist's rule that
+no timer or job changes a thread (A6); [ADR 0020](0020-snoozing-a-thread.md) makes a second, its
+wake pass.
 
 ## Context
 
