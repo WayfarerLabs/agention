@@ -622,7 +622,8 @@ A write checks, in order:
 1. request-id replay;
 2. roles: only the requester asks, withdraws asks or sets a topic, and only the audience answers;
 3. staleness;
-4. the rules that depend on the thread's messages, below, with the message's `attachments` last
+4. that a stopped session's message gives its state ([Session status](#session-status));
+5. the rules that depend on the thread's messages, below, with the message's `attachments` last
    ([Attachments on a message](#attachments-on-a-message)).
 
 The rules that depend on the thread's messages:
@@ -804,7 +805,7 @@ else is inferred:
 No other call changes the status.
 
 A message, a new thread's first included, that gives no state while the session is stopped is
-refused as `invalid_input` on `state`, before anything is written (`checkMessageStatus` in
+refused as `invalid_input` on `state`, before anything is written (`checkStateGiven` in
 `apps/server/src/store/sessions.ts`). The session was started again, or has one more thing to say
 before it stops, and it says which by sending the message again with a state, so one at work again
 does not go on showing the operator's threads as stranded. A read or unread mark and archiving are
