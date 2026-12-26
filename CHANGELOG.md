@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.13.3](https://github.com/WayfarerLabs/agention/compare/v0.13.2...v0.13.3) (2026-12-26)
+
+
+### Bug Fixes
+
+* **web:** keep the order and grouping last chosen ([74b0006](https://github.com/WayfarerLabs/agention/commit/74b0006a62c8d43311f9a0a7ea163f635a6a131f))
+
 ## [0.13.2](https://github.com/WayfarerLabs/agention/compare/v0.13.1...v0.13.2) (2026-12-25)
 
 
