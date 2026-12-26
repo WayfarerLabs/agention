@@ -123,7 +123,7 @@ const namesArrangement = (search: URLSearchParams) =>
 // on screen stays as it is while another window chooses otherwise, reloads
 // the same, and is copied whole.
 function settled(to: string, state: unknown): { to: string; state: unknown } {
-  const { pathname, searchParams, hash } = new URL(window.location.origin + to);
+  const { pathname, searchParams, hash } = pageUrl(to);
   switch (matchRoute(pathname).name) {
     case "threads":
       return namesArrangement(searchParams)
@@ -191,6 +191,12 @@ function subscribe(onChange: () => void): () => void {
 
 const currentPath = () => window.location.pathname + window.location.search;
 
+// pageUrl is the URL of a path of this server's, which must start with a
+// slash. One starting with two, or a slash and a backslash, which resolving
+// against the origin would take for another host's or refuse, stays this
+// server's.
+const pageUrl = (path: string) => new URL(window.location.origin + path);
+
 // followNavigation runs run each time the page follows a navigation, until
 // the returned function takes it away.
 export const followNavigation = subscribe;
@@ -203,7 +209,7 @@ export function afterNextNavigation(run: () => void): void {
 // useLocation returns the current path and query, and re-renders on change.
 export function useLocation(): URL {
   const path = useSyncExternalStore(subscribe, currentPath);
-  return new URL(path, window.location.origin);
+  return pageUrl(path);
 }
 
 // navigate goes to a path, with state recorded in its history entry, settled.
@@ -297,9 +303,9 @@ export function threadPathParts(
 export function originOf(state: unknown): ThreadsView {
   const from =
     typeof state === "object" && state !== null && "from" in state ? state.from : undefined;
-  if (typeof from === "string" && from.startsWith("/") && !from.startsWith("//")) {
-    const url = new URL(from, window.location.origin);
-    if (url.origin === window.location.origin && matchRoute(url.pathname).name === "threads") {
+  if (typeof from === "string" && from.startsWith("/")) {
+    const url = pageUrl(from);
+    if (matchRoute(url.pathname).name === "threads") {
       return listAt(url.searchParams);
     }
   }
@@ -311,7 +317,7 @@ export function originOf(state: unknown): ThreadsView {
 // thread page, the one the page returns to, which the list beside the thread
 // shows when they are side by side.
 export function listViewAt(path: string, state: unknown): ThreadsView {
-  const url = new URL(path, window.location.origin);
+  const url = pageUrl(path);
   return matchRoute(url.pathname).name === "threads" ? listAt(url.searchParams) : originOf(state);
 }
 
@@ -345,15 +351,12 @@ export function showList(view: ThreadsView): void {
 // is one of the UI's own routes, so the sign-in page cannot be made to send
 // the operator anywhere else.
 export function safeReturnPath(value: string | null): string {
-  if (value === null || !value.startsWith("/") || value.startsWith("//")) {
+  if (value === null || !value.startsWith("/")) {
     return "/";
   }
-  const url = new URL(value, window.location.origin);
+  const url = pageUrl(value);
   const route = matchRoute(url.pathname);
-  return url.origin === window.location.origin &&
-    route.name !== "not-found" &&
-    route.name !== "sign-in" &&
-    route.name !== "link"
+  return route.name !== "not-found" && route.name !== "sign-in" && route.name !== "link"
     ? url.pathname + url.search
     : "/";
 }
