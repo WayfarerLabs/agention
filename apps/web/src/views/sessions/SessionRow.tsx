@@ -7,10 +7,9 @@ import { plural, Since, Spoken, Time, workStateWords } from "../../format.tsx";
 import { newThreadKey } from "../../drafts/device.ts";
 import { useDraftMark } from "../../drafts/marks.tsx";
 import { Icon, Mark } from "../../icons.tsx";
-import { Link, registrationHref, sessionHref } from "../../router.tsx";
+import { Link, registrationHref, sessionHref, useArranged } from "../../router.tsx";
 import { BlockedLink, FilterLink, UnreadLink } from "../filter-links.tsx";
 import { landFrom, ListPlace } from "../side-by-side.tsx";
-import { useArranged } from "./arrangement.ts";
 import { GroupChip, TagChip } from "./GroupsAndTags.tsx";
 import { type Credential, proposalOf, proposalWords, Revocation } from "./Registrations.tsx";
 import {

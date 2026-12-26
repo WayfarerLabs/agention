@@ -18,7 +18,12 @@ import {
   unfold,
 } from "./row-keys.ts";
 import { useBackToList, type WholeFolds } from "./list-head.tsx";
-import { type SessionsView, sessionsQuery, sessionsViewOf } from "./sessions/arrangement.ts";
+import {
+  keepSessionsView,
+  type SessionsView,
+  sessionsQuery,
+  sessionsViewOf,
+} from "./sessions/arrangement.ts";
 import { SessionGroupPicker, TagsSetter } from "./sessions/GroupsAndTags.tsx";
 import { useKeptDraft } from "./sessions/KeptDraftNotice.tsx";
 import { NewThreadSheet } from "./sessions/NewThreadSheet.tsx";
@@ -95,11 +100,14 @@ export function Sessions({
   const sideBySide = useSideBySide();
   // How the view arranges the sessions, which lives in the address.
   // Choosing another arrangement replaces the address, so going back leaves
-  // the view rather than stepping through every choice.
+  // the view rather than stepping through every choice, and is kept for the
+  // addresses that name none.
   const location = useLocation();
   const view = sessionsViewOf(location.searchParams);
-  const choose = (next: SessionsView) =>
+  const choose = (next: SessionsView) => {
+    keepSessionsView(next);
     navigate(`${location.pathname}${sessionsQuery(next)}`, { replace: true });
+  };
   const arranged = sessionsQuery(view);
   useKeptArrangement(sideBySide, arranged);
   const waiting = useResource<WaitingList>(listWaiting);

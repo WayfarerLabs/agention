@@ -181,7 +181,9 @@ describe("the sessions' head", () => {
     expect(document.activeElement).toBe(side());
     sorting.focus();
     fireEvent.change(sorting, { target: { value: "alphabetic" } });
-    await waitFor(() => expect(window.location.search).toBe("?sort=alphabetic"));
+    await waitFor(() =>
+      expect(window.location.search).toBe("?group=session_group&sort=alphabetic"),
+    );
     await waitFor(() => expect(document.activeElement).toBe(side()));
     grouping.focus();
     fireEvent.keyDown(grouping, { key: "ArrowDown" });
@@ -220,7 +222,9 @@ describe("the sessions' head", () => {
     grouping().focus();
     fireEvent.change(grouping(), { target: { value: "session_group" } });
     // Grouping by Group keeps the agents' alphabetic order.
-    await waitFor(() => expect(window.location.search).toBe("?sort=alphabetic"));
+    await waitFor(() =>
+      expect(window.location.search).toBe("?group=session_group&sort=alphabetic"),
+    );
     await waitFor(() => expect(at()).toBe("Agent none"));
   });
 

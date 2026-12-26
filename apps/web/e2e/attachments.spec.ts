@@ -299,7 +299,7 @@ test("a file left unsent stays with the draft as the page is left, until removed
     }
   });
   await page.getByRole("link", { name: "Sessions" }).click();
-  await expect(page).toHaveURL(/\/sessions$/);
+  await expect(page).toHaveURL(/\/sessions\?group=session_group$/);
   await page.goBack();
   await expect(composer.getByText("draft.txt")).toBeVisible();
   expect(removals).toEqual([]);

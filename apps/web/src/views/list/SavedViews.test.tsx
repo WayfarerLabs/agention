@@ -94,7 +94,7 @@ describe("the Saved views sheet", () => {
     const links = within(sheet()).getAllByRole("link", { name: /^(?!Manage)/ });
     expect(links.map((link) => [link.textContent, link.getAttribute("href")])).toEqual([
       ["Billing, by session", "/?agent=billing&agent=api&group=session"],
-      ["Blocking me", "/?impact=blocking"],
+      ["Blocking me", "/?impact=blocking&sort=priority"],
     ]);
     expect(viewLink("Blocking me").getAttribute("aria-current")).toBe("true");
     expect(rowOf("Blocking me").querySelector("svg")).not.toBeNull();
@@ -230,7 +230,7 @@ describe("g v", () => {
     press("g");
     press("v");
     await within(sheet()).findByRole("link", { name: blocking.name });
-    expect(window.location.search).toBe("?unread=true");
+    expect(window.location.search).toBe("?unread=true&sort=priority");
   });
 
   it("goes to the list first from elsewhere, and opens the sheet there", async () => {

@@ -31,20 +31,35 @@ describe("a list's address", () => {
       group: "session",
     });
     expect(roundTrip(address)).toBe(address);
-    expect(roundTrip("/")).toBe("/");
+  });
+
+  it("says the arrangement is the default one, which an address naming none does not", () => {
+    expect(listHref(listViewOf(new URLSearchParams()))).toBe("/?sort=priority");
   });
 
   const agents = Array.from({ length: 51 }, (_, i) => `agent=agent-${i}`).join("&");
   it.each([
-    ["an unknown value", "/?priority=lowest&sort=oldest&group=tag&unread=true", "/?unread=true"],
-    ["a malformed name", "/?agent=Builder&unread=true", "/?unread=true"],
-    ["a name given twice", "/?agent=builder&agent=builder&unread=true", "/?unread=true"],
-    ["more names than the list takes", `/?${agents}&unread=true`, "/?unread=true"],
-    ["a part given twice that takes one value", "/?sort=due&sort=latest", "/"],
+    [
+      "an unknown value",
+      "/?priority=lowest&sort=oldest&group=tag&unread=true",
+      "/?unread=true&sort=priority",
+    ],
+    ["a malformed name", "/?agent=Builder&unread=true", "/?unread=true&sort=priority"],
+    [
+      "a name given twice",
+      "/?agent=builder&agent=builder&unread=true",
+      "/?unread=true&sort=priority",
+    ],
+    ["more names than the list takes", `/?${agents}&unread=true`, "/?unread=true&sort=priority"],
+    ["a part given twice that takes one value", "/?sort=due&sort=latest", "/?sort=priority"],
     ["a direction that is not a flag", "/?sort=due&reverse=yes", "/?sort=due"],
     ["the order's own direction", "/?sort=due&reverse=false", "/?sort=due"],
-    ["a topic without its session", "/?topic=auth&unread=true", "/?unread=true"],
-    ["a topic outside the name grammar", "/?topic=builder/main/Auth&unread=true", "/?unread=true"],
+    ["a topic without its session", "/?topic=auth&unread=true", "/?unread=true&sort=priority"],
+    [
+      "a topic outside the name grammar",
+      "/?topic=builder/main/Auth&unread=true",
+      "/?unread=true&sort=priority",
+    ],
   ])("leaves out %s, keeping the rest", (_, address, kept) => {
     expect(roundTrip(address)).toBe(kept);
   });

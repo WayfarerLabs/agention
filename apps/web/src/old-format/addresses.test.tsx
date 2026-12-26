@@ -55,9 +55,9 @@ describe("an old address", () => {
     await screen.findByRole("heading", { level: 1, name: titled(thread.title) });
     expect(window.location.pathname).toBe("/t/43");
     expect(window.history.length).toBe(before);
-    expect(window.history.state).toEqual({ from: "/?unread=true" });
+    expect(window.history.state).toEqual({ from: "/?unread=true&sort=priority" });
     expect(screen.getByRole("link", { name: "Back to threads" }).getAttribute("href")).toBe(
-      "/?unread=true",
+      "/?unread=true&sort=priority",
     );
   });
 
@@ -107,7 +107,7 @@ describe("the old message to open a thread", () => {
   it("opens it returning to the list on screen", () => {
     window.history.replaceState(null, "", "/?unread=true");
     post({ type: "open-thread", agent: "builder", session: "main", thread: 3 });
-    expect(window.history.state).toEqual({ from: "/?unread=true" });
+    expect(window.history.state).toEqual({ from: "/?unread=true&sort=priority" });
   });
 
   it.each([

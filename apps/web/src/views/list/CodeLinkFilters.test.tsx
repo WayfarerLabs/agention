@@ -88,11 +88,13 @@ describe("the pull request and branch choices", () => {
     await openSheet();
     fireEvent.click(picker("Pull request"));
     fireEvent.click(box("Pull request", "acme/agention#135"));
-    await waitFor(() => expect(address()).toBe("/?unread=true&pull_request=acme/agention%23135"));
+    await waitFor(() =>
+      expect(address()).toBe("/?unread=true&pull_request=acme/agention%23135&sort=priority"),
+    );
     fireEvent.click(box("Pull request", "acme/agention#136"));
     await waitFor(() =>
       expect(address()).toBe(
-        "/?unread=true&pull_request=acme/agention%23135&pull_request=acme/agention%23136",
+        "/?unread=true&pull_request=acme/agention%23135&pull_request=acme/agention%23136&sort=priority",
       ),
     );
     fireEvent.click(picker("Branch"));
@@ -115,7 +117,7 @@ describe("the pull request and branch choices", () => {
     ]);
     // Unchecking it takes the entry out, whichever way it was written.
     fireEvent.click(box("Pull request", "acme/agention#135"));
-    await waitFor(() => expect(address()).toBe("/?pull_request=acme/agention%239"));
+    await waitFor(() => expect(address()).toBe("/?pull_request=acme/agention%239&sort=priority"));
   });
 });
 
@@ -215,7 +217,9 @@ describe("a row's pull requests and branches", () => {
     await screen.findByText("About one");
     const [entry] = within(entryLine(rowOf("About one"))!).getAllByRole("link");
     fireEvent.click(entry!);
-    await waitFor(() => expect(address()).toBe("/?unread=true&pull_request=acme/agention%23135"));
+    await waitFor(() =>
+      expect(address()).toBe("/?unread=true&pull_request=acme/agention%23135&sort=priority"),
+    );
     expect(lastQuery()?.getAll("pull_request")).toEqual(["acme/agention#135"]);
   });
 

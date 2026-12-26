@@ -190,6 +190,9 @@ test("one at a time, going back to the grouped thread list leaves it where it wa
 
 test("one at a time, going back to the flat thread list leaves it where it was, focus on the row left, every way back", async () => {
   await threadListKeepsItsPlace("/?sort=latest", "f05 three");
+  // An address naming no arrangement shows the same list as the one the bar
+  // and u go back to, which names it.
+  await threadListKeepsItsPlace("/", "f05 three");
 });
 
 test("one at a time, going back to the Sessions tab's rows leaves them where they were, focus on the row left, every way back", async () => {

@@ -19,9 +19,10 @@ import { sessionsQuery, sessionsViewOf } from "./views/sessions/arrangement.ts";
 // arrangement, and what was open there, with its history entry's state,
 // which on a thread's page names the list it returns to. Going to the tab
 // from a page within it goes to its list as that page returns to it, and on
-// its own page goes there afresh, as ever. The memory lasts while the
-// operator is signed in, forgotten as the sign-in ends; a reload keeps the
-// address on screen, so nothing is stored.
+// its own page goes there afresh, as the operator last arranged it (router.tsx,
+// settled). The memory lasts while the operator is signed
+// in, forgotten as the sign-in ends; a reload keeps the address on screen, so
+// where a tab was left is not stored.
 export interface Tab {
   to: string;
   label: string;

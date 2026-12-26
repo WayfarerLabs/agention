@@ -3,9 +3,8 @@ import { type KeyboardEvent, type RefObject, useEffect, useId, useRef, useState 
 import { describeFailure, query, request } from "../../api.ts";
 import { PathBadge, pathWord } from "../../components.tsx";
 import { composing } from "../../keyboard.tsx";
-import { navigate, sessionHref } from "../../router.tsx";
+import { navigate, sessionHref, useArranged } from "../../router.tsx";
 import { searchPause } from "../list/search.tsx";
-import { useArranged } from "./arrangement.ts";
 
 // SessionSearch finds an agent or a session by name and opens it, reaching
 // every session, not only those the rows hold: a combobox at the top of the

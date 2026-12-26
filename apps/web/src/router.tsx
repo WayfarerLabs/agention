@@ -3,6 +3,8 @@ import { type AnchorHTMLAttributes, type MouseEvent, type Ref, useSyncExternalSt
 import { type QueryValues, query } from "./api.ts";
 import { type PathKind, placeOf } from "./components.tsx";
 import { matchRoute } from "./routes.ts";
+import { keep, read } from "./storage.ts";
+import { sessionsQuery, sessionsViewOf } from "./views/sessions/arrangement.ts";
 
 // Navigation over the History API, between the routes routes.ts names.
 
@@ -10,8 +12,13 @@ import { matchRoute } from "./routes.ts";
 // page, a ThreadsView: each part not at its default, in the API's order, a
 // flag as true and a filter of several values once for each, as
 // /?search=release&unread=true&agent=builder&agent=reviewer&session=builder/main&topic=builder/main/auth&pull_request=acme/agention%23135&sort=due&reverse=true&group=session.
-// With none, the list holds every thread the operator has not archived, in
-// priority order, in that order's own direction, ungrouped.
+// With no filter, the list holds every thread the operator has not archived.
+// An address naming any of the order, the direction and the grouping says how
+// the list is arranged, the parts it leaves out at their default: priority
+// order, in that order's own direction, ungrouped. One naming none leaves the
+// arrangement unspecified: the page fills it in as it goes there (settled), as
+// the operator last arranged a list in this browser (keptArrangement), or by
+// the defaults before they have, so what is on screen always names its own.
 
 // The list with no filter on, in priority order, ungrouped.
 export const unfiltered = threadsView.parse({});
@@ -30,7 +37,16 @@ export function queryOf(
   );
 }
 
-// listViewOf reads the list an address names, as the server reads the
+// The parts of a list's view that are no filters: its order, its direction
+// and its grouping, which turning filters off or on leaves as they are.
+const arrangementParts = ["sort", "reverse", "group"] as const;
+export const arrangementOf = ({ sort, reverse, group }: ThreadsView) => ({
+  sort,
+  reverse,
+  group,
+});
+
+// listViewOf reads the list a query names, as the server reads the
 // list's query: each part by the API's own schema for it, a name given once
 // as its text and several times as a list. A part it cannot read is left at
 // its default: an unknown value, a name given twice, or more names than the
@@ -46,11 +62,102 @@ export function listViewOf(search: URLSearchParams): ThreadsView {
   return threadsView.parse(parts);
 }
 
-// listHref writes the address of a list. The slashes of a session or a
+// listHref writes the address of a list, which always says how the list is
+// arranged: at the defaults, by naming the order. The slashes of a session or a
 // topic, and the colon of a branch, are left as they are, which a query may
 // hold.
 export function listHref(view: ThreadsView): string {
-  return `/${query(queryOf(view)).replaceAll("%2F", "/").replaceAll("%3A", ":")}`;
+  const parts = queryOf(view);
+  const named = arrangementParts.some((part) => part in parts);
+  return `/${query(named ? parts : { ...parts, sort: view.sort })
+    .replaceAll("%2F", "/")
+    .replaceAll("%3A", ":")}`;
+}
+
+// The arrangement the operator last chose, kept as a list's query: at the
+// defaults an empty one, so having chosen them differs from having chosen
+// nothing, when none is kept.
+const arrangementKey = "agention.threads-arrangement";
+
+function keptArrangement(): ReturnType<typeof arrangementOf> | undefined {
+  const kept = read(arrangementKey);
+  return kept === undefined ? undefined : arrangementOf(listViewOf(new URLSearchParams(kept)));
+}
+
+// keepArrangement keeps what a change the operator chose on a list sets of
+// its arrangement, if anything: its grouping, or its order with the direction
+// it runs in. The other stays as kept, so choosing an order in a saved view
+// does not take on the view's grouping; before anything is kept, a first
+// choice keeps the rest as the list on screen has it. Opening an address or a
+// saved view keeps nothing.
+export function keepArrangement(view: ThreadsView, change: Partial<ThreadsView>): void {
+  const ordered = "sort" in change || "reverse" in change;
+  if (!ordered && !("group" in change)) {
+    return;
+  }
+  const { sort, reverse, group } = { ...view, ...change };
+  const next = {
+    ...unfiltered,
+    ...(keptArrangement() ?? arrangementOf(view)),
+    ...(ordered ? { sort, reverse } : {}),
+    ...("group" in change ? { group } : {}),
+  };
+  keep(arrangementKey, query(queryOf(next)));
+}
+
+// listAt gives the list an address shows: as its query names it, arranged as
+// kept when that names no arrangement.
+export function listAt(search: URLSearchParams): ThreadsView {
+  return { ...listViewOf(search), ...(namesArrangement(search) ? {} : keptArrangement()) };
+}
+
+// namesArrangement says whether a list's or the sessions' query says how it
+// is arranged, each by the same parts.
+const namesArrangement = (search: URLSearchParams) =>
+  arrangementParts.some((part) => search.has(part));
+
+// settled gives an entry of the page's own, by its address and state, with
+// the arrangement it leaves unspecified filled in: a list's or the sessions'
+// address, or the list a thread returns to. The page settles each entry it
+// goes to once, as it starts, navigates, or goes back or forward, so what is
+// on screen stays as it is while another window chooses otherwise, reloads
+// the same, and is copied whole.
+function settled(to: string, state: unknown): { to: string; state: unknown } {
+  const { pathname, searchParams, hash } = new URL(to, window.location.origin);
+  switch (matchRoute(pathname).name) {
+    case "threads":
+      return namesArrangement(searchParams)
+        ? { to, state }
+        : { to: listHref(listAt(searchParams)) + hash, state };
+    case "thread": {
+      const kept = typeof state === "object" && state !== null ? state : {};
+      const from = listHref(originOf(state));
+      return "from" in kept && kept.from === from
+        ? { to, state }
+        : { to, state: { ...kept, from } };
+    }
+    case "sessions":
+    case "session":
+    case "registration":
+      return namesArrangement(searchParams)
+        ? { to, state }
+        : { to: pathname + sessionsQuery(sessionsViewOf(searchParams)) + hash, state };
+    default:
+      return { to, state };
+  }
+}
+
+// settleEntry settles the history entry the page is on, writing it only when
+// that changes it. The address goes whole, since a path starting with two
+// slashes alone would name another site, which the browser refuses.
+export function settleEntry(): void {
+  const { origin, hash } = window.location;
+  const here = currentPath() + hash;
+  const state: unknown = window.history.state;
+  const next = settled(here, state);
+  if (next.to !== here || next.state !== state) {
+    window.history.replaceState(next.state, "", origin + next.to);
+  }
 }
 
 // Every change of the history entry is announced as navigated, which the
@@ -65,6 +172,7 @@ const corrections = new Set<() => void>();
 
 window.addEventListener("popstate", () => {
   corrections.forEach((correct) => correct());
+  settleEntry();
   window.dispatchEvent(new Event(navigated));
 });
 
@@ -98,12 +206,12 @@ export function useLocation(): URL {
   return new URL(path, window.location.origin);
 }
 
-// navigate goes to a path, with state recorded in its history entry.
-export function navigate(to: string, options: { replace?: boolean; state?: unknown } = {}): void {
+// navigate goes to a path, with state recorded in its history entry, settled.
+export function navigate(path: string, options: { replace?: boolean; state?: unknown } = {}): void {
+  const { to, state } = settled(path, options.state ?? null);
   if (to === currentPath()) {
     return;
   }
-  const state = options.state ?? null;
   if (options.replace === true) {
     window.history.replaceState(state, "", to);
   } else {
@@ -153,14 +261,6 @@ export function Link({
 // entry's state records as from (originOf); opening-threads.tsx says what
 // each way the page opens a thread records there.
 
-// The parts of a list's view that are no filters: its order, its direction
-// and its grouping, which turning filters off or on leaves as they are.
-export const arrangementOf = ({ sort, reverse, group }: ThreadsView) => ({
-  sort,
-  reverse,
-  group,
-});
-
 // narrowedHref is the address of the list narrowed by a change alone, with
 // no other filter on, so it shows everything the change keeps, in the order,
 // direction and grouping of the list given, which a thread page returns to.
@@ -200,10 +300,10 @@ export function originOf(state: unknown): ThreadsView {
   if (typeof from === "string" && from.startsWith("/") && !from.startsWith("//")) {
     const url = new URL(from, window.location.origin);
     if (url.origin === window.location.origin && matchRoute(url.pathname).name === "threads") {
-      return listViewOf(url.searchParams);
+      return listAt(url.searchParams);
     }
   }
-  return listViewOf(new URLSearchParams());
+  return listAt(new URLSearchParams());
 }
 
 // listViewAt reads the list a page of the Threads tab is on, by its address
@@ -212,9 +312,7 @@ export function originOf(state: unknown): ThreadsView {
 // shows when they are side by side.
 export function listViewAt(path: string, state: unknown): ThreadsView {
   const url = new URL(path, window.location.origin);
-  return matchRoute(url.pathname).name === "threads"
-    ? listViewOf(url.searchParams)
-    : originOf(state);
+  return matchRoute(url.pathname).name === "threads" ? listAt(url.searchParams) : originOf(state);
 }
 
 // currentListView reads the list the page on screen is on (listViewAt).
@@ -270,4 +368,11 @@ export function sessionHref(agent: string, session: string): string {
 // the tab's arrangement follows as its query, as a session's does.
 export function registrationHref(id: number): string {
   return `/registrations/${id}`;
+}
+
+// useArranged gives the sessions' arrangement the address on screen names, as
+// its query, which every link within the sessions view carries, so what it
+// opens leaves the rows as they are.
+export function useArranged(): string {
+  return sessionsQuery(sessionsViewOf(useLocation().searchParams));
 }

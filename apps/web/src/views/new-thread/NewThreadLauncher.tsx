@@ -6,7 +6,7 @@ import { type Resource, useResource } from "../../data.ts";
 import { loadGroupsAndTags } from "../../organizing.tsx";
 import { useListView, useLocation } from "../../router.tsx";
 import { matchRoute } from "../../routes.ts";
-import { arrange, sessionsViewOf } from "../sessions/arrangement.ts";
+import { arrange, defaultSessionsView } from "../sessions/arrangement.ts";
 import { useKeptDraft } from "../sessions/KeptDraftNotice.tsx";
 import { NewThreadSheet } from "../sessions/NewThreadSheet.tsx";
 import { findSession } from "../sessions/SessionRow.tsx";
@@ -175,7 +175,7 @@ function sessionChoices(
     };
   }
   const order = groups.data?.groups.map((group) => group.id) ?? [];
-  const arranged = arrange(sessionsViewOf(new URLSearchParams()), loaded.agents, order);
+  const arranged = arrange(defaultSessionsView, loaded.agents, order);
   const listed =
     arranged.kind === "groups"
       ? arranged.groups.flatMap((fold) =>

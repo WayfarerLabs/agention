@@ -2088,7 +2088,7 @@ describe("where sending goes", () => {
       name: "Archive after sending",
     });
   const where = () => `${window.location.pathname}${window.location.search}`;
-  const list = "/?unread=true&include_archived=true";
+  const list = "/?unread=true&include_archived=true&sort=priority";
   // What follows a send: staying, or moving on where finishing goes.
   type Choice = "stay" | "list" | "above" | "below";
 

@@ -33,6 +33,7 @@ import { PaletteProvider } from "../organizing.tsx";
 import {
   arrangementOf,
   currentListView,
+  keepArrangement,
   listHref,
   queryOf,
   showList,
@@ -100,7 +101,8 @@ export function ThreadList() {
   // this one (showList), so going back leaves the list rather than stepping
   // through every choice. Choosing a search, as removing its chip does,
   // replaces any search still being typed; choosing anything else applies
-  // that search first, so the choice keeps it.
+  // that search first, so the choice keeps it. An order or a grouping chosen
+  // is kept for the lists whose address names none (keepArrangement).
   const search = useSearchText(view, (text) => showList({ ...currentListView(), search: text }));
   // Text typed but not yet applied goes as the list hides, as when a row
   // tapped opens its thread in the list's place: applied then, it would
@@ -117,6 +119,7 @@ export function ThreadList() {
     } else {
       search.applyNow();
     }
+    keepArrangement(view, change);
     showList({ ...currentListView(), ...change });
   };
   // Reset filters turns every filter off, and keeps the order, its direction

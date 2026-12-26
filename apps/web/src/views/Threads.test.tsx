@@ -864,11 +864,11 @@ describe("one at a time, below a desktop's width", () => {
     await waitFor(() => expect(titleOf(screen.getByRole("heading", { level: 1 }))).toBe("Second"));
     const loads = listLoads().length;
     await act(() => new Promise((resolve) => setTimeout(resolve, searchPause + 100)));
-    expect(window.history.state).toMatchObject({ from: "/" });
+    expect(window.history.state).toMatchObject({ from: "/?sort=priority" });
     expect(box.value).toBe("");
     press("u");
     await waitFor(() => expect(window.location.pathname).toBe("/"));
-    expect(window.location.search).toBe("");
+    expect(window.location.search).toBe("?sort=priority");
     expect(
       listLoads()
         .slice(loads)

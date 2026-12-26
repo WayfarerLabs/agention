@@ -23,8 +23,10 @@ describe("the sessions view's address", () => {
     }
   });
 
-  it("leaves out the parts at their default", () => {
-    expect(sessionsQuery({ group: "session_group", sort: "manual", reverse: false })).toBe("");
+  it("names the grouping always, and leaves out the other parts at their default", () => {
+    expect(sessionsQuery({ group: "session_group", sort: "manual", reverse: false })).toBe(
+      "?group=session_group",
+    );
     expect(sessionsQuery({ group: "agent", sort: "alphabetic", reverse: false })).toBe(
       "?group=agent",
     );

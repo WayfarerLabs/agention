@@ -2,13 +2,13 @@ import type { ThreadsView } from "@wayfarerlabs/agention-api";
 import type { ReactNode } from "react";
 import { plural } from "../format.tsx";
 import { UnreadCount } from "../icons.tsx";
-import { Link, listHref, unfiltered } from "../router.tsx";
+import { Link, listAt, listHref } from "../router.tsx";
 
 // The links the sessions view's and the thread list's headers share, each
 // opening the thread list narrowed to the threads one of their marks stands
-// for. The sessions view's start from the list with no filters and add a
-// history entry, as any link does; the thread list's add to the list on
-// screen and choose that view in place, as its own filters do.
+// for. The sessions view's start from the list with no filters, as last
+// arranged, and add a history entry, as any link does; the thread list's add
+// to the list on screen and choose that view in place, as its own filters do.
 
 // The list on screen, which a header's links narrow: the view they add to,
 // and choosing a change to it, as the list's own filters choose theirs; and
@@ -40,7 +40,7 @@ export function FilterLink({
   return (
     <Link
       className={className}
-      to={listHref({ ...(list?.view ?? unfiltered), ...narrowing })}
+      to={listHref({ ...(list?.view ?? listAt(new URLSearchParams())), ...narrowing })}
       {...(list === undefined ? {} : { follow: () => list.choose(narrowing) })}
       aria-label={spoken}
     >

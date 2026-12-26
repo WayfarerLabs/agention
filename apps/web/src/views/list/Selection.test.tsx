@@ -1518,7 +1518,7 @@ describe("selecting on a touch screen", () => {
     // The click that may follow the press.
     fireEvent.click(shown("Choose a database"));
     fireEvent.click(entry);
-    expect(window.location.search).toBe("?unread=true");
+    expect(window.location.search).toBe("?unread=true&sort=priority");
     expect(checkbox("Ship it").checked).toBe(true);
     // A tap on a checkbox selects or unselects its row once. jsdom can't
     // show the row's capture fighting the checkbox's own toggle, which a
@@ -1531,7 +1531,9 @@ describe("selecting on a touch screen", () => {
     fireEvent.click(action("Clear selection"));
     await waitFor(() => expect(rowCheckboxes()).toHaveLength(0));
     fireEvent.click(entry);
-    expect(window.location.search).toBe("?unread=true&pull_request=acme/agention%23135");
+    expect(window.location.search).toBe(
+      "?unread=true&pull_request=acme/agention%23135&sort=priority",
+    );
   });
 
   it("selects a row held down by its pull request, keeping the link's menu shut", async () => {
@@ -1544,7 +1546,7 @@ describe("selecting on a touch screen", () => {
     fireEvent.pointerUp(entry, { pointerType: "touch", isPrimary: true });
     // The click that may follow the press follows nothing.
     fireEvent.click(entry);
-    expect(window.location.search).toBe("?unread=true");
+    expect(window.location.search).toBe("?unread=true&sort=priority");
     expect(checkbox("Ship it").checked).toBe(true);
     expect(checkbox("Choose a database").checked).toBe(false);
   });

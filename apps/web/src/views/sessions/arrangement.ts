@@ -1,7 +1,7 @@
 import { type GroupRef, noGroup, type SessionSummary } from "@wayfarerlabs/agention-api";
 import type { Agents } from "../../api.ts";
 import { nameKey } from "../../organizing.tsx";
-import { useLocation } from "../../router.tsx";
+import { keep, read } from "../../storage.ts";
 
 // How the sessions view arranges its sessions, as the thread list arranges
 // its threads: how it groups them, how it sorts them at every level, and in
@@ -15,9 +15,13 @@ import { useLocation } from "../../router.tsx";
 // offered only grouped by session group: the groups go in the operator's
 // order, the agents and sessions within them alphabetically, and it has no
 // direction. Under any of them, no group comes last. All of it lives in the
-// address, as /sessions?group=agent&sort=registered&reverse=true, each part
-// left out at its default: grouped by session group, sorted manually, or,
-// grouped otherwise, alphabetically, in the sort's own direction.
+// address, as /sessions?group=agent&sort=registered&reverse=true, the
+// grouping always named and each other part left out at its default: sorted
+// manually, or, not grouped by session group, alphabetically, in the sort's
+// own direction. An address naming no part leaves the arrangement
+// unspecified: the page fills it in as it goes there (router.tsx, settled),
+// as the operator last arranged the view in this browser, or by the defaults,
+// grouped by session group, before they have.
 
 export const sessionGroupings = ["session_group", "agent", "session"] as const;
 export type SessionGrouping = (typeof sessionGroupings)[number];
@@ -38,10 +42,32 @@ export const sortsOf = (group: SessionGrouping): readonly SessionSort[] =>
 export const defaultSortOf = (group: SessionGrouping): SessionSort =>
   group === "session_group" ? "manual" : "alphabetic";
 
-// sessionsViewOf reads the arrangement an address names, each part given
+const arrangementKey = "agention.sessions-arrangement";
+
+// keepSessionsView keeps an arrangement the operator chose, whole, since the
+// sorts a grouping offers depend on it.
+export function keepSessionsView(view: SessionsView): void {
+  keep(arrangementKey, sessionsQuery(view));
+}
+
+export const defaultSessionsView: SessionsView = {
+  group: "session_group",
+  sort: "manual",
+  reverse: false,
+};
+
+// sessionsViewOf gives the arrangement an address shows: the one it names,
+// or, naming none, the one kept.
+export function sessionsViewOf(search: URLSearchParams): SessionsView {
+  return ["group", "sort", "reverse"].some((part) => search.has(part))
+    ? namedView(search)
+    : namedView(new URLSearchParams(read(arrangementKey)));
+}
+
+// namedView reads the arrangement a query names, each part given
 // once and one the view takes, or else at its default: a sort the grouping
 // does not offer is its default, and Manual is never reversed.
-export function sessionsViewOf(search: URLSearchParams): SessionsView {
+function namedView(search: URLSearchParams): SessionsView {
   const one = (part: string) => {
     const given = search.getAll(part);
     return given.length === 1 ? given[0] : undefined;
@@ -51,28 +77,18 @@ export function sessionsViewOf(search: URLSearchParams): SessionsView {
   return { group, sort, reverse: sort !== "manual" && one("reverse") === "true" };
 }
 
-// sessionsQuery writes an arrangement as the address's query, its parts not
-// at their default, in the order sessionsViewOf names them.
+// sessionsQuery writes an arrangement as the address's query, its grouping,
+// which makes the address say how the sessions are arranged, and its other
+// parts not at their default, in the order namedView reads them.
 export function sessionsQuery(view: SessionsView): string {
-  const parts = new URLSearchParams();
-  if (view.group !== "session_group") {
-    parts.set("group", view.group);
-  }
+  const parts = new URLSearchParams({ group: view.group });
   if (view.sort !== defaultSortOf(view.group)) {
     parts.set("sort", view.sort);
   }
   if (view.reverse) {
     parts.set("reverse", "true");
   }
-  const text = parts.toString();
-  return text === "" ? "" : `?${text}`;
-}
-
-// useArranged gives the arrangement the address on screen names, as its
-// query, which every link within the sessions view carries, so what it opens
-// leaves the rows as they are.
-export function useArranged(): string {
-  return sessionsQuery(sessionsViewOf(useLocation().searchParams));
+  return `?${parts}`;
 }
 
 // regrouped gives the arrangement another grouping leaves: the sort and its

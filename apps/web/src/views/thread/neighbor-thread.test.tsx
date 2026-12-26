@@ -174,7 +174,7 @@ describe("Thread above and Thread below", () => {
     press("]");
     await landedOn(3);
     expect([...(asked()[0]?.searchParams.keys() ?? [])]).toEqual([]);
-    expect(window.history.state).toMatchObject({ from: "/" });
+    expect(window.history.state).toMatchObject({ from: "/?sort=priority" });
   });
 
   it("ask in the list as it stands, which the list beside the thread can change", async () => {
@@ -184,7 +184,7 @@ describe("Thread above and Thread below", () => {
     press("]");
     await landedOn(3);
     expect(asked()[0]?.searchParams.get("search")).toBe("three");
-    expect(window.history.state).toMatchObject({ from: "/?search=three" });
+    expect(window.history.state).toMatchObject({ from: "/?search=three&sort=priority" });
   });
 
   it("start once for presses made again while finding the thread, and find again in a list changed meanwhile", async () => {
@@ -209,7 +209,7 @@ describe("Thread above and Thread below", () => {
     await landedOn(2);
     expect(held.asked()).toBe(2);
     expect(asked()[1]?.searchParams.get("search")).toBe("two");
-    expect(window.history.state).toMatchObject({ from: "/?search=two" });
+    expect(window.history.state).toMatchObject({ from: "/?search=two&sort=priority" });
     expect(window.history.length).toBe(length + 1);
   });
 
@@ -441,7 +441,7 @@ describe("Archive all, and where finishing goes", () => {
     release();
     await landedOn(3);
     expect(asked()[0]?.searchParams.get("search")).toBe("three");
-    expect(window.history.state).toMatchObject({ from: "/?search=three" });
+    expect(window.history.state).toMatchObject({ from: "/?search=three&sort=priority" });
   });
 });
 

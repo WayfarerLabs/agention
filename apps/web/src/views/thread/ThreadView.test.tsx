@@ -739,11 +739,11 @@ describe("the head", () => {
   const back = () => within(threadBar()).getByRole("link", { name: "Back to threads" });
 
   it.each([
-    ["opened directly", null, "/"],
+    ["opened directly", null, "/?sort=priority"],
     [
       "opened from a list with archived threads",
       { from: "/?include_archived=true" },
-      "/?include_archived=true",
+      "/?include_archived=true&sort=priority",
     ],
     [
       "opened from a filtered, narrowed, reversed, grouped list",
@@ -755,8 +755,8 @@ describe("the head", () => {
       "/?search=notes&status=open&effort=quick&agent=builder&agent=reviewer" +
         "&session=builder/main&sort=due&reverse=true&group=agent",
     ],
-    ["given another page", { from: "/registrations" }, "/"],
-    ["given another site", { from: "//example.com/" }, "/"],
+    ["given another page", { from: "/registrations" }, "/?sort=priority"],
+    ["given another site", { from: "//example.com/" }, "/?sort=priority"],
   ])("leads its bar with a way back to the list as it was left when %s", async (_, from, href) => {
     await page.open({ thread: threadSummary({ unread: 0 }), messages: [message(1)] }, from);
     expect(back().getAttribute("href")).toBe(href);
@@ -965,7 +965,7 @@ describe("the head", () => {
     );
     fireEvent.click(screen.getByRole("link", { name: "#7 Earlier" }));
     await screen.findByRole("heading", { level: 1, name: titled("An earlier thread") });
-    expect(back().getAttribute("href")).toBe("/?unread=true");
+    expect(back().getAttribute("href")).toBe("/?unread=true&sort=priority");
   });
 
   it("archives all of the thread once it shows every message through the latest, and returns to the list", async () => {

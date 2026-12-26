@@ -57,7 +57,7 @@ describe("Settings' saved views", () => {
           within(each).getByRole("link").getAttribute("href"),
         ]),
     ).toEqual([
-      ["Saved view Blocking me", "/?impact=blocking"],
+      ["Saved view Blocking me", "/?impact=blocking&sort=priority"],
       ["Saved view Overdue", "/?overdue=true&sort=due"],
     ]);
   });

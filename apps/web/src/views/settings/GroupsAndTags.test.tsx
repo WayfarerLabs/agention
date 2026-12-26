@@ -58,10 +58,10 @@ describe("Settings' groups and tags", () => {
       within(row(name))
         .queryAllByRole("link")
         .map((link) => link.getAttribute("href"));
-    expect(holds("Group Billing")).toEqual(["/?session_group=4"]);
+    expect(holds("Group Billing")).toEqual(["/?session_group=4&sort=priority"]);
     // What holds nothing links nowhere.
     expect(holds("Group Personal")).toEqual([]);
-    expect(holds("Tag infra")).toEqual(["/?tag=infra"]);
+    expect(holds("Tag infra")).toEqual(["/?tag=infra&sort=priority"]);
     expect(holds("Tag spare")).toEqual([]);
     // Each link's name holds the words it shows, so speech can name it.
     for (const link of screen.getAllByRole("link").filter((each) => each.closest("article"))) {

@@ -204,14 +204,14 @@ test("the operator approves an agent's registration by its code", async () => {
   await page
     .getByRole("link", { name: new RegExp(`^Registration ${code} for builder/main`) })
     .click();
-  await expect(page).toHaveURL(/\/registrations\/\d+$/);
+  await expect(page).toHaveURL(/\/registrations\/\d+\?group=session_group$/);
   const card = page.getByRole("article", { name: `Registration ${code}` });
   await expect(card.getByText(code, { exact: true })).toBeVisible();
   await card.getByRole("button", { name: "Approve" }).click();
   // The page goes on to the session approved, which now stands under its
   // agent holding the registration's code as its credential, and the
   // registration leaves those waiting.
-  await expect(page).toHaveURL(/\/sessions\/builder\/main$/);
+  await expect(page).toHaveURL(/\/sessions\/builder\/main\?group=session_group$/);
   await expect(page.getByRole("heading", { level: 1 })).toContainText("builder/main");
   await expect(page.locator(".session-about")).toContainText(code);
   await expect(page.getByRole("button", { name: /^Agent builder/ })).toBeVisible();
@@ -400,7 +400,7 @@ test("a draft comes back after the Sessions tab and a reload, until Discard draf
   const box = page.getByLabel("Message", { exact: true });
   await box.fill("Half a reply");
   await tab("Sessions").click();
-  await expect(page).toHaveURL(/\/sessions$/);
+  await expect(page).toHaveURL(/\/sessions\?group=session_group$/);
   await page.goBack();
   await expect(box).toHaveValue("Half a reply");
   await page.reload();
@@ -684,7 +684,7 @@ test("the list narrows by its filters and search, counts them, orders by its sor
     .getByRole("group", { name: "Read", exact: true })
     .getByRole("radio", { name: "Unread" })
     .check();
-  await expect(page).toHaveURL(/\?unread=true$/);
+  await expect(page).toHaveURL(/\?unread=true&sort=priority$/);
   // A picker's checks sit wholly inside its list, which scrolls and so clips
   // at its sides, with room left for a focus ring (5px: its width and offset).
   const sessionPicker = sheet.getByRole("button", { name: /^Session/ });
@@ -818,7 +818,7 @@ test("the list narrows by its filters and search, counts them, orders by its sor
   await expect(page.getByRole("button", { name: "Agent builder Session main" })).toBeVisible();
   await page.getByRole("combobox", { name: "Group" }).selectOption("Flat");
   await page.getByRole("combobox", { name: "Sort" }).selectOption("Priority");
-  await expect(page).toHaveURL(/\/$/);
+  await expect(page).toHaveURL(/\/\?sort=priority$/);
 });
 
 test("the keyboard moves through the list with j and k, its focus ring showing, opens a thread with Enter, closes a menu alone with Escape and returns with u", async () => {
@@ -1240,7 +1240,7 @@ test("at a desktop's width the list stands beside the thread open, kept as chose
     await resize(page, wide);
   }
   await sort.selectOption("Priority");
-  await expect(page).toHaveURL(/\/$/);
+  await expect(page).toHaveURL(/\/\?sort=priority$/);
 });
 
 test("at a desktop's width, a search still pending applies only to the list it was typed on, not to one a thread's link puts in its place", async () => {
@@ -1255,7 +1255,7 @@ test("at a desktop's width, a search still pending applies only to the list it w
   // threads, which drops the text typed on the list it replaces.
   await box.fill("deep");
   await pane.locator(".where").getByRole("link").first().click();
-  await expect(page).toHaveURL(/\/\?agent=[^&]+$/);
+  await expect(page).toHaveURL(/\/\?agent=[^&]+&sort=priority$/);
   await expect(box).toHaveValue("");
   await page.waitForTimeout(600);
   expect(new URL(page.url()).searchParams.has("search")).toBe(false);
@@ -1291,7 +1291,7 @@ test("an ask the agent withdraws reads as withdrawn with its reason, on the list
   // The way back in the thread's bar keeps the list's filter.
   await page.getByRole("link", { name: "Back to threads" }).click();
   await page.getByRole("button", { name: "Remove filter: Status: Withdrawn" }).click();
-  await expect(page).toHaveURL(/\/$/);
+  await expect(page).toHaveURL(/\/\?sort=priority$/);
 });
 
 // filtersShowing chooses a status in the filter sheet, and closes it.
@@ -1337,7 +1337,7 @@ test("the sessions view shows a session's status and log, and starts a thread th
   if (titled !== null) {
     await page.mouse.click(titled.x + titled.width / 2, titled.y + titled.height / 2);
   }
-  await expect(page).toHaveURL(/\/sessions\/builder\/main$/);
+  await expect(page).toHaveURL(/\/sessions\/builder\/main\?group=session_group$/);
   await expect(lead).toHaveAttribute("aria-current", "page");
   const log = page
     .getByRole("region", { name: "Session", exact: true })
@@ -1617,18 +1617,18 @@ test("the sessions view folds by group, each group's head linking to its threads
     // Its name links to its threads alone, as its count does, folding
     // nothing.
     await workBar.getByRole("link", { name: "Threads in group Work", exact: true }).click();
-    await expect(page).toHaveURL(/\/\?session_group=\d+$/);
+    await expect(page).toHaveURL(/\/\?session_group=\d+&sort=priority$/);
     await page.getByRole("link", { name: /^Sessions/ }).click();
     await expect(work).toHaveAttribute("aria-expanded", "true");
     // A tag on the agent's header links to the threads carrying it.
     await page.locator(".fold-head .tag-chip", { hasText: "example" }).click();
-    await expect(page).toHaveURL(/\/\?tag=example$/);
+    await expect(page).toHaveURL(/\/\?tag=example&sort=priority$/);
     await expect(page.getByRole("heading", { name: `#1 ${title}`, exact: true })).toBeVisible();
     await page.getByRole("link", { name: /^Sessions/ }).click();
     await expect(builder).toHaveAttribute("aria-expanded", "true");
     // Its link lands on the thread list filtered to the group alone.
     await page.getByRole("link", { name: /^\d+ threads? of Work$/ }).click();
-    await expect(page).toHaveURL(/\/\?session_group=\d+$/);
+    await expect(page).toHaveURL(/\/\?session_group=\d+&sort=priority$/);
     await expect(page.getByRole("button", { name: /^Remove filter: Group:? Work/ })).toBeVisible();
     await expect(page.getByRole("heading", { name: `#1 ${title}`, exact: true })).toBeVisible();
     expect(await scrollsSideways()).toBe(false);
@@ -1701,7 +1701,7 @@ test("the sessions view moves its groups in their manual order, and groups and s
   await expect(page.getByRole("button", { name: /^Move / })).toHaveCount(0);
   await page.locator(".list-head").getByRole("checkbox").click();
   await expect.poll(heads).toEqual(["Group Work", "Group Ops"]);
-  await expect(page).toHaveURL(/\/sessions\?sort=alphabetic&reverse=true$/);
+  await expect(page).toHaveURL(/\/sessions\?group=session_group&sort=alphabetic&reverse=true$/);
   // Grouped by session, the sessions stand alone, the sort held, through a
   // reload and back from the thread list.
   await page.getByRole("combobox", { name: "Group" }).selectOption("session");
@@ -1715,13 +1715,13 @@ test("the sessions view moves its groups in their manual order, and groups and s
     page.getByRole("link", { name: "Session deployer/main", exact: true }),
   ).toBeVisible();
   await page.getByRole("link", { name: "Threads of session builder/main" }).click();
-  await expect(page).toHaveURL(/\/\?session=builder\/main$/);
+  await expect(page).toHaveURL(/\/\?session=builder\/main&sort=priority$/);
   await page.goBack();
   await expect(page).toHaveURL(/\/sessions\?group=session&reverse=true$/);
   await expect(page.getByRole("combobox", { name: "Group" })).toHaveValue("session");
   // Ops goes again, in Settings, leaving deployer/main in no group. The
-  // Sessions tab returns to the arrangement as left, and on the tab, opens
-  // its default arrangement.
+  // Sessions tab returns to the arrangement as left, and keeps it when chosen
+  // again on the tab, and at an address that names none.
   await page.getByRole("link", { name: "Settings" }).click();
   await page.getByRole("link", { name: "Groups and tags" }).click();
   const ops = page.getByRole("article", { name: "Group Ops" });
@@ -1732,7 +1732,14 @@ test("the sessions view moves its groups in their manual order, and groups and s
   await expect(page).toHaveURL(/\/sessions\?group=session&reverse=true$/);
   await expect(page.getByRole("combobox", { name: "Group" })).toHaveValue("session");
   await page.getByRole("link", { name: /^Sessions/ }).click();
-  await expect(page).toHaveURL(/\/sessions$/);
+  await expect(page).toHaveURL(/\/sessions\?group=session&reverse=true$/);
+  await expect(page.getByRole("combobox", { name: "Group" })).toHaveValue("session");
+  await page.goto("/sessions");
+  await expect(page.getByRole("combobox", { name: "Group" })).toHaveValue("session");
+  // The defaults, chosen, show again.
+  await page.getByRole("combobox", { name: "Group" }).selectOption("session_group");
+  await page.getByRole("combobox", { name: "Sort" }).selectOption("manual");
+  await expect(page).toHaveURL(/\/sessions\?group=session_group$/);
   await expect(page.getByRole("button", { name: /^No group/ })).toBeVisible();
 });
 
@@ -1790,7 +1797,7 @@ test("the last session's options menu lies on top at the end of the list, groupe
 
 test("at a desktop's width the sessions' rows stand beside the session open, each session at its own address, and on a phone each opens on a page of its own", async () => {
   await tab("Sessions").click();
-  await expect(page).toHaveURL(/\/sessions$/);
+  await expect(page).toHaveURL(/\/sessions\?group=session_group$/);
   const list = page.getByRole("region", { name: "Session list" });
   const pane = page.getByRole("region", { name: "Session", exact: true });
   const rowOf = (path: string) => list.locator(`a.session-lead[href^="/sessions/${path}"]`);
@@ -1809,7 +1816,7 @@ test("at a desktop's width the sessions' rows stand beside the session open, eac
   // marked current and focus on its heading; the rows stay as they were,
   // scrolling on their own while the session scrolls with the page.
   await builder.click();
-  await expect(page).toHaveURL(/\/sessions\/builder\/main$/);
+  await expect(page).toHaveURL(/\/sessions\/builder\/main\?group=session_group$/);
   await expect(heading).toContainText("builder/main");
   await expect(heading).toBeFocused();
   await expect(page).toHaveTitle(`builder/main · ${serverName}`);
@@ -1842,9 +1849,9 @@ test("at a desktop's width the sessions' rows stand beside the session open, eac
   await expect(list.getByRole("button", { name: "Agent deployer", exact: true })).toBeFocused();
   await page.keyboard.press("j");
   await expect(deployer).toBeFocused();
-  await expect(page).toHaveURL(/\/sessions\/builder\/main$/);
+  await expect(page).toHaveURL(/\/sessions\/builder\/main\?group=session_group$/);
   await page.keyboard.press("o");
-  await expect(page).toHaveURL(/\/sessions\/deployer\/main$/);
+  await expect(page).toHaveURL(/\/sessions\/deployer\/main\?group=session_group$/);
   await expect(heading).toContainText("deployer/main");
   await expect(deployer).toHaveAttribute("aria-current", "page");
   await expect(builder).not.toHaveAttribute("aria-current");
@@ -1853,17 +1860,17 @@ test("at a desktop's width the sessions' rows stand beside the session open, eac
   // the rows, landing on the row of the session left; u does the same from
   // a session.
   await page.goBack();
-  await expect(page).toHaveURL(/\/sessions\/builder\/main$/);
+  await expect(page).toHaveURL(/\/sessions\/builder\/main\?group=session_group$/);
   await expect(heading).toContainText("builder/main");
   await expect(heading).toBeFocused();
   await page.goBack();
-  await expect(page).toHaveURL(/\/sessions$/);
+  await expect(page).toHaveURL(/\/sessions\?group=session_group$/);
   await expect(builder).toBeFocused();
   await expect(pane.locator(".empty")).toBeVisible();
   await page.goForward();
   await expect(heading).toContainText("builder/main");
   await page.keyboard.press("u");
-  await expect(page).toHaveURL(/\/sessions$/);
+  await expect(page).toHaveURL(/\/sessions\?group=session_group$/);
   await expect(builder).toBeFocused();
 
   // The arrangement goes with each session's address, and Back keeps it as
@@ -1885,7 +1892,7 @@ test("at a desktop's width the sessions' rows stand beside the session open, eac
   await expect(builder).toHaveAttribute("aria-current", "page");
   await group.selectOption("session_group");
   await list.getByRole("combobox", { name: "Sort" }).selectOption("manual");
-  await expect(page).toHaveURL(/\/sessions\/builder\/main$/);
+  await expect(page).toHaveURL(/\/sessions\/builder\/main\?group=session_group$/);
 
   // The rows' head fits its pane on one row, and nothing scrolls sideways,
   // down to the narrowest width side by side.
@@ -1909,19 +1916,19 @@ test("at a desktop's width the sessions' rows stand beside the session open, eac
     .getByRole("region", { name: "Session actions" })
     .getByRole("link", { name: "Back to sessions" })
     .click();
-  await expect(page).toHaveURL(/\/sessions$/);
+  await expect(page).toHaveURL(/\/sessions\?group=session_group$/);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Sessions");
   for (const width of [390, 320]) {
     await resize(page, { width, height: 844 });
     expect(await scrollsSideways()).toBe(false);
   }
   await page.locator('a.session-lead[href^="/sessions/deployer/main"]').click();
-  await expect(page).toHaveURL(/\/sessions\/deployer\/main$/);
+  await expect(page).toHaveURL(/\/sessions\/deployer\/main\?group=session_group$/);
   await expect(page.getByRole("heading", { level: 1 })).toContainText("deployer/main");
   await expect(page.getByRole("button", { name: /^Agent / })).toHaveCount(0);
   expect(await scrollsSideways()).toBe(false);
   await page.goBack();
-  await expect(page).toHaveURL(/\/sessions$/);
+  await expect(page).toHaveURL(/\/sessions\?group=session_group$/);
   if (sideBySide !== null) {
     await resize(page, sideBySide);
   }
@@ -1958,7 +1965,7 @@ test("a registration waits above the agents, its page saying what it proposes, i
     .locator("xpath=ancestor::li[1]")
     .getByRole("link", { name: new RegExp(`^Registration ${againCode}`) })
     .click();
-  await expect(page).toHaveURL(/\/registrations\/\d+$/);
+  await expect(page).toHaveURL(/\/registrations\/\d+\?group=session_group$/);
   // Its row's chip, in the warning's tone, says it would be approved onto a
   // session there is, which its page offers as a button of its own.
   const rowOfCode = (each: string) =>
@@ -1972,7 +1979,7 @@ test("a registration waits above the agents, its page saying what it proposes, i
 
   // Its page beside the rows: the code, and its approval.
   await waitingRow.click();
-  await expect(page).toHaveURL(/\/registrations\/\d+$/);
+  await expect(page).toHaveURL(/\/registrations\/\d+\?group=session_group$/);
   await expect(waitingRow).toHaveAttribute("aria-current", "page");
   // At every width, as the pane names itself only side by side.
   const card = page.getByRole("article", { name: `Registration ${code}` });
@@ -2019,7 +2026,7 @@ test("a registration waits above the agents, its page saying what it proposes, i
 
   // Going back to the rows lands on the row of the registration left.
   await page.keyboard.press("u");
-  await expect(page).toHaveURL(/\/sessions$/);
+  await expect(page).toHaveURL(/\/sessions\?group=session_group$/);
   await expect(waitingRow).toBeFocused();
 
   // Rejecting returns to the rows, the request gone.
@@ -2028,7 +2035,7 @@ test("a registration waits above the agents, its page saying what it proposes, i
     const shown = pane.getByRole("article", { name: `Registration ${rejected}` });
     await shown.getByRole("button", { name: "Reject" }).click();
     await shown.getByRole("button", { name: "Reject registration" }).click();
-    await expect(page).toHaveURL(/\/sessions$/);
+    await expect(page).toHaveURL(/\/sessions\?group=session_group$/);
   }
   await expect(list.getByRole("heading", { name: "Waiting for approval" })).toHaveCount(0);
   await expect(pane.locator(".empty")).toBeVisible();
