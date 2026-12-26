@@ -1,6 +1,7 @@
 import {
   messageSendInput,
   formatTimestamp,
+  generalApiAddedIn,
   sessionLogQuery,
   sessionsQuery,
   sessionThreadsQuery,
@@ -17,7 +18,8 @@ import { type Agent, Fixture, unusedThreadId } from "./test-fixture.ts";
 import { waitForThreads } from "./wait.ts";
 
 // What a session's writes to its threads do to its status: the state and
-// note a write reports, and working inferred from a write while idle.
+// note a write reports, working inferred from a write while idle, and the state
+// a stopped session's message must give.
 
 let fixture: Fixture;
 let agent: Agent;
@@ -63,13 +65,16 @@ function status() {
 
 // Each write a session makes to one of its threads, on thread 1, which the
 // operator has written to so there is something to read.
-const writes: [string, () => unknown][] = [
+const messages: [string, () => unknown][] = [
   ["starting a thread", () => fixture.createThread(agent)],
   ["sending a message", () => fixture.write(agent.identity, target(), { text: "More." })],
+];
+const marks: [string, () => unknown][] = [
   ["marking read", () => markRead(fixture.store, agent.identity, target(), { through: 2 })],
   ["marking unread", () => markUnread(fixture.store, agent.identity, target(), { from: 2 })],
   ["archiving", () => archiveThread(fixture.store, agent.identity, target(), { through: 2 })],
 ];
+const writes = [...messages, ...marks];
 
 describe("a write while idle", () => {
   beforeEach(() => {
@@ -142,16 +147,60 @@ describe("a write while idle", () => {
   });
 });
 
-describe("a write in any other state", () => {
-  it.each(writes)("leaves a stopped session stopped on %s", (_, write) => {
+describe("a write while stopped", () => {
+  beforeEach(() => {
     fixture.createThread(agent);
     fixture.write(fixture.operator, target(), { text: "Over to you." });
     report({ state: "stopped", outcome: "completed" });
+  });
+
+  const threads = () => fixture.db.prepare("SELECT id, last_seq FROM threads ORDER BY id").all();
+
+  it.each(messages)("is refused without a state on %s, writing nothing", (_, write) => {
+    const before = threads();
+    expect(failure(write)).toEqual({ code: "invalid_input", field: "state" });
+    expect(threads()).toEqual(before);
+    expect(logged()).toHaveLength(1);
+  });
+
+  it("is refused on a message with a note alone", () => {
+    expect(
+      failure(() => fixture.write(agent.identity, target(), { text: "On it.", note: "Back." })),
+    ).toEqual({ code: "invalid_input", field: "state" });
+  });
+
+  it.each([{ state: "working" }, { state: "idle" }, { state: "stopped", outcome: "withdrawn" }])(
+    "takes a message that gives %o",
+    (given) => {
+      fixture.write(agent.identity, target(), { text: "More.", ...given });
+      expect(status()).toMatchObject(given);
+    },
+  );
+
+  it.each(marks)("leaves it stopped on %s", (_, write) => {
     write();
     expect(status()).toMatchObject({ state: "stopped", outcome: "completed" });
     expect(logged()).toHaveLength(1);
   });
 
+  it("takes a message without a state from an older version, leaving it stopped", () => {
+    const generalApiVersion = generalApiAddedIn.resumeStated - 1;
+    const older = { ...agent.identity, origin: { ...agent.identity.origin, generalApiVersion } };
+    fixture.write(older, target(), { text: "More.", note: "One thing left." });
+    expect(status()).toMatchObject({
+      state: "stopped",
+      outcome: "completed",
+      note: "One thing left.",
+    });
+  });
+
+  it("changes nothing for the operator, whose messages say nothing of the state", () => {
+    fixture.write(fixture.operator, target(), { text: "Are you there?" });
+    expect(logged()).toHaveLength(1);
+  });
+});
+
+describe("a write in any other state", () => {
   it("logs nothing for a session that is working or never reported", () => {
     fixture.createThread(agent);
     fixture.write(agent.identity, target(), { text: "More." });
@@ -215,10 +264,6 @@ describe("a write that reports the status", () => {
     fixture.write(agent.identity, target(), { text: "Still waiting.", state: "idle", note: "CI." });
     expect(logged()).toHaveLength(2);
     expect(status()).toMatchObject({ state: "idle", note: "CI." });
-    // A note beside a stopped session's write keeps it stopped.
-    report({ state: "stopped", outcome: "stalled" });
-    fixture.write(agent.identity, target(), { text: "Stuck.", note: "No access." });
-    expect(status()).toMatchObject({ state: "stopped", outcome: "stalled", note: "No access." });
   });
 
   it("applies neither the message nor the status when the write fails", () => {
@@ -278,6 +323,17 @@ describe("a write that reports the status", () => {
         ),
     ],
   ];
+
+  it.each(reporting)(
+    "answers a repeated %s as before once the session has stopped since",
+    (_, write) => {
+      report({ state: "working" });
+      fixture.createThread(agent);
+      const first = write("send-1", {});
+      report({ state: "stopped", outcome: "completed" });
+      expect(write("send-1", {})).toEqual(first);
+    },
+  );
 
   it.each(reporting)(
     "applies its status once on %s, however often the write is repeated",

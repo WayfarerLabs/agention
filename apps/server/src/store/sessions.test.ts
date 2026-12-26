@@ -305,7 +305,7 @@ describe("a stopped session", () => {
     expect(thread().presence).not.toHaveProperty("outcome");
     report({ state: "stopped", outcome: "stalled" });
     expect(thread().stranded).toBe(true);
-    fixture.write(agent.identity, target(), { text: "Read it." });
+    markRead(fixture.store, agent.identity, target(), { through: 2 });
     expect(thread().stranded).toBe(false);
   });
 

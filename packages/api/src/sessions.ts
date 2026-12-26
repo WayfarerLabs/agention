@@ -127,7 +127,8 @@ export type SessionUpdateInput = z.infer<typeof sessionUpdateInput>;
 // state, with the outcome beside stopped, and a note, applied as an update
 // with them would be, with the write and only if it lands. A write that
 // reports none of them marks an idle session working, since a session that
-// writes is doing something; a stopped one stays stopped. The schemas that
+// writes is doing something; a stopped session's message must give a state,
+// and its marks leave it stopped. The schemas that
 // take these fields add outcomeGoesWithStopped.
 export const writeStatusFields = {
   state: workState
@@ -135,7 +136,8 @@ export const writeStatusFields = {
     .describe(
       "Your session's state from this write on, as session_update reports it, such as idle " +
         "on the last message before you wait. A write that reports no status at all marks an " +
-        "idle session working and leaves any other state as it was.",
+        "idle session working. While your session is stopped, a message or a new thread must give " +
+        "it (new in version 15 of the general API).",
     ),
   outcome: workOutcome.optional(),
   note: sessionNote.optional(),

@@ -146,10 +146,11 @@ the minute that may take to show, or never seen, is quiet: it has stopped, or is
 thread is **stranded** when its agent has not read your latest messages and its session is quiet,
 stopped or without an active credential. A session that reports it stopped says how, as
 **completed**, **withdrawn** (you called it off) or **stalled** (it cannot go on), and stays stopped
-until it reports working or idle. An idle session that writes to its threads without reporting a
-state or note, by a message, a new thread, or marking one read, unread or archived, is working from
-then on: the server marks it so itself and logs that it did, with no note. Checking for your answers
-changes nothing, and neither does anything you write.
+until it reports working or idle. While it is stopped, Agention refuses a message or a new thread
+from it that does not say its state, so an agent started again says so. An idle session that writes
+to its threads without reporting a state or note, by a message, a new thread, or marking one read,
+unread or archived, is working from then on: the server marks it so itself and logs that it did,
+with no note. Checking for your answers changes nothing, and neither does anything you write.
 
 The data directory and the database must be private to the user running Agention, under the rule in
 [SECURITY.md](../SECURITY.md#private-files). `agention serve` creates a missing data directory, and

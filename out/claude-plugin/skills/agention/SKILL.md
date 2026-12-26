@@ -134,7 +134,8 @@ open.
    unacknowledged, or when the operator tells you to. End any wait still running first. Give its
    outcome, on your last message or with `session_update`: `completed` when the work is done,
    `withdrawn` when the operator called it off, `stalled` when you cannot go on. When something
-   starts you again, such as the operator at your terminal or in Agention, report `working` first.
+   starts you again, such as the operator at your terminal or in Agention, report `working` first:
+   while you are `stopped`, a message or a new thread that gives no `state` is refused.
 
 **Keep your status current** with `session_update`, or on a message you send at the time, with a
 `note` on what just happened, at each checkpoint of your work: when you open a pull request or mark

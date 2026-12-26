@@ -793,11 +793,19 @@ takes it exactly as an update would, so every change the server infers is marked
 else is inferred:
 
 - reads and waits change nothing, since an idle session checks for answers by design;
-- a stopped session stays stopped, since one that writes was started again and says so itself;
+- a stopped session stays stopped, since only it can say why it writes;
 - a session that never reported stays without a status;
 - the operator's writes, whose mounts take no status, change nothing.
 
 No other call changes the status.
+
+A message, a new thread's first included, that gives no state while the session is stopped is
+refused as `invalid_input` on `state`, before anything is written (`checkMessageStatus` in
+`apps/server/src/store/sessions.ts`). The session was started again, or has one more thing to say
+before it stops, and it says which by sending the message again with a state, so one at work again
+does not go on showing the operator's threads as stranded. A read or unread mark and archiving are
+not refused, since a session may tidy its threads as it stops, nor is a message stating a version of
+the general API before 15, which leaves the session stopped.
 
 Each update merges into the current status:
 
@@ -1708,7 +1716,7 @@ policy answers `insufficient_scope` ([Refusing a call](#refusing-a-call), ADR 00
 query parameters, unknown JSON body fields at any depth, and bodies on operations that take none
 answer `invalid_input` ([ADR 0028](adrs/0028-refuse-unknown-general-api-inputs.md)).
 
-The general API speaks `generalApi` in `packages/api`, version 14, and serves versions 10 to 13 too,
+The general API speaks `generalApi` in `packages/api`, version 15, and serves versions 10 to 14 too,
 10 the oldest.
 
 - **Answers.** Every answer on the general API, the refusals of the checks before it and `not_found`
@@ -1757,7 +1765,8 @@ The general API speaks `generalApi` in `packages/api`, version 14, and serves ve
   key the wait across sessions; and has a message without `read_through` raise its writer's mark
   only for the asks it answers, and one stating its `seen_through` as `read_through` raise it
   through itself. It also added the error's `registration`, which a refusal leaves out for an
-  earlier version.
+  earlier version. Version 15 refuses a stopped session's message that gives no state, which the
+  store takes from an earlier version, leaving the session stopped.
 - **Refusals.** A request stating a version above the server's or below its oldest is refused as
   `unsupported_version`, status 400, before its body is read or the call's own authentication,
   naming the versions the server serves, never its release. Before refusing, the server reads only

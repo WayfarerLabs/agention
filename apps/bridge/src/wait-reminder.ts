@@ -22,8 +22,7 @@ export function waitReminder(command: string): string {
 
 // writeNeedsWait says whether a write or a status update leaves the agent
 // something to wait for: it reports idle, or asks, unless it also reports that
-// the session stopped. An earlier report of stopped says nothing of an ask
-// made since.
+// the session stopped.
 export function writeNeedsWait(
   input: WriteStatus & { asks?: readonly unknown[] | undefined },
 ): boolean {

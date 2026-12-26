@@ -14,7 +14,7 @@ This page says how to call it, from [the command line](#the-command-line-client)
 The general API is at your origin under `/api/`. The command line client does what this section says
 for you.
 
-- **Every request states the version** your program speaks, in the header `Agention-API: 14`, and
+- **Every request states the version** your program speaks, in the header `Agention-API: 15`, and
   every answer states the version the server speaks in the same header. A request stating none, or a
   version the server does not serve, is refused as `unsupported_version`, status 400, before the
   server reads its body or runs any operation, naming the versions it serves.
@@ -66,9 +66,10 @@ for you.
   sending a message, how far you have read (below). Version 14 added
   [deliveries](#waiting-and-acknowledging), which a key waits for in place of `GET /api/wait`, and
   has a message without `read_through` mark nothing read but the asks it answers; its refusal of an
-  agent's key that is not approved also says how the key's registration stands. A request stating an
-  older version that carries a field added since is refused as `invalid_input` rather than having it
-  ignored.
+  agent's key that is not approved also says how the key's registration stands. Version 15 refuses a
+  stopped agent session's message or new thread that gives no state, which changes nothing for a
+  key. A request stating an older version that carries a field added since is refused as
+  `invalid_input` rather than having it ignored.
 - **A message says how it was written.** Each message answers its `method`, `passkey` for one you
   typed in the web UI, `api_key` for one a program wrote with a key, and `signed_request` for an
   agent's, and leaves it out for one written before Agention recorded it. Its `authority`, for now,
@@ -196,7 +197,7 @@ A program of any language makes the same requests itself. For example, in bash, 
 ```bash
 origin=https://agention.example.com
 key="$(cat ~/.config/my-tool/agention-key)"
-auth() { printf 'Authorization: Bearer %s\nAgention-API: 14\n' "$key"; }
+auth() { printf 'Authorization: Bearer %s\nAgention-API: 15\n' "$key"; }
 curl -sS -H @<(auth) "$origin/api/sessions"
 curl -sS -H @<(auth) "$origin/api/deliveries?wait=25"
 ```
@@ -393,7 +394,7 @@ everything else stays as it was.
 
 | Operator API version 2                                                      | General API                                                                                                                                                                                          |
 | --------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `https://<origin>/api/operator/v2/<path>`                                   | `https://<origin>/api/<path>`, with `Agention-API: 14`                                                                                                                                               |
+| `https://<origin>/api/operator/v2/<path>`                                   | `https://<origin>/api/<path>`, with `Agention-API: 15`                                                                                                                                               |
 | `GET /api/operator`, the versions served                                    | the `Agention-API` header every answer states                                                                                                                                                        |
 | every operation but those below                                             | the same name, path, scope and body                                                                                                                                                                  |
 | an operation's `operationId` in the OpenAPI document, `operatorListThreads` | `apiListThreads`: the prefix is `api`                                                                                                                                                                |

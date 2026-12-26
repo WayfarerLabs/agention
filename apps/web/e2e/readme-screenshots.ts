@@ -92,6 +92,8 @@ test("the README's screenshots", async ({ browser, screenshotsServer: server }) 
   // The threads, the least pressing first, so the list shows the most
   // pressing on top.
   await thread(ops, "ops/nightly", {
+    state: "stopped",
+    outcome: "completed",
     title: "Nightly sweep: 3 updates merged, 1 held back",
     topic: "dependencies",
     text: "Merged three patch updates overnight, all green. I held back the `undici` major: it changes how timeouts behave, and that wants a human look.",
