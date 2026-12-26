@@ -33,11 +33,11 @@ export function ThreadsSection() {
         ))}
       </select>
       <p className="hint" id={`${id}-finish-hint`}>
-        Where you go once you finish a thread with Archive all, Mark unread from here, Archive
-        through here on its latest message, or a message you send with Move on checked: back to the
-        list you came from, or the thread that was just above it or just below it there. At the end
-        of the list that way, you go back to the list. Back to threads, Thread above, and Thread
-        below always go where they say. This browser keeps the choice.
+        Where you go once you finish a thread with Archive all, Snooze, Mark unread from here,
+        Archive through here on its latest message, or a message you send with Move on checked: back
+        to the list you came from, or the thread that was just above it or just below it there. At
+        the end of the list that way, you go back to the list. Back to threads, Thread above, and
+        Thread below always go where they say. This browser keeps the choice.
       </p>
     </>
   );

@@ -92,12 +92,12 @@ all** and **Unfold all**, set off at the row's right end, as described below for
 Holding the pointer over one names it, and **Search**, **Sort**, and **Group** each carry a dot
 while set to anything but their default. Where the list has room, as in a tablet's window or beside
 a thread on a wide screen, **Sort** and **Group** show their choice beside their icons, and with
-more room every button but **Saved views** shows its words. **Sort** and **Group** are pick lists,
-and here as everywhere in the web UI the lower corner of such a compact control says what kind it
-is: a small down caret marks a pick list, which opens its choices and changes nothing until you
-choose one; a small box marks a checkbox, hollow while it is off and filled, with the control tinted
-and outlined, while it is on; and a button, which acts when pressed or opens a dialog or a menu of
-things to do, has nothing there.
+more room every button but **Saved views**, **Fold all**, and **Unfold all** shows its words.
+**Sort** and **Group** are pick lists, and here as everywhere in the web UI the lower corner of such
+a compact control says what kind it is: a small down caret marks a pick list, which opens its
+choices and changes nothing until you choose one; a small box marks a checkbox, hollow while it is
+off and filled, with the control tinted and outlined, while it is on; and a button, which acts when
+pressed or opens a dialog or a menu of things to do, has nothing there.
 
 `Esc` on any of the head's controls, other than the open search field, puts focus back on the list,
 and so does choosing an order in **Sort** or a grouping in **Group**, once the list it chose shows:
@@ -393,19 +393,19 @@ at the very top of the list, what arrives shows there.
 
 **A thread** reads like an email. Its head starts with its heading, which leads with the thread's
 number, as a row's does, and shows the archive box beside it while the thread is archived for you;
-the browser's tab names it the same way, such as **#123 Release checklist**. Under it, its agent,
-session and topic say where the thread is, and each opens the list narrowed to it alone, with no
-other filter on, showing everything there in the order and grouping you left the list in. A small
-arrow just after the session opens the session's own page in the sessions view, and **Back** returns
-to the thread. Beneath, a Settled thread shows the **Settled** flag its row shows, with by whom, you
-or its session, and when, as [Settling a thread](#settling-a-thread) describes; then, muted, a
-thread whose asks were answered or withdrawn says so, as its row does, and a stranded thread says
-why its session has not read your latest messages: it stopped, and how, or its agent was last seen
-when, or never; a session with no active credential says so in a notice under the head, its name
-opening the session's page. **Threads** stays marked in the navigation. The head holds **Jump to
-unread** while anything is unread or an ask is open to you. The messages open on the newest ones, or
-on the first one you had not read after those you archived when that comes before them, and show
-earlier and later ones when you ask.
+the browser's tab names it the same way, followed by the server's name. Under it, its agent, session
+and topic say where the thread is, and each opens the list narrowed to it alone, with no other
+filter on, showing everything there in the order and grouping you left the list in. A small arrow
+just after the session opens the session's own page in the sessions view, and **Back** returns to
+the thread. Beneath, a Settled thread shows the **Settled** flag its row shows, with by whom, you or
+its session, and when, as [Settling a thread](#settling-a-thread) describes; then, muted, a thread
+whose asks were answered or withdrawn says so, as its row does, and a stranded thread says why its
+session has not read your latest messages: it stopped, and how, or its agent was last seen when, or
+never; a session with no active credential says so in a notice under the head, its name opening the
+session's page. **Threads** stays marked in the navigation. The head holds **Jump to unread** while
+anything is unread or an ask is open to you. The messages open on the newest ones, or on the first
+one you had not read after those you archived when that comes before them, and show earlier and
+later ones when you ask.
 
 Every thread has a number of its own, counted across all your sessions in the order threads begin,
 and each message a number within its thread, so a message is named by both: message 4 of thread
@@ -529,18 +529,20 @@ first release more than 30 days after the one that numbered them.
   the browser can speak; and, on every message, **Copy address**, which copies the whole address
   that opens the thread at the message, such as `https://agention.example/t/123.4`, and says so, or
   shows the address to copy by hand where the browser refuses the clipboard. A replaced message
-  offers them too, once you open it. Escape, a tap elsewhere, or moving on to another control closes
-  them. **Mark unread from here** makes the agent's messages from that one on unread again, and
-  finishes the thread; it never marks read what you have not read. **Archive through here** archives
-  that message and every earlier one, and your own replies right after it, which fold away while the
-  page stays; on the latest message it archives all of the thread, as **Archive all** does, and
-  finishes it. It waits, naming the ask to answer or decline first, while an ask open to you sits in
-  that message or an earlier one. **Read aloud** speaks the message on your device, in the browser's
-  own voice for the page's language: its text and details, a code block or a diagram named rather
-  than read, then its asks with their suggested answers, and its answers. It reads **Stop** while it
-  speaks; reading another message aloud, starting a recording or leaving the thread stops it too. A
-  device that cannot speak, such as one without voices installed, says so under the message, and
-  **Read aloud** is offered again. Nothing is read aloud unless you ask.
+  offers **Read aloud** and **Copy address** too, once you open it. Escape, a tap elsewhere, or
+  moving on to another control closes them. **Mark unread from here** makes the agent's messages
+  from that one on unread again, and finishes the thread; it never marks read what you have not
+  read. **Archive through here** archives that message and every earlier one, and your own replies
+  right after it, which fold away while the page stays; on the latest message it archives all of the
+  thread, as **Archive all** does, and finishes it. It waits, naming the ask to answer or decline
+  first, while an ask open to you sits in that message or an earlier one. **Read aloud** speaks the
+  message in the browser's own voice for the page's language, which some browsers get from a service
+  of their maker's ([SECURITY.md](../SECURITY.md#voice)). It reads its text and details, a code
+  block or a diagram named rather than read, then its asks with their suggested answers, and its
+  answers. The option reads **Stop** while it speaks; reading another message aloud, starting a
+  recording or leaving the thread stops it too. A device that cannot speak, such as one without
+  voices installed, says so under the message, and **Read aloud** is offered again. Nothing is read
+  aloud unless you ask.
 
 ### Messages, files, and links
 
@@ -711,23 +713,24 @@ of how many, and why when it fails. The page stays usable while it works.
   and it leaves you where you are, whatever **After sending** says, never moving on or archiving.
   The strip then says for a moment what it sent, and focus moves to the card of the first ask it
   answered. While the strip shows, `Ctrl+Enter` or `Cmd+Enter` in a card's field sends as its
-  **Send** does, and `a` moves focus to its **Send**, since it comes after the composer for `Tab`.
-  **Edit message** opens the composer's boxes in a sheet over the page, holding the same draft: the
-  line naming each answer, the message box, **Details**, the files, the pull requests and branches,
-  and **Settle the thread**, with **Attach**, the git control, and, while voice is on, **Dictate**
-  at its foot. Its **Send** sends as the strip's does, staying and reading only as far as you had
-  read even once you remove every answer in it, and closing it, by **Close** or `Esc`, keeps what
-  you wrote, which the composer then shows; **Edit message** waits while a message is on its way.
-  What answers a send from the strip shows there: why it failed, or that messages arrived first,
-  with the offer to show them, as [While you write](#while-you-write) describes; a send from the
-  sheet refused for them closes the sheet, moving you to the offer, and one refused for an answer's
-  own words, as when dictation took them past their limit, closes it, moving you to that answer's
-  field on its card, which says why. A send that lands after you moved on to another thread changes
-  nothing there. Messages that were already there when you started writing, past those the page had
-  loaded, refuse none of these sends, only ones that arrived since. The strip goes once nothing
-  waits, and gives way to the composer's own **Send** once that is on screen, which reads the whole
-  thread and follows **After sending**. It holds one row down to the narrowest phone, and while you
-  type in a card's field it waits just above a phone's keyboard, as the **Send** row does.
+  **Send** does, and `a` moves focus to its **Send**, or to **Edit message** while **Send** waits,
+  since the strip comes after the composer for `Tab`. **Edit message** opens the composer's boxes in
+  a sheet over the page, holding the same draft: the line naming each answer, the message box,
+  **Details**, the files, the pull requests and branches, and **Settle the thread**, with
+  **Attach**, the git control, and, while voice is on, **Dictate** at its foot. Its **Send** sends
+  as the strip's does, staying and reading only as far as you had read even once you remove every
+  answer in it, and closing it, by **Close** or `Esc`, keeps what you wrote, which the composer then
+  shows; **Edit message** waits while a message is on its way. What answers a send from the strip
+  shows there: why it failed, or that messages arrived first, with the offer to show them, as
+  [While you write](#while-you-write) describes; a send from the sheet refused for them closes the
+  sheet, moving you to the offer, and one refused for an answer's own words, as when dictation took
+  them past their limit, closes it, moving you to that answer's field on its card, which says why. A
+  send that lands after you moved on to another thread changes nothing there. Messages that were
+  already there when you started writing, past those the page had loaded, refuse none of these
+  sends, only ones that arrived since. The strip goes once nothing waits, and gives way to the
+  composer's own **Send** once that is on screen, which reads the whole thread and follows **After
+  sending**. It holds one row down to the narrowest phone, and while you type in a card's field it
+  waits just above a phone's keyboard, as the **Send** row does.
 - **Settle the thread**, a checkbox under the boxes, makes the message settle the thread, as
   [Settling a thread](#settling-a-thread) describes. It needs text in the message box, saying why,
   and **Send** waits until there is some. When an ask is still open, the server refuses the message,
@@ -757,11 +760,12 @@ of how many, and why when it fails. The page stays usable while it works.
   hold meet as from two devices, below. A draft larger than the server holds, 1 MiB, stays on this
   device only, and the composer says so.
 - When the draft changed on another device or tab since this page last saved it, the page keeps your
-  words, says the draft changed elsewhere, or was sent or discarded there, and offers **Load it**,
-  which takes the other draft, or empties the composer when it ended, and **Keep mine**, which saves
-  yours over it. Until you choose, the page saves nothing, and this device keeps your words. A page
-  holding nothing of its own simply loads a draft started elsewhere, saying so, and one whose words
-  were all saved empties once the draft is sent or discarded elsewhere.
+  words, says the draft changed elsewhere, or was sent or discarded there, and offers a choice.
+  **Load it** takes the other draft; once that draft was sent or discarded, **Drop mine** takes its
+  place and empties the composer. **Keep mine** saves yours over it. Until you choose, the page
+  saves nothing, and this device keeps your words. A page holding nothing of its own simply loads a
+  draft started elsewhere, saying so, and one whose words were all saved empties once the draft is
+  sent or discarded elsewhere.
 - **Discard draft**, under the boxes while they hold anything and no recording is there, asks once,
   then empties the composer, ends the draft on the server, and removes the files only it held;
   anything you write while that is on its way stays as your draft, and **Send** waits until it is
@@ -774,7 +778,8 @@ of how many, and why when it fails. The page stays usable while it works.
   refused, so pressing **Send** again sends them once. A message still being prepared as you leave
   the thread, before it went, is not sent, and its words stay as your draft. Leaving the thread
   keeps the files a draft holds. An attached file the server has since let expire shows as expired,
-  offering **Remove** alone, and sending waits until you remove it.
+  and sending waits until you **Remove** it or, while the page still holds the file, **Upload
+  again**.
 - Drafts kept in this browser before the server kept them move to the server once you are signed in.
   Where the server has a different draft for the thread, or one that has since ended, the page
   offers the choice as above rather than saving over it. Signing out here, or removing the passkey
@@ -1071,22 +1076,23 @@ on choosing a session.
   by **Group** or **Agent**. **Sort** puts every level in order: **Alphabetic** by name;
   **Registration time** by when each session was first approved, a group or an agent by its earliest
   session; or **Manual**, offered only grouped by **Group**, which keeps your groups in your order
-  and their agents and sessions in name order. The checkbox beside **Sort** reverses it, as on the
-  thread list, named for what turning it on gives, **Z to A** or **Oldest first**; **Manual** has no
-  direction, and **No group** comes last whichever way. Choosing another sort starts it in its own
-  direction, and grouping by **Agent** or **Session** while sorted **Manual** sorts **Alphabetic**.
-  In **Manual**, each group's head ends in **Move up** and **Move down**, and, with a mouse, a
-  handle to drag it onto another group's head and put it in that one's place, which changes your
-  groups' order everywhere, as [Groups and tags](#groups-and-tags) does in Settings. While a move is
-  under way, the groups take no other; one another browser made stale is refused, and the groups
-  show as they are. Grouped by **Group** or **Agent**, **Fold all** and **Unfold all** at the right
-  end of its head fold or unfold every group and agent at once, those that arrive afterwards
-  included, and fit the room the head leaves them as the thread list's do: as one button where it
-  has room for only one, **Fold all** while any group or agent the arrangement shows is expanded,
-  and **Unfold all** once all are folded. Its head gives focus back to the rows as the thread list's
-  does: `Esc` on its controls, and a pick of **Sort** or **Group**, put focus on the session or
-  header that last had focus there. This browser keeps what it did with the folds, whichever way you
-  group. **Waiting for approval**, which holds what needs you now, keeps its own fold.
+  and their agents and sessions in name order. **Manual** is the default grouped by **Group**, and
+  **Alphabetic** otherwise. The checkbox beside **Sort** reverses it, as on the thread list, named
+  for what turning it on gives, **Z to A** or **Oldest first**; **Manual** has no direction, and
+  **No group** comes last whichever way. Choosing another sort starts it in its own direction, and
+  grouping by **Agent** or **Session** while sorted **Manual** sorts **Alphabetic**. In **Manual**,
+  each group's head ends in **Move up** and **Move down**, and, with a mouse, a handle to drag it
+  onto another group's head and put it in that one's place, which changes your groups' order
+  everywhere, as [Groups and tags](#groups-and-tags) does in Settings. While a move is under way,
+  the groups take no other; one another browser made stale is refused, and the groups show as they
+  are. Grouped by **Group** or **Agent**, **Fold all** and **Unfold all** at the right end of its
+  head fold or unfold every group and agent at once, those that arrive afterwards included, and fit
+  the room the head leaves them as the thread list's do: as one button where it has room for only
+  one, **Fold all** while any group or agent the arrangement shows is expanded, and **Unfold all**
+  once all are folded. Its head gives focus back to the rows as the thread list's does: `Esc` on its
+  controls, and a pick of **Sort** or **Group**, put focus on the session or header that last had
+  focus there. This browser keeps what it did with the folds, whichever way you group. **Waiting for
+  approval**, which holds what needs you now, keeps its own fold.
 
 ## Settings
 
@@ -1210,18 +1216,18 @@ which the sessions view and the thread list's **Group** filter follow; a new gro
   Escape clears what you typed, or, with nothing typed, closes the picker, as **Done** or a tap
   outside does, every choice already made.
 - **Settings**, under **Groups and tags** (`/settings/groups-and-tags`), lists your groups in your
-  order and your tags in name order, each list with a search box and **New**. Each shows as its chip
-  with what it holds, how many sessions a group holds or how many agents and sessions carry a tag,
-  which opens the thread list on those threads, and with **Rename**, its color and **Remove**.
-  Renaming keeps a group's sessions, and the thread list's filters and folds on it keep working; a
-  name another group or tag has is refused. Renaming a tag renames it everywhere it is carried.
-  Choosing a color applies it at once. **Remove** asks first, saying what it takes the group or tag
-  off: removing a group leaves its sessions in no group, and removing a tag takes it off everything
-  that carries it. A tag nothing carries stays until you remove it. Each group's **Move up** and
-  **Move down** buttons move it in the order, and with a mouse you can drag a group by its handle
-  onto another to put it in that one's place; while a search narrows the list, groups do not move.
-  When another browser changed the groups since the list loaded, the move is refused and the list
-  shows them as they are.
+  order and your tags in name order, each list with a search box and **New group** or **New tag**.
+  Each shows as its chip with what it holds, how many sessions a group holds or how many agents and
+  sessions carry a tag, which opens the thread list on those threads, and with **Rename**, its color
+  and **Remove**. Renaming keeps a group's sessions, and the thread list's filters and folds on it
+  keep working; a name another group or tag has is refused. Renaming a tag renames it everywhere it
+  is carried. Choosing a color applies it at once. **Remove** asks first, saying what it takes the
+  group or tag off: removing a group leaves its sessions in no group, and removing a tag takes it
+  off everything that carries it. A tag nothing carries stays until you remove it. Each group's
+  **Move up** and **Move down** buttons move it in the order, and with a mouse you can drag a group
+  by its handle onto another to put it in that one's place; while a search narrows the list, groups
+  do not move. When another browser changed the groups since the list loaded, the move is refused
+  and the list shows them as they are.
 
 ## Saved views
 
@@ -1307,7 +1313,7 @@ dialog. On a phone without a keyboard nothing changes. Press `?` anywhere to lis
 | A thread             | `I`                             | **Mark read**: reads the thread through the newest message shown                                                                                                                                                         |
 | A thread             | `U`                             | **Mark unread from here** on the message that has focus, or else on the first that was unread as you opened the thread, or else on the agent's latest loaded message, then where finishing a thread goes                 |
 | A thread             | `[` and `]`                     | **Thread above** and **Thread below**                                                                                                                                                                                    |
-| A thread             | `a`                             | Moves focus to the Send strip's **Send**, while it shows                                                                                                                                                                 |
+| A thread             | `a`                             | Moves focus to the Send strip's **Send**, or to **Edit message** while **Send** waits, while the strip shows                                                                                                             |
 | A thread             | `n`                             | **Jump to unread**, or **Jump to open ask**                                                                                                                                                                              |
 | A thread             | `1` to `9`                      | Chooses that suggested answer on the ask that has focus, or else the first open ask                                                                                                                                      |
 | The sessions         | `j` and `k`, or `Down` and `Up` | Moves to the next or previous header or row, a session's or a registration's, stopping at either end                                                                                                                     |

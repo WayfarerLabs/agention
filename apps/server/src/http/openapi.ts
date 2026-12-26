@@ -7,6 +7,7 @@ import {
   scopes,
   statusByErrorCode,
   unsatisfiableRangeStatus,
+  timedOutBodyStatus,
   unsizedBodyStatus,
 } from "@wayfarerlabs/agention-api";
 import { JsonSchemas } from "@wayfarerlabs/agention-api/json-schemas";
@@ -212,8 +213,9 @@ const statuses =
   Object.entries(statusByErrorCode)
     .map(([code, status]) => `${code} ${status}`)
     .join(", ") +
-  `; a body over the server's size limit is invalid_input with ${oversizedBodyStatus}, and ` +
-  `one sent without a Content-Length is invalid_input with ${unsizedBodyStatus}`;
+  `; a body over the server's size limit is invalid_input with ${oversizedBodyStatus}, ` +
+  `one sent without a Content-Length is invalid_input with ${unsizedBodyStatus}, and one that ` +
+  `stopped arriving or took too long is invalid_input with ${timedOutBodyStatus}`;
 
 // apiDocument builds the OpenAPI document. Each named schema is described
 // once, under components.schemas, and referenced wherever it appears.
