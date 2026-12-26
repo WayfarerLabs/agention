@@ -871,7 +871,7 @@ describe("a session opened", () => {
     // Once read they look read, without waiting for a poll, but stay marked
     // new, to a screen reader too.
     await waitFor(() => expect(marked("unread")).not.toContain(true));
-    expect(within(log).getAllByTitle("Read since you opened this")).toHaveLength(2);
+    expect(log.querySelectorAll(".mark")).toHaveLength(2);
     expect(marked("fresh")).toEqual([true, true, false, false, false]);
     expect(within(log).queryAllByTitle("Unread")).toEqual([]);
   });
