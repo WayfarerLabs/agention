@@ -22,6 +22,7 @@ import { findOperator, type VoiceEnvironment } from "../store/index.ts";
 import type { TranscriptionProvider } from "../transcription/provider.ts";
 import { Fixture } from "../store/test-fixture.ts";
 import { createApp, securityHeaderValues } from "./app.ts";
+import type { TrustedProxies } from "./client-address.ts";
 import { type ListenAddress, type Listening, listen } from "./listener.ts";
 import type { Services } from "./operations.ts";
 import type { Rates } from "./rates.ts";
@@ -109,6 +110,7 @@ export class Harness {
       // log's windows its options gave.
       auditSinks?: readonly SinkKind[];
       auditWindows?: GivenWindows;
+      trustedProxies?: TrustedProxies;
       // How many threads another session holds first (Fixture).
       otherThreads?: number;
     } = {},
@@ -127,6 +129,7 @@ export class Harness {
         ...(options.transcription === undefined ? {} : { transcription: options.transcription }),
         ...(options.auditSinks === undefined ? {} : { auditSinks: options.auditSinks }),
         ...(options.auditWindows === undefined ? {} : { auditWindows: options.auditWindows }),
+        ...(options.trustedProxies === undefined ? {} : { trustedProxies: options.trustedProxies }),
         store: this.fixture.store,
         origin,
         name: options.name ?? "Agention",

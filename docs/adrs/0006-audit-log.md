@@ -14,7 +14,8 @@ days. The OTLP sink "Pluggable sinks" leaves to follow is decided by
 [ADR 0021](0021-audit-otlp-sink-pauses-on-a-refusal.md), which supersedes in part "receives every
 event at least once, in order", for that sink alone: records an OTLP destination rejects in a
 partial success are final, and `agention audit skip-event` moves a sink past one event its
-destination refuses for good.
+destination refuses for good. Trusting a forwarded header, which "Consequences" leaves for a
+decision of its own, is decided by [ADR 0030](0030-trust-a-client-address-from-named-proxies.md).
 
 ## Context
 

@@ -227,14 +227,15 @@ operator wrote it (its author is the person).
 
 Listen address, TLS mode, and public origin are independent settings; the origin is always HTTPS;
 plain HTTP on a non-loopback address (anything but `127.0.0.0/8` or `::1`) is refused unless
-explicitly enabled; proxy mode trusts no forwarded or identity headers (ADR 0001 "Transport
-independence"; `docs/architecture.md` "Serving"). No authentication decision or rate limit keys on
-source address, and each unauthenticated endpoint class has its own budget, so registration cannot
-starve passkey sign-in, and failed agent authentication never slows an approved agent (the **No
-network identity** invariant in `SECURITY.md` "Security model"; `docs/architecture.md` "Rate
-budgets"). Every field, list, and page has a documented bound: the `packages/api` schemas are the
-bounds (`docs/architecture.md` "API contract"), with the body limits in `docs/architecture.md` "HTTP
-API".
+explicitly enabled; proxy mode trusts no forwarded or identity headers, but for the address the
+audit log records, read from `X-Forwarded-For` only when the peer is a proxy the operator named (ADR
+0030; ADR 0001 "Transport independence"; `docs/architecture.md` "Serving"). No authentication
+decision or rate limit keys on source address, and each unauthenticated endpoint class has its own
+budget, so registration cannot starve passkey sign-in, and failed agent authentication never slows
+an approved agent (the **No network identity** invariant in `SECURITY.md` "Security model";
+`docs/architecture.md` "Rate budgets"). Every field, list, and page has a documented bound: the
+`packages/api` schemas are the bounds (`docs/architecture.md` "API contract"), with the body limits
+in `docs/architecture.md` "HTTP API".
 
 ## A11. Registration and credential lifecycle
 

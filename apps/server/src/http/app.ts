@@ -15,6 +15,7 @@ import type { Store, VoiceEnvironment } from "../store/index.ts";
 import { openAiCompatible, type TranscriptionProvider } from "../transcription/provider.ts";
 import { agentApiRetired } from "./agent-api-retired.ts";
 import { serveApiDocs } from "./api-docs.ts";
+import { readClientAddress, TrustedProxies } from "./client-address.ts";
 import { diagramFramePath, serveDiagramFrame } from "./diagram-frame.ts";
 import { generalApi } from "./general-api.ts";
 import { requireGeneralApi, stateGeneralApiVersion } from "./general-api-version.ts";
@@ -105,6 +106,9 @@ export interface AppOptions {
   auditSinks?: readonly SinkKind[];
   // The audit log's windows agention serve's options gave; none unless given.
   auditWindows?: GivenWindows;
+  // The proxies whose X-Forwarded-For names the client the audit log records;
+  // none unless given.
+  trustedProxies?: TrustedProxies;
 }
 
 const notFoundBody: ErrorBody = { error: { code: "not_found", message: "not found" } };
@@ -135,8 +139,12 @@ export function createApp(options: AppOptions): Hono {
   // server from one an older server gave.
   app.use(stateGeneralApiVersion);
 
+  // Where the request came from, for the audit log alone (requestOrigin): no
+  // check, credential or rate budget reads it.
+  app.use(readClientAddress(options.trustedProxies ?? new TrustedProxies()));
+
   // The server answers only for its origin's host, so a page on another name
-  // that resolves to this server cannot reach it. No forwarded header is read.
+  // that resolves to this server cannot reach it. No forwarded host is read.
   app.use(async (c, next) => {
     if (c.req.header("host")?.toLowerCase() !== host) {
       throw new ApiError("invalid_input", `this server answers only for ${host}`);

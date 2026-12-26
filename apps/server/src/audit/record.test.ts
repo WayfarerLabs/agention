@@ -1,7 +1,7 @@
 import { hostname, userInfo } from "node:os";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { issuePasskeyLink } from "../auth/passkey-links.ts";
-import { boundedUserAgent, peerAddress } from "../http/origin.ts";
+import { boundedUserAgent } from "../http/origin.ts";
 import { createApiKey } from "../auth/api-keys.ts";
 import { createGroup, createStore } from "../store/index.ts";
 import { type Agent, Fixture, testOrigin } from "../store/test-fixture.ts";
@@ -290,14 +290,6 @@ describe("the schema", () => {
 });
 
 describe("a request's origin", () => {
-  it("keeps a usable peer address, an IPv4-mapped one as IPv4", () => {
-    expect(
-      ["::ffff:127.0.0.1", "127.0.0.1", "::1", "fe80::1%eth0", "not an address", undefined].map(
-        peerAddress,
-      ),
-    ).toEqual(["127.0.0.1", "127.0.0.1", "::1", "fe80::1%eth0", undefined, undefined]);
-  });
-
   it("cuts a user agent to 256 code units, never splitting a surrogate pair", () => {
     expect(boundedUserAgent("a".repeat(300))).toHaveLength(256);
     const paired = `${"a".repeat(255)}\u{1F600}`;

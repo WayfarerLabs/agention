@@ -40,8 +40,9 @@ export type ActorType = "person" | "session";
 // sign-in opened, an API key, or a request signed by a session's key.
 export type Method = "passkey" | "api_key" | "signed_request";
 
-// The request an identity's call arrived as: the peer's address when it is
-// known and usable, the user agent cut to 256 code units, the method, the
+// The request an identity's call arrived as: the client's address, the
+// connection's peer unless a trusted proxy named another, when it is known
+// and usable, the user agent cut to 256 code units, the method, the
 // routed path and the route's pattern, the mount, which the audit log names
 // as the API's service, the server's own origin, which a sign-in's event
 // names as the service signed in to, and the general API version a request
