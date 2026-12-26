@@ -76,12 +76,25 @@ describe("routes", () => {
     ["//evil.example/", "/"],
     ["https://evil.example/", "/"],
     ["/\\evil.example", "/"],
+    ["/\\", "/"],
+    ["//evil.example/../../t/3", "/t/3"],
+    ["@evil.example/t/3", "/"],
     ["/sign-in", "/"],
     ["/nowhere", "/"],
     [null, "/"],
   ])("return after sign-in to %s as %s", (next, expected) => {
     expect(safeReturnPath(next)).toBe(expected);
   });
+
+  it.each(["//elsewhere/sessions", "//"])(
+    "show no page at %s, leaving it as it is",
+    async (path) => {
+      api.on("GET", "/session", { body: signedIn });
+      renderAt(window.location.origin + path);
+      expect(await screen.findByRole("heading", { name: "Not found" })).toBeTruthy();
+      expect(window.location.pathname + window.location.search).toBe(path);
+    },
+  );
 });
 
 describe("signing in", () => {

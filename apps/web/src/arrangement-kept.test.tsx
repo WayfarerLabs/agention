@@ -7,7 +7,6 @@ import {
   listHref,
   listViewOf,
   navigate,
-  settleEntry,
 } from "./router.tsx";
 import { FakeApi, renderAt, sessionSummary, settle } from "./test-support.tsx";
 import { keepSessionsView, sessionsQuery, sessionsViewOf } from "./views/sessions/arrangement.ts";
@@ -52,12 +51,6 @@ describe("the thread list's arrangement kept", () => {
     window.history.replaceState(null, "", "/t/47");
     expect(listHref(currentListView())).toBe("/?group=agent");
   });
-});
-
-it("leaves an address that is no page of its own as it is", () => {
-  window.history.replaceState(null, "", `${window.location.origin}//elsewhere/sessions`);
-  settleEntry();
-  expect(window.location.pathname + window.location.search).toBe("//elsewhere/sessions");
 });
 
 it("keeps the sessions' arrangement apart, telling the defaults chosen from nothing chosen", () => {
