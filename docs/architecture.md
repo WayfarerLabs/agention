@@ -3144,13 +3144,14 @@ method, by which it marks a message the operator's program wrote with an API key
 ### The thread list
 
 The thread list's page address is the API's own list query without its page, read part by part with
-the API's schemas (`listViewOf` in `src/router.tsx`). It always names how the list is arranged, the
-order at least (`listHref`); one that names neither order, direction, nor grouping leaves that
-unspecified, and the page fills it in from the arrangement this browser keeps as it goes there
-(`settled`), as it does for the sessions' addresses and for the list a thread returns to. The web UI
-and the server share one rule, from `packages/api`, for the filters on open asks and the status they
-keep. [The thread list](web-ui.md#the-thread-list) describes its head, filters, rows, selection and
-bar, which the files of `src/views/list/` implement.
+the API's schemas (`listViewOf` in `src/router.tsx`). It always names how the list is arranged, by
+the parts not at their default or, with none, by the order (`listHref`); one that names neither
+order, direction, nor grouping leaves that unspecified, and the page fills it in from the
+arrangement this browser keeps as it goes there (`settled`), as it does for the sessions' addresses
+and for the list a thread returns to. The web UI and the server share one rule, from `packages/api`,
+for the filters on open asks and the status they keep. [The thread list](web-ui.md#the-thread-list)
+describes its head, filters, rows, selection and bar, which the files of `src/views/list/`
+implement.
 
 - **Grouped loading.** A grouped list's own request (`ListBody` in `src/views/ThreadList.tsx`) asks
   for a page of one thread, which it does not show, for the roll-ups, the total, and `as_of`; the

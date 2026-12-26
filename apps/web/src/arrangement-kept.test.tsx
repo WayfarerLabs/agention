@@ -55,9 +55,9 @@ describe("the thread list's arrangement kept", () => {
 });
 
 it("leaves an address that is no page of its own as it is", () => {
-  window.history.replaceState(null, "", `${window.location.origin}//elsewhere/page`);
+  window.history.replaceState(null, "", `${window.location.origin}//elsewhere/sessions`);
   settleEntry();
-  expect(window.location.pathname).toBe("//elsewhere/page");
+  expect(window.location.pathname + window.location.search).toBe("//elsewhere/sessions");
 });
 
 it("keeps the sessions' arrangement apart, telling the defaults chosen from nothing chosen", () => {
