@@ -578,9 +578,10 @@ The web UI has four views:
 - **Threads** lists every thread you have neither archived nor [snoozed](#snoozing-a-thread), the
   most pressing first: those with asks open to you lead, by priority, then by whether they block the
   agent's work. You can sort, group, filter and search it, by pull request and branch among the
-  filters, and select several threads to mark or archive together. The page's address keeps what you
-  chose, so a bookmark reopens it. On a desktop's screen the list stays beside the thread you open,
-  as wide as you drag it.
+  filters, and by what an ask wants of you, a decision, a review, a merge, or another action, and
+  select several threads to mark or archive together. The page's address keeps what you chose, so a
+  bookmark reopens it. On a desktop's screen the list stays beside the thread you open, as wide as
+  you drag it.
 - **A thread** reads like an email. Each ask is a card you answer on, by picking its suggested
   answers, writing your own words or declining. Answering in the middle of a long thread, a strip
   above the bar at the foot of the page sends your answers from where you are, as `Ctrl+Enter` in a
@@ -687,7 +688,7 @@ list keeps, that thread notifies your devices, once while it needs you, as
 [When a notification closes](#when-a-notification-closes) describes. Turn it on or off with
 **Notify** on the view's row in **Settings**, **Saved views**. Agention starts you with one view
 that notifies, **Blocking asks**: the threads with an open ask that blocks the agent's work. Change,
-stop or remove it like any other.
+stop or remove it like any other, or add your own, such as one of the asks to merge a pull request.
 
 - A view notifies by its filters; its order and grouping play no part. Renaming it keeps it
   notifying, and replacing its list changes what notifies from then on.

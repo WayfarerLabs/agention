@@ -163,6 +163,13 @@ describe("a write while stopped", () => {
     expect(logged()).toHaveLength(1);
   });
 
+  it("is refused as stale first when another message overtook it", () => {
+    expect(
+      failure(() => fixture.write(agent.identity, target(), { text: "Late.", seen_through: 1 }))
+        .code,
+    ).toBe("stale");
+  });
+
   it("is refused on a message with a note alone", () => {
     expect(
       failure(() => fixture.write(agent.identity, target(), { text: "On it.", note: "Back." })),

@@ -45,12 +45,14 @@ export const auditOperations = [
       listAuditSinks(store, identity, services.auditSinks),
     // Version 12 added each failure's class and status; the store leaves out
     // the OTLP sink, which it added too.
-    olderAnswer: {
-      added: 12,
-      answer: (list) => ({
-        sinks: list.sinks.map(({ error_class: _, error_status: __, ...sink }) => sink),
-      }),
-    },
+    olderAnswer: [
+      {
+        added: 12,
+        answer: (list) => ({
+          sinks: list.sinks.map(({ error_class: _, error_status: __, ...sink }) => sink),
+        }),
+      },
+    ],
   }),
   operation({
     name: "readAuditSettings",

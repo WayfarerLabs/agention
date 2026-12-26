@@ -51,7 +51,7 @@ export function snoozeThread(
   return db.transaction(() => {
     const now = store.clock();
     const thread = authorizeThread(db, identity, "snoozes:write", target.id, now);
-    checkSeenThrough(db, thread, input.seen_through);
+    checkSeenThrough(db, identity, thread, input.seen_through);
     const until = parseTimestamp(input.until);
     if (until <= now) {
       throw invalidInput("until", "must be in the future");

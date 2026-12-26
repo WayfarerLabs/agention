@@ -70,6 +70,9 @@ export const settledServerName = "Settled";
 // The name of the server the snooze tests start for themselves.
 export const snoozeServerName = "Snooze";
 
+// The name of the server the ask type tests start for themselves.
+export const askTypesServerName = "Ask types";
+
 // The name of the server the thread number tests start for themselves.
 export const threadNumbersServerName = "Thread numbers";
 
@@ -275,6 +278,7 @@ export const test = base.extend<
     notificationsServer: Agention;
     settledServer: Agention;
     snoozeServer: Agention;
+    askTypesServer: Agention;
     threadNumbersServer: Agention;
     bridgeVersionsServer: Agention;
     draftsServer: Agention;
@@ -307,6 +311,7 @@ export const test = base.extend<
   notificationsServer: [serving(notificationsServerName, ["--api-docs"]), { scope: "worker" }],
   settledServer: [serving(settledServerName), { scope: "worker" }],
   snoozeServer: [serving(snoozeServerName), { scope: "worker" }],
+  askTypesServer: [serving(askTypesServerName), { scope: "worker" }],
   threadNumbersServer: [serving(threadNumbersServerName), { scope: "worker" }],
   bridgeVersionsServer: [serving(bridgeVersionsServerName), { scope: "worker" }],
   draftsServer: [serving(draftsServerName), { scope: "worker" }],
@@ -405,26 +410,29 @@ export async function withinTheScreen(shown: Locator): Promise<void> {
 }
 
 // totalAtRight checks that how many threads the filters keep, followed by
-// how many are shown while that differs, shows at the right end of a row,
-// level with what else it holds, given anything.
-export async function totalAtRight(row: Locator, level?: Locator): Promise<void> {
+// how many are shown while that differs, shows at the right end of a row and,
+// given level, level with the row's header checkbox. It measures them all at
+// once, since the list's rows arriving replace the count it shows.
+export async function totalAtRight(row: Locator, level?: "level"): Promise<void> {
   const total = row.locator(".list-total");
   await base.expect(total).toBeVisible();
   await base.expect(total).not.toBeEmpty();
-  const [shown, around, beside] = await Promise.all([
-    row.locator(".list-total, .list-shown").last().boundingBox(),
-    row.boundingBox(),
-    level?.boundingBox(),
-  ]);
-  base
-    .expect(
-      Math.abs((shown?.x ?? 0) + (shown?.width ?? 0) - (around?.x ?? 0) - (around?.width ?? 0)),
-    )
-    .toBeLessThanOrEqual(1);
-  if (beside !== undefined) {
-    const middle = (shown?.y ?? 0) + (shown?.height ?? 0) / 2;
-    base.expect(middle).toBeGreaterThan(beside?.y ?? 0);
-    base.expect(middle).toBeLessThan((beside?.y ?? 0) + (beside?.height ?? 0));
+  const { shown, around, beside } = await row.evaluate((element) => {
+    const box = (found: Element | null | undefined) => {
+      const { top, right, bottom } = found?.getBoundingClientRect() ?? {};
+      return { top: top ?? NaN, right: right ?? NaN, bottom: bottom ?? NaN };
+    };
+    return {
+      shown: box([...element.querySelectorAll(".list-total, .list-shown")].at(-1)),
+      around: box(element),
+      beside: box(element.querySelector(".select-all")),
+    };
+  });
+  base.expect(Math.abs(shown.right - around.right)).toBeLessThanOrEqual(1);
+  if (level !== undefined) {
+    const middle = (shown.top + shown.bottom) / 2;
+    base.expect(middle).toBeGreaterThan(beside.top);
+    base.expect(middle).toBeLessThan(beside.bottom);
   }
 }
 

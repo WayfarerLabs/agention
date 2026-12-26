@@ -13,9 +13,10 @@ import type { RefusedVersions } from "./refused-versions.ts";
 // a version older than one that added a field leaves the field out, as the
 // operation declares (olderAnswer in operations.ts; CONTRIBUTING.md "The
 // general API"). An addition that is whole rows rather than a field, as test
-// threads are, the store leaves out instead: the request's version reaches it
-// on its identity's origin, and generalApiAddedIn names what each version
-// added.
+// threads are, or a field that many operations' answers or their refusals
+// carry, as an ask's type is, the store leaves out instead: the request's
+// version reaches it on its identity's origin, and generalApiAddedIn names
+// what each version added.
 
 // The variables the general API's routes read from its checks: the version
 // the request states, which requireGeneralApi has checked the server serves.

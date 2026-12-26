@@ -1,4 +1,5 @@
 import {
+  askType as askTypes,
   type Color,
   type GroupsAndTags,
   type impactFilter,
@@ -8,6 +9,7 @@ import {
 } from "@wayfarerlabs/agention-api";
 import { PathBadge, type PathKind, pathWord } from "../../components.tsx";
 import {
+  askTypeLabel,
   effortLabel,
   plain,
   plural,
@@ -130,6 +132,18 @@ export function chipsOf(view: ThreadsView, known?: GroupsAndTags): Chip[] {
       key: "status",
       label: plain(`Status: ${statusLabel[status].shown}`),
       remove: { status: undefined },
+    })),
+    ...chip(view.ask_type, (types) => ({
+      key: "ask_type",
+      // The types chosen, in the sheet's order, however the address orders
+      // them.
+      label: plain(
+        `Type: ${askTypes.options
+          .filter((type) => types.includes(type))
+          .map((type) => askTypeLabel[type])
+          .join(", ")}`,
+      ),
+      remove: { ask_type: undefined },
     })),
     ...chip(priority, (levels) => ({
       key: "priority",

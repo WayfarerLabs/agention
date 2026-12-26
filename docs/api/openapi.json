@@ -247,6 +247,22 @@
             }
           },
           {
+            "name": "ask_type",
+            "in": "query",
+            "required": false,
+            "description": "New in version 15 of the general API. Only threads holding an open ask of one of these types, each named once.",
+            "schema": {
+              "minItems": 1,
+              "maxItems": 4,
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/AskType"
+              }
+            },
+            "style": "form",
+            "explode": true
+          },
+          {
             "name": "priority",
             "in": "query",
             "required": false,
@@ -960,6 +976,22 @@
             }
           },
           {
+            "name": "ask_type",
+            "in": "query",
+            "required": false,
+            "description": "New in version 15 of the general API. Only threads holding an open ask of one of these types, each named once.",
+            "schema": {
+              "minItems": 1,
+              "maxItems": 4,
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/AskType"
+              }
+            },
+            "style": "form",
+            "explode": true
+          },
+          {
             "name": "priority",
             "in": "query",
             "required": false,
@@ -1288,6 +1320,44 @@
                         "only",
                         "hide"
                       ]
+                    },
+                    "ask_type": {
+                      "type": "object",
+                      "properties": {
+                        "any": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "decision": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "review": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "merge": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "action": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        }
+                      },
+                      "required": [
+                        "any",
+                        "decision",
+                        "review",
+                        "merge",
+                        "action"
+                      ],
+                      "description": "New in version 15 of the general API: how many threads each type of open ask keeps."
                     },
                     "priority": {
                       "type": "object",
@@ -1794,6 +1864,7 @@
                   "required": [
                     "status",
                     "settled",
+                    "ask_type",
                     "priority",
                     "impact",
                     "overdue",
@@ -1872,6 +1943,22 @@
             "schema": {
               "$ref": "#/components/schemas/ThreadStatus"
             }
+          },
+          {
+            "name": "ask_type",
+            "in": "query",
+            "required": false,
+            "description": "New in version 15 of the general API. Only threads holding an open ask of one of these types, each named once.",
+            "schema": {
+              "minItems": 1,
+              "maxItems": 4,
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/AskType"
+              }
+            },
+            "style": "form",
+            "explode": true
           },
           {
             "name": "priority",
@@ -5493,6 +5580,15 @@
                       "status": {
                         "$ref": "#/components/schemas/ThreadStatus",
                         "description": "Only threads of this status, which rolls up the asks on their live messages and those a live message withdraws: open while any is open; otherwise withdrawn when every one was withdrawn, and answered when there are any; none when there are none."
+                      },
+                      "ask_type": {
+                        "minItems": 1,
+                        "maxItems": 4,
+                        "type": "array",
+                        "items": {
+                          "$ref": "#/components/schemas/AskType"
+                        },
+                        "description": "New in version 15 of the general API. Only threads holding an open ask of one of these types, each named once."
                       },
                       "priority": {
                         "minItems": 1,
@@ -12000,6 +12096,9 @@
             "type": "boolean",
             "description": "Whether the audience may pick several suggested answers."
           },
+          "type": {
+            "$ref": "#/components/schemas/AskType"
+          },
           "impact": {
             "default": "none",
             "$ref": "#/components/schemas/Impact"
@@ -12060,6 +12159,9 @@
           },
           "multiple": {
             "type": "boolean"
+          },
+          "type": {
+            "$ref": "#/components/schemas/AskType"
           },
           "impact": {
             "$ref": "#/components/schemas/Impact"
@@ -12136,6 +12238,7 @@
           "question",
           "suggestions",
           "multiple",
+          "type",
           "impact",
           "priority",
           "open"
@@ -12157,6 +12260,9 @@
           "question": {
             "type": "string"
           },
+          "type": {
+            "$ref": "#/components/schemas/AskType"
+          },
           "impact": {
             "$ref": "#/components/schemas/Impact"
           },
@@ -12177,10 +12283,21 @@
           "number",
           "seq",
           "question",
+          "type",
           "impact",
           "priority",
           "overdue"
         ]
+      },
+      "AskType": {
+        "type": "string",
+        "enum": [
+          "decision",
+          "review",
+          "merge",
+          "action"
+        ],
+        "description": "What the ask wants the audience to do. decision, the default: choose, permit, or tell you something. review: read something and judge it. merge: merge a named pull request that you believe can be merged as it stands, needing no more reading from them. action: do anything else outside Agention that you cannot do. When two could fit, state what the ask needs most of them: a pull request they should read before merging is a review, whose question says that merging it is the way to say yes. New in version 15 of the general API."
       },
       "Author": {
         "oneOf": [
@@ -12829,6 +12946,15 @@
               "status": {
                 "$ref": "#/components/schemas/ThreadStatus",
                 "description": "Only threads of this status, which rolls up the asks on their live messages and those a live message withdraws: open while any is open; otherwise withdrawn when every one was withdrawn, and answered when there are any; none when there are none."
+              },
+              "ask_type": {
+                "minItems": 1,
+                "maxItems": 4,
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/AskType"
+                },
+                "description": "New in version 15 of the general API. Only threads holding an open ask of one of these types, each named once."
               },
               "priority": {
                 "minItems": 1,
@@ -13498,6 +13624,15 @@
           "status": {
             "$ref": "#/components/schemas/ThreadStatus",
             "description": "Only threads of this status, which rolls up the asks on their live messages and those a live message withdraws: open while any is open; otherwise withdrawn when every one was withdrawn, and answered when there are any; none when there are none."
+          },
+          "ask_type": {
+            "minItems": 1,
+            "maxItems": 4,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AskType"
+            },
+            "description": "New in version 15 of the general API. Only threads holding an open ask of one of these types, each named once."
           },
           "priority": {
             "minItems": 1,

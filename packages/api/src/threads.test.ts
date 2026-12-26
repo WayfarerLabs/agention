@@ -88,6 +88,7 @@ describe("threadCreateInput", () => {
       { asks: [{ question: "q", suggestions: [{ label: "a" }], multiple: true }] },
       "asks.0.suggestions",
     ],
+    ["an unknown type", { asks: [{ question: "q", type: "approval" }] }, "asks.0.type"],
     ["an unknown priority", { asks: [{ question: "q", priority: "critical" }] }, "asks.0.priority"],
     [
       "an effort of no known length",

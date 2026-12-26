@@ -5,6 +5,7 @@ import {
   type SessionsPage,
 } from "@wayfarerlabs/agention-api";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { generalOperations } from "./general-operations.ts";
 import { Harness } from "./test-harness.ts";
 
 // What an answer to a request stating an older version of the general API
@@ -61,6 +62,16 @@ it("answers each served version with version 11's fields from version 11 on, and
       version,
       version >= added ? newest : { session, counts },
     ]);
+  }
+});
+
+it("declares what each operation's older answers leave out newest version first, each version once", () => {
+  const declared = generalOperations.flatMap((each) =>
+    each.olderAnswer === undefined ? [] : [each.olderAnswer.map((older) => older.added)],
+  );
+  expect(declared.length).toBeGreaterThan(0);
+  for (const versions of declared) {
+    expect(versions).toEqual([...new Set(versions)].toSorted((a, b) => b - a));
   }
 });
 

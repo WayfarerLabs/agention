@@ -1,6 +1,7 @@
 import type { Message } from "@wayfarerlabs/agention-api";
 import type { Heading, Link, List, Nodes, Root, RootContent } from "mdast";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { askTypeLabel } from "../../../format.tsx";
 import { fakeParseWorkers } from "../../../markdown/fake-parse-worker.ts";
 import { plainText } from "../../../markdown/Markdown.tsx";
 import { pageParseLimit, parseMarkdown, parseTimeLimit } from "../../../markdown/parse.ts";
@@ -263,6 +264,16 @@ describe("a thread exported as Markdown", () => {
       .flatMap((node) => lists(node))
       .flatMap((list) => list.children);
     expect(items.map((item) => item.checked)).toEqual([false, false, true]);
+  });
+
+  it("gives every ask's type, a decision's too", async () => {
+    const types = ["decision", "review", "merge", "action"] as const;
+    const root = await exported([
+      message(1, { asks: types.map((type, index) => ask({ number: index + 1, type })) }),
+    ]);
+    const facts = headings(root, 3).map((card) => plainText(after(root, card)[1] as Nodes));
+    expect(facts).toHaveLength(types.length);
+    types.forEach((type, index) => expect(facts[index]?.startsWith(askTypeLabel[type])).toBe(true));
   });
 });
 

@@ -77,6 +77,13 @@ describe("reading", () => {
     expect(stdout).toMatch(/0\. Frankfurt/);
     expect(stdout).toMatch(/1\. Dublin/);
   });
+
+  it("prints every ask's type, a decision's too", async () => {
+    const thread = await harness.agentStarts({ asks: [ask, { ...ask, type: "merge" }] });
+    const { stdout } = await harness.cli(["thread", String(thread)]);
+    expect(stdout).toMatch(/Ask 1 \([^)]*\bdecision\b/);
+    expect(stdout).toMatch(/Ask 2 \([^)]*\bmerge\b/);
+  });
 });
 
 describe("writing", () => {

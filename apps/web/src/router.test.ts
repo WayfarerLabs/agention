@@ -9,13 +9,14 @@ const roundTrip = (address: string) =>
 describe("a list's address", () => {
   it("names every part of the list as the API's query does, and is written back as it was", () => {
     const address =
-      "/?search=release+notes&status=open&priority=urgent&priority=high&impact=blocking" +
+      "/?search=release+notes&status=open&ask_type=review&ask_type=merge&priority=urgent&priority=high&impact=blocking" +
       "&overdue=true&effort=quick&unread=true&agent_read=stranded&agent=builder&agent=reviewer" +
       "&session=builder/main&topic=builder/main/auth&topic=reviewer/side/billing" +
       "&include_archived=true&sort=due&reverse=true&group=session";
     expect(listViewOf(new URL(address, "https://agention.test").searchParams)).toEqual({
       search: "release notes",
       status: "open",
+      ask_type: ["review", "merge"],
       priority: ["urgent", "high"],
       impact: "blocking",
       overdue: true,
@@ -44,6 +45,7 @@ describe("a list's address", () => {
       "/?priority=lowest&sort=oldest&group=tag&unread=true",
       "/?unread=true&sort=priority",
     ],
+    ["an unknown type", "/?ask_type=approval&unread=true", "/?unread=true&sort=priority"],
     ["a malformed name", "/?agent=Builder&unread=true", "/?unread=true&sort=priority"],
     [
       "a name given twice",

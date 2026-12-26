@@ -25,6 +25,7 @@ import { name, sessionPathPattern, topicPathPattern } from "./names.ts";
 import { type Presence, presence } from "./sessions.ts";
 import { singleLineText } from "./text.ts";
 import {
+  askType,
   effort,
   impact,
   marks,
@@ -96,8 +97,14 @@ export const unreadFilter = z
     "Only threads with messages from the other party that you have neither read nor archived.",
   );
 // The filters on an open ask's impact and effort each take one of some of
-// its levels, in the order the operator is offered them; the filter on its
-// priority takes any of its levels, each once, matching each exactly.
+// its levels, in the order the operator is offered them; those on its type and
+// its priority take any of their values, each once, matching each exactly.
+export const askTypeFilter = distinctValues(
+  z.array(askType).min(1).max(askType.options.length),
+).describe(
+  "New in version 15 of the general API. Only threads holding an open ask of one of these " +
+    "types, each named once.",
+);
 export const impactFilter = impact
   .extract(["blocking", "assuming"])
   .describe("Only threads holding an open ask with this impact.");
@@ -263,6 +270,7 @@ export const branchesFilter = distinctEntries(
 const listFilters = {
   search: messageSearchFilter.optional(),
   status: statusFilter.optional(),
+  ask_type: queryList(askTypeFilter).optional(),
   priority: queryList(priorityFilter).optional(),
   impact: impactFilter.optional(),
   overdue: queryBoolean(overdueFilter),
@@ -329,7 +337,7 @@ export type ThreadsQuery = z.infer<typeof threadsQuery>;
 
 // The filters on the properties of open asks, which one open ask must meet
 // together.
-const askFilters = ["priority", "impact", "overdue", "effort"] as const;
+const askFilters = ["ask_type", "priority", "impact", "overdue", "effort"] as const;
 export type AskFilter = (typeof askFilters)[number];
 type AskFilterValues = Pick<ThreadFilters, AskFilter>;
 
@@ -393,25 +401,27 @@ function valueCounts<T extends string>(values: readonly T[]) {
 // threads too, as choosing it lists them, so its any is not only and hide
 // added up while archived threads have drafts; it counts snoozed threads too,
 // as it lists them. snoozed counts the list as it is, snoozed threads left
-// out, and with only them, archived ones included. Each priority is counted chosen
-// alone, so its count holds whatever that filter's own choices are. agent,
-// session and topic list each one holding a thread, each with its own count
-// whatever that filter's own choices are; threads without a topic are no
-// value of topic. Each lists
-// in name order: agents by name, sessions by their name then their agent's,
-// topics by their session's name, their own, then their agent's.
-// session_group lists each group holding a thread, in the operator's order, each with
-// its own count whatever the group filter's choices are, and none counts the
-// threads of sessions in no group likewise; tag lists each tag carried by a
-// session holding a thread, or by its agent, in name order, likewise.
-// pull_request and branch list each entry a live message of a thread names,
-// with how many threads name it whatever that filter's own choices are, as
-// its latest mention wrote it; since they gather without end, only those
-// naming a thread the other filters keep, the most recently mentioned first.
-// reset is what the list holds with no filter on.
+// out, and with only them, archived ones included. Each ask type and each
+// priority is counted chosen alone, so its count holds whatever that filter's
+// own choices are. agent, session and topic list each one holding a thread,
+// each with its own count whatever that filter's own choices are; threads
+// without a topic are no value of topic. Each lists in name order: agents by
+// name, sessions by their name then their agent's, topics by their session's
+// name, their own, then their agent's. session_group lists each group holding a
+// thread, in the operator's order, each with its own count whatever the group
+// filter's choices are, and none counts the threads of sessions in no group
+// likewise; tag lists each tag carried by a session holding a thread, or by its
+// agent, in name order, likewise. pull_request and branch list each entry a
+// live message of a thread names, with how many threads name it whatever that
+// filter's own choices are, as its latest mention wrote it; since they gather
+// without end, only those naming a thread the other filters keep, the most
+// recently mentioned first. reset is what the list holds with no filter on.
 export const threadCounts = z.object({
   status: valueCounts(threadStatus.options),
   settled: valueCounts(settledFilter.options),
+  ask_type: valueCounts(askType.options).describe(
+    "New in version 15 of the general API: how many threads each type of open ask keeps.",
+  ),
   priority: valueCounts(priority.options),
   impact: valueCounts(impactFilter.options),
   overdue: z.object({ any: sequence, overdue: sequence }),

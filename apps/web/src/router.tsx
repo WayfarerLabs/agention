@@ -123,7 +123,7 @@ const namesArrangement = (search: URLSearchParams) =>
 // on screen stays as it is while another window chooses otherwise, reloads
 // the same, and is copied whole.
 function settled(to: string, state: unknown): { to: string; state: unknown } {
-  const { pathname, searchParams, hash } = new URL(to, window.location.origin);
+  const { pathname, searchParams, hash } = new URL(window.location.origin + to);
   switch (matchRoute(pathname).name) {
     case "threads":
       return namesArrangement(searchParams)

@@ -64,6 +64,8 @@ const frozen = [
   "039c8d4fac7115155849f850b5df12a77582d787cbce3ef0b4b557acc9ab364b",
   // 25, where each API key's wait starts and what it has acknowledged.
   "c4d9a9342f00f489afde3df19eb76f1dfb2e642eadb13ca4c8913c968a3f8f01",
+  // 26, what an ask wants of its audience.
+  "a68a0cd70bea6abfd6d221d4b274f810deb11ad712ec03e4fc3e8c847584a5d1",
 ];
 
 const sha256 = (text: string) => createHash("sha256").update(text).digest("hex");

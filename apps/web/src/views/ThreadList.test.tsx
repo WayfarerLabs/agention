@@ -9,7 +9,7 @@ import {
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { threadKey } from "../drafts/device.ts";
-import { absoluteTime, sinceTime } from "../format.tsx";
+import { absoluteTime, askTypeLabel, sinceTime } from "../format.tsx";
 import { Icon, type IconName } from "../icons.tsx";
 import { leaveNotice } from "../notice.ts";
 import { navigate } from "../router.tsx";
@@ -137,6 +137,7 @@ const asking = threadSummary({
       number: 1,
       seq: 3,
       question: "SQLite or Postgres?",
+      type: "review",
       impact: "blocking",
       priority: "urgent",
       effort: "quick",
@@ -166,6 +167,7 @@ describe("the thread list", () => {
             number: 1,
             seq: 1,
             question: "Keep the notes?",
+            type: "decision",
             impact: "assuming",
             priority: "normal",
             effort: "longer",
@@ -191,6 +193,7 @@ describe("the thread list", () => {
         .getAllByRole("listitem")
         .map((tag) => tag.textContent),
     ).toEqual([
+      askTypeLabel.review,
       "Urgent",
       "Blocked on you",
       expect.stringMatching(/^Overdue since /),
@@ -219,6 +222,8 @@ describe("the thread list", () => {
     ).not.toContain("storage");
     const second = screen.getByRole("link", { name: /Notes/ });
     expect(within(second).getByText("No active credential")).toBeTruthy();
+    // A decision shows no type.
+    expect(within(second).queryByText(askTypeLabel.decision)).toBeNull();
     // An ask the agent goes on assuming about, and its effort, shown short
     // and said in words.
     expect(within(second).getByText("Assuming")).toBeTruthy();
@@ -769,6 +774,7 @@ function dueThread(
         number: 1,
         seq: 1,
         question: "Ship it?",
+        type: "decision",
         impact: "none",
         priority: "normal",
         ...lead,
@@ -858,6 +864,7 @@ describe("a row's due mark", () => {
 const counts: ThreadCounts = {
   status: { any: 30, open: 9, answered: 34, withdrawn: 35, none: 36 },
   settled: { any: 45, only: 46, hide: 47 },
+  ask_type: { any: 53, decision: 54, review: 55, merge: 56, action: 57 },
   priority: { any: 29, urgent: 6, high: 7, normal: 8, low: 10 },
   impact: { any: 28, blocking: 5, assuming: 4 },
   overdue: { any: 27, overdue: 3 },
@@ -936,6 +943,7 @@ describe("the filter sheet", () => {
     const groups = within(open).getAllByRole("group");
     expect(groups.map((each) => each.querySelector("legend")?.textContent)).toEqual([
       "Status",
+      "Type",
       "Priority",
       "Impact",
       "Due",
@@ -947,10 +955,10 @@ describe("the filter sheet", () => {
       "Read by agent",
       "Archived",
     ]);
-    // Each is a row of radio buttons, or of checkboxes for Priority, which
-    // takes several, the first, which turns its filter off, checked.
+    // Each is a row of radio buttons, or of checkboxes for Type and Priority,
+    // which take several, the first, which turns its filter off, checked.
     for (const each of groups) {
-      const role = each === group("Priority") ? "checkbox" : "radio";
+      const role = [group("Type"), group("Priority")].includes(each) ? "checkbox" : "radio";
       const inputs = within(each).getAllByRole<HTMLInputElement>(role);
       expect(inputs.map((input) => input.checked)).toEqual(inputs.map((_, i) => i === 0));
     }
@@ -1031,6 +1039,34 @@ describe("the filter sheet", () => {
     await waitFor(() => expect(address()).toBe("?sort=priority"));
     expect(box("Priority", "Any").checked).toBe(true);
     expect(box("Priority", "Urgent").checked).toBe(false);
+  });
+
+  it("takes any set of types of open asks, each with its count", async () => {
+    serve([]);
+    serveCounts();
+    renderAt("/?status=answered");
+    await openSheet();
+    // Chosen under another status, it chooses Open, as any property of open
+    // asks does.
+    fireEvent.click(box("Type", askTypeLabel.merge));
+    await waitFor(() => expect(address()).toBe("?status=open&ask_type=merge&sort=priority"));
+    await waitFor(() => expect(lastQuery()?.getAll("ask_type")).toEqual(["merge"]));
+    fireEvent.click(box("Type", askTypeLabel.review));
+    await waitFor(() =>
+      expect(address()).toBe("?status=open&ask_type=merge&ask_type=review&sort=priority"),
+    );
+    for (const [name, count] of [
+      ["Any", 53],
+      [askTypeLabel.decision, 54],
+      [askTypeLabel.review, 55],
+      [askTypeLabel.merge, 56],
+      [askTypeLabel.action, 57],
+    ] as const) {
+      expect(box("Type", name).closest("label")?.textContent).toContain(`(${count})`);
+    }
+    fireEvent.click(segment("Status", "Answered"));
+    await waitFor(() => expect(address()).toBe("?status=answered&sort=priority"));
+    expect(box("Type", "Any").checked).toBe(true);
   });
 
   it("shows Status as Open while a property of open asks is on, and another status turns them all off", async () => {
@@ -1872,6 +1908,7 @@ describe("the chips", () => {
     const on = [
       "search=notes",
       "status=open",
+      "ask_type=merge&ask_type=review",
       "priority=urgent&priority=high",
       "impact=assuming",
       "overdue=true",
@@ -1907,9 +1944,13 @@ describe("the chips", () => {
     const topics = at("topic=builder/main/auth&topic=reviewer/main/billing");
     expect([badgeOf(topics), chipText(topics)]).toEqual(["T", "2 topics"]);
     expect(badgeOf(at("search=notes"))).toBeUndefined();
-    // The status chip says the status, and the priority chip names each
-    // priority chosen.
+    // The status chip says the status, the type chip names each type chosen in
+    // the sheet's order, however the address orders them, and the priority
+    // chip each priority.
     expect(chipText(at("status=open"))).toBe("Status: Open");
+    const types = at("ask_type=merge&ask_type=review").getAttribute("title") ?? "";
+    expect(types.indexOf(askTypeLabel.review)).toBeGreaterThan(-1);
+    expect(types.indexOf(askTypeLabel.merge)).toBeGreaterThan(types.indexOf(askTypeLabel.review));
     const priorities = at("priority=urgent&priority=high");
     for (const level of ["Urgent", "High"]) {
       expect(priorities.getAttribute("title")).toContain(level);
@@ -2151,6 +2192,7 @@ describe("bulk marks", () => {
 
   it.each([
     "/?status=open",
+    "/?ask_type=merge",
     "/?priority=normal",
     "/?impact=assuming",
     "/?overdue=true",

@@ -33,6 +33,22 @@ import { timestamp } from "./time.ts";
 // branches are their repositories, numbers and names. All are stored and
 // returned exactly as written.
 
+// What an ask wants of the audience. It is one more property of the ask beside
+// its impact, priority, effort and answer-by, and sets none of them, nor the
+// answers the ask suggests or takes, nor its place in any order. Its values
+// come in the order the list's filter offers them.
+export const askType = z
+  .enum(["decision", "review", "merge", "action"])
+  .describe(
+    "What the ask wants the audience to do. decision, the default: choose, permit, or tell you " +
+      "something. review: read something and judge it. merge: merge a named pull request that " +
+      "you believe can be merged as it stands, needing no more reading from them. action: do " +
+      "anything else outside Agention that you cannot do. When two could fit, state what the ask " +
+      "needs most of them: a pull request they should read before merging is a review, whose " +
+      "question says that merging it is the way to say yes. New in version 15 of the general API.",
+  );
+export type AskType = z.infer<typeof askType>;
+
 export const impact = z
   .enum(["blocking", "assuming", "none"])
   .describe(
@@ -129,6 +145,10 @@ export const ask = z
       .boolean()
       .default(false)
       .describe("Whether the audience may pick several suggested answers."),
+    // No default here: a stated type is refused from a request stating a
+    // version of the general API from before types, and a default would change
+    // the digest of a write sent again. The store writes decision for none.
+    type: askType.optional(),
     impact: impact.default("none"),
     priority: priority.default("normal"),
     effort: effort.optional(),
@@ -495,6 +515,7 @@ export const askRead = z.object({
   question: z.string(),
   suggestions: z.array(z.object({ label: z.string(), description: z.string() })),
   multiple: z.boolean(),
+  type: askType,
   impact,
   priority,
   effort: effort.optional(),
@@ -562,6 +583,7 @@ export const askSummary = z.object({
   number: askNumber,
   seq: sequence,
   question: z.string(),
+  type: askType,
   impact,
   priority,
   effort: effort.optional(),

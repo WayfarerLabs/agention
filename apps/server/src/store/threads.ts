@@ -26,7 +26,14 @@ import type { LoggedStatus, MessageEntry, ThreadRef } from "../audit/actions.ts"
 import { recordAudit } from "../audit/record.ts";
 import type { Database } from "../database/database.ts";
 import { ApiError, invalidInput, notAllowed, notFound } from "../errors.ts";
-import { authorize, type Identity, type Method, seesSnoozes, seesTests } from "../identity.ts";
+import {
+  authorize,
+  type Identity,
+  type Method,
+  seesAskTypes,
+  seesSnoozes,
+  seesTests,
+} from "../identity.ts";
 import {
   checkAttachments,
   insertAttachments,
@@ -38,7 +45,7 @@ import { findOperator, resolveSession, sessionActorId } from "./directory.ts";
 import { writeDigest } from "./digest.ts";
 import { checkUnspent, type DraftKey, draftRow, endDraft, standingOf } from "./draft-rows.ts";
 import { clearsNotified } from "./notified.ts";
-import { checkMessageStatus, statusOnWrite } from "./sessions.ts";
+import { checkStateGiven, checkWriteStatus, statusOnWrite } from "./sessions.ts";
 import type { AgentMessage, Store } from "./store.ts";
 import {
   marksOf,
@@ -75,14 +82,20 @@ const missedLimit = pageLimit.parse(undefined);
 
 // checkSeenThrough refuses a write stating the latest message its writer saw
 // of a thread when the thread holds a later one, as stale, carrying the
-// messages missed, and one stating a message beyond its latest as invalid.
-export function checkSeenThrough(db: Database, thread: StoredThread, seenThrough: number): void {
+// messages missed as the writer reads them, and one stating a message beyond
+// its latest as invalid.
+export function checkSeenThrough(
+  db: Database,
+  identity: Identity,
+  thread: StoredThread,
+  seenThrough: number,
+): void {
   if (seenThrough > thread.last_seq) {
     throw invalidInput("seen_through", "is beyond the thread's latest message");
   }
   if (seenThrough < thread.last_seq) {
     throw new ApiError("stale", "other messages landed after the latest one you saw", {
-      missed: readMessages(db, thread.id, seenThrough, missedLimit),
+      missed: readMessages(db, thread.id, seenThrough, missedLimit, seesAskTypes(identity)),
     });
   }
 }
@@ -373,9 +386,9 @@ export function appendMessage(
       thread.id,
     );
     const insert = db.prepare(
-      `INSERT INTO asks (thread_id, number, seq, question, suggestions, multiple, impact,
+      `INSERT INTO asks (thread_id, number, seq, question, suggestions, multiple, type, impact,
          priority, effort, answer_by, fallback)
-       VALUES (:thread_id, :number, :seq, :question, :suggestions, :multiple, :impact,
+       VALUES (:thread_id, :number, :seq, :question, :suggestions, :multiple, :type, :impact,
          :priority, :effort, :answer_by, :fallback)`,
     );
     parts.asks.forEach((ask, index) => {
@@ -387,6 +400,7 @@ export function appendMessage(
         question: ask.question,
         suggestions: JSON.stringify(ask.suggestions),
         multiple: Number(ask.multiple),
+        type: ask.type ?? "decision",
         impact: ask.impact,
         priority: ask.priority,
         effort: ask.effort ?? null,
@@ -558,6 +572,20 @@ function findAsk(db: Database, threadId: number, number: number): StoredAsk | un
     threadId,
     number,
   );
+}
+
+// checkAskTypes refuses an ask stating a type from a request stating a version
+// of the general API from before types, whose server would ignore it
+// (generalApiAddedIn).
+function checkAskTypes(identity: Identity, asks: readonly Ask[] | undefined): void {
+  const typed = asks?.findIndex((ask) => ask.type !== undefined) ?? -1;
+  if (typed !== -1 && !seesAskTypes(identity)) {
+    throw invalidInput(
+      `asks.${typed}.type`,
+      `is new in version ${generalApiAddedIn.askTypes} of the general API; ` +
+        "state that version to give an ask a type",
+    );
+  }
 }
 
 // numbered names asks by number in a sentence: "ask 3", "asks 3 and 4".
@@ -766,6 +794,7 @@ function addThread(
     references,
     ...given
   } = input;
+  checkAskTypes(identity, input.asks);
   const report = { state, outcome: stoppedWith, note };
   const outcome = db.transaction((): Written => {
     const now = store.clock();
@@ -791,7 +820,8 @@ function addThread(
     if (drafted !== undefined) {
       checkUnspent(db, identity.actor, { session: sessionId }, requestId, drafted.revision);
     }
-    checkMessageStatus(db, identity, sessionId, report);
+    checkWriteStatus(db, identity, sessionId, report);
+    checkStateGiven(db, identity, sessionId, report);
     const { requester, audience } = roles(db, sessionId);
     const attachments = checkAttachments(
       db,
@@ -987,6 +1017,7 @@ function writeMessage(
         "state that version to read the thread only as far as given",
     );
   }
+  checkAskTypes(identity, input.asks);
   const statesReading =
     (identity.origin.generalApiVersion ?? 0) >= generalApiAddedIn.acknowledgments;
   const report = { state, outcome: stoppedWith, note };
@@ -1039,11 +1070,12 @@ function writeMessage(
     if (parts.withdrawals !== undefined && !requester) {
       throw notAllowed("withdrawals", "only the requester withdraws asks");
     }
-    checkMessageStatus(db, identity, sessionId, report);
+    checkWriteStatus(db, identity, sessionId, report);
 
     // Staleness, before the message rules, so a write another message
     // overtook always fails as stale and its writer sees what it missed.
-    checkSeenThrough(db, thread, seenThrough);
+    checkSeenThrough(db, identity, thread, seenThrough);
+    checkStateGiven(db, identity, sessionId, report);
     if (readThrough !== undefined && readThrough > seenThrough) {
       throw invalidInput("read_through", "is beyond seen_through, the latest message you saw");
     }
@@ -1154,7 +1186,7 @@ export function getThread(
     const stored = authorizeThread(db, identity, "threads:read", target.id, now);
     return {
       thread: readThread(store, stored.id, viewingOf(store, identity, now), now),
-      messages: readMessages(db, stored.id, query.after, query.limit),
+      messages: readMessages(db, stored.id, query.after, query.limit, seesAskTypes(identity)),
       participants: participantsOf(db, stored, seesSnoozes(identity)),
       marks: marksOf(db, identity.actor, stored.id),
       files: threadFileTotals(db, stored.id),

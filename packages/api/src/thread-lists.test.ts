@@ -87,6 +87,9 @@ describe("list queries", () => {
     [threadsQuery, { priority: "lowest" }, "priority.0"],
     [threadsQuery, { priority: ["high", "high"] }, "priority"],
     [threadsQuery, { priority: [] }, "priority"],
+    [threadsQuery, { ask_type: "approval" }, "ask_type.0"],
+    [threadsQuery, { ask_type: ["merge", "merge"] }, "ask_type"],
+    [threadsQuery, { ask_type: [] }, "ask_type"],
     [threadsQuery, { impact: "none" }, "impact"],
     [threadsQuery, { effort: "longer" }, "effort"],
     [threadsQuery, { sort: "oldest" }, "sort"],
@@ -125,6 +128,13 @@ describe("list queries", () => {
     expect(threadsQuery.safeParse({ priority: ["urgent", "high", "normal", "low"] }).success).toBe(
       true,
     );
+  });
+
+  it("take any set of ask types, one alone as a set of one", () => {
+    expect(threadsQuery.parse({ ask_type: "merge" }).ask_type).toEqual(["merge"]);
+    expect(
+      threadFilters.parse({ ask_type: ["action", "merge", "review", "decision"] }).ask_type,
+    ).toEqual(["action", "merge", "review", "decision"]);
   });
 
   it("take topics of several sessions, with or without a session filter", () => {

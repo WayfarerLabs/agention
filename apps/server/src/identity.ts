@@ -387,6 +387,13 @@ export function seesSnoozes(identity: Identity): boolean {
   return (identity.origin.generalApiVersion ?? generalApi.version) >= generalApiAddedIn.snooze;
 }
 
+// seesAskTypes says whether the identity's request states a version of the
+// general API with ask types (generalApiAddedIn). One stating an older version
+// reads no ask's type, and may neither state one nor filter by it.
+export function seesAskTypes(identity: Identity): boolean {
+  return (identity.origin.generalApiVersion ?? generalApi.version) >= generalApiAddedIn.askTypes;
+}
+
 // speaksAcknowledgments says whether the identity's request states a
 // version of the general API with acknowledgments (generalApiAddedIn).
 export function speaksAcknowledgments(identity: Identity): boolean {

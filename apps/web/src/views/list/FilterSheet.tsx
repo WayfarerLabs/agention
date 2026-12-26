@@ -3,6 +3,7 @@ import {
   type CodeLink,
   type Color,
   asksOff,
+  askType,
   type GroupsAndTags,
   effortFilter,
   impactFilter,
@@ -33,6 +34,7 @@ import {
 } from "react";
 import { LeftOut, PathBadge, type PathKind, pathWord, useTapOutside } from "../../components.tsx";
 import {
+  askTypeLabel,
   effortLabel,
   plain,
   plural,
@@ -51,8 +53,9 @@ import { SearchBox, type SearchText } from "./search.tsx";
 // bottom on a phone, a panel on a wide screen. The list behind it follows
 // each change. Every value not chosen shows how many threads it keeps with
 // every other filter as it is, from the counts loaded while the sheet is
-// open; every priority, and every option of Agent, Session, Topic, Group and
-// Tag, shows its count, chosen or not, since choosing one changes no other's.
+// open; every type and priority, and every option of Agent, Session, Topic,
+// Group and Tag, shows its count, chosen or not, since choosing one changes no
+// other's.
 
 // The words a value is said in beside its count.
 const threads = (count: number) => plural(count, "thread");
@@ -497,6 +500,17 @@ export function FilterSheet({
           }}
         />
         <div className="sub-filters">
+          <SegmentedSet
+            legend="Type"
+            values={askType.options.map((type) => ({
+              value: type,
+              label: plain(askTypeLabel[type]),
+              count: counts?.ask_type[type],
+            }))}
+            any={counts?.ask_type.any}
+            chosen={view.ask_type ?? []}
+            choose={(chosen) => chooseAsk({ ask_type: narrowing(chosen) })}
+          />
           <SegmentedSet
             legend="Priority"
             values={priority.options.map((level) => ({

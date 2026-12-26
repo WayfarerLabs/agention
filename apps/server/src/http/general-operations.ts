@@ -233,8 +233,12 @@ export const generalOperationsFor = <SB, SR, TB, TR>(
     query: threadFilters,
     response: threadCounts,
     handler: ({ store, identity, query }) => countThreads(store, identity, query),
-    // Version 12 added the counts of the snoozed filter.
-    olderAnswer: { added: 12, answer: ({ snoozed: _, ...counts }) => counts },
+    // Version 15 added the counts of the ask_type filter, and version 12 those
+    // of the snoozed filter.
+    olderAnswer: [
+      { added: 15, answer: ({ ask_type: _, ...counts }) => counts },
+      { added: 12, answer: ({ snoozed: _, ...counts }) => counts },
+    ],
   }),
   operation({
     name: "findThreadNeighbors",
@@ -262,7 +266,7 @@ export const generalOperationsFor = <SB, SR, TB, TR>(
     scope: "threads:read",
     response: attentionCounts,
     handler: ({ store, identity }) => countAttention(store, identity),
-    olderAnswer: { added: 11, answer: ({ failing_sessions: _, ...counts }) => counts },
+    olderAnswer: [{ added: 11, answer: ({ failing_sessions: _, ...counts }) => counts }],
   }),
   // The operator's long poll, the agent's waitForThreads across every
   // session. It ends when a message it reports commits, the credential is

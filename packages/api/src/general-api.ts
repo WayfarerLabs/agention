@@ -16,9 +16,10 @@ export const generalApi: { readonly version: number; readonly oldest: number } =
 };
 
 // The version of the general API each addition the store, rather than an
-// operation's olderAnswer, handles apart arrived in: rows it leaves out
-// of answers to an earlier version, so a client written against that version
-// never meets them, and request fields it refuses from an earlier version. Test
+// operation's olderAnswer, handles apart arrived in: rows, and fields that many
+// operations' answers or their refusals carry, which it leaves out of answers
+// to an earlier version, so a client written against that version never meets
+// them, and request fields it refuses from an earlier version. Test
 // messages: the scheduleTest operation,
 // test threads, test on a thread's summary and the test author kind. The OTLP
 // audit sink: its row in the sinks' delivery. Matching except: the threads an
@@ -35,7 +36,8 @@ export const generalApi: { readonly version: number; readonly oldest: number } =
 // answers, and a session's wait going by each thread's latest unread message
 // rather than its latest. Refused registration: the refusal of a key that is
 // not approved stating its registration's status. Resume stated: the refusal of
-// a stopped session's message that gives no state.
+// a stopped session's message that gives no state. Ask types: an ask's type,
+// written and read, and the thread list's ask_type filter.
 export const generalApiAddedIn = {
   testMessages: 11,
   otlpSink: 12,
@@ -47,6 +49,7 @@ export const generalApiAddedIn = {
   acknowledgments: 14,
   refusedRegistration: 14,
   resumeStated: 15,
+  askTypes: 15,
 } as const;
 
 export const generalApiHeader = "Agention-API";

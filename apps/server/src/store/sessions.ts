@@ -219,7 +219,7 @@ function hasStatus(report: WriteStatus): boolean {
 // checkWriteStatus verifies that only the session itself reports status fields
 // alongside a write, so role checks run before staleness and persistence. It
 // answers the session's registration id when the identity is the session's own.
-function checkWriteStatus(
+export function checkWriteStatus(
   db: Database,
   identity: Identity,
   sessionId: number,
@@ -232,20 +232,18 @@ function checkWriteStatus(
   return registrationId;
 }
 
-// checkMessageStatus checks the status beside a message, a new thread's first
-// included, as checkWriteStatus does, and refuses the session's own when it
-// gives no state while the session is stopped: one that writes was started
-// again, or is not done yet, and only it can say which. An older version's
-// message (generalApiAddedIn) leaves the session stopped.
-export function checkMessageStatus(
+// checkStateGiven refuses the session's own message, a new thread's first
+// included, that gives no state while the session is stopped: one that writes
+// was started again, or is not done yet, and only it can say which. An older
+// version's message (generalApiAddedIn) leaves the session stopped.
+export function checkStateGiven(
   db: Database,
   identity: Identity,
   sessionId: number,
   report: WriteStatus,
 ): void {
-  const registrationId = checkWriteStatus(db, identity, sessionId, report);
   if (
-    registrationId !== undefined &&
+    ownRegistration(db, identity, sessionId) !== undefined &&
     report.state === undefined &&
     (identity.origin.generalApiVersion ?? generalApi.version) >= generalApiAddedIn.resumeStated &&
     latestUpdate(db, sessionId)?.state === "stopped"
@@ -266,7 +264,7 @@ export function checkMessageStatus(
 // with them would. One that reports nothing marks an idle session working,
 // since a session that writes is doing something, and logs that change as an
 // inferred entry; a stopped session stays stopped until it says otherwise,
-// which checkMessageStatus has its messages do. The operator's writes say
+// which checkStateGiven has its messages do. The operator's writes say
 // nothing of the session's status, and may report none. It answers the status
 // it logged, for the write's audit event, or null when it logged none.
 export function statusOnWrite(
@@ -411,7 +409,8 @@ const sessionColumns = `s.id, s.agent_id, s.name, s.created_at, s.last_seen_at,
   COALESCE(m.read_seq, 0) AS read_seq`;
 
 // What the sessions' own rows bind of the viewing: the viewer and the quiet
-// cut-off, but not whether snoozes are read, which only threads' rows do.
+// cut-off, but not whether snoozes and the types of asks are read, which only
+// threads' rows do.
 const sessionViewing = ({ viewer, quiet_before }: ViewerAndCutoff) => ({ viewer, quiet_before });
 
 const sessionSources = `FROM sessions s

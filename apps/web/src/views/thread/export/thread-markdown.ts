@@ -9,6 +9,7 @@ import {
   type ThreadSummary,
 } from "@wayfarerlabs/agention-api";
 import {
+  askTypeLabel,
   authorName,
   byteSize,
   effortLabel,
@@ -209,12 +210,13 @@ function askState(thread: number, ask: Ask): string {
 }
 
 // askBlocks writes an ask as its card shows it: its number and question, how
-// it stands, its priority, impact and effort, when to answer by and what
+// it stands, its type, priority, impact and effort, when to answer by and what
 // happens without an answer, then its suggested answers, checked where
 // picked, with Other and the answer's own words.
 function askBlocks(thread: number, ask: Ask): RootContent[] {
   const answer = ask.answer?.declined === false ? ask.answer : undefined;
   const facts = [
+    askTypeLabel[ask.type],
     priorityLabel[ask.priority],
     impactLabel[ask.impact],
     ...(ask.effort === undefined ? [] : [effortLabel[ask.effort].spoken]),
