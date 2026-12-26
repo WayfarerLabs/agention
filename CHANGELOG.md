@@ -1,5 +1,25 @@
 # Changelog
 
+## [0.14.0](https://github.com/WayfarerLabs/agention/compare/v0.13.3...v0.14.0) (2026-12-26)
+
+
+### Features
+
+* **agent-plugin:** tell agents how to choose an ask's type ([6fab5dd](https://github.com/WayfarerLabs/agention/commit/6fab5dd96e3c7494d05efaea96aae2e1ecdbf168))
+* **api:** have a stopped session give its state with a message ([281deaa](https://github.com/WayfarerLabs/agention/commit/281deaa9ece079626e7dd447c3a0304aad687a90))
+* give every ask a type ([bfb6419](https://github.com/WayfarerLabs/agention/commit/bfb6419159e37268d911c17f14fd7c535f149dcc))
+* **server:** record the client's address from a proxy the operator names ([fb7d9eb](https://github.com/WayfarerLabs/agention/commit/fb7d9eb2ff3e36b4f3435da7496c7330b0d06641))
+* tell agents up front to bring what waits on the operator as an ask ([f7dc4be](https://github.com/WayfarerLabs/agention/commit/f7dc4befe991276dc3d281f50b168e68e10a32d2))
+* **web:** have a message look read once it is ([8aed4ac](https://github.com/WayfarerLabs/agention/commit/8aed4ac6e710ee56183f18e93b173c8e92ca92a1))
+* **web:** have a session's updates look read once they are ([81417f8](https://github.com/WayfarerLabs/agention/commit/81417f876e9cb7b67e2f7d6c0d61d3bdcb7f3410))
+
+
+### Bug Fixes
+
+* **server:** refuse an overtaken message as stale before asking for its state ([eeef93a](https://github.com/WayfarerLabs/agention/commit/eeef93a149d97286f0c4ad71151f9b1ffb388252))
+* **web:** read a path starting with two slashes as one of this server's ([f37fb65](https://github.com/WayfarerLabs/agention/commit/f37fb6504c3334bd06a7b4a7a396dcac9c525012))
+* **web:** read every address as this server's own ([e215f51](https://github.com/WayfarerLabs/agention/commit/e215f5142c8d3e3a7a513f03506d4e9eb82cee00))
+
 ## [0.13.3](https://github.com/WayfarerLabs/agention/compare/v0.13.2...v0.13.3) (2026-12-26)
 
 
