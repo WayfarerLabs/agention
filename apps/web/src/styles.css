@@ -1654,17 +1654,23 @@ button.picker[aria-expanded="true"] .icon {
 
 /* A thread or message the operator has not read takes an open ask's shape in
    the accent: a bar at its start as wide as an ask's, a tint, and a dot before
-   its title or author, so unread stands apart from read at a glance. The
-   start padding gives back what the bar adds, so the content does not move. */
+   its title or author, so unread stands apart from read at a glance. A message
+   read since the page showed it (.fresh) keeps the bar and the dot, which say
+   what was new, and loses the rest. The start padding gives back what the bar
+   adds, so the content does not move. */
 .thread-row.unread,
 .message.unread {
   border-color: var(--color-accent);
-  border-left: 4px solid var(--color-accent);
   background: var(--color-accent-bg);
 }
 
+.thread-row.unread,
+.message.fresh {
+  border-left: 4px solid var(--color-accent);
+}
+
 .thread-row.unread .thread-link,
-.message.unread {
+.message.fresh {
   padding-left: calc(var(--space-4) - 3px);
 }
 
@@ -1673,7 +1679,7 @@ button.picker[aria-expanded="true"] .icon {
 }
 
 .thread-row.unread .row-title :is(h2, h3, h4)::before,
-.message.unread .message-head .author::before {
+.message.fresh .message-head .author::before {
   content: "";
   display: inline-block;
   width: 0.55rem;
@@ -2691,6 +2697,16 @@ article:has(:is(textarea, input:not([type="checkbox"], [type="radio"])):focus) .
   border: 1px solid var(--color-border);
   border-radius: var(--radius-large);
   background: var(--color-surface);
+}
+
+/* Reading a message fades its unread tint, so nothing flashes under the eyes
+   of whoever reads it. */
+@media (prefers-reduced-motion: no-preference) {
+  .message {
+    transition:
+      background-color 0.6s,
+      border-color 0.6s;
+  }
 }
 
 .message > :last-child {

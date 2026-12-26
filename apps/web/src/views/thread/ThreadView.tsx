@@ -277,14 +277,13 @@ function ThreadPage({
   const offer = useRef<HTMLButtonElement>(null);
   const pointNow = useRef(hold.point);
   pointNow.current = hold.point;
-  // The agent's messages that were unread when the page showed them stay
-  // marked new and unread until the operator leaves the page.
-  const fresh = useFresh(
-    useMemo(
-      () => messages.filter((message) => isUnread(message, marks)).map((message) => message.seq),
-      [messages, marks],
-    ),
+  // The agent's messages that are unread, and those that were when the page
+  // showed them, which stay marked new until the operator leaves the page.
+  const unreadSeqs = useMemo(
+    () => messages.filter((message) => isUnread(message, marks)).map((message) => message.seq),
+    [messages, marks],
   );
+  const fresh = useFresh(unreadSeqs);
   const setStaged = useStaged(holder);
   const voiceOn = useVoiceOn();
   // How many drafts have ended, sent or discarded, which the composer counts.
@@ -430,10 +429,9 @@ function ThreadPage({
   // A message the operator writes while the thread is archived for them is
   // archived with the rest, but stays in view until they leave the page.
   const keptInView = [...writtenHere].filter((seq) => seq <= archivedThrough);
-  // The page marks new, with the closed envelope, the messages that were unread
-  // when it showed them, until the archive mark covers them: a message archived
-  // since folds away. Reading does not unmark them; what is unread now is the
-  // marks' to say.
+  // The page marks new the messages that were unread when it showed them, until
+  // the archive mark covers them: a message archived since folds away. Reading
+  // one leaves it marked new.
   const markedNew = useMemo(
     () => new Set([...fresh].filter((seq) => seq > archivedThrough)),
     [fresh, archivedThrough],
@@ -625,7 +623,7 @@ function ThreadPage({
 
   // Mark read reads the thread through the newest message shown, the point
   // while messages wait after it, whatever the operator has seen of it.
-  const unreadShown = messages.some((message) => isUnread(message, marks));
+  const unreadShown = unreadSeqs.length > 0;
   // Once a mark unread has begun, it reads nothing, which could land after it.
   const markRead = async () => {
     if (!unreadShown || marking.pending || unreadHeld.current) {
@@ -696,7 +694,7 @@ function ThreadPage({
     }
   };
   // U asks it from the message that holds focus; with none, from the first
-  // live one the page marks unread, so the thread is unread again as it was on
+  // live one the page marks new, so the thread is unread again as it was on
   // opening; or with none, from the agent's latest loaded.
   const markUnreadByKey = () => {
     const focused = focusedMessage();
@@ -954,7 +952,8 @@ function ThreadPage({
         )}
         <MessageList
           messages={listed}
-          unread={markedNew}
+          fresh={markedNew}
+          unread={new Set(unreadSeqs)}
           context={context}
           firstAfterArchived={firstAfterArchived}
           endOf={seen.endOf}

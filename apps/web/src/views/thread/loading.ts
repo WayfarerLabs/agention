@@ -227,8 +227,7 @@ export const threadOrder = (a: Place, b: Place) => a.seq - b.seq || (a.ask ?? 0)
 // jumpStops lists the stops of the jump to unread in thread order, and counts
 // the unread messages, those the page shows and those it has not loaded, and
 // the open asks it goes to. Unread goes by the thread's marks as they stand,
-// not by the envelope a message shows, so reading moves both the count and
-// the stops. Its stops are each unread message the page shows (shown) and
+// so reading moves both the count and the stops. Its stops are each unread message the page shows (shown) and
 // each ask the thread's summary lists, the 50 most pressing open to the
 // operator, read or not, the card standing for its message. While the page
 // holds the thread at a point, nothing after it is a stop: the asks are those

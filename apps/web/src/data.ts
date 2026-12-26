@@ -420,7 +420,7 @@ export function useReading(
 }
 
 // useFresh remembers which entries, by sequence, were unread when a view
-// showed them, so they stay marked unread while the view is open, though the
+// showed them, so they stay marked while the view is open, though the
 // operator reads them meanwhile. unread is what is unread among the entries
 // shown, as each answer gives it.
 export function useFresh(unread: readonly number[] | undefined): ReadonlySet<number> {
