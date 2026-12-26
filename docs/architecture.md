@@ -1691,7 +1691,7 @@ valid UTF-8 is refused, never repaired.
 ### Host and security headers
 
 Every request's `Host` must be the origin's host, so a page on another name that resolves to the
-server cannot reach it, and no forwarded header is read.
+server cannot reach it, and no forwarded header is read for it.
 
 Every response carries the security headers: a content security policy that allows only the server's
 own scripts, styles, images, media, web app manifest, workers, and connections, `blob:` images and
@@ -2491,10 +2491,11 @@ The operator guide's "Audit log" says what is recorded, and SECURITY.md "Audit l
 
 - **An identity carries its request.** `Identity` (`apps/server/src/identity.ts`) carries the
   request it arrived as, `RequestOrigin`, which `requestOrigin` (`http/origin.ts`) reads where each
-  mount authenticates: the connection's peer address, the user agent cut to 256 code units, the
-  method, the routed path, the matched route's pattern, the mount, the server's origin, which a
-  sign-in's event names as its service with the server's stored name, and, on the general API, the
-  version the request states, which decides what the store's answers leave out
+  mount authenticates: the client's address (`http/client-address.ts`,
+  [ADR 0030](adrs/0030-trust-a-client-address-from-named-proxies.md)), the user agent cut to 256
+  code units, the method, the routed path, the matched route's pattern, the mount, the server's
+  origin, which a sign-in's event names as its service with the server's stored name, and, on the
+  general API, the version the request states, which decides what the store's answers leave out
   ([Versions of the APIs](#versions-of-the-apis)). A browser session's credential carries its id and
   passkey beside its hash, which only the store's lookups use. The writes with no identity yet, a
   sign-in, a link and an agent's registration, take an origin of their own.

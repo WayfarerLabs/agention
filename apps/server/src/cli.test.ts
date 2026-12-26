@@ -272,6 +272,7 @@ describe("agention serve and passkey-link", () => {
     ["a certificate without a key", serve("--tls-cert", "cert.pem")],
     ["plain HTTP on every address", serve("--listen", "0.0.0.0:8080")],
     ["a listen address by name", serve("--listen", "localhost:8080")],
+    ["a trusted proxy by name", serve("--trusted-proxy", "localhost")],
     ["a quiet threshold of no minutes", serve("--quiet-minutes", "0")],
     ["a quiet threshold past a week", serve("--quiet-minutes", "10081")],
     ["a quiet threshold that is not a whole number", serve("--quiet-minutes", "1.5")],

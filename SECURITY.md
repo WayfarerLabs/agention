@@ -392,9 +392,12 @@ guide's "Audit log" lists what it records.
   their [rate budget](docs/operator-guide.md#rate-budgets), and counted as one event per kind, and
   per key, each minute. A key the server does not know records nothing. The answer the caller gets
   is the same as before.
-- **Addresses are the peer's.** The address recorded is the connection's peer, as the server sees
-  it: behind `tailscale serve`, a reverse proxy or a platform's router, the proxy's. No forwarded
-  header is read, so none can fool it.
+- **Addresses are the peer's, unless you name a proxy.** The address recorded is the connection's
+  peer, as the server sees it: behind `tailscale serve`, a reverse proxy or a platform's router, the
+  proxy's. Only from a proxy the operator names with `--trusted-proxy` is `X-Forwarded-For` read,
+  back to the first address that is not a named proxy's, so a client cannot choose the address
+  recorded unless the proxy lets it, or it connects from an address named
+  ([ADR 0030](docs/adrs/0030-trust-a-client-address-from-named-proxies.md)).
 - **Who reads it.** The operator through a passkey sign-in, and a program with a key holding
   `audit:read` through the general API, as the authorization policy admits them; never an agent. The
   policy refuses an agent's signed request as `insufficient_scope`. A key holding the scope reads

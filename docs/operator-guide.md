@@ -57,8 +57,9 @@ Serve it in either of two ways:
   or, on a [Tailscale](https://tailscale.com) network,
   [`tailscale serve`](#publishing-it-with-tailscale-serve), which needs no certificate of your own.
   The terminator must pass the request's `Host` through unchanged: the server answers only requests
-  whose `Host` is the origin's host, with its port when that is not 443, and reads no forwarded
-  headers.
+  whose `Host` is the origin's host, with its port when that is not 443. It reads no forwarded
+  headers, but for the [client's address](#client-addresses-behind-a-proxy) once you name the
+  terminator.
 - **Terminating TLS itself.** Give `agention serve` the certificate and its key with `--tls-cert`
   and `--tls-key`, and listen on any address with `--listen`. The server accepts TLS 1.3 only.
 
@@ -116,6 +117,7 @@ agention serve --data ~/.local/share/agention --origin https://agention.example.
 | `--tls-cert FILE`          | The TLS certificate chain, in PEM, for the server to terminate TLS itself                                                |
 | `--tls-key FILE`           | The certificate's private key, in PEM; give both TLS options or neither                                                  |
 | `--allow-plain-http`       | Allow plain HTTP on an address other than loopback                                                                       |
+| `--trusted-proxy ADDR`     | A proxy whose word the audit log takes for the [client's address](#client-addresses-behind-a-proxy); repeat it for each  |
 | `--quiet-minutes N`        | Minutes, 1 to 10,080, after which a session not seen is quiet; 15 by default                                             |
 | `--name NAME`              | The server's name, 1 to 40 characters on one line, set by its first start                                                |
 | `--api-docs`               | Serve the API's documentation, without sign-in, under `/docs/api/`, for [writing programs against it](operator-api.md)   |
@@ -1046,8 +1048,10 @@ title, a file by its id, never its name, and a saved view by its id and name, ne
 event holds a message's or an answer's text, a file's bytes, a transcription, or any secret.
 
 The address recorded is the connection's peer. Behind `tailscale serve` or a platform's router that
-is the proxy's address, often the loopback, since the server reads no forwarded header. The user
-agent is kept to 256 characters.
+is the proxy's address, often the loopback, unless you
+[name the proxy](#client-addresses-behind-a-proxy). The user agent is kept to 256 characters. A
+client that drops its connection as soon as it has sent its request may leave no address, which the
+event then says is `unknown`.
 
 Not recorded: reads, the audit log's own included; transcriptions; the server's own housekeeping,
 such as a session's idle expiry moving on, a key's hourly last use, or the upload sweep; and failed
@@ -1059,6 +1063,29 @@ an event, and each later one in that minute raises its `count` and moves its `en
 is the failure's action, credential, `status_detail`, and answered status, so a key refused the same
 way for two different calls in one minute counts both under the first call's operation, activity,
 method, and path. Only failures within the [rate budgets](#rate-budgets) are counted.
+
+#### Client addresses behind a proxy
+
+To have the audit log record each client's own address, name the proxy in front of the server with
+`--trusted-proxy`, by its address as the server sees it, or a range that holds it. For
+`tailscale serve`, or a reverse proxy on the same machine:
+
+```bash
+agention serve ... --trusted-proxy 127.0.0.1
+```
+
+Repeat the option for each proxy in a chain. From a proxy you name, the server reads
+`X-Forwarded-For` and records the last address in it that is not a named proxy's. From anyone else
+it ignores the header, and it never reads `Forwarded`.
+
+- **The proxy must set `X-Forwarded-For` or add to it.** One that passes on what the client sent
+  lets clients choose the address recorded. `tailscale serve` and Caddy set it. nginx needs
+  `proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;`.
+- **Name only proxies.** Anything that connects from an address you name can choose the address
+  recorded for its own requests: with `127.0.0.1` named, any program on the server's machine.
+
+This changes only what the log records from then on. Sign-in and the rate budgets never depend on an
+address.
 
 ### The format
 
@@ -1079,7 +1106,7 @@ Management (3004). Fields worth knowing:
 | `status_id`, `status_detail`        | 1 for a success, 2 for a failure, with a refused key's reason in the detail |
 | `actor`                             | Who: you, an agent's session, or the command line's user, by credential     |
 | `unmapped.credential`               | The credential in Agention's own terms: its kind, id and name               |
-| `src_endpoint`, `http_request`      | The peer's address, and the request's method, path and user agent           |
+| `src_endpoint`, `http_request`      | The client's address, and the request's method, path and user agent         |
 | `resources` (6003), `entity` (3004) | What it acted on                                                            |
 
 For example, an API key archiving a thread, on one line in a file:

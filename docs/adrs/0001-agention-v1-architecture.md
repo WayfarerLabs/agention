@@ -44,7 +44,10 @@ takes on trust. Sessions started again often did not say so, and the operator sa
 stranded. The operator preferred that the agent say which it is rather than the server infer it is
 working, and an agent can pass over a reminder. Its rejected alternative "Kinds instead of
 independent dimensions" is amended by [ADR 0029](0029-ask-types.md): an ask has a type, one more
-independent field, which fixes none of the others.
+independent field, which fixes none of the others. Its "No forwarded or network-identity headers are
+trusted" is superseded in part by [ADR 0030](0030-trust-a-client-address-from-named-proxies.md): the
+address the audit log records, and nothing else, comes from a forwarded header when a proxy the
+operator named sent it.
 
 ## Context
 

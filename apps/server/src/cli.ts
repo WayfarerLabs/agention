@@ -28,6 +28,7 @@ import { UsageError, wholeNumberFlag } from "./cli-flags.ts";
 import { BackupError, backupDatabase } from "./database/backup.ts";
 import { Database, DatabaseOpenError } from "./database/database.ts";
 import { createApp, securityHeaderValues } from "./http/app.ts";
+import { TrustedProxies } from "./http/client-address.ts";
 import { grantable } from "./http/general-operations.ts";
 import { ListenerConfigError, listen, planListener } from "./http/listener.ts";
 import { PushSender } from "./push/sender.ts";
@@ -70,6 +71,10 @@ Options:
   --tls-cert FILE           The TLS certificate chain, in PEM; needs --tls-key
   --tls-key FILE            The TLS private key, in PEM; needs --tls-cert
   --allow-plain-http        Allow plain HTTP on a non-loopback address
+  --trusted-proxy ADDR      A proxy in front of the server, by IP address or
+                            range, such as 127.0.0.1 or 10.0.0.0/8, whose
+                            X-Forwarded-For names the client the audit log
+                            records; repeat it for each (default none)
   --quiet-minutes N         Minutes, 1 to 10080, after which a session not seen
                             is quiet (default 15)
   --name NAME               The server's name, 1 to 40 characters, which its
@@ -390,6 +395,7 @@ export const serveOptions = {
   "tls-cert": { type: "string" },
   "tls-key": { type: "string" },
   "allow-plain-http": { type: "boolean", default: false },
+  "trusted-proxy": { type: "string", multiple: true },
   "quiet-minutes": { type: "string" },
   name: { type: "string" },
   "api-docs": { type: "boolean", default: false },
@@ -409,6 +415,7 @@ async function serve(args: string[], io: Io): Promise<number> {
   const auditOptions = auditFlags(flags, io.env);
   const auditWindows = givenWindows(auditOptions);
   const givenName = nameFlag(flags.name);
+  const trustedProxies = new TrustedProxies(flags["trusted-proxy"]);
   const voiceEnvironment = readVoiceEnvironment(io.env);
   const plan = planListener({
     listen: flags.listen,
@@ -498,6 +505,7 @@ async function serve(args: string[], io: Io): Promise<number> {
       pushPublicKey: pushKey.publicKey,
       auditSinks: sinks.map((sink) => sink.kind),
       auditWindows,
+      trustedProxies,
     });
     let listening;
     try {
