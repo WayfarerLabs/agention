@@ -203,16 +203,16 @@ at the very top of the list, what arrives shows there.
     least one; **Withdrawn** when the agent withdrew every one; and **None** for a thread that asks
     nothing. Beneath it, the properties of open asks: **Type**, any of **Decision**, **Review**,
     **Merge**, and **Action**, what an ask wants of you ([Asks and replying](#asks-and-replying)),
-    each a checkbox showing its count whether checked or not; **Priority**, any of **Urgent**,
-    **High**, **Normal**, and **Low**, each a checkbox keeping the asks at that priority alone, so
-    checking **Urgent** and **High** keeps both, and each showing its count whether checked or not;
-    **Impact**, **Blocking** where the work the ask is for waits on your answer while the agent
-    carries on with other work, or **Assuming** where it goes on under an assumption; **Due**,
-    **Overdue** past its answer-by; and **Effort** at most **Quick** (a glance, about two minutes),
-    **≤15m** or **≤1h**, which keeps only asks whose agent said how long answering takes. Together
-    they keep the threads with one open ask that meets them all, and any of them keeps only open
-    threads, so **Status** shows **Open** while one is on: choosing one under another status chooses
-    **Open**, and choosing any other status turns them all off.
+    each a checkbox under its type's icon, showing its count whether checked or not; **Priority**,
+    any of **Urgent**, **High**, **Normal**, and **Low**, each a checkbox keeping the asks at that
+    priority alone, so checking **Urgent** and **High** keeps both, and each showing its count
+    whether checked or not; **Impact**, **Blocking** where the work the ask is for waits on your
+    answer while the agent carries on with other work, or **Assuming** where it goes on under an
+    assumption; **Due**, **Overdue** past its answer-by; and **Effort** at most **Quick** (a glance,
+    about two minutes), **≤15m** or **≤1h**, which keeps only asks whose agent said how long
+    answering takes. Together they keep the threads with one open ask that meets them all, and any
+    of them keeps only open threads, so **Status** shows **Open** while one is on: choosing one
+    under another status chooses **Open**, and choosing any other status turns them all off.
   - **Settled**: **Show**, the default, shows Settled threads among the rest; **Only** keeps them
     alone, and **Hide** leaves them out. A thread is Settled while its latest message settles it, as
     [A thread](#a-thread) describes.
@@ -292,26 +292,27 @@ at the very top of the list, what arrives shows there.
   it holds, such as **5**; a pencil while you have a draft of a reply to it, saved on the server or
   kept on this device until it saves; the archive box when you archived it; where it is, its agent,
   session and topic, and when it last changed; and, when an ask is open to you, the question of the
-  one the list leads with, the first in its order among those the filters keep, with its type unless
-  it is a decision, its priority, blocked and assuming marks, how long answering takes when the
-  agent said, and how many more are open; otherwise, muted, **Answered**, or **Withdrawn:** and the
-  agent's latest reason on one line. A Settled thread says so first on that line, whatever else the
-  row shows, with a **Settled** flag filled in its own green, led by a check mark, and who settled
-  it: **by you**, or by its session's name, such as **by main**; a screen reader says **Settled by
-  main**. While you have read it all, its card's border takes the same green. It keeps its place in
-  the list's order. When any of the asks open to you has an answer-by, the row also shows the
-  earliest answer-by among them, whichever ask carries it: **Due** and the time when that falls
-  today, or the date and time on another day, with the year only when it is not this year's; and
-  once the server finds it passed, as the **Overdue** filter does, **Overdue since** then. Holding
-  the pointer over the time shows it in full. A stranded thread shows a **Stranded** tag in the
-  warning's color, as the sessions view flags stranded threads, saying why: its session **stopped**,
-  with how; it is quiet, **last seen** when, or **never seen**; or it has **no active credential**.
-  A session with no active credential also shows its own tag, unless the stranded tag already says
-  so. When the thread's messages name one GitHub pull request or branch, it shows beneath, beside
-  the same icon of two lines merging into one, by its short form, which adds it to the filters on,
-  keeping the others, the order and the grouping; its link to GitHub is on the thread's page. When
-  they name two or more, that icon among the row's marks says how many, which a screen reader says
-  in full, such as **2 pull requests, 1 branch**, and the thread's head lists them.
+  one the list leads with, the first in its order among those the filters keep, led by the icon of
+  its type, which its tooltip names and a screen reader says, with its priority, blocked and
+  assuming marks, how long answering takes when the agent said, and how many more are open;
+  otherwise, muted, **Answered**, or **Withdrawn:** and the agent's latest reason on one line. A
+  Settled thread says so first on that line, whatever else the row shows, with a **Settled** flag
+  filled in its own green, led by a check mark, and who settled it: **by you**, or by its session's
+  name, such as **by main**; a screen reader says **Settled by main**. While you have read it all,
+  its card's border takes the same green. It keeps its place in the list's order. When any of the
+  asks open to you has an answer-by, the row also shows the earliest answer-by among them, whichever
+  ask carries it: **Due** and the time when that falls today, or the date and time on another day,
+  with the year only when it is not this year's; and once the server finds it passed, as the
+  **Overdue** filter does, **Overdue since** then. Holding the pointer over the time shows it in
+  full. A stranded thread shows a **Stranded** tag in the warning's color, as the sessions view
+  flags stranded threads, saying why: its session **stopped**, with how; it is quiet, **last seen**
+  when, or **never seen**; or it has **no active credential**. A session with no active credential
+  also shows its own tag, unless the stranded tag already says so. When the thread's messages name
+  one GitHub pull request or branch, it shows beneath, beside the same icon of two lines merging
+  into one, by its short form, which adds it to the filters on, keeping the others, the order and
+  the grouping; its link to GitHub is on the thread's page. When they name two or more, that icon
+  among the row's marks says how many, which a screen reader says in full, such as **2 pull
+  requests, 1 branch**, and the thread's head lists them.
 - A bar at the foot of the list, **List actions** to a screen reader, acts on every thread shown,
   leaving out those under a folded header. It stays in view as the list scrolls, below its last row
   once you reach it, and a row you move to with the keys scrolls into view above it. While you type
@@ -636,8 +637,8 @@ of how many, and why when it fails. The page stays usable while it works.
 
 - Each ask shows as a card on its message, which may carry several. Asks are numbered within the
   thread as the agent writes them, and the card leads with the number (**Ask 3**), then the
-  question, its type unless it is a decision, its priority, impact, how long answering takes when
-  the agent said, and answer-by, what the agent will do without an answer, and whether it is open,
+  question, its type, by icon and word, its priority, impact, how long answering takes when the
+  agent said, and answer-by, what the agent will do without an answer, and whether it is open,
   answered, revised or withdrawn. The type says what the agent wants of you: a **Decision** to
   choose, permit, or tell it something; a **Review** to read something and judge it; a **Merge** to
   merge a named pull request it believes needs no more reading from you; or an **Action** for

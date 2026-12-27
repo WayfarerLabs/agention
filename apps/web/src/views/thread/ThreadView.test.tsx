@@ -174,18 +174,14 @@ describe("the thread page", () => {
     );
   });
 
-  it("says a card's ask is a review, merge, or action before the rest, and nothing for a decision", async () => {
+  it("says the type of a card's ask before the rest, whichever it is", async () => {
     const types = ["decision", "review", "merge", "action"] as const;
     await page.openWith([
       message(1, { asks: types.map((type, index) => ask({ number: index + 1, type })) }),
     ]);
     types.forEach((type, index) => {
       const details = askCard(index + 1).querySelector(".ask-details")?.textContent ?? "";
-      if (type === "decision") {
-        expect(details).not.toContain(askTypeLabel.decision);
-      } else {
-        expect(details.startsWith(askTypeLabel[type])).toBe(true);
-      }
+      expect(details.startsWith(askTypeLabel[type])).toBe(true);
     });
   });
 

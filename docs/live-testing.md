@@ -400,23 +400,23 @@ disagreement is the finding.
   showing the **Settled** flag, who settled it, and when; a row's **Settled** flag and words naming
   who settled it at 320 pixels across, in both themes; a session's, an agent's, and a group's counts
   of Settled threads opening them; the filter sheet's **Settled** segment with its counts and chips;
-  and a reply from either party ending Settled; and ask types: a review, a merge, and an action
-  named on the thread's row and the ask's card, and a decision not, the filter sheet's **Type** with
-  its counts and chips, and a saved view keeping the filter; and drafts: a reply with an answer
-  picked, notes, details, **Settle the thread** and a file, written in one browser and finished in
-  another, which then shows it ended; **Saving draft**, **Draft saved** and **Not saved yet**
-  offline and back online; two tabs of one thread, the older offering **Load it** and **Keep mine**
-  and keeping its words until chosen; a new thread's draft kept by **Close** and its session row's
-  pencil, and the notice **Close** leaves, its **Discard draft** dropping the draft and the pencil
-  at once, then saying so alone for a few seconds and going, focus back on the row's options,
-  staying while focused or hovered before that, and clear of the foot bars on a phone; **Discard
-  draft** removing the draft's files; the list's pencil and the filter sheet's **Draft** segment,
-  **Only** finding an archived thread with **Archived** shown and unavailable; drafts a browser kept
-  before the server kept them moved from two browsers; and the copies left unsaved gone after
-  signing out; and holding and reading: a thread holding still while a reply is written, the agent's
-  new messages behind **Show 1 new message**, a draft opened on another device holding what arrived
-  since it was written, showing them with nothing to change and with an answered or revised ask,
-  **Show them** and **Keep writing**, the words that wait placed by **Ask**, **Message**, and
+  and a reply from either party ending Settled; and ask types: each of the four by its icon alone
+  before the question on the thread's row, and by icon and word on the ask's card and in the filter
+  sheet's **Type**, its counts and chips, and a saved view keeping the filter; and drafts: a reply
+  with an answer picked, notes, details, **Settle the thread** and a file, written in one browser
+  and finished in another, which then shows it ended; **Saving draft**, **Draft saved** and **Not
+  saved yet** offline and back online; two tabs of one thread, the older offering **Load it** and
+  **Keep mine** and keeping its words until chosen; a new thread's draft kept by **Close** and its
+  session row's pencil, and the notice **Close** leaves, its **Discard draft** dropping the draft
+  and the pencil at once, then saying so alone for a few seconds and going, focus back on the row's
+  options, staying while focused or hovered before that, and clear of the foot bars on a phone;
+  **Discard draft** removing the draft's files; the list's pencil and the filter sheet's **Draft**
+  segment, **Only** finding an archived thread with **Archived** shown and unavailable; drafts a
+  browser kept before the server kept them moved from two browsers; and the copies left unsaved gone
+  after signing out; and holding and reading: a thread holding still while a reply is written, the
+  agent's new messages behind **Show 1 new message**, a draft opened on another device holding what
+  arrived since it was written, showing them with nothing to change and with an answered or revised
+  ask, **Show them** and **Keep writing**, the words that wait placed by **Ask**, **Message**, and
   **Discard**, **Send** waiting on them, a send refused for messages waiting and the offer in its
   place, and **Archive all** through the point; opening a thread and leaving it, a jump to a
   message's address, and messages arriving or shown reading nothing until the operator acts with

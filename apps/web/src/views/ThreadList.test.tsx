@@ -187,13 +187,15 @@ describe("the thread list", () => {
     // The thread's number leads its title in the heading.
     const heading = within(first).getByRole("heading", { name: titled("Pick a database") });
     expect(heading.querySelector(".thread-number")?.textContent).toBe("#44");
-    expect(within(first).getByText("SQLite or Postgres?")).toBeTruthy();
+    // The question follows its type, an icon said in a word.
+    expect(first.querySelector(".next-ask")?.textContent).toBe(
+      `${askTypeLabel.review} SQLite or Postgres?`,
+    );
     expect(
       within(first)
         .getAllByRole("listitem")
         .map((tag) => tag.textContent),
     ).toEqual([
-      askTypeLabel.review,
       "Urgent",
       "Blocked on you",
       expect.stringMatching(/^Overdue since /),
@@ -222,8 +224,8 @@ describe("the thread list", () => {
     ).not.toContain("storage");
     const second = screen.getByRole("link", { name: /Notes/ });
     expect(within(second).getByText("No active credential")).toBeTruthy();
-    // A decision shows no type.
-    expect(within(second).queryByText(askTypeLabel.decision)).toBeNull();
+    // A decision shows its type too.
+    expect(within(second).getByText(askTypeLabel.decision)).toBeTruthy();
     // An ask the agent goes on assuming about, and its effort, shown short
     // and said in words.
     expect(within(second).getByText("Assuming")).toBeTruthy();

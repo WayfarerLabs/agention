@@ -572,8 +572,9 @@ test("on a phone, Attach opens a menu of where files come from, each its own pic
     expect(await picker.element().getAttribute("accept")).toBe("image/*,video/*");
     expect(picker.isMultiple()).toBe(true);
     await picker.setFiles({ name: "beach.png", mimeType: "image/png", buffer: png(64, 48) });
+    // The list is that file alone, compared whole, so a failure names any other.
     const attached = composer.getByRole("list", { name: "Files to send" }).getByRole("listitem");
-    await expect(attached.getByText("Uploaded")).toHaveCount(1);
+    await expect(attached).toHaveText([/^beach\.png.*Uploaded/]);
     await expect(attach).toBeFocused();
     // Removed, it leaves nothing pending for the tests after.
     await composer.getByRole("button", { name: "Remove beach.png" }).tap();

@@ -1508,6 +1508,13 @@ kbd {
   text-align: center;
 }
 
+/* An icon stands over its value's label, so the values keep one line on a
+   phone. */
+.segment:has(> .icon) {
+  flex-direction: column;
+  padding-block: var(--space-1);
+}
+
 .segments label + label > .segment {
   margin-left: -1px;
 }
@@ -2004,6 +2011,12 @@ article:has(:is(textarea, input:not([type="checkbox"], [type="radio"])):focus) >
   margin: 0;
   font-weight: 600;
   overflow-wrap: anywhere;
+}
+
+/* The icon of the ask's type, as large as the question it leads. */
+.next-ask .mark {
+  font-size: inherit;
+  vertical-align: text-bottom;
 }
 
 /* A thread says, muted and on one line, while it is Settled, so with
@@ -2988,6 +3001,15 @@ button.copy-button:hover {
 .ask-details {
   color: var(--color-muted);
   font-size: var(--text-small);
+}
+
+/* An ask's type: its icon and its word, a little stronger than what follows. */
+.ask-type {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25em;
+  vertical-align: bottom;
+  font-weight: 600;
 }
 
 .fallback {

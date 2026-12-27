@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import type { AskType } from "@wayfarerlabs/agention-api";
 import { Spoken } from "./format.tsx";
 
 // The app's icons: Material Symbols Outlined, Google's, at weight 500, a
@@ -111,7 +112,8 @@ const paths = {
   photos:
     "M365.5-405.5h400l-138-180-92 120-62-80-108 140Zm-37.13 168.13q-37.78 0-64.39-26.61t-26.61-64.39v-474.26q0-37.78 26.61-64.39t64.39-26.61h474.26q37.78 0 64.39 26.61t26.61 64.39v474.26q0 37.78-26.61 64.39t-64.39 26.61H328.37Zm0-91h474.26v-474.26H328.37v474.26Zm-171 262q-37.78 0-64.39-26.61t-26.61-64.39v-565.26h91v565.26h565.26v91H157.37Zm171-736.26v474.26-474.26Z",
   // Two lines merging into one, for pull requests and branches, which merge,
-  // the mark of no one forge: merge. Material Symbols draw no git branch.
+  // the mark of no one forge, and for an ask to merge one: merge. Material
+  // Symbols draw no git branch.
   branch:
     "m251.22-111.87-63.66-63.65 201.61-202.61q22.05-22.04 33.69-50.21 11.64-28.16 11.64-58.96v-186.79l-64 63-63.65-63.65L480-847.89l173.15 173.15-63.65 63.65-64-63v186.79q0 30.8 11.64 58.96 11.64 28.17 33.69 50.21l201.61 202.61-63.66 63.65L480-340.65 251.22-111.87Z",
   // An arrow leaving a box, for a link that opens another site: open_in_new.
@@ -119,6 +121,15 @@ const paths = {
     "M202.87-111.87q-37.78 0-64.39-26.61t-26.61-64.39v-554.26q0-37.78 26.61-64.39t64.39-26.61H480v91H202.87v554.26h554.26V-480h91v277.13q0 37.78-26.61 64.39t-64.39 26.61H202.87ZM395.41-332 332-395.41l361.72-361.72H560v-91h288.13V-560h-91v-133.72L395.41-332Z",
   // A page with its corner folded, for files: draft, Material's blank page.
   file: "M242.87-71.87q-37.78 0-64.39-26.61t-26.61-64.39v-634.26q0-37.78 26.61-64.39t64.39-26.61h320.48l244.78 244.78v480.48q0 37.78-26.61 64.39t-64.39 26.61H242.87Zm274.26-525.26v-200H242.87v634.26h474.26v-434.26h-200Zm-274.26-200v200-200 634.26-634.26Z",
+  // A signpost pointing both ways, for an ask to decide: signpost.
+  decision:
+    "M434.5-71.87v-154.26H237.37l-125.5-125.5 125.5-125.5H434.5v-80H151.87v-251H434.5v-80h91v80h197.13l125.5 125.5-125.5 125.5H525.5v80h282.63v251H525.5v154.26h-91ZM239.28-644.54h447.48l38.09-38.09-38.09-38.33H239.28v76.42Zm33.96 331.24h447.48v-76.42H273.24l-38.09 38.09 38.09 38.33Zm-33.96-331.24v-76.42 76.42ZM720.72-313.3v-76.42 76.42Z",
+  // An eye, for an ask to review: visibility.
+  review:
+    "M480-320q75 0 127.5-52.5T660-500q0-75-52.5-127.5T480-680q-75 0-127.5 52.5T300-500q0 75 52.5 127.5T480-320Zm.04-77.02q-42.89 0-72.95-30.02-30.07-30.03-30.07-72.92t30.02-72.95q30.03-30.07 72.92-30.07t72.95 30.02q30.07 30.03 30.07 72.92t-30.02 72.95q-30.03 30.07-72.92 30.07ZM480-192.59q-148.87 0-270.66-83.89Q87.54-360.37 32.59-500q54.95-139.63 176.75-223.52Q331.13-807.41 480-807.41t270.66 83.89Q872.46-639.63 927.41-500q-54.95 139.63-176.75 223.52Q628.87-192.59 480-192.59ZM480-500Zm.02 220q112.74 0 207-59.62T831.28-500q-50-100.76-144.28-160.38Q592.72-720 479.98-720q-112.74 0-207 59.62T128.72-500q50 100.76 144.28 160.38Q367.28-280 480.02-280Z",
+  // A finger pressing, for an ask to act outside Agention: touch_app.
+  action:
+    "M411.59-71.87q-31.92 0-59.85-13.68-27.93-13.69-47.31-38.78L83.8-405.63l27.13-25.26q22.4-21.72 52.91-25.48 30.51-3.76 56.9 12.44l67.3 40.45V-721.2q0-18.67 12.82-31.48 12.81-12.82 31.5-12.82 18.68 0 31.87 12.82 13.18 12.81 13.18 31.48v475.35l-106.08-64.3L375.8-177.63q6.72 7.96 15.87 12.55 9.15 4.6 19.44 4.6h232.72q31.22 0 53.46-22.23 22.23-22.24 22.23-53.46v-151.87q0-20.11-13.89-34t-34-13.89H457.41v-88.61h214.22q56.7 0 96.6 39.9 39.9 39.9 39.9 96.6v151.87q0 67.91-48.2 116.1-48.19 48.2-116.1 48.2H411.59ZM151.93-616.65q-13.57-22.95-20.88-49.55-7.31-26.6-7.31-54.76 0-86.58 61.02-147.59 61.02-61.02 147.6-61.02 86.57 0 147.59 61.03 61.01 61.03 61.01 147.61 0 28.17-7.31 54.76-7.31 26.58-20.89 49.52l-76.41-44.31q8-14 12-28.5t4-31.5q0-50-35-85t-85-35q-50 0-85 35t-35 85q0 17 4 31.5t12 28.5l-76.42 44.31Zm343.61 274.02Z",
 } satisfies Record<string, string>;
 
 export type IconName = keyof typeof paths;
@@ -157,6 +168,15 @@ export function Mark({
     </span>
   );
 }
+
+// The icon of each type of ask, the same wherever the type shows, and in the
+// text's own color: a tone is for what presses, such as an urgent ask.
+export const askTypeIcon: Record<AskType, IconName> = {
+  decision: "decision",
+  review: "review",
+  merge: "branch",
+  action: "action",
+};
 
 // ReadMark says whether the operator has read something the page shows, such
 // as an agent's message: the closed envelope, accented, if not. One read

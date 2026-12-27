@@ -16,7 +16,7 @@ import type { FoldLevel } from "../../Fold.tsx";
 import {
   absenceOf,
   absenceWords,
-  askTypeMarked,
+  askTypeLabel,
   BriefTime,
   effortLabel,
   plural,
@@ -28,7 +28,7 @@ import {
   threadWhereabouts,
   Time,
 } from "../../format.tsx";
-import { Icon, Mark } from "../../icons.tsx";
+import { askTypeIcon, Icon, Mark } from "../../icons.tsx";
 import { threadKey as draftKey } from "../../drafts/device.ts";
 import { useDraftMark } from "../../drafts/marks.tsx";
 import { Link } from "../../router.tsx";
@@ -42,17 +42,15 @@ import { RowFocusLeft, RowFocusOwed } from "./focus-owed.ts";
 import { ListSelection, longPress, threadKey } from "./selection.tsx";
 
 // What stands out about the asks open to the operator: the one the thread
-// leads with, its type first unless it is a decision; the earliest answer-by
+// leads with, whose type leads its question instead; the earliest answer-by
 // among them all, whichever ask carries it, overdue once the server says it has
 // passed and never by the browser's clock, so the row agrees with the Overdue
 // filter; and how many more are open.
 function askTags(ask: AskSummary, asks: OpenAsks): { label: ReactNode; tone?: string }[] {
-  const type = askTypeMarked(ask.type);
   const tone = priorityTone[ask.priority];
   const more = asks.count - 1;
   const due = asks.answer_by === undefined ? undefined : <BriefTime value={asks.answer_by} />;
   return [
-    ...(type === undefined ? [] : [{ label: type }]),
     { label: priorityLabel[ask.priority], ...(tone === undefined ? {} : { tone }) },
     ...(ask.impact === "blocking"
       ? [{ label: "Blocked on you", tone: "danger" }]
@@ -112,12 +110,12 @@ function MessageCount({ unread, total }: { unread: number; total: number }) {
 // count and archive mark; where the thread is, its agent, session and topic
 // each behind its badge, and when it last changed; for a thread with asks
 // open, which the operator as its audience answers, the question of the one
-// it leads with: the first in the list's order among those the filters keep;
-// otherwise, muted, that its asks were answered or withdrawn; while it is
-// Settled, Settled's flag with who settled it, its card's border taking
-// Settled's color unless unread's accent holds it; whether it is stranded,
-// and why; and whether the operator has a draft of a reply to it, the
-// server's or one this device has not saved yet. Beneath it, while the
+// it leads with, after its type's icon: the first in the list's order among
+// those the filters keep; otherwise, muted, that its asks were answered or
+// withdrawn; while it is Settled, Settled's flag with who settled it, its
+// card's border taking Settled's color unless unread's accent holds it;
+// whether it is stranded, and why; and whether the operator has a draft of a
+// reply to it, the server's or one this device has not saved yet. Beneath it, while the
 // operator has the thread snoozed, as the Snoozed filter lists it, when the
 // snooze ends, with Unsnooze (RowSnooze). The link records the list on
 // screen as it is followed, so the thread page returns to it. While its live
@@ -273,7 +271,9 @@ export function ThreadRow({
         </p>
         {ask !== undefined && (
           <>
-            <p className="next-ask">{ask.question}</p>
+            <p className="next-ask">
+              <Mark icon={askTypeIcon[ask.type]} label={askTypeLabel[ask.type]} /> {ask.question}
+            </p>
             <Tags tags={askTags(ask, asks)} />
           </>
         )}
