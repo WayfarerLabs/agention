@@ -112,9 +112,10 @@ export function AuditLogSection({ focusHeading }: SectionProps) {
   return (
     <>
       <p>
-        Every change made to Agention but your drafts, every sign-in, and every change to a passkey,
-        an API key, or an agent&apos;s registration, with the credential that made it and where it
-        came from. Reading it is not recorded.
+        Every change made to Agention but your drafts, read marks, acknowledgments, and agents' test
+        messages, every sign-in, and every change to a passkey, an API key, or an agent&apos;s
+        registration, with the credential that made it and where it came from. Reading it is not
+        recorded.
       </p>
       {/* Loaded afresh for each set of filters. */}
       <AuditLog key={auditLogHref(filters)} filters={filters} fieldKeys={fieldKeys} />
@@ -360,7 +361,7 @@ function SinkState({ sink }: { sink: AuditSink }) {
       {!sink.configured && (
         <p className="hint">
           No longer configured, yet it keeps its place, which holds back retention. To let go of it,
-          stop the server and run <code>agention audit forget-sink {sink.kind}</code>.
+          run <code>agention audit forget-sink {sink.kind}</code>, with the server running or not.
         </p>
       )}
     </>

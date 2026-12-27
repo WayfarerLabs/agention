@@ -5,8 +5,8 @@ import { keep, keys, read } from "../../storage.ts";
 
 // Where the operator goes when they finish a thread, one choice this device
 // keeps: back to the list, or on to the thread above or below it in that list.
-// Archive all, Mark unread from here, Archive through here on the latest
-// message, and a send with Move on checked all go there; Back to threads,
+// Archive all, Snooze, Mark unread from here, Archive through here on the
+// latest message, and a send with Move on checked all go there; Back to threads,
 // Thread above, and Thread below are plain moves it has no say in.
 export const finishDestinations = ["list", "above", "below"] as const;
 export type FinishDestination = (typeof finishDestinations)[number];

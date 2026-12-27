@@ -5,10 +5,11 @@ Date: 2026-12-22
 ## Status
 
 Accepted. Amends [ADR 0025](0025-a-command-line-client-for-the-general-api.md): the client also acts
-as an agent's session, to wait. Amends [ADR 0026](0026-delivery-until-acknowledged.md) and
-[ADR 0022](0022-a-write-reads-only-as-far-as-its-writer-read.md) for the general API from version 14
-on: a message an agent sends through the bridge acknowledges only the asks it answers, and a
-session's own message does not wake its wait.
+as an agent's session, to wait, which also amends "Agents never call the API directly" in
+[ADR 0001](0001-agention-v1-architecture.md). Amends [ADR 0026](0026-delivery-until-acknowledged.md)
+and [ADR 0022](0022-a-write-reads-only-as-far-as-its-writer-read.md) for the general API from
+version 14 on: a message an agent sends through the bridge acknowledges only the asks it answers,
+and a session's own message does not wake its wait.
 
 ## Context
 

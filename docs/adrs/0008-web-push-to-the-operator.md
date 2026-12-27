@@ -25,7 +25,7 @@ Its "Only an agent's message notifies" and "Nothing runs on a timer" are amended
 time and, for one still in effect, runs the check an agent's message would, so it may notify, and
 its notification can name the operator's own message, the thread's latest. ADR 0001's "No server
 action on deadlines" holds, since a wake time is the operator's own instruction, not an ask's
-answer-by time.
+answer-by time. Its "Filters that cannot notify" gains the Snoozed filter, by ADR 0020 too.
 
 Note, 2026-12-01: "No API key can ... read which views notify" below has one exception, by the
 operator's ruling: a key holding `audit:read` reads the audit log, which records each device turned

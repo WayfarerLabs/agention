@@ -74,7 +74,8 @@ const scopeGrants: Record<Scope, string> = {
     "Snooze threads until a time and end a snooze early; snoozing closes a thread's " +
     "notifications, and its end at that time may notify.",
   "audit:read":
-    "Read the audit log, which records every write but the operator's drafts, every sign-in, " +
+    "Read the audit log, which records every write but drafts, read marks, acknowledgments, and " +
+    "agents' test messages, every sign-in, " +
     "and every credential change with the " +
     "credential that made it and the address and user agent it came from, the history of " +
     "what only a passkey may do included: API keys' names, scopes, and expiries, passkeys' " +

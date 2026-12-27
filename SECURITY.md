@@ -69,11 +69,12 @@ the server's part of them on every request, and the web UI renders content inert
   naming the kinds of caller the operation admits; a target out of the caller's reach still answers
   as one that does not exist. The operator's operations, the thread list across sessions, sessions,
   groups and tags, registrations and saved views among them, are the person's alone, through a
-  passkey or an API key, so no agent's signed request reaches them, and a session's own status,
-  thread list and wait are its signed requests' alone; a thread's operations are either party's,
-  within its roles and the store's checks, and deliveries and acknowledging them are a key's or a
-  session's, never the browser's. The policy, held by its tests, replaces the boundary separate
-  mounts once drew between an agent and the operator's operations
+  passkey or an API key, or for some, such as managing keys and passkeys, a passkey alone, so no
+  agent's signed request reaches them, and a session's own status, thread list, wait, and test
+  messages are its signed requests' alone; a thread's operations, but snoozing, which is a passkey's
+  alone, are either party's, within its roles and the store's checks, and deliveries and
+  acknowledging them are a key's or a session's, never the browser's. The policy, held by its tests,
+  is what stands between an agent and the operator's operations
   ([ADR 0011](docs/adrs/0011-actors-and-the-general-api.md)), so a change to its rules is a change
   to who may do what. Removing a device's subscription by its id always needs a recent sign-in,
   which the policy states and the store checks again at the time it removes; turning this browser's
@@ -151,8 +152,10 @@ the operator.
 ### Voice
 
 Voice is optional and off until the operator chooses a transcription provider in Settings, or the
-server's environment supplies one. Reading a message aloud is the browser's own speech, on the
-device, and involves no server.
+server's environment supplies one. Reading a message aloud is the browser's own speech, in the voice
+the browser chooses for the page's language, and involves neither the server nor the transcription
+provider. Some browsers offer voices that send the text to a service of the browser's maker, and
+Agention does not tell those from voices on the device.
 
 - **Where audio goes.** The browser sends a recording to the server, which sends it to the provider
   in effect and returns only the text. The server keeps neither the recording nor the text, and logs
@@ -222,8 +225,10 @@ notifies again at the wake time they chose, when a view that notifies keeps it t
   A close is sent the same way, with the same headers and size, so nothing in a push's headers,
   size, or content tells a close from a notification; only which devices receive it differs, since a
   close goes only to the devices that can close. No account with any push service is needed.
-- **What reaches a device.** The thread's title and why it needs the operator, such as "Blocking
-  ask", on its lock screen; never a message's text. Opening it opens the thread in the web UI,
+- **What reaches a device.** The thread's number, its title, and why it needs the operator, such as
+  "Blocking ask", on its lock screen; never a message's text. The encrypted payload also carries the
+  message's number and, for older service workers, the thread's agent, session, and number within
+  the session. A current worker shows none of these. Opening it opens the thread in the web UI,
   signed in as usual. The service worker builds the thread's route from its identifiers and never
   takes a URL from a notification. A notification and a close each carry the thread's wake count,
   how many of the operator's snoozes of it ended at their wake time while still in effect, a small
@@ -333,16 +338,15 @@ operator runs can act for them ([ADR 0003](docs/adrs/0003-operator-api-keys.md))
   view that notifies changes what it matches, and ends its notifying when the new list has a filter
   on that cannot notify, and removing it ends its notifying. The key can neither see nor set which
   views notify, nor reach a device (see [Notifications](#notifications)), unless it also holds
-  `audit:read`, which shows their history; saved views and notifications shipped in one release, so
-  no key issued before gained this. A key holding `threads:write` that reads or archives a thread as
-  the operator, or writes in it, reading it as far as the write says, also closes its notifications
-  on the operator's devices, as the operator doing so does: a crossing the operator accepted, which
-  reaches nothing but the closing of notifications of threads the key already reads and archives
-  ([ADR 0016](docs/adrs/0016-closing-notifications-on-every-device.md)). Renaming a tag with
-  `sessions:write` renames it in the saved views naming it too, as it renames it everywhere else. A
-  message written with a key is the operator's, and records that a key wrote it, though not which,
-  which the web UI, the general API's readers of the thread and agents see; agents take it as the
-  operator's words, written by their program, as they take what the operator types. The
+  `audit:read`, which shows their history. A key holding `threads:write` that reads or archives a
+  thread as the operator, or writes in it, reading it as far as the write says, also closes its
+  notifications on the operator's devices, as the operator doing so does: a crossing the operator
+  accepted, which reaches nothing but the closing of notifications of threads the key already reads
+  and archives ([ADR 0016](docs/adrs/0016-closing-notifications-on-every-device.md)). Renaming a tag
+  with `sessions:write` renames it in the saved views naming it too, as it renames it everywhere
+  else. A message written with a key is the operator's, and records that a key wrote it, though not
+  which, which the web UI, the general API's readers of the thread and agents see; agents take it as
+  the operator's words, written by their program, as they take what the operator types. The
   [audit log](#audit-log) records which key wrote it. A key holding `audit:read` reads that log,
   which shows where the operator and their programs connect from, so the operator guide says to give
   it only to a program trusted with that.
@@ -361,10 +365,10 @@ operator runs can act for them ([ADR 0003](docs/adrs/0003-operator-api-keys.md))
 
 ### Audit log
 
-The server records every write but a draft's and a session's test messages to itself, every sign-in
-and every credential change in an audit log, in the same transaction as the change, so a change is
-never saved without its event, and an event that cannot be saved fails the change. The operator
-guide's "Audit log" lists what it records.
+The server records every sign-in, every credential change, and every write but
+[a few](docs/operator-guide.md#what-it-records) in an audit log, in the same transaction as the
+change, so a change is never saved without its event, and an event that cannot be saved fails the
+change.
 
 - **Metadata only.** An event names who acted, by credential, what they acted on, by id, with the
   names the operator and agents chose for agents, sessions, groups, tags, saved views, keys, and
@@ -379,13 +383,12 @@ guide's "Audit log" lists what it records.
   never its cookie or anything derived from it, with the passkey that signed it in; an API key by
   its id and name; an agent by its registration's id.
 - **Bounded input from clients.** Beside ids and numbers, an event carries what clients chose only
-  as bounded, grammar-checked values: the names of agents, sessions, groups, tags, saved views, keys
-  and passkeys, an upload's media type, the user agent, and the devices' labels. The user agent, cut
-  to 256 characters, and a device's label, one line of at most 60 characters, are the only free-form
-  text a client chooses that reaches an event. A refused request, and a key's first use, which is
-  recorded before the request's path is checked, record the route's pattern, never the path the
-  client sent. Every event is written on one line, with the characters some readers take for a
-  line's end escaped.
+  as bounded values: the names of agents, sessions, and tags, and an upload's media type, each held
+  to a grammar; and, as free-form text on one line, the names of groups and saved views, of at most
+  100 characters, the names of keys and passkeys, of at most 50, a device's label, of at most 60,
+  and the user agent, cut to 256. A refused request, and a key's first use, which is recorded before
+  the request's path is checked, record the route's pattern, never the path the client sent. Every
+  event is written on one line, with the characters some readers take for a line's end escaped.
 - **Failures are bounded.** Failed sign-ins and links, which anyone who can reach the server can
   cause, and refusals of an API key the server knows, revoked, expired, lacking a scope, or for an
   operation the authorization policy does not let a key call, are recorded only once they have spent
@@ -515,13 +518,13 @@ files in its database, so they are in every backup.
   comment in another viewer. Chrome's viewer keeps only the framing rule of a PDF's policy, so there
   a PDF's safety rests on the viewer, which runs no script of the server's origin. Firefox, whose
   viewer is pdf.js, and Apple's browsers are untested for that.
-- **Who can read a file.** Whoever can read the thread that holds it: the operator, signed in or
-  through an API key holding `threads:read`, and the agents of that thread's session, each on its
-  own mount. A key without `threads:read` is refused as `insufficient_scope`; anyone else, another
-  session's agent included, gets the same answer as for a thread that does not exist. Uploading and
-  removing an upload need `threads:write`. Every store call confirms the scope, and every chunk read
-  or written re-checks the credential, so a revoked agent's or a revoked or expired API key's
-  transfer stops within one chunk, a megabyte.
+- **Who can read a file.** Whoever can read the thread that holds it: the operator, signed in on the
+  web mount or through an API key holding `threads:read` on the general API, and the agents of that
+  thread's session, on the general API too. A key without `threads:read` is refused as
+  `insufficient_scope`; anyone else, another session's agent included, gets the same answer as for a
+  thread that does not exist. Uploading and removing an upload need `threads:write`. Every store
+  call confirms the scope, and every chunk read or written re-checks the credential, so a revoked
+  agent's or a revoked or expired API key's transfer stops within one chunk, a megabyte.
 - **References are private to their writer.** An upload answers with a random 128-bit reference, and
   a message can name only an upload of its own writer, in the same session, that no message has
   named yet and that has not expired. A writer can also remove such an upload of its own before any
@@ -654,9 +657,11 @@ the server.
   path below `/api/` alone, never another server's, one that climbs out, or the web UI's mount.
 - **Files it reads.** `--attach` refuses a file in `~/.config/agention`, where the bridge keeps
   sessions' keys, by its real path, and any file of up to 64 KiB with an API key in it, so neither
-  is sent by mistake.
+  is sent by mistake. `api --data @FILE` sends the JSON file it names without that check.
 - **What it prints.** Agents write what the client prints, so it shows control, bidirectional, and
-  invisible characters as escapes, and a terminal acts on none of them.
+  invisible characters as escapes, and a terminal acts on none of them. The one exception is
+  `download --output -`, which writes a file's bytes to standard output as they are, so send it to a
+  program or a file, never to a terminal.
 - **Files it writes.** `download` writes one file, by default under the name its sender gave it in
   the current directory. It never replaces a file or writes through a symlink, and wants a path
   given for a name that starts with a dot, which a program might read as its settings.

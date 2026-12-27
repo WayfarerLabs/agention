@@ -65,42 +65,43 @@ header (`docs/architecture.md` "HTTP API"). On the general API the bearer's form
 and nothing is both a key and a compact JWS. What each credential then reaches is the authorization
 policy's decision (`apps/server/src/policy.ts`), asked before any input is read, and the store's
 scope check: deliveries and acknowledging them are a key's or a session's, never the browser's; a
-session's signed request reaches a thread's operations and its own status, list and wait, never the
-operator's operations, and a key the operator's and a thread's, never a session's own nor those kept
-to a passkey's sign-in (managing keys and passkeys, Settings, transcribing and notifications), each
-refusal answered `insufficient_scope`, 403, with its `WWW-Authenticate` challenge, naming the scope
-only when a scope would grant the call, in every version served, while a target out of reach stays
-`not_found` (ADR 0011, ADR 0018; `docs/architecture.md` "Refusing a call"), as
-`apps/server/src/http/insufficient-scope.test.ts` holds. An agent token is verified against its
-registration's stored public key, bound to its audience and short-lived, expiring at most five
-minutes ahead of the server's clock, and on the general API to its request's method and path, so a
-token for one API or one request serves no other; approval and revocation are checked inside each
-operation's transaction and during long polls, and only the registration route accepts a key the
-operator has not approved (`docs/architecture.md` "Authentication"). Web mutations require the CSRF
-token and the exact origin, and `Host` must equal the origin's host. Adding or removing a passkey,
-and every voice change, needs a recent sign-in; the last passkey is never removed; removing one ends
-the browser sessions it signed in (the **Separate authentication** invariant in `SECURITY.md`
-"Security model"). The transcription provider's key is never logged, no answer carries more of it
-than its last four characters, it goes only to the base URL it was entered for, and a removed or
-replaced key is erased from the database's files, so every write to `voice_settings` runs as an
-erasing transaction (`SECURITY.md` "Voice"; `docs/architecture.md` "Erasing secrets"). An API key is
-stored only as its hash, never logged or answered after its creation; creating and revoking one
-needs a recent sign-in; its revocation and expiry are checked inside each operation's transaction,
-and again on every chunk of a file it uploads or reads, and end the waits it holds; and every
-refusal of a key is the same (`SECURITY.md` "API keys"). A message is delivered to it until it
-acknowledges it, by marks of its own: delivering never counts as handling, an acknowledgment covers
-nothing an answer left out, and it moves no mark of the operator's or another key's (ADR 0026). The
-command line client acts with the one kind of credential its command line names, an API key or with
-`--as` a session's key, never falls back from one to the other, and never makes, registers, or
-replaces a session's key (ADR 0027). Turning a device's notifications on, and removing a device by
-its id, this browser's included, need a recent sign-in; turning this device off needs none
-(`SECURITY.md` "Notifications"). Look for identity-header bypasses, an insecure TLS fallback, a
-first-user-wins bootstrap instead of the one-time `passkey-link`, recovery paths that skip ceremony
-checks, a credential's end that leaves a wait it holds running to its bound, a policy rule that
-opens an operator operation to a session or a session's own to a key, a check on the general API
-that also runs on the web mount, and a bridge or command line client that sends credentials or
-message text anywhere but its configured HTTPS origin, a followed redirect included, or prints a
-credential (`SECURITY.md` "The agent bridge" and "The command line client").
+session's signed request reaches a thread's operations and its own status, list, wait, and test
+messages, never the operator's operations, and a key the operator's and a thread's, never a
+session's own nor those kept to a passkey's sign-in (managing keys and passkeys, Settings,
+transcribing, notifications, the drafts, and snoozing), each refusal answered `insufficient_scope`,
+403, with its `WWW-Authenticate` challenge, naming the scope only when a scope would grant the call,
+in every version served, while a target out of reach stays `not_found` (ADR 0011, ADR 0018;
+`docs/architecture.md` "Refusing a call"), as `apps/server/src/http/insufficient-scope.test.ts`
+holds. An agent token is verified against its registration's stored public key, bound to its
+audience and short-lived, expiring at most five minutes ahead of the server's clock, and on the
+general API to its request's method and path, so a token for one API or one request serves no other;
+approval and revocation are checked inside each operation's transaction and during long polls, and
+only the registration route accepts a key the operator has not approved (`docs/architecture.md`
+"Authentication"). Web mutations require the CSRF token and the exact origin, and `Host` must equal
+the origin's host. Adding or removing a passkey, and every voice change, needs a recent sign-in; the
+last passkey is never removed; removing one ends the browser sessions it signed in (the **Separate
+authentication** invariant in `SECURITY.md` "Security model"). The transcription provider's key is
+never logged, no answer carries more of it than its last four characters, it goes only to the base
+URL it was entered for, and a removed or replaced key is erased from the database's files, so every
+write to `voice_settings` runs as an erasing transaction (`SECURITY.md` "Voice";
+`docs/architecture.md` "Erasing secrets"). An API key is stored only as its hash, never logged or
+answered after its creation; creating and revoking one needs a recent sign-in; its revocation and
+expiry are checked inside each operation's transaction, and again on every chunk of a file it
+uploads or reads, and end the waits it holds; and every refusal of a key is the same (`SECURITY.md`
+"API keys"). A message is delivered to it until it acknowledges it, by marks of its own: delivering
+never counts as handling, an acknowledgment covers nothing an answer left out, and it moves no mark
+of the operator's or another key's (ADR 0026). The command line client acts with the one kind of
+credential its command line names, an API key or with `--as` a session's key, never falls back from
+one to the other, and never makes, registers, or replaces a session's key (ADR 0027). Turning a
+device's notifications on, and removing a device by its id, this browser's included, need a recent
+sign-in; turning this device off needs none (`SECURITY.md` "Notifications"). Look for
+identity-header bypasses, an insecure TLS fallback, a first-user-wins bootstrap instead of the
+one-time `passkey-link`, recovery paths that skip ceremony checks, a credential's end that leaves a
+wait it holds running to its bound, a policy rule that opens an operator operation to a session or a
+session's own to a key, a check on the general API that also runs on the web mount, and a bridge or
+command line client that sends credentials or message text anywhere but its configured HTTPS origin,
+a followed redirect included, or prints a credential (`SECURITY.md` "The agent bridge" and "The
+command line client").
 
 ## A5. Roles follow the direction of attention
 
@@ -204,24 +205,24 @@ with a number or a branch name under git's rules, and an optional HTTPS URL
 (`packages/api/src/code-links.ts`), shown by its short form; and `isLinkableUrl` is the one rule for
 what shows as a link (`docs/architecture.md` "API contract"). No image written in message text
 loads: it shows as a link. A thread's exported Markdown holds message text as inert as the renderer
-does, whatever viewer opens it (`src/views/thread/export/inert-markdown.ts`, beside
-`src/markdown/Markdown.tsx`): raw HTML as text, images as links, only `https` links live, bare
-addresses escaped, code blocks without a language, and headings, references, `$` and `%%` unable to
-reshape the file. Files attached to messages are not message text, and load only as A17 holds them
-(ADR 0004); message text reaches a file only through a link to one of its own message's files. A
-Markdown file's preview renders no more than a message's detail holds, through the same renderer and
-its rules, and its links likewise reach only its own message's files. A diagram drawn from message
-text is drawn in isolation, so drawing it can neither run anything in the app's page nor fetch
-anything, and shows as an image, with the content security policy kept strict: it gains only the
-diagram frame's route as a frame source, `blob:` images, media from its own origin for attachments,
-`manifest-src 'self'` for the installable web UI, and `worker-src 'self'` for its service worker and
-its Markdown parse worker, and the frame's own policy sandboxes it. Look for content-driven fetches
-or previews, any call to GitHub or another forge about a pull request or branch, raw HTML or images
-other than such a diagram or an attached file reaching the DOM, a link from text to a file another
-message carries, a diagram drawn outside its isolation, classes or styles taken from text, live
-non-HTTPS links, links to URLs that `isLinkableUrl` refuses, search text read as query syntax, and
-message content treated as the operator's direction anywhere, the usage skill included, unless the
-operator wrote it (its author is the person).
+does, whatever viewer opens it (`apps/web/src/views/thread/export/inert-markdown.ts`, beside
+`apps/web/src/markdown/Markdown.tsx`): raw HTML as text, images as links, only `https` links live,
+bare addresses escaped, code blocks without a language, and headings, references, `$` and `%%`
+unable to reshape the file. Files attached to messages are not message text, and load only as A17
+holds them (ADR 0004); message text reaches a file only through a link to one of its own message's
+files. A Markdown file's preview renders no more than a message's detail holds, through the same
+renderer and its rules, and its links likewise reach only its own message's files. A diagram drawn
+from message text is drawn in isolation, so drawing it can neither run anything in the app's page
+nor fetch anything, and shows as an image, with the content security policy kept strict: it gains
+only the diagram frame's route as a frame source, `blob:` images, media from its own origin for
+attachments, `manifest-src 'self'` for the installable web UI, and `worker-src 'self'` for its
+service worker and its Markdown parse worker, and the frame's own policy sandboxes it. Look for
+content-driven fetches or previews, any call to GitHub or another forge about a pull request or
+branch, raw HTML or images other than such a diagram or an attached file reaching the DOM, a link
+from text to a file another message carries, a diagram drawn outside its isolation, classes or
+styles taken from text, live non-HTTPS links, links to URLs that `isLinkableUrl` refuses, search
+text read as query syntax, and message content treated as the operator's direction anywhere, the
+usage skill included, unless the operator wrote it (its author is the person).
 
 ## A10. Listener, TLS, proxy, and transport
 
@@ -313,10 +314,11 @@ police behavior, never our own prose**. Agention's evidence kinds are store and 
 component tests, a browser drive with a virtual WebAuthn authenticator and Chromium's fake
 microphone against a stub transcription provider, hostile files served to Chromium, PDFs opened in
 the operator's own browsers, real-phone passkey and dictation acceptance with a real provider,
-installed plugin metadata, an authenticated Claude Code or Codex install, the operator's own Grok
-Build or Antigravity install, and a live run behind `tailscale serve` from another machine. None
-stands in for another; report uncovered dimensions explicitly, and do not re-report the known
-acceptance gaps in the development context's "Testing" as new findings.
+notifications delivered through real push services to the operator's own devices, installed plugin
+metadata, an authenticated Claude Code or Codex install, the operator's own Grok Build or
+Antigravity install, and a live run behind `tailscale serve` from another machine. None stands in
+for another; report uncovered dimensions explicitly, and do not re-report the known acceptance gaps
+in the development context's "Testing" as new findings.
 
 ## A17. Attachments
 
@@ -329,25 +331,26 @@ shows a file only as an `<img>`, `<video>` or `<audio>` of its own page, as text
 Markdown file's start rendered as A9 holds message text), or as a PDF in a tab of its own: never in
 a frame, and never as a `blob:` or `data:` URL, but for a thread's exports, which download a `blob:`
 URL of the Markdown or ZIP archive the page makes, with the `download` attribute, and revoke it.
-Nothing detects a type from a file's bytes or processes an image, and nothing parses a file but the
-page rendering a Markdown file's preview. Who can read a file is who can read its thread, under
-`threads:read` on every mount, uploading needs `threads:write`, and every chunk read or written
-checks the credential again; a message names only its writer's own pending uploads in its session,
-and every other reference is refused alike. Attached files and their bytes are never changed or
-removed, a replacement carries a file only by keeping it, and attachments are inside the write's
-digest, after its replay. Uploads keep their limits: the file and message bounds, the pending limits
-counting uploads still arriving, the free-space floor, the sweep, and the listener's deadlines,
-under which only an upload has no total deadline and every body is cut off when idle. The bridge's
-`file_upload` refuses anything but a regular file, its key directory and an oversized file, and
-`file_get` writes only into its own directory, under names it makes from a reference. Look for a
-served type a file's declaration or bytes can steer outside the allowlist, a route answering a file
-that does not declare its own policy and caching with `ownHeaders`, a file shown in a frame or
-through a `blob:` or `data:` URL, content sniffing, parsing beyond a Markdown file's bounded
-preview, a reference that crosses writers or sessions, a chunk read or written without the
-credential and scope check, a file route outside the declared thread operations, a file held whole
-in memory, a route other than the upload given the larger body bound or no total deadline, a refused
-upload whose body is read beyond the adapter's bounded drain, a fetched file named from the sender's
-name or written outside its directory, and a file's contents treated as the operator's direction.
+Nothing chooses a type from a file's bytes or processes an image (the bridge's `file_get` only
+confirms an image's signature before showing it), and nothing parses a file but the page rendering a
+Markdown file's preview. Who can read a file is who can read its thread, under `threads:read` on
+every mount, uploading needs `threads:write`, and every chunk read or written checks the credential
+again; a message names only its writer's own pending uploads in its session, and every other
+reference is refused alike. Attached files and their bytes are never changed or removed, a
+replacement carries a file only by keeping it, and attachments are inside the write's digest, after
+its replay. Uploads keep their limits: the file and message bounds, the pending limits counting
+uploads still arriving, the free-space floor, the sweep, and the listener's deadlines, under which
+only an upload has no total deadline and every body is cut off when idle. The bridge's `file_upload`
+refuses anything but a regular file, its key directory and an oversized file, and `file_get` writes
+only into its own directory, under names it makes from a reference. Look for a served type a file's
+declaration or bytes can steer outside the allowlist, a route answering a file that does not declare
+its own policy and caching with `ownHeaders`, a file shown in a frame or through a `blob:` or
+`data:` URL, content sniffing, parsing beyond a Markdown file's bounded preview, a reference that
+crosses writers or sessions, a chunk read or written without the credential and scope check, a file
+route outside the declared thread operations, a file held whole in memory, a route other than the
+upload given the larger body bound or no total deadline, a refused upload whose body is read beyond
+the adapter's bounded drain, a fetched file named from the sender's name or written outside its
+directory, and a file's contents treated as the operator's direction.
 
 ## A18. General operations and their scopes
 
@@ -440,62 +443,60 @@ concerns one), and documentation served with anything beyond the contract or wit
 
 ## A20. The audit log
 
-Every write but the operator's drafts and a session's test messages to itself (A23), every sign-in
-and every credential change records its event in the same transaction as the change, through
-`recordAudit` in the store function that makes it, so neither exists without the other and a failed
-insert fails the write; a failure is recorded in a transaction of its own, only once it has spent
-its rate budget, and coalesced per kind and minute (`docs/architecture.md` "Audit log";
-`SECURITY.md` "Audit log"). Nothing secret or content-bearing reaches the builder: its inputs are
-typed ids, numbers, flags and the names the operator and agents chose, read from rows the store
+Every write but the operator's drafts, read marks, acknowledgments, and a session's test messages to
+itself (A23), every sign-in and every credential change records its event in the same transaction as
+the change, through `recordAudit` in the store function that makes it, so neither exists without the
+other and a failed insert fails the write; a failure is recorded in a transaction of its own, only
+once it has spent its rate budget, and coalesced per kind and minute (`docs/architecture.md` "Audit
+log"; `SECURITY.md` "Audit log"). Nothing secret or content-bearing reaches the builder: its inputs
+are typed ids, numbers, flags and the names the operator and agents chose, read from rows the store
 holds, with no field for a request body, message or answer text, a title, a file name or a secret.
-What clients chose reaches an event only as bounded, grammar-checked names and media types, and the
-free-form client text is only the user agent, cut to 256 units, and a notification device's label,
-one line of at most 60 characters; a failure names its route's pattern, never the path the client
-sent. A new write joins the coverage test, `apps/server/src/audit/coverage.test.ts`, which fails on
-a `POST` declaration or a web route without a driver, and its event validates against the pinned
-OCSF schemas; an action that records nothing joins its one list of read marks only by a maintainer's
-decision, and the draft operations' drivers record no events, by the decision ADR 0014 records: a
-draft changes nothing anyone else sees. The log stays append-only: its triggers allow only an open
-failure's count to change and only the oldest event, once every sink's cursor has passed it, to be
-removed. Sinks are configured only by `serve` options, none of which takes a secret, and no API key,
-agent or browser can change one; a network sink's credentials come from the environment only, as the
-OTLP sink's headers come from `AGENTION_AUDIT_OTLP_HEADERS`, kept in memory alone; a sink's stderr
-lines name it by its kind, never its destination, and its state in `audit_sinks`, which the
-dispatcher writes, keeps a failure's class and its error code or HTTP status, never its message; the
-command line writes it only as `agention audit forget-sink` deletes a sink's row and
-`agention audit skip-event` moves a paused sink's cursor onto the one event its pause named. The
-OTLP sink's URL passes the transcription provider's base URL rule, and its requests follow no
-redirect and time out; it retries only what OTLP calls retryable, with a backoff and `Retry-After`,
-halves a batch on a 400, 413, or 422 until a request is taken or holds a single event, keeping a
-413's smaller size for the run but a 400's or 422's only until the refused request's events are
-delivered, and pauses on every other refusal and on such a refusal of a single event, keeping its
-cursor and events, until the next start (`apps/server/src/audit/sinks/otlp.ts`, `sortAnswer`); the
-one exception is the operator's choice, `agention audit skip-event`, which skips the single event a
-refusal of it alone named, recording the skip as an event of its own. Reads record nothing, the
-log's own included (A18): reading it is three general operations under `audit:read`, its events, its
-sinks' delivery, and its settings, which the policy admits to the operator through a passkey or a
-key and never to an agent, and each read of the events walks the index its leading filter names,
-never the whole log. The database's retention window is read through `auditSettingsInEffect`, at
-use, by the prune and the operations alike, so no reader holds it on its own; the exceptions are the
-save, which reads the value saved inside its transaction to tell whether it shortens the window, and
-`agention audit forget-sink`, which reads it to say what applies once the last cursor goes. Saving
-the window takes a recent passkey sign-in, and the save's transaction refuses shortening it without
-`confirm_removal` unless a configured sink has its cursor, its refusal counting in `would_remove`
-what the prune would remove under the shorter window by the prune's own rule (`removableEvents`).
-With no cursor, the prune removes nothing until the warning has stood for 5 days under the window in
-effect, by the time the prune records, in its own transaction, and clears once the warning stops, a
-save changes the window, or a cursor opens or is forgotten; the reads answer from it and write
-nothing. The files' keep is `--audit-keep-days` alone. Look for a write without its `recordAudit`,
-an event recorded outside its change's transaction, an input field that could carry text a client
-chose or a secret, a failure recorded before its budget is spent or twice, a sink that can block a
-write, a delivery that can skip or reorder events, a refused delivery sent again in a loop or
-skipped but by that command, a sink's message, destination, or headers reaching `audit_sinks`, a
-stderr line, or an answer, the database's window cached or read other than through
-`auditSettingsInEffect`, a shortening the save admits unconfirmed that removes an event no
-configured sink holds, a count that differs from what the prune removes, a removal with no cursor
-before the warning has stood its 5 days, the warning's record kept across another window or a stop,
-or written by anything but the prune, a save that changes the window, and a cursor opened or
-forgotten, and a read of the log a session can reach or that writes.
+What clients chose reaches an event only as the bounded values `SECURITY.md` "Audit log" lists; a
+failure names its route's pattern, never the path the client sent. A new write joins the coverage
+test, `apps/server/src/audit/coverage.test.ts`, which fails on a `POST` declaration or a web route
+without a driver, and its event validates against the pinned OCSF schemas; an action that records
+nothing joins its one list of read marks only by a maintainer's decision, and the draft operations'
+drivers record no events, by the decision ADR 0014 records: a draft changes nothing anyone else
+sees. The log stays append-only: its triggers allow only an open failure's count to change and only
+the oldest event, once every sink's cursor has passed it, to be removed. Sinks are configured only
+by `serve` options, none of which takes a secret, and no API key, agent or browser can change one; a
+network sink's credentials come from the environment only, as the OTLP sink's headers come from
+`AGENTION_AUDIT_OTLP_HEADERS`, kept in memory alone; a sink's stderr lines name it by its kind,
+never its destination, and its state in `audit_sinks`, which the dispatcher writes, keeps a
+failure's class and its error code or HTTP status, never its message; the command line writes it
+only as `agention audit forget-sink` deletes a sink's row and `agention audit skip-event` moves a
+paused sink's cursor onto the one event its pause named. The OTLP sink's URL passes the
+transcription provider's base URL rule, and its requests follow no redirect and time out; it retries
+only what OTLP calls retryable, with a backoff and `Retry-After`, halves a batch on a 400, 413, or
+422 until a request is taken or holds a single event, keeping a 413's smaller size for the run but a
+400's or 422's only until the refused request's events are delivered, and pauses on every other
+refusal and on such a refusal of a single event, keeping its cursor and events, until the next start
+(`apps/server/src/audit/sinks/otlp.ts`, `sortAnswer`); the one exception is the operator's choice,
+`agention audit skip-event`, which skips the single event a refusal of it alone named, recording the
+skip as an event of its own. Reads record nothing, the log's own included (A18): reading it is three
+general operations under `audit:read`, its events, its sinks' delivery, and its settings, which the
+policy admits to the operator through a passkey or a key and never to an agent, and each read of the
+events walks the index its leading filter names, never the whole log. The database's retention
+window is read through `auditSettingsInEffect`, at use, by the prune and the operations alike, so no
+reader holds it on its own; the exceptions are the save, which reads the value saved inside its
+transaction to tell whether it shortens the window, and `agention audit forget-sink`, which reads it
+to say what applies once the last cursor goes. Saving the window takes a recent passkey sign-in, and
+the save's transaction refuses shortening it without `confirm_removal` unless a configured sink has
+its cursor, its refusal counting in `would_remove` what the prune would remove under the shorter
+window by the prune's own rule (`removableEvents`). With no cursor, the prune removes nothing until
+the warning has stood for 5 days under the window in effect, by the time the prune records, in its
+own transaction, and clears once the warning stops, a save changes the window, or a cursor opens or
+is forgotten; the reads answer from it and write nothing. The files' keep is `--audit-keep-days`
+alone. Look for a write without its `recordAudit`, an event recorded outside its change's
+transaction, an input field that could carry text a client chose or a secret, a failure recorded
+before its budget is spent or twice, a sink that can block a write, a delivery that can skip or
+reorder events, a refused delivery sent again in a loop or skipped but by that command, a sink's
+message, destination, or headers reaching `audit_sinks`, a stderr line, or an answer, the database's
+window cached or read other than through `auditSettingsInEffect`, a shortening the save admits
+unconfirmed that removes an event no configured sink holds, a count that differs from what the prune
+removes, a removal with no cursor before the warning has stood its 5 days, the warning's record kept
+across another window or a stop, or written by anything but the prune, a save that changes the
+window, and a cursor opened or forgotten, and a read of the log a session can reach or that writes.
 
 ## A21. Web Push to the operator
 

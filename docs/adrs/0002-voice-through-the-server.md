@@ -8,7 +8,10 @@ Accepted. Supersedes the "no paid services" line of [ADR 0001](0001-agention-v1-
 its Context and in "Repository and supply chain". Its "every new route is on the web mount alone" is
 superseded by [ADR 0011](0011-actors-and-the-general-api.md): transcribing and the voice settings
 are operations of the general API, which the authorization policy keeps to a passkey's sign-in, so
-agents stay unaffected.
+agents stay unaffected. Reading aloud is not held to its "on the device", by the operator's ruling
+of 2026-12-26: the browser chooses the voice, and some browsers offer voices that send the text to a
+service of the browser's maker ([SECURITY.md](../../SECURITY.md#voice)). The server still has no
+part in it.
 
 ## Context
 

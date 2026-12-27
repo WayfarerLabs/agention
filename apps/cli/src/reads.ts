@@ -14,7 +14,9 @@ import { type Flags, threadNumber } from "./flags.ts";
 import { renderSessions, renderThread, renderThreads } from "./render.ts";
 
 const pageOptions = { limit: { type: "string" }, cursor: { type: "string" } } as const;
-const pageHelp = `  --limit N           The most to list, 1 to 100; by default 50
+const pageHelp = (
+  what: string,
+) => `  --limit N           The most ${what} to list, 1 to 100; by default 50
   --cursor CURSOR     Continue a list that said more follow
 `;
 
@@ -23,7 +25,7 @@ const limitOf = (flags: Flags) => flags.checked("limit", queryNumber(pageLimit))
 export const sessions: Command = {
   synopsis: "[options]",
   summary: "List your agents' sessions",
-  help: `Options:\n${pageHelp}${jsonHelp}`,
+  help: `Options:\n${pageHelp("agents")}${jsonHelp}`,
   options: { ...pageOptions, ...jsonOption },
   takes: 0,
   async run(context, _args, flags) {
@@ -48,7 +50,7 @@ Options:
   --status STATUS     Only threads that are open, answered, withdrawn, or none
   --unread            Only threads with messages you have not read
   --search TEXT       Only threads whose title or messages hold these words
-${pageHelp}${jsonHelp}`,
+${pageHelp("threads")}${jsonHelp}`,
   options: {
     agent: { type: "string", multiple: true },
     session: { type: "string", multiple: true },

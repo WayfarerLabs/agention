@@ -47,7 +47,9 @@ independent dimensions" is amended by [ADR 0029](0029-ask-types.md): an ask has 
 independent field, which fixes none of the others. Its "No forwarded or network-identity headers are
 trusted" is superseded in part by [ADR 0030](0030-trust-a-client-address-from-named-proxies.md): the
 address the audit log records, and nothing else, comes from a forwarded header when a proxy the
-operator named sent it.
+operator named sent it. Its "Agents never call the API directly" is amended by
+[ADR 0027](0027-agents-wait-with-the-command-line-client.md): an agent may also wait for its
+messages with the command line client, using the key its bridge keeps.
 
 ## Context
 

@@ -123,8 +123,10 @@ Also read once at start, for --audit-otlp:
 
 const passkeyLinkUsage = `Usage: agention passkey-link --data DIR --origin URL [--operator-name NAME]
 
-The first link creates the operator; each later one replaces the operator's
-passkeys and signs out their browsers. Issuing one revokes every unused link.
+The first link creates the operator; using each later one replaces the
+operator's passkeys, signs out their browsers, ends their devices'
+notifications, and revokes their API keys. Issuing one revokes every unused
+link.
 To add a passkey beside the others, use Settings in the web UI instead.
 
 Options:
@@ -617,7 +619,8 @@ async function passkeyLink(args: string[], io: Io): Promise<number> {
       `Open this link within ${passkeyLinkLifetime / 60_000} minutes; it works once. ` +
         (operator === undefined
           ? `It creates the operator, named ${operatorName}, with a passkey.\n`
-          : `It replaces ${operator.name}'s passkeys and signs out their browsers.\n`) +
+          : `It replaces ${operator.name}'s passkeys, signs out their browsers, ends their devices' ` +
+            "notifications, and revokes their API keys.\n") +
         "Anyone with the link can register a passkey, so keep it private.\n",
     );
     return exitOK;

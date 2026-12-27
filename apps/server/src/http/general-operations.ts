@@ -262,7 +262,8 @@ export const generalOperationsFor = <SB, SR, TB, TR>(
     path: "/attention",
     summary:
       "Count what waits on you: the threads holding a message you have not read, and, with " +
-      "sessions:read, the registrations waiting for approval",
+      "sessions:read, the registrations waiting for approval, the sessions whose bridge the " +
+      "server refuses, and the sessions with an error among their problems",
     scope: "threads:read",
     response: attentionCounts,
     handler: ({ store, identity }) => countAttention(store, identity),

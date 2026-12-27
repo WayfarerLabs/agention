@@ -1,6 +1,7 @@
 // What the client prints. Text that came from the server cannot drive the
 // terminal or hide what it holds: every command's output passes through here
-// once, as it is written.
+// once, as it is written, but for the bytes of a file `download --output -`
+// writes.
 
 // The characters shown as escapes: control characters but line breaks and
 // tabs, the line and paragraph separators, and the bidirectional and

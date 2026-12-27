@@ -37,9 +37,10 @@ or your desk. They read your answers and carry on.
 
 Your own programs can read and answer as you, with API keys you scope and revoke, through the
 [general API](docs/operator-api.md) or its command line client, `agention-cli`, and their messages
-say they came from a program. An audit log records every write but your drafts, every sign-in, and
-every credential change, and which credential made it, which you read in Settings or with a key, and
-can deliver it to your log pipeline.
+say they came from a program. An audit log records every write but
+[a few](docs/operator-guide.md#what-it-records), such as drafts and read marks, every sign-in, and
+every credential change, with the credential that made it. You read it in Settings or with a key,
+and the server can deliver it to your log pipeline.
 
 <br clear="right">
 

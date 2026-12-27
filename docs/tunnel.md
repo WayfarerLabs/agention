@@ -126,3 +126,6 @@ IPv6 address goes in brackets, such as `[::1]:8443`:
 export AGENTION_URL=https://agention.example.com
 export AGENTION_CONNECT=127.0.0.1:8443
 ```
+
+The command an agent [waits by](operator-guide.md#agents-waiting-for-your-messages) reads both too,
+so set them in the shell the agent's commands run in.
