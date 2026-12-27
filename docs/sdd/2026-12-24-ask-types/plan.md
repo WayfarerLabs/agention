@@ -68,7 +68,10 @@ Done when: gates and CI pass, and the private review loop's findings are dispose
 
 - [x] A live run: an agent with the new plugin brings a pull request ready to merge as a merge ask,
       unprompted, and one to read first as a review.
-- [ ] The operator filters to merges on their phone, merges one, and answers it, and saves a view of
+- [x] The operator filters to merges on their phone, merges one, and answers it, and saves a view of
       reviews.
-- [ ] The feature ships in a release.
-- [ ] `locked.md`, and the development contract no longer lists the effort as active.
+- [x] The feature ships in a release: 0.14.0 (agention#391).
+- [x] A decision's type shown on the card and the row, and an icon for each type there and in the
+      filter (rulings 4 and 5, which replace P1's "none for a decision"), with `docs/web-ui.md`, ADR
+      0029's Status, and the README's screenshots.
+- [x] `locked.md`, and the development contract no longer lists the effort as active.

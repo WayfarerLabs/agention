@@ -81,9 +81,11 @@ by replacing the message, which asks again.
 
 ### Seeing and finding them
 
-**R5. On the ask and in the list.** A review, merge, or action shows its type on its card, and a
-thread's row shows the type of the ask it leads with. A decision shows none, so the others stand
-out. The type is also given with each ask in the thread's export and in what `agention-cli` prints.
+**R5. On the ask and in the list.** Every ask shows its type on its card, a decision included, and a
+thread's row shows the type of the ask it leads with. Each type has an icon, the same wherever it
+shows (ruling 4): with its word on the card and in the filter's sheet, and alone before the question
+on the row (ruling 5). The type is also given with each ask in the thread's export and in what
+`agention-cli` prints.
 
 **R6. The Type filter.** The thread list gains a filter on the type of its open asks, taking any of
 the four, with counts and a chip like the priority filter's. It joins the other filters on open
@@ -155,7 +157,7 @@ acceptance covers them:
 - The type is a decision unless the agent says otherwise, existing asks included (R1, R9).
 - What decides between two types, and that a pull request to read first is a review (R2).
 - A type ties down nothing else, which answers the reason ADR 0001 gave for rejecting kinds (R3).
-- Where a type shows, and that a decision shows none (R5).
+- Where a type shows, and that a decision shows none (R5), which ruling 4 changed.
 - The filter, and what a view of it leaves out (R6).
 - What agents are told about merges (R8).
 - Everything under [Out of scope](#out-of-scope). Three of these differ from what the lead said in
@@ -176,3 +178,12 @@ acceptance covers them:
    message 3) "Let older programs still see the type filter on a saved view, as they do for
    snooze?", the operator picked "Yes, same as snooze". Answered on 2026-12-24 (message 4). E1 as
    accepted said only that an older client meets neither. (E1)
+4. **A decision shows its type too, and types get icons.** Asked in Agention (thread 708,
+   message 23) "Should an ask that wants a decision show "Decision"?", the operator picked "Show it
+   on the card and in the list", over "Keep it unlabeled" and "Show it on the card only", and wrote:
+   "I think we should lean into a strong, consistent visual language here. But perhaps icons would
+   be better?" Answered on 2026-12-27 (message 24). (R5)
+5. **The list shows the icon alone.** Asked in Agention (thread 708, message 25) "How should an
+   ask's type look in the list?", with pictures of each, the operator picked "B: icon alone",
+   described as "Leads the question in the list; the card and the filter keep the word.", over "A:
+   icon and word" and "A, with different icons". Answered on 2026-12-27 (message 29). (R5)

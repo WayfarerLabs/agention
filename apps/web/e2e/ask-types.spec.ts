@@ -1,9 +1,9 @@
 // Ask types in Chromium against the real server, on a server of these tests'
-// own: at a phone's width a merge and a review say so on their rows and their
-// cards and a decision says nothing; the Type filter in the sheet, with its
-// counts, narrows the list to merges, one is answered from its page, and the
-// list keeps the other alone; and that list, saved as a view, opens again with
-// the filter, its chip and its counts.
+// own: at a phone's width a merge, a review and a decision each say so on their
+// rows and their cards; the Type filter in the sheet, with its counts, narrows
+// the list to merges, one is answered from its page, and the list keeps the
+// other alone; and that list, saved as a view, opens again with the filter, its
+// chip and its counts.
 import type { BrowserContext, Page } from "@playwright/test";
 import type { Agent } from "./agent.ts";
 import { signIn, threads } from "./files.ts";
@@ -62,22 +62,19 @@ const chip = () => page.getByRole("button", { name: "Remove filter: Type: Merge"
 const counted = (name: string, threads: string) =>
   expect(typeBox(name)).toHaveAccessibleName(`${name}, ${threads}`);
 
-test("a merge and a review say so on the row and the card, and a decision does not", async () => {
+test("a merge, a review and a decision say so on the row and the card", async () => {
   await page.goto("/");
   await expect(rows()).toHaveCount(4);
   for (const [title, type] of [
     ["Parser fix", "Merge"],
     ["Requirements", "Review"],
-    ["Old table", undefined],
+    ["Old table", "Decision"],
   ] as const) {
     await page.goto("/");
-    const tags = rowOf(title).getByRole("listitem");
     const details = card().locator(".ask-details");
-    await expect(tags.first()).toHaveText(type ?? "Normal priority");
+    await expect(rowOf(title).getByTitle(type, { exact: true })).toBeVisible();
     await rowOf(title).getByRole("link").first().click();
-    await expect(details).toHaveText(
-      type === undefined ? /^Normal priority/ : new RegExp(`^${type}\\b`),
-    );
+    await expect(details).toHaveText(new RegExp(`^${type}\\b`));
     await withinTheScreen(details);
   }
 });

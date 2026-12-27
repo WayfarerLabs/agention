@@ -43,7 +43,7 @@ import {
   statusLabel,
   type TerseLabel,
 } from "../../format.tsx";
-import { Icon } from "../../icons.tsx";
+import { askTypeIcon, Icon, type IconName } from "../../icons.tsx";
 import { Swatch, usePalette } from "../../organizing.tsx";
 import { impactShown } from "./Chips.tsx";
 import { groupNamed, removedGroup, sessionOf, topicShown } from "./listing.ts";
@@ -134,7 +134,8 @@ function SegmentedSet<V extends string>({
 }: {
   legend: string;
   // The values in the order they are offered, each with its label and count.
-  values: { value: V; label: TerseLabel; count: number | undefined }[];
+  // The icon of a value that has one shows over its label.
+  values: { value: V; label: TerseLabel; icon?: IconName; count: number | undefined }[];
   any: number | undefined;
   chosen: V[];
   choose: (chosen: V[]) => void;
@@ -161,6 +162,7 @@ function SegmentedSet<V extends string>({
               onChange={() => toggle(option.value)}
             />
             <span className="segment">
+              {option.icon !== undefined && <Icon name={option.icon} />}
               <Counted label={option.label} count={option.count} />
             </span>
           </label>
@@ -505,6 +507,7 @@ export function FilterSheet({
             values={askType.options.map((type) => ({
               value: type,
               label: plain(askTypeLabel[type]),
+              icon: askTypeIcon[type],
               count: counts?.ask_type[type],
             }))}
             any={counts?.ask_type.any}

@@ -9,6 +9,10 @@ of independent dimensions": an ask gains a type, which says what it wants of the
 none of its other properties. The reason that ADR gives for rejecting kinds stands, and this
 decision keeps to it.
 
+The web UI has since come to show all four types, a decision's too, each by an icon, with its word
+on the card and alone in the list, by the operator's rulings of 2026-12-27; "labels the other three
+alone", below, was the first design.
+
 ## Context
 
 Open asks want different things of the operator. Merging a pull request that is ready takes a moment

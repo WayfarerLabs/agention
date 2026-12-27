@@ -10,7 +10,7 @@
 
 A type is one more property of an ask, stored, read, filtered, and shown along the path that
 priority and impact already take. It adds one column, one field, and one filter, and no rule that
-depends on which type an ask has but one: a decision shows no label.
+depends on which type an ask has.
 
 ## Decisions at a glance
 
@@ -109,10 +109,13 @@ asks; or search, which does not reach questions.
 
 ## Web UI
 
-- **Labels** (`apps/web/src/format.tsx`): `askTypeLabel` names the four. The card and the row leave
-  a decision's out, by one helper they share.
-- **The card** (`AskCard.tsx`) and **the row** (`askTags` in `ThreadRow.tsx`) show it first, before
-  the priority, since it says what the rest is about. It has no tone: color stays with what presses.
+- **Labels** (`apps/web/src/format.tsx`): `askTypeLabel` names the four, and `askTypeIcon`
+  (`icons.tsx`) gives each its icon. The card and the filter's values show both, and the row the
+  icon alone (ruling 5), its word its tooltip and what a screen reader says. A merge's is the icon
+  pull requests and branches already have.
+- **The card** (`AskCard.tsx`) shows it first, before the priority, since it says what the rest is
+  about, and **the row** (`ThreadRow.tsx`) before the question. It has no tone: color stays with
+  what presses.
 - **The filter sheet** gains **Type** first among the properties of open asks, checkboxes as
   **Priority** has. The chip reads "Type: Review, Merge", in the order of the enum.
 - **The export** (`thread-markdown.ts`) gives every ask's before the priority, a decision's too, as

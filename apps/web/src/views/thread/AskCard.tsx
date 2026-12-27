@@ -9,11 +9,11 @@ import {
   useRef,
   useState,
 } from "react";
-import { Icon } from "../../icons.tsx";
+import { askTypeIcon, Icon } from "../../icons.tsx";
 import { useFieldShortcuts } from "../../keyboard.tsx";
 import {
   absoluteTime,
-  askTypeMarked,
+  askTypeLabel,
   effortLabel,
   impactLabel,
   messageName,
@@ -168,9 +168,11 @@ export function AskCard({
         (others.kind === "edit" || others.replaces !== undefined || full)));
   const replacement =
     message.replaced_by === undefined ? undefined : context.find(message.replaced_by);
-  const type = askTypeMarked(ask.type);
   const details: ReactNode[] = [
-    ...(type === undefined ? [] : [type]),
+    <span className="ask-type">
+      <Icon name={askTypeIcon[ask.type]} />
+      {askTypeLabel[ask.type]}
+    </span>,
     priorityLabel[ask.priority],
     impactLabel[ask.impact],
     ...(ask.effort === undefined ? [] : [<Spoken {...effortLabel[ask.effort]} />]),

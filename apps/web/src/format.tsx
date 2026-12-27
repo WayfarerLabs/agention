@@ -295,11 +295,6 @@ export const askTypeLabel: Record<AskType, string> = {
   action: "Action",
 };
 
-// askTypeMarked labels the type of an ask where it stands out: a decision,
-// which most asks are, shows none.
-export const askTypeMarked = (type: AskType): string | undefined =>
-  type === "decision" ? undefined : askTypeLabel[type];
-
 // A priority in a word, as a roll-up or a filter shows it.
 export const priorityShown: Record<Priority, string> = {
   urgent: "Urgent",
