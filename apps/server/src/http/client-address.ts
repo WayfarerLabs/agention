@@ -10,16 +10,15 @@ const maxAddress = 40;
 // trusted proxies: an IPv6 address to its one shortest spelling, an
 // IPv4-mapped one, however it is spelled, to its IPv4 form, as a dual-stack
 // socket reports an IPv4 peer, and anything that is not an address or is too
-// long to keep to none. An address with a zone keeps it.
+// long to keep to none. An address with a zone is kept as it is spelled.
 export function peerAddress(address: string | undefined): string | undefined {
   if (address === undefined || isIP(address) === 0) {
     return undefined;
   }
-  const spelled =
+  const ip =
     isIP(address) === 6 && !address.includes("%")
-      ? new SocketAddress({ address, family: "ipv6" }).address
+      ? new SocketAddress({ address, family: "ipv6" }).address.replace(/^::ffff:(?=\d+\.)/, "")
       : address;
-  const ip = spelled.replace(/^::ffff:(?=\d+\.)/, "");
   return ip.length > maxAddress ? undefined : ip;
 }
 
