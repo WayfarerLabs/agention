@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.14.1](https://github.com/WayfarerLabs/agention/compare/v0.14.0...v0.14.1) (2026-12-27)
+
+
+### Bug Fixes
+
+* **server:** keep an address with a zone whole ([63647be](https://github.com/WayfarerLabs/agention/commit/63647be41ba466d1377b3275c688cd71b71b2f38))
+* **web:** show every ask's type, with an icon ([e9da666](https://github.com/WayfarerLabs/agention/commit/e9da6660607c79caf25f615f03eefa9944cdba74))
+
 ## [0.14.0](https://github.com/WayfarerLabs/agention/compare/v0.13.3...v0.14.0) (2026-12-27)
 
 
