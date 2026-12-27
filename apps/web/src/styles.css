@@ -2180,6 +2180,22 @@ a > :is(.flag, .group-chip, .tag-chip) {
   top: 0;
 }
 
+/* There it sticks below the pane's padding, which the focus rings of its links
+   need, and covers it, so what scrolls past does not show above the header. The
+   cover is there at rest too, so a group's margin keeps it clear of the focus
+   ring of what stands above it. */
+.side-by-side > .list-pane .group {
+  margin-top: var(--space-4);
+}
+
+.side-by-side > .list-pane .group > .fold-head::before {
+  content: "";
+  position: absolute;
+  inset: auto 0 100%;
+  height: var(--space-2);
+  background: inherit;
+}
+
 /* What the keyboard brings into view under an outer header, as a row a key
    moves to (ThreadRow.tsx) or a control Tab reaches, keeps clear of the
    header stuck above it: by the header's height, which Fold measures, and by

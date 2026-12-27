@@ -543,6 +543,23 @@ test("the banner stays at the top of the screen as the page scrolls, with an out
       heads.map((head) => head.getBoundingClientRect().top),
     );
     expect(inPane.filter((at) => at >= top - 1 && at <= top + padding + 1)).toHaveLength(1);
+    // It covers the pane's padding above it, so no row shows there.
+    const covered = await list.evaluate((scroller, inset) => {
+      const { left, top: edge, width } = scroller.getBoundingClientRect();
+      const at = document.elementFromPoint(left + width / 2, edge + inset / 2);
+      return (at?.closest(".fold-head") ?? null) !== null;
+    }, padding);
+    expect(covered).toBe(true);
+    // At rest, that cover leaves whole the focus ring of a control in the row
+    // just above the first header, which reaches 5 pixels past it.
+    const ringCovered = await list.evaluate((scroller) => {
+      scroller.scrollTo(0, 0);
+      const row = scroller.querySelector(".filter-row")?.getBoundingClientRect();
+      const { left = 0, width = 0, bottom = 0 } = row ?? {};
+      const at = document.elementFromPoint(left + width / 2, bottom + 4.5);
+      return at === null || at.closest(".fold-head") !== null;
+    });
+    expect(ringCovered).toBe(false);
   } finally {
     await resize(page, wide);
   }
