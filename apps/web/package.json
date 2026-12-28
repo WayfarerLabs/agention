@@ -17,7 +17,7 @@
     "mdast-util-gfm-table": "2.0.1",
     "mdast-util-gfm-task-list-item": "2.0.1",
     "mdast-util-to-markdown": "2.2.6",
-    "mermaid": "12.4.1",
+    "mermaid": "13.0.0",
     "micromark-extension-gfm-strikethrough": "2.1.0",
     "micromark-extension-gfm-table": "2.1.2",
     "micromark-extension-gfm-task-list-item": "2.1.0",
