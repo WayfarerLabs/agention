@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.14.2](https://github.com/WayfarerLabs/agention/compare/v0.14.1...v0.14.2) (2026-12-31)
+
+
+### Bug Fixes
+
+* **web:** hide rows above a stuck group header in the list beside a thread ([37a9408](https://github.com/WayfarerLabs/agention/commit/37a9408d342d582febf81539e1c8a8f4c60b19eb))
+
 ## [0.14.1](https://github.com/WayfarerLabs/agention/compare/v0.14.0...v0.14.1) (2026-12-27)
 
 
