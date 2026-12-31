@@ -410,43 +410,43 @@ disagreement is the finding.
   and the pencil at once, then saying so alone for a few seconds and going, focus back on the row's
   options, staying while focused or hovered before that, and clear of the foot bars on a phone;
   **Discard draft** removing the draft's files; the list's pencil and the filter sheet's **Draft**
-  segment, **Only** finding an archived thread with **Archived** shown and unavailable; drafts a
-  browser kept before the server kept them moved from two browsers; and the copies left unsaved gone
-  after signing out; and holding and reading: a thread holding still while a reply is written, the
-  agent's new messages behind **Show 1 new message**, a draft opened on another device holding what
-  arrived since it was written, showing them with nothing to change and with an answered or revised
-  ask, **Show them** and **Keep writing**, the words that wait placed by **Ask**, **Message**, and
-  **Discard**, **Send** waiting on them, a send refused for messages waiting and the offer in its
-  place, and **Archive all** through the point; opening a thread and leaving it, a jump to a
-  message's address, and messages arriving or shown reading nothing until the operator acts with
-  them on screen, a wheel, a drag, a tap and typing each reading what is on screen after about a
-  second, a message a scroll never reaches staying unread, a fling past messages reading none, an
-  answer sent from the Send strip or its **Edit message** sheet in the middle of a long thread
-  reading the asking message, leaving the messages after it that were never on screen unread, and
-  staying put whatever After sending says, while a reply from the composer at the foot reads the
-  whole thread and follows After sending, and **Mark read** and `I` on the thread; `Esc` on each
-  control of the thread list's and the Sessions tab's heads and a pick of an order or a grouping
-  there putting focus back on the list, and the arrows on a closed pick list, choosing as they go or
-  opening its picker, never taking focus from it, in each browser; the Threads and Sessions tabs,
-  and `g` then `t` or `s`, returning from another tab to the list or the sessions as left, with what
-  was open there, from a thread or a session to the list it was opened from, a thread started from
-  **New thread** or opened from a notification, on the Threads tab and from Sessions or Settings,
-  keeping the list, and forgetting it all on signing out, on a phone and side by side; **Fold all**
-  and **Unfold all** at the end of the thread list's and the Sessions tab's heads, side by side on a
-  desktop, as one button turning as headers fold and unfold where the row has room for one, as on a
-  phone, and beneath the row where it has none, never flickering between them as a window is
-  resized; and the header checkbox by touch with nothing selected, labelled with the count at the
-  end of the chips' row (`docs/operator-guide.md` "Signing in", "Adding it to a phone or a desktop",
-  "Voice", "Attachments" and "Approving agents"; `docs/web-ui.md`). Real-phone passkeys, the web UI
-  added to a phone's home screen and opening standalone, Send and the Send strip above a phone's
-  keyboard while writing, dictation with a real provider, diagrams and their viewer in iOS Safari,
-  what each item of Attach's menu opens on a real phone, holding a row down to select it in Android
-  Chrome, After sending's Move on told at a glance from the thread bar's arrow buttons just below
-  it, and a photo from the phone read by an agent, with an image, a PDF, a video and a text file an
-  agent attached opened in Android Chrome and Windows Edge or Chrome, reading on a real phone, by a
-  fling, a drag, a tap and with the keyboard up, and the new-thread sheet staying open through two
-  back gestures in Android Chrome while a recording holds it, and leaving on the second while a
-  start is on its way, which no emulation shows, are the operator's acceptance, not the tester's.
+  segment, **Only** finding an archived thread with **Archived** shown and unavailable; and the
+  copies left unsaved gone after signing out; and holding and reading: a thread holding still while
+  a reply is written, the agent's new messages behind **Show 1 new message**, a draft opened on
+  another device holding what arrived since it was written, showing them with nothing to change and
+  with an answered or revised ask, **Show them** and **Keep writing**, the words that wait placed by
+  **Ask**, **Message**, and **Discard**, **Send** waiting on them, a send refused for messages
+  waiting and the offer in its place, and **Archive all** through the point; opening a thread and
+  leaving it, a jump to a message's address, and messages arriving or shown reading nothing until
+  the operator acts with them on screen, a wheel, a drag, a tap and typing each reading what is on
+  screen after about a second, a message a scroll never reaches staying unread, a fling past
+  messages reading none, an answer sent from the Send strip or its **Edit message** sheet in the
+  middle of a long thread reading the asking message, leaving the messages after it that were never
+  on screen unread, and staying put whatever After sending says, while a reply from the composer at
+  the foot reads the whole thread and follows After sending, and **Mark read** and `I` on the
+  thread; `Esc` on each control of the thread list's and the Sessions tab's heads and a pick of an
+  order or a grouping there putting focus back on the list, and the arrows on a closed pick list,
+  choosing as they go or opening its picker, never taking focus from it, in each browser; the
+  Threads and Sessions tabs, and `g` then `t` or `s`, returning from another tab to the list or the
+  sessions as left, with what was open there, from a thread or a session to the list it was opened
+  from, a thread started from **New thread** or opened from a notification, on the Threads tab and
+  from Sessions or Settings, keeping the list, and forgetting it all on signing out, on a phone and
+  side by side; **Fold all** and **Unfold all** at the end of the thread list's and the Sessions
+  tab's heads, side by side on a desktop, as one button turning as headers fold and unfold where the
+  row has room for one, as on a phone, and beneath the row where it has none, never flickering
+  between them as a window is resized; and the header checkbox by touch with nothing selected,
+  labelled with the count at the end of the chips' row (`docs/operator-guide.md` "Signing in",
+  "Adding it to a phone or a desktop", "Voice", "Attachments" and "Approving agents";
+  `docs/web-ui.md`). Real-phone passkeys, the web UI added to a phone's home screen and opening
+  standalone, Send and the Send strip above a phone's keyboard while writing, dictation with a real
+  provider, diagrams and their viewer in iOS Safari, what each item of Attach's menu opens on a real
+  phone, holding a row down to select it in Android Chrome, After sending's Move on told at a glance
+  from the thread bar's arrow buttons just below it, and a photo from the phone read by an agent,
+  with an image, a PDF, a video and a text file an agent attached opened in Android Chrome and
+  Windows Edge or Chrome, reading on a real phone, by a fling, a drag, a tap and with the keyboard
+  up, and the new-thread sheet staying open through two back gestures in Android Chrome while a
+  recording holds it, and leaving on the second while a start is on its way, which no emulation
+  shows, are the operator's acceptance, not the tester's.
 - **The Sessions tab side by side**, in the same browser: at a desktop's width, a row opening its
   session beside the rows at its own address, the open session's row marked, Back from session to
   session and onto the rows, focus back on the row left, and the arrangement kept through it; below
@@ -526,10 +526,9 @@ On top of the method's failure classes, look for:
   operator's list, beyond whether it exists; a sent or discarded draft that reappears on any device;
   an upload a draft holds removed while the draft still names it, or left after the draft that held
   it was discarded, including when the sheet, the notice, or the thread goes before the discard's
-  answer; a draft over 1 MiB or a keepalive save over 64 KiB lost rather than kept on the device; a
-  page left open from before drafts moved to the server writing under its old key; and one device
-  showing what arrived moving what another shows, or a page's point going past a message it never
-  showed.
+  answer; a draft over 1 MiB or a keepalive save over 64 KiB lost rather than kept on the device;
+  and one device showing what arrived moving what another shows, or a page's point going past a
+  message it never showed.
 - **Reading**: a message counted read that was never on screen, or on screen without the operator's
   input, as on opening, after a jump the page makes, or behind the thread's bar; a message counted
   read past one still unread; and a held message read before it was shown.

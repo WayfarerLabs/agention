@@ -116,6 +116,15 @@ describe("opening", () => {
     expect(screen.queryByRole("button", { name: "Keep mine" })).toBeNull();
     expect(saves()).toEqual([]);
   });
+
+  it("offers the choice for a copy on revision 0 meeting a draft that ended", async () => {
+    page.api.keepDraft(key, reply({ text: "Sent" }));
+    page.api.keepDraft(key, undefined);
+    keepAs(threadKey(41), { base: 0, draft: reply({ text: "Unconfirmed" }), at: 1 });
+    await page.openWith([message(1)]);
+    await screen.findByRole("button", { name: "Keep mine" }, slow);
+    expect(page.api.standing(key)).toEqual({ revision: 2, live: false });
+  });
 });
 
 describe("saving", () => {
@@ -304,51 +313,6 @@ describe("sending and discarding", () => {
     await waitFor(() => expect(page.api.standing(key)).toEqual({ revision: 2, live: false }));
     expect(textBox().value).toBe("");
     expect(page.api.callsTo("POST", "/t/41/draft/discard")[0]?.body).toEqual({ revision: 1 });
-  });
-});
-
-// Browser drafts (remove 30 days after P1 ships): this describe.
-describe("drafts kept before the server kept them", () => {
-  const legacy = (text: string) =>
-    window.localStorage.setItem(
-      "agention.draft.41",
-      JSON.stringify({ text, detail: "", basis: 1, leftBehind: false, kept: Date.now() }),
-    );
-
-  it("saves one at revision 0", async () => {
-    legacy("Old words");
-    await page.openWith([message(1)]);
-    expect(textBox().value).toBe("Old words");
-    await waitFor(() => expect(saved()?.text).toBe("Old words"), slow);
-    expect(window.localStorage.getItem("agention.draft.41")).toBeNull();
-  });
-
-  it("offers the choice when it meets a draft that ended on the server", async () => {
-    page.api.keepDraft(key, reply({ text: "Sent" }));
-    page.api.keepDraft(key, undefined);
-    legacy("Old words");
-    await page.openWith([message(1)]);
-    await screen.findByRole("button", { name: "Keep mine" }, slow);
-    expect(textBox().value).toBe("Old words");
-    expect(page.api.standing(key)).toEqual({ revision: 2, live: false });
-  });
-
-  it("offers the choice when the server holds a different draft, keeping the copy until then", async () => {
-    page.api.keepDraft(key, reply({ text: "Moved first, elsewhere" }));
-    legacy("Old words");
-    await page.openWith([message(1)]);
-    await screen.findByRole("button", { name: "Keep mine" }, slow);
-    expect(textBox().value).toBe("Old words");
-    expect(copyNow(threadKey(41))?.draft.text).toBe("Old words");
-  });
-
-  it("offers the choice for an ordinary copy on revision 0 meeting a draft that ended", async () => {
-    page.api.keepDraft(key, reply({ text: "Sent" }));
-    page.api.keepDraft(key, undefined);
-    keepAs(threadKey(41), { base: 0, draft: reply({ text: "Unconfirmed" }), at: 1 });
-    await page.openWith([message(1)]);
-    await screen.findByRole("button", { name: "Keep mine" }, slow);
-    expect(page.api.standing(key)).toEqual({ revision: 2, live: false });
   });
 });
 

@@ -16,14 +16,12 @@ import { useSyncExternalStore } from "react";
 import { z } from "zod";
 import { sessionPath, threadPath } from "../api.ts";
 import { forget, keep, keys, read } from "../storage.ts";
-import { forgetLegacyDrafts } from "./legacy.ts"; // Browser drafts (remove 30 days after P1 ships).
 
 // What a browser keeps of the operator's drafts, which live on the server: a
 // copy of each draft the server has not confirmed yet, such as while the
 // device is offline. Each page that holds a draft keeps its own copy
 // (pages.ts), so two tabs of one draft keep their words apart. Signing out
-// forgets the copies, and the drafts browsers kept before the server kept any
-// (legacy.ts).
+// forgets the copies.
 
 // A draft's key: a thread's reply, by the thread's number, or a session's new
 // thread.
@@ -103,7 +101,8 @@ export interface DeviceCopy<D extends AnyDraft = AnyDraft> {
 // The most saves in doubt a copy names.
 export const maxMaybeSaved = 4;
 
-const copyPrefix = "agention.draft-pending.";
+const draftsPrefix = "agention.draft";
+const copyPrefix = `${draftsPrefix}-pending.`;
 
 // copyName is the storage name of a page's copy of a key's draft. A key's name
 // never holds an @, so the page's name follows the last one.
@@ -349,12 +348,13 @@ export function useCopyNames(): ReadonlySet<string> {
 
 // forgetDrafts forgets every draft this browser keeps when it signs out, then
 // marks the sign-out afresh, so a page open from before keeps none again: the
-// drafts go first, which leaves room for the mark.
+// drafts go first, which leaves room for the mark. It clears by the prefix
+// every release has kept drafts under, not the copies' alone, so words an
+// older release left, which nothing reads, do not outlive the sign-out.
 export function forgetDrafts(): void {
-  for (const key of keys(copyPrefix)) {
+  for (const key of keys(draftsPrefix)) {
     forget(key);
   }
-  forgetLegacyDrafts(); // Browser drafts (remove 30 days after P1 ships).
   keep(signOutKey, crypto.randomUUID());
   copiesChanged();
 }

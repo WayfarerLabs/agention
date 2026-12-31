@@ -8,11 +8,9 @@
 // without trading words; a tab that met a newer draft with nothing unsaved
 // leaving nothing to offer back once it closes; words written offline kept on
 // the device and saved once back online; the list's Draft filter finding a
-// draft on an archived thread; drafts a browser kept before the server kept
-// them moved to it from two browsers, the second offering the choice; a new
-// thread's draft found on another device, and dropped from the notice
-// closing its sheet leaves; and a copy the server never confirmed gone once
-// the browser signs out.
+// draft on an archived thread; a new thread's draft found on another device,
+// and dropped from the notice closing its sheet leaves; and a copy the server
+// never confirmed gone once the browser signs out.
 import type { Browser, BrowserContext, Page } from "@playwright/test";
 import type { ThreadGetResult, WriteResult } from "@wayfarerlabs/agention-api";
 import type { Agent } from "./agent.ts";
@@ -58,20 +56,6 @@ async function elsewhere(browser: Browser): Promise<{ other: BrowserContext; tab
   const tab = await other.newPage();
   tab.on("pageerror", (error) => problems.push(`page error: ${error.message}`));
   return { other, tab };
-}
-
-// Browser drafts (remove 30 days after P1 ships): keepOld and the test that uses it.
-// keepOld keeps a draft in a page's storage as browsers did before the server
-// kept drafts.
-async function keepOld(on: Page, id: number, text: string): Promise<void> {
-  await on.goto("/sessions");
-  await on.evaluate(
-    ([key, value]) => window.localStorage.setItem(key as string, value as string),
-    [
-      `agention.draft.${id}`,
-      JSON.stringify({ text, detail: "", basis: 1, leftBehind: false, kept: Date.now() }),
-    ],
-  );
 }
 
 test.beforeAll(async ({ browser, draftsServer }) => {
@@ -342,27 +326,6 @@ test("the list's Draft filter finds a draft on an archived thread", async () => 
   const row = page.getByRole("link", { name: /Archived with a draft/ });
   await expect(row.getByTitle("Draft")).toBeVisible();
   await expect(row.getByTitle("Archived")).toBeVisible();
-});
-
-test("drafts kept before the server kept them move to it, the second browser offering the choice", async ({
-  browser,
-}) => {
-  const id = await write("Kept before");
-  await keepOld(page, id, "From this browser");
-  await page.goto(`/t/${id}`);
-  await expect(messageBox()).toHaveValue("From this browser");
-  await expect(saved()).toBeVisible({ timeout: 10_000 });
-  const { other, tab } = await elsewhere(browser);
-  try {
-    await keepOld(tab, id, "From the other browser");
-    await tab.goto(`/t/${id}`);
-    await expect(composer(tab).getByRole("button", { name: "Keep mine" })).toBeVisible({
-      timeout: 10_000,
-    });
-    await expect(messageBox(tab)).toHaveValue("From the other browser");
-  } finally {
-    await other.close();
-  }
 });
 
 test("a new thread's draft follows the operator to another browser", async ({ browser }) => {

@@ -5,7 +5,7 @@ import { FakeApi, failure, keepAs, settle } from "../test-support.tsx";
 import { pageCopies, readCopy, threadKey } from "./device.ts";
 import { fakeLocks } from "./fake-locks.ts";
 import { DraftHolder } from "./holder.ts";
-import { moveLegacy, retryCopies } from "./sync.ts";
+import { retryCopies } from "./sync.ts";
 
 // Two tabs of one draft on one device keep their words apart, each page in
 // its own copy, and meet as two devices do (ruling 7): a page gone leaves its
@@ -178,21 +178,6 @@ describe("another tab taking a copy of the draft", () => {
     expect(copiesHeld()).toEqual(["A tab gone's"]);
     release();
     await waitFor(() => expect(words(page)).toBe("A tab gone's"));
-  });
-
-  // Browser drafts (remove 30 days after P1 ships): this test.
-  it("makes the move of a browser's old draft wait", async () => {
-    window.localStorage.setItem(
-      "agention.draft.41",
-      JSON.stringify({ text: "Old", detail: "", basis: 1, leftBehind: false, kept: Date.now() }),
-    );
-    const release = holdTaking();
-    const moving = moveLegacy(41);
-    await settle();
-    expect(copiesHeld()).toEqual([]);
-    release();
-    expect(await moving).toBe(true);
-    expect([copiesHeld(), await moveLegacy(41)]).toEqual([["Old"], false]);
   });
 });
 

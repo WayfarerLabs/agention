@@ -779,11 +779,8 @@ of how many, and why when it fails. The page stays usable while it works.
   keeps the files a draft holds. An attached file the server has since let expire shows as expired,
   and sending waits until you **Remove** it or, while the page still holds the file, **Upload
   again**.
-- Drafts kept in this browser before the server kept them move to the server once you are signed in.
-  Where the server has a different draft for the thread, or one that has since ended, the page
-  offers the choice as above rather than saving over it. Signing out here, or removing the passkey
-  this browser signed in with, forgets the copies this device had yet to save; the drafts on the
-  server stay.
+- Signing out here, or removing the passkey this browser signed in with, forgets the copies this
+  device had yet to save; the drafts on the server stay.
 
 ### Sending and voice
 
