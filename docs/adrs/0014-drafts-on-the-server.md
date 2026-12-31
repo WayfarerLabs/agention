@@ -4,7 +4,8 @@ Date: 2026-11-30
 
 ## Status
 
-Accepted
+Accepted. The web UI no longer reads the drafts browsers kept before the server did, whose 30 days
+are over.
 
 ## Context
 
