@@ -227,16 +227,15 @@ notifies again at the wake time they chose, when a view that notifies keeps it t
   close goes only to the devices that can close. No account with any push service is needed.
 - **What reaches a device.** The thread's number, its title, and why it needs the operator, such as
   "Blocking ask", on its lock screen; never a message's text. The encrypted payload also carries the
-  message's number and, for older service workers, the thread's agent, session, and number within
-  the session. A current worker shows none of these. Opening it opens the thread in the web UI,
-  signed in as usual. The service worker builds the thread's route from its identifiers and never
-  takes a URL from a notification. A notification and a close each carry the thread's wake count,
-  how many of the operator's snoozes of it ended at their wake time while still in effect, a small
-  number that orders a thread's pushes. A close carries only the thread's number and the message and
-  wake count of the notification it closes; the worker keeps, for a day, the numbers of the threads,
-  messages, and wake counts it closed and showed, in the browser's storage for the server's origin
-  on the operator's own device, so a late notification stays closed and an older one never replaces
-  a newer. A device is sent closes only once its worker says it closes them, since an older worker
+  message's number, which is not shown. Opening it opens the thread in the web UI, signed in as
+  usual. The service worker builds the thread's route from its number and never takes a URL from a
+  notification. A notification and a close each carry the thread's wake count, how many of the
+  operator's snoozes of it ended at their wake time while still in effect, a small number that
+  orders a thread's pushes. A close carries only the thread's number and the message and wake count
+  of the notification it closes; the worker keeps, for a day, the numbers of the threads, messages,
+  and wake counts it closed and showed, in the browser's storage for the server's origin on the
+  operator's own device, so a late notification stays closed and an older one never replaces a
+  newer. A device is sent closes only once its worker says it closes them, since an older worker
   would show a close as a generic notification.
 - **Outbound limits.** The server sends only to the known push services' hosts, matched by name at a
   dot boundary and never resolved by its own code, over HTTPS on the default port, with no user

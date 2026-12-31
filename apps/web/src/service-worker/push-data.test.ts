@@ -5,43 +5,31 @@ import {
   closingOf,
   isCanClose,
   isReason,
-  type Notified,
   notifiedPairOf,
+  notifiedThreadId,
   payloadOf,
   shownAtOf,
-  threadOf,
+  threadTag,
 } from "./push-data.ts";
 
 // The service worker's hand checks of what it reads, at their boundaries.
 
-// What a notification keeps of the thread a value names, if it names one.
-const keptOf = (value: unknown) => threadOf(value)?.data;
+describe("threadTag", () => {
+  it("tags a thread's notifications by its number", () => {
+    expect(threadTag(41)).toBe("#41");
+  });
+});
 
-describe("threadOf", () => {
+describe("notifiedThreadId", () => {
   it.each([
     ["thread 1", 1],
     ["the largest number", 2 ** 53 - 1],
   ])("reads a thread by its number: %s", (_, id) => {
-    expect(keptOf({ thread_id: id })).toEqual({ thread_id: id });
+    expect(notifiedThreadId({ thread_id: id })).toBe(id);
   });
 
-  it("shows and opens a thread by its number", () => {
-    const thread = threadOf({ thread_id: 41 });
-    expect(thread?.tag).toBe("#41");
-    expect(thread?.heading("Ship it?")).toBe("#41 Ship it?");
-    expect(thread?.href).toBe("/t/41");
-    expect(thread?.message).toEqual({ type: "open-thread", thread_id: 41 });
-  });
-
-  it("reads a thread by its number alone from a value naming it both ways, as the server's pushes do", () => {
-    const both = { agent: "api", session: "main", thread: 1, thread_id: 41, title: "Ship it?" };
-    expect(keptOf(both)).toEqual({ thread_id: 41 });
-  });
-
-  it("keeps only the thread of a value with other fields", () => {
-    expect(keptOf({ thread_id: 41, title: "Ship it?", url: "https://x" })).toEqual({
-      thread_id: 41,
-    });
+  it("reads the thread of a value with other fields", () => {
+    expect(notifiedThreadId({ thread_id: 41, title: "Ship it?", url: "https://x" })).toBe(41);
   });
 
   it.each([
@@ -54,13 +42,13 @@ describe("threadOf", () => {
     ["a thread number as a string", "41"],
     ["null", null],
   ])("reads no thread from a number that is %s", (_, id) => {
-    expect(threadOf({ thread_id: id })).toBeUndefined();
+    expect(notifiedThreadId({ thread_id: id })).toBeUndefined();
   });
 
   it.each([null, undefined, "api/main/1", 1, true, [], {}, ["api", "main", 1]])(
     "reads no thread from %j",
     (value) => {
-      expect(threadOf(value)).toBeUndefined();
+      expect(notifiedThreadId(value)).toBeUndefined();
     },
   );
 });
@@ -98,26 +86,19 @@ describe("payloadOf", () => {
     wake: 2,
     title: "Ship it?",
     why: "blocking",
-    // Old format (agention#218): the fields older service workers read.
-    agent: "api",
-    session: "main",
-    thread: 1,
   };
-  // What the worker shows of a payload, with what its notification keeps of
-  // the thread.
+  // What the worker reads of a payload.
   const shownOf = (pushed: typeof payload) => ({
-    thread: { thread_id: pushed.thread_id },
+    threadId: pushed.thread_id,
     pair: { wake: pushed.wake, seq: pushed.seq },
     title: pushed.title,
     why: pushed.why,
   });
-  const plain = (shown: Notified | undefined) =>
-    shown === undefined ? undefined : { ...shown, thread: shown.thread.data };
 
   // Whatever the worker shows of a payload the server sends, the API's
   // schema of a payload takes too, as the same notification.
   const read = (pushed: { text: () => string }) => {
-    const shown = plain(payloadOf(pushed));
+    const shown = payloadOf(pushed);
     if (shown !== undefined) {
       expect(shownOf(pushPayload.parse(JSON.parse(pushed.text())))).toEqual(shown);
     }
@@ -140,17 +121,17 @@ describe("payloadOf", () => {
 
   it("reads a payload naming no message, as a server before closing sent, as one without", () => {
     const { seq: _, wake: __, ...older } = payload;
-    expect(plain(payloadOf(json(older)))).toEqual({
-      thread: { thread_id: 41 },
+    expect(payloadOf(json(older))).toEqual({
+      threadId: 41,
       title: "Ship it?",
       why: "blocking",
     });
-    expect(plain(payloadOf(json({ ...payload, seq: 0 })))?.pair).toBeUndefined();
+    expect(payloadOf(json({ ...payload, seq: 0 }))?.pair).toBeUndefined();
   });
 
   it("reads a payload naming no wake count, as a server before snooze sent, at wake 0", () => {
     const { wake: _, ...older } = payload;
-    expect(plain(payloadOf(json(older)))?.pair).toEqual({ wake: 0, seq: 7 });
+    expect(payloadOf(json(older))?.pair).toEqual({ wake: 0, seq: 7 });
   });
 
   it("reads nothing from a close", () => {
@@ -200,30 +181,6 @@ describe("shownAtOf", () => {
     ["no data", null],
   ])("reads no time from %s", (_, value) => {
     expect(shownAtOf(value)).toBeUndefined();
-  });
-});
-
-// Old format (agention#218): a thread named by its session and its number within it alone.
-describe("a thread named by its session and its number within it alone", () => {
-  const old = { agent: "api", session: "main", thread: 1 };
-
-  it("is read from a notification an older worker showed", () => {
-    expect(threadOf(old)?.href).toBe("/s/api/main/threads/1");
-  });
-
-  it("is read from a push", () => {
-    const shown = payloadOf({
-      text: () => JSON.stringify({ ...old, title: "Ship it?", why: "open" }),
-    });
-    expect(shown?.thread.data).toEqual(old);
-    expect([shown?.title, shown?.why]).toEqual(["Ship it?", "open"]);
-  });
-
-  it.each([
-    ["a bad thread", { ...old, thread_id: 0, thread: 0 }],
-    ["a bad name", { ...old, thread_id: 0, agent: "a/b" }],
-  ])("is not read beside a bad thread number with %s", (_, value) => {
-    expect(threadOf(value)).toBeUndefined();
   });
 });
 

@@ -294,16 +294,8 @@ so in the order threads are created; threads are never deleted, so no number is 
 thread also keeps a number counting from 1 within its session, which nothing the APIs answer or
 accept carries: a message's stored references name a thread of its session by it, under `thread`,
 and a write's digest hashes it, so a retry across the change to system-wide numbers keeps its
-answer, with the store translating at one write site and one read site; the web mount looks up the
-thread an address from before names by it, and the push payload carries it for older service workers
+answer, with the store translating at one write site and one read site
 ([ADR 0010](adrs/0010-threads-numbered-across-the-system.md)).
-
-Those two, and the web UI's readers of old addresses, old draft keys and older service workers'
-notifications, are the old format, which the first release more than 30 days after the one that
-numbered threads across the system removes (agention#218). Each lives in a module of its own,
-removed whole: `packages/api/src/old-format.ts`, `apps/server/src/store/old-format.ts`,
-`apps/server/src/http/old-format.ts` and `apps/web/src/old-format/`, with its tests, and every call
-into them carries a comment naming agention#218.
 
 Messages, marks and a thread's roles name actors. An actor is exactly one of three kinds, which a
 check holds: a session, a person, or a session's test actor, the author of the test messages that
@@ -1134,13 +1126,12 @@ a message reaches it the way the operator's would, which depends on how its agen
   operator's lists, counts, roll-ups, waits, search, neighbors and actions on matching threads, the
   session list's thread counts and the check of whether a thread notifies never meet one. The reads
   that do not go through it hold the same: `authorizeThread` answers a test thread to the operator
-  as not found, and so does the lookup of old addresses. Where the operator's list and wait stand
-  among every message, `as_of` and an empty wait's `since`, counts no test message, so a delivery
-  alone never moves it; a later message's position can still stand past a test message's, leaving a
-  gap there. A session's own list and wait leave its test threads out for a request stating a
-  version of the general API from before them. No message may reference a test thread. A session's
-  marks on a test thread infer no status, and nothing about one notifies: delivery is no agent
-  credential's write.
+  as not found. Where the operator's list and wait stand among every message, `as_of` and an empty
+  wait's `since`, counts no test message, so a delivery alone never moves it; a later message's
+  position can still stand past a test message's, leaving a gap there. A session's own list and wait
+  leave its test threads out for a request stating a version of the general API from before them. No
+  message may reference a test thread. A session's marks on a test thread infer no status, and
+  nothing about one notifies: delivery is no agent credential's write.
 - **No audit events.** Scheduling, delivery and archiving a test thread record nothing in the audit
   log; a refused schedule is recorded as any refusal is ([Audit log](#audit-log)).
 
@@ -1677,8 +1668,7 @@ holds the web mount's routes to the general list and these alone (`admission.tes
 - adding a passkey on this browser, a ceremony with its challenge cookie;
 - this browser's own device: turning it on (`POST /notifications/devices`), refreshing its
   subscription (`POST /notifications/devices/refresh`) and turning it off
-  (`POST /notifications/devices/off`) ([Notifications](#notifications));
-- the lookup from a thread's old web address, while old addresses are served.
+  (`POST /notifications/devices/off`) ([Notifications](#notifications)).
 
 Each of them that acts with an identity authenticates the browser session, then asks the
 authorization policy, under the route's own name, before reading any input
@@ -2303,9 +2293,8 @@ Closing clears the mark and hands it on after the commit, as every write that cl
 logging an error instead.
 
 The payload is the thread's number and the message that notified, the thread's wake count (`wake`),
-its title, why it needs the operator: `blocking`, `urgent`, `open`, or `message`, from its open
-asks, and the thread's agent, session and number within the session, for older service workers.
-Never a message's text.
+its title, and why it needs the operator: `blocking`, `urgent`, `open`, or `message`, from its open
+asks. Never a message's text.
 
 ### Push keys and the sender
 
@@ -2313,7 +2302,7 @@ Never a message's text.
 instance row, where a trigger stops it changing, and derives its public half, which browsers
 subscribe with. It signs each push service's token (RFC 8292) with `jose`, whose subject is the
 project's URL, reusing it for 11 of its 12 hours. `push/encryption.ts` encrypts with `aes128gcm`
-(RFC 8291) on `node:crypto`, padding every record to 1088 octets, so every body is 1190 bytes; its
+(RFC 8291) on `node:crypto`, padding every record to 1024 octets, so every body is 1126 bytes; its
 test matches RFC 8291's worked example byte for byte, and an independent implementation, `http_ece`,
 decrypts what it makes.
 
@@ -2381,7 +2370,7 @@ no cache, and what it keeps is the closes it handled and the notifications it sh
 ([Closing notifications](#closing-notifications)). Its script keeps one name in every release, since
 a browser keeps one registration per script address, and browsers fetch it whole as the web UI
 starts, to look for a new release, so it loads no schema library and stays a few kilobytes: it
-checks a push's payload, and the thread's identifiers in it, by hand. It shows each push with the
+checks a push's payload, and the thread's number in it, by hand. It shows each push with the
 thread's number and title, as in "#123 Release checklist", why in words ("Blocking ask", "Urgent
 ask", "Open ask", "New message"), and a tag of the thread, so a later one replaces it, keeping in
 its data the thread's number, the message that notified (`seq`) and the thread's wake count
@@ -2392,17 +2381,8 @@ focuses a window on a route of the web UI, the focused one first, and posts it t
 which `apps/web/src/push/open-thread.ts` navigates to; with none, it opens a window at the thread's
 route. The route is built from the thread's number with the router's own `threadHref`, and windows
 are judged by its `matchRoute` (`apps/web/src/routes.ts`), so another page of the origin, such as
-the API's documentation, is never chosen. A payload naming the thread by its session and its number
-within it alone, as a server before threads were numbered across the system sent, and a notification
-an older worker showed, whose data names it so, still show and open: the worker opens the old route,
-and posts the old message shape (`sessionOpenThreadMessage`), which the page accepts as well and
-opens at the old route; the web UI resolves that route through the web mount's lookup
-(`GET /s/:agent/:session/threads/:number/id`) and replaces the address with the thread's own, all in
-`apps/web/src/old-format/`. Older workers live on beside a new page until every window closes, since
-the web UI never calls `skipWaiting`, so the payload keeps the per-session fields they read until
-the first release more than 30 days after the one that numbered threads across the system. The web
-UI keeps whether the operator turned this device on in the browser's storage, and refreshes only
-while it is set.
+the API's documentation, is never chosen. The web UI keeps whether the operator turned this device
+on in the browser's storage, and refreshes only while it is set.
 
 ### Closing notifications
 
@@ -2449,9 +2429,7 @@ an update. A lower close leaves a thread's record, its time included, so a recor
 push lifetime covers nothing that can still arrive, and is removed as the worker handles any push;
 that lifetime also bounds a server restored from a backup, whose thread ids and messages roll back,
 to hiding a new notification of a reused thread id for at most a day. A failed record still closes
-what shows, and shows a notification as without it. A notification naming its thread by its session
-and its number within it alone, which an older worker showed, has no thread number for a close to
-match, and stays until opened or dismissed.
+what shows, and shows a notification as without it.
 
 **On this device, while the web UI is open.** The web UI closes its own device's notifications while
 it is open (`apps/web/src/push/clearing.ts`): those of a thread with nothing unread for the
@@ -3146,7 +3124,6 @@ that file does and why.
 | `src/diagram-frame/`      | The diagram frame's script, which only the frame runs, and the messages it exchanges with the page                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | `src/service-worker/`     | The service worker's script, push-only, which shows a notification and opens its thread, closes a thread's notifications on a close push, keeping each close, and its hand checks of what it reads                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | `src/push/`               | This device's push subscription, turned on, refreshed and stopped, stating whether its worker closes notifications, the page's side of opening a notification's thread, and its clearing of this device's notifications                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
-| `src/old-format/`         | The old format, a thread by its session and its number within it: old addresses, drafts kept under old keys, and older service workers' notifications, removed whole with the old format (agention#218)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | `src/views/`              | One view per route, but for the thread list and a thread, which share the Threads tab's (`Threads.tsx`), and the sessions' rows and a session, which share the Sessions tab's (`Sessions.tsx`), each over the two panes of `side-by-side.tsx`; `views/list/` holds the thread list's head, search, sheet, chips, rows, groups, and selection, `views/thread/` the thread page and its writes, with `views/thread/files/` its attachments and `views/thread/export/` its exports, `views/sessions/` the sessions view's arrangement, folds, rows, log, registrations, groups and tags, and new-thread sheet, with the notice it leaves on closing that its draft is kept, `views/new-thread/` the banner's New thread, `views/settings/` the Settings sections, declared in `sections.ts`, with the recent sign-in they share |
 | `src/icons.tsx`           | The icons, Material Symbols copied as path data, as its header describes; filled in the text's color, they follow forced colors as text does                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | `src/styles.css`          | The design tokens and styles                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
@@ -3990,13 +3967,8 @@ but threads the device was already notified of.
   details, read as a copy on revision 0 that goes to the server (`src/drafts/legacy.ts`). A page
   from before can stay open and keep writing them, so the reader stays until the first release more
   than 30 days after the one that moved drafts to the server, which removes the file whole, with
-  each call into it marked `Browser drafts (remove 30 days after P1 ships)`. A draft kept under its
-  thread's agent, session and number within the session, as pages from before threads were numbered
-  across the system keep them, first moves to the thread's number at each start of the web UI, at
-  most 50 in a pass, through the web mount's lookup (`moveDrafts` in `src/old-format/drafts.ts`),
-  until the old format's removal: a lookup that answers `not_found` forgets the draft, and any other
-  failure keeps it for the next start. While it moves them a thread's page waits to show, for at
-  most 3 seconds, and then claims a draft moved under its number. Signing out forgets both kinds.
+  each call into it marked `Browser drafts (remove 30 days after P1 ships)`. Signing out forgets
+  them.
 
 ### Drafts in the browser
 
@@ -4116,18 +4088,17 @@ in the same update that opens it, and the notice's holder stops before the sheet
   doubt holds, while that bounded list is full and may have let one go, cannot tell whether it is
   the page's own, and offers the choice rather than loading it, keeping its saves in doubt until
   Load it or Keep mine.
-- **The retry.** At each start, once `moveDrafts` settles, and on `online`, and once more 5 seconds
-  after each, the copies of pages gone are taken up; an open page's, in any tab, are left to it. A
-  key a page of this tab holds is handed to that page, which meets the latest copy if it may; any
-  other key's copies are saved, the latest first: the retry reads the draft first, since a page that
-  went may have saved it as it went, saves only while the server is still on the copy's revision, or
-  holds the copy's words while the copy names sends, which it saves at the server's revision to
-  spend them, and leaves a copy that met a changed or ended draft for the key's next page to offer;
-  a save of it left unanswered joins the copy's saves in doubt, since it may have landed. A copy
-  goes only while it is still the one read, by content, and a copy the server confirmed that names
-  no send, whose words a send took, or of a thread or session the operator does not have goes, so
-  copies do not pile up. A draft a browser kept before the server kept drafts becomes a gone page's
-  copy on revision 0.
+- **The retry.** At each start and on `online`, and once more 5 seconds after each, the copies of
+  pages gone are taken up; an open page's, in any tab, are left to it. A key a page of this tab
+  holds is handed to that page, which meets the latest copy if it may; any other key's copies are
+  saved, the latest first: the retry reads the draft first, since a page that went may have saved it
+  as it went, saves only while the server is still on the copy's revision, or holds the copy's words
+  while the copy names sends, which it saves at the server's revision to spend them, and leaves a
+  copy that met a changed or ended draft for the key's next page to offer; a save of it left
+  unanswered joins the copy's saves in doubt, since it may have landed. A copy goes only while it is
+  still the one read, by content, and a copy the server confirmed that names no send, whose words a
+  send took, or of a thread or session the operator does not have goes, so copies do not pile up. A
+  draft a browser kept before the server kept drafts becomes a gone page's copy on revision 0.
 - **Marks.** The Threads and Sessions tabs read `GET /drafts` once for all their rows through
   `useResource` (`src/drafts/marks.tsx`), and again once a change lands, with this device's copies
   beside it, so a draft not yet saved is marked too; a copy left empty marks nothing. Each row

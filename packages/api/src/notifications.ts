@@ -1,6 +1,5 @@
 import { z } from "zod";
 import { queryNumber, sequence, threadId } from "./bounds.ts";
-import { oldPushFields } from "./old-format.ts";
 import { savedViewId } from "./saved-views.ts";
 import { singleLineText } from "./text.ts";
 import type { ThreadFilters } from "./thread-lists.ts";
@@ -118,15 +117,13 @@ const wakeCount = sequence.describe(
 // number, the message that notified with the thread's wake count, its title,
 // and why it needs the operator, never a message's text. The service worker
 // ignores a field it does not know.
-export const pushPayload = z
-  .object({
-    thread_id: threadId,
-    seq: sequence.min(1),
-    wake: wakeCount,
-    title: z.string(),
-    why: pushReason,
-  })
-  .extend(oldPushFields.shape); // Old format (agention#218): for older service workers.
+export const pushPayload = z.object({
+  thread_id: threadId,
+  seq: sequence.min(1),
+  wake: wakeCount,
+  title: z.string(),
+  why: pushReason,
+});
 export type PushPayload = z.infer<typeof pushPayload>;
 
 // A close as the server encrypts it to a device whose service worker can

@@ -9,7 +9,6 @@ import { retryAgain, retryCopies } from "./drafts/sync.ts";
 import { plural, Spoken } from "./format.tsx";
 import { holdFocusThroughPresses } from "./held-presses.ts";
 import { KeyboardProvider } from "./keyboard.tsx";
-import { moveDrafts } from "./old-format/drafts.ts";
 import { clearWhileOpen } from "./push/clearing.ts";
 import { refreshDevice } from "./push/subscription.ts";
 import { Link, navigate, safeReturnPath, useLocation } from "./router.tsx";
@@ -98,24 +97,17 @@ function Shell() {
       return;
     }
     refreshDevice(csrf).catch(() => undefined);
-    // Old format (agention#218): drafts under old keys move first.
-    let active = true;
     let later: number | undefined;
     const retry = () => {
-      if (!active) {
-        return;
-      }
       window.clearTimeout(later);
       later = window.setTimeout(() => void retryCopies(csrf), retryAgain);
-      return retryCopies(csrf);
+      void retryCopies(csrf);
     };
-    void moveDrafts().then(retry);
-    const online = () => void retry();
-    window.addEventListener("online", online);
+    retry();
+    window.addEventListener("online", retry);
     return () => {
-      active = false;
       window.clearTimeout(later);
-      window.removeEventListener("online", online);
+      window.removeEventListener("online", retry);
     };
   }, [csrf]);
 

@@ -414,9 +414,7 @@ and each message a number within its thread, so a message is named by both: mess
 or withdrawn in another, and the thread's files name it. A thread's address is its number, `/t/123`,
 and a message's opens its thread at that message, `/t/123.4`: the page shows it, moves focus to it,
 and rings it as the address's target. A message number past the thread's latest opens the thread as
-usual. An address from before threads were numbered this way, `/s/<agent>/<session>/threads/<n>`,
-still opens its thread, at the thread's own address, or says the thread is not found, until the
-first release more than 30 days after the one that numbered them.
+usual.
 
 ### Reading, archiving, and message options
 

@@ -1,5 +1,12 @@
 import { pushLifetime } from "@wayfarerlabs/agention-api/push-lifetime";
-import { atOrBefore, type Closing, type Notified, notifiedPairOf, type Pair } from "./push-data.ts";
+import {
+  atOrBefore,
+  type Closing,
+  type Notified,
+  notifiedPairOf,
+  type Pair,
+  threadTag,
+} from "./push-data.ts";
 
 // What the service worker does with a push: a close closes the thread's
 // notifications it covers, and a notification shows, unless a close the
@@ -61,7 +68,7 @@ const covers = (kept: Pair | undefined, pair: Pair | undefined): boolean =>
 
 // closeCovered closes the thread's notifications a close of a pair covers.
 async function closeCovered(parts: WorkerParts, threadId: number, close: Pair): Promise<void> {
-  for (const shown of await parts.showing(`#${threadId}`)) {
+  for (const shown of await parts.showing(threadTag(threadId))) {
     if (covers(close, notifiedPairOf(shown.data))) {
       shown.close();
     }
@@ -116,9 +123,7 @@ export async function onClose(parts: WorkerParts, closing: Closing): Promise<voi
 // onNotification shows a notification no kept close covers and no newer one
 // shown before it, keeps that it showed it, then looks for a close again,
 // since a close handled meanwhile, by another worker instance during an
-// update, may have looked before it showed. A
-// notification naming its thread by its session alone (agention#218) has no
-// number to look up, and shows as ever.
+// update, may have looked before it showed.
 export async function onNotification(
   parts: WorkerParts,
   notified: Notified,
@@ -126,14 +131,10 @@ export async function onNotification(
   options: NotificationOptions,
 ): Promise<void> {
   await forgetSpent(parts);
-  const { id } = notified.thread;
-  if (id === undefined) {
-    await parts.show(title, options);
-    return;
-  }
+  const { threadId } = notified;
   const [closed, shown] = await Promise.all([
-    highestOf(parts, "closed", id),
-    highestOf(parts, "shown", id),
+    highestOf(parts, "closed", threadId),
+    highestOf(parts, "shown", threadId),
   ]);
   // A notification naming no message, from a server before closing, is older
   // than one that names any, so whatever the worker kept of its thread covers
@@ -143,11 +144,11 @@ export async function onNotification(
   }
   await parts.show(title, options);
   if (notified.pair !== undefined) {
-    await keepOf(parts, "shown", id, notified.pair);
+    await keepOf(parts, "shown", threadId, notified.pair);
   }
-  const after = await highestOf(parts, "closed", id);
+  const after = await highestOf(parts, "closed", threadId);
   if (after !== undefined && covers(after, notified.pair)) {
-    await closeCovered(parts, id, after);
+    await closeCovered(parts, threadId, after);
   }
 }
 

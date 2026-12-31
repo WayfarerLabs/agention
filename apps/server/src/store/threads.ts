@@ -120,9 +120,8 @@ export function authorizeSession(
 // each session. Nothing either API answers or accepts carries it: a thread is
 // named by its id. The store keeps it for what has always recorded it, a
 // message's stored references to threads of its session (storedReferences,
-// answeredReferences) and a write's digest (writeDigest).
-// Old format (agention#218): store/old-format.ts reads it too. test is 1 for
-// a test thread (testThread).
+// answeredReferences) and a write's digest (writeDigest). test is 1 for a
+// test thread (testThread).
 export interface StoredThread {
   id: number;
   session_id: number;

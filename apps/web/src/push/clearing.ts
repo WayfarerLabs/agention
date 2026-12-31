@@ -26,9 +26,9 @@ const needsOperator = (thread: ThreadState): boolean =>
   thread.unread > 0 && thread.settled_by === undefined && thread.snoozed_until === undefined;
 
 // A notification this device shows of a thread named by its number, and when
-// the worker showed it. One an older worker showed, which keeps no time or
-// names its thread by its session alone (agention#218), is left as it is:
-// nothing says it was shown before any state the page asked for.
+// the worker showed it. One an older worker showed, which keeps no time, is
+// left as it is: nothing says it was shown before any state the page asked
+// for.
 interface Showing {
   notification: Notification;
   thread: number;

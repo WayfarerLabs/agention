@@ -183,13 +183,12 @@ disagreement is the finding.
   version is newer, its `register` message at every status asking the agent to have the operator
   update the plugin and restart the session, with no other field changed. Threads named by their
   numbers across the system on every surface: another session's number answering as a number never
-  given, an old web address and an older service worker's notification opening their threads, and
-  the operator's search for `#123`. `message_test` from an agent on Claude Code: a test message
-  scheduled ahead, the agent carrying on, and the message reaching it through its waiter within a
-  minute of its due time, marked as a test; a test thread named again and a thread that is not one
-  refused; one due while the server is stopped delivered as it starts; and the operator's web UI,
-  API keys, counts, sessions view and notifications showing none of it (`docs/architecture.md` "Test
-  messages").
+  given, and the operator's search for `#123`. `message_test` from an agent on Claude Code: a test
+  message scheduled ahead, the agent carrying on, and the message reaching it through its waiter
+  within a minute of its due time, marked as a test; a test thread named again and a thread that is
+  not one refused; one due while the server is stopped delivered as it starts; and the operator's
+  web UI, API keys, counts, sessions view and notifications showing none of it
+  (`docs/architecture.md` "Test messages").
 - **An agent's background wait** on Claude Code: the agent registers, asks, and runs `wait_command`
   in the background; the operator answers in the web UI; the command ends within seconds, waking the
   agent, which acts on the answer and only then runs the command it printed, the web UI then showing

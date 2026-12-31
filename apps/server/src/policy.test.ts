@@ -124,7 +124,7 @@ describe("the rules", () => {
     for (const [name, rule] of Object.entries(rules.web)) {
       expect([name, rule]).toEqual([name, recent.includes(name) ? recentBrowser : browser]);
     }
-    expect(Object.keys(rules.web)).toHaveLength(7);
+    expect(Object.keys(rules.web)).toHaveLength(6);
     expect(
       [...passkeyOnly, ...recent].every((name) => name in rules.general || name in rules.web),
     ).toBe(true);

@@ -1,5 +1,4 @@
 import { openThreadMessage } from "@wayfarerlabs/agention-api";
-import { openSessionThread } from "../old-format/addresses.tsx";
 import { openThread } from "../opening-threads.tsx";
 
 // listenForOpenThread has the page open the thread the service worker names
@@ -18,9 +17,7 @@ export function listenForOpenThread(): void {
     const message = openThreadMessage.safeParse(event.data);
     if (message.success) {
       openThread(message.data.thread_id);
-      return;
     }
-    openSessionThread(event.data); // Old format (agention#218): older workers' messages.
   });
   navigator.serviceWorker.startMessages();
 }

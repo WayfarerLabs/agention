@@ -21,9 +21,8 @@ interface KeptDraft {
 }
 
 // Every such draft's key starts with draftPrefix, and a thread's is draftKey.
-// Old format (agention#218): exported for the draft move alone, then private.
-export const draftPrefix = "agention.draft.";
-export const draftKey = (id: number): string => `${draftPrefix}${id}`;
+const draftPrefix = "agention.draft.";
+const draftKey = (id: number): string => `${draftPrefix}${id}`;
 
 // A kept draft lasted 30 days since it was last kept; one older counts as
 // none.
@@ -33,8 +32,7 @@ const dayMs = 24 * 60 * 60 * 1000;
 // parseDraft reads a kept draft. What is not one, or was kept too long ago or
 // after now, counts as none: another release, another clock or the operator
 // may have left it.
-// Old format (agention#218): exported for the draft move alone, then private.
-export function parseDraft(value: string | undefined, now: number): KeptDraft | undefined {
+function parseDraft(value: string | undefined, now: number): KeptDraft | undefined {
   if (value === undefined) {
     return undefined;
   }

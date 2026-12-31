@@ -228,10 +228,9 @@ export class DraftHolder<D extends AnyDraft> {
   }
 
   // claimLegacy takes up a thread's draft that a browser kept before the
-  // server kept drafts. moveDrafts may have moved one under the thread's
-  // number since the page opened, so the thread page calls this once the
-  // thread has loaded. The draft becomes a copy that a page gone left, and
-  // this page takes it as it takes any such copy (#takeGone).
+  // server kept drafts, which the thread page calls once the thread has
+  // loaded. The draft becomes a copy that a page gone left, and this page
+  // takes it as it takes any such copy (#takeGone).
   // Browser drafts (remove 30 days after P1 ships).
   claimLegacy(): void {
     if (this.#key.kind !== "thread") {

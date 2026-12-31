@@ -12,7 +12,6 @@ import { ApiError } from "../errors.ts";
 import type { Identity } from "../identity.ts";
 import { countAttention } from "./attention.ts";
 import { archiveThread, bulkRead, markRead, markUnread } from "./marks.ts";
-import { findThreadId } from "./old-format.ts"; // Old format (agention#218).
 import { listSessions } from "./sessions.ts";
 import {
   deliverDueTests,
@@ -315,13 +314,6 @@ describe("a test thread", () => {
     notFound(() => markRead(fixture.store, fixture.operator, { id: thread }, { through: 1 }));
     notFound(() =>
       bulkRead(fixture.store, fixture.operator, { threads: [{ thread_id: thread, through: 1 }] }),
-    );
-    // Old format (agention#218): the old-address lookup.
-    notFound(() =>
-      findThreadId(fixture.store, fixture.operator, {
-        ...agent.target,
-        number: fixture.numberOf(thread),
-      }),
     );
     const listed = listThreads(fixture.store, fixture.operator, threadsQuery.parse({}));
     expect(listed.threads.map((each) => each.id)).toEqual([ordinary]);

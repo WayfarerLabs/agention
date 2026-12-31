@@ -512,38 +512,36 @@ header, so nothing in a push's headers, size, or content tells a close from a no
 which devices receive it differs, a close going only to those that can close), the token's subject
 is the project's URL, and nothing a push service sees in clear names a thread or links one push to
 another. A notification's payload holds a thread's number, the message that notified, the thread's
-wake count, its title, and why it needs the operator, never a message's text, and, for service
-workers older than threads numbered across the system, its agent, session, and number within the
-session; a close's holds the thread's number, the message, and the wake count alone; and what
-notifies is a saved view's filters with search, overdue, the agent's reading, and snoozed refused,
-so nothing notifies on what messages say or on time passing. The one timer that notifies is the wake
-pass (A6), only for a snooze the operator set, at its wake time, and only as their views would for
-an agent's message then; the notified mark, every match on it, and the worker's record go by the
-pair of wake count and message, so a wake's notification shows past the snooze's close of the same
-message. A close leaves by one path alone: through the store's `afterNotifiedCleared` after a write
-that cleared the mark, by `closeNotified` in `apps/server/src/store/notified.ts`, commits, never
-from a rolled-back write. It goes only to a device whose worker said it can close, since an older
-worker shows a close as a generic, audible notification. The push key and the subscriptions are
-secrets the server holds: never logged, never answered but the public key, and a log line names a
-device by its id and its push service's host, never its endpoint's path; every write that removes or
-replaces a subscription, directly or through passkey deletion, runs as an erasing transaction
-(`{ erase: true }`, `docs/architecture.md` "Erasing secrets"). The service worker has no fetch
-handler and caches nothing, builds a thread's route from the payload's identifiers, never a URL,
-posts the thread to open only to a window on a route of the web UI, keeps of a close or a
-notification it showed only the thread's number, the message and wake count, and when it arrived,
-for the push lifetime, and shows nothing for a close. Only the browser session manages devices and
-which views notify: the authorization policy keeps those operations to a passkey's sign-in, and this
-browser's own device's mechanics are the web mount's. Look for a send to a host outside the list or
-one resolved first, a redirect followed, a payload whose size follows its content, a close whose
-headers differ from a notification's, a field of message text or a per-thread value in clear, a key
-or an endpoint's path in a log line or an answer, a direct or passkey-cascaded `push_subscriptions`
-removal or key update without `{ erase: true }`, a rule matching on message text or set off by a
-timer other than the wake pass, a match on the notified mark by its message alone, a snooze set by
-anything but a passkey's sign-in, a close sent inside a transaction, by any other path, or to a
-device not stated able to close, a clearing of the mark outside `closeNotified`, a notification
-operation the policy opens to anything but a passkey's sign-in, a device's mechanics leaving the web
-mount, and a worker that navigates to or fetches a URL from a payload, keeps a title or text, or
-shows something for a close.
+wake count, its title, and why it needs the operator, never a message's text; a close's holds the
+thread's number, the message, and the wake count alone; and what notifies is a saved view's filters
+with search, overdue, the agent's reading, and snoozed refused, so nothing notifies on what messages
+say or on time passing. The one timer that notifies is the wake pass (A6), only for a snooze the
+operator set, at its wake time, and only as their views would for an agent's message then; the
+notified mark, every match on it, and the worker's record go by the pair of wake count and message,
+so a wake's notification shows past the snooze's close of the same message. A close leaves by one
+path alone: through the store's `afterNotifiedCleared` after a write that cleared the mark, by
+`closeNotified` in `apps/server/src/store/notified.ts`, commits, never from a rolled-back write. It
+goes only to a device whose worker said it can close, since an older worker shows a close as a
+generic, audible notification. The push key and the subscriptions are secrets the server holds:
+never logged, never answered but the public key, and a log line names a device by its id and its
+push service's host, never its endpoint's path; every write that removes or replaces a subscription,
+directly or through passkey deletion, runs as an erasing transaction (`{ erase: true }`,
+`docs/architecture.md` "Erasing secrets"). The service worker has no fetch handler and caches
+nothing, builds a thread's route from the payload's thread number, never a URL, posts the thread to
+open only to a window on a route of the web UI, keeps of a close or a notification it showed only
+the thread's number, the message and wake count, and when it arrived, for the push lifetime, and
+shows nothing for a close. Only the browser session manages devices and which views notify: the
+authorization policy keeps those operations to a passkey's sign-in, and this browser's own device's
+mechanics are the web mount's. Look for a send to a host outside the list or one resolved first, a
+redirect followed, a payload whose size follows its content, a close whose headers differ from a
+notification's, a field of message text or a per-thread value in clear, a key or an endpoint's path
+in a log line or an answer, a direct or passkey-cascaded `push_subscriptions` removal or key update
+without `{ erase: true }`, a rule matching on message text or set off by a timer other than the wake
+pass, a match on the notified mark by its message alone, a snooze set by anything but a passkey's
+sign-in, a close sent inside a transaction, by any other path, or to a device not stated able to
+close, a clearing of the mark outside `closeNotified`, a notification operation the policy opens to
+anything but a passkey's sign-in, a device's mechanics leaving the web mount, and a worker that
+navigates to or fetches a URL from a payload, keeps a title or text, or shows something for a close.
 
 ## A22. The operator's drafts
 

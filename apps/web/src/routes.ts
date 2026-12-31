@@ -1,5 +1,4 @@
 import { namePattern } from "@wayfarerlabs/agention-api/name-pattern";
-import { matchSessionThread, type SessionThreadRoute } from "./old-format/session-thread.ts";
 
 // The UI's routes. The server answers every path that is not an API route, a
 // file of the build, or under assets/ with the UI's page, so each route is
@@ -11,7 +10,6 @@ export type Route =
   | { name: "threads" }
   // A thread by its number, opened at a message when one is named.
   | { name: "thread"; id: number; seq?: number }
-  | SessionThreadRoute // Old format (agention#218): an old address.
   | { name: "sessions" }
   | { name: "session"; agent: string; session: string }
   | { name: "registration"; id: number }
@@ -69,7 +67,7 @@ export function matchRoute(pathname: string): Route {
       ? { name: "thread", id: Number(id), seq: Number(seq) }
       : { name: "thread", id: Number(id) };
   }
-  return matchSessionThread(pathname) ?? { name: "not-found" }; // Old format (agention#218).
+  return { name: "not-found" };
 }
 
 // threadHref is a thread's route, by its number, or a message's, by its

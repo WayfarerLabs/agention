@@ -219,8 +219,7 @@ describe("a send", () => {
       Urgency: "high",
       Authorization: expect.stringMatching(/^vapid t=[\w-]+\.[\w-]+\.[\w-]+, k=[\w-]{87}$/),
     });
-    // Old format (agention#218): the larger record.
-    expect(request?.body).toHaveLength(1190);
+    expect(request?.body).toHaveLength(1126);
     const payload = JSON.parse(
       ece
         .decrypt(request?.body as Buffer, {
@@ -236,10 +235,6 @@ describe("a send", () => {
       wake: 0,
       title: "A question",
       why: "blocking",
-      // Old format (agention#218): the fields older service workers read.
-      agent: "builder",
-      session: "main",
-      thread: 1,
     });
     expect(accepted()).toEqual([{ id, accepted_at: fixture.now }]);
     expect(mark()).toBe(1);
@@ -256,8 +251,7 @@ describe("a send", () => {
     });
     const long = checkNotification(fixture.store, (heard.splice(-1)[0] as AgentMessage).threadId);
     await send.send(long as Notification);
-    // Old format (agention#218): the larger record.
-    expect(service.received.map((request) => request.body.length)).toEqual([1190, 1190]);
+    expect(service.received.map((request) => request.body.length)).toEqual([1126, 1126]);
   });
 
   it("follows no redirect, failing on one and clearing the mark", async () => {
@@ -482,7 +476,7 @@ describe("a close", () => {
     const request = service.received[2];
     expect(request?.headers).toEqual(notified?.headers);
     expect(request?.redirect).toBe("manual");
-    expect(request?.body).toHaveLength(1190);
+    expect(request?.body).toHaveLength(1126);
     expect(decrypted(request, closing)).toEqual({
       type: "close",
       thread_id: fixture.threadTarget(builder, 1).id,
@@ -569,9 +563,6 @@ describe("stopping the server", () => {
         wake: 1,
         title: "t",
         why: "message",
-        agent: "a",
-        session: "s",
-        thread: 1,
       },
       targets: [],
     });

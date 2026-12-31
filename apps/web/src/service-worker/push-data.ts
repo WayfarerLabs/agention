@@ -1,6 +1,4 @@
-import type { OpenThreadMessage, PushReason } from "@wayfarerlabs/agention-api";
-import { notifiedSessionThread } from "../old-format/session-thread.ts";
-import { threadHref } from "../routes.ts";
+import type { PushReason } from "@wayfarerlabs/agention-api";
 
 // What the service worker reads, checked by hand, since it loads no schema
 // library: a push's data, a notification or a close, the thread and the
@@ -20,34 +18,9 @@ export const reasonWords: Record<PushReason, string> = {
 export const isReason = (value: unknown): value is PushReason =>
   typeof value === "string" && Object.hasOwn(reasonWords, value);
 
-// The thread a notification names, as the worker shows and opens it: its
-// number, when it names it by one, which a close names it by; what the
-// notification keeps of it, which threadOf reads back when the operator
-// opens it; its tag, so a later notification of the thread replaces this
-// one; the notification's heading, from the thread's title; its route, where
-// the worker opens a new window; and what tells a web UI window to open it.
-export interface NotifiedThread {
-  id?: number;
-  data: object;
-  tag: string;
-  heading: (title: string) => string;
-  href: string;
-  message: { type: "open-thread" };
-}
-
-// numberedThread is a thread by its number, which a notification leads with,
-// as in "#123 Release checklist".
-function numberedThread(id: number): NotifiedThread {
-  const message: OpenThreadMessage = { type: "open-thread", thread_id: id };
-  return {
-    id,
-    data: { thread_id: id },
-    tag: `#${id}`,
-    heading: (title) => `#${id} ${title}`,
-    href: threadHref(id),
-    message,
-  };
-}
+// threadTag is the tag of a thread's notifications, by its number, so a later
+// one replaces the one before it and a close finds them.
+export const threadTag = (id: number): string => `#${id}`;
 
 // counted says whether a value is a whole number from 1 that JavaScript
 // represents exactly, as a thread's number and a message's sequence are.
@@ -60,8 +33,8 @@ const fieldOf = (value: unknown, field: string): unknown =>
     ? (value as Record<string, unknown>)[field]
     : undefined;
 
-// notifiedThreadId reads the number of the thread a value names by its
-// number, if it names one.
+// notifiedThreadId reads the number of the thread a value names, if it names
+// one.
 export function notifiedThreadId(value: unknown): number | undefined {
   const id = fieldOf(value, "thread_id");
   return counted(id) ? id : undefined;
@@ -100,15 +73,6 @@ export function notifiedPairOf(value: unknown): Pair | undefined {
   return counted(seq) && wake !== undefined ? { wake, seq } : undefined;
 }
 
-// threadOf reads the thread a value names, or nothing when it names none.
-export function threadOf(value: unknown): NotifiedThread | undefined {
-  const id = notifiedThreadId(value);
-  if (id !== undefined) {
-    return numberedThread(id);
-  }
-  return notifiedSessionThread(value); // Old format (agention#218): older pushes and workers.
-}
-
 // shownAtOf reads when the worker showed a notification, by this device's
 // clock, from what the notification keeps, or nothing for one that keeps no
 // time, as a worker from before closing notifications shows them.
@@ -120,11 +84,11 @@ export function shownAtOf(value: unknown): number | undefined {
   return typeof at === "number" && Number.isFinite(at) ? at : undefined;
 }
 
-// A push's data as the worker shows it: the thread, the pair of the
-// notification, when the push names a message, its title, and why it needs
-// the operator.
+// A push's data as the worker shows it: the thread, by its number, the pair
+// of the notification, when the push names a message, its title, and why it
+// needs the operator.
 export interface Notified {
-  thread: NotifiedThread;
+  threadId: number;
   pair?: Pair;
   title: string;
   why: PushReason;
@@ -155,14 +119,14 @@ function jsonOf(data: PushData): unknown {
 // does not know is ignored.
 export function payloadOf(data: PushData): Notified | undefined {
   const value = jsonOf(data);
-  const thread = threadOf(value);
-  if (thread === undefined || wakeOf(value) === undefined) {
+  const threadId = notifiedThreadId(value);
+  if (threadId === undefined || wakeOf(value) === undefined) {
     return undefined;
   }
   const { title, why } = value as Record<string, unknown>;
   const pair = notifiedPairOf(value);
   return typeof title === "string" && isReason(why)
-    ? { thread, ...(pair === undefined ? {} : { pair }), title, why }
+    ? { threadId, ...(pair === undefined ? {} : { pair }), title, why }
     : undefined;
 }
 

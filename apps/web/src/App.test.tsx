@@ -473,8 +473,8 @@ describe("the server's name", () => {
 });
 
 describe("the shell", () => {
-  it("shows a page that does not exist as not found", async () => {
-    renderAt("/nowhere");
+  it.each(["/nowhere", "/s/builder/main/threads/3"])("shows %s as not found", async (path) => {
+    renderAt(path);
     await screen.findByRole("heading", { name: "Not found" });
   });
 
