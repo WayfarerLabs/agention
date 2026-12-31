@@ -1,6 +1,6 @@
 import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
-import { type BuildOptions, build, type Metafile } from "esbuild";
+import { build, type Metafile } from "esbuild";
 import { suppliedNotices } from "./supplied-notices.ts";
 
 // The file the build writes beside each bundle.
@@ -64,8 +64,7 @@ export async function bundle(
 // license notices of every npm package the script includes, counting those an
 // included package inlined in its own build, for the package that ships it.
 // The script opens with a comment that says where those notices ship, given
-// as noticesAt, and carries the supplied notice of each package under the
-// Eclipse Public License, which asks that every copy carry it.
+// as noticesAt.
 export async function bundleScript(
   entry: string,
   dir: string,
@@ -73,7 +72,7 @@ export async function bundleScript(
   noticesAt: string,
   { fixedName = false }: { fixedName?: boolean } = {},
 ): Promise<{ file: string; packages: PackageNotice[] }> {
-  const options = {
+  const { metafile } = await build({
     entryPoints: [entry],
     outdir: dir,
     entryNames: fixedName ? name : `assets/${name}-[hash]`,
@@ -84,35 +83,21 @@ export async function bundleScript(
     minify: true,
     // The notices the caller ships carry every license.
     legalComments: "none",
+    banner: {
+      js: `/*!\n * The license notices of the npm packages this script includes are in ${noticesAt}.\n */`,
+    },
     define: { "process.env.NODE_ENV": '"production"' },
     logLevel: "warning",
     metafile: true,
-  } satisfies BuildOptions;
-  // The comment depends on what the script includes, which only a build
-  // finds, so a first build that writes nothing finds it.
-  const packages = includedPackages((await build({ ...options, write: false })).metafile, entry);
-  // Every package's notice is checked here, so a gap fails this build already.
-  const eplNotices = packages.flatMap((notice) => {
-    const supplied = suppliedNotice(notice);
-    if (!underEpl(notice)) {
-      return [];
-    }
-    const lines = supplied.flatMap((block) => block.split("\n"));
-    return [
-      ` *\n * ${notice.name} ${notice.version}\n${lines.map((line) => ` * ${line}\n`).join("")}`,
-    ];
-  });
-  const { metafile } = await build({
-    ...options,
-    banner: {
-      js: `/*!\n * The license notices of the npm packages this script includes are in ${noticesAt}.\n${eplNotices.join("")} */`,
-    },
   });
   const [output] = Object.keys(metafile.outputs);
   if (output === undefined) {
     throw new Error(`building ${entry} wrote no script`);
   }
-  return { file: relative(dir, output).split(sep).join("/"), packages };
+  return {
+    file: relative(dir, output).split(sep).join("/"),
+    packages: includedPackages(metafile, entry),
+  };
 }
 
 // includedPackages returns the notices of the npm packages a build's input
@@ -168,7 +153,7 @@ function bundledPackages(inputs: string[]): string[] {
 // those files name in the region comments rolldown writes, such as
 // "//#region ../../node_modules/.pnpm/ajv@8.18.0/node_modules/ajv/dist/ajv.js",
 // or in the path comments esbuild writes, such as
-// "// ../../node_modules/.pnpm/js-yaml@4.3.2/node_modules/js-yaml/dist/js-yaml.mjs".
+// "// ../../node_modules/.pnpm/inner@1.2.3/node_modules/inner/dist/inner.mjs".
 // The directory is the installed copy of that package, which must be the
 // version inlined: the package that bundles them lists each under its
 // devDependencies, so its license text is at hand and its advisories audited.
@@ -253,7 +238,9 @@ function packageNotice(dir: string): PackageNotice {
   };
   const licenseFiles = readdirSync(dir, { withFileTypes: true })
     .filter(
-      (entry) => entry.isFile() && /^(license|licence|copying|notice)(?![a-z])/i.test(entry.name),
+      (entry) =>
+        entry.isFile() &&
+        /^(license|licence|copying|notice|third[-_]party[-_]notices)(?![a-z])/i.test(entry.name),
     )
     .map((entry) => entry.name)
     .sort();
@@ -276,24 +263,27 @@ function underEpl(notice: PackageNotice): boolean {
 
 // suppliedNotice returns the notice text the build supplies for a package,
 // which is empty when the package's own files give the build all it needs. It
-// fails for a package under the EPL, or one with no license text the build can
-// find, that has none, so no notice ships without what its license asks for.
+// fails for one with no license text the build can find that has none, so no
+// notice ships without it, and for any package under the EPL, which asks for
+// more than its license text: a statement of where its source code is
+// available, in every copy.
 function suppliedNotice(notice: PackageNotice): readonly string[] {
+  if (underEpl(notice)) {
+    throw new Error(
+      `${notice.name} ${notice.version} is under the Eclipse Public License, which asks for its ` +
+        "copyright notices and a statement of where its source code is available in every copy, " +
+        "which the build does not write",
+    );
+  }
   const supplied = suppliedNotices[`${notice.name}@${notice.version}`];
   if (supplied !== undefined) {
     return [...supplied.quoted, ...(supplied.ours ?? [])];
   }
-  const where = "add its text, quoted from the package, to suppliedNotices in packages/build";
-  if (underEpl(notice)) {
-    throw new Error(
-      `${notice.name} ${notice.version} is under the Eclipse Public License, so its notices must ` +
-        `keep its copyright notices and say where its source code is available: ${where}`,
-    );
-  }
   if (notice.texts.length === 0) {
     throw new Error(
       `${notice.name} ${notice.version} has no license text the build can find, so its notice ` +
-        `would carry none: ${where}`,
+        "would carry none: add its text, quoted from the package, to suppliedNotices in " +
+        "packages/build",
     );
   }
   return [];

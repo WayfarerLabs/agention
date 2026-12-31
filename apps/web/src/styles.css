@@ -4590,8 +4590,7 @@ button.diagram-open img {
   font-size: var(--text-small);
 }
 
-/* The diagram frame draws out of sight, laid out so Mermaid can measure its
-   text. */
+/* The diagram frame draws out of sight. */
 .diagram-frame {
   position: fixed;
   top: 0;

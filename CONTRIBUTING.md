@@ -415,13 +415,11 @@ error, and so does a clone without tags. A new tool or field joins the suite.
   notice would carry none. When a package's own files do not give the build what its notice needs,
   `suppliedNotices` in `packages/build/src/supplied-notices.ts` holds that text for its version,
   quoted from the package: license terms that live only in its README, or in a license file the Vite
-  build does not read, such as `MIT-License.txt`. A package under the Eclipse Public License always
-  needs an entry, since it must keep the copyright notices in its code, which minification strips,
-  and come with a statement of where its source code is available; the build fails for one whose
-  license field or license file names the EPL and that has none, and the diagram frame's script
-  carries that text too. Adding or upgrading such a package means writing its entry for the new
-  version; a test fails while an entry names a version that is not installed or quotes text its
-  package's files do not contain.
+  build does not read, such as `MIT-License.txt`. It also holds the notice of code a package ports
+  from another work without saying so in a file of its own. The build fails for a package under the
+  Eclipse Public License, which asks for more than its license text. Adding or upgrading a package
+  that needs an entry means writing one for the new version; a test fails while an entry names a
+  version that is not installed or quotes text its package's files do not contain.
 - When adding or upgrading, choose the newest stable release that is at least seven days old, check
   its advisories and provenance, and change the manifest and lockfile together. The wait gives a
   broken or compromised release time to be caught. `.npmrc` sets npm's `min-release-age` to 7, so an

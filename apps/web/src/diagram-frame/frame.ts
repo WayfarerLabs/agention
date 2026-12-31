@@ -15,7 +15,6 @@ const maxErrorLength = 500;
 // that shown as an image it has its natural size, along with the title and
 // description it declares.
 async function draw({ id, source, theme }: DrawRequest): Promise<DrawAnswer> {
-  const element = `diagram-${id}`;
   try {
     // Every setting is given on each draw, so none carries over from the
     // last. Strict is Mermaid's default security level, set here so that it
@@ -26,15 +25,11 @@ async function draw({ id, source, theme }: DrawRequest): Promise<DrawAnswer> {
       theme,
       suppressErrorRendering: true,
     });
-    const { svg } = await mermaid.render(element, source);
+    const { svg } = await mermaid.render(`diagram-${id}`, source);
     return { id, ...asImage(svg) };
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     return { id, error: message.slice(0, maxErrorLength) };
-  } finally {
-    // A failed render may leave its working element behind.
-    document.getElementById(element)?.remove();
-    document.getElementById(`d${element}`)?.remove();
   }
 }
 
