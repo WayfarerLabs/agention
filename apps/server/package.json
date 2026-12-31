@@ -28,14 +28,14 @@
     "test": "vitest run"
   },
   "devDependencies": {
-    "@hono/node-server": "2.1.12",
-    "@simplewebauthn/server": "14.2.0",
+    "@hono/node-server": "2.1.13",
+    "@simplewebauthn/server": "14.2.1",
     "@wayfarerlabs/agention-api": "*",
     "@wayfarerlabs/agention-build": "*",
     "@wayfarerlabs/agention-private-files": "*",
     "ajv": "8.20.0",
-    "hono": "5.0.3",
-    "http_ece": "1.2.2",
+    "hono": "5.0.4",
+    "http_ece": "1.2.3",
     "jose": "6.3.1"
   }
 }
