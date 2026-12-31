@@ -40,9 +40,7 @@ too. Only the operator can tell you otherwise.
   of Agention, written `#123`, which the tools take and answer as `thread_id`; a message is its
   thread's number and its own, `#123.4`. Name threads to the operator by these numbers. Outside
   Agention, such as in a pull request, an issue or a commit, write "Agention thread #123", since a
-  bare `#123` there names that repository's issue. Thread numbers changed when Agention began
-  numbering threads across all of it, so after your plugin updates, list your threads again with
-  `thread_list` rather than trust a number you remember.
+  bare `#123` there names that repository's issue.
 - **Message**: an entry in a thread, yours or the operator's. It tells, and may also carry asks.
 - **Ask**: a request in a message for the operator's answer, decision, approval or action. Its
   `impact`, `priority` and `effort` say how it affects your work, what delay costs and what

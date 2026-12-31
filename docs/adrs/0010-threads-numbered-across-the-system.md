@@ -8,7 +8,10 @@ Accepted. Narrows "The version is in the path" in the Decision of
 [ADR 0003](0003-operator-api-keys.md): a new version of the operator API may take the old one's
 place, rather than be served beside it, by a maintainer's decision. The operator API is no longer
 served ([ADR 0011](0011-actors-and-the-general-api.md)), so what this ADR says of its versions no
-longer applies; the numbering stands on the general API.
+longer applies; the numbering stands on the general API. The 30 days of "Old things keep working"
+are over: the web UI reads no per-session address, draft, or notification, and a push carries none
+of the fields older service workers read, and the usage skill no longer tells agents to list their
+threads again after an update.
 
 ## Context
 

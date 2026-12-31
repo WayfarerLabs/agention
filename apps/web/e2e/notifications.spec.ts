@@ -449,26 +449,21 @@ test("a device removed from another browser shows as stopped once this one start
   await expect(settings().getByRole("article", { name: /^Device Chrome on Linux$/ })).toBeVisible();
 });
 
-// A push of builder/main's thread as the server sends it, of the message
-// given or else of a message later than every one pushed before: the worker
-// keeps the highest message of each thread it showed, and shows none at or
-// below it.
+// A push of a thread as the server sends it, of the message given or else of
+// a message later than every one pushed before: the worker keeps the highest
+// message of each thread it showed, and shows none at or below it.
 let pushed = 0;
-const pushOf = (id: number, thread: number, title: string, why: string, seq = ++pushed) => ({
+const pushOf = (id: number, title: string, why: string, seq = ++pushed) => ({
   thread_id: id,
   seq,
   title,
   why,
-  // Old format (agention#218): the fields older service workers read.
-  agent: "builder",
-  session: "main",
-  thread,
 });
 
 test("a push shows the thread's number and title and why, tagged with the thread", async () => {
   await page.goto("/settings/notifications");
   await expect(thisDevice()).toBeChecked();
-  await deliverPush(page, pushOf(deploy, 1, "Deploy approval", "open"));
+  await deliverPush(page, pushOf(deploy, "Deploy approval", "open"));
   await expect
     .poll(() => shown())
     .toEqual([
@@ -482,7 +477,7 @@ test("a push shows the thread's number and title and why, tagged with the thread
       },
     ]);
   // A later one of the thread takes the same tag, so it replaces the first.
-  await deliverPush(page, pushOf(deploy, 1, "Deploy approval", "blocking"));
+  await deliverPush(page, pushOf(deploy, "Deploy approval", "blocking"));
   await expect
     .poll(async () => (await shown()).map((each) => [each.tag, each.body]))
     .toEqual([
@@ -509,15 +504,15 @@ test("a close push closes the thread's notification of its message or older, and
   });
   const generic = async () => (await shown()).filter((each) => each.title === "Agention").length;
   const genericBefore = await generic();
-  await deliverPush(page, pushOf(deploy, 1, "Deploy approval", "blocking", base + 2));
-  await deliverPush(page, pushOf(release, 2, "Release notes", "open", base + 5));
+  await deliverPush(page, pushOf(deploy, "Deploy approval", "blocking", base + 2));
+  await deliverPush(page, pushOf(release, "Release notes", "open", base + 5));
   await expect.poll(() => showingNow()).toContainEqual([`#${release}`, base + 5]);
   await deliverPush(page, { type: "close", thread_id: deploy, seq: base + 2 });
   await expect.poll(() => showingNow()).toEqual([[`#${release}`, base + 5]]);
 
   // An older close leaves a newer notification.
   await deliverPush(page, { type: "close", thread_id: release, seq: base + 4 });
-  await deliverPush(page, pushOf(deploy, 1, "Deploy approval", "blocking", base + 3));
+  await deliverPush(page, pushOf(deploy, "Deploy approval", "blocking", base + 3));
   await expect
     .poll(() => showingNow())
     .toEqual([
@@ -527,16 +522,16 @@ test("a close push closes the thread's notification of its message or older, and
 
   // A close that arrives first leaves its notification closed once it comes.
   await deliverPush(page, { type: "close", thread_id: release, seq: base + 7 });
-  await deliverPush(page, pushOf(release, 2, "Release notes", "open", base + 7));
-  await deliverPush(page, pushOf(deploy, 1, "Deploy approval", "blocking", base + 4));
+  await deliverPush(page, pushOf(release, "Release notes", "open", base + 7));
+  await deliverPush(page, pushOf(deploy, "Deploy approval", "blocking", base + 4));
   await expect.poll(() => showingNow()).toEqual([[`#${deploy}`, base + 4]]);
 
   // A lower close after a higher one leaves the higher kept: a notification
   // between them never shows.
   await deliverPush(page, { type: "close", thread_id: deploy, seq: base + 10 });
   await deliverPush(page, { type: "close", thread_id: deploy, seq: base + 8 });
-  await deliverPush(page, pushOf(deploy, 1, "Deploy approval", "blocking", base + 9));
-  await deliverPush(page, pushOf(release, 2, "Release notes", "open", base + 11));
+  await deliverPush(page, pushOf(deploy, "Deploy approval", "blocking", base + 9));
+  await deliverPush(page, pushOf(release, "Release notes", "open", base + 11));
   await expect.poll(() => showingNow()).toEqual([[`#${release}`, base + 11]]);
   const between = (await shown()).filter(
     (each) => (each.data as { seq?: number } | undefined)?.seq === base + 9,
@@ -547,10 +542,10 @@ test("a close push closes the thread's notification of its message or older, and
   // snooze closed, and shows; the snooze's close arriving late leaves it.
   await deliverPush(page, { type: "close", thread_id: release, seq: base + 11 });
   await expect.poll(() => showingNow()).toEqual([]);
-  await deliverPush(page, { ...pushOf(release, 2, "Release notes", "open", base + 11), wake: 1 });
+  await deliverPush(page, { ...pushOf(release, "Release notes", "open", base + 11), wake: 1 });
   await expect.poll(() => showingNow()).toEqual([[`#${release}`, base + 11]]);
   await deliverPush(page, { type: "close", thread_id: release, seq: base + 11, wake: 0 });
-  await deliverPush(page, pushOf(deploy, 1, "Deploy approval", "blocking", base + 12));
+  await deliverPush(page, pushOf(deploy, "Deploy approval", "blocking", base + 12));
   await expect
     .poll(() => showingNow())
     .toEqual([
@@ -567,7 +562,7 @@ test("a click opens its thread in a web UI window, passing over the API's docume
   // The documentation page, opened after, is the focused one.
   const docs = await context.newPage();
   await docs.goto("/docs/api/");
-  await deliverPush(page, pushOf(deploy, 1, "Deploy approval", "blocking"));
+  await deliverPush(page, pushOf(deploy, "Deploy approval", "blocking"));
   await expect.poll(async () => (await shown()).length).toBeGreaterThan(0);
   const done = await click(`#${deploy}`);
   expect(done).toEqual({ focused: true });
@@ -578,7 +573,7 @@ test("a click opens its thread in a web UI window, passing over the API's docume
   // With only the documentation page open, the click opens a window at the
   // thread, which shows it.
   await page.close();
-  await deliverPush(docs, pushOf(release, 2, "Release notes", "message"));
+  await deliverPush(docs, pushOf(release, "Release notes", "message"));
   await expect.poll(async () => (await shown()).map((each) => each.tag)).toContain(`#${release}`);
   const alone = await click(`#${release}`);
   expect(alone).toEqual({ focused: false, opened: `${server.origin}/t/${release}` });
@@ -587,42 +582,6 @@ test("a click opens its thread in a web UI window, passing over the API's docume
   await page.goto(alone.opened ?? "/");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(`#${release} Release notes`);
   await docs.close();
-});
-
-// Old format (agention#218): a thread named by its session and its number within it alone.
-test("a notification naming its thread by its session and its number within it opens the thread at its own address", async () => {
-  // As a server before threads were numbered across the system pushed it,
-  // and as a service worker from before then showed it: with its title
-  // alone, tagged and kept by its session and its number.
-  await page.goto("/");
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Threads");
-  const old = { agent: "builder", session: "main", thread: 2 };
-  await deliverPush(page, { ...old, title: "Release notes", why: "message" });
-  await expect
-    .poll(async () => (await shown()).at(-1))
-    .toMatchObject({ title: "Release notes", tag: "builder/main/2", data: old });
-  // The window open hears the thread by its session and its number within
-  // it, and goes to its own address.
-  expect(await click("builder/main/2")).toEqual({ focused: true });
-  await expect(page).toHaveURL(`/t/${release}`);
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText(`#${release} Release notes`);
-
-  // With no window open, the click opens one at the old address, which the
-  // page replaces with the thread's own.
-  const other = await context.newPage();
-  await other.goto("/docs/api/");
-  await page.close();
-  const alone = await click("builder/main/2");
-  expect(alone).toEqual({
-    focused: false,
-    opened: `${server.origin}/s/builder/main/threads/2`,
-  });
-  page = await context.newPage();
-  page.on("pageerror", (error) => problems.push(`page error: ${error.message}`));
-  await page.goto(alone.opened ?? "/");
-  await expect(page).toHaveURL(`/t/${release}`);
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText(`#${release} Release notes`);
-  await other.close();
 });
 
 test("a click with only the sign-in page open, signed out, signs in to the thread", async ({
@@ -636,7 +595,7 @@ test("a click with only the sign-in page open, signed out, signs in to the threa
     await expect(signIn.getByRole("button", { name: /Sign in/ })).toBeVisible();
     // The worker registers as the page starts.
     await worker(signedOut);
-    await deliverPush(signIn, pushOf(deploy, 1, "Deploy approval", "blocking"));
+    await deliverPush(signIn, pushOf(deploy, "Deploy approval", "blocking"));
     await expect.poll(async () => (await shown(signedOut)).length).toBe(1);
     const done = await click(`#${deploy}`, signedOut);
     expect(done).toEqual({ focused: true });

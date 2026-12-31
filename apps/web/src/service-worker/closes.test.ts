@@ -8,7 +8,7 @@ import {
   type PushRecord,
   type WorkerParts,
 } from "./closes.ts";
-import { atOrBefore, type Notified, type Pair, threadOf } from "./push-data.ts";
+import { atOrBefore, type Notified, type Pair, threadTag } from "./push-data.ts";
 
 // The worker's steps on a close and a notification, against a record held in
 // memory, as IndexedDB holds it across worker instances, and a registration
@@ -115,20 +115,16 @@ function worker(
 // notify has a worker show a notification of a thread at a message, and at
 // a wake count, 0 unless given, as the worker's push handler builds it.
 async function notify(parts: WorkerParts, threadId: number, seq?: number, wake = 0): Promise<void> {
-  const thread = threadOf({ thread_id: threadId });
-  if (thread === undefined) {
-    throw new Error("no thread");
-  }
   const pair = seq === undefined ? undefined : { wake, seq };
   const notified: Notified = {
-    thread,
+    threadId,
     ...(pair === undefined ? {} : { pair }),
     title: "Ship it?",
     why: "blocking",
   };
   await onNotification(parts, notified, `#${threadId} Ship it?`, {
-    tag: thread.tag,
-    data: { ...thread.data, ...pair, shown_at: now },
+    tag: threadTag(threadId),
+    data: { thread_id: threadId, ...pair, shown_at: now },
   });
 }
 
@@ -359,19 +355,6 @@ describe("a failing record", () => {
     await close(parts, 41, 5);
     expect(tags()).toEqual([]);
   });
-});
-
-// Old format (agention#218): a thread named by its session and its number within it alone.
-it("shows a notification naming its thread by its session alone, which no close names", async () => {
-  const thread = threadOf({ agent: "api", session: "main", thread: 1 });
-  if (thread === undefined) {
-    throw new Error("no thread");
-  }
-  await record.keep("closed", 1, { wake: 0, seq: 99 }, now);
-  await onNotification(worker(), { thread, title: "Ship it?", why: "open" }, "Ship it?", {
-    tag: thread.tag,
-  });
-  expect(shown).toEqual(["Ship it?"]);
 });
 
 describe("pushes in order", () => {

@@ -1,5 +1,4 @@
 import { useLayoutEffect } from "react";
-import { SessionThreadView } from "../old-format/addresses.tsx";
 import {
   correctPoppedEntry,
   currentListView,
@@ -7,7 +6,6 @@ import {
   listViewOf,
   showList,
   useListView,
-  useLocation,
 } from "../router.tsx";
 import { matchRoute, type Route, threadHref } from "../routes.ts";
 import { Panes, useSideBySide } from "./side-by-side.tsx";
@@ -25,30 +23,15 @@ import { ThreadView } from "./thread/ThreadView.tsx";
 // it opened at, so its row in the list is marked current either way.
 export function Threads({ open }: { open: Extract<Route, { name: "thread" }> | undefined }) {
   const sideBySide = useSideBySide();
-  // Old format (agention#218): read only for an old address.
-  const { pathname } = useLocation();
   useKeptList(sideBySide);
   return (
     <Panes
       sideBySide={sideBySide}
-      open={
-        open === undefined
-          ? undefined
-          : "sessionThread" in open // Old format (agention#218): an old address.
-            ? pathname
-            : threadHref(open.id)
-      }
+      open={open === undefined ? undefined : threadHref(open.id)}
       list={{ label: "Thread list", content: <ThreadList /> }}
       detail={{
         label: "Thread",
-        content:
-          open === undefined ? (
-            <NoThread />
-          ) : "sessionThread" in open ? ( // Old format (agention#218): an old address.
-            <SessionThreadView thread={open.sessionThread} />
-          ) : (
-            <ThreadView id={open.id} at={open.seq} />
-          ),
+        content: open === undefined ? <NoThread /> : <ThreadView id={open.id} at={open.seq} />,
       }}
     />
   );

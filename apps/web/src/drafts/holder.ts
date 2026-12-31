@@ -19,7 +19,6 @@ import {
   readDraft,
   sameDraft,
   saveDraft,
-  moveLegacy, // Browser drafts (remove 30 days after P1 ships).
   saveOnLeaving,
   sentFrom,
 } from "./sync.ts";
@@ -225,24 +224,6 @@ export class DraftHolder<D extends AnyDraft> {
     this.#doubts.clear();
     this.#hasRead = false;
     void this.#fetch();
-  }
-
-  // claimLegacy takes up a thread's draft that a browser kept before the
-  // server kept drafts. moveDrafts may have moved one under the thread's
-  // number since the page opened, so the thread page calls this once the
-  // thread has loaded. The draft becomes a copy that a page gone left, and
-  // this page takes it as it takes any such copy (#takeGone).
-  // Browser drafts (remove 30 days after P1 ships).
-  claimLegacy(): void {
-    if (this.#key.kind !== "thread") {
-      return;
-    }
-    const id = this.#key.id;
-    void (async () => {
-      if ((await moveLegacy(id)) && (await this.#takeGone())) {
-        await this.#fetch();
-      }
-    })();
   }
 
   // stop closes the draft as the page goes: what the server has not

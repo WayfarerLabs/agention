@@ -12,7 +12,6 @@ import {
   signOutMark,
   threadKey,
 } from "./device.ts";
-import { legacyCopy } from "./legacy.ts"; // Browser drafts (remove 30 days after P1 ships).
 
 afterEach(() => {
   window.localStorage.clear();
@@ -106,16 +105,24 @@ describe("copies on the device", () => {
   it("forgets every copy on signing out, and a page opened before keeps none", () => {
     const since = signOutMark();
     keepCopy(threadKey(41), "a", { base: 0, draft: reply("Half"), at: 1 }, since);
-    window.localStorage.setItem(
-      "agention.draft.42",
-      JSON.stringify({ text: "Old", detail: "", basis: 1, leftBehind: false, kept: Date.now() }),
-    );
     forgetDrafts();
-    expect([readCopy(threadKey(41), "a"), legacyCopy(42)]).toEqual([undefined, undefined]);
+    expect(readCopy(threadKey(41), "a")).toBeUndefined();
     expect(keepCopy(threadKey(41), "a", { base: 0, draft: reply("Again"), at: 2 }, since)).toBe(
       false,
     );
     expect(readCopy(threadKey(41), "a")).toBeUndefined();
+  });
+});
+
+describe("signing out", () => {
+  it("clears drafts an older release kept, and nothing else kept", () => {
+    const left = ["agention.draft.42", 'agention.draft.["builder","main",3]'];
+    for (const key of [...left, "agention.move-on-after-sending"]) {
+      window.localStorage.setItem(key, "kept");
+    }
+    forgetDrafts();
+    expect(left.map((key) => window.localStorage.getItem(key))).toEqual([null, null]);
+    expect(window.localStorage.getItem("agention.move-on-after-sending")).toBe("kept");
   });
 });
 

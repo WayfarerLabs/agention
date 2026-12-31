@@ -248,10 +248,6 @@ describe("the check", () => {
       wake: 0,
       title: "Release",
       why: "blocking",
-      // Old format (agention#218): the fields older service workers read.
-      agent: "builder",
-      session: "main",
-      thread: 1,
     });
   });
 

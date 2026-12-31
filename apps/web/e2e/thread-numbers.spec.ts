@@ -4,9 +4,7 @@
 // other than its number within the session: the list, the thread's head, its
 // messages and a link to it name it by its number; a thread and a message
 // each open at an address made from it, which a message's options copy;
-// searching a number finds its thread beside those that mention it; and an
-// address from before threads were numbered across the system opens the same
-// thread at its own address (Old format (agention#218): that part goes then).
+// and searching a number finds its thread beside those that mention it.
 import type { BrowserContext, Page } from "@playwright/test";
 import type { WriteResult } from "@wayfarerlabs/agention-api";
 import type { Agent } from "./agent.ts";
@@ -38,10 +36,7 @@ test.beforeAll(async ({ browser, threadNumbersServer }) => {
     origin: server.origin,
   });
   page.on("console", (message) => {
-    // Old format (agention#218): the old address of a thread the operator has
-    // none of is looked up and answered not_found, which the page shows.
-    const lookup = /\/api\/web\/s\/[^/]+\/[^/]+\/threads\/\d+\/id$/.test(message.location().url);
-    if (message.type() === "error" && !lookup) {
+    if (message.type() === "error") {
       problems.push(message.text());
     }
   });
@@ -126,15 +121,4 @@ test("searching a thread's number, or a message's, finds the thread beside those
   await page.goto(`/?search=${encodeURIComponent(`#${database} SQLite`)}`);
   await expect(row(`#${database} Pick a database`)).toHaveCount(1);
   await expect(rows).toHaveCount(1);
-});
-
-// Old format (agention#218): an old address.
-test("an address from before threads were numbered across the system opens the same thread at its own", async () => {
-  await page.goto("/s/builder/main/threads/1");
-  await expect(page).toHaveURL(`/t/${database}`);
-  await expect(heading()).toHaveText(`#${database} Pick a database`);
-  // One the operator has no thread for says so where the thread would be.
-  await page.goto("/s/builder/main/threads/9");
-  await expect(page.getByRole("alert")).toBeVisible();
-  await expect(page).toHaveURL("/s/builder/main/threads/9");
 });

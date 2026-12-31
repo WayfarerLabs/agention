@@ -414,9 +414,7 @@ and each message a number within its thread, so a message is named by both: mess
 or withdrawn in another, and the thread's files name it. A thread's address is its number, `/t/123`,
 and a message's opens its thread at that message, `/t/123.4`: the page shows it, moves focus to it,
 and rings it as the address's target. A message number past the thread's latest opens the thread as
-usual. An address from before threads were numbered this way, `/s/<agent>/<session>/threads/<n>`,
-still opens its thread, at the thread's own address, or says the thread is not found, until the
-first release more than 30 days after the one that numbered them.
+usual.
 
 ### Reading, archiving, and message options
 
@@ -781,11 +779,8 @@ of how many, and why when it fails. The page stays usable while it works.
   keeps the files a draft holds. An attached file the server has since let expire shows as expired,
   and sending waits until you **Remove** it or, while the page still holds the file, **Upload
   again**.
-- Drafts kept in this browser before the server kept them move to the server once you are signed in.
-  Where the server has a different draft for the thread, or one that has since ended, the page
-  offers the choice as above rather than saving over it. Signing out here, or removing the passkey
-  this browser signed in with, forgets the copies this device had yet to save; the drafts on the
-  server stay.
+- Signing out here, or removing the passkey this browser signed in with, forgets the copies this
+  device had yet to save; the drafts on the server stay.
 
 ### Sending and voice
 

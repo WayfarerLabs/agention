@@ -155,16 +155,14 @@ describe("clearWhileOpen", () => {
     expect(shown).toEqual([replacement]);
   });
 
-  it("leaves one an older worker showed, keeping no time or naming its thread by its session alone, and asks nothing for it", async () => {
+  it("leaves one an older worker showed, keeping no time, and asks nothing for it", async () => {
     const timeless = notification({ thread_id: 1 });
-    const old = notification({ agent: "builder", session: "main", thread: 1 });
     const none = notification(undefined);
     stop = clearWhileOpen();
     await vi.waitFor(() => expect(listed).toBe(1));
     await flush();
     expect(api.calls).toEqual([]);
     expect(timeless.close).not.toHaveBeenCalled();
-    expect(old.close).not.toHaveBeenCalled();
     expect(none.close).not.toHaveBeenCalled();
   });
 

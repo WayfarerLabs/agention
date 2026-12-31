@@ -69,8 +69,6 @@ const ownRoutes: Record<string, keyof typeof rules.web> = {
   "POST /notifications/devices": "turnOnDevice",
   "POST /notifications/devices/refresh": "refreshDevice",
   "POST /notifications/devices/off": "turnOffDevice",
-  // Old format (agention#218): the lookup from a thread's old web address.
-  "GET /s/:agent/:session/threads/:number/id": "findThreadId",
 };
 
 // The web mount's routes that act before any identity exists: reading the

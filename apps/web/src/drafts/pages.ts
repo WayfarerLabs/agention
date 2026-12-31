@@ -78,16 +78,15 @@ export async function goneCopies(key: DraftKey, asking?: string): Promise<PageCo
 }
 
 // whileTaking runs take while holding the key's take lock, so that only one
-// page at a time, in any tab, takes over a copy of that key or turns an old
-// browser draft into one, and none takes a gone copy while it is being saved
-// (saveCopy). Two pages that open together would otherwise both take the
-// same copy.
-export async function whileTaking<T>(key: DraftKey, take: () => Promise<T> | T): Promise<T> {
+// page at a time, in any tab, takes over a copy of that key, and none takes a
+// gone copy while it is being saved (saveCopy). Two pages that open together
+// would otherwise both take the same copy.
+export async function whileTaking<T>(key: DraftKey, take: () => Promise<T>): Promise<T> {
   const locks = lockManager();
   if (locks === undefined) {
     return take();
   }
-  return (await locks.request(`${takePrefix}${keyName(key)}`, async () => await take())) as T;
+  return (await locks.request(`${takePrefix}${keyName(key)}`, take)) as T;
 }
 
 // The page of this tab that holds each key, with the function that has it

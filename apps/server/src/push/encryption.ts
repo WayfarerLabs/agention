@@ -7,10 +7,9 @@ import { createCipheriv, createECDH, type ECDH, hkdfSync, randomBytes } from "no
 
 // The record's plaintext is always this long: the data, the delimiter 0x02,
 // then zero octets. The largest payload the server sends fits with room to
-// spare, and every body is then 86 + 1088 + 16 = 1190 bytes, well within the
+// spare, and every body is then 86 + 1024 + 16 = 1126 bytes, well within the
 // smallest limit a push service sets (Mozilla's 2744 through its bridge).
-// Old format (agention#218): 1088, not 1024, to hold the fields older service workers read.
-export const paddedLength = 1088;
+export const paddedLength = 1024;
 export const maxDataLength = paddedLength - 1;
 
 // The record size the header states: the largest a record may be, the same

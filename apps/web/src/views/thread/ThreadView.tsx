@@ -44,7 +44,6 @@ import {
 import { Icon, Mark } from "../../icons.tsx";
 import { useShortcuts } from "../../keyboard.tsx";
 import { takeNotice } from "../../notice.ts";
-import { useDraftsMoved } from "../../old-format/drafts.ts";
 import {
   Link,
   listHref,
@@ -127,20 +126,6 @@ export function ThreadView({ id, at }: { id: number; at?: number | undefined }) 
   // readWait at most for the draft), and then stays shown.
   // Reading waits for the same decision, so nothing is read while the page
   // still shows it loading.
-  // Old format (agention#218): it waits for drafts under old keys to move too (useDraftsMoved).
-  const draftsMoved = useDraftsMoved();
-  // Browser drafts (remove 30 days after P1 ships): once the thread has
-  // loaded, a draft this browser kept of it before the server kept drafts is
-  // the page's to save (claimLegacy), and the page shows once it has claimed
-  // it. Old format (agention#218): it waits for the move first (draftsMoved).
-  const { holder } = draft;
-  const [claimed, setClaimed] = useState(false);
-  useEffect(() => {
-    if (loaded.data !== undefined && draftsMoved && !claimed) {
-      holder.claimLegacy();
-      setClaimed(true);
-    }
-  }, [loaded.data, draftsMoved, claimed, holder]);
   const opened = useRef(false);
   // A page opening on a draft shows the thread at the draft's point, which it
   // can work out only once it holds every message after the point (covers),
@@ -158,8 +143,7 @@ export function ThreadView({ id, at }: { id: number; at?: number | undefined }) 
   const whole =
     loaded.data !== undefined &&
     (opening === undefined || covers(loaded.data.messages, opening, loaded.data.thread.last_seq));
-  // Browser drafts (remove 30 days after P1 ships): the condition's claimed.
-  if (loaded.data !== undefined && claimed && draft.ready && whole) {
+  if (loaded.data !== undefined && draft.ready && whole) {
     opened.current = true;
   }
   const revealed = opened.current;

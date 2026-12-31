@@ -34,7 +34,6 @@ import {
   turnOnDevice,
 } from "../store/index.ts";
 import { parseBody } from "./input.ts";
-import { addOldThreadLookup } from "./old-format.ts";
 import { addOperations, type IdentityEnv, type Services } from "./operations.ts";
 import { requestOrigin } from "./origin.ts";
 import type { RateBudgets } from "./rates.ts";
@@ -247,8 +246,6 @@ export function webApi(options: WebApiOptions): Hono<IdentityEnv> {
     turnOffDevice(store, c.var.identity);
     return c.json({});
   });
-
-  addOldThreadLookup(api, store, admitBrowser("findThreadId")); // Old format (agention#218): old addresses.
 
   // The general API's operations, all of them, for the browser session, which
   // holds every scope, with its own writes of messages, which end the draft

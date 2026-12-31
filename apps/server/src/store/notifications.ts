@@ -27,7 +27,6 @@ import { authorizeCall, signedInRecently } from "../policy.ts";
 import { endpointProblem } from "../push/endpoint.ts";
 import { findOperator } from "./directory.ts";
 import { closeNotified } from "./notified.ts";
-import { sessionThreadOf } from "./old-format.ts";
 import { readView } from "./saved-views.ts";
 import type { ClearedNotified, Store } from "./store.ts";
 import { threadKept } from "./thread-filters.ts";
@@ -584,7 +583,6 @@ export function checkThread(store: Store, threadId: number): Notification | unde
       wake: wakes,
       title: thread.title,
       why: reasonOf(thread),
-      ...sessionThreadOf(store, thread.id), // Old format (agention#218): for older service workers.
     },
     targets: pushTargets(db, false),
   };

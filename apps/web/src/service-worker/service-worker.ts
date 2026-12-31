@@ -2,18 +2,20 @@
 // opens its thread when the operator opens one, and closes a thread's
 // notifications on a close push. It is push-only: no fetch handler, no
 // cache. It takes no URL from a payload: a thread's route is built from its
-// identifiers, on the worker's own origin. It loads no schema library, so it
+// number, on the worker's own origin. It loads no schema library, so it
 // stays a few kilobytes, which browsers fetch whole at each start of the web
 // UI: it checks what it reads by hand, in push-data.ts.
-import { matchRoute } from "../routes.ts";
+import type { OpenThreadMessage } from "@wayfarerlabs/agention-api";
+import { matchRoute, threadHref } from "../routes.ts";
 import { inOrder, onClose, onNotification, type WorkerParts } from "./closes.ts";
 import {
   canCloseQuestion,
   closingOf,
   isCanClose,
+  notifiedThreadId,
   payloadOf,
   reasonWords,
-  threadOf,
+  threadTag,
 } from "./push-data.ts";
 import { indexedDbRecord } from "./push-record.ts";
 
@@ -45,7 +47,7 @@ async function handle(data: PushMessageData | null): Promise<void> {
     // A push must always show something, or browsers revoke the permission.
     return self.registration.showNotification("Agention", { body: "Something needs you" });
   }
-  const { thread, pair, title, why } = payload;
+  const { threadId, pair, title, why } = payload;
   // The tag is the thread, so a later notification of it replaces this one
   // where the browser honors tags; it alerts again, since a thread notifies
   // again only once it was read. It keeps the pair that notified, which a
@@ -53,12 +55,13 @@ async function handle(data: PushMessageData | null): Promise<void> {
   // the thread's state said after then (push/clearing.ts).
   const options: ReplacingOptions = {
     body: reasonWords[why],
-    tag: thread.tag,
+    tag: threadTag(threadId),
     renotify: true,
-    data: { ...thread.data, ...pair, shown_at: Date.now() },
+    data: { thread_id: threadId, ...pair, shown_at: Date.now() },
     icon: "/icons/192.png",
   };
-  return onNotification(parts, payload, thread.heading(title), options);
+  // The title leads with the thread's number, as in "#123 Release checklist".
+  return onNotification(parts, payload, `#${threadId} ${title}`, options);
 }
 
 // The page asks whether this worker closes notifications as it turns the
@@ -89,8 +92,8 @@ const showsWebUi = (client: WindowClient) =>
 // open opens a notification's thread: in a web UI window, the focused one
 // first, by telling it which, or else in a new window at the thread's route.
 async function open(data: unknown): Promise<void> {
-  const target = threadOf(data);
-  const path = target === undefined ? "/" : target.href;
+  const threadId = notifiedThreadId(data);
+  const path = threadId === undefined ? "/" : threadHref(threadId);
   const windows = (await self.clients.matchAll({ type: "window", includeUncontrolled: true }))
     .filter((client): client is WindowClient => "focus" in client)
     .filter(showsWebUi);
@@ -100,7 +103,8 @@ async function open(data: unknown): Promise<void> {
     return;
   }
   await client.focus();
-  if (target !== undefined) {
-    client.postMessage(target.message);
+  if (threadId !== undefined) {
+    const message: OpenThreadMessage = { type: "open-thread", thread_id: threadId };
+    client.postMessage(message);
   }
 }

@@ -22,10 +22,8 @@ import {
   readCopy,
   sameCopy,
   signOutMark,
-  threadKey,
 } from "./device.ts";
-import { forgetLegacy, legacyCopy, legacyIds } from "./legacy.ts"; // Browser drafts (remove 30 days after P1 ships).
-import { goneCopies, newPageId, ownerOf, whileTaking } from "./pages.ts";
+import { goneCopies, ownerOf, whileTaking } from "./pages.ts";
 
 // The drafts' requests, for the whole app, and the retry of every copy the
 // device keeps, whatever page is open. Saves are quiet: a save changes
@@ -314,40 +312,19 @@ export const sentFrom = <T extends { sends?: string[] | undefined; sent?: AnyDra
   read.ended_by !== undefined &&
   read.ended_by === copy.sends.at(-1);
 
-// Browser drafts (remove 30 days after P1 ships): moveLegacy turns the draft
-// that a browser kept of a thread before the server kept drafts into a copy
-// on revision 0 left by a page that is gone, under the thread's take lock so
-// two tabs never both turn it. The server takes such a copy without asking
-// only where the thread never had a draft; otherwise the thread's page offers
-// it. It says whether it moved a draft.
-export function moveLegacy(id: number): Promise<boolean> {
-  const key = threadKey(id);
-  return whileTaking(key, () => {
-    const kept = legacyCopy(id);
-    if (kept === undefined || !keepCopy(key, newPageId(), kept, signOutMark())) {
-      return false;
-    }
-    forgetLegacy(id);
-    return true;
-  });
-}
-
 // How long after each retry the app retries once more, in milliseconds. The
 // second retry hands over a copy that a page of this tab was too busy to take
 // the first time, such as while it was opening.
 export const retryAgain = 5_000;
 
-// retryCopies takes care of every copy left by a page that is gone (pages.ts),
-// and of every draft a browser kept before the server kept drafts. If a page
-// of this tab holds the key, the retry hands the key to that page, which
-// takes over the latest copy as it would on opening (DraftHolder). Otherwise
-// the retry saves the copies itself, the latest first, so the server takes
-// the latest without asking where it can, and the rest wait for the key's
-// next page to offer them. Copies of open pages, in any tab, are left alone.
+// retryCopies takes care of every copy left by a page that is gone (pages.ts).
+// If a page of this tab holds the key, the retry hands the key to that page,
+// which takes over the latest copy as it would on opening (DraftHolder).
+// Otherwise the retry saves the copies itself, the latest first, so the
+// server takes the latest without asking where it can, and the rest wait for
+// the key's next page to offer them. Copies of open pages, in any tab, are
+// left alone.
 export async function retryCopies(csrf: string | undefined): Promise<void> {
-  for (const id of legacyIds()) {
-    await moveLegacy(id); // Browser drafts (remove 30 days after P1 ships).
-  }
   await Promise.all(
     copyKeys().map(async (key) => {
       const take = ownerOf(key);

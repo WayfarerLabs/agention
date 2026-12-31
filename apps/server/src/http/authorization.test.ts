@@ -107,8 +107,6 @@ const webRoutes: [string, string, unknown][] = [
   ["POST", `/t/1/unread`, { from: 1 }],
   ["POST", `/t/1/archive`, { through: 1 }],
   ["POST", "/s/builder/main/threads", { request_id: "o-1", title: "t", text: "m" }],
-  // Old format (agention#218): the old-address lookup.
-  ["GET", "/s/builder/main/threads/1/id", undefined],
   ["GET", "/s/builder/main/updates", undefined],
   ["POST", "/s/builder/main/updates/read", { through: 0 }],
   ...groupAndTagRoutes,
